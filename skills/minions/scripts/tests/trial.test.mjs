@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, PATIENCE, parts, probeScript } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { NEXT } from '../lib/store.mjs';
+import { partsEvent } from '../lib/asked.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -32,7 +35,7 @@ const fakeServer = (e) => {
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
 };
 
-test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe goes to Ready and carries it', withEnv({}, (e) => {
+test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe carries it and waits there too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'a', '--words', 'w']);
@@ -54,19 +57,19 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the worry is answered'], unshaped: false });
   assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
-  assert.equal(card(e, 4).column, 'ready');
+  assert.equal(card(e, 4).column, 'ideas');
   assert.equal(card(e, 4).criteria.length, 1);
   assert.match(card(e, 4).criteria[0], /^probe P1/);
   assert.deepEqual(card(e, 5), { column: 'ideas', criteria: ['[see] resolved: shown by nothing'], unshaped: false });
   assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: a probe whose file is missing'], unshaped: false });
 }));
 
-test('a found entry of a report arrives shaped; only a failing probe lets a found defect into Ready', withEnv({}, (e) => {
+test('a found entry of a report arrives shaped and waits in ideas, a failing probe or not', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead\. Each needs a \[run\] or \[see\] criterion\.$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
@@ -84,7 +87,7 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the page reads right'], unshaped: false });
   assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);
   assert.deepEqual(card(e, 4).criteria, ['[owner] tick it', '[see] it is ticked']);
-  assert.equal(card(e, 5).column, 'ready');
+  assert.equal(card(e, 5).column, 'ideas');
   assert.match(card(e, 5).criteria.join(), /^probe P1/);
   assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: green command'], unshaped: false });
   e.ok(['probe', '2', fail]);
@@ -155,7 +158,12 @@ test('the question of a lead call counts as waiting on the owner', withEnv({}, (
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'no criterion', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  assert.match(e.ok(['_engine', '--once']), /Q1 to the owner/);
+  const t = e.ok(['_engine', '--once']);
+  assert.match(t, /L1 shape/);
+  assert.doesNotMatch(t, /to the owner/, 'with no lead runner the call waits for whoever leads the board');
+  const lead = e.events().find((x) => x.do === 'lead.open');
+  const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
+  engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
   fakeServer(e);
   assert.equal(e.json(['board']).board.engine.why, 'waits on the owner: 1 question');
 }));

@@ -7,7 +7,7 @@ import { pidAlive } from '../lib/util.mjs';
 import { HEAD, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { FORMER_T3_CMD } from '../lib/presets.mjs';
-import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent } from './t3-workflow-kit.mjs';
+import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, workers } from './t3-workflow-kit.mjs';
 
 // the t3 preset as a board takes it, looking at T3 every second so a test does not wait the half minute a board waits
 const presetThreads = (e) => {
@@ -73,11 +73,11 @@ const byThread = (xs) => [...xs].sort((x, y) => String(x[0]).localeCompare(Strin
 test('stop: a soft stop asks each agent in its T3 thread to stop, starts nothing new, and the board reads stopping until both have ended, then stopped', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   const agents = await twoAtWork(e, t);
-  assert.notEqual(e.run(['stop']).code, 0, 'a stop is the owner\'s');
-  const out = e.ok(['stop', '--words', 'stop']);
+  assert.notEqual(e.run(['stop', '--by', 'agentA']).code, 0, 'a stop is the console\'s');
+  const out = e.ok(['stop']);
   assert.match(out, /^board stopping: asked A1 \(worker on B1, in .+\), A2 \(worker on B2, in .+\) to stop at its next safe point, commit what it has and end; nothing new starts until .* start$/m);
   assert.deepEqual(byThread(sent(t).map((x) => [x.thread, x.wait])), byThread(agents.map((a) => [a.thread, false])), 'each thread is sent the request, and nothing waits on it');
-  for (const x of sent(t)) assert.match(x.message, /^Minions here\. The owner is stopping the board's agents\./);
+  for (const x of sent(t)) assert.match(x.message, /^Minions here\. The board's agents are being stopped\./);
   assert.equal(of(e, 'pause').at(-1).soft, true);
   await drive(e, () => of(e, 'agent.end').length === 2, 'both agents end');
   assert.deepEqual(of(e, 'agent.end').map((x) => x.state), ['paused', 'paused'], 'their ends use up no attempt');
@@ -99,7 +99,7 @@ test('stop: the board reads stopping while an agent asked to stop still works, a
   assert.match(engineWhy(e), /^the board is stopping: A1 ends at its next safe point and nothing new starts; .* start lets its agents go on$/);
   assert.equal(e.json(['board']).board.engine.stop, 'stopping');
   const wt = e.json(['show', 'B1']).worktree;
-  assert.match(e.run(['runs'], { cwd: wt }).err, /^minions: The owner is stopping the board's agents\. Stop at your next safe point/m, 'an agent hears it from the tool on its next call');
+  assert.match(e.run(['runs'], { cwd: wt }).err, /^minions: The board's agents are being stopped\. Stop at your next safe point/m, 'an agent hears it from the tool on its next call');
   assert.doesNotMatch(e.run(['runs']).err, /stopping the board's agents/, 'the owner does not');
   e.ok(['stop', '--hard', '--words', 'now']);
   await until('the agent is stopped', () => !pidAlive(a1.pid), 20000);
@@ -133,7 +133,7 @@ test('start: after a soft stop each stopped agent goes on in its own thread, tol
   await tickUntil(e, () => ['1', '2'].every((c) => e.json(['show', c]).column === 'done') && ended(), 'both landings');
   const continued = sent(t).filter((x) => x.wait);
   assert.deepEqual(continued.map((x) => x.thread).sort(), agents.map((a) => a.thread).sort(), 'each agent is resumed in its own thread');
-  for (const x of continued) assert.match(x.message, /^Minions here\. The owner stopped the board while you worked, and now starts it again\./);
+  for (const x of continued) assert.match(x.message, /^Minions here\. The board was stopped while you worked, and now starts again\./);
   assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1, 1], 'no new agent, no attempt used');
   assert.deepEqual(agents.map((a) => of(e, 'agent.end').filter((x) => x.agent === a.id).at(-1).state), ['done', 'done']);
   await stopAll(e);
@@ -155,7 +155,7 @@ test('start: after a hard stop an agent whose thread T3 still has goes on in it,
   await tickUntil(e, () => e.json(['show', '1']).column === 'done' && workers().length === 3, 'the landing of B1 and a new agent for B2');
   const continued = sent(t).filter((x) => x.wait);
   assert.deepEqual(continued.map((x) => x.thread), [agents[0].thread]);
-  assert.match(continued[0].message, /^Minions here\. The owner stopped the board while you worked/);
+  assert.match(continued[0].message, /^Minions here\. The board was stopped while you worked/);
   assert.deepEqual(workers().map((a) => [a.ref, a.attempt]), [[agents[0].ref, 1], [agents[1].ref, 1], [agents[1].ref, 1]], 'one new agent, for the batch whose thread is gone, with no attempt used');
   await stopAll(e);
 }));

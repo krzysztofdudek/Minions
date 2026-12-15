@@ -1,6 +1,5 @@
 import { git, commitFile } from './helpers.mjs';
 
-export const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 export const absent = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?1:0)"`;
 export const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 

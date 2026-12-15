@@ -20,8 +20,8 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--tag', 'rel', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['add', '--tag', 'work', 'other', '--c', '[see] ok', '--area', 'y', '--words', 'w']);
   e.ok(['add', 'old', '--tag', 'rel', '--done', '--words', 'w']);
-  assert.equal(e.run(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships']).code, 1);
-  assert.match(e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']), /tag rel declared: 1\/4 done/);
+  assert.match(e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships']), /tag rel declared: 1\/4 done/);
+  assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined], 'the console declares a series without his words');
   e.ok(['set', 'engine.tags', 'rel work', '--words', 'the work is on']);
   assert.match(e.ok(['next']), /^tags: rel 1\/4$/m);
   assert.match(e.ok(['next']), /dispatch 1 2 3/);
@@ -33,9 +33,9 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
   assert.match(n, /dispatch 4/);
   e.ok(['tag', 'rel', '--unpark', '--words', 'back']);
   assert.equal(column(e, 1), 'ready');
-  const r = e.run(['tag', 'rel', '--close']);
+  const r = e.run(['tag', 'rel', '--close', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /closing the tag rel is the owner's/);
+  assert.match(r.err, /closing the tag rel is the console's: this call comes from agentA/);
   e.ok(['drop', '1-3', '--why', 'the release ships without them', '--words', 'w']);
   e.ok(['tag', 'rel', '--close', '--words', 'done with it']);
 }));
@@ -133,7 +133,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
   const fail = probeScript(e, 'f.mjs', 'process.exit(1)');
   e.ok(['probe', '1', fail]);
-  assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
+  assert.match(e.ok(['list', 'probes']), /P1 card 1 · last red \(R1\)/);
 }));
 
 test('the state the Health screen reads lists what was recorded in the owner\'s name and the rulings made without asking him', withEnv({ git: false }, (e) => {

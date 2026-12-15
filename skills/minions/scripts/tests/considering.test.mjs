@@ -56,7 +56,7 @@ test('a card leaves Considering by accept, defer or drop as an idea does', withE
   e.ok(['consider', '1-3']);
   const r = e.run(['accept', '1']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /accepting cards is the owner's/);
+  assert.match(r.err, /taking in the idea 1 is the owner's: it needs his exact words/);
   assert.match(e.ok(['accept', '1', '--words', 'take it']), /accepted 1: ready/);
   e.ok(['defer', '2', '--why', 'later']);
   e.ok(['drop', '3', '--why', 'not now']);

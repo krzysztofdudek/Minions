@@ -147,11 +147,13 @@ export function rootCtx(root, command = 'board', argv = [], stdin = '') {
 }
 
 // The page changes nothing but the engine's switch (design 1, the owner's word of 2026-12-07): every other act is said to an agent or run as a command.
+// The switch is the console's act; words the owner typed on the page are his, said at the moment he sent them.
 async function runAct(root, act) {
   if (act.do !== 'engine') throw new Refusal(`there is no action ${act.do}`, '{"do": "engine", "on": true|false}');
   const typed = act.words != null && String(act.words).trim() !== '' ? String(act.words) : null;
   const B = await import('./cmd-board.mjs');
-  const ctx = rootCtx(root, 'engine', [act.on ? 'on' : 'off', '--words', typed ?? (act.on ? 'Resume' : 'Pause'), '--by', 'board']);
+  const who = typed ? ['--words', typed, '--said', nowIso(), '--by', 'board'] : ['--by', 'lead'];
+  const ctx = rootCtx(root, 'engine', [act.on ? 'on' : 'off', ...who]);
   await B.cmdEngine(ctx);
   return ctx;
 }
@@ -792,7 +794,7 @@ export async function cmdServe(ctx) {
   let driven = '';
   if (a.bool('drive')) {
     const b = ctx.board();
-    ctx.requireOwner('turning the engine on');
+    ctx.requireConsole('turning the engine on');
     if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <t3|t3-workflow> --words "<the owner's exact words>"`));
     if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
     const { engineOnHere } = await import('./cmd-board.mjs');

@@ -16,7 +16,8 @@ test('the agent that filed an owner\'s task hands it back while nobody has taken
   assert.equal(e.json(['show', '1']).column, 'ideas');
   const day = e.json(['board']).intake;
   assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[1, 'handed', null]]);
-  assert.match(e.ok(['next']), /^the lead's intake of the last day: 1 card given back to the agents \(1\)/m);
+  assert.match(e.ok(['owner']), /^the lead's intake of the last day: 1 card given back to the agents \(1\)/m);
+  assert.doesNotMatch(e.ok(['next']), /intake of the last day/, 'the daily line is the owner\'s, read in owner, not a list in next');
 }));
 
 test('only the agent that filed it hands an owner\'s task back: another agent is refused and nothing is recorded', withEnv({ git: false }, (e) => {
@@ -34,7 +35,7 @@ test('once the owner has taken it, an agent cannot hand it back; his own words c
   e.ok(['accept', '1', '--words', 'I take it']);
   const taken = e.run(['edit', '1', '--for', 'agents', '--by', 'agentA']);
   assert.equal(taken.code, 1);
-  assert.match(taken.err, /on an accepted card, making card 1 work for an agent is the owner's: it needs his exact words/);
+  assert.match(taken.err, /on an accepted card, making card 1 work for an agent is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/);
   assert.equal(e.json(['show', '1']).column, 'owner');
   e.ok(['edit', '1', '--for', 'agents', '--words', 'give it to them']);
   assert.equal(e.json(['show', '1']).column, 'ready');

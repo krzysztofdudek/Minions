@@ -26,9 +26,6 @@ const FIXED = {
   target: { def: null },
   product: { def: null, type: 'repo' },
   'land.check': {},
-  'land.probes': { values: ['all', 'batch'] },
-  'probes.when': { type: 'when' },
-  'probes.recent': { def: 50, type: 'int', min: 1 },
   'probes.container': { def: true, type: 'bool' },
   'twins.unproven': { def: null, type: 'tags' },
   'land.auto': { def: true, type: 'bool' },
@@ -42,6 +39,7 @@ const FIXED = {
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
   'sync.keep': { def: 30, type: 'int' },
+  'sync.timeout': { def: 300, type: 'int' },
   'push.branch': { type: 'branch' },
   'pr.depth': { def: 2, type: 'int' },
   'pr.open': { def: 3, type: 'int' },
@@ -50,9 +48,9 @@ const FIXED = {
   'pr.status': { def: null },
   'push.ci': { def: null, type: 'command' },
   'merge.by': { def: 'owner', values: ['owner', 'worker'] },
-  'checkpoint.cards': { def: 15, type: 'int' },
-  'checkpoint.lines': { def: 2000, type: 'int' },
-  'checkpoint.look': { def: 1440, type: 'int' },
+  'checkpoint.cards': { def: null, type: 'int' },
+  'checkpoint.lines': { def: null, type: 'int' },
+  'checkpoint.look': { def: null, type: 'int' },
   'checkpoint.check': {},
   rounds: { def: 2, type: 'int' },
   attempts: { def: 3, type: 'int' },
@@ -111,9 +109,6 @@ const PATTERNS = [
   [/^runner\.(worker|reviewer|lead)\.stop$/, {}],
 ];
 
-// the standing probes of a board that never said when they run: the landing stays fast, and the interval run finds what broke them
-export const PROBES_EVERY = 5;
-
 export function whenValue(raw) {
   const t = String(raw).trim().toLowerCase();
   if (t === 'landing' || t === 'release') return t;
@@ -137,6 +132,9 @@ export function keySpec(key) {
 const RETIRED_SETTINGS = new Map([
   ['budget.tokens.day', 'budget.tokens.day is not a setting any more: T3 runners report no usage, so a daily limit on tokens could never stop an agent'],
   ['budget.usd.day', 'budget.usd.day is not a setting any more: T3 runners report no usage, so a daily limit on spending could never stop an agent'],
+  ['probes.when', 'probes.when is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to schedule'],
+  ['probes.recent', 'probes.recent is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to sweep'],
+  ['land.probes', 'land.probes is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so a landing runs only the probes of its own cards'],
 ]);
 
 export function parseValue(key, raw) {
@@ -144,7 +142,7 @@ export function parseValue(key, raw) {
   const spec = keySpec(key);
   if (!spec) return { error: `there is no setting ${key}` };
   let v = raw;
-  if (raw === 'none' && spec.def === undefined && !spec.entry && !spec.values?.includes('none')) return { value: null };
+  if (raw === 'none' && (spec.def === undefined || (spec.def === null && spec.type === 'int')) && !spec.entry && !spec.values?.includes('none')) return { value: null };
   if (spec.entry) {
     const { error } = parseEntry(raw);
     if (error) return { error: `${key} holds a model and options such as provider=<id> effort=<level>: ${error}` };
@@ -203,12 +201,6 @@ export function parseValue(key, raw) {
   return { value: v };
 }
 
-const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
-
-export function isOwnerOnlyKey(key) {
-  return !FREE_KEYS.has(key);
-}
-
 export class Config {
   constructor(raw, history = []) {
     this.raw = raw;
@@ -216,7 +208,6 @@ export class Config {
   }
   get(key) {
     if (key === 'land.check') return this.landCheck();
-    if (key === 'probes.when') return this.probesWhen();
     if (/^checks\.[^.]+\.when$/.test(key)) return this.gateWhen(key.slice(7, -5));
     if (key in this.raw) return this.raw[key].value;
     if (/^review\.(routine|standard|critical)$/.test(key)) return PRESETS[this.get('mode')]?.[key.slice(7)] ?? 'none';
@@ -258,23 +249,15 @@ export class Config {
     if (own != null) return own;
     return name === this.oldLandCheck() ? 'landing' : 'release';
   }
-  probesWhen() {
-    const own = this.raw['probes.when']?.value;
-    if (own != null) return own;
-    const old = this.raw['land.probes']?.value;
-    if (old === 'all') return 'landing';
-    if (old === 'batch') return 'release';
-    return PROBES_EVERY;
-  }
   landChecks() {
     return this.checks().filter((c) => this.gateWhen(c.name) === 'landing').map((c) => c.name);
   }
   landCheck() {
     return this.landChecks()[0] ?? null;
   }
-  // every gate of the board: each named check, and the standing probes as one
+  // every gate of the board: each named check
   gates() {
-    return [...this.checks().map((c) => ({ name: c.name, when: this.gateWhen(c.name) })), { name: 'probes', probes: true, when: this.probesWhen() }];
+    return this.checks().map((c) => ({ name: c.name, when: this.gateWhen(c.name) }));
   }
   mergeBy(repo) {
     return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
@@ -314,7 +297,7 @@ export class Config {
     return this.get(`review.${cls}`);
   }
   effective() {
-    const old = ['land.probes', 'checkpoint.check'].filter((k) => !(k in this.raw));
+    const old = ['checkpoint.check'].filter((k) => !(k in this.raw));
     const keys = new Set([...Object.keys(FIXED).filter((k) => !old.includes(k)), ...Object.keys(this.raw).filter((k) => !RETIRED_SETTINGS.has(k)), ...this.checks().map((c) => `checks.${c.name}.when`)]);
     const out = {};
     for (const k of [...keys].sort()) out[k] = this.get(k);

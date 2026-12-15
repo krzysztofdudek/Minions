@@ -182,7 +182,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .wl-opts li + li { margin-top: 6px; }
 .wl-opt-l, .wl-opt-a, .wl-opt-why { color: var(--gray); font-size: 12px; }
 .wl-chip { font-size: 12px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--lit); color: var(--gray); }
-.wl-chip.test { color: var(--proof); border-color: var(--proof); } .wl-chip.tick { color: var(--gold); border-color: var(--gold); } .wl-chip.reprove, .wl-chip.hard { color: var(--amber); border-color: var(--amber); } .wl-chip.unmet { color: var(--fail); border-color: var(--fail); }
+.wl-chip.test { color: var(--proof); border-color: var(--proof); } .wl-chip.tick { color: var(--gold); border-color: var(--gold); } .wl-chip.hard { color: var(--amber); border-color: var(--amber); } .wl-chip.unmet { color: var(--fail); border-color: var(--fail); }
 .wl-at { margin-left: auto; font-family: var(--mono, ui-monospace, monospace); color: var(--gray); font-size: 12px; }
 .wl-group { margin: 0 0 4px 12px; }
 .wl-more { justify-content: center; border-style: dashed; color: var(--gold-dim); }
@@ -293,7 +293,7 @@ const HEALTH = [
   { id: 'outside', key: 'side_work', name: 'Work outside the board' },
   { id: 'protection', key: 'protection', name: 'Changes to what protects' },
   { id: 'debt', key: 'debt', name: 'Review debt' },
-  { id: 'probes', key: 'probes', name: 'Standing probes' },
+  { id: 'probes', key: 'probes', name: 'Probes at a landing' },
   { id: 'letin', key: 'let_in', name: 'Cards let in without you' },
   { id: 'defaults', key: 'defaults', name: 'Defaults in force' },
   { id: 'red', key: 'landings', name: 'Red landings, conflicts, reverts' },
@@ -528,6 +528,10 @@ function protText(s) {
   if (m) return m[1] + ' was retired';
   return s;
 }
+function debtThreshold(lim) {
+  const parts = [lim.cards != null ? lim.cards + ' cards' : '', lim.lines != null ? lim.lines.toLocaleString('en') + ' lines' : ''].filter(Boolean);
+  return parts.length ? 'The threshold is ' + parts.join(' or ') + '.' : 'The review of the debt comes at the release.';
+}
 function healthTiles(L) {
   const h = L.st.health || {};
   return HEALTH.filter((d) => !d.whenPresent || h[d.key]).map((d) => {
@@ -536,12 +540,14 @@ function healthTiles(L) {
     if (d.id === 'outside') { t.line = x.value ? plural(x.value, 'commit') + ' on the target that no card carries' : 'every commit on the target belongs to a card'; t.word = x.value ? 'needs a look' : 'fine'; }
     if (d.id === 'protection') { t.line = x.value ? protText((x.detail || '').split('; ')[0]) + (x.value > 1 ? ' and ' + (x.value - 1) + ' more' : '') : (x.looked && x.looked.length ? 'nothing waits · ' + x.looked.length + ' looked at, as said by a reviewer or by you' : 'no protection loosened'); t.word = x.value ? 'needs a look' : 'fine'; if (x.value) t.level = 'warn'; }
     if (d.id === 'debt') {
-      const lim = x.limit || { cards: 0, lines: 0 };
-      t.line = x.value ? x.value + ' of ' + lim.cards + ' cards · ' + (x.lines || 0).toLocaleString('en') + ' of ' + (lim.lines || 0).toLocaleString('en') + ' lines before a review is due' : 'nothing waits for a review';
-      t.word = x.level === 'bad' ? 'over the threshold' : x.value ? 'under the threshold' : 'fine';
+      const lim = x.limit || {};
+      const set = lim.cards != null || lim.lines != null;
+      const upTo = (n, max, unit) => n.toLocaleString('en') + (max == null ? '' : ' of ' + max.toLocaleString('en')) + ' ' + unit;
+      t.line = x.value ? upTo(x.value, lim.cards, 'cards') + ' · ' + upTo(x.lines || 0, lim.lines, 'lines') + (set ? ' before a review is due' : ', reviewed at the release') : 'nothing waits for a review';
+      t.word = x.level === 'bad' ? 'over the threshold' : x.value ? (set ? 'under the threshold' : 'until the release') : 'fine';
       if (x.level === 'warn') t.level = 'plain';
     }
-    if (d.id === 'probes') { t.line = x.value ? (x.green || 0) + ' of ' + x.value + ' green at the tip of the target' : 'no probe guards a done card yet'; t.word = x.level === 'bad' ? 'red now' : x.level === 'warn' ? 'not all run at the tip' : x.value ? 'fine' : 'none yet'; }
+    if (d.id === 'probes') { t.line = x.secs != null ? 'the probes of the landing cards took ' + x.secs + ' s per landing' : 'no probe has run at a landing yet'; t.word = x.secs != null ? 'fine' : 'none yet'; }
     if (d.id === 'letin') { t.line = x.value ? 'reached Doing by a rule, not by your accept: ' + (x.detail || '') : 'every card in work was accepted by you'; t.word = x.value ? 'by your rules' : 'fine'; t.level = x.value ? 'plain' : 'ok'; }
     if (d.id === 'defaults') { t.line = x.value ? (x.detail || '').split(', ').slice(0, 2).map((s) => s.replace(/ since .*/, '')).join(', ') + ' running on ' + (x.value === 1 ? 'its default' : 'their defaults') : 'every question has an answer'; t.word = x.value ? 'waits on you' : 'fine'; if (x.value) t.level = 'you'; }
     if (d.id === 'red') { const conf = x.conflicts || 0, rev = x.reverts || 0; t.value = String((x.value || 0) + conf + rev); t.line = 'red ' + (x.value || 0) + ' · conflicts ' + conf + ' · reverts ' + rev; t.word = (x.value || conf || rev) ? 'see the detail' : 'fine'; if (t.level === 'warn') t.level = 'plain'; }
@@ -621,11 +627,11 @@ function healthDetail(t) {
     esc(cardsLine(p.cards)),
     p.fine ? '' : 'To clear it, tell an agent: ' + esc(p.label) + ' is fine'
   ]) + p.files.filter((f) => f.lines.length || f.skip).map((f) => '<div class="wl-diff">' + esc((f.path || '') + (f.skip ? '\n+ ' + f.skip : '') + f.lines.map((l) => '\n− ' + l).join('')) + '</div>').join('')).join('') : bnone('No protection was loosened. The tool checks every landing for deleted test lines, added skips and conflict markers.');
-  if (t.id === 'debt') return '<p class="wl-sub">' + esc(x.value ? plural(x.value, 'finished card') + (x.value === 1 ? ' waits' : ' wait') + ' for a review: ' + (x.lines || 0).toLocaleString('en') + ' changed lines. The threshold is ' + (x.limit || {}).cards + ' cards or ' + ((x.limit || {}).lines || 0).toLocaleString('en') + ' lines.' : 'Nothing that landed waits for a review the policy requires.') + '</p>' + items.map((b) => b.look ? hrow('look', 'Finished, waits for a look', [tc(b.at), esc(cardsLine(b.cards))]) : hrow(b.label, 'landed', [tc(b.at) + ' · ' + esc((b.commit || '') + ' · ' + plural(b.lines, 'line')), esc(cardsLine(b.cards))])).join('');
+  if (t.id === 'debt') return '<p class="wl-sub">' + esc(x.value ? plural(x.value, 'finished card') + (x.value === 1 ? ' waits' : ' wait') + ' for a review: ' + (x.lines || 0).toLocaleString('en') + ' changed lines. ' + debtThreshold(x.limit || {}) : 'Nothing that landed waits for a review the policy requires.') + '</p>' + items.map((b) => b.look ? hrow('look', 'Finished, waits for a look', [tc(b.at), esc(cardsLine(b.cards))]) : hrow(b.label, 'landed', [tc(b.at) + ' · ' + esc((b.commit || '') + ' · ' + plural(b.lines, 'line')), esc(cardsLine(b.cards))])).join('');
   if (t.id === 'letin') return items.length ? items.map((c) => hrow(c.no, c.title, [esc(c.rule === 'decision' ? 'your rule ' + (c.decision || '') : c.rule === 'defect' ? 'a defect found in work you asked for' + (c.from ? ' (' + c.from + ')' : '') : c.rule === 'open' ? 'open intake' : c.rule), c.words ? '<span class="wl-q">“' + esc(c.words) + '”</span> ' + esc(viaWord(c.via)) : ''])).join('') : bnone('Every card in work was accepted by you.');
   if (t.id === 'defaults') return items.length ? items.map((q) => hrow(q.label, q.text, ['Default in force since ' + tc(q.since) + ': ' + esc(q.default)])).join('') : bnone('No default in force: every question has an answer.');
   if (t.id === 'red') return items.length ? items.map((l) => hrow(l.label, l.kind === 'revert' ? 'reverted' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, [esc([l.run, l.landed ? 'landed later' : '', l.detail].filter(Boolean).join(' · ')) + ' · ' + tc(l.at)])).join('') : bnone('No landing came back red.');
-  if (t.id === 'probes') return items.length ? items.map((p) => hrow(p.label, p.state === 'unknown' ? 'not run at the tip yet' : p.state + ' at the tip' + (p.run ? ' (' + p.run + ')' : ''), [esc(cardsLine(p.cards))])).join('') : bnone('No probe stands guard yet.');
+  if (t.id === 'probes') return bnone('A probe proves only its own card: none stands guard once its card is done.');
   if (t.id === 'outside') return items.length ? items.map((c) => hrow(c.commit, c.subject || '', [c.at ? tc(c.at) : ''])).join('') : bnone('Every commit belongs to a card.');
   if (t.id === 'seats') return '<p class="wl-sub">' + esc('The hub lets ' + plural(x.cap || 0, 'agent') + ' run at once on this machine, over every board it drives.') + '</p>' + items.map((w) => hrow(w.label + (w.here ? ' (this board)' : ''), 'waits for a seat', [tc(w.since)])).join('');
   if (t.id === 'checkouts') return items.length ? items.map((c) => hrow(c.label, c.text)).join('') : bnone('No T3 checkout is left without a batch.');
@@ -850,7 +856,7 @@ const wlPer = (n) => (n && n.periods ? n.periods[WL.period] : { secs: 0, grownSe
 const wlCard = (D, no) => { const c = D.wall.cards[no]; if (c) return c; const p = D.plan.get(String(no)); return { title: (D.st.titles || {})[no] || '', plain: p ? p.plain || null : null, column: p ? p.column : null, kind: p ? p.kind : null }; };
 const wlLine = (D, no) => { const c = wlCard(D, no); return c.plain || c.title || ''; };
 const wlName = (n) => n.title || '';
-const wlReqs = (n) => { if (WL.origin && n.byOrigin) { const o = n.byOrigin[WL.origin] || {}; return { done: o.done || 0, total: o.total || 0 }; } const r = n.requirements || {}; return { done: n.delivered || 0, total: (r.test || 0) + (r.tick || 0) + (r.noTest || 0) + (r.reprove || 0) + (r.notMet || 0) + (r.open || 0) }; };
+const wlReqs = (n) => { if (WL.origin && n.byOrigin) { const o = n.byOrigin[WL.origin] || {}; return { done: o.done || 0, total: o.total || 0 }; } const r = n.requirements || {}; return { done: n.delivered || 0, total: (r.test || 0) + (r.tick || 0) + (r.noTest || 0) + (r.notMet || 0) + (r.open || 0) }; };
 const wlShown = (n) => !WL.origin || n.no === 'none' || wlReqs(n).total > 0;
 const wlAge = (at) => { const d = Math.floor((Date.now() - Date.parse(at)) / 86400000); return d >= 1 ? wlN(d, 'day') : 'today'; };
 const WL_OUT = { source: ['source line not decided', 'source lines not decided'], words: ['line of your words not decided', 'lines of your words not decided'], test: ['test nobody describes', 'tests nobody describes'], surface: ['thing the product shows that nobody describes', 'things the product shows that nobody describes'], code: ['file nobody claims', 'files nobody claims'] };
@@ -866,7 +872,6 @@ function wlLook(D) {
   const pick = (list, fn) => { const x = list.filter((y) => !used.has(y.t.no))[0]; if (x) { used.add(x.t.no); rows.push({ no: x.t.no, why: fn(x), name: wlName(x.t) }); } };
   pick(tops.filter((x) => busiest && x.p.secs >= busiest * 0.15 && x.p.grownSecs / x.p.secs >= 0.5).sort((a, b) => b.p.grownSecs / b.p.secs - a.p.grownSecs / a.p.secs), (x) => wlPct(x.p.grownSecs / x.p.secs) + ' of its work grew from other work');
   pick(tops.filter((x) => x.p.new >= 3 && x.p.new > x.p.done).sort((a, b) => (b.p.new - b.p.done) - (a.p.new - a.p.done)), (x) => 'it gets more new cards than it lands: ' + x.p.new + ' new, ' + x.p.done + ' done');
-  pick(tops.filter((x) => x.t.requirements.reprove).sort((a, b) => b.t.requirements.reprove - a.t.requirements.reprove), (x) => wlN(x.t.requirements.reprove, 'delivered requirement') + ' to prove again');
   pick(tops.filter((x) => x.p.red).sort((a, b) => b.p.red - a.p.red), (x) => wlN(x.p.red, 'check') + ' went red');
   return rows.slice(0, 3);
 }
@@ -986,7 +991,6 @@ function vWallBranch(D, n) {
   const P = D.wall.places[String(n.no)] || { faults: [] };
   const parts = [wlHours(p.secs) + ' of agent time' + (p.secs ? ', ' + wlPct(p.grownSecs / p.secs) + ' of it on cards that grew from other cards' : ''), wlN(P.faults.length, 'open fault')];
   if (p.red) parts.push(wlN(p.red, 'check') + ' went red');
-  if (r.reprove) parts.push(wlN(r.reprove, 'requirement') + ' to prove again');
   const days = (p.perDay || []).slice(-14), busy = Math.max(0, ...days.map((d) => d[1]));
   const plain = n.plain ? '<p class="wl-plain" data-k="wl-plain">' + esc(n.plain) + '</p>' : '';
   const bars = busy ? '<section class="wl-sec" data-k="wl-days"><div class="wl-h">Agent time per day</div><div class="wl-days">' + days.map((d) => '<i title="' + esc(d[0] + ' · ' + wlHours(d[1])) + '" style="height:' + Math.max(4, Math.round((d[1] / busy) * 100)) + '%"></i>').join('') + '</div></section>' : '';
@@ -1014,13 +1018,13 @@ function wlBranchReqs(D, n) {
   const keys = [String(n.no), ...(n.isTop ? (n.under || []).map(String) : [])];
   return keys.flatMap((k) => ((D.wall.places[k] || {}).reqs || [])).filter((q) => q.proof !== null && (!WL.origin || q.origin === WL.origin));
 }
-// A branch from two sides: as it is (its requirements, how many proven, to prove again and not met, and what no requirement holds), and on its way (each change with its cards).
+// A branch from two sides: as it is (its requirements, how many proven and not met, and what no requirement holds), and on its way (each change with its cards).
 function wlSides(D, n) {
   const P = D.wall.places[String(n.no)] || {};
   const reqs = wlBranchReqs(D, n);
-  const unmet = reqs.filter((q) => q.notMet).length, again = reqs.filter((q) => !q.notMet && q.proof === 'reprove').length, proven = reqs.filter((q) => q.delivered && !q.notMet && q.proof !== 'reprove').length;
+  const unmet = reqs.filter((q) => q.notMet).length, proven = reqs.filter((q) => q.delivered && !q.notMet).length;
   const out = wlOutN(P.outside);
-  const now = [wlN(reqs.length, 'requirement') + ', ' + proven + ' proven', again ? again + ' to prove again' : null, unmet ? unmet + ' not met' : null].filter(Boolean).join(' · ');
+  const now = [wlN(reqs.length, 'requirement') + ', ' + proven + ' proven', unmet ? unmet + ' not met' : null].filter(Boolean).join(' · ');
   const way = (P.way || []).filter(wlKeep).sort((a, b) => (b.agreed - a.agreed) || String(a.since).localeCompare(String(b.since)));
   const wayRow = (w) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="impact:' + esc(w.change) + '" data-k="wl-way-' + esc(w.change) + '"><b>' + esc(w.change) + '</b><span class="wl-row-t">' + esc(w.summary) + '</span><span class="wl-row-x">' +
     esc([!w.agreed ? 'waits for your yes' : w.nobody ? 'agreed, nobody builds it' : w.landed + ' of ' + w.total + ' ' + (w.total === 1 ? 'card' : 'cards') + ' landed', wlAge(w.since) === 'today' ? 'since today' : wlAge(w.since) + ' old', w.by.length ? 'built by ' + w.by.join(', ') : w.agreed && !w.nobody && w.landed < w.total ? 'nobody at work on it now' : null].filter(Boolean).join(' · ')) + '</span></button>';
@@ -1039,7 +1043,7 @@ function wlCut(P) {
   return '<section class="wl-sec" data-k="wl-cut"><div class="wl-h">Cut<span>' + n + '</span></div>' + rows.slice(0, 5).map(row).join('') + (rows.length > 5 ? (WL.open.cut ? rows.slice(5).map(row).join('') : '') + wlFold('cut', WL.open.cut ? 'Fewer' : (n - 5) + ' more') : '') + '</section>';
 }
 const wlUnmet = (list) => 'not met: ' + list.map((x) => x.tests.map((t) => '“' + t.name + '” ' + (t.outcome === 'failed' ? 'failed' : 'is gone')).join(', ') + ' in ' + x.run).join('; ');
-const wlProof = (q) => q.notMet ? ['unmet', wlUnmet(q.notMet)] : q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === 'reprove' ? ['reprove', 'to prove again' + (q.since ? ' since ' + q.since : '')] : q.proof === null ? ['', 'it holds other requirements'] : ['', 'not delivered yet'];
+const wlProof = (q) => q.notMet ? ['unmet', wlUnmet(q.notMet)] : q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === null ? ['', 'it holds other requirements'] : ['', 'not delivered yet'];
 // why a requirement is there: the line of a source that ordered it, the owner's sentence, the question he answered when his yes was short, or the product as it was
 function wlReason(o) {
   if (!o) return { reason: '', origin: '' };

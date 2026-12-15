@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
-import { HEAD, STUCK, APPROVE, LEAD, runner, setup, tick, of, settle, started, openQuestions } from './engine-kit.mjs';
+import { NEWS_WAIT } from '../lib/news.mjs';
+import { HEAD, STUCK, APPROVE, LEAD, runner, setup, tick, of, settle, started, coming, openQuestions } from './engine-kit.mjs';
 
 const STUCK_LATER = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
 fs.writeFileSync('work-' + label + '.txt', 'x\\n');
@@ -101,7 +102,7 @@ test('engine: a stuck call does not close with a decision while its question is 
   await settle(e);
 }));
 
-test('engine: a stuck question whose call was closed while it stayed open gets another call, and after attempts calls the owner one question whose answer starts the worker', withEnv({}, async (e) => {
+test('engine: a stuck question whose call was closed while it stayed open gets no other call until something new comes, and no question to the owner; the answer of whoever leads the board starts the worker', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
@@ -109,16 +110,13 @@ test('engine: a stuck question whose call was closed while it stayed open gets a
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
-  for (const n of [1, 2]) {
-    assert.match(tick(e), new RegExp(`L${n} stuck on Q1\\n.*lead lead started on L${n}`));
-    await settle(e);
-    const ctx = engineCtx(e.dir, e.env());
-    ctx.append([{ do: 'lead.close', lead: of(e, 'lead.open')[n - 1].id, note: 'decided', outcome: { failed: true } }]);
-  }
-  assert.match(tick(e), /L3 stuck on Q1\n.*Q2 to the owner/);
-  tick(e);
-  assert.deepEqual([started(e).filter((r) => r === 'lead').length, of(e, 'question').length], [2, 2]);
-  e.ok(['answer', 'Q2', 'use sqlite', '--words', 'use sqlite']);
+  assert.match(tick(e), /L1 stuck on Q1\n.*lead lead started on L1/);
+  await settle(e);
+  engineCtx(e.dir, e.env()).append([{ do: 'lead.close', lead: of(e, 'lead.open')[0].id, note: 'decided', outcome: { failed: true } }]);
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /L2|to the owner/);
+  assert.deepEqual([started(e).filter((r) => r === 'lead').length, of(e, 'question').length], [1, 1]);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'Q1'), [['lead', 'Q1', NEWS_WAIT]]);
+  e.ok(['answer', 'Q1', 'use sqlite']);
   assert.match(tick(e), /worker w1 started on B1/);
   await settle(e);
 }));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, parts } from './helpers.mjs';
-import { partsProblem, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion } from '../lib/asked.mjs';
+import { partsProblem, takeoverQuestion } from '../lib/asked.mjs';
 
 const FULL = [
   'Which colour should the invoice page use?',
@@ -104,12 +104,6 @@ test('the tool\'s own questions to the owner have the five parts, in one fixed E
   const cards = [{ no: 4, plain: 'The invoice page will work.', title: 'invoices' }];
   const b = { cardsOf: () => cards, ownerActs: [] };
   const own = [];
-  own.push(['budget agents', budgetQuestion('agents'), 'option']);
-  for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role}`, cannotStartQuestion(role, cards), 'option']);
-  for (const situation of ['stuck', 'escalated', 'shape']) {
-    for (const runner of [true, false]) own.push([`lead call ${situation} ${runner}`, decisionQuestion(situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
-  }
-  for (const asked of ['which database, postgres or sqlite?', 'keep the cache in `views.mjs` or drop it', 'x'.repeat(600)]) own.push([`lead call stuck asked ${asked.length}`, decisionQuestion('stuck', { runner: false, tries: 0, asked }, cards), 'held']);
   for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length}`, takeoverQuestion(b, { takeovers, active: [] }), 'held']);
   for (const [what, q, waits] of own) {
     assert.equal(partsProblem({ ...q, held: waits === 'held' }), null, what);
@@ -118,15 +112,10 @@ test('the tool\'s own questions to the owner have the five parts, in one fixed E
     const text = [q.text, q.context, q.because, ...q.options.flatMap((o) => [o.choice, o.leads])].join(' ');
     assert.doesNotMatch(text.replace(/“[^”]*”/g, ''), /[^\x00-\x7f’“”…]/, `${what}: one fixed text in plain letters, with no other language beside it`);
   }
-  assert.equal(budgetQuestion('agents').text, 'Today\'s limit on helpers started is reached: raise it, or wait for tomorrow?');
   assert.match(takeoverQuestion(b, { takeovers: ['x'], active: [] }).context, /This is about: “The invoice page will work\.”$/);
-  assert.match(decisionQuestion('stuck', { runner: false, tries: 0, asked: 'which database, postgres or sqlite?' }, cards).context, /The worker asks: “which database, postgres or sqlite\?” This is about/);
-  const technical = decisionQuestion('stuck', { runner: false, tries: 0, asked: 'keep the cache in `views.mjs` or drop it' }, cards).context;
-  assert.doesNotMatch(technical, /views/);
-  assert.match(technical, /in technical words, so it is not repeated here: it is kept with this question/);
 });
 
-test('show, list questions, owner, board json carry the five parts; an older question without them is for the console to rewrite, not for the owner', withEnv({ git: false }, (e) => {
+test('show, list questions, owner, board json carry the five parts; an older question without them is shown to the owner as it stands', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
   e.ok(['add', 'invoice page', '--c', '[see] it has a colour', '--words', 'w']);
   e.ok(['ask', ...FULL, '--meanwhile', '1']);
@@ -151,14 +140,12 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.equal(e.json(['board']).waiting[0].parts.because, 'it is the colour customers already know from the logo');
 
   oldQuestion(e, 'Should the page wait for the logo', { default: 'go on without it', blocks: [e.events().find((x) => x.do === 'card.add').id] });
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1'], 'the owner is not shown a question without its five parts');
-  assert.deepEqual(e.json(['board']).waiting.map((w) => w.label), ['Q1']);
-  assert.match(e.ok(['next']), /^on the owner: 1 question written \(1 running on its default\) · 1 thing to write up/m);
-  assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · to rewrite: asked without its five parts$/m);
-  assert.match(e.ok(['show', 'Q2']), /asked without its five parts: the owner does not see it until it is rewritten/);
-  const move = e.json(['next']).moves.find((m) => m.rewrite);
-  assert.equal(move.text, 'Q2 was asked without its five parts: the owner does not see it until it is rewritten');
-  assert.match(move.cmd, /^minions ask "Should the page wait for the logo" --context "<what he needs to know to answer>" --option "go on without it => <what it leads to>" --option "<choice> => <what it leads to>" .* --blocks 1 --rewrites Q2$/);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'a question without its five parts is shown to the owner as it stands: nothing holds it back to be rewritten');
+  assert.deepEqual(e.json(['board']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2']);
+  assert.match(e.ok(['next']), /^on the owner: 2 questions written \(2 running on their defaults\) · 0 things to write up/m);
+  assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · default: go on without it$/m);
+  for (const json of [e.json(['show', 'Q2']), e.json(['list', 'questions']).questions.find((q) => q.label === 'Q2')]) assert.deepEqual(['rewrite', 'rewriteWhy'].filter((k) => k in json), [], 'no field says a question waits to be rewritten');
+  assert.equal(e.json(['next']).moves.filter((m) => m.rewrite).length, 0, 'no move asks the console to rewrite it');
   assert.match(e.ok(['ask', 'Should the page wait for the new logo?', ...parts({ blocks: '1' }), '--rewrites', 'Q2']), /^Q3 asked to the owner: holds card 1 · rewrites Q2, which is closed$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q3']);
   assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · rewritten as Q3$/m);

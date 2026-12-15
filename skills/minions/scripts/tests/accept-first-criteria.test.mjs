@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
+import { fold } from '../lib/state.mjs';
+import { unbacked } from '../lib/door.mjs';
 
 // the goal's top requirement, and requirement 2 under it agreed with no criteria of its own yet
 function tree(e) {
@@ -17,14 +19,6 @@ function firstCriterion(e) {
   e.ok(['change', 'agree', 'C1', '--words', 'tak']);
 }
 
-function refused(e, args, re) {
-  const before = e.events().length;
-  const r = e.run(args);
-  assert.notEqual(r.code, 0, `${args.join(' ')} is refused`);
-  assert.match(r.all, re, args.join(' '));
-  assert.equal(e.events().length, before, `${args.join(' ')} records nothing`);
-}
-
 test('a card that travels with an agreed change giving its requirement its first criteria enters Ready on the owner\'s accept, and is no longer held', withEnv({}, (e) => {
   tree(e);
   firstCriterion(e);
@@ -33,17 +27,24 @@ test('a card that travels with an agreed change giving its requirement its first
   assert.doesNotMatch(e.ok(['show', '3']), /blocked by/);
 }));
 
-test('a card that does not travel with that change stays refused under the same requirement', withEnv({}, (e) => {
+// his words back any card, so the door is read as the lead's intake reads it
+const held = (e, no) => {
+  const b = fold(e.events());
+  return unbacked(b, b.find('card', no));
+};
+
+test('a card that does not travel with that change has no requirement behind it under the same requirement', withEnv({}, (e) => {
   tree(e);
   firstCriterion(e);
   e.ok(['add', 'a card with no change', '--kind', 'task', '--from', '2', '--plain', 'It does it.']);
-  refused(e, ['accept', '4', '--words', 'tak'], /card 4 has no agreed requirement behind it \(requirement 2 has no criteria of its own\)/);
+  assert.equal(held(e, 4)?.kind, 'none');
+  assert.equal(held(e, 3), null);
 }));
 
-test('a change that travels with a card but gives its requirement no criteria does not let the card in', withEnv({}, (e) => {
+test('a change that travels with a card but gives its requirement no criteria does not back the card', withEnv({}, (e) => {
   tree(e);
   e.ok(['add', 'the card', '--kind', 'task', '--from', '2', '--plain', 'The card does it.']);
   e.ok(['edit', '2', '--plain', 'The product does it, in words.', '--with', '3']);
   e.ok(['change', 'agree', 'C1', '--words', 'tak']);
-  refused(e, ['accept', '3', '--words', 'tak'], /card 3 has no agreed requirement behind it \(requirement 2 has no criteria of its own\)/);
+  assert.equal(held(e, 3)?.kind, 'none');
 }));

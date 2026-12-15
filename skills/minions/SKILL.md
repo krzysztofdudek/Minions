@@ -25,7 +25,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **State.** The column a card stands in:
   - `ideas`: not accepted; nobody works it.
   - `considering`: taken in for analysis; nobody works it.
-  - `ready`: accepted; the engine takes it when its tag is on the engine's list and the limits allow a new batch (`engine.tags`, `wip`, `pr.open` and `budget.agents.day` in [The settings](<references/The settings.md>)); a fix for a check red on the target (the defect the tool files itself when a check or a standing probe turns red on the target branch) is taken whatever the tags.
+  - `ready`: accepted; the engine takes it when its tag is on the engine's list and the limits allow a new batch (`engine.tags`, `wip`, `pr.open` and `budget.agents.day` in [The settings](<references/The settings.md>)); a fix for a check red on the target (the defect the tool files itself when a check turns red on the target branch) is taken whatever the tags.
   - `owner`: the owner's own task; no agent starts it.
   - `doing`: in an open batch, or carried outside one.
   - `checking`: landed, and a look, a probe, a tick or a review is still missing.
@@ -35,19 +35,19 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Put away.** `defer` puts a card away for later, `drop` for good, `reopen` brings it back; `tag --park` puts a whole tag away. Who may do it: [The commands](<references/The commands.md>), under Who puts a card away.
 - **Stale.** Said of a batch: no commit, change or event for `stale` minutes. Said of a requirement: agreed under a requirement above it whose text changed since, or quoting a source line that changed. The two are unrelated. The setting `stale` also times a session's work on cards in consideration (`stale` in The settings).
 - **Decision and rule.** A decision is recorded with `decide` and has a scope: whom it reaches. A rule is a decision in force that reaches someone's brief. A ruling is a decision recorded without his words, by you, an agent or a session. A boundary is a "do not" of his that holds over every rule. A rule goes to the narrowest scope that fits (Place, below; the scopes: The commands, under `decide`).
-- **Check and probe.** A check is a named command of the board, such as `fast` before each landing and `full` before a release. A probe is a command that exits 1 while a defect exists; a standing probe stays on guard after its card is done. A twin is the probe a worker brings in place of one its card changes; its batch is reviewed before it lands, and it needs no words of his.
+- **Check and probe.** A check is a named command of the board, such as `fast` before each landing and `full` before a release. A probe is a command that exits 1 while a defect exists; it proves its own card and stands guard over nothing once that card is done. A twin is the probe a worker brings in place of a faulty probe of its own card; its batch is reviewed before it lands, and it needs no words of his.
 - **Batch.** The cards of one area that one worker carries on its own branch, in its own checkout (a git worktree).
 - **Brief.** The whole task of a raised agent, printed by `minions brief <B|V|L>`; it holds over this skill for that agent.
 - **Landing.** The tool's move of a reported batch onto the **target**, the branch work lands on, once its checks and probes are green (`land` in The commands).
 - **Record.** The board's history in `.minions/`, which only the tool writes; `minions next` prints its digest.
 - **Engine.** The process that runs the board: it dispatches cards in Ready, starts agents through T3 Code (the owner's agent app, in which each agent is a thread or a step of a workflow), lands and reviews ([Leaving it to the engine](<references/Leaving it to the engine.md>)). It is off until the owner turns it on.
-- **Lead call.** One decision the engine raises a lead agent for, labelled `L<n>`: a stuck batch, a question to the lead that holds cards, a wait nobody holds (`wait.limit` in The settings), ideas about work he commissioned, cards left in consideration (`stale`), a reviewer's note of drift (work beyond what was asked) or of doubt (a protection change it would not clear), a phrase to write in his language.
+- **Lead call.** One decision the engine raises a lead agent for, labelled `L<n>`: a stuck batch, a question to the lead that holds cards, a wait nobody holds (`wait.limit` in The settings), ideas about work he commissioned, cards left in consideration (`stale`), a reviewer's note of drift (work beyond what was asked) or of doubt (a protection change it would not clear).
 - **Protection change.** A landing that touched a test, a probe, a check or a large file, or took a probe off guard; it stays flagged until his `fine` or a reviewer's clearing (Driving by hand).
 - **Requirement tree.** Requirements hang under the ones they came from, else under their tags; a branch is a requirement or a tag with all under it. Each branch is set `written`, `decide` or `ask`: who may agree its requirements (The commands, under `branch`). A requirement's text in force says what the product does today (Keeping the requirements).
 - **Cut.** A task is cut from a requirement when it is filed with `add --from <requirement>`; cutting is finished when `cut --finished` says nothing more comes from it.
 - **Change and pruning.** A change, `C<n>`, is an edit of what is agreed that the tool holds instead of making it: a change above waits for a yes and is then applied at once; a change on its way travels with the cards that build it and comes into force by itself when they have landed; `show C<n>` says which. A pruning says that a situation or a whole branch is out; filed without his words it is a proposal, `X<n>` (Changing what is agreed, in Keeping the requirements).
 - **Selector.** Space-separated terms that must all match, such as `kind:defect area:billing` (the terms: The commands, under `accept`).
-- **Finding.** What a worker's report (its `found` list) or a reviewer's verdict files beside its cards.
+- **Finding.** What a worker's report (its `found` list) or a reviewer's verdict files beside its cards, and any defect an agent files. It is not work: it waits in Ideas, with no release or engine tag, on one list the owner reads at the release (`minions list findings`), and only his `accept --words` takes one in.
 - **Question.** A question to the owner in five parts: the question, what he needs to know, two to four options, the one recommended and why, what happens meanwhile. Until he answers, the work goes on with its default, or the cards it names wait.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** A card's sentences for the owner, which a card filed without his words needs (`--plain`, item 2 of Shaping the board).
@@ -117,7 +117,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 
 1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. When the talk turns to a tag or an area, run `minions rules tag:<t>` (or `area:<a>`) before you answer.
 2. What he says while you talk about a tag goes under that tag, unless he says otherwise.
-3. Putting a thing not yet accepted under a tag that exists is your move. A new tag is his decision: propose it with a name, in a family the board has when one fits, and ask.
+3. Putting a thing not yet accepted under a tag that exists is your move. A new tag is yours too: name it in a family the board has when one fits.
 4. A rule gets the narrowest scope that fits what you were talking about: this card, this tag, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
 5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape under one tag, with the rule scoped to that tag.
 6. A thing on the board is not filed twice: add to the card that holds it.
@@ -150,13 +150,12 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Nothing is worked that is not in Ready.** File it, and it waits for acceptance.
 - **A repository carries no sign of the board.**
   - What that covers: A repository carries no sign of the board, in Driving by hand.
-- **Agents cannot change what protects.** These are his acts, each with his words:
-  - every command or form that The commands marks as his words: among them accepting a card, putting an accepted card away, the changes to an accepted card that `edit` names, a decision with `--accepts` or `--boundary`, a new tag and every change to a tag; each entry names its exceptions;
-  - every setting except the free ones The settings names.
+- **Agents cannot change what protects.** No agent of the board does an act of yours or of his. His acts, each with his words, are one table, and The commands marks each as his words: starting a board, the goal, sharing, closing, writing a release, the settings `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key, taking in an idea or a finding, agreeing what a requirement promises, a pruning in force or lifted, importing, moving another board's tree, rewriting commits, the owed table, his tick and his answer. His words sign acts for one hour after their first use.
+  - Every other act, every setting except his and the free ones The settings names among them, is yours: do it without his words, and it is recorded as the lead's.
 
-  When you need one, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green: report it stuck, or ask.
+  When you need one of his, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records.
-- **Stuck is an answer.** Report it with the question; do not work around it.
+- **A doubt is decided where it is met.** By the reading that keeps what exists, with one line why; what needs his act waits on him and stops nothing else. A lead call that cannot decide closes with `--waits`, and the thing waits for you.
 - **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what is technical and can be undone, and write the rest up for him as one question.

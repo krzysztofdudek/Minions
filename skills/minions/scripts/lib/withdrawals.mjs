@@ -15,7 +15,14 @@ const waitsOnOwner = (b, q, open) => open.some((c) => !!b.stopHold(c))
   || b.openBatches().some((x) => x.takeovers.length >= b.config.get('takeovers') && x.active.some((id) => q.blocks.includes(id)))
   || (!!q.lead && b.originOf(q).by === 'engine');
 
+// a question to the lead about cards that are all finished asks about nothing any more
+function leadQuestionDone(b, q) {
+  const cards = b.heldAll(q);
+  return cards.length > 0 && cards.every((c) => FINISHED.includes(b.column(c)) || !!c.landed);
+}
+
 export function withdrawalFor(b, q) {
+  if (q.to === 'lead') return leadQuestionDone(b, q) ? { why: `every card it holds (${b.heldAll(q).map((c) => c.no).join(' ')}) is done, dropped or landed` } : null;
   if (q.to !== 'owner') return null;
   const open = b.heldAll(q).filter((c) => !FINISHED.includes(b.column(c)));
   if (!open.length) return null;

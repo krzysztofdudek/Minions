@@ -1,36 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { git, withEnv } from './helpers.mjs';
-import { short } from '../lib/util.mjs';
-import { has, absent, open, add, drop, work, gates, runsOf, tip } from './gate-when-kit.mjs';
+import { absent, open, add, drop, work, gates, runsOf, tip } from './gate-when-kit.mjs';
 
-test('a standing probe broken by a commit pushed straight to the target between two landings is charged to that commit, not to the landing after it', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['set', 'probes.when', '2', '--words', 'w']);
-  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['set', 'wip', '9']);
-  work(e, 1, 'B1', add('keep.txt'), { probe: has('keep.txt') });
-  assert.match(e.ok(['land', 'B1']), /^the standing probes \(every 2 landings\) at \S+ after 1 landing: green 1\/1$/m);
-  drop('keep.txt')(e.dir);
-  const broke = tip(e);
-  work(e, 3, 'B2', add('two.txt'));
-  const out = e.ok(['land', 'B2']);
-  assert.match(out, /^B2 landed at /m, 'no landing is stopped');
-  assert.match(out, /^the standing probes \(every 2 landings\) at \S+ after 1 landing: RED P1 \(R\d+\)$/m);
-  assert.match(out, new RegExp(`^${short(broke)} pushed straight to main and broke P1: filed card \\d+ at the top of Ready; landings go on$`, 'm'));
-  assert.doesNotMatch(out, /B2 landed and broke P1/);
-  const p1 = e.events().find((x) => x.do === 'probe.add' && x.no === 1).id;
-  assert.deepEqual(runsOf(e, (r) => r.probe === p1 && r.commit === broke && r.where === 'target').map((r) => r.exit), [1], 'the probe fails at the commit pushed straight to the target');
-  const filed = e.events().find((x) => x.id === gates(e, 'probes').at(-1).filed[0].card);
-  assert.equal(filed.title, `Standing probe P1 of card 1 is red on main since ${short(broke)} pushed straight to main`);
-}));
+const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
+// the record's own line of one setting turned into the line of another, as an older version wrote it: the board reads a changed file again whole
+function oldSetting(e, from, key, value) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir)) {
+    const file = path.join(dir, f);
+    const lines = fs.readFileSync(file, 'utf8').split('\n').map((l) => {
+      if (!l) return l;
+      const x = JSON.parse(l);
+      return JSON.stringify(x.do === 'config' && x.key === from ? { ...x, key, value } : x);
+    });
+    fs.writeFileSync(file, lines.join('\n'));
+    fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
+  }
+}
 
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'fast', '--check', 'fast=node -e 0', '--check', `full=${absent('bad.txt')}`, '--check', 'mid=node -e 0']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.mid.when', '4', '--words', 'w']);
-  e.ok(['set', 'probes.when', '9', '--words', 'w']);
   work(e, 1, 'B1', add('bad.txt'));
   assert.equal(runsOf(e, (r) => r.check === 'full').length, 0);
   const red = e.run(['gate']);
@@ -52,30 +46,31 @@ test('a board configured with land.check, land.probes or checkpoint.check works 
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', 'full=node -e 0']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'land.check', 'full', '--words', 'w']);
-  e.ok(['set', 'land.probes', 'all', '--words', 'w']);
+  e.ok(['set', 'land.parallel', '3', '--words', 'w']);
   e.ok(['set', 'checkpoint.check', 'full', '--words', 'w']);
+  // land.probes is no setting now: a record an older version wrote holds it, so the line is put there by hand
+  oldSetting(e, 'land.parallel', 'land.probes', 'all');
   const written = e.events().length;
   const c = e.json(['config']);
-  assert.deepEqual([c['land.check'], c['checks.full.when'], c['checks.fast.when'], c['probes.when']], ['full', 'landing', 'release', 'landing']);
+  assert.deepEqual([c['land.check'], c['checks.full.when'], c['checks.fast.when'], 'land.probes' in c, 'probes.when' in c], ['full', 'landing', 'release', false, false]);
   assert.equal(e.events().length, written, 'reading the old settings writes nothing');
   assert.equal(e.events().filter((x) => x.do === 'config' && /when$/.test(x.key)).length, 0);
   work(e, 1, 'B1', add('keep.txt'), { probe: has('keep.txt') });
   const { out } = work(e, 2, 'B2', drop('keep.txt'));
-  assert.match(out, /^B2 back to you: P1 \(card 1: card 1\) fails after this change; main was not touched$/m, 'land.probes all: the standing probes still run before every landing');
+  assert.match(out, /^B2 landed at /m, 'land.probes all: the probe of a done card guards no landing');
   assert.equal(runsOf(e, (r) => r.check === 'fast').length, 0, 'land.check full: fast does not run before a landing');
   assert.equal(gates(e).length, 0);
-  e.ok(['set', 'land.probes', 'batch', '--words', 'w']);
   e.ok(['set', 'land.check', 'none', '--words', 'w']);
   const d = e.json(['config']);
-  assert.deepEqual([d['land.check'], d['checks.full.when'], d['checks.fast.when'], d['probes.when']], [null, 'release', 'release', 'release']);
+  assert.deepEqual([d['land.check'], d['checks.full.when'], d['checks.fast.when']], [null, 'release', 'release']);
 }));
 
-test('a board set up as this one, with a fast and a full check and no landing settings, runs fast before a landing, the standing probes every 5 landings and full before a release', withEnv({}, (e) => {
+test('a board set up as this one, with a fast and a full check and no landing settings, runs fast before a landing, no probe of a done card at any landing, and full before a release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'w']);
   const c = e.json(['config']);
-  assert.deepEqual([c['checks.fast.when'], c['probes.when'], c['checks.full.when']], ['landing', 5, 'release']);
+  assert.deepEqual([c['checks.fast.when'], 'probes.when' in c, c['checks.full.when']], ['landing', false, 'release']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'wip', '9']);
   const wt = open(e, 1, { probe: has('keep.txt') });
@@ -87,11 +82,10 @@ test('a board set up as this one, with a fast and a full check and no landing se
     assert.match(e.ok(['land', `B${n}`]), /· fast green in /);
     assert.equal(gates(e).length, 0, `after ${n} landing(s) with more waiting no gate runs`);
   }
-  assert.match(e.ok(['land', 'B5']), /^the standing probes \(every 5 landings\) at \S+ after 5 landings: green 1\/1$/m);
-  assert.match(e.ok(['land', 'B6']), /^the standing probes \(every 5 landings\) at \S+ after 1 landing: green 1\/1$/m);
-  const p1runs = runsOf(e, (r) => r.probe === p1);
-  const own = p1runs.findIndex((r) => r.where === 'landing');
-  assert.deepEqual(p1runs.slice(own).map((r) => r.where), ['landing', 'target', 'target'], 'after its own landing P1 ran only at the two interval runs');
+  const afterOwn = runsOf(e, (r) => r.probe === p1).length;
+  assert.doesNotMatch(e.ok(['land', 'B5']), /standing probes/);
+  assert.doesNotMatch(e.ok(['land', 'B6']), /standing probes/);
+  assert.equal(runsOf(e, (r) => r.probe === p1).length, afterOwn, 'after its own landing P1 runs no more');
   assert.equal(runsOf(e, (r) => r.check === 'full').length, 0);
   e.run(['gate']);
   assert.equal(runsOf(e, (r) => r.check === 'full').length, 1, 'full runs before a release');

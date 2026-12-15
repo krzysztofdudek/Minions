@@ -6,7 +6,7 @@ import { changeParts, changeCards, meetsOf, partOn } from './state.mjs';
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
 // Every sentence is the tool's own: in English, with the lines written for him, counts and addresses put in. An owner who writes in another language is told each
-// sentence as the board's phrase for it, written once in his language by whoever leads the board: until a sentence has one, the thing is held back from him, and told in English once it has waited too long.
+// sentence as the board's phrase for it when the board holds one for every sentence of the thing, and in English otherwise: nothing is held back for a phrase.
 // He reads English unless neither his own words nor the lines written for him read so, and one of them holds letters English has not.
 
 const end = (s) => (/[.!?…]["”»]?$|https?:\/\/\S+$/.test(String(s ?? '').trim()) ? String(s).trim() : `${String(s ?? '').trim()}.`);
@@ -32,8 +32,6 @@ function answers(say) {
   });
 }
 
-const LATEST = 3;
-
 const FOREIGN = /[^\P{L}a-zA-Z]/u;
 
 export function readsEnglishHere(b, written) {
@@ -50,26 +48,9 @@ function told(b, cards, sentences, say, gist, texts = []) {
   const english = { told: [...parts.map((x) => end(x.en)), ...answers(say).map((x) => x.en)], about: parts.map((x) => end(x.en)), gist: gist ?? null, unwritten: [], unclear: [] };
   if (readsEnglishHere(b, written)) return english;
   const all = [...parts, ...answers(say)];
-  const unphrased = [...new Set(all.filter((x) => !b.phrases.has(x.key)).map((x) => x.key))];
-  if (unphrased.length) return { told: null, about: null, gist: null, unwritten: [], unclear: [], unphrased, english };
+  if (all.some((x) => !b.phrases.has(x.key))) return english;
   const his = (x) => end(fillPhrase(b.phrases.get(x.key).text, x.values));
   return { told: all.map(his), about: parts.map(his), gist: gist ?? null, unwritten: [], unclear: [] };
-}
-
-export function reproveTold(b, c, r, needs, say) {
-  const nos = [...new Set((r.reprove.since ?? [r.reprove]).flatMap((m) => m.cards).reverse())].reverse();
-  const reached = nos.map((no) => b.find('card', no)).filter(Boolean);
-  const latest = reached.slice(-LATEST);
-  const when = r.reprove.provenSince ? 'Since it was last proven' : 'Since it was delivered';
-  const waits = needs.tick && needs.look ? 'a fresh look at it and your tick' : needs.tick ? 'your tick' : 'a fresh look at it';
-  const many = reached.length > latest.length;
-  return told(b, [c, ...latest], [
-    line('A requirement you agreed was delivered, and it now has to be proven again: {1}', c.plain),
-    !reached.length ? `${when}, a change reached it`
-      : many ? { ...said(`${when}, ${plural(reached.length, 'piece of work', 'pieces of work')} reached it; the latest ${latest.length}: ${plains(latest)}`, `${when}, {1} pieces of work reached it; the latest {2}: {3}`, [String(reached.length), String(latest.length), plains(latest)]), own: plains(latest) }
-        : line(`${when}, this work reached it: {1}`, plains(reached)),
-    `It waits for ${waits}`,
-  ], say, c.plain);
 }
 
 export function ideaTold(b, c, asks, say) {

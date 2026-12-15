@@ -12,8 +12,8 @@ test('a landing starts its probes several at once, up to land.parallel, and a pr
   for (const k of ['p1', 'p2', 'p4', 'p5']) assert.ok(!overlap(at.p3, at[k]), `the exclusive p3 runs without ${k}`);
   const most = Math.max(...Object.values(at).map((a) => Object.values(at).filter((b) => b.start <= a.start && a.start < b.end).length));
   assert.equal(most, 2, 'never more than land.parallel at once');
-  assert.match(e.ok(['probes']), /^P3 card 3 · standing · runs alone · /m);
-  assert.equal(e.json(['probes']).probes.find((p) => p.label === 'P3').exclusive, true);
+  assert.match(e.ok(['list', 'probes']), /^P3 card 3 · runs alone · /m);
+  assert.equal(e.json(['list', 'probes']).probes.find((p) => p.label === 'P3').exclusive, true);
   assert.match(e.ok(['probe', 'exclusive', 'P3', '--off']), /^P3 runs beside other probes again$/m);
-  assert.equal(e.json(['probes']).probes.find((p) => p.label === 'P3').exclusive, false);
+  assert.equal(e.json(['list', 'probes']).probes.find((p) => p.label === 'P3').exclusive, false);
 }));

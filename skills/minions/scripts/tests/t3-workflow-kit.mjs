@@ -1,7 +1,8 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PATIENCE, until } from './helpers.mjs';
-import { S, settle } from './engine-kit.mjs';
+import { script, PATIENCE, until } from './helpers.mjs';
+import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 
 export const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
@@ -47,7 +48,7 @@ if (args[0] === 'thread' && sub === 'send') {
   fs.appendFileSync(path.join(state, 'sent.jsonl'), JSON.stringify({ thread: args[2], message, wait: args.includes('--wait') }) + '\\n');
   const t = fs.existsSync(thread(id)) ? JSON.parse(fs.readFileSync(thread(id), 'utf8')) : {};
   // asked to stop, a thread at work commits what it has and ends its turn without a report: its run ends with it
-  if (/^Minions here\\. The owner is stopping/.test(message) && t.label && !t.text && !t.stopped) {
+  if (/^Minions here\\. The board's agents are being stopped/.test(message) && t.label && !t.text && !t.stopped) {
     if (t.label.startsWith('B')) {
       fs.writeFileSync(path.join(t.dir, 'half-' + t.label + '.txt'), 'half done\\n');
       spawnSync('git', ['-C', t.dir, 'add', '-A']);
@@ -60,8 +61,8 @@ if (args[0] === 'thread' && sub === 'send') {
     process.exit(0);
   }
   if (t.stopped) fs.writeFileSync(thread(id), JSON.stringify({ ...t, stopped: false }));
-  const reply = t.label && !t.text ? work(t.label, t.dir) : 'nothing left to do';
-  fs.writeFileSync(thread(id), JSON.stringify({ ...t, text: reply }));
+  const reply = t.label && (!t.text || t.ask) ? work(t.label, t.dir) : 'nothing left to do';
+  fs.writeFileSync(thread(id), JSON.stringify({ ...t, text: reply, ask: false }));
   process.stdout.write(JSON.stringify({ threadId: args[2], runId: 'run:thread:' + encodeURIComponent(args[2]) + ':ordinal:2', status: 'completed', reply, error: null }) + '\\n');
 } else if (args[0] === 'thread' && sub === 'show') {
   const id = args[2].replace(/^workflow:/, '');
@@ -148,6 +149,20 @@ if (args[0] === 'thread' && sub === 'send') {
     m(dir, 'brief', label);
     fs.writeFileSync(thread(id), JSON.stringify({ label, dir }));
   }
+  // a step whose worker stops on a question and ends its turn: told the answer in its thread, it does the work then
+  if (mode === 'ask') {
+    const label = p.prompt.match(/brief ([BVL]\\d+)/)[1];
+    const dir = path.join(state, 'worktrees', tname(id));
+    spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
+    m(dir, 'brief', label);
+    fs.writeFileSync(path.join(dir, 'asked-' + label + '.txt'), 'x\\n');
+    spawnSync('git', ['-C', dir, 'add', '-A']);
+    spawnSync('git', ['-C', dir, 'commit', '-q', '-m', 'a start on ' + label]);
+    fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
+    m(dir, 'report', label);
+    fs.writeFileSync(thread(id), JSON.stringify({ label, dir, text: 'I asked which database to use', ask: true }));
+    end = { status: 'completed', result: { reply: 'I asked which database to use', threadId: 'workflow:' + id } };
+  }
   // a step at work in its checkout until it is stopped: its run names its thread only in its step
   if (mode === 'stuck') {
     const dir = path.join(state, 'worktrees', tname(id));
@@ -212,3 +227,18 @@ export const writerOf = (e) => fs.readFileSync(path.join(e.dir, '.minions', 'loc
 export const addWork = (e) => e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
 
 export const sent = (t) => (fs.existsSync(path.join(t.state, 'sent.jsonl')) ? fs.readFileSync(path.join(t.state, 'sent.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+// a board whose worker asks: T3 runs the worker, and a lead that decides nothing leaves the answer to whoever leads the board
+export async function asked(e, t, modes) {
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
+  t.mode(modes);
+  addWork(e);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions, [], 'a fresh board, with no decision of its own');
+  const worker = () => of(e, 'agent.start').find((a) => a.role === 'worker');
+  await drive(e, () => of(e, 'batch.fail').some((x) => x.kind === 'question') && of(e, 'agent.end').some((x) => x.agent === worker()?.id), 'the question');
+  assert.equal(e.json(['show', 'Q1']).to, 'lead');
+  return worker();
+}
+export const workers = (e) => of(e, 'agent.start').filter((a) => a.role === 'worker');

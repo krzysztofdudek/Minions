@@ -3,10 +3,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, TOOL } from './helpers.mjs';
-import { REVIEWER, APPROVE, SEEN, REMOTE, runner, setup, tick, of, settle } from './engine-kit.mjs';
+import { NEWS_WAIT } from '../lib/news.mjs';
+import { HEAD, REVIEWER, APPROVE, SEEN, REMOTE, runner, setup, tick, of, settle, coming } from './engine-kit.mjs';
 
-test('engine: a critical batch gets a reviewer; a confirmed finding goes back to a new worker; the fix lands', withEnv({}, async (e) => {
-  setup(e);
+// a worker that says, each time, how its work meets the card's criteria as they read now
+const MEETS = `${HEAD}const f = 'work-' + label + '.txt';
+fs.writeFileSync(fs.existsSync(f) ? 'fixed-' + label + '.txt' : f, 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { 1: { state: 'done', note: 'see ' + f, criteria: 'it is safe, and the fix is in' } } }));
+m('report', label);
+`;
+
+test('engine: a critical batch gets a reviewer; after a confirmed finding a worker that keeps no thread is not replaced until something new comes; an edit of the criteria of its card brings a new worker whose fix lands', withEnv({}, async (e) => {
+  setup(e, { worker: MEETS });
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
@@ -17,6 +27,9 @@ test('engine: a critical batch gets a reviewer; a confirmed finding goes back to
   assert.match(t2, /A2 reviewer r1 started on V1/);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.doesNotMatch(tick(e), /A3/);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['worker', 'B1', NEWS_WAIT]]);
+  e.ok(['edit', '1', '--add-c', '[see] the fix is in']);
   assert.match(tick(e), /A3 worker w1 started on B1/);
   await settle(e);
   tick(e);
@@ -47,7 +60,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
 test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'remote.mjs', REMOTE), '--words', 'use the script']);
-  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote']).code, 1);
+  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote', '--by', 'agentA']).code, 1);
   assert.equal(e.run(['set', 'runner.reviewer.session', 'elsewhere', '--words', 'w']).code, 1);
   e.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'the reviewer runs in another session']);
   assert.match(e.ok(['runner']), /reviewer: .* · session remote/);

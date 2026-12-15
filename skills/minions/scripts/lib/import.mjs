@@ -169,7 +169,7 @@ export function cmdImport(ctx) {
   const kinds = kindMap(ctx, a.all('kind'));
   const patterns = refPatterns(ctx, a.all('ref'));
   const loop = readJarlLoop(folder, ctx.retry());
-  if (!dry) ctx.requireOwner('importing a Jarl loop onto the board');
+  if (!dry) ctx.requireOwner('import', 'importing a Jarl loop onto the board');
   const p = plan(ctx, loop, kinds, patterns);
   const jarlKinds = [...new Set(loop.issues.map((i) => String(i.kind ?? '').toLowerCase()).filter(Boolean))].sort();
   const kindsText = jarlKinds.map((k) => `${k} → ${kinds[k] ?? 'task'}`).join(' · ');

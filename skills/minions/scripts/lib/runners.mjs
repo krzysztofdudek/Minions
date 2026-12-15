@@ -14,7 +14,7 @@ import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
-import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
+import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
@@ -511,9 +511,9 @@ function threadOfLog(env, runner, text) {
 
 export const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
-export const STOP_MESSAGE = "Minions here. The owner is stopping the board's agents. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer or a lead records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
+export const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer or a lead records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
 
-export const START_MESSAGE = 'Minions here. The owner stopped the board while you worked, and now starts it again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+export const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
 // the T3 thread an agent works in, as its log names it; null for an agent of another runner, or when its log names none
 export function agentThread(ctx, a) {
@@ -579,6 +579,51 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
   child.unref();
   return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
+}
+
+function backText(b, f) {
+  if (f.detail) return cut(f.detail, 1200);
+  if (f.kind === 'changes') return f.review ? `the review ${b.label(f.review)} asks for changes` : 'its review asks for changes';
+  return `a return of the kind ${f.kind}`;
+}
+
+export function toldMessage(b, batch, { answers, news, back }) {
+  const parts = [];
+  if (answers.length) parts.push(`The question you stopped on is answered: ${answers.map((q) => `Q${q.no} "${cut(q.text, 300)}" is answered: "${cut(q.answer.text, 1200)}".`).join(' ')}`);
+  if (back) parts.push(`B${batch.no} came back to you: ${backText(b, back)}.`);
+  if (news && news.kind !== 'answer') parts.push(`New since your turn: ${news.text}.`);
+  return `Minions here. ${parts.join(' ')} Your checkout and your commits are as you left them. Run the brief from your first message again, carry on with your work where you stopped, and end the way it says.`;
+}
+
+// the last worker of a returned batch hears what it is told in its own thread, under the same number and attempt. Null when this machine
+// cannot tell it; 'gone' when T3 no longer has its thread, which is then written down, and only something new brings a fresh worker
+export function resumeTold(ctx, a, told, batch) {
+  const b = ctx.board();
+  const runner = runnerOf(b, a.role);
+  if (!runner || !isT3Runner(runner.cmd) || splitId(a.id)[0] !== writerId(ctx.root)) return null;
+  const env = { ...process.env, ...ctx.env };
+  const thread = agentThread(ctx, a);
+  if (!thread) return null;
+  if (threadInfo(env, thread).state !== 'found') {
+    ctx.append([{ do: 'agent.gone', agent: a.id, thread }]);
+    return 'gone';
+  }
+  const dir = ownerOnlyDir(ctx.local('agents'));
+  const no = a.first;
+  const log = path.join(dir, `A${no}.log`);
+  const result = path.join(dir, `A${no}.result.json`);
+  const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
+  const where = batch.worktree && fs.existsSync(batch.worktree) ? batch.worktree : ctx.root;
+  const answered = told.answers.map((q) => `Q${q.no}`);
+  writeJson(path.join(dir, `A${no}.json`), {
+    argv: launch.argv, verbatim: launch.verbatim, input: toldMessage(b, batch, told), cwd: where, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: batch.worker ?? 'worker', MINIONS_AGENT: `${writerId(ctx.root)}-A${no}` }, bin: BIN, log, result, timeout: runner.timeout,
+    pidFile: path.join(dir, `A${no}.pid`), code: false, group: true,
+  }, { mode: 0o600 });
+  fs.rmSync(result, { force: true });
+  fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${no}`, thread, answered: answered.length ? answered : undefined, back: told.back?.kind, at: new Date(realMs()).toISOString() })}\n`);
+  const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd: where, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
+  child.unref();
+  return ctx.append([{ do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined }])[0];
 }
 
 // an agent the board's stop ended goes on in its own thread when the board starts again; null when its thread is gone, and a new agent then takes its work from its checkout
@@ -716,7 +761,7 @@ function preset(ctx, name) {
   if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `${ctx.m} ${SWITCH}`);
   const role = ctx.args.get('role');
   if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker, reviewer or lead, got ${role}`, ctx.retry());
-  ctx.requireOwner('choosing a runner');
+  ctx.requireConsole('choosing a runner');
   if (p.workflows) {
     refuseWorkflowsOff(ctx, p.cmd, `the ${name} runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set`);
     let file;

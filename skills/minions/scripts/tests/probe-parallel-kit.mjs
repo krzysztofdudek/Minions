@@ -18,7 +18,6 @@ process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 1 : 0);
 export function fiveGuarded(e, parallel, pause = 3000) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', String(parallel), '--words', 'probes at once']);
-  e.ok(['set', 'probes.when', 'landing', '--words', 'standing probes guard each landing']);
   const dir = path.join(e.dir, '.minions', 'probes', 'x');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'times.mjs'), PROBE);
@@ -35,21 +34,14 @@ export function fiveGuarded(e, parallel, pause = 3000) {
   return times;
 }
 
-export function spans(file, { first = false } = {}) {
+export function spans(file) {
   const at = {};
   for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
     const [what, name, ms] = line.split(' ');
     const span = (at[name] ??= {});
-    if (!first || span[what] === undefined) span[what] = Number(ms);
+    span[what] = Number(ms);
   }
   return at;
 }
 
 export const overlap = (a, b) => a.start < b.end && b.start < a.end;
-
-export function probeRuns(e, from) {
-  return e.events().filter((x) => x.do === 'run' && x.probe && x.n > from).map((x) => {
-    const p = e.events().find((y) => y.do === 'probe.add' && y.id === x.probe);
-    return { probe: p.cmd.split(' ')[2], exit: x.exit, tail: x.tail, expect: x.expect, where: x.where, log: e.ok(['log', `R${x.no}`]) };
-  });
-}

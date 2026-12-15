@@ -1,20 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { unheldWaits, unshownWaits } from './waits.mjs';
+import { unheldWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git, dirtyFiles, revParse, isAncestor, topLevel } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
-import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
+import { reviewProbeFolder, showsFault } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
-import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
-import { backReason, rewriteParts } from './moves.mjs';
-import { decisionLine, withheldWaits, unphrasedSentences } from './views.mjs';
-import { phraseHow } from './phrases.mjs';
+import { ownProbes, twinFolder, twinLines } from './twins.mjs';
+import { backReason } from './moves.mjs';
+import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
-import { changeParts, partBase, readAgainText } from './state.mjs';
+import { changeParts, partBase, readAgainText, STOP_FREES, STOPS_SINCE } from './state.mjs';
 import { textOf, leaves, alters } from './rebase.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
@@ -22,24 +21,28 @@ import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
 import { guardedDescription } from './description.mjs';
-import { plainHowLine, ownerSample, strangerHow, NO_TRACE } from './plain.mjs';
+import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
 import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
-import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
+import { PARTS_TEXT, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
-import { flagLines } from './flags.mjs';
+import { flagLines, RETIRED_CALLS } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
-import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
+import { knownRedLines } from './gates.mjs';
 import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
-import { branchText, reachedRequirements } from './requirements.mjs';
+import { branchText } from './requirements.mjs';
 import { stopIntents } from './live.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 
-const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he sees the cards of that tag where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
-const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
-const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Option 1 is his yes and option 2 his no; each carries its act (--act) as the command shows, so that his pick records it. When words of his already on the board settle it, quote them in its context: the tick stays his. When his answer does not tick it, file a card for what he says is missing and close the call with it. Close the call once it is written up.';
+const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), letting them in is his, one question for each tag he plans by (a release, an epic), not one for each card, and the lead puts it to him: close this call as waiting for the lead, with the tag and its cards in the note.';
+const SETTLE_HOW = 'Decide it yourself by the reading that keeps what exists, and say why in one line. Only an act a move below names as the owner\'s goes to him; what you leave unsettled comes back to a lead.';
+const TICK_HOW = 'The tick is the owner\'s own act, and the lead puts it to him: close this call as waiting for the lead, with what he is to look at and where in the note. When words of his already on the board settle it, quote them in the note: the tick stays his. When his answer does not tick it, file a card for what he says is missing and close the call with it.';
+
+export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
+// an agent the board starts runs without a person at its side, so a skill written for a chat with one would stop it at a question nobody reads
+export const NO_USER = 'No user reads you: a skill that says to ask one before picking a reading (such as urd) or to talk to the owner (such as ratatoskr) does not apply here; this brief decides.';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (design or find a cause), hardest (a miss costs the most to find)';
 
@@ -106,6 +109,13 @@ function changeTexts(b, cards) {
 function section(out, title, lines) {
   if (!lines.length) return;
   out.push('', `## ${title}`, ...lines);
+}
+
+// an agent runs the landing checks and what its cards name; a check that reads the CI result runs on the CI, never on this machine
+function agentChecks(b, cards) {
+  const land = b.config.landCheck();
+  const named = new Set([...b.config.landChecks(), ...cards.flatMap((c) => c.criteria.filter((cr) => cr.by === 'run').map((cr) => cr.check || land))]);
+  return b.config.checks().filter((c) => named.has(c.name) && !c.ci);
 }
 
 function neededResources(ctx, cards) {
@@ -213,28 +223,6 @@ function suspendedLines(b, cards) {
   });
 }
 
-function reproveLines(ctx, review, batches, cards) {
-  const b = ctx.board();
-  const dir = reviewCheckout(ctx, review);
-  const diff = dir && review.from && review.to ? git(dir, ['diff', '--no-renames', '--name-only', review.from, review.to, ...(review.paths?.length ? ['--', ...review.paths] : [])], { allowFail: true }) : null;
-  const found = new Map();
-  if (diff?.ok) for (const x of reachedRequirements(ctx, { repo: review.repo ?? null, cards, files: diff.out.split('\n').filter(Boolean) })) found.set(x.card.id, x);
-  const ids = new Set(batches.map((x) => x.id));
-  for (const r of b.cards.values()) {
-    if (r.kind !== 'requirement' || found.has(r.id)) continue;
-    const m = (r.reprove ?? []).filter((x) => ids.has(x.batch)).pop();
-    if (m && b.requirementState(r).reprove && !b.requirementState(r).holds) found.set(r.id, { card: r, files: m.files, none: !m.files.length });
-  }
-  const all = [...found.values()].sort((x, y) => x.card.no - y.card.no);
-  const placed = all.filter((x) => !x.none);
-  const none = all.filter((x) => x.none);
-  const out = placed.slice(0, 20).map((x) => `- requirement ${x.card.no} · ${cut(x.card.title, 100)}: delivered, and this work changes ${x.files.length > 4 ? `${x.files.slice(0, 4).join(', ')} and ${x.files.length - 4} more` : x.files.join(', ')}, ${x.files.length === 1 ? 'one of its places' : 'among its places'}.`);
-  if (placed.length > 20) out.push(`- and ${placed.length - 20} more whose places it changes: ${cut(placed.slice(20).map((x) => x.card.no).join(' '), 300)}`);
-  if (none.length) out.push(`- with no places in code, so every landing reaches them: requirement${none.length > 1 ? 's' : ''} ${cut(none.map((x) => x.card.no).join(' '), 300)}.`);
-  if (out.length) out.push(`Each is to be proven again once this lands (${ctx.cmd('show <requirement>')} gives its text and criteria). Judge whether the work keeps it true: a change that breaks one is a finding that names it as what it breaks.`);
-  return out;
-}
-
 const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
 
 function decisions(b, role, cards) {
@@ -255,7 +243,7 @@ function groundCard(kind, value) {
 // the tree's rules for tests matter to a batch whose cards serve a requirement's [run] criterion, or in a repository where criteria name tests
 const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).some((x) => x.owner.id !== c.id)) || namedTestsOf(b, repo).length > 0;
 
-const TREE_HOW = '   Tests: one you add stands on the one [run] criterion your card serves; with several, say which on the card: "tests": {"<card>.<n>": ["<test>"]}. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve: take it out, file it as an idea.';
+const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name for it on the card: "tests": {"<card>.<n>": ["<test>"]}, or on the one whose text is its exact name. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve stands on no criterion, and nothing asks for it.';
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
@@ -396,7 +384,7 @@ export function workerBrief(ctx, batch) {
   if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
-  out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
+  out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
   if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on a branch of its own for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
   else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
   const catchUp = catchUpOf(ctx, batch);
@@ -446,7 +434,7 @@ export function workerBrief(ctx, batch) {
       const run = f.run ? b.runs.get(f.run) : null;
       const tail = run?.tail ? `: ${cutTail(run.tail, 600)}` : '';
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
-      else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change; when your cards deliberately change what it guards, replace it (rule 2)${tail}`);
+      else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} failed after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no}); when the probe itself is faulty or cannot pass as written, rule 2 says how to replace it${tail}`);
       else if (f.kind === 'tests') back.push(`- ${f.detail} (R${run?.no}): make them pass on your branch, commit, report again${tail}`);
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
@@ -480,7 +468,7 @@ export function workerBrief(ctx, batch) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
-  section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Resources your cards need', resourceLines(ctx, cards, batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), { workers: true }));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
@@ -490,7 +478,6 @@ export function workerBrief(ctx, batch) {
   const inGit = !!ctx.repoDir(batch.repo ?? null, { quiet: true });
   const landsCommit = inGit && (batch.result ?? 'merge') === 'merge' && !batch.here && !deliversPr(b, batch.repo ?? null) && b.config.joinOf(batch.repo ?? null) !== 'ff';
   const several = inGit && cards.length > 1;
-  const standing = replaceable(b, batch);
   const own = ownProbes(b, batch);
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
@@ -499,18 +486,16 @@ export function workerBrief(ctx, batch) {
   out.push('', '## How you work',
     ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
-    ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
-    ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
-    '   A standing probe drives a command or the page, never the tool\'s source.',
+    ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
-    `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead. Each needs a [run] or [see] criterion.`,
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. Each needs a [run] or [see] criterion.`,
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
-    `${k++}. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()} Do not work around it.` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
+    `${k++}. ${DOUBT_HOW} Report that card done and name in its proof the criterion that waits on him.` + (cards.some((c) => c.kind === 'defect') ? ' A defect no command shows: work it by its criteria, and say in the proof what you tried.' : ''),
     ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
     `${k++}. ${plainOwn ? 'Done' : 'Everything committed'}: write your report as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, `B${batch.first}`),
@@ -537,7 +522,7 @@ export function visitBrief(ctx, batch) {
   const goal = cut(b.goal ?? '', 120);
   const base = batch.pr?.base ?? (b.standsOn(batch) && !b.standsOn(batch).landed ? b.standsOn(batch).branch : b.branchOf(batch.repo ?? null));
   const out = [`# Visit brief · the pull request of batch B${n}`];
-  out.push(`You look after the pull request of batch B${n} on the board "${goal}" once: look, act, record what you saw, and stop. Work only in ${batch.worktree}, on branch ${batch.branch}. A visit is no attempt and nobody waits on you: what you leave undone, the next visit takes.`);
+  out.push(`You look after the pull request of batch B${n} on the board "${goal}" once: look, act, record what you saw, and stop. Work only in ${batch.worktree}, on branch ${batch.branch}. A visit is no attempt and nobody waits on you: what you leave undone, the next visit takes.`, NO_USER);
   const dec = decisions(b, 'worker', b.cardsOf(batch.active));
   section(out, 'Boundaries', dec.boundaries);
   const pr = [batch.pr ? `${batch.pr.url} into ${base}` : `not open yet: it goes into ${base}`];
@@ -551,7 +536,7 @@ export function visitBrief(ctx, batch) {
   if (filed.length) pr.push(`remarks filed already, never again: ${[...new Set(filed)].join(' ')}`);
   section(out, 'The pull request', pr);
   section(out, 'Rules in force for you', dec.rules);
-  section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, b.cardsOf(batch.active), batch.repo ?? null));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
   const hold = b.batchHold(batch);
@@ -560,7 +545,7 @@ export function visitBrief(ctx, batch) {
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `   ${NO_TRACE}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
-    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}`,
+    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
       ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
@@ -643,7 +628,6 @@ function pruningSection(out, b, cards) {
   if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these puts out whole, is closed there by itself.');
 }
 
-const GUARDS_SHOWN = 15;
 
 // The reviewer's list is finite: the requirements and criteria of its cards, the prunings in reach, and what the tool already guards.
 function checkLines(ctx, b, cards, repo) {
@@ -667,15 +651,7 @@ function checkLines(ctx, b, cards, repo) {
     if (!r.criteria.length) out.push('   no criterion of its own: its document and its cards say what it holds');
   }
   const checks = b.config.landChecks();
-  const inScope = new Set(cards.map((c) => c.id));
-  const standing = b.standingProbes(repo);
-  const near = standing.filter((p) => {
-    const pc = b.cards.get(p.card);
-    return pc && !inScope.has(pc.id) && b.boundaryOf(pc).requirements.some((r) => reqs.has(r.id));
-  }).sort((x, y) => x.no - y.no);
-  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}; ${plural(standing.length, 'standing probe')}${near.length ? `, ${near.length} under these requirements:` : ''}`);
-  for (const p of near.slice(0, GUARDS_SHOWN)) out.push(`   P${p.no} (card ${b.cards.get(p.card).no}): \`${cut(p.cmd, 120)}\``);
-  if (near.length > GUARDS_SHOWN) out.push(`   and ${near.length - GUARDS_SHOWN} more: ${ctx.cmd('list probes')}`);
+  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}`);
   return out;
 }
 
@@ -697,7 +673,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const cards = b.reviewCards(review);
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
   const only = review.paths?.length ? ` -- ${review.paths.map(quote).join(' ')}` : '';
-  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}${only}\`). Change no file there.`);
+  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}${only}\`). Change no file there.`, NO_USER);
   if (only) out.push(`The board's record is in ${review.paths[0]}, a folder of a repository that holds other work too: the scope is that folder and the files its batches changed, nothing else of the repository.`);
   if (review.merged) out.push(`The batch merged ${targetOf(b, review.repo ?? null).name} at ${short(review.merged)}. The scope leaves out what ${targetOf(b, review.repo ?? null).name} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
   const swaps = batch ? b.swaps(batch) : [];
@@ -716,7 +692,6 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
   section(out, 'Resources your cards need', resourceLines(ctx, cards, reviewCheckout(ctx, review)));
   section(out, 'Suspended, not yours to enforce', suspendedLines(b, cards));
-  section(out, 'Delivered requirements this work reaches, to re-prove', reproveLines(ctx, review, batches, cards));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
@@ -732,8 +707,6 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (edits.length) saw.push(`Tests named on requirements the batch does not serve, which its branch edits, each to judge (${edits.length}): does the requirement still hold as its text says?`, ...edits.map(({ x, t }) => `- "${t.test}", named on criterion ${t.criterion + 1} of requirement ${b.cards.get(t.card)?.no ?? '?'} (B${x.no})`));
   const twins = twinLines(b, batches);
   if (twins.length) saw.push(`Probe replacements the worker reported, each to judge (${twins.length}):`, ...twins);
-  const repairs = repairLines(ctx, b, batches);
-  if (repairs.length) saw.push(`Standing probes changed in place, each to judge (${repairs.length}):`, ...repairs);
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
   if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
@@ -756,7 +729,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   let rule4 = '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.';
-  if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
+  if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
+  const lined = cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review));
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
@@ -768,7 +742,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
-      `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
+      `2. Look first at what was only said: the proof lines and the [see] criteria.${lined ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A line you would word otherwise, a change a user meets with no line, or a line for one nobody notices is never a finding: write the line as it should read under "changelog" in the verdict ({"<card>": "<group>: <line>"}, or null for none), and the verdict puts it on the card.` : ''}`,
       `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
@@ -776,6 +750,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     );
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
+  how.push(`   ${DOUBT_HOW}`);
   let k = 6;
   if (rewrites.length) how.push(`${k++}. Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".`);
   if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
@@ -783,15 +758,15 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: true })} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} ${strangerHow('him')} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it waits for a yes as a task. Each needs a [run] or [see] line in "done".`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: debt })} "title" and "why" are for agents.${debt ? ` A drift entry may reach the owner as a question: write each of its parts the same way. ${strangerHow('him')}` : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
+  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
     `               "done": ["[see] …"], "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
-    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the owner>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
+    `${lined ? ` "changelog": {"${aboutNo}": "fixed: <the line as it should read>"},\n` : ''} "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the owner>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
     '',
@@ -835,7 +810,7 @@ function driftSituation(ctx, lead) {
     moves: [
       `leave it and record why: ${close('--left')} records your ruling, which reaches nobody and names the review`,
       `file the fix as a card: ${ctx.cmd(`add "<title>" --c "<criterion>" --plain "…" --from V${review?.no ?? '<n>'}`)}, then ${close('--card <its number>')}`,
-      `ask the owner, only when the drift goes against words of his that the record holds (${ctx.cmd(`show ${cards[0]?.no ?? '<card>'}`)} gives them) or changes what he sees or gets: ${askCommand(ctx, parts)}, then ${close('--asked <Q>')}`,
+      `ask the lead, who asks the owner, only when the drift goes against words of his that the record holds (${ctx.cmd(`show ${cards[0]?.no ?? '<card>'}`)} gives them) or changes what he sees or gets: ${askCommand(ctx, parts)}, then ${close('--asked <Q>')}`,
     ],
   };
 }
@@ -855,7 +830,7 @@ function doubtSituation(ctx, lead) {
     cards,
     text: `Reviewer ${review?.reviewer ?? '?'} in ${review ? b.label(review) : '?'} doubts a change to what protects, ${label}: ${(j.items ?? []).join('; ')}. The reviewer's line for the owner: "${j.doubt ?? ''}". Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ') || 'none'}. The flag stays open until the owner answers.`,
     moves: [
-      `ask the owner one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile; the second option carries --act "2 restore ${label}", so that picking it files that card: ${askCommand(ctx, parts)} --act "2 restore ${label}", then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
+      `ask the lead one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile. The lead asks the owner, with --act "2 restore ${label}" on the second option, so that his pick of it files that card: ${askCommand(ctx, parts)}, then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
     ],
   };
 }
@@ -878,11 +853,6 @@ function earlierRuling(b, q) {
     .sort((x, y) => y.n - x.n)[0] ?? null;
 }
 
-function placeOf(card) {
-  if (card.area) return `area:${card.area}`;
-  return card.tags.length ? `tag:${card.tags[0]}` : null;
-}
-
 export function leadSituation(ctx, lead) {
   const b = ctx.board();
   if (settles(lead.situation) && lead.situation !== 'stalled') return settleSituation(ctx, lead);
@@ -903,7 +873,6 @@ export function leadSituation(ctx, lead) {
     const before = q && card ? stopsRuledBefore(b, q, card) : [];
     let repeated = q && card ? b.stopsOf(card).filter((x) => x.n > b.ownerWordOn(card) && x.n <= q.n).length : 0;
     if (repeated < 2) repeated = 0;
-    const scopes = ['lead', ...(card && placeOf(card) ? [placeOf(card)] : [])];
     const reading = q ? questionReading(b, q) : null;
     const owed = q ? writeUpOwed(b, q) : null;
     const toldFlags = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
@@ -914,19 +883,18 @@ export function leadSituation(ctx, lead) {
       again: [
         ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
         ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
-        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} since the owner last answered about it: an answer of yours no longer frees it, and the card stays out of work until he answers. Pass it to him.`] : []),
+        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} ${STOPS_SINCE}: an answer of yours no longer frees it: the card stays out of work until ${STOP_FREES}, and this call waits for the lead.`] : []),
       ].join('\n') || null,
       moves: [
         `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
         owed
           ? `answer it yourself only with a write-up for the owner, in three parts he can read without knowing the board (${TOLD_PARTS.map(([, name]) => name).join(', ')}): ${ctx.cmd(`answer Q${q?.no} "…" ${toldFlags}`)}. ${strangerHow('him')}`
           : `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
-        `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
-        `an answer of yours frees card ${card?.no ?? '?'}, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it. When it should stay out of work (set aside, put off, back to ideas), that is the owner's, since only he puts an accepted card away: pass it to him as above; his question holds the card, and no batch takes it until he answers`,
-        `when card ${card?.no ?? '?'} has to wait for another card (it can be done or checked only once that card is done), name that card, since neither your answer nor his frees it into the wait by itself: record the wait yourself when it is technical, ${ctx.cmd(`edit ${card?.no ?? '<card>'} --after <card>`)}, then answer as above; when the wait is his to decide, give the option that holds it the wait act: ${ownerAsk(ctx, `--blocks ${card?.no ?? '<card>'}`, '<one question>?', ' --act "1 wait for <card>"')}. Either way the card stays out of work until that card is done, and nobody asks about the same wait again`,
+        `an answer of yours frees card ${card?.no ?? '?'}, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it. When it should stay out of work (set aside, put off, back to ideas), that is the lead's, since no agent puts an accepted card away: it waits for the lead, as Finish says`,
+        `when card ${card?.no ?? '?'} has to wait for another card (it can be done or checked only once that card is done), name that card, since no answer frees it into the wait by itself: record the wait, ${ctx.cmd(`edit ${card?.no ?? '<card>'} --after <card>`)}, then answer as above. The card stays out of work until that card is done, and nobody asks about the same wait again`,
         ...(again ? [
-          `on the second time, when it is technical: answer it as above and record the rule too, so that the next question of this kind follows it: ${ctx.cmd(`decide "<the rule, in plain words>" ${scopes.map((s) => `--scope ${s}`).join(' ')}`)}`,
-          `on the second time, when it is his (a consent, a ban, a change in what he gets): pass it to him instead, with the rule as option 1; the text of option 1 is recorded as written, and picking it records the rule: ${ownerAsk(ctx, `--blocks ${card?.no}`, '<one question>?', ` --act "1 rule ${scopes.join(' ')}"`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
+          `on the second time, when it is technical: answer it as above, and name in your note the rule the next question of this kind should follow: a rule beyond your own card is the lead's to record`,
+          `on the second time, when it is his (a consent, a ban, a change in what he gets): it waits for the lead, as Finish says`,
         ] : []),
       ],
     };
@@ -957,8 +925,7 @@ export function leadSituation(ctx, lead) {
           `when nobody carries it any more, give it to the engine, which starts a fresh worker: ${ctx.cmd(`takeover B${batch.no} --why "…"`)}`,
         ] : []),
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
-        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ownerAsk(ctx, `--blocks ${cards[0]?.no ?? '<n>'}`, '<the swap you propose, in plain words>?')}`,
-        `ask the owner: ${ownerAsk(ctx)}`,
+        `propose smaller cards in its place: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}`,
       ],
     };
   }
@@ -974,14 +941,11 @@ export function leadSituation(ctx, lead) {
       moves: [
         ...(last ? [`read what the last reviewer printed: ${ctx.cmd(`log A${last.no}`)}`] : []),
         `have a fresh reviewer finish it by hand: ${ctx.cmd(r?.kind === 'debt' ? `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}` : `review B${batches[0]?.no ?? '?'}`)} gives V${r?.no ?? '?'} a new code and prints the reviewer's prompt; the engine then starts it no more`,
-        `ask the owner, with what you found: ${ownerAsk(ctx)}. His moves: raise attempts, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch`,
+        `raising attempts, changing the reviewer runner or cancelling the batch is the lead's: it waits for the lead, as Finish says, with what you found`,
       ],
     };
   }
-  if (lead.situation === 'word') return wordSituation(ctx, lead);
-  if (lead.situation === 'phrase') return phraseSituation(ctx, lead);
-  if (lead.situation === 'plain') return plainSituation(ctx, lead);
-  if (lead.situation === 'keeps') return keepsSituation(ctx, lead);
+  if (RETIRED_CALLS.includes(lead.situation)) return { cards: b.cardsOf(lead.cards ?? []), gone: true, text: 'The engine no longer makes this kind of call: what it was raised for is for whoever leads the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "no longer made"`)}`] };
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
@@ -991,155 +955,68 @@ export function leadSituation(ctx, lead) {
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
     moves: [
       `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}. A criterion is \`[owner]\` only for what needs his eyes or his judgement; what a check, a command or someone's look can observe is \`[run]\` or \`[see]\`. An \`[owner]\` criterion also says what he looks at and where.`,
-      `ask the owner where his intent is not clear from his words: ${ownerAsk(ctx)}`,
-    ],
-  };
-}
-
-function wordSituation(ctx, lead) {
-  const b = ctx.board();
-  const q = b.questions.get(lead.ref);
-  const cards = q ? b.heldCards(q) : [];
-  if (!q || b.rewriteWhy(q) !== 'language') return { cards, gone: true, text: 'The question this call was raised for no longer waits to be written in the owner\'s language.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  const said = ownerSample(b);
-  const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
-  return {
-    cards,
-    text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. ${b.toRewrite(q) ? 'He does not see it until it is written in his language.' : 'Nobody wrote it in his language in time, so he sees it in English until it is.'}`,
-    moves: [
-      `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
-    ],
-  };
-}
-
-function phraseSituation(ctx, lead) {
-  const b = ctx.board();
-  const wanted = unphrasedSentences(ctx);
-  if (!wanted.length) return { cards: [], text: 'No sentence of the tool waits for a phrase in the owner\'s language any more.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "none waits"`)}`] };
-  return {
-    cards: [],
-    text: `The owner writes on this board in another language. What waits on him is told in the tool's own sentences, each written once in his language as the board's phrase for it, and ${plural(wanted.length, 'sentence')} ${wanted.length > 1 ? 'have' : 'has'} none yet, so what is told in ${wanted.length > 1 ? 'them' : 'it'} is held back from him until ${wanted.length > 1 ? 'they have' : 'it has'}:\n${wanted.map((k) => `  ${k}`).join('\n')}`,
-    moves: [
-      `write a phrase for each, ${phraseHow(b)}: ${ctx.cmd('phrase "<the sentence as listed>" "<the same in his language>"')}; a sentence with "(s)" stands for every count, so write it so that it reads well with any number`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --note "<one line>"`)}`,
-    ],
-  };
-}
-
-function plainSituation(ctx, lead) {
-  const b = ctx.board();
-  const c = b.cards.get(lead.ref);
-  if (!c || c.plain) return { cards: [], gone: true, text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
-  const said = ownerSample(b);
-  const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
-  const waits = withheldWaits(ctx).find((it) => it.unwritten.some((x) => x.id === c.id));
-  if (waits) return {
-    cards: [c],
-    text: `${c.no} ${c.title} is part of something that waits on the owner (${waits.name}), and the owner is told about that thing from the lines for him of its cards. This card has none, so he does not see it until it has one. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
-    moves: [
-      `write the line in the language of his words, or in English when he has written none, for a person who has read nothing of the board: ${ctx.cmd(`edit ${c.no} --plain "<${c.kind === 'requirement' ? 'what it gives him' : 'what it changes for him'}, in 1 to 3 sentences, with no number, label or file name>"`)}`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
-    ],
-  };
-  if (redCheckCard(c)) return {
-    cards: [c],
-    text: `${c.no} ${c.title} is a check the tool filed itself, because it went red. A red check shows that it stopped passing, not that the problem it guards is back: a check can be out of date after the page changed, and nobody has looked yet whether the problem is there. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
-    moves: [
-      `write the line in the language of his words, or in English when he has written none: say that the check went red and that whether the problem it guards came back is still being checked, and never that the problem is back: ${ctx.cmd(`edit ${c.no} --plain "<the check went red; whether what it guards came back is still being checked; what he meets meanwhile>"`)}`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
-    ],
-  };
-  return {
-    cards: [c],
-    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
-    moves: [
-      `write the line in the language of his words, or in English when he has written none: ${ctx.cmd(`edit ${c.no} --plain "<what goes wrong for the owner, when he meets it, and what he loses>"`)}`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
-    ],
-  };
-}
-
-function keepsSituation(ctx, lead) {
-  const b = ctx.board();
-  const q = b.questions.get(lead.ref);
-  const cards = q ? b.cardsOf(b.builtUnder(q.id).flatMap((x) => (x.active.length ? x.active : x.cards))) : [];
-  if (!q || b.defaultRead(q) !== 'unread') return { cards, gone: true, text: 'The answer this call was raised for is read already.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it is read already"`)}`] };
-  const built = b.builtUnder(q.id);
-  const options = q.options.map((o, i) => `${i + 1}. ${o}${o === q.default ? ' (the default)' : ''}`).join('; ');
-  const read = (how) => ctx.cmd(`answer Q${q.no} --read ${how} --note "<how his words say it>"`);
-  return {
-    cards,
-    text: `Q${q.no} asked: "${q.text}"${options ? ` Its options: ${options}.` : ''} Meanwhile it runs on its default: "${q.default}". The answer is "${q.answer.text}"${q.answer.who ? `, from ${q.answer.who}` : ''}. The tool reads only English words for whether an answer keeps a default, and these it cannot settle, so the default stays in force and nothing is sent back until they are read.${built.length ? ` Built under the default: ${built.map((x) => `B${x.no} (${x.state})`).join(', ')}; an answer against it sends what is not landed back to its worker.` : ''}`,
-    moves: [
-      `when his words keep the default (they say to leave it, or name the default in other words): ${read('keeps')}`,
-      `when they choose anything else, or change the default: ${read('against')}`,
-      ...built.filter((x) => x.state === 'reported').map((x) => `send B${x.no} back to work: a fresh worker takes it over, and nothing lands it until that worker reports: ${ctx.cmd(`takeover B${x.no} --why "…"`)}`),
     ],
   };
 }
 
 function waitSituation(ctx, lead) {
   const b = ctx.board();
-  const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
+  const w = unheldWaits(ctx).find((x) => x.key === lead.key);
   const cards = b.cardsOf(w?.cards ?? lead.cards ?? []);
   if (!w) return { cards, gone: true, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
   const open = b.questionsOpen().filter((q) => w.cards.some((id) => q.blocks.includes(id) || q.card === id) && b.takeable(q));
-  const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to repair a defect no command shows, and whether to show it first, is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${['unshown', 'unheld'].includes(w.kind) ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'ask him again in a question that says only that'}`);
-  const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && !q.answer.takenBack && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
+  const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to do the work is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${w.kind === 'unheld' ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'it waits for his answer, and the work goes on with its default'}`);
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
-    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `it stopped on the same thing after an answer, so no ruling of yours frees it: pass it to the owner, and his question holds the card until he answers: ${w.move}. When the stop is about a proof the tool refuses, give an option that accepts it the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"; his pick does it, and the next worker lands the card without asking again`],
+    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `it stopped on the same thing after an answer, so no ruling of yours frees it: it stays out of work until ${STOP_FREES}. Only the session that leads the board gives it its criteria or why, so what the stops lacked is its call: this call cannot free the card, and it waits for that session, as Finish says`],
     twin: [`keep one batch and cancel the other: ${w.move}`],
     unheld: [`read it and what it waits for: ${ctx.cmd(`show ${b.cards.has(w.ref) ? cardNo : b.label(w.ref)}`)}`, `bring what it waits for, or free it from that: ${w.move}`],
-    silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],
-    unshown: [`show the fault with a probe that exits 1 on the target (any other failure, such as a setup that breaks or an option the target lacks, shows nothing): ${w.move}. Run the code of the current directory, on a throwaway board, never the live record. Write the command against {dir}: a command that names the main checkout's path is refused.`, `a fault of a command that records (ask, add, decide, answer and the rest) is shown on a board made for the run: --root <a new temporary folder> on every command, removed when the run ends. Never show it on the board you lead.`, ...(answer ? [`his answer to Q${answer.no}, "${answer.answer.text}", decides it: when it says to repair it, take it into work on that word: ${ctx.cmd(`accept ${cardNo} --note "his answer to Q${answer.no}: <his words>" --line "…"`)}; when it says to leave it, put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…" --line "…"`)}`] : []), `when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence (a red run, a failing CI run): ${ctx.cmd(`accept ${cardNo} --note "<the other evidence, in one line>" --line "…"`)}; or put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…" --line "…"`)}`, `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`],
+    silent: [`read what it printed last: ${w.move}`, 'stopping it is the lead\'s (minions stop): when it hangs, it waits for the lead, as Finish says'],
   }[w.kind] ?? [];
   const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
   const sends = [...new Set([b.batches.get(w.ref), ...cards.map((c) => b.batchOf(c))])]
     .filter((x) => x?.state === 'reported')
     .map((x) => `send B${x.no} back to work: a fresh worker takes it over, and nothing lands it until that worker reports: ${ctx.cmd(`takeover B${x.no} --why "…"`)}`);
-  if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: [...back, ...own, ...sends] };
   return {
     cards,
     text: `Nobody holds this: ${w.what}, since ${w.since} (${w.long}).${named}`,
-    moves: [...back, ...own, ...sends, `write it up for the owner when it is his: ${ownerAsk(ctx)}`],
+    moves: [...back, ...own, ...sends],
   };
 }
 
 const CLOSES_MOVED = new Set(['escalated', 'wait', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled']);
-const CLOSES_HOW = 'It closes once its thing moved, or --made names an open Q, B or other card that holds it.';
+const CLOSES_HOW = 'It closes once its thing moved, or --made names what holds it: a question you asked or a batch you started since it opened, or an open card one of its cards waits on (edit <card> --after <the card that holds it> makes it wait).';
 const GONE_HOW = 'It closes as done, not as a failed call: what it was raised for no longer waits.';
 
 // his answer to what the engine asked once earlier calls on the same thing were used up; a settling call and a defect nothing shows say it in their own text
 function heardBefore(b, lead, cards) {
-  if (!['escalated', 'shape', 'stalled', 'wait'].includes(lead.situation) || lead.key?.startsWith('unshown:')) return [];
+  if (!['escalated', 'shape', 'stalled', 'wait'].includes(lead.situation)) return [];
   const calls = [...b.leads.values()].filter((l) => l.situation === lead.situation && l.ref === lead.ref && l.key === lead.key && l.n < lead.n);
   const q = saidAbout(b, calls, cards.map((c) => c.id));
   return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said. Words of his about the board's agents are the console's to record: ${stopIntents()}.`] : [];
 }
 
-function noEngineTagsLine(ctx) {
-  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: ${ctx.cmd(`set engine.tags "<tags>" --words "<the owner's exact words>"`)}`;
+// a lead call reads it, and an agent records nothing in his name: the line names no command of his
+function noEngineTagsLine() {
+  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list, the setting engine.tags, changes with the owner's words, which the console records`;
 }
 
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
-  const standing = b.standingProbes(undefined);
-  const probed = (s.cards ?? []).some((c) => standing.some((p) => p.card === c.id));
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine()];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
-  const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
-  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
+  const ruling = `A decision of yours that changes what the owner sees or gets is a question that runs on your choice: ask it in five parts, the option you chose as --meanwhile <n> and its card as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}); the lead asks him when it is his. Your choice holds at once; an answer against it sends back what was built under it. Other rulings reach only your cards: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}; wider ones are the lead's.`;
+  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')}`, `${DOUBT_HOW} Never yours: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents.`]);
   section(out, 'Rules in force for you', dec.rules);
   // the close refuses a decision for every wait but a silent agent's, which may stay as it is
   const madeKinds = lead.situation === 'wait' && !lead.key?.startsWith('silent:') ? '<Q|B|card>' : '<D|Q|card|B|V>';
-  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
-  const made = lead.situation === 'phrase' ? ['The call counts as failed while a sentence still waits for its phrase.'] : ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
-  out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
+  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
+  const made = ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
+  out.push('', '## Finish', ctx.cmd(finish), ...made, `Not yours, or you cannot decide it: ${ctx.cmd(`lead L${lead.no} --waits --note "<what it waits for>"`)}; it waits for the lead. Never hand it to the owner.`, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }
 

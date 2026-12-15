@@ -40,7 +40,7 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));
 
-test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes', withEnv({}, async (e) => {
+test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes; once its leads are used up it waits for whoever leads the board, and the owner is not asked', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
   await stallReview(e);
@@ -54,12 +54,10 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.equal(e.json(['show', 'L1']).state, 'open', 'a note alone moves nothing: the call does not close');
   tick(e);
   await settle(e);
-  assert.match(tick(e), /Q1 to the owner/, 'two leads, as attempts allows, left the review where it was');
+  assert.doesNotMatch(tick(e), /to the owner|lead lead started/, 'two leads, as attempts allows, left the review where it was');
   tick(e);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 1]);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 0]);
   assert.equal(e.json(['health']).stalled.value, 1);
-  e.ok(['review', 'B1']);
-  assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
 }));
 
 test('engine: a lead call the engine raises is titled as a lead call', withEnv({}, async (e) => {

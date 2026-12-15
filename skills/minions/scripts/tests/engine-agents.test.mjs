@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, until, midday, firstPid } from './helpers.mjs';
+import { engineCtx } from '../lib/engine.mjs';
 import { pidAlive } from '../lib/util.mjs';
+import { watchEvents } from '../lib/watch.mjs';
 import { HEAD, GO, SLOW, go, setup, tick, of, settle, budgetOfOne, openQuestions } from './engine-kit.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
@@ -72,10 +74,10 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   assert.match(t, /A1 ended: lost/);
   assert.match(t, /A2 worker w1 started on B1/);
   await until('the first agent is gone', () => !pidAlive(first));
-  const r = e.run(['stop', 'A2']);
+  const r = e.run(['stop', 'A2', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /stopping A2 is the owner's/);
-  assert.match(e.ok(['stop', 'A2', '--words', 'stop it']), /A2 stopped: B1 goes to its next attempt/);
+  assert.match(r.err, /stopping A2 is the console's: this call comes from agentA/);
+  assert.match(e.ok(['stop', 'A2']), /A2 stopped: B1 goes to its next attempt/);
   assert.equal(of(e, 'agent.end').pop().state, 'lost');
   for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
     await until(`agent ${p} is gone`, () => !pidAlive(p));
@@ -121,26 +123,21 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   }
 }));
 
-test('engine: the budget question is withdrawn when nothing is left to start, and asked again when something is', withEnv({ env: midday() }, async (e) => {
+test('engine: a reached daily budget asks the owner nothing, whether or not something is left to start: next and the watch name it as a wait', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
-  assert.deepEqual(openQuestions(e), ['Q1']);
   await settle(e);
   tick(e);
-  assert.deepEqual(openQuestions(e), ['Q1']);
-  e.ok(['set', 'checkpoint.cards', '100', '--words', 'w']);
+  assert.deepEqual([openQuestions(e), of(e, 'question').length], [[], 0], 'nobody is asked');
+  assert.match(e.ok(['next']), /^the daily budget of agents is used \(1 of 1 today\): the engine starts no agent until tomorrow, or until budget\.agents\.day is raised$/m);
+  assert.deepEqual(watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'stuck').map((x) => x.line), ['the engine waits: the daily budget of agents is used (1 of 1 today): the engine starts no agent until tomorrow, or until budget.agents.day is raised']);
   e.ok(['mark', '2', 'dropped', '--why', 'not needed', '--words', 'drop it']);
-  e.ok(['set', 'runner.reviewer.cmd', '', '--words', 'no reviewer']);
-  assert.match(tick(e), /Q1 withdrawn: nothing is left to start/);
-  assert.deepEqual(openQuestions(e), []);
-  const before = e.events().length;
-  assert.equal(tick(e), '');
-  assert.equal(e.events().length, before);
+  tick(e);
   e.ok(['add', '--tag', 'feature:work', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
-  assert.match(tick(e), /Q2 to the owner: Today's limit on helpers started is reached/);
-  assert.deepEqual(openQuestions(e), ['Q2']);
+  tick(e);
+  assert.equal(of(e, 'question').length, 0, 'still nobody is asked');
 }));
 
 test('engine: a used budget on a board with nothing to start asks nothing', withEnv({ env: midday() }, async (e) => {
@@ -153,37 +150,36 @@ test('engine: a used budget on a board with nothing to start asks nothing', with
   assert.deepEqual(openQuestions(e), []);
 }));
 
-test('engine: the budget question is withdrawn when a new day begins', withEnv({ env: midday() }, async (e) => {
+test('engine: the wait for a reached daily budget ends when a new day begins', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
-  assert.deepEqual(openQuestions(e), ['Q1']);
-  e.ok(['engine', 'off', '--words', 'stop']);
+  assert.match(e.ok(['next']), /^the daily budget of agents is used/m);
   const dir = path.join(e.dir, '.minions', 'events');
   const old = new Date(Date.now() - 2 * 86400000).toISOString();
   for (const f of fs.readdirSync(dir)) {
     const file = path.join(dir, f);
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"at":"[^"]*"/g, `"at":"${old}"`));
   }
-  assert.match(tick(e), /Q1 withdrawn: a new day began/);
-  assert.deepEqual(openQuestions(e), []);
+  assert.doesNotMatch(e.ok(['next']), /daily budget/);
+  assert.deepEqual(watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'stuck'), []);
+  assert.equal(of(e, 'question').length, 0);
 }));
 
-test('engine: the budget question is withdrawn as soon as its limit is no longer reached', withEnv({ env: midday() }, async (e) => {
+test('engine: the wait for a reached daily budget ends as soon as its limit is no longer reached', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
-  e.ok(['engine', 'off', '--words', 'stop']);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'the same']);
-  assert.doesNotMatch(tick(e), /withdrawn/);
-  assert.deepEqual(openQuestions(e), ['Q1']);
+  assert.match(e.ok(['next']), /^the daily budget of agents is used/m);
   e.ok(['set', 'budget.agents.day', '5', '--words', 'five a day']);
-  assert.match(tick(e), /Q1 withdrawn: the daily budget of agents is no longer used up/);
-  assert.deepEqual(openQuestions(e), []);
+  assert.doesNotMatch(e.ok(['next']), /daily budget/);
+  assert.match(tick(e), /worker \S+ started on B2/);
+  assert.equal(of(e, 'question').length, 0);
 }));

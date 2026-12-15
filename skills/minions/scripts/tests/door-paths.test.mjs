@@ -42,38 +42,23 @@ const ctxOf = (e) => {
   return ctx;
 };
 
-test('a card with no agreed requirement behind it is held at every hand-out and refused by every act that would put it into work or close it; cards in work finish as they are', withEnv({}, (e) => {
+test('a card with no agreed requirement behind it is held at no hand-out: it is handed out and closed like any other, and requirements counts it as worked without one; cards in work finish as they are', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
   owner(e, ['set', 'engine.tags', 'rel']);
   const held = early(e, 'held card');
   const working = early(e, 'working card');
   const out = e.ok(['dispatch', String(working)]);
   const batch = out.match(/^(B\d+) open: /m)[1];
-  const { req } = tree(e);
+  tree(e);
 
   assert.equal(column(e, held), 'ready');
-  const shown = e.ok(['show', String(held)]);
-  assert.match(shown, /^blocked by: no agreed requirement behind it$/m);
-  refused(e, ['dispatch', String(held)], /card \d+ is blocked by no agreed requirement behind it/);
-  refused(e, ['dispatch', String(held), '--here'], /card \d+ is blocked by no agreed requirement behind it/);
-  refused(e, ['dispatch', String(held), '--bring'], /card \d+ is blocked by no agreed requirement behind it/);
-  refused(e, ['dispatch', String(held), '--force'], /card \d+ is blocked by no agreed requirement behind it/);
+  assert.doesNotMatch(e.ok(['show', String(held)]), HELD);
   const b = ctxOf(e).board();
-  assert.ok(!proposals(b).some((p) => p.cards.some((c) => c.no === held)), 'the engine and the lead are offered no batch with it');
-  assert.ok(b.blocked(b.cardOf(String(held))), 'the lead reads it blocked, as the engine does');
-
-  refused(e, ['land', '--here', String(held)], /card \d+ is blocked by: no agreed requirement behind it: landing it here is refused; nothing is recorded/);
-  refused(e, ['done', String(held), '--note', 'by hand'], /closing it done is refused/);
-  refused(e, ['carry', String(held), '--carrier', 'a thread', '--progress', 'progress.md'], /carrying it is refused/);
-  refused(e, ['send', String(held), '--to', path.join(e.base, 'out.json')], /sending it to another board is refused/);
-  refused(e, ['add', 'a thing already done', '--done', '--note', 'made', ...words], /a card filed done is blocked by: no agreed requirement behind it: filing it done is refused; nothing is recorded/);
-  assert.match(owner(e, ['add', 'a register entry', '--done', '--note', 'made', '--result', 'record']), /done/, 'a register entry for something outside the product passes');
-  assert.match(owner(e, ['add', 'a backed thing already done', '--from', String(req), '--done', '--note', 'made']), /done/, 'a card under an agreed requirement may be filed done');
-
-  const next = e.ok(['next']);
-  assert.match(next, /^held at hand-out, no agreed requirement behind it: 1 card in Ready; back them in rank order: \d+ .*home \d+ \d+$/m);
-  assert.match(e.ok(['owner']), /^1 card waits for a requirement before anyone works it: the lead puts each under one, in rank order$/m);
-  assert.deepEqual(e.json(['owner']).unbacked.ready, [held]);
+  assert.ok(!b.blocked(b.cardOf(String(held))), 'the lead and the engine read it free');
+  assert.doesNotMatch(e.ok(['next']), /held at hand-out/);
+  assert.doesNotMatch(e.ok(['owner']), /waits for a requirement before anyone works it/);
+  assert.equal(e.json(['owner']).unbacked, undefined);
+  assert.match(owner(e, ['add', 'a thing already done', '--done', '--note', 'made']), /done/, "his words back a card filed done");
 
   const wt = wtOf(out);
   commitFile(wt, 'working.txt', 'working\n', 'working');
@@ -81,12 +66,12 @@ test('a card with no agreed requirement behind it is held at every hand-out and 
   assert.equal(column(e, working), 'checking');
   assert.doesNotMatch(e.ok(['show', String(working)]), /requirement behind it/, 'nothing holds it for a requirement: it waits only for its look');
 
-  e.ok(['home', String(held), String(req)]);
-  assert.doesNotMatch(e.ok(['show', String(held)]), HELD, 'once a requirement backs it, nothing holds it');
-  assert.equal(e.json(['owner']).unbacked.line, null);
+  e.ok(['done', String(held), '--note', 'by hand']);
+  assert.equal(column(e, held), 'checking', 'closing it done is not refused');
+  assert.match(e.ok(['requirements']), /^worked with no requirement behind them: 0 cards$/m, 'both were taken in by his words, which back them');
 }));
 
-test('every way around the door brings a card back to the same wall: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
+test('every way back brings a card to Ready free to be handed out, with no wall: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
   const considered = early(e, 'considered card');
   const dropped = early(e, 'dropped card');
@@ -104,7 +89,8 @@ test('every way around the door brings a card back to the same wall: consider --
   const { req } = tree(e);
   const wall = (no, how) => {
     assert.equal(column(e, no), 'ready', `${how} brings it back to Ready`);
-    refused(e, ['dispatch', String(no)], /is blocked by no agreed requirement behind it/);
+    const b = ctxOf(e).board();
+    assert.ok(!b.blocked(b.cardOf(String(no))), `${how} leaves it free to be handed out`);
   };
 
   e.ok(['consider', String(considered), '--back']);
@@ -133,8 +119,8 @@ test('every way around the door brings a card back to the same wall: consider --
   fs.writeFileSync(path.join(loop, 'log.md'), '# Log\n\n- 2026-11-02 09:00 by jarl · opened · Weekly totals.\n- 2026-11-02 09:01 key 20261102T0901-aaaa by owner · filed 1 · Export the weekly totals\n');
   owner(e, ['import', 'jarl', path.dirname(loop)]);
   const imported = e.json(['list', 'cards']).cards.find((c) => c.title === 'Export the weekly totals');
-  if (imported.column === 'ready') wall(imported.no, 'import jarl');
-  else refused(e, ['accept', String(imported.no), ...words], /has no agreed requirement behind it/);
+  if (imported.column !== 'ready') owner(e, ['accept', String(imported.no)]);
+  wall(imported.no, 'import jarl');
 
   const other = new Env({ git: false });
   try {
@@ -146,10 +132,10 @@ test('every way around the door brings a card back to the same wall: consider --
   }
   owner(e, ['take', path.join(e.base, 'sent.json')]);
   const taken = e.json(['list', 'cards']).cards.find((c) => c.title === 'sent card');
-  if (taken.column === 'ready') wall(taken.no, 'take');
-  else refused(e, ['accept', String(taken.no), ...words], /has no agreed requirement behind it/);
+  if (taken.column !== 'ready') owner(e, ['accept', String(taken.no)]);
+  wall(taken.no, 'take');
 
-  // another board's export moved here keeps a card in Ready as it stood there, and the wall holds it until this board's tree backs it
+  // another board's export moved here keeps a card in Ready as it stood there
   const away = new Env({ git: false });
   const dir = path.join(e.base, 'moved');
   try {
@@ -164,14 +150,15 @@ test('every way around the door brings a card back to the same wall: consider --
   const moved = e.json(['list', 'cards']).cards.find((c) => c.title === 'moved card');
   wall(moved.no, 'requirements import');
 
-  owner(e, ['add', 'print the footer', '--from', String(req), '--c', '[see] the footer prints', '--plain', 'A footer.']);
+  e.ok(['add', 'print the footer', '--from', String(req), '--c', '[see] the footer prints', '--plain', 'A footer.']);
   const backed = lastNo(e);
+  if (column(e, backed) !== 'ready') e.ok(['accept', String(backed), '--note', 'it builds the invoices', '--line', 'Stopka.']);
   assert.equal(column(e, backed), 'ready');
   refused(e, ['edit', String(backed), '--unfrom', String(req)], new RegExp(`card ${backed} would be left with no agreed requirement behind it: requirement ${req} is the last agreed requirement it stands under; nothing is recorded`));
   assert.match(e.run(['edit', String(backed), '--unfrom', String(req)]).all, new RegExp(`home ${backed} <requirement>`), 'it names the way to put the replacement first');
 }));
 
-test('a fix for a check red on the target is handed out at once with nothing behind it, lands, and stays in Checking until a requirement backs it', withEnv({}, (e) => {
+test('a fix for a check red on the target is handed out at once with nothing behind it, lands and closes', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells', '--check', 'fast=node -e "process.exit(require(\'fs\').existsSync(\'broken\')?1:0)"']);
   owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);
   const { req } = tree(e);
@@ -194,10 +181,8 @@ test('a fix for a check red on the target is handed out at once with nothing beh
   git(wt, 'rm', '-q', 'broken');
   git(wt, 'commit', '-q', '-m', 'mend it');
   assert.match(e.run(['report', batch, '--done', 'all'], { cwd: wt }).all, new RegExp(`^${batch} landed at `, 'm'));
-  assert.equal(column(e, no), 'checking', 'it landed, and waits for a requirement behind it');
-  assert.match(e.ok(['show', String(no)]), /an agreed requirement behind it|no agreed requirement behind it/);
-  assert.match(e.ok(['accept', String(no), '--under', `${req}.1`, '--note', 'the menu shows the totals', '--line', 'Naprawa trzyma się wymagania.']), new RegExp(`^${no} stands under criterion 1 of requirement ${req}`, 'm'));
-  assert.equal(column(e, no), 'done', 'once backed it closes');
+  assert.equal(column(e, no), 'done', 'it closes with nothing behind it');
+  assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 1 card \\(${no}\\)$`, 'm'));
 }));
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome; given names, it runs only those it has
@@ -261,7 +246,7 @@ test('at the first start under the rule, a requirement agreed before with every 
   assert.match(list, new RegExp(`^${red} · invoices round each line · the tests of criterion 1 are red at the tip`, 'm'));
   assert.match(list, new RegExp(`^then: ${receipts} \\(1\\)$`, 'm'));
   assert.doesNotMatch(list, new RegExp(`^${busy} · `, 'm'), 'one branch at a time');
-  assert.match(e.ok(['next']), new RegExp(`^agreed before the rule and not seen proven: 3 requirements in 2 branches; the lead goes through them a branch at a time, branch ${invoices} \\(invoices\\) first \\(2\\): .*requirements --first-day ${invoices}$`, 'm'));
+  assert.doesNotMatch(e.ok(['next']), /agreed before the rule/, 'the list of the first day stays in requirements --first-day, out of next');
   assert.deepEqual(e.json(['requirements', '--first-day', String(receipts)]).listed.map((x) => x.requirements.map((r) => r.card)), [[busy]]);
 
   owner(e, ['add', 'invoices show the date', '--kind', 'requirement', '--from', String(invoices), '--plain', 'Dates.', '--c', '[run] dated']);

@@ -13,8 +13,6 @@ function setup(e) {
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  // no interval gate may run the probe here: the test must see the engine's own pass over checking cards run it
-  e.ok(['set', 'probes.when', 'landing', '--words', 'probes at landings only']);
 }
 
 function land(e, card, batch, file) {

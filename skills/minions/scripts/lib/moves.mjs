@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel, staleDocumentText } from './state.mjs';
-import { askCommand } from './asked.mjs';
+import { byRank, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -13,7 +12,7 @@ import { runnerOf } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
-import { cardWaits, unshownWaits } from './waits.mjs';
+import { cardWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
@@ -25,7 +24,7 @@ import { shutText, windowsText } from './windows.mjs';
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
-  const cards = b.cardsIn('ready').filter((c) => !c.carried && b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
+  const cards = b.cardsIn('ready').filter((c) => !c.carried && b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
@@ -52,15 +51,13 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
   return every ? out : out.filter((g) => !g.shut).slice(0, slots);
 }
 
-export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMap((w) => w.cards))) {
-  return proposals(ctx.board(), { every: true, lacks: (cs) => ctx.lacks(cs) })
-    .map((p) => ({ ...p, cards: p.cards.filter((c) => !waiting.has(c.id)) }))
-    .filter((p) => p.cards.length);
+export function offeredProposals(ctx) {
+  return proposals(ctx.board(), { every: true, lacks: (cs) => ctx.lacks(cs) });
 }
 
 // nothing else can move: no Ready card in the engine's tags can start
 function readyStill(b) {
-  return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
+  return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c));
 }
 
 // a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back
@@ -105,7 +102,7 @@ export function backReason(b, batch) {
     const c = b.cardWait(batch);
     if (c) return `card ${c.card.no} waits for card ${c.on.no} to be done`;
     const s = b.stopWait(batch);
-    return s ? `the owner's answer: card ${s.card.no} stopped on the same question again (${s.questions.map((q) => `Q${q.no}`).join(' ')})` : `${f.detail}, and it is answered`;
+    return s ? `something new on card ${s.card.no}: it stopped on the same question again (${s.questions.map((q) => `Q${q.no}`).join(' ')}), and it waits until ${STOP_FREES}` : `${f.detail}, and it is answered`;
   }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
   if (f.kind === 'description') return `it edits ${f.detail ?? 'the description'}: the release writes the product's description from the requirement tree`;
@@ -241,25 +238,6 @@ export function handHeldText(b, x) {
   return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)${x.carrier ? `; ${x.carrier.name} carries it` : ''}`;
 }
 
-export function rewriteMoves(ctx) {
-  const b = ctx.board();
-  return b.questionsOpen().filter((x) => b.rewriteWhy(x)).map((q) => {
-    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-    const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
-    if (b.rewriteWhy(q) === 'language') return { shown: !b.toRewrite(q), cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} is the tool's own question, in English, and the owner's words on this board are in another language: ${b.toRewrite(q) ? 'he does not see it until it is written in his' : 'nobody wrote it in his, so he sees it in English until it is'}`, cmd: askCommand(ctx, rewriteParts(b, q), extra) };
-    return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, extra) };
-  });
-}
-
-export function rewriteParts(b, q) {
-  const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-  return {
-    text: q.text, context: q.context, options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] })), recommend: q.recommend, because: q.because,
-    meanwhile: q.waits === 'option' ? q.meanwhile : null, held: q.waits === 'held' ? held : null, nothing: q.waits === 'nothing' || (q.waits === 'held' && !held),
-    look: q.look.map((l) => l.exhibit ?? l.url ?? (l.plan ? `plan:${l.plan}` : l.changes ? 'plan-changes' : null)).filter(Boolean),
-  };
-}
-
 export function consoleMoves(ctx, t) {
   const b = ctx.board();
   const { m } = ctx;
@@ -288,9 +266,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const q of b.questions.values()) {
     const read = b.defaultRead(q);
     if (read === 'unread') add(`Q${q.no} was answered in words the tool does not read against its default ("${cut(q.answer.text, 40)}" to "${cut(q.default, 40)}"): read whether they keep it; until then it stays in force`, `${m} answer Q${q.no} --read keeps|against --note "…"`, { engine: false });
-    if (read !== 'against' || q.answer.by !== 'owner') continue;
-    const filed = [...b.cards.values()].some((c) => c.from === q.id);
-    if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
   for (const q of b.questions.values()) {
     const ans = q.answer;
@@ -305,7 +280,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (!ans.heldThen && q.acts.every((x) => !x || actInPlace(b, x))) continue;
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
-  for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });
   for (const c of b.cards.values()) {
     if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;
     const stale = b.staleDecisions(c);
@@ -342,7 +316,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const stopped = b.stopWait(x);
     if (stopped) {
       const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(stopped.card.id) || q.card === stopped.card.id));
-      add(`B${x.no} waits for ${backReason(b, x)}; its worker continues in the same checkout after he answers${asked ? ` Q${asked.no}` : ', and nobody has asked him yet'}`, asked ? `${m} show Q${asked.no}` : `${m} ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${stopped.card.no}`, asked ? { engine: true } : { engine: false });
+      add(`B${x.no} waits for ${backReason(b, x)}; its worker continues in the same checkout once it comes${asked ? `, or once he answers Q${asked.no}` : ''}`, asked ? `${m} show Q${asked.no}` : `${m} edit ${stopped.card.no} --add-c "<what the stops lacked>"`, asked ? { engine: true } : { engine: false });
       continue;
     }
     const lack = ctx.lacks(b.cardsOf(x.active));
@@ -381,6 +355,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const blind = blindSince(b, x);
       if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });
     } else if (x.busy?.kind === 'hook' && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: the repository's commit hook refused its landing: ${cut(x.busy.detail ?? '', 200)}`, `${m} land B${x.no}`, { owner: true, engine: false });
+    else if (x.busy?.kind === 'refused' && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: git refused its landing merge with no file in conflict: ${cut(x.busy.detail ?? '', 200)}`, `${m} land B${x.no}`, { engine: false });
     else if (x.busy && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: uncommitted changes in the checkout of ${b.branchOf(x.repo ?? null)} block its landing`, `${m} land B${x.no}`, { engine: false });
     else if (landsAfter(ctx, x)) add(`B${x.no} ${heldText(ctx, x)}`, `${m} show B${landsAfter(ctx, x).batch.no}`, { engine: true });
     else if (x.own) add(`B${x.no} is reported and finishes by its report`, `${m} land B${x.no}`, { engine: true });
@@ -440,12 +415,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const tags = [...new Set([...h.card.tags, ...h.tags])];
     add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });
   }
-  const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
-  if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
-  const faultWaiting = unshownWaits(ctx);
-  const faultCards = faultWaiting.map((w) => b.cards.get(w.ref)).filter((c) => c && !b.needsRepro(c));
-  if (faultCards.length) add(`${faultCards.length} ready defect card${faultCards.length > 1 ? 's wait' : ' waits'} for ${faultCards.length > 1 ? 'their' : 'its'} fault to be shown, and no worker is given ${faultCards.length > 1 ? 'them' : 'it'} until a probe shows it: ${faultCards.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${faultCards[0].no} "<a command that fails on ${b.branchOf(faultCards[0].repo ?? null)} now>"`);
-  const offered = offeredProposals(ctx, new Set(faultWaiting.flatMap((w) => w.cards)));
+  const offered = offeredProposals(ctx);
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const lack = ctx.lacks(p.cards);

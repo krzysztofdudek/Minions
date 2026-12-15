@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf, codeOf, probeScript } from './helpers.mjs';
+import { withEnv, script, git, commitFile, wtOf, codeOf } from './helpers.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome; given names, it runs only those it has
 function suite(e) {
@@ -118,26 +118,6 @@ test('a run that lists fewer tests than the last whole run on the target says no
   landCard(e, 'menu');
   assert.equal(cardTitled(e, /^Test /).length, 0);
   assert.equal(cardTitled(e, /^main is red by itself/).length, 1);
-}));
-
-test('a red standing probe\'s card stands under what the card it guards stands under', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['set', 'probes.when', 'landing', '--words', 'w']);
-  e.ok(['add', 'a is there', '--kind', 'requirement', '--c', '[see] a is there', '--words', 'agreed']);
-  const probes = path.join(e.dir, '.minions', 'probes', 'x');
-  fs.mkdirSync(probes, { recursive: true });
-  fs.writeFileSync(path.join(probes, 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
-  e.ok(['add', 'make a', '--from', '1', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['probe', '2', 'node {probes}/x/has-a.mjs']);
-  const wt = wtOf(e.ok(['dispatch', '2']));
-  commitFile(wt, 'a.txt', 'a\n', 'a');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  git(e.dir, 'rm', '-q', 'a.txt');
-  git(e.dir, 'commit', '-q', '-m', 'someone takes a out of main');
-  const out = landCard(e, 'menu');
-  assert.match(out, /not charged for P1: it is red on main by itself too/);
-  const [red] = cardTitled(e, /^main is red by itself: P1/);
-  assert.deepEqual(cameFrom(e, red.no), [1], 'the guarded card came from requirement 1, so the probe\'s card stands under it');
 }));
 
 test('a finding that names a criterion of a requirement or of a card stands under it', withEnv({}, (e) => {

@@ -79,7 +79,8 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   const g = e.run(['gate']);
   assert.equal(g.code, 1);
   assert.match(g.out, /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered$/m);
-  assert.match(g.out, /not ready: .*2 requirements not delivered/);
+  assert.match(g.out, /^not delivered, holding nothing: 2 requirements$/m);
+  assert.doesNotMatch(g.out, /^not ready: .*not delivered/m);
   assert.match(e.ok(['health']), /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered · nothing cut from 1 {3}→ minions list cards --column agreed$/m);
   const h = e.json(['health']).requirements;
   assert.deepEqual([h.nothingCut, h.inWork, h.delivered], [1, 1, 0]);

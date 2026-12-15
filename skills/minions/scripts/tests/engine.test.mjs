@@ -6,8 +6,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE, track } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
-import { partsProblem } from '../lib/asked.mjs';
-import { DIES, LEAD, runner, setup, tick, of, settle } from './engine-kit.mjs';
+import { DIES, LEAD, runner, setup, tick, of, settle, coming } from './engine-kit.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
   setup(e);
@@ -105,7 +104,7 @@ test('engine: a landing its worker records while a round of the engine runs is r
   assert.equal(of(e, 'batch.land').length, 1);
 }));
 
-test('engine: a worker that dies is started again, then the batch escalates; without a lead runner the owner is asked once', withEnv({}, async (e) => {
+test('engine: a worker that dies is started again, then the batch escalates; without a lead runner its call waits for whoever leads the board, and the owner is not asked', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -118,21 +117,13 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   await settle(e);
   const t3 = tick(e);
   assert.match(t3, /L1 escalated on B1/);
-  const qs = of(e, 'question');
-  assert.equal(qs.length, 1);
-  assert.equal(qs[0].text, 'Work failed several times: try again another way, split it into smaller pieces, or leave it?');
-  assert.equal(qs[0].context, 'It came back unfinished each time, and nobody is set up to decide it in your place. This is about: “make it”');
-  assert.equal(partsProblem({ ...qs[0], options: qs[0].options, nothing: qs[0].waits === 'nothing', held: qs[0].waits === 'held' }), null);
-  assert.match(qs[0].detail, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
-  assert.match(e.ok(['show', 'Q1']), /^for agents: L1 needs a decision and no lead runner is set: /m);
+  assert.doesNotMatch(t3, /to the owner/);
   tick(e);
-  assert.equal(of(e, 'question').length, 1);
-  assert.equal(of(e, 'agent.start').length, 2);
-  e.ok(['answer', 'Q1', 'cancel it', '--words', 'cancel it']);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual([of(e, 'question').length, of(e, 'agent.start').length, e.json(['show', 'L1']).state], [0, 2, 'open']);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'L1'), [['lead', 'L1', 'whoever leads the board']]);
 }));
 
-test('engine: a batch that comes back after its last allowed takeover goes to the owner, not to a lead', withEnv({}, async (e) => {
+test('engine: a batch that comes back after its last allowed takeover waits for whoever leads the board: no lead call and no question to the owner', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
@@ -143,15 +134,8 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
   e.ok(['takeover', 'B1', '--why', 'two']);
   assert.match(tick(e), /A2 worker w1-3 started on B1/);
   await settle(e);
-  const t = tick(e);
-  assert.match(t, /Q1 to the owner: B1 \(cards 1\) came back after 2 takeovers/);
-  assert.equal(of(e, 'lead.open').length, 0);
-  const q = of(e, 'question')[0];
-  assert.equal(q.to, 'owner');
-  assert.match(q.text, /^Work came back after being handed to a new worker 2 times, the most allowed: /);
-  assert.equal(q.waits, 'held');
-  assert.equal(partsProblem({ ...q, held: true }), null);
+  assert.doesNotMatch(tick(e), /to the owner|escalated/);
   tick(e);
-  assert.equal(of(e, 'question').length, 1);
-  assert.equal(of(e, 'agent.start').length, 2);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length, of(e, 'agent.start').length], [0, 0, 2]);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['lead', 'B1', 'whoever leads the board']]);
 }));

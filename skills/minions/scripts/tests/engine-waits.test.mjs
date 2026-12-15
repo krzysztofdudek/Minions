@@ -5,10 +5,7 @@ import path from 'node:path';
 import { withEnv, midday } from './helpers.mjs';
 import { HEAD, go, STUCK_THEN_HELD, runner, setup, tick, of, settle, started, coming, openQuestions } from './engine-kit.mjs';
 
-const POINTS_AT_OWNER = `${HEAD}const asked = m('ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1');
-const no = asked.stdout.match(/^Q(\\d+) asked/m)[1];
-m('answer', 'Q1', 'asked the owner: Q' + no);
-m('lead', label, '--made', 'Q' + no, '--note', 'only the owner knows which database');
+const POINTS_AT_OWNER = `${HEAD}m('lead', label, '--waits', '--note', 'only the owner knows which database');
 `;
 
 const STUCK_THEN_SEES = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
@@ -36,6 +33,10 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
   assert.match(tick(e), /L1 stuck on Q1/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(of(e, 'question').length, 1);
+  const asked = e.ok(['ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1']);
+  const no = asked.match(/^Q(\d+) asked/m)[1];
+  e.ok(['answer', 'Q1', `asked the owner: Q${no}`]);
   assert.match(e.ok(['show', 'Q1']), /answered by lead: asked the owner: Q2/);
   assert.match(e.ok(['show', 'Q2']), /^meanwhile card 2 waits$/m);
   assert.doesNotMatch(tick(e), /worker w1 started on B1/);
@@ -55,26 +56,23 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
   assert.equal(of(e, 'batch.open').length, 1);
 }));
 
-test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({ env: midday() }, async (e) => {
+test('engine: a reached daily budget stops new agents and asks the owner nothing: it is a named wait', withEnv({ env: midday() }, async (e) => {
   setup(e);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   const t1 = tick(e);
   assert.match(t1, /A1 worker w1 started on B1/);
-  assert.match(t1, /Q1 to the owner: Today's limit on helpers started is reached: raise it, or wait for tomorrow\?/);
+  assert.doesNotMatch(t1, /to the owner/);
   await settle(e);
   tick(e);
   tick(e);
   assert.equal(of(e, 'agent.start').length, 1);
-  assert.equal(of(e, 'question').length, 1);
-  const budget = of(e, 'question')[0];
-  assert.deepEqual([budget.waits, budget.meanwhile, budget.default], ['option', 2, undefined], 'the work waits for tomorrow meanwhile, and that is no default an answer could go against');
-  assert.match(e.ok(['show', 'Q1']), /^meanwhile the work goes on with option 2: wait for tomorrow$/m);
-  assert.doesNotMatch(e.ok(['show', 'Q1']), /^default:/m);
+  assert.equal(of(e, 'question').length, 0);
   assert.equal(of(e, 'batch.open').length, 1);
   const st = e.json(['board']);
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
+  assert.deepEqual(st.board.holds.map((h) => [h.kind, h.stops]), [['budget', true]]);
   assert.match(st.board.engine.why, /the daily budget of agents is used|no server runs the engine/);
 }));
 

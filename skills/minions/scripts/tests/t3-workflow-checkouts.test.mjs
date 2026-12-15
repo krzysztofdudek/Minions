@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadavg } from 'node:os';
-import { withEnv, git, PATIENCE, until, explainFailure } from './helpers.mjs';
+import { withEnv, git, script, PATIENCE, until, explainFailure } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { setup, of, settle } from './engine-kit.mjs';
 import { createHash } from 'node:crypto';
-import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent } from './t3-workflow-kit.mjs';
+import { NEWS_WAIT } from '../lib/news.mjs';
+import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, asked, workers } from './t3-workflow-kit.mjs';
 
 test('t3-workflow: with workflows off the preset says which setting to turn on and sets nothing', withEnv({}, (e) => {
   const t = fakeT3(e);
@@ -42,7 +43,7 @@ test('t3-workflow: with workflows off a dispatch says which setting to turn on, 
   assert.ok(!t.calls().some((c) => c[1] === 'start'));
 }));
 
-test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the owner is asked once', withEnv({}, async (e) => {
+test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the worker runner waits with the reason T3 gave', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
   presetTests(e);
@@ -54,9 +55,10 @@ test('t3-workflow: a batch whose workflows went off after its first attempt gets
   e.ok(['_engine', '--once']);
   assert.equal(of(e, 'agent.start').length, 1);
   assert.equal(t.starts().length, 1);
-  const asked = of(e, 'question');
-  assert.equal(asked.length, 1);
-  assert.match(asked[0].detail, /the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/);
+  assert.equal(of(e, 'question').length, 0, 'the owner is not asked');
+  assert.deepEqual(of(e, 'runner.fail').map((x) => x.role), ['worker']);
+  assert.match(of(e, 'runner.fail')[0].said, /the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/);
+  assert.match(e.ok(['next']), /^the worker runner could not start on B1 at .+ \("the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/m);
 }));
 
 // stands in for docker: each checkout folder of a T3 thread has a dev container, listed by the folder's label; every call is logged
@@ -338,4 +340,47 @@ test('t3-workflow: a worker whose wrapper a restart ended and whose thread T3 no
   assert.equal(of(e, 'agent.end')[0].state, 'lost');
   assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1, 2], 'a new agent');
   assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 2);
+}));
+
+test('t3-workflow: a worker that stopped on a question is told the answer in its own thread and goes on there: the plan holds no new worker, none starts, and its work lands', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const first = await asked(e, t, 'ask');
+  e.ok(['answer', 'Q1', 'use sqlite']);
+  assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => [x.text, x.waits]), [['worker w1 goes on with B1 in its own thread', null]]);
+  await drive(e, () => e.json(['show', '1']).column === 'done', 'the landing');
+  assert.deepEqual(workers(e).map((a) => a.id), [first.id], 'no new worker');
+  const [resumed] = of(e, 'agent.resume');
+  assert.deepEqual([resumed.agent, resumed.again, resumed.answered], [first.id, true, [of(e, 'question')[0].id]]);
+  assert.deepEqual(sent(t).map((x) => x.wait), [true]);
+  assert.match(sent(t)[0].message, /^Minions here\. The question you stopped on is answered: Q1 ".*" is answered: "use sqlite"\. Your checkout and your commits are as you left them\./);
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one thread for B1');
+}));
+
+test('t3-workflow: a worker whose thread T3 no longer has when its question is answered is written down as gone, and a new worker takes the batch', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  await asked(e, t, 'ask work');
+  fs.writeFileSync(path.join(t.state, `gone-run-${t.starts()[0].key}`), '');
+  e.ok(['answer', 'Q1', 'use sqlite']);
+  assert.match(e.ok(['_engine', '--once']), /A1 worker w1: T3 no longer has its thread\n.*A\d+ worker w1 started on B1/);
+  assert.deepEqual(of(e, 'agent.gone').map((x) => x.agent), [workers(e)[0].id]);
+  assert.deepEqual(of(e, 'agent.resume'), []);
+  assert.deepEqual(sent(t), [], 'no thread was sent a message');
+  assert.equal(workers(e).length, 2, 'a new worker, on an attempt a question does not use up');
+  await settle(e);
+}));
+
+test('t3-workflow: a batch that comes back on a red check goes on in the own thread of its worker; once that worker ended its turn without a change, the plan holds no start for it', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'checks.fast.cmd', script(e, 'red.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work-B1.txt') ? 1 : 0);\n"), '--words', 'w']);
+  addWork(e);
+  await drive(e, () => of(e, 'agent.resume').length === 1 && of(e, 'agent.end').length === 2, 'the told turn');
+  const [resumed] = of(e, 'agent.resume');
+  assert.deepEqual([resumed.agent, resumed.back], [workers(e)[0].id, 'red']);
+  assert.match(sent(t)[0].message, /^Minions here\. B1 came back to you: landing check fast RED \(R\d+\)\. Your checkout/);
+  for (let i = 0; i < 2; i++) e.ok(['_engine', '--once']);
+  assert.equal(workers(e).length, 1, 'no new worker');
+  assert.equal(of(e, 'agent.resume').length, 1, 'the return is told once');
+  assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => x.waits), [NEWS_WAIT]);
 }));

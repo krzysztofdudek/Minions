@@ -16,7 +16,7 @@ const count = (e) => e.events().length;
 const column = (e, no) => e.json(['show', String(no)]).column;
 const since = (e, before) => e.events().slice(before);
 
-test('add with --words files the card and accepts it with those words in one step, as accept would, and refuses what accept would refuse, recording nothing then', withEnv({}, (e) => {
+test('add with --words files the card and accepts it with those words in one step, as accept would; his words back a card with no requirement behind it', withEnv({}, (e) => {
   tree(e);
   const before = count(e);
   const done = e.ok(['add', 'print the footer', '--from', '2', '--c', '[see] the footer prints', '--plain', 'A footer.', ...words]);
@@ -26,34 +26,27 @@ test('add with --words files the card and accepts it with those words in one ste
   assert.deepEqual(added.map((x) => [x.by, x.words]), [['owner', 'tak']], 'it carries his words');
   assert.equal(column(e, 4), 'ready');
 
-  const afterAdd = count(e);
-  const held = e.run(['add', 'round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.', ...words]);
-  assert.equal(held.code, 1);
-  assert.match(held.all, /the card you add has no agreed requirement behind it: work enters Ready only under a requirement it builds or keeps; nothing is recorded/);
-  assert.equal(count(e), afterAdd, 'a refusal records nothing');
+  e.ok(['add', 'round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.', ...words]);
+  assert.equal(column(e, 5), 'ready');
 
-  e.ok(['add', 'round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
-  assert.equal(column(e, 5), 'ideas', 'the number of the refused card was not taken');
-  const refused = e.run(['accept', '5', ...words]);
-  assert.equal(refused.code, 1);
-  assert.match(refused.all, /card 5 has no agreed requirement behind it: work enters Ready only under a requirement it builds or keeps; nothing is recorded/, 'accept refuses the same card for the same reason');
+  e.ok(['add', 'round each total', '--c', '[see] each total rounds', '--plain', 'Totals round.']);
+  assert.equal(column(e, 6), 'ideas', 'filed without his words, nothing backs it');
+  assert.match(e.ok(['accept', '6', ...words]), /^accepted 6: ready/m, 'his words at accept back it');
 }));
 
-test('add with --words leaves an idea in Ideas whatever the words say, and refuses an idea with no requirement behind it', withEnv({}, (e) => {
+test('add with --words leaves an idea in Ideas whatever the words say, with a requirement behind it or none', withEnv({}, (e) => {
   tree(e);
-  const refused = e.run(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.', ...words]);
-  assert.equal(refused.code, 1);
-  assert.match(refused.all, /the idea you add has no agreed requirement behind it/);
+  assert.match(e.ok(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.', ...words]), /^4 ideas/m);
 
   const filed = e.ok(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.', ...words]);
-  assert.match(filed, /^4 ideas/m);
+  assert.match(filed, /^5 ideas/m);
   assert.doesNotMatch(filed, /is a task now/);
-  assert.equal(e.json(['show', '4']).kind, 'idea');
-  assert.equal(column(e, 4), 'ideas');
+  assert.equal(e.json(['show', '5']).kind, 'idea');
+  assert.equal(column(e, 5), 'ideas');
 
-  e.ok(['accept', '4', ...words]);
-  assert.equal(e.json(['show', '4']).kind, 'task');
-  assert.equal(column(e, 4), 'ready');
+  e.ok(['accept', '5', ...words]);
+  assert.equal(e.json(['show', '5']).kind, 'task');
+  assert.equal(column(e, 5), 'ready');
 }));
 
 test('add with --words agrees a new requirement in the same step, as accept does', withEnv({}, (e) => {
@@ -64,14 +57,10 @@ test('add with --words agrees a new requirement in the same step, as accept does
   assert.equal(column(e, 4), 'agreed');
 }));
 
-test('add with --words refuses a defect that names no criterion it breaks, with the way to accept it under one, and records nothing', withEnv({}, (e) => {
+test('add with --words takes in a defect that names no criterion it breaks: his words back it', withEnv({}, (e) => {
   tree(e);
-  const before = count(e);
-  const r = e.run(['add', 'totals off by a cent', '--kind', 'defect', '--from', '2', '--c', '[see] totals right', '--plain', 'Totals.', ...words]);
-  assert.equal(r.code, 1);
-  assert.match(r.all, /the defect you add names no criterion it breaks: a defect enters work under the criterion of a text in force it breaks; nothing is recorded/);
-  assert.match(r.all, /accept <card> --under <requirement>\.<criterion> --words/);
-  assert.equal(count(e), before);
+  e.ok(['add', 'totals off by a cent', '--kind', 'defect', '--from', '2', '--c', '[see] totals right', '--plain', 'Totals.', ...words]);
+  assert.equal(column(e, 4), 'ready');
 }));
 
 test('add with --words files a card done in the same write, and files a defect with the probe that shows its fault in that write', withEnv({}, (e) => {

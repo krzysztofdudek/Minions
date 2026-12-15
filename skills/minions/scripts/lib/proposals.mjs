@@ -37,6 +37,7 @@ export function proposalLines(b, card, { again = false } = {}) {
     : `${card.no} proposed as a requirement under ${whereText(b, card)}: no work and no question by itself`];
   const asks = b.proposalAsks(card);
   if (asks.length) lines.push(`proposal ${card.no} goes to the owner, since ${asks.map((a) => a.text).join(', and ')}`);
+  if (card.finding) lines.push(`proposal ${card.no} waits on the list of findings the owner reads at the release`);
   return lines;
 }
 

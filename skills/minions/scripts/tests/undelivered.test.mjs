@@ -44,7 +44,7 @@ test('a command lists the agreed requirements no done card delivers', withEnv({ 
   assert.equal(e.ok(['requirements', '--undelivered', 'feature:y']), 'every agreed requirement under tag feature:y is delivered\n');
 }));
 
-test('the reviewer\'s brief holds exactly the requirements and criteria of the batch\'s cards, the prunings in reach and what the tool already guards', withEnv({}, (e) => {
+test('the reviewer\'s brief holds exactly the requirements and criteria of the batch\'s cards, the prunings in reach and what the tool already guards, where the probe of a done card guards nothing', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e "process.exit(0)"']);
   e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
@@ -88,8 +88,7 @@ test('the reviewer\'s brief holds exactly the requirements and criteria of the b
     '   1. [see] each line shows its rate',
     '- requirement 1 · invoices show the tax   [agreed] · cards here: 3',
     '   1. [owner] every invoice shows its tax',
-    'Guarded already, not yours to check again: the check fast on every landing; 1 standing probe, 1 under these requirements:',
-    `   P1 (card 7): \`${guard}\``,
+    'Guarded already, not yours to check again: the check fast on every landing',
   ], 'the requirements of the cards in scope, nearest first, and not requirement 4 of a card outside it');
   assert.doesNotMatch(brief, /credit note/, 'nothing of a branch no card in scope stands on');
   assert.match(brief, /^- X1 on requirement 1 \(invoices show the tax\): rounding the tax per line is out, the rest of the branch stays at work · why: the client rounds once per invoice$/m);

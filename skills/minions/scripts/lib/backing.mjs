@@ -72,9 +72,10 @@ function lastWholeRun(b, run, repo) {
   return last;
 }
 
-// the open card filed for a red or gone test: one per test while it is open, as a check red on the target keeps one defect
+// the open card filed for a red or gone test: one per test while it is open, as a check red on the target keeps one defect. A card in Checking
+// (landed, something still missing) or put away is open too: only a card that is done or dropped lets the test have a card again
 export function openTestCard(b, name, repo) {
-  return [...b.cards.values()].find((c) => c.redTest?.test === name && (c.repo ?? null) === (repo ?? null) && !c.landed && !c.done && !['dropped', 'parked'].includes(b.column(c))) ?? null;
+  return [...b.cards.values()].find((c) => c.redTest?.test === name && (c.repo ?? null) === (repo ?? null) && !['done', 'dropped'].includes(b.column(c))) ?? null;
 }
 
 export function backersText(backers) {
@@ -126,7 +127,7 @@ export function sortRedTests(b, tests, { repo = null, check = null } = {}) {
 export function fileTestCards(ctx, tests, opts) {
   return testCardSpecs(ctx.board(), tests, opts).map((x) => {
     if (x.card) return { test: x.test, card: x.card, filed: false };
-    const [res] = fileCards(ctx, [x.spec], { silent: true, plainByLead: true });
+    const [res] = fileCards(ctx, [x.spec], { silent: true, titleLine: true });
     return { test: x.test, card: res.card, filed: true };
   });
 }

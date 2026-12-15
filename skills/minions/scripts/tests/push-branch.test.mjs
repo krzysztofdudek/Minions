@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git, explainFailure } from './helpers.mjs';
 import { setup, of } from './engine-kit.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { watchEvents } from '../lib/watch.mjs';
 import { fakeGh, bareRemote, landCard } from './push-kit.mjs';
 
 test('push: after a landing the target\'s tip is on the branch push.branch names, and with push.branch none nothing is pushed', withEnv({}, async (e) => {
@@ -33,7 +35,7 @@ test('push: after a landing the target\'s tip is on the branch push.branch names
   assert.doesNotMatch(e.ok(['health']), /push after landing/);
 }));
 
-test('push: a branch on the remote that holds commits the target lacks is not overwritten, and the owner is asked once', withEnv({}, async (e) => {
+test('push: a branch on the remote that holds commits the target lacks is not overwritten, and the owner is asked nothing: next and the watch name the wait', withEnv({}, async (e) => {
   setup(e);
   const remote = bareRemote(e);
   const gh = fakeGh(e, 'none');
@@ -48,11 +50,10 @@ test('push: a branch on the remote that holds commits the target lacks is not ov
   assert.match(said, /not pushed: origin\/next at \w+ holds commits \S+ lacks, and the engine never forces a push/);
   assert.equal(remote.at('next'), theirs);
   assert.deepEqual(of(e, 'push').map((p) => p.state), ['refused', 'refused']);
-  const asked = of(e, 'question').filter((q) => q.about === 'push:');
-  assert.equal(asked.length, 1);
-  assert.match(asked[0].text, /set it straight by hand, or stop pushing\?$/);
   e.ok(['_engine', '--once'], { env: gh.env });
-  assert.equal(of(e, 'question').filter((q) => q.about === 'push:').length, 1, 'asked once');
+  assert.equal(of(e, 'question').length, 0, 'nobody is asked');
+  assert.match(e.ok(['next']), /^\S+ is not pushed since .+: origin\/next at \w+ holds commits it lacks, and the engine never forces a push; it pushes again once that branch holds nothing it lacks$/m);
+  assert.deepEqual(watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'delivery').map((x) => x.key.split(':').slice(0, 2).join(':')), ['delivery:push']);
   assert.match(e.ok(['health']), /push after landing: not pushed: origin\/next at \w+ holds commits/);
 }));
 
@@ -77,8 +78,8 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   const card = e.json(['show', '2']);
   assert.equal(card.kind, 'defect');
   assert.equal(card.column, 'ideas', 'the lead decides it, as any idea an agent files about commissioned work');
-  assert.equal(card.plain, null, 'the tool writes no line of its own');
-  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'plain').length, 0, 'an idea gets its line with the other ideas that lack one');
+  assert.equal(card.plain, card.title, 'a card the tool files carries its title as the owner\'s line');
+  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'plain').length, 0, 'no call is opened to write its line');
   assert.match(card.title, /^CI fails on next: test \(windows-latest\)$/);
   assert.match(card.why, /2 failing tests no requirement names: landing keeps the tip; hub restarts on a new plugin/);
   assert.match(card.why, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);

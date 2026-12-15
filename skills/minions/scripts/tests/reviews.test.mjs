@@ -99,7 +99,7 @@ test('a probe-less blocking finding outside a critical batch becomes a card', wi
   assert.match(v, /B1 landed at/);
 }));
 
-test('debt accrues, a debt review clears it, its blocker leads Ready with the probe, [see] is satisfied, drift goes to the lead', withEnv({}, (e) => {
+test('debt accrues, a debt review clears it, its blocker waits on the list of findings with the probe and leads Ready once the owner takes it in, [see] is satisfied, drift goes to the lead', withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
   e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
@@ -122,14 +122,16 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^# Reviewer brief · review V1 of everything landed since [0-9a-f]{7}$/m);
   assert.match(brief, /6\. Drift: does every change serve a card/);
-  assert.match(brief, /A confirmed blocking finding becomes the first card in Ready and holds the release\./);
+  assert.match(brief, /A confirmed blocking finding waits on the list the owner reads and holds the release\./);
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: [{ question: 'The login page changed although you never asked for it: keep the change?', context: 'The sign-in screen got a new layout while other work was done.', options: ['leave it => the new layout stays', 'undo it => the sign-in screen goes back to how it was'], recommend: 1, because: 'nothing on it broke', meanwhile: 1 }] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 first in Ready · 1 drift entry to the lead \(L1\)/);
+  assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 waits on the list of findings the owner reads at the release · 1 drift entry to the lead \(L1\)/);
   assert.ok(!fs.existsSync(wt));
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.equal(e.json(['show', '2']).column, 'checking');
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+  e.ok(['accept', '4', '--words', 'fix it first']);
   const ready = e.json(['list', 'cards', '--column', 'ready']).cards;
   assert.equal(ready[0].no, 4);
   assert.ok(ready[0].tags.includes('blocker'));
@@ -222,8 +224,10 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   const probe = probeFile(e, 'V1/fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'two misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  assert.match(v, /^V1 findings: 1 batch leaves the debt · 1 card filed \(2\) · blocker 2 first in Ready$/m);
+  assert.match(v, /^V1 findings: 1 batch leaves the debt · 1 card filed \(2\) · blocker 2 waits on the list of findings the owner reads at the release$/m);
   assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+  e.ok(['accept', '2', '--words', 'fix it']);
   assert.equal(e.json(['show', '2']).column, 'ready');
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt2, 'fixed.txt', 'f\n', '2: fixed');
@@ -231,7 +235,7 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('under closed intake a confirmed blocker of a debt review waits in ideas', withEnv({}, (e) => {
+test("under closed intake a confirmed blocker of a debt review waits on the list of findings, with the review's idea, and holds the gate", withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -241,11 +245,12 @@ test('under closed intake a confirmed blocker of a debt review waits in ideas', 
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'two misses a case', why: 'users hit it', blocks: true, probe, about: 1 }, { done: ['[see] it is settled'], breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'a nicer word', why: 'reads better', kind: 'idea' }] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits in ideas until the lead decides it/);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits on the list of findings the owner reads at the release/);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.equal(e.json(['show', '3']).column, 'ideas');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '3']]);
-  assert.match(e.ok(['next']), /^\d\. 1 idea waits for a word: 2; 2 holds the release: settle it, or write it up for the owner/m);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), []);
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no).sort(), [2, 3]);
+  assert.doesNotMatch(e.ok(['next']), /idea waits for a word/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
 }));
 
@@ -297,7 +302,7 @@ test('the lead closes a drift entry with what became of it: left by a ruling tha
   assert.match(brief, /drift entry 1 of 2\): "A page changed: keep it\?"/);
   assert.match(brief, /- leave it and record why: minions lead L1 --left --note/);
   assert.match(brief, /- file the fix as a card: minions add /);
-  assert.match(brief, /- ask the owner, only when the drift goes against words of his that the record holds .* or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits/);
+  assert.match(brief, /- ask the lead, who asks the owner, only when the drift goes against words of his that the record holds .* or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits/);
   assert.match(brief, /^minions lead L1 --left\|--card <n>\|--asked <Q> --note /m);
   const before = e.events().length;
   assert.match(e.run(['lead', 'L1', '--note', 'fine']).err, /closes with what became of it/);

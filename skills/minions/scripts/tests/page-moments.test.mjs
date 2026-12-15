@@ -52,7 +52,7 @@ const fromScratch = () => sinces.map((since) => {
 const got1 = await fromCache();
 const builds1 = cache.builds();
 const want1 = fromScratch();
-execFileSync(process.execPath, [cli, 'add', 'a later card', '--c', 'it works', '--area', 'a', '--words', 'w'], { cwd: root, env: process.env, stdio: 'pipe' });
+execFileSync(process.execPath, [cli, 'add', 'a later card', '--c', 'it works', '--area', 'a', '--words', 'a later card'], { cwd: root, env: process.env, stdio: 'pipe' });
 const got2 = await fromCache();
 const builds2 = cache.builds();
 const want2 = fromScratch();
@@ -70,7 +70,7 @@ test('a page gets the state of its own moment; every page shares one build of th
   e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
   e.ok(['decide', 'workers read the card first', '--scope', 'worker']);
   testClock.shift(HOUR / 2);
-  e.ok(['add', 'second card', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second card', '--c', 'it works', '--area', 'a', '--words', 'a second card']);
   testClock.reset();
   const moments = [now - 4 * HOUR, now - 2 * HOUR, now - 45 * 60000, now].map((ms) => new Date(ms).toISOString());
   const probe = path.join(e.base, 'scripts', 'page-moments.mjs');

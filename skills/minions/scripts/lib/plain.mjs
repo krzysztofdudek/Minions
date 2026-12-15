@@ -1,6 +1,5 @@
 import { hasWords, cut } from './util.mjs';
 import { KINDS } from './ids.mjs';
-import { NEXT } from './store.mjs';
 import { keySpec } from './config.mjs';
 import { COMMANDS } from './commands.mjs';
 
@@ -125,13 +124,6 @@ export function ownerReadsEnglish(b) {
 export function plainHowLine(b, what = 'A card you file', { stranger = false } = {}) {
   const s = ownerSample(b);
   return `${what} carries "plain": ${stranger ? PLAIN_HOW.replace(/; no file.*$/, '') : PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
-}
-
-export function openPlainCall(ctx, cardId) {
-  const b = ctx.board();
-  const card = b.cards.get(cardId);
-  if (!card || card.plain || b.column(card) === 'ideas') return;
-  ctx.append([{ do: 'lead.open', no: NEXT, situation: 'plain', ref: card.id }]);
 }
 
 // what goes into a repository carries no sign of the board; the tool's own repository is the tool, and it may name it

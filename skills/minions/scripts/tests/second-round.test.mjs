@@ -49,15 +49,16 @@ test('every hint to accept a card carries the owner\'s words, under any intake',
   assert.match(r.err, /^try: minions accept 1 --words "/m);
 }));
 
-test('the lead brief of an escalated batch offers smaller cards for the owner to swap in, not a drop', withEnv({}, (e) => {
+test('the lead brief of an escalated batch offers smaller cards in its place, not a drop and not a question to the owner that holds the card', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['add', '--tag', 'feature:work', 'search', '--c', '[run] green', '--words', 'add search']);
   e.ok(['dispatch', '1']);
   const batch = e.events().find((x) => x.do === 'batch.open').id;
   append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: '+', situation: 'escalated', ref: batch }]);
   const brief = e.ok(['brief', 'L1']);
-  assert.match(brief, /propose smaller cards and ask the owner to swap them in: minions add … --plain "…" --kind idea --from 1, then minions ask "<the swap you propose, in plain words>\?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks 1/);
+  assert.match(brief, /propose smaller cards in its place: minions add … --plain "…" --kind idea --from 1/);
   assert.doesNotMatch(brief, /minions drop/);
+  assert.doesNotMatch(brief, /ask the owner to swap|--blocks 1/);
 }));
 
 test('a busy landing keeps the merge under a ref, puts the worktree back on its branch and exits 1', withEnv({}, (e) => {
@@ -222,7 +223,7 @@ test('an agent cannot make an accepted card wait after a card in ideas', withEnv
   e.ok(['add', '--tag', 'feature:work', 'checkout', '--c', '[see] it pays', '--words', 'build the checkout']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'a wish', '--c', '[see] it is there']);
   assert.equal(e.json(['show', '2']).column, 'ideas');
-  assert.equal(e.run(['edit', '1', '--after', '2']).code, 1);
+  assert.equal(e.run(['edit', '1', '--after', '2', '--by', 'agentA']).code, 1);
   assert.equal(e.json(['show', '1']).column, 'ready');
   e.ok(['edit', '1', '--after', '2', '--words', 'wait for the wish']);
 }));

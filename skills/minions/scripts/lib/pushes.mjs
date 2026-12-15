@@ -96,19 +96,6 @@ export function pushTarget(ctx, repo, { pause }) {
   return record('failed', { said }) && { state: 'failed', line: `${target} not pushed to ${remote}/${branch}: ${said}` };
 }
 
-export function pushRefusedQuestion({ remote, branch, target }) {
-  return {
-    text: `The copy of the main line of work on the remote (${remote}/${branch}) holds changes this one lacks, so pushing after landings stopped: set it straight by hand, or stop pushing?`,
-    context: `After landings, once the tests of the push before have ended, the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
-    options: [
-      { choice: 'set it straight by hand', leads: 'you or a helper make it hold only what is here, and the next landing is pushed again' },
-      { choice: 'stop pushing', leads: 'nothing goes to the remote after a landing until you name a place again' },
-    ],
-    recommend: 1,
-    because: 'until then the tests on the other systems do not see new work',
-  };
-}
-
 // recorded when a hold for a CI that cannot answer begins, changes or ends, so that health shows it from the record
 function noteHold(ctx, repo, tip, said) {
   const b = ctx.board();
@@ -354,7 +341,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   const blamed = culprit ? cardsLandedBy(b, culprit.x) : [];
   const [res] = fileCards(ctx, [{
     title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(landed), after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
-  }], { silent: true, plainByLead: true });
+  }], { silent: true, titleLine: true });
   return { card: res.card, again: false };
 }
 

@@ -82,32 +82,14 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
   assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
   assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
-  assert.match(brief, /- when card 1 has to wait for another card .*minions edit 1 --after <card>.*--blocks 1 --act "1 wait for <card>"/);
+  assert.match(brief, /- when card 1 has to wait for another card .*: record the wait, minions edit 1 --after <card>, then answer as above\. The card stays out of work until that card is done/);
+  assert.match(brief, /^Not yours, or you cannot decide it: minions lead L1 --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
   assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);
   assert.equal(e.json(['show', '1']).blocked, false);
   const shape = openLead(ctx, 'escalated', e.events().find((x) => x.do === 'batch.open').id);
   assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
-}));
-
-test('a lead whose question names a reported batch offers the move that sends the batch back to work, and no such move once it is taken over', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['ask', 'which db?', ...parts({ meanwhile: 'postgres' }), '--card', '1']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.equal(e.json(['show', 'B1']).state, 'reported');
-  e.ok(['answer', 'Q1', 'wybierz sqlite', '--words', 'wybierz sqlite']);
-  const ctx = libCtx(e);
-  const lead = openLead(ctx, 'keeps', e.events().find((x) => x.do === 'question').id);
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /Built under the default: B1 \(reported\)/);
-  assert.match(brief, /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
-  e.ok(['takeover', 'B1', '--why', 'the answer changes the work']);
-  assert.equal(e.json(['show', 'B1']).state, 'open');
-  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
 }));
 
 test('a lead on a reported batch that waits to land offers the move that sends the batch back to work', withEnv({}, (e) => {
@@ -189,7 +171,7 @@ test('hook session-start: with no minions on PATH, every line names the tool by 
   }
 }));
 
-test('gate: not ready with blockers, debt, a red checkpoint check or a red standing probe; ready without', withEnv({}, async (e) => {
+test('gate: not ready with blockers, debt or a red checkpoint check; a probe of a done card red at the tip holds nothing; ready without', withEnv({}, async (e) => {
   const flag = path.join(e.base, 'red.flag');
   const full = script(e, 'full.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);\n`);
   setup(e);
@@ -228,8 +210,8 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   git(e.dir, 'rm', '-q', 'g.txt');
   git(e.dir, 'commit', '-q', '-m', 'side change that breaks the guard');
   const g = e.run(['gate']);
-  assert.equal(g.code, 1);
-  assert.match(g.out, /1 standing probe red/);
+  assert.equal(g.code, 0, g.all);
+  assert.doesNotMatch(g.out, /probe/);
 }));
 
 test('doctor and close', withEnv({}, (e) => {

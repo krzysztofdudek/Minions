@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## The settings
 
-`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. Every key needs the owner's words (`--words "<his words>"`) except the six free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`. When he asks for a change, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
+`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. His words (`--words "<his words>"`) set `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console sets every other key without them, and anyone sets the free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`, `product`. When he asks for a change of a key of his, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
 
 In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker`, `reviewer` or `lead`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
 
@@ -25,19 +25,18 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checks.<name>.when` | `landing` for the board's first check, `release` for the others | When the check runs as a gate: `landing` (on the merged result before every landing; red sends the batch back), a number N (on the target's tip after every N landings) or `release` (only at `gate`). Every check runs at the release gate |
 | `checks.<name>.heavy` | `false` | A heavy check is never repeated by a reviewer and may run detached |
 | `checks.<name>.exclusive` | `false` | The check runs alone on this machine |
-| `checks.<name>.ci` | `false` | The check reads the CI result of the push branch (`push.branch`): the engine runs it once after each green or red CI result of that branch, whatever its `when` says, and a card waiting for it waits for that run. No other check runs after a CI result |
+| `checks.<name>.ci` | `false` | The check reads the CI result of the push branch (`push.branch`): the engine runs it once after each green or red CI result of that branch, whatever its `when` says, and a card waiting for it waits for that run. No other check runs after a CI result. An agent's `run` of it executes nothing and reports the last result, and a worker's brief does not list it |
 | `checks.<name>.retries` | `0` | Reruns after a red result; red then green on one commit marks the run flaky |
 | `checks.<name>.timeout` | `1800` | Seconds before a run is stopped |
 | `checks.<name>.outcomes` | none | How each test's outcome is read after a run: `junit <report file>`, `tap <report file>`, or `command <command>` printing `passed`, `failed` or `skipped`, a space and the test's name, one line per test. The report file is removed once read. Without it a run records no test outcomes, and a requirement cannot be proven by test names |
 | `checks.<name>.only` | none | A command that runs only the tests named to it, with `{tests}` where their names go; used by `run <check> --test "<name>"` |
 | `probes.container` | `true` | Whether the probes of a checkout with a dev container run in that container. `false` runs them on this machine, as a check runs, and brings no container up for them. A probe whose container cannot be brought up does not run: its run says so, and it is neither red nor green |
-| `probes.when` | `5` | When the standing probes run, with the values of `checks.<name>.when`. A batch's own probes and twins run before its landing whatever this says |
-| `probes.recent` | `50` | With `probes.when` a number: how many landings back the sweep looks for the probes to run |
-| `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it. Once landed it is a standing probe like any other |
+| `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it |
 | `land.check` | none | Older: `land.check <name>` reads as `checks.<name>.when landing` for that check and `release` for the others (`none`: no landing check), unless a check has its own `when`. Set `checks.<name>.when` instead |
-| `land.probes` | none | Older: `all` reads as `probes.when landing`, `batch` as `probes.when release`, unless `probes.when` is set. Set `probes.when` instead |
 | `checkpoint.check` | none | Older: reads as `release` for that check, which every check is at the release gate anyway |
 | `shell` | the system's | The shell that runs checks and probes, such as a path to bash on Windows |
+
+`probes.when`, `probes.recent` and `land.probes` are not settings any more: a probe proves only its own card, and none stands guard once its card is done, so no landing, gate or release runs the probe of a done card. `set` refuses them with that reason, and a record that holds them loads as before.
 
 ### Review
 
@@ -45,12 +44,12 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | overrides the preset for that class; the values are under `mode` in The commands |
-| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
+| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
-| `checkpoint.cards` | `15` | Landed cards not yet reviewed that start a debt review |
-| `checkpoint.lines` | `2000` | Changed lines not yet reviewed that start a debt review |
-| `checkpoint.look` | `1440` | How long a `[see]` criterion may wait for a look before a debt review starts |
+| `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed at the release |
+| `checkpoint.lines` | none | Changed lines not yet reviewed that start a debt review; with none, the same |
+| `checkpoint.look` | none | How long a `[see]` criterion may wait for a look before a debt review starts; with none, its look comes with the debt review at the release |
 | `rounds` | `2` | The most review rounds on one batch |
 
 ### Landing and delivery
@@ -74,7 +73,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, the engine dispatches nothing new (a dispatch by hand does not hold to it) |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
-| `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
+| `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
 | `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
 
@@ -119,8 +118,9 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `remote.timeout` | `60` | Seconds a fetch or push may wait for a remote; `0` sets no limit |
 | `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none. In a gap an agent that ended without a report counts as no attempt and starts again, and the board shows that the engine made no round |
 | `sync.push` | `false` | `sync` also pushes a shared record's branch (`minions-record/…`); off, it commits and fetches only |
+| `sync.timeout` | `300` | Seconds a whole `sync` may take, however many calls to the remote it makes; past it the sync stops, says so, and changes nothing more; `0` sets no limit. The hub's own syncs keep their limit of five minutes |
 | `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's branch |
-| `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
+| `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment). It runs in the board's folder, so `node .minions/<file>` names a file kept beside the record |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |
 | `surface.cmd` | none | The command that prints the product's surface (its commands and flags, settings, screens, routes), one item per line, run in the checkout; an item no requirement's text names is listed as not in the tree. Without it the surface reads `not measured` |
 | `description` | none | The path of the product's written description in the repository, such as `docs/spec.md`. Its hand-written text is kept as sources `description:<path>`; once every line of them is decided and each quoted line stands in a requirement's document, the release writes the file from the requirement tree and a batch that edits it is refused at the landing |

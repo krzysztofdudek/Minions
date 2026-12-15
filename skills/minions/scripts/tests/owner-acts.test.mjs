@@ -18,7 +18,8 @@ function refused(e, args, opts, who) {
   const r = e.run(args, opts);
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, new RegExp(`is the owner's: this call comes from ${who}, an agent of this board, .*; nothing is recorded$`, 'm'));
-  assert.match(r.err, /^do: ask him: .* ask "<one question>\?" /m);
+  assert.match(r.err, /^do: go on with everything else; name what needs this act of his as waiting on him in what you hand in, and it stops nothing else\. /m);
+  assert.doesNotMatch(r.err, /ask him|minions ask/);
   assert.doesNotMatch(r.err, /the owner's exact words/);
   assert.equal(e.events().length, before, 'nothing is recorded');
 }
@@ -37,7 +38,11 @@ test('an act with the owner\'s words is refused from a worker\'s checkout or env
   refused(e, [...ADD, '--by', 'lead'], { env: { MINIONS_BY: 'w1' } }, 'w1');
   const writer = e.events()[0].id.split('.')[0];
   refused(e, ADD, { env: { MINIONS_AGENT: `${writer}-A7`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir }, cwd: elsewhere }, 'A7');
-  refused(e, ['accept', '1'], { cwd: wt }, 'w1');
+  const count = e.events().length;
+  const accept = e.run(['accept', '1'], { cwd: wt });
+  assert.equal(accept.code, 1);
+  assert.match(accept.err, /^minions: accepting cards is the console's: this call comes from w1, an agent of this board, .*; nothing is recorded$/m);
+  assert.equal(e.events().length, count, 'nothing is recorded');
   refused(e, ['engine', 'on', '--words', 'drive'], { cwd: wt }, 'w1');
   refused(e, ['dispatch', '1', '--words', 'w'], { cwd: wt }, 'w1');
 

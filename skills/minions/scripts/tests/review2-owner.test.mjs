@@ -7,7 +7,7 @@ test('an agent cannot put away an accepted card by tagging it into a parked seri
   e.ok(['tag', 'later', '--park', '--why', 'not now', '--words', 'put the later things away']);
   e.ok(['add', 'login page', '--c', '[see] it signs in', '--words', 'build the login page']);
   assert.equal(e.json(['show', '1']).column, 'ready');
-  e.run(['edit', '1', '--tag', 'later']);
+  assert.equal(e.run(['edit', '1', '--tag', 'later', '--by', 'agentA']).code, 1);
   assert.equal(e.json(['show', '1']).column, 'ready');
 }));
 
@@ -16,7 +16,7 @@ test('an agent cannot bring back an accepted card of a parked series by taking i
   e.ok(['add', 'export to pdf', '--c', '[see] it exports', '--tag', 'later', '--words', 'export to pdf, later']);
   e.ok(['tag', 'later', '--park', '--why', 'not now', '--words', 'put the later things away']);
   assert.equal(e.json(['show', '1']).column, 'parked');
-  e.run(['edit', '1', '--tag', 'now']);
+  assert.equal(e.run(['edit', '1', '--tag', 'now', '--by', 'agentA']).code, 1);
   assert.equal(e.json(['show', '1']).column, 'parked');
 }));
 

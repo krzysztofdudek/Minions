@@ -13,7 +13,7 @@ import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { firstDay } from './door.mjs';
+import { firstDay, doorOn, workedUnbacked } from './door.mjs';
 import { notMetText } from './outcomes.mjs';
 
 const NONE = 'nothing is recorded';
@@ -100,7 +100,7 @@ function pruningsNamed(ctx, labels) {
 
 // One sentence of the owner puts a whole set of proposed prunings in force: one act in the record, naming every pruning it covered.
 function putInForce(ctx, list, group) {
-  ctx.requireOwner(list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
+  ctx.requireOwner('prune', list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
   ctx.append([list.length > 1 || group ? { do: 'prune.accept', prunings: list.map((p) => p.id), group: group ?? undefined } : { do: 'prune.accept', pruning: list[0].id }]);
   const b = ctx.board();
   if (list.length > 1 || group) ctx.out(`in force as one act of yours, ${plural(list.length, 'pruning')}${group ? ` of the group ${group}` : ''}: ${list.map((p) => `X${p.no}`).join(' ')}`);
@@ -120,7 +120,7 @@ function dropProposal(ctx, rest) {
   if (p.dropped) throw new Refusal(`X${p.no} is dropped already, by ${p.dropped.by} on ${localDay(p.dropped.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (!ctx.isOwner) throw new Refusal(`dropping X${p.no}, proposed by ${p.by}, is the owner's call: it needs his exact words; ${NONE}`, ctx.retry('--words "<the owner\'s exact words>"'));
+  ctx.requireConsole(`dropping X${p.no}, proposed by ${p.by},`);
   ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
@@ -154,7 +154,7 @@ function lift(ctx, rest) {
     proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), owner: true, summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
     return;
   }
-  ctx.requireOwner(`lifting X${p.no}`);
+  ctx.requireOwner('lift', `lifting X${p.no}`);
   const b = ctx.board();
   if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   const why = String(ctx.args.get('why') ?? '').trim() || undefined;
@@ -184,7 +184,7 @@ export function cmdBranch(ctx) {
     return;
   }
   if (!SETTINGS[setting]) throw new UsageError(`a branch is written, decide or ask, got ${setting}`, ctx.cmd(`branch ${first} <written|decide|ask> --words "…"`));
-  ctx.requireOwner('the setting of a branch');
+  ctx.requireOwner('promise', 'the setting of a branch');
   ctx.append([{ do: 'branch.set', on, setting }]);
   ctx.out(`${branchText(b, on)} is set: ${SETTINGS[setting]}; it holds for everything under it that sets nothing nearer`);
 }
@@ -408,7 +408,8 @@ export function cmdRequirements(ctx) {
     }
   }
   const agreed = raw ? null : agreedCounts(b);
-  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}) };
+  const unbacked = raw || !doorOn(b) ? null : workedUnbacked(b);
+  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}) };
   const lines = [];
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
@@ -421,6 +422,7 @@ export function cmdRequirements(ctx) {
   if (!lines.length) lines.push('no requirements and no prunings on the board');
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
+  if (unbacked) lines.push(`worked with no requirement behind them: ${plural(unbacked.length, 'card')}${unbacked.length ? ` (${cut(unbacked.map((c) => c.no).join(' '), 200)})` : ''}`);
   lines.forEach((l) => ctx.out(l));
 }
 
@@ -441,7 +443,7 @@ function deliveredWords(d) {
   if (d?.notMet) return `: ${notMetText(d.notMet)}`;
   if (!d?.delivered) return '';
   const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
-  return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.under ? `requirement ${d.reprove.under.join(' ')} under it` : d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
+  return ` on ${at(d.delivered)}`;
 }
 
 function testsWords(d) {
@@ -522,34 +524,6 @@ function placesWith(b, r, delivered, logs) {
     byRepo.set(repo, own);
   }
   return { files: [...files].sort(), cards: cards.sort((x, y) => x - y), byRepo };
-}
-
-// A requirement the change's own cards came from is left out: their landing counts in its proof already.
-export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null, batch = null }) {
-  const b = ctx.board();
-  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered' && !b.requirementState(c).holds);
-  if (!reqs.length) return [];
-  const own = new Set(cards.flatMap((c) => [...b.lineage(c)]));
-  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), batch);
-  let changed = files;
-  if (!changed) {
-    const byNo = logs(repo) ?? new Map();
-    changed = cards.flatMap((c) => [...(byNo.get(Number(c.no)) ?? [])]);
-  }
-  const touched = new Set(changed);
-  const delivering = deliverersOf(b);
-  const out = [];
-  for (const r of reqs.sort((x, y) => x.no - y.no)) {
-    if (own.has(r.id)) continue;
-    const p = placesWith(b, r, delivering.get(r.id) ?? [], logs);
-    if (!p.files.length) {
-      out.push({ card: r, files: [], none: true });
-      continue;
-    }
-    const hit = [...(p.byRepo.get(repo ?? null) ?? [])].filter((f) => touched.has(f)).sort();
-    if (hit.length) out.push({ card: r, files: hit, none: false });
-  }
-  return out;
 }
 
 // the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number

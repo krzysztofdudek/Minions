@@ -1,8 +1,10 @@
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
 import { eventsMark, NEXT } from './store.mjs';
-import { realMs } from './clock.mjs';
-import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
+import { realMs, clockNow } from './clock.mjs';
+import { holds, ENGINE_WAITS } from './holds.mjs';
+import { clock } from './credit.mjs';
+import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
 // Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
@@ -79,15 +81,15 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches. The list is the board's, the same for every lead; what the lead does with each one the owner agrees per board.
 export const WATCH_EVENTS = [
   { name: 'owner', what: 'a question or anything else waiting for the owner' },
-  { name: 'stuck', what: 'an agent that is stuck: a card its worker reported stuck, or a batch with no agent, commit or event for too long' },
+  { name: 'stuck', what: 'work that stands still: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
 ];
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
-const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-const UNAGREED = 'no reaction agreed with the owner yet: tell him, and ask him what the lead does with it from now on';
+export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
+export const UNAGREED = 'no reaction agreed with the owner yet: tell him, and ask him what the lead does with it from now on';
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
@@ -102,6 +104,10 @@ function stuckEvents(ctx, b) {
   }
   for (const x of staleBatches(b)) {
     out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
+  }
+  for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind))) {
+    const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:${h.kind}:${h.key}`;
+    out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
   }
   return out;
 }
@@ -190,7 +196,7 @@ function cmdReact(ctx) {
   const [, rawEvent, how] = ctx.args.pos;
   const event = eventArg(ctx, rawEvent);
   if (!Object.hasOwn(HOWS, how ?? '')) throw new Refusal(`say what the lead does with it: act (it acts alone) or tell (it tells the owner); nothing is recorded`, ctx.cmd(`watch react ${event} act|tell --words "<the owner's exact words>"`));
-  ctx.requireOwner('what the lead does with an event of the watch');
+  ctx.requireOwner('react', 'what the lead does with an event of the watch');
   const b = ctx.board();
   const spec = WATCH_EVENTS.find((e) => e.name === event);
   const old = reactionOf(b, event);
@@ -218,11 +224,40 @@ function cmdEvents(ctx) {
   ctx.out(`the owner agrees a reaction: ${ctx.cmd('watch react <event> act|tell --words "<his exact words>"')}`);
 }
 
+const THREAD_FILE = 'lead-thread.json';
+
+export const leadThread = (ctx) => readJson(ctx.local(THREAD_FILE), null)?.thread ?? null;
+
+function cmdLeadThread(ctx) {
+  const [, raw] = ctx.args.pos;
+  const off = ctx.args.bool('off');
+  if (raw == null && !off) {
+    const thread = leadThread(ctx);
+    if (ctx.json) return { thread };
+    ctx.out(thread ? `the hub sends each event of the watch to the T3 thread ${thread}` : `no thread is set: the hub sends the events of the watch nowhere   → ${ctx.cmd('watch thread here')}`);
+    return;
+  }
+  if (raw != null && off) throw new UsageError('give a thread or --off, not both', ctx.cmd('watch thread --off'));
+  ctx.requireConsole("setting the thread the hub sends the watch's events to");
+  if (off) {
+    writeJson(ctx.local(THREAD_FILE), { thread: null, at: nowIso() });
+    if (ctx.json) return { thread: null };
+    ctx.out('the hub sends the events of the watch to no thread from now on');
+    return;
+  }
+  const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
+  if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
+  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+  if (ctx.json) return { thread };
+  ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts`);
+}
+
 export function cmdWatch(ctx) {
   const sub = ctx.args.pos[0];
   if (sub === 'react') return cmdReact(ctx);
   if (sub === 'events') return cmdEvents(ctx);
-  if (sub != null) throw new UsageError(`watch takes events or react, got ${sub}`, `${ctx.m} watch [--for <minutes>]   or   ${ctx.m} watch events   or   ${ctx.m} watch react <event> act|tell --words "…"`);
+  if (sub === 'thread') return cmdLeadThread(ctx);
+  if (sub != null) throw new UsageError(`watch takes events, react or thread, got ${sub}`, `${ctx.m} watch [--for <minutes>]   or   ${ctx.m} watch events   or   ${ctx.m} watch react <event> act|tell --words "…"   or   ${ctx.m} watch thread here|<thread>|--off`);
   ctx.shortName();
   return watchOnce(ctx, minutesArg(ctx));
 }
