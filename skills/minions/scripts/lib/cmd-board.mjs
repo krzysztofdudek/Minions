@@ -884,7 +884,9 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     }
-    const held = inp.acceptNow ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    // the owner's words on a list back its cards as they back one card with words, which is accepted at once
+    const listed = ctx.args.has('file') || ctx.args.pos[0] === '-';
+    const held = inp.acceptNow || (listed && ctx.isOwner) ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);

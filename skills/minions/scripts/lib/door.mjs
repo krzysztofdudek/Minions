@@ -59,8 +59,18 @@ function bringsFirstCriteria(b, card, r) {
 // a defect names what it breaks or where it came from: a criterion given at accept or in a finding, a test or probe the tool saw red, or the card that caused it
 const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.length || card.caused_by?.length);
 
-// what is missing from work the owner commissioned, or a defect in landed work: his commission backs it when the console takes it in, as the lead's intake
-const commissionBacks = (b, card) => card.kind !== 'idea' && (b.cardsOf(card.caused_by ?? []).some((c) => c.accepted && c.mark !== 'dropped') || (card.kind === 'defect' && b.landedIn(card.repo ?? null)));
+// work the owner commissioned backs what is missing from it (a card caused by it, or a task filed from it), a finding of its batch or review, and a defect in
+// landed work: the console takes such a card in on his commission
+function commissionBacks(b, card) {
+  if (card.kind === 'idea' || card.kind === 'requirement') return false;
+  if (b.cardsOf(card.caused_by ?? []).some((c) => c.accepted && c.mark !== 'dropped')) return true;
+  // a defect names what it breaks or what caused it: the work it was filed from does not back it
+  if (card.kind !== 'defect' && b.cardsOf(card.from_cards ?? []).some((c) => c.accepted && c.mark !== 'dropped')) return true;
+  const src = card.from ? b.entity(card.from) : null;
+  if (src?.kind_ === 'batch') return true;
+  if (src?.kind_ === 'review' && b.cardsOf(b.reviewScope(src)).some((c) => c.accepted)) return true;
+  return card.kind === 'defect' && b.landedIn(card.repo ?? null);
+}
 
 // Why a card has no agreed requirement behind it, or null when it has one or needs none: the owner's words that file or accept it back it, so does an
 // agreed requirement it stands under, and a defect is backed by what it names. kind: argues (it says a text is wrong), unagreed (its change waits for

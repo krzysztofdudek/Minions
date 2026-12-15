@@ -35,3 +35,12 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.match(e.ok(['accept', '2', '--note', 'a fault in landed work']), /accepted 2/);
 }));
+
+test('a task filed from work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'the rest of it', '--from', '1', '--plain', 'You would find the rest sooner.']);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+  assert.match(e.ok(['accept', '2', '--note', 'it finishes the first card the owner commissioned']), /accepted 2/);
+  assert.equal(e.json(['show', '2']).column, 'ready');
+}));
