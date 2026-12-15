@@ -27,6 +27,7 @@ function runScript(e, { present, failing }) {
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
 case "$1" in
   ps) echo c1 ;;
+  inspect) pwd -P ;;
   image) exit ${present ? 0 : 1} ;;
   pull)
     n=$(cat ${quote(pulls)} 2>/dev/null || echo 0)
