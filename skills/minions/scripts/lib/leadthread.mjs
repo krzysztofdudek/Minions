@@ -4,7 +4,7 @@ import { spawn } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { eventsMark } from './store.mjs';
 import { realMs } from './clock.mjs';
-import { watchEvents, reactionOf, leadThread, HOWS, UNAGREED } from './watch.mjs';
+import { watchEvents, leadThread, reactionLine } from './watch.mjs';
 import { ownerItemLines } from './views.mjs';
 import { readJson, writeJson, nowIso, cut } from './util.mjs';
 
@@ -14,10 +14,8 @@ const SENT_FILE = 'lead-thread-sent.json';
 export const LEAD_SEND = { lookMs: 15000, idleLookMs: 60000, retryMs: 60000, timeoutMs: 60000 };
 
 export function eventMessage(b, it) {
-  const d = reactionOf(b, it.event);
-  const how = d ? `agreed with the owner (D${d.no}): ${HOWS[d.react.how]}` : UNAGREED;
   const body = it.owned ? ownerItemLines(it).join('\n') : `${it.line}   → ${it.cmd}`;
-  return `Minions here, from the board's watch: ${it.event}\n${body}\n${how}`;
+  return `Minions here, from the board's watch: ${it.event}\n${body}\n${reactionLine(b, it.event)}`;
 }
 
 // T3 takes a message to a busy thread as its next turn: nothing is interrupted
