@@ -13,7 +13,8 @@ import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
 import { changeParts, partBase, readAgainText } from './state.mjs';
 import { textOf, leaves, alters } from './rebase.mjs';
-import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
+import { cut, cutTail, short, plural, Refusal, quote, samePath } from './util.mjs';
+import { copyIn, thisCopy, shown } from './copies.mjs';
 import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
@@ -474,6 +475,7 @@ export function workerBrief(ctx, batch) {
     ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
+    ...(holdsTool(batch) ? [`   Your checkout holds the code of this tool, and this brief names another copy of it: run every command of this brief as it stands, from your checkout, never with your checkout's own copy (${shown(copyIn(batch.worktree))}). A check runs on the code of the folder it starts in, and while an engine runs this board, a write from a copy whose code differs is refused.`] : []),
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
@@ -501,6 +503,12 @@ export function workerBrief(ctx, batch) {
     '',
     `${k++}. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.`);
   return out.join('\n');
+}
+
+function holdsTool(batch) {
+  if (!batch.worktree || batch.here) return false;
+  const copy = copyIn(batch.worktree);
+  return fs.existsSync(copy) && !samePath(copy, thisCopy().script);
 }
 
 export function visitBrief(ctx, batch) {
