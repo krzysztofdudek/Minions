@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, git, script, until, PATIENCE } from './helpers.mjs';
 import { setup, settle, of } from './engine-kit.mjs';
 import { engineLoop } from '../lib/engine.mjs';
-import { fakeGh, fakeCi, bareRemote, landCard } from './push-kit.mjs';
+import { fakeGh, fakeCi, bareRemote, landCard, firstRed } from './push-kit.mjs';
 
 test('push: a red CI run whose failing jobs an open defect already names is added to that defect, and only a job no open defect names files a new one', withEnv({}, async (e) => {
   setup(e);
@@ -209,6 +209,7 @@ test('push: a red CI run on a test that only a put-away defect names files a new
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (windows-latest)'], ['hub restarts on a new plugin']));
   await landCard(e, 'make it', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
@@ -226,6 +227,7 @@ test('push: a red CI run on a job that a defect awaiting its look names is added
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (windows-latest)'], ['hub restarts on a new plugin']));
   await landCard(e, 'make it', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
@@ -299,6 +301,7 @@ test('push: a red CI run where GitHub never started one job and another job fail
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  firstRed(e, ci.env, (c) => ci.run(c, 90, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']));
   await landCard(e, 'make it', ci.env);
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']);
@@ -307,5 +310,100 @@ test('push: a red CI run where GitHub never started one job and another job fail
   assert.equal(card.kind, 'defect');
   assert.match(card.why, /failing jobs: test \(windows-latest\)\. 1 failing test no requirement names: landing keeps the tip/);
   assert.doesNotMatch(card.why, /macos/, 'a job GitHub never started is not named as failing');
-  assert.deepEqual(of(e, 'ci')[0].jobs, ['test (windows-latest)']);
+  assert.deepEqual(of(e, 'ci').at(-1).jobs, ['test (windows-latest)']);
+}));
+
+test('A test red then green in two concluded runs files no card; red in two runs in a row files one.', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  const TEST = 'hub restarts on a new plugin';
+  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const red1 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red1, 11, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red1.slice(0, 7)} on origin/next is red: no new card, as 1 test failed here for the first time \\(${TEST}\\)`));
+  assert.deepEqual(testCards(), [], 'a single red result files no card');
+
+  await landCard(e, 'make more', ci.env);
+  const green = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(green, 12, 'success', [PASSED_JOB('test (windows-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${green.slice(0, 7)} on origin/next is green`));
+
+  await landCard(e, 'make third', ci.env);
+  const red2 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red2, 13, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: no new card, as 1 test failed here for the first time/);
+  assert.deepEqual(testCards(), [], 'a red result after a green run files no card either');
+
+  await landCard(e, 'make fourth', ci.env);
+  const red3 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red3, 14, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red3.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(windows-latest\\)`));
+  assert.equal(testCards().length, 1, 'the second red run in a row files one card');
+
+  await landCard(e, 'make fifth', ci.env);
+  const red4 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red4, 15, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red4.slice(0, 7)} on origin/next is red: card \\d+ holds it already`));
+  assert.equal(testCards().length, 1, 'a later red run of the same test files nothing more');
+}));
+
+test('A red run of a test that an open card holds is recorded against that card after a green run, and files nothing', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  const TEST = 'hub restarts on a new plugin';
+  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const red1 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red1, 11, ['test (windows-latest)'], [TEST]);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  await landCard(e, 'make more', ci.env);
+  const red2 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red2, 12, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red2.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(windows-latest\\)`));
+  assert.equal(testCards().length, 1);
+
+  await landCard(e, 'make third', ci.env);
+  const green = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(green, 13, 'success', [PASSED_JOB('test (windows-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${green.slice(0, 7)} on origin/next is green`));
+
+  await landCard(e, 'make fourth', ci.env);
+  const red3 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red3, 14, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red3.slice(0, 7)} on origin/next is red: card \\d+ holds it already`));
+  assert.ok(of(e, 'ci').find((c) => c.commit === red3).card, 'the red run is recorded against the card that holds its test');
+  assert.equal(testCards().length, 1, 'a red run of a test that a card holds files nothing');
+}));
+
+test('A red run whose failing job an open defect already names is recorded against that defect after a green run, even when its test is new', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  const JOB = 'test (windows-latest)';
+  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const red1 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red1, 11, [JOB], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red1.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(windows-latest\\)`));
+
+  await landCard(e, 'make more', ci.env);
+  const green = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(green, 12, 'success', [PASSED_JOB(JOB)]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${green.slice(0, 7)} on origin/next is green`));
+
+  await landCard(e, 'make third', ci.env);
+  const red2 = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(red2, 13, [JOB], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red2.slice(0, 7)} on origin/next is red: card \\d+ holds it already`));
+  assert.ok(of(e, 'ci').find((c) => c.commit === red2).card, 'the red run is recorded against the defect that names its job');
+  assert.equal(testCards().length, 1, 'a new test under a job that a defect names files nothing');
 }));

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './helpers.mjs';
-import { settle } from './engine-kit.mjs';
+import { settle, of } from './engine-kit.mjs';
 
 const FAKE_GH = `import fs from 'node:fs';
 import path from 'node:path';
@@ -84,6 +84,18 @@ export function bareRemote(e) {
   git(e.base, 'init', '-q', '--bare', bare);
   git(e.dir, 'remote', 'add', 'origin', bare);
   return { at: (branch) => { try { return git(bare, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`); } catch { return null; } } };
+}
+
+// an empty commit on the target, answered red and read before the test's own commits: a red result of a test files no card on its first run,
+// so the red run the test means after it is the second one in a row, and a card is filed as before; no card and no batch is made for it
+export function firstRed(e, env, answer) {
+  git(e.dir, 'commit', '--allow-empty', '-q', '-m', 'an empty commit for the first red run');
+  const commit = git(e.dir, 'rev-parse', 'HEAD');
+  answer(commit);
+  const read = () => of(e, 'ci').some((c) => c.commit === commit && c.state === 'red');
+  for (let i = 0; i < 3 && !read(); i++) e.ok(['_engine', '--once'], { env });
+  assert.ok(read(), 'the first red run is read');
+  return commit;
 }
 
 export async function landCard(e, title, env) {
