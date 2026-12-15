@@ -152,7 +152,7 @@ export function runnerOf(b, asked) {
   const set = b.config.get(`runner.${role}.cmd`);
   const cmd = set === FORMER_T3_CMD ? PRESETS.t3.cmd : set;
   if (!cmd) return null;
-  const runner = { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', settle: b.config.get(`runner.${role}.settle`) || null, stop: b.config.get(`runner.${role}.stop`) || null };
+  const runner = { cmd, output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', settle: b.config.get(`runner.${role}.settle`) || null, stop: b.config.get(`runner.${role}.stop`) || null };
   return { ...runner, limit: limitOf(b.config, role, runner) };
 }
 
@@ -748,7 +748,7 @@ export function cmdRunner(ctx) {
   if (!sub) {
     for (const role of ROLES) {
       const r = runnerOf(b, role);
-      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · output ${r.output} · timeout ${r.timeout} s${r.session === 'remote' ? ' · session remote' : ''}${r.limit ? ` · limit /${r.limit}/` : ''}` : 'none'}`);
+      ctx.out(`${role}: ${r ? `${r.cmd} · output ${r.output} · timeout ${r.timeout} s${r.session === 'remote' ? ' · session remote' : ''}${r.limit ? ` · limit /${r.limit}/` : ''}` : 'none'}`);
     }
     return { runners: Object.fromEntries(ROLES.map((r) => [r, runnerOf(b, r)])) };
   }
@@ -777,7 +777,6 @@ function preset(ctx, name) {
   for (const r of roles) {
     const save = ctx.lines.length;
     setConfig(ctx, `runner.${r}.cmd`, p.cmd);
-    setConfig(ctx, `runner.${r}.usage`, p.usage);
     setConfig(ctx, `runner.${r}.output`, p.output);
     setConfig(ctx, `runner.${r}.session`, p.session ?? 'local');
     if (p.limit || ctx.board().config.get(`runner.${r}.limit`)) setConfig(ctx, `runner.${r}.limit`, p.limit ?? '');
@@ -791,7 +790,7 @@ function preset(ctx, name) {
     setConfig(ctx, 'dispatch.bring', 'true');
     ctx.lines.splice(save);
   }
-  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${p.session === 'remote' ? ' · session remote' : ''}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
+  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · output ${p.output}${p.session === 'remote' ? ' · session remote' : ''}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
   if (p.note) ctx.out(p.note);
   writeTable(ctx, name, roles);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));

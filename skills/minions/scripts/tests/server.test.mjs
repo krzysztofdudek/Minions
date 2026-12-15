@@ -200,8 +200,8 @@ test('runner: preset is an act of the console and writes the template; runner te
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['runner', 'preset', 't3', '--by', 'agentA']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--role', 'reviewer', '--words', 'use t3']);
-  assert.match(out, /runner t3 set for reviewer: minions _t3-thread \{repo\} .* · usage none · output t3-json · session remote$/m);
-  assert.equal(e.json(['config'])['runner.reviewer.usage'], 'none');
+  assert.match(out, /runner t3 set for reviewer: minions _t3-thread \{repo\} .* · output t3-json · session remote$/m);
+  assert.equal(e.json(['config'])['runner.reviewer.usage'], undefined);
   assert.equal(e.json(['config'])['runner.worker.usage'], undefined);
   const fake = script(e, 'fake.mjs', "console.log(JSON.stringify({ result: process.argv.slice(2).join('|') }));\n");
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt} --model {model} --dir {dir}`, '--words', 'fake']);
