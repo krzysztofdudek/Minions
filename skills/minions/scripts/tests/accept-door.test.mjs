@@ -5,7 +5,6 @@ import { unbacked, unbackedText } from '../lib/door.mjs';
 import { fold } from '../lib/state.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -235,18 +234,4 @@ test('his start agrees a top requirement from the goal in a branch set to decide
   e.ok(['home', '3', '4']);
   assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
   assert.equal(e.json(['trace']).state, 'on');
-}));
-
-test('an ideas call an earlier version left open is no longer made: its brief only closes it, and it takes nothing in', withEnv({}, (e) => {
-  tree(e);
-  owner(e, ['add', 'invoice totals', '--from', '2', '--c', '[see] the total shows', '--plain', 'Totals show.']);
-  e.ok(['done', '4', '--note', 'built']);
-  e.ok(['add', 'a total rounds twice', '--kind', 'defect', '--caused-by', '4', '--plain', 'An invoice total rounds twice, so a customer pays a cent too much.']);
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: [ctx.board().cardOf('5').id] });
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /^The engine no longer makes this kind of call: what it was raised for is for whoever leads the board\.$/m);
-  assert.match(brief, new RegExp(`^- close the call: minions lead L${lead.no} --note "no longer made"$`, 'm'));
-  assert.doesNotMatch(brief, /accept <|--line/);
 }));

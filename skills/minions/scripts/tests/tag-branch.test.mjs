@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { withEnv, script, commitFile } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
 import { NEXT } from '../lib/store.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -28,23 +27,15 @@ function filedOnRecord(e, title, tag, area) {
   ctx.append([{ do: 'card.add', no: NEXT, title, criteria: [{ text: 'works', by: 'see' }], class: 'standard', kind: 'task', area, tags: [tag] }]);
 }
 
-function libCtx(e) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  return ctx;
-}
-
 function briefs(e, card) {
   const wt = wtOf(e.ok(['dispatch', String(card)]));
   const batch = e.json(['show', String(card)]).batch;
   const worker = e.ok(['brief', batch]);
-  const lead = openLead(libCtx(e), 'escalated', e.events().filter((x) => x.do === 'batch.open').at(-1).id);
-  const leadBrief = e.ok(['brief', `L${lead.no}`]);
   commitFile(wt, `c${card}.txt`, 'c\n', `${card}: c`);
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });
   e.ok(['review', batch]);
   const review = e.events().filter((x) => x.do === 'review.open').at(-1);
-  return { worker, reviewer: e.ok(['brief', `V${review.no}`]), lead: leadBrief };
+  return { worker, reviewer: e.ok(['brief', `V${review.no}`]) };
 }
 
 test('show, the progress line, tag:<t> as a card list, gate --tag and --park of a release take the cards of its child tags, each card once', withEnv({ git: false }, (e) => {

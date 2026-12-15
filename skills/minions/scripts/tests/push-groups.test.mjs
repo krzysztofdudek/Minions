@@ -6,7 +6,7 @@ import { withEnv, git } from './helpers.mjs';
 import { setup, settle, of, HEAD } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 import { holderLine, unheldWaits, waitIds } from '../lib/waits.mjs';
 import { clockMs } from '../lib/clock.mjs';
 
@@ -428,26 +428,16 @@ async function carriedLanding(e, gh) {
   return { no, carried: tip(e) };
 }
 
-// the call the engine raises on a wait past its limit, with the decision the lead records on it
-function callOn(e, no, lead = 1) {
-  const ctx = libCtx(e);
-  const card = [...ctx.board().cards.values()].find((c) => String(c.no) === String(no));
-  ctx.append([{ do: 'lead.open', no: lead, situation: 'wait', ref: card.id, key: `unheld:${card.id}`, cards: [card.id] }]);
-  return e.ok(['decide', 'the run that goes brings it', '--scope', `card:${no}`, '--by', 'lead']).match(/\bD\d+/)[0];
-}
-
-test('push groups: a card waiting for a green run of full is held by the CI run of next over a later commit that carries its landing, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
+test('push groups: a card waiting for a green run of full is held by the CI run of next over a later commit that carries its landing', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   const h = holderOf(e, no);
   assert.equal(h.held, true, h.text);
   assert.equal(h.text, `the CI run of ${carried.slice(0, 7)} on origin/next, which carries its landing`);
-  const decided = callOn(e, no);
-  assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
 }));
 
-test('push groups: a card waiting for a full run is held again by the CI run of next once that commit runs again after a red result, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
+test('push groups: a card waiting for a full run is held again by the CI run of next once that commit runs again after a red result', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
@@ -459,24 +449,20 @@ test('push groups: a card waiting for a full run is held again by the CI run of 
   const h = holderOf(e, no);
   assert.equal(h.held, true, h.text);
   assert.equal(h.text, `the CI run of ${carried.slice(0, 7)} on origin/next, which carries its landing`);
-  const decided = callOn(e, no);
-  assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
 }));
 
-test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended green, a lead call on the card closes with the decision it recorded', withEnv({}, async (e) => {
+test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended green, the run of full that reads it closes the card', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   gh.end(carried, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`${carried.slice(0, 7)} on origin/next is green`));
   assert.equal(holderOf(e, no).text, `the run of full that reads the CI result of ${carried.slice(0, 7)}, which the engine makes next`);
-  const decided = callOn(e, no);
-  assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${carried.slice(0, 7)}, after its CI run ended green: green`));
   assert.equal(e.json(['show', no]).column, 'done', 'that run closes the card');
 }));
 
-test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended red, a lead call on the card closes with the decision it recorded', withEnv({}, async (e) => {
+test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended red, the card is held by nobody', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
@@ -485,8 +471,6 @@ test('push groups: once the CI run of next over the commit that carries a card\'
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card, as 1 test failed here for the first time/);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${carried.slice(0, 7)}, after its CI run ended red: red`));
   assert.equal(holderOf(e, no).held, false, holderOf(e, no).text);
-  const decided = callOn(e, no);
-  assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
 }));
 
 test('push groups: on a board whose full check runs only on GitHub, no try-line tells anyone to run full, while the run goes, after it ended without a result, and after it ended green', withEnv({}, async (e) => {
@@ -499,11 +483,10 @@ test('push groups: on a board whose full check runs only on GitHub, no try-line 
   gh.end(carried, 'cancelled');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /ended without a result: cancelled/);
   quiet(e.ok(['health', 'waits']));
-  const waiting = callOn(e, no, 1);
-  const refused = e.run(['lead', 'L1', '--made', waiting, '--note', 'the run brings it']);
-  assert.equal(refused.code, 1);
-  assert.match(refused.all, /cannot close yet: card \d+ \(checking\) waits for a green run of full on main and nobody brings it/);
-  quiet(refused.all);
+  e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
+  const [waiting] = leadMatters(libCtx(e)).filter((m) => m.kind === 'wait');
+  assert.match(waiting.line, /^card \d+ \(checking\) waits for a green run of full on main and nobody brings it/);
+  quiet(`${waiting.line} ${waiting.cmd}`);
   gh.again(carried);
   e.ok(['_engine', '--once'], { env: gh.env });
   quiet(e.ok(['next']));
@@ -512,11 +495,10 @@ test('push groups: on a board whose full check runs only on GitHub, no try-line 
   quiet(e.ok(['health', 'waits']));
   quiet(e.ok(['next']));
   quiet(e.ok(['show', no]));
-  const closing = callOn(e, no, 2);
-  quiet(e.ok(['lead', 'L2', '--made', closing, '--note', 'the run brings it']));
+  quiet(leadMatters(libCtx(e)).map((m) => `${m.line} ${m.cmd}`).join('\n'));
 }));
 
-test('A card whose proof waits for a full run counts a CI run on the push branch over a commit that contains its landing, in progress or done, as the run that brings it, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
+test('A card whose proof waits for a full run counts a CI run on the push branch over a commit that contains its landing, in progress or done, as the run that brings it, and the card waits for nobody else meanwhile', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
@@ -535,20 +517,11 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   gh.again(landed);
   e.ok(['_engine', '--once'], { env: gh.env });
   assert.equal(holderOf(e, no).held, true, holderOf(e, no).text);
-
-  const callOn = (ctx) => {
-    const card = [...ctx.board().cards.values()].find((c) => String(c.no) === String(no));
-    return openLead(ctx, 'wait', card.id, { key: `unheld:${card.id}`, cards: [card.id] });
-  };
-  const inProgress = callOn(libCtx(e));
-  e.ok(['decide', 'the card waits for the full run that goes on next', '--scope', 'lead']);
-  assert.match(e.ok(['lead', `L${inProgress.no}`, '--made', 'D1', '--note', 'the run going on next brings it']), new RegExp(`^L${inProgress.no} closed: made D1`, 'm'));
+  assert.ok(!leadMatters(libCtx(e)).some((m) => m.cards.some((c) => String(c.no) === String(no))), 'the run going on next brings it: no matter waits for the lead');
 
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
   gh.end(landed, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is green/);
   assert.equal(holderOf(e, no).text, `the run of full that reads the CI result of ${landed.slice(0, 7)}, which the engine makes next`);
-  const done = callOn(libCtx(e));
-  e.ok(['decide', 'the run that went green on next brings the full run', '--scope', 'lead']);
-  assert.match(e.ok(['lead', `L${done.no}`, '--made', 'D2', '--note', 'the green run brings it']), new RegExp(`^L${done.no} closed: made D2`, 'm'));
+  assert.ok(!leadMatters(libCtx(e)).some((m) => m.cards.some((c) => String(c.no) === String(no))), 'the green run brings it: no matter waits for the lead');
 }));

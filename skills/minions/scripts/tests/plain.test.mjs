@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, parts, probeScript } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
 import { plainProblem, readsEnglish, ownerReadsEnglish } from '../lib/plain.mjs';
 import { append } from '../lib/store.mjs';
 import { boardSummary } from '../lib/hub.mjs';
@@ -131,12 +128,11 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[1].plain, 'Anyone can get in without a password.');
 }));
 
-test("the worker, reviewer and lead briefs say how to write the plain line and quote the owner's words, and the lead brief, which writes him questions, says to write to him as to a stranger, with a question that fails and the same one written right", withEnv({}, (e) => {
+test("the worker and reviewer briefs say how to write the plain line and quote the owner's words, and neither tells the agent to write to him as to a stranger", withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  const how = /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./;
   const stranger = /Write to (?:the owner|him) as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name\. Not "Keep P12 of card 1482\?" but "A slow invoice test runs on every change: keep it, or only before releases\?"/;
   const wb = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(wb, /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./);
@@ -149,11 +145,6 @@ test("the worker, reviewer and lead briefs say how to write the plain line and q
   assert.match(rb, /Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./);
   assert.doesNotMatch(rb, stranger);
   assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const lead = openLead(ctx, 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), how);
-  assert.match(e.ok(['brief', `L${lead.no}`]), stranger);
 }));
 
 test('an idea waiting for the owner carries its plain line to the owner\'s list, the board and the hub', withEnv({ git: false }, (e) => {

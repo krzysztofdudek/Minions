@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, commitFile, yesterday } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 
 const NOT_PROOF = 'not proof: it creates, closes and changes nothing; the lead or the owner decides';
 
@@ -57,10 +57,9 @@ test('with a decision model on, a question to the lead is read as one to the own
 
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;
-  const lead = openLead(ctx, 'stuck', q1.id);
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /stopped on card 1: "\[hard\] publish the price list on the website now\?"\. The decision model read it as a question to the owner would be read: yours and hard to undo · outward: it goes out or cannot be taken back\. It looks like his decision: when you settle it in his place, you write it up for him\./);
-  assert.match(brief, /- answer it yourself only with a write-up for the owner, in three parts he can read without knowing the board \(what it was about, what was decided, what it means for him\): minions answer Q1 "…" --about "<what it was about>" --decided "<what was decided>" --means "<what it means for him>"/);
+  const [m] = leadMatters(ctx).filter((x) => x.kind === 'stuck');
+  assert.match(m.line, /stopped on card 1: "\[hard\] publish the price list on the website now\?"; the decision model read it as a question to the owner would be read: yours and hard to undo · outward: it goes out or cannot be taken back$/);
+  assert.equal(m.cmd, 'minions answer Q1 "<your answer>" --about "<what it was about>" --decided "<what was decided>" --means "<what it means for him>"', 'it looks like his decision: settled in his place, it is written up for him');
 
   const tech = e.ok(['ask', '[tech] which library for the totals?', '--to', 'lead', '--blocks', '2']);
   assert.match(tech, new RegExp(`^sifted, Q2, read for the owner: an agent could decide this · technical: a choice of how to build, test or repair \\(1,005 tokens; ${NOT_PROOF}\\)$`, 'm'));
