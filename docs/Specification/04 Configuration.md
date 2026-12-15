@@ -32,12 +32,12 @@ Configuration is the fold of `config` events over these defaults.
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
 | `deliver.<name>` | the board's `deliver` | the owner's: how the work of the repository `repo add` named `<name>` reaches its target, `local` or `pr`, as `deliver` does for the board; `none` takes the board's again (7.7.1) |
-| `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.12); off, it commits and fetches only |
+| `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.11); off, it commits and fetches only |
 | `sync.timeout` | `300` | seconds a whole `sync` may take, however many calls to the remote it makes and however long `remote.timeout` lets each wait; past it the sync stops with `sync stopped: the sync gave no answer within <n> s and was stopped`, the record stands unsynced, and nothing more is changed; `0` sets no limit. A sync the hub starts keeps the hub's own limit |
 | `push.branch` | none | the owner's: the branch on `deliver.remote` that the engine pushes the target's tip to after landings, such as `next`, once the CI run of the push before has ended, and whose CI it follows (11.1, step 2b); `none` pushes nothing; `main` on the remote moves only at a release; with `deliver pr` nothing is pushed |
 | `push.branch.<name>` | the board's `push.branch` | the owner's: the branch the engine pushes the target of the repository `repo add` named `<name>` to, as `push.branch` does for the board; `none` takes the board's again (11.1, step 2b) |
 | `push.ci` | none | a command of the owner's that answers the CI of each push to `push.branch`, run through the shell in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` set; it prints one JSON object: `{"state":"passed"}`, `{"state":"red","failed":[…]}`, or `{"state":"not answering","ended":true|false,"said":"…"}`, and exits 127 when it cannot run on this machine. A board in a repository whose remote is on GitHub gets `node "{templates}/GitHub CI.mjs"` when `init` makes it. Without it, on a GitHub remote the ready script above is used; elsewhere the engine follows no CI and nothing waits for one (11.1, step 2b) |
-| `sync.keep` | `30` | days a picture, run log or probe file of finished or retired work stays on a shared record's line (7.12) |
+| `sync.keep` | `30` | days a picture, run log or probe file of finished or retired work stays on a shared record's line (7.11) |
 | `pr.depth` | `2` | with `deliver pr`, the most batches in one stack of pull requests, each standing on the one below (7.7.1, item 8); `1` stacks nothing |
 | `pr.open` | `3` | with `deliver pr`, the most batches that wait for their pull request at once (green at the reported tip, recorded or not); while that many wait, nothing new is dispatched (7.7.1, item 10) |
 | `pr.visit` | `30` | minutes between two caretaking visits of one pull request, and between two looks of `pr.status` (7.7.1, item 10) |
@@ -98,7 +98,7 @@ One table holds his acts, and these always need his words:
 - taking in an idea of a new feature, or a finding an agent filed;
 - agreeing what a requirement promises or a change to it, and the setting of a branch; on an accepted requirement, an edit that changes its agreed text;
 - putting a pruning in force, and lifting one;
-- importing a Jarl loop, moving another board's requirements and cards onto this one, rewriting commits, and the table of what is owed outside (6.8);
+- moving another board's requirements and cards onto this one, rewriting commits, and the table of what is owed outside (6.8);
 - his tick, sending back what he did not tick, and removing or changing an `[owner]` criterion of an accepted card;
 - his answer to a question or another item on his list (`later`, not yet and now, among them), the board's first question on tracing its work (`trace`), and what the lead does with an event of the watch (`watch react`).
 

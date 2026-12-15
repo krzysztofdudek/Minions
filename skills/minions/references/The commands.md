@@ -1418,19 +1418,6 @@ minions renumber --take
 - No flags: renumbers what clashes.
 - `--take`: makes this clone the one that numbers cards.
 
-#### `import`
-
-His words; `--dry` anyone. Brings a Jarl loop (the owner's older issue loop, kept in a `.jarl/` folder, record format 4) over as cards and decisions. It never writes into the loop. Run it again to bring the cards it filed up to date with the loop. Each run writes `.minions/Jarl import.md`.
-
-`minions import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"`
-
-- `jarl <loop folder>`: the folder that holds `.jarl/`, or `.jarl/` itself.
-- `--dry`: records nothing and prints in numbers what a run would file.
-- `--kind <jarl kind>=<card kind>`: maps a kind of the loop to a card kind. Give it once per pair, or join pairs with commas. Without a pair, `bug` becomes `defect` and every other kind `task`.
-- `--ref <system>=<pattern>`: turns each tag that matches the pattern (a regular expression) into a reference `<system>:<key>`. The key is the first group, or the whole match.
-
-An open card is accepted only when the loop holds his agreement to the issue. Every other card comes in as an idea.
-
 #### `close`
 
 His words. Ends the board, when he says its line of work is over: what he wanted is landed (and released, if it was to be), or he gives the work up. It is refused while a batch is open: wait for its report and landing, or `cancel` it. A local board prints the final `stats` and removes `.minions/`. A shared board records the close, and every later write is refused.
