@@ -26,7 +26,7 @@ const LIMIT = 6000;
 
 export const OUTSIDE_PART = 'A session that is not the console';
 
-const BRIEF_ONLY = 'If you were raised with a worker, reviewer or lead brief, follow only that brief.';
+const BRIEF_ONLY = 'If you were raised with a worker or reviewer brief, follow only that brief.';
 
 function callerName(ctx) {
   const named = String(ctx.env.MINIONS_BY ?? '').replace(/\s+/g, ' ').trim();

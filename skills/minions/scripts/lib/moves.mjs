@@ -8,14 +8,14 @@ import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { CUT_OFF } from './runs.mjs';
 import { pickKey } from './agents.mjs';
-import { runnerOf } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
-import { reviewStalled, stallText, leadStarts, engineStarts } from './engine.mjs';
+import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
-import { cardWaits } from './waits.mjs';
-import { driftEntries } from './drift.mjs';
+import { isCardWait } from './waits.mjs';
 import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
-import { consoleThings, missingMove, thingMove } from './settle.mjs';
+import { missingMove, thingMove } from './settle.mjs';
+import { leadMatters, escalationWhy } from './matters.mjs';
+import { leadThread } from './watch.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { keepable } from './changes.mjs';
@@ -242,12 +242,6 @@ export function handHeldText(b, x) {
 export function consoleMoves(ctx, t) {
   const b = ctx.board();
   const { m } = ctx;
-  if (t.kind === 'stalled') {
-    const r = t.review;
-    const l = t.open[t.open.length - 1];
-    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
-    return [{ text: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, cmd: l ? `${m} show L${l.no}` : `${m} ${again}` }];
-  }
   const moves = [missingMove(ctx, t), thingMove(ctx, t)].filter(Boolean);
   if (t.kind === 'markers') {
     const out = leftoverMove(b, t.batch);
@@ -264,6 +258,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const moves = [];
   const add = (text, cmd, opts = {}) => moves.push({ text, cmd, ...opts });
 
+  // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
+  if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
   for (const q of b.questions.values()) {
     const read = b.defaultRead(q);
     if (read === 'unread') add(`Q${q.no} was answered in words the tool does not read against its default ("${cut(q.answer.text, 40)}" to "${cut(q.default, 40)}"): read whether they keep it; until then it stays in force`, `${m} answer Q${q.no} --read keeps|against --note "…"`, { engine: false });
@@ -332,6 +328,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`B${x.no} came back: ${backReason(b, x)}; it waits for ${shutText(shut, { whose: "its cards'" })}`, `${m} show B${x.no}`, { engine: false });
       continue;
     }
+    // one the engine starts no worker on is the lead's to decide, among the matters below
+    if (used && escalationWhy(ctx, b, x)) continue;
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
     else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name>${held ? ' --hand' : ''} --why "…"`, { engine: !held });
     else add(`B${x.no} came back: ${backReason(b, x)}${held ? `; it stays with the session ${holderName(b, x)}: its worker fixes it and reports again` : ''}`, `${m} show B${x.no}`, { engine: !held });
@@ -367,22 +365,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.batches.values()) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
-  for (const t of consoleThings(ctx)) {
-    for (const x of consoleMoves(ctx, t)) add(x.text, x.cmd, { engine: !t.console, settle: t.kind });
-  }
-  for (const l of b.leads.values()) {
-    if (l.situation !== 'drift' || l.state !== 'open') continue;
-    const review = b.reviews.get(l.ref);
-    const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
-    add(`${b.label(review)} saw drift: "${cut(driftEntries(review)[l.entry - 1]?.question ?? '', 60)}"; ${taken ? 'a lead decides' : 'you decide as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
-  }
-  for (const l of b.leads.values()) {
-    if (l.situation !== 'doubt' || l.state !== 'open') continue;
-    const review = b.reviews.get(l.ref);
-    const j = review?.verdict?.flags?.[l.entry - 1];
-    const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
-    add(`${b.label(review)} doubts the change to what protects in ${j?.ref ? b.label(j.ref) : '?'}; ${taken ? 'a lead decides it' : 'you decide it as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
-  }
+  // what only the lead decides, the same matters the watch sends to its thread; a wait other than a card's is told by its own move above
+  for (const x of leadMatters(ctx)) if (x.kind !== 'wait' || isCardWait(x.wait)) add(x.line, x.cmd, { engine: false, settle: x.kind });
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
@@ -395,7 +379,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) {
     const hand = handHolder(b, x);
-    if (hand) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min; it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, so the engine starts no worker of its own on it until a lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !!runnerOf(b, 'lead') });
+    // one handed out by hand is the lead's to decide, among the matters above
+    if (hand && escalationWhy(ctx, b, x)) continue;
+    if (hand) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min; it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, so the engine starts no worker of its own on it until the lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: false });
     else add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
   }
   for (const repo of b.debtRepos()) {
@@ -454,7 +440,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
   }
-  for (const w of cardWaits(ctx).filter((x) => x.over)) add(w.line, w.move, { engine: false });
   const numberer = numberingWriter(b.events);
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
   if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });

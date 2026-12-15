@@ -1,20 +1,9 @@
 import { byRank } from './state.mjs';
-import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
-import { reviewStalled, reviewerRuns } from './engine.mjs';
-import { runnerOf } from './runners.mjs';
+import { markersHeld, noOneRefText, sessionName } from './moves.mjs';
 import { awayCards } from './views.mjs';
-import { askedBy, callState, coveringCalls, holds, leadCards, namedOf } from './calls.mjs';
-import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
-import { NEWS_WAIT } from './news.mjs';
-
-export const SETTLE = ['tick', 'considering', 'markers', 'refs', 'away', 'stalled'];
-
-export function settles(situation) {
-  return SETTLE.includes(situation);
-}
 
 function rawThings(ctx) {
   const b = ctx.board();
@@ -37,18 +26,13 @@ function rawThings(ctx) {
   const unnamed = worksInOwnFolder(ctx) ? [] : b.noOneRef();
   if (unnamed.length) out.push({ kind: 'refs', key: 'refs', ref: null, group: true, cards: unnamed });
   for (const x of awayCards(ctx)) out.push({ kind: 'away', key: `away:${x.repo}`, ref: null, repo: x.repo, group: true, cards: x.cards });
-  for (const r of b.openReviews()) {
-    if (!reviewStalled(b, r) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
-    const cards = b.reviewCards(r);
-    out.push({ kind: 'stalled', key: `stalled:${r.id}`, ref: r.id, review: r, cards, about: cards, since: reviewerRuns(b, r).pop()?.n ?? 0 });
-  }
   return out;
 }
 
 // the cards in consideration of one tag are planned together, so they are one thing; a card of no tag is one of its own
 function consideredGroups(b) {
   const groups = new Map();
-  // a card taken out of Ready is no lead's call: a call could only bring it back to work
+  // a card taken out of Ready while it is analysed is the lead's already: nothing more is decided about it here
   for (const c of b.cardsIn('considering').filter((x) => !x.accepted).sort(byRank)) {
     const tag = planTag(b, c);
     const key = tag ? `considering:tag:${tag}` : `considering:${c.id}`;
@@ -80,7 +64,7 @@ function lastTouches(b) {
   return m;
 }
 
-// A session that takes cards into consideration plans them with the owner: no lead is raised on them until it has left them alone for stale minutes
+// A session that takes cards into consideration plans them with the owner: the lead is sent nothing about them until it has left them alone for stale minutes
 export function planningSession(b, cards, nowMs = clockMs()) {
   const touches = lastTouches(b);
   const last = cards.map((c) => touches.get(c.id)).filter(Boolean).sort((x, y) => x.n - y.n).pop();
@@ -94,35 +78,21 @@ function accepts(q, c) {
   return (q.acts ?? []).some((x) => x?.do === 'accept' && x.cards?.includes(c.id));
 }
 
-function matches(l, t) {
-  if (l.situation !== t.kind) return false;
-  return t.ref ? l.ref === t.ref : (l.key ?? null) === t.key;
-}
-
 // a tick is written up as a question naming its card (--card) or its tag (--tag); everything else as one holding its cards (--blocks)
 function writes(q, t) {
   if (t.kind === 'tick') return t.tag ? q.series === t.tag : t.cards.some((c) => q.card === c.id);
   return q.blocks.some((id) => t.about.some((c) => c.id === id)) || t.about.some((c) => accepts(q, c));
 }
 
-function callsOn(b, t) {
-  return [...b.leads.values()].filter((l) => matches(l, t) && (!t.group || t.cards.some((c) => leadCards(l).includes(c.id))));
-}
-
-function thingIds(t) {
-  return [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
-}
-
 function ownerQuestionsOn(b, t) {
-  const asked = new Set(askedBy(b, callsOn(b, t), (t.about ?? t.cards).map((c) => c.id)));
-  return [...b.questions.values()].filter((q) => q.to === 'owner' && (writes(q, t) || asked.has(q)));
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t));
 }
 
 function lastAnswer(b, t) {
   return ownerQuestionsOn(b, t).filter((q) => q.answer && q.answer.by === 'owner' && !q.answer.rewritten).sort((x, y) => x.answer.n - y.answer.n).pop() ?? null;
 }
 
-// a tick the console acts on has no lead call to close: the cards filed from his answer (--from <Q>) stand in for one
+// a tick whose answer did not tick it waits for the cards filed from that answer (--from <Q>)
 function filedFrom(b, t) {
   const q = t.kind === 'tick' ? lastAnswer(b, t) : null;
   return q ? [...b.cards.values()].filter((c) => c.from === q.id) : [];
@@ -143,81 +113,33 @@ function inWork(b, t) {
   return t.kind === 'considering' && !!b.considered(t.cards[0])?.inWork;
 }
 
-function stateOf(b, t) {
-  const ids = thingIds(t);
-  const named = callsOn(b, t);
-  const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
-  const st = callState(b, calls, ids, Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
-  return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false, stale: false } : st;
-}
-
 export { rawThings as settleThings };
 
-// how the calls on one card stand, for the thing of this kind that the card is part of
-export function cardCalls(ctx, kind, card, things) {
-  const t = things.find((x) => x.kind === kind && x.cards.some((c) => c.id === card.id));
-  if (!t) return null;
-  const one = t.group ? { ...t, cards: [card], about: [card] } : t;
-  const st = stateOf(ctx.board(), one);
-  return { ...st, held: st.held || writtenUp(ctx.board(), one) };
-}
-
-// a thing waits until it moved, a question to the owner about it is open, or what its last call named holds it; that a call was raised for it settles nothing
+// a thing waits until it moved, or a question to the owner about it is open, or a card filed from his answer about it is still at work
 export function consoleThings(ctx) {
   const b = ctx.board();
   const out = [];
   for (const t of rawThings(ctx)) {
     if (t.group) {
-      const each = t.cards.map((c) => ({ ...t, cards: [c], about: [c] })).filter((one) => !writtenUp(b, one)).map((one) => ({ c: one.cards[0], st: stateOf(b, one) })).filter((x) => !x.st.held);
-      if (!each.length) continue;
-      const live = each.map((x) => x.c);
-      const open = [...new Set(each.flatMap((x) => x.st.open))].sort((x, y) => x.n - y.n);
+      const live = t.cards.filter((c) => !writtenUp(b, { ...t, cards: [c], about: [c] }) && !inWork(b, { ...t, cards: [c] }));
+      if (!live.length) continue;
       const plan = t.kind === 'considering' ? planningSession(b, t.cards) : null;
-      const planning = plan?.on ? plan : null;
-      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), stale: each.filter((x) => x.st.stale).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
+      out.push({ ...t, cards: live, about: live, planning: plan?.on ? plan : null, answer: lastAnswer(b, { ...t, cards: live, about: live }) });
       continue;
     }
-    if (writtenUp(b, t)) continue;
+    if (writtenUp(b, t) || inWork(b, t)) continue;
     const fromAnswer = filedFrom(b, t);
     if (fromAnswer.some((c) => !finished(c))) continue;
-    const st = stateOf(b, t);
-    if (st.held) continue;
-    const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(namedOf(l))));
-    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, stale: st.stale ? t.cards : [], spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
+    out.push({ ...t, answer: fromAnswer.length ? null : lastAnswer(b, t) });
   }
-  for (const t of out) {
-    t.raise = t.group ? t.fresh.length > 0 : t.first;
-    // a thing its last lead looked at waits for something new; until then it is the console's, not another lead's
-    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || !!t.planning || (t.stale.length > 0 && !t.raise && !t.open.length);
-    t.line = thingLine(ctx, t);
-  }
+  for (const t of out) t.line = thingLine(ctx, t);
   return out;
-}
-
-// whether what a call was raised for still stands on the board, whoever holds it; a tick waiting for a card filed from the owner's answer does not
-export function thingStands(ctx, lead, card = null) {
-  const t = rawThings(ctx).find((x) => matches(lead, x));
-  if (!t || filedFrom(ctx.board(), t).some((c) => !finished(c))) return false;
-  return !t.group || t.cards.some((c) => (card ? c.id === card : leadCards(lead).includes(c.id)));
-}
-
-// why a call may not close yet: its thing, or the cards of it that still wait
-export function unsettled(ctx, lead, made) {
-  const b = ctx.board();
-  const t = waitingThing(ctx, lead);
-  if (!t) return null;
-  if (!t.group) return inWork(b, t) || holds(b, made, thingIds(t)) ? null : t;
-  const mine = leadCards(lead);
-  const cards = t.cards.filter((c) => (!mine.length || mine.includes(c.id)) && !(t.kind === 'considering' && b.considered(c)?.inWork));
-  if (!cards.length || (cards.length === 1 && holds(b, made, [cards[0].id]))) return null;
-  return { ...t, cards, line: thingLine(ctx, { ...t, cards }) };
 }
 
 export function thingLabel(b, t) {
   if (t.kind === 'tick') return t.tag ? `the tag ${t.tag}` : `card ${t.cards[0].no}`;
   if (t.kind === 'considering') return t.tag ? `the cards of ${t.tag} in consideration` : `card ${t.cards[0].no}`;
   if (t.kind === 'markers') return `B${t.batch.no}`;
-  if (t.kind === 'stalled') return b.label(t.review);
   if (t.kind === 'away') return `the cards of ${t.repo}`;
   return t.kind;
 }
@@ -233,7 +155,7 @@ function thingLine(ctx, t) {
   if (t.kind === 'markers') return `B${t.batch.no} came back for conflict markers in ${t.batch.lastBack.detail}`;
   if (t.kind === 'refs') return `${noOneRefText(t.cards)}: ${nos(t.cards)}`;
   if (t.kind === 'away') return `card${t.cards.length > 1 ? 's' : ''} ${nos(t.cards)} stay${t.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${t.repo} here`;
-  return `${b.label(t.review)} ${t.review.kind === 'batch' ? `of ${b.label(t.review.batch)}` : 'of the debt'} is stalled`;
+  return t.kind;
 }
 
 export function askLine(ctx, waits, question = '<one question>?', extra = '', acts = []) {
@@ -265,105 +187,5 @@ export function missingMove(ctx, t) {
 }
 
 export function thingMove(ctx, t) {
-  const stale = t.console && runnerOf(ctx.board(), 'lead') && !t.spent.length && !t.planning && t.stale.length > 0;
-  return { text: `${t.line}${stale ? `; its last lead call left it as it was, so no lead is called on it again until ${NEWS_WAIT.replace(/^something new: /, '')}` : ''}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
-}
-
-function thingOf(things, lead) {
-  return things.find((x) => x.open.some((l) => l.id === lead.id)) ?? things.find((x) => matches(lead, x)) ?? null;
-}
-
-// the thing a call was raised for, for as long as it still waits on the board
-export function waitingThing(ctx, lead) {
-  return thingOf(consoleThings(ctx), lead);
-}
-
-export function settleSituation(ctx, lead) {
-  const b = ctx.board();
-  const things = consoleThings(ctx);
-  const t = thingOf(things, lead);
-  const cards = t ? t.cards.filter((c) => !t.group || leadCards(lead).includes(c.id)) : b.cardsOf(lead.cards ?? []);
-  if (!t) return { cards, gone: true, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
-  const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
-  const ask = (waits) => `ask the lead, who asks the owner when it is his, one question in the five parts: ${askLine(ctx, waits)}`;
-  const waitsForLead = ctx.cmd(`lead L${lead.no} --waits --note "<what the owner is to answer, and what he looks at>"`);
-  const list = cards.map((c) => c.no).join(',');
-  if (t.kind === 'tick') {
-    const c = t.cards[0];
-    const what = t.pending.map((x) => `"${x.c.text}"`).join('; ');
-    const shows = c ? exhibitsText(c) : '';
-    const filed = t.answer ? [`a card for what he says is missing is filed and taken into Ready by the session that leads the board, never by a call: name what he says is missing for it: ${ctx.cmd(`lead L${lead.no} --waits --note "<what he says is missing, in his words>"`)}`] : [];
-    return {
-      cards: c ? [c] : t.about,
-      text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
-      moves: [
-        ...filed,
-        `the tick is the owner's, and the lead puts it to him: ${waitsForLead}`,
-      ],
-    };
-  }
-  if (t.kind === 'considering') {
-    const one = (c) => `Card ${c.no} (${c.title}) is in consideration: ${b.considered(c) ? considerWhy(b, c) : 'taken in'}.${c.plain ? ` For the owner: ${c.plain}` : ''}${exhibitsText(c)}`;
-    const several = cards.length > 1;
-    return {
-      cards,
-      text: `${t.tag ? `${plural(cards.length, 'card')} of the tag ${t.tag} ${several ? 'are' : 'is'} in consideration, and ${several ? 'they are' : 'it is'} settled together. ` : ''}${cards.map(one).join(' ')}${heard}`,
-      moves: [
-        `send ${several ? 'them' : 'it'} back to ideas: ${ctx.cmd(`consider ${list} --back`)}`,
-        `put away or drop what the analysis rules out: ${ctx.cmd(`defer <cards> --why "…" --line "…"`)}, ${ctx.cmd(`drop <cards> --why "…" --line "…"`)}`,
-        `letting ${list.split(',').join(' ')} into Ready takes the owner's words or the session that leads the board, never a call: ${waitsForLead}`,
-        `--line is one plain sentence for his daily line of what was put away and dropped, in the language he writes in: what you did with the card and why`,
-      ],
-    };
-  }
-  if (t.kind === 'markers') {
-    const x = t.batch;
-    const out = leftoverMove(b, x);
-    return {
-      cards,
-      text: `Batch B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) came back for conflict markers in ${x.lastBack.detail}. No worker starts on it until someone says whether they are meant to be there.${heard}`,
-      moves: [
-        `read them on its branch ${x.branch ?? ''}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}: ${ctx.cmd(out.args)}`,
-        `letting them land as they are is the lead's (${ctx.cmd(`fine B${x.no}`)}): ${waitsForLead}`,
-      ],
-    };
-  }
-  if (t.kind === 'refs') {
-    return {
-      cards,
-      text: `${noOneRefText(cards)}: ${cards.map((c) => `${c.no} ${c.title} (${c.refs.length ? c.refs.join(' ') : 'none'})`).join('; ')}.${heard}`,
-      moves: [
-        `a card with no reference gets its one: ${ctx.cmd('edit <card> --ref <reference>')} (a reference reads system:key); a card with two keeps the one it goes out under: ${ctx.cmd('edit <card> --out <one of its references>')}`,
-        `where only the owner knows the reference: ${ask(`--blocks ${list}`)}`,
-      ],
-    };
-  }
-  if (t.kind === 'away') {
-    return {
-      cards,
-      text: `Card${cards.length > 1 ? 's' : ''} ${cards.map(plainOf).join('; ')} stay${cards.length > 1 ? '' : 's'} in Ready: no checkout of ${t.repo} is recorded on this machine, so no worker starts on ${cards.length > 1 ? 'them' : 'it'}.${heard}`,
-      moves: [
-        `when ${t.repo} is checked out on this machine, record where: ${ctx.cmd(`repo add ${t.repo} <its folder>`)}`,
-        `when it is not, and getting it needs the owner: ${ask(`--blocks ${list}`)}`,
-      ],
-    };
-  }
-  return null;
-}
-
-function holdsRelease(b, c) {
-  return c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review';
-}
-
-function exhibitsText(c) {
-  return c.exhibits.length ? ` Its exhibits: ${c.exhibits.map((e) => `${e.file}${e.caption ? ` (${e.caption})` : ''}`).join(', ')}.` : '';
-}
-
-function considerWhy(b, c) {
-  const x = b.considered(c);
-  const parts = [];
-  if (x.explicit) parts.push(`taken in by ${x.by} at ${x.at}${x.note ? `: ${x.note}` : ''}`);
-  if (x.inWork) parts.push(`held there while card ${x.inWork.no} is in work`);
-  return parts.join(', ');
+  return { text: `${t.line}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
 }

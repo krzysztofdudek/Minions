@@ -1,18 +1,20 @@
 import { cut } from './util.mjs';
+import { entryLabel } from './flags.mjs';
 
 // an older record keeps a drift entry as its question alone and asked it to the owner at once
 export function driftEntries(review) {
   return (review?.verdict?.drift ?? []).map((d) => (typeof d === 'string' ? { question: d } : d));
 }
 
-function became(b, call) {
-  if (call.state === 'open') return `waits for the lead (L${call.no})`;
-  const why = call.note ? `: ${cut(call.note, 120)}` : '';
-  const o = call.outcome ?? {};
-  if (o.left) return `left as it is (${b.label(o.left)}, L${call.no})${why}`;
-  if (o.card) return `filed as card ${b.label(o.card)} (L${call.no})${why}`;
-  if (o.question) return `${askedText(b, b.questions.get(o.question))} (L${call.no})${why}`;
-  return `closed (L${call.no})${why}`;
+function became(b, x) {
+  const name = entryLabel(b, x);
+  if (x.state === 'open') return `waits for the lead (${name})`;
+  const why = x.note ? `: ${cut(x.note, 120)}` : '';
+  const o = x.outcome ?? {};
+  if (o.left) return `left as it is (${b.label(o.left)}, ${name})${why}`;
+  if (o.card) return `filed as card ${b.label(o.card)} (${name})${why}`;
+  if (o.question) return `${askedText(b, b.questions.get(o.question))} (${name})${why}`;
+  return `closed (${name})${why}`;
 }
 
 function askedText(b, q) {
@@ -20,11 +22,11 @@ function askedText(b, q) {
 }
 
 export function driftOf(b, review) {
-  const calls = b.driftCalls(review.id);
+  const entries = b.reviewEntries(review.id, 'drift');
   return driftEntries(review).map((d, i) => {
-    const call = calls.find((l) => l.entry === i + 1);
-    if (call) return { question: d.question, call: call.id, became: became(b, call) };
-    const q = [...b.questions.values()].find((x) => x.review === review.id && x.text === d.question);
-    return { question: d.question, call: null, became: q ? askedText(b, q) : 'not recorded' };
+    const x = entries.find((y) => y.entry === i + 1);
+    if (x) return { question: d.question, entry: x, call: x.call, became: became(b, x) };
+    const q = [...b.questions.values()].find((y) => y.review === review.id && y.text === d.question);
+    return { question: d.question, entry: null, call: null, became: q ? askedText(b, q) : 'not recorded' };
   });
 }

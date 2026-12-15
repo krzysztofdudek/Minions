@@ -4,6 +4,7 @@ import { eventsMark, NEXT } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
+import { leadMatters } from './matters.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
@@ -85,11 +86,12 @@ export const WATCH_EVENTS = [
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
+  { name: 'decide', what: 'a matter only the lead decides, with the command that settles it: a question an agent asked the lead, a batch that used its tries or rounds, a stalled review, a tick, cards in consideration, conflict markers, references, a missing checkout, a wait nobody holds, a drift entry or a doubt of a review' },
 ];
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
 export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', board: 'act', delivery: 'act' };
+export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', board: 'act', delivery: 'act', decide: 'act' };
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
@@ -180,7 +182,8 @@ export function watchEvents(ctx) {
   const b = ctx.board();
   const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
   const of = (event, list) => list.map((x) => ({ ...x, event }));
-  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('board', boardEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b))];
+  const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
+  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('board', boardEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
 }
 
 function minutesArg(ctx) {
@@ -232,6 +235,11 @@ const THREAD_FILE = 'lead-thread.json';
 
 export const leadThread = (ctx) => readJson(ctx.local(THREAD_FILE), null)?.thread ?? null;
 
+// the session that starts a board leads it: its T3 thread is the board's lead thread on this machine, where the hub sends the watch's events
+export function setLeadThread(ctx, thread) {
+  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+}
+
 function cmdLeadThread(ctx) {
   const [, raw] = ctx.args.pos;
   const off = ctx.args.bool('off');
@@ -244,14 +252,14 @@ function cmdLeadThread(ctx) {
   if (raw != null && off) throw new UsageError('give a thread or --off, not both', ctx.cmd('watch thread --off'));
   ctx.requireConsole("setting the thread the hub sends the watch's events to");
   if (off) {
-    writeJson(ctx.local(THREAD_FILE), { thread: null, at: nowIso() });
+    setLeadThread(ctx, null);
     if (ctx.json) return { thread: null };
     ctx.out('the hub sends the events of the watch to no thread from now on');
     return;
   }
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
-  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+  setLeadThread(ctx, thread);
   if (ctx.json) return { thread };
   ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts`);
 }

@@ -42,7 +42,9 @@ import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { clockMs } from './clock.mjs';
-import { waitFor } from './watch.mjs';
+import { waitFor, leadThread } from './watch.mjs';
+import { leadMatters } from './matters.mjs';
+import { entryLabel } from './flags.mjs';
 import { planChanges } from './planchanges.mjs';
 import { paceJson } from './pace.mjs';
 import { untilText } from './later.mjs';
@@ -854,9 +856,9 @@ export function cmdShow(ctx) {
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
-        const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.ref === ent.id && l.entry === i + 1);
-        const q = call ? b.doubtQuestion(call) : null;
-        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the ${q.to === 'owner' ? 'owner' : 'lead'} as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : call?.state === 'closed' ? `closed: ${call.note ?? ''}` : `waits for the lead (L${call?.no ?? '?'})`}`;
+        const x = b.reviewEntry(ent.id, 'doubt', i + 1);
+        const q = x ? b.doubtQuestion(x) : null;
+        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the ${q.to === 'owner' ? 'owner' : 'lead'} as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : x?.state === 'closed' ? `${x.outcome?.kept ? 'kept' : x.outcome?.card ? `card ${b.label(x.outcome.card)} restores it` : 'closed'}: ${x.note ?? ''}` : `waits for the lead${x ? ` (${entryLabel(b, x)})` : ''}`}`;
         return { flag: b.label(j.ref), became };
       });
       for (const j of judged) out.push(`protection ${j.flag}: ${j.became}`);
@@ -1421,7 +1423,7 @@ function withheldItem(ctx, it) {
 export function writeUpItems(ctx) {
   return [
     ...withheldWaits(ctx).map((it) => withheldItem(ctx, it)),
-    ...consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
+    ...consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), moves: consoleMoves(ctx, t) })),
   ];
 }
 
@@ -1973,7 +1975,7 @@ export function boardJson(ctx) {
   return {
     n: b.n, at: nowIso(),
     board: {
-      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
       engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at,
       budget: budgetUse(b),
       credit: creditJson(b),
@@ -2028,7 +2030,8 @@ export function boardJson(ctx) {
     reviews: openReviewList(b),
     known: b.allKnownRed().map((k) => ({ check: k.check, probe: k.probe ? b.label(k.probe) : null, repo: k.repo, target: b.branchOf(k.repo), card: k.card.no, run: k.run ? b.label(k.run) : null, since: k.commit })),
     away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
-    settle: consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, console: t.console })),
+    settle: consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no) })),
+    matters: leadMatters(ctx).map((x) => ({ kind: x.kind, line: x.line, cmd: x.cmd, cards: x.cards.map((c) => c.no) })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     intake: intakeOf(ctx, b),
     answered: saidToday(b),

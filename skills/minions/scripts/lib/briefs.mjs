@@ -1,7 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { unheldWaits } from './waits.mjs';
-import { NEXT } from './store.mjs';
 import { git, dirtyFiles, revParse, isAncestor, topLevel } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
@@ -13,32 +11,20 @@ import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
-import { changeParts, partBase, readAgainText, STOP_FREES, STOPS_SINCE } from './state.mjs';
+import { changeParts, partBase, readAgainText } from './state.mjs';
 import { textOf, leaves, alters } from './rebase.mjs';
-import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
 import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
 import { guardedDescription } from './description.mjs';
 import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
-import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
-import { PARTS_TEXT, askCommand, splitOption } from './asked.mjs';
-import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
-import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
-import { settles, settleSituation } from './settle.mjs';
 import { knownRedLines } from './gates.mjs';
-import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
-import { stopIntents } from './live.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
-
-const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), letting them in is his, one question for each tag he plans by (a release, an epic), not one for each card, and the lead puts it to him: close this call as waiting for the lead, with the tag and its cards in the note.';
-const SETTLE_HOW = 'Decide it yourself by the reading that keeps what exists, and say why in one line. Only an act a move below names as the owner\'s goes to him; what you leave unsettled comes back to a lead.';
-const TICK_HOW = 'The tick is the owner\'s own act, and the lead puts it to him: close this call as waiting for the lead, with what he is to look at and where in the note. When words of his already on the board settle it, quote them in the note: the tick stays his. When his answer does not tick it, close the call as waiting for the lead, with what he says is missing in the note: the session that leads the board files it and takes it in.';
 
 export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
 // an agent the board starts runs without a person at its side, so a skill written for a chat with one would stop it at a question nobody reads
@@ -777,243 +763,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
-export function openLeadEvent(situation, ref, entry, { key, cards, sentences } = {}) {
-  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry, key: key ?? undefined, cards: cards?.length ? cards : undefined, sentences: sentences?.length ? sentences : undefined };
-}
-
-export function openLead(ctx, situation, ref, more) {
-  const [ev] = ctx.append([openLeadEvent(situation, ref, undefined, more)]);
-  return ctx.board().leads.get(ev.id);
-}
-
-function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?', more = '') {
-  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${more}`);
-}
-
-function driftSituation(ctx, lead) {
-  const b = ctx.board();
-  const review = b.reviews.get(lead.ref);
-  const entries = review ? driftEntries(review) : [];
-  const d = entries[lead.entry - 1] ?? { question: '', options: [] };
-  const cards = review ? b.reviewCards(review) : [];
-  const options = (d.options ?? []).map(splitOption);
-  const parts = { text: d.question, context: d.context, options, recommend: d.recommend, because: d.because, meanwhile: d.meanwhile ?? null, nothing: d.meanwhile == null };
-  const told = [
-    d.context,
-    ...options.map((o, i) => `Option ${i + 1}: ${o.choice}${o.leads ? ` => ${o.leads}` : ''}.`),
-    d.recommend ? `The reviewer recommends option ${d.recommend}${d.because ? `, because ${d.because}` : ''}.` : null,
-    d.meanwhile != null ? `Things stay with option ${d.meanwhile} meanwhile.` : 'Nothing waits for it.',
-  ].filter(Boolean).join(' ');
-  const close = (how) => ctx.cmd(`lead L${lead.no} ${how} --note "<why, one line>"`);
-  return {
-    cards,
-    text: `Review V${review?.no ?? '?'} saw work that went beyond what was asked (drift entry ${lead.entry} of ${entries.length}): "${d.question}" ${told} Cards the review covered: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}. The owner has not been asked.`,
-    moves: [
-      `leave it and record why: ${close('--left')} records your ruling, which reaches nobody and names the review`,
-      `file the fix as a card: ${ctx.cmd(`add "<title>" --c "<criterion>" --plain "…" --from V${review?.no ?? '<n>'}`)}, then ${close('--card <its number>')}`,
-      `ask the lead, who asks the owner, only when the drift goes against words of his that the record holds (${ctx.cmd(`show ${cards[0]?.no ?? '<card>'}`)} gives them) or changes what he sees or gets: ${askCommand(ctx, parts)}, then ${close('--asked <Q>')}`,
-    ],
-  };
-}
-
-function doubtSituation(ctx, lead) {
-  const b = ctx.board();
-  const review = b.reviews.get(lead.ref);
-  const j = review?.verdict?.flags?.[lead.entry - 1] ?? { items: [] };
-  const ent = j.ref ? b.entity(j.ref) : null;
-  const label = ent ? b.label(ent) : '?';
-  const batch = ent?.kind_ === 'batch' ? ent : null;
-  const cards = batch ? b.cardsOf(batch.active) : ent?.kind_ === 'probe' && b.cards.get(ent.card) ? [b.cards.get(ent.card)] : [];
-  return {
-    cards,
-    text: `Reviewer ${review?.reviewer ?? '?'} in ${review ? b.label(review) : '?'} doubts a change to what protects, ${label}: ${(j.items ?? []).join('; ')}. The reviewer's doubt: "${j.doubt ?? ''}". Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ') || 'none'}. You settle it; the owner is not asked. The flag stays open until you do.`,
-    moves: [
-      `keep the change, the reading that keeps what exists, when the cards or the work explain why it went: ${ctx.cmd(`lead L${lead.no} --keep --note "<why, one line>"`)}; the flag clears`,
-      `when it should come back, file the card that restores what protected: ${ctx.cmd(`add "<what comes back>" --c "<criterion>" --plain "<what the owner gets back>"`)}, then ${ctx.cmd(`lead L${lead.no} --card <its number> --note "<why, one line>"`)}; the flag clears`,
-    ],
-  };
-}
-
-const CHECK_NAMED = /\bP\d+\b|\bprobes?\b|\bstanding checks?\b/i;
-const CHECK_CHANGED = /\b(?:replac|retir|rewrit|chang|remov|swap)/i;
-const checkKind = (text) => CHECK_NAMED.test(text ?? '') && CHECK_CHANGED.test(text ?? '');
-
-// the lead's own answers to earlier stops on the same card: each freed the card, so a card it meant to keep out came back in the next batch
-function stopsRuledBefore(b, q, card) {
-  return [...b.decisions.values()]
-    .filter((d) => d.by === 'lead' && d.answers && d.answers !== q.id && b.questions.get(d.answers)?.blocks.includes(card.id))
-    .sort((x, y) => x.n - y.n);
-}
-
-function earlierRuling(b, q) {
-  if (!checkKind(q.text)) return null;
-  return [...b.decisions.values()]
-    .filter((d) => d.by === 'lead' && d.answers && d.answers !== q.id && checkKind(b.questions.get(d.answers)?.text))
-    .sort((x, y) => y.n - x.n)[0] ?? null;
-}
-
-export function leadSituation(ctx, lead) {
-  const b = ctx.board();
-  if (settles(lead.situation) && lead.situation !== 'stalled') return settleSituation(ctx, lead);
-  if (lead.situation === 'stuck') {
-    const q = b.questions.get(lead.ref);
-    const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
-    if (answeredElsewhere(b, lead)) {
-      const d = answeredAs(b, q);
-      return {
-        cards: card ? [card] : [],
-        gone: true,
-        text: `What this call was raised for no longer waits on the board: Q${q.no} was answered${d ? ` as D${d.no}` : ''}: "${cut(q.answer.text, 300)}".`,
-        moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`],
-      };
-    }
-    const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
-    const again = q ? earlierRuling(b, q) : null;
-    const before = q && card ? stopsRuledBefore(b, q, card) : [];
-    let repeated = q && card ? b.stopsOf(card).filter((x) => x.n > b.ownerWordOn(card) && x.n <= q.n).length : 0;
-    if (repeated < 2) repeated = 0;
-    const reading = q ? questionReading(b, q) : null;
-    const owed = q ? writeUpOwed(b, q) : null;
-    const toldFlags = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
-    return {
-      cards: card ? [card] : [],
-      asked: q?.text ?? null,
-      text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".${reading ? ` The decision model read it as a question to the owner would be read: ${reading.text}.${owed ? ' It looks like his decision: when you settle it in his place, you write it up for him.' : ''}` : ''}`,
-      again: [
-        ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
-        ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
-        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} ${STOPS_SINCE}: an answer of yours no longer frees it: the card stays out of work until ${STOP_FREES}, and this call waits for the lead.`] : []),
-      ].join('\n') || null,
-      moves: [
-        `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
-        owed
-          ? `answer it yourself only with a write-up for the owner, in three parts he can read without knowing the board (${TOLD_PARTS.map(([, name]) => name).join(', ')}): ${ctx.cmd(`answer Q${q?.no} "…" ${toldFlags}`)}. ${strangerHow('him')}`
-          : `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
-        `an answer of yours frees card ${card?.no ?? '?'}, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it. When it should stay out of work (set aside, put off, back to ideas), that is the lead's, since no agent puts an accepted card away: it waits for the lead, as Finish says`,
-        `when card ${card?.no ?? '?'} has to wait for another card (it can be done or checked only once that card is done), name that card, since no answer frees it into the wait by itself: record the wait, ${ctx.cmd(`edit ${card?.no ?? '<card>'} --after <card>`)}, then answer as above. The card stays out of work until that card is done, and nobody asks about the same wait again`,
-        ...(again ? [
-          `on the second time, when it is technical: answer it as above, and name in your note the rule the next question of this kind should follow: a rule beyond your own card is the lead's to record`,
-          `on the second time, when it is his (a consent, a ban, a change in what he gets): it waits for the lead, as Finish says`,
-        ] : []),
-      ],
-    };
-  }
-  if (lead.situation === 'escalated') {
-    const batch = b.batches.get(lead.ref);
-    const cards = b.cardsOf(batch?.cards ?? []);
-    const rounds = b.config.get('rounds');
-    const usedRounds = !!batch && b.roundsSpent(batch) >= rounds && batch.lastBack?.kind === 'changes';
-    let text;
-    const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running' && isAttempt(a)) : [];
-    const byHand = !!batch && staleByHand(b, batch);
-    if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
-    else if (byHand) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) was handed out by hand${batch.carrier ? ` to ${batch.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event. The engine starts no worker of its own on it until you decide: its carrier may still be at work, so look before you take it over.`;
-    else if (batch && batch.state === 'open' && died.length) {
-      text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;
-    } else {
-      const run = batch?.lastBack?.run ? b.runs.get(batch.lastBack.run) : null;
-      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${plural(batch?.backs ?? 0, 'time')}. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cutTail(run.tail, 600)}` : ''}.`;
-    }
-    return {
-      cards,
-      text,
-      moves: [
-        ...(byHand ? [
-          `see whether ${batch.carrier ? batch.carrier.name : 'the worker it was handed to'} still works on it (its thread, its checkout ${batch.worktree ?? 'not taken yet'}); while it does, leave the batch alone: its next commit or report ends this call`,
-          `when nobody carries it any more, give it to the engine, which starts a fresh worker: ${ctx.cmd(`takeover B${batch.no} --why "…"`)}`,
-        ] : []),
-        `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
-        `propose smaller cards in its place: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}`,
-      ],
-    };
-  }
-  if (lead.situation === 'stalled') {
-    const r = b.reviews.get(lead.ref);
-    const batches = r ? b.reviewBatches(r) : [];
-    const cards = r ? b.reviewCards(r) : [];
-    const last = r ? reviewerRuns(b, r).pop() : null;
-    const what = r?.kind === 'batch' ? `of batch B${batches[0]?.no ?? '?'}` : 'of the debt';
-    return {
-      cards,
-      text: `Review V${r?.no ?? '?'} ${what} (cards ${cards.map((c) => c.no).join(' ')}) is stalled: ${r ? stallText(b, r) : 'its reviewer ended without a verdict'}. The engine starts it no more; nothing lands meanwhile.`,
-      moves: [
-        ...(last ? [`read what the last reviewer printed: ${ctx.cmd(`log A${last.no}`)}`] : []),
-        `have a fresh reviewer finish it by hand: ${ctx.cmd(r?.kind === 'debt' ? `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}` : `review B${batches[0]?.no ?? '?'}`)} gives V${r?.no ?? '?'} a new code and prints the reviewer's prompt; the engine then starts it no more`,
-        `raising attempts, changing the reviewer runner or cancelling the batch is the lead's: it waits for the lead, as Finish says, with what you found`,
-      ],
-    };
-  }
-  if (lead.situation === 'wait') return waitSituation(ctx, lead);
-  if (lead.situation === 'drift') return driftSituation(ctx, lead);
-  if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
-  return { cards: b.cardsOf(lead.cards ?? []), gone: true, text: 'The engine no longer makes this kind of call: what it was raised for is for whoever leads the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "no longer made"`)}`] };
-}
-
-function waitSituation(ctx, lead) {
-  const b = ctx.board();
-  const w = unheldWaits(ctx).find((x) => x.key === lead.key);
-  const cards = b.cardsOf(w?.cards ?? lead.cards ?? []);
-  if (!w) return { cards, gone: true, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
-  const open = b.questionsOpen().filter((q) => w.cards.some((id) => q.blocks.includes(id) || q.card === id) && b.takeable(q));
-  const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to do the work is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${w.kind === 'unheld' ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'it waits for his answer, and the work goes on with its default'}`);
-  const own = {
-    unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
-    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `it stopped on the same thing after an answer, so no ruling of yours frees it: it stays out of work until ${STOP_FREES}. Only the session that leads the board gives it its criteria or why, so what the stops lacked is its call: this call cannot free the card, and it waits for that session, as Finish says`],
-    twin: [`keep one batch and cancel the other: ${w.move}`],
-    unheld: [`read it and what it waits for: ${ctx.cmd(`show ${b.cards.has(w.ref) ? cardNo : b.label(w.ref)}`)}`, `bring what it waits for, or free it from that: ${w.move}`],
-    silent: [`read what it printed last: ${w.move}`, 'stopping it is the lead\'s (minions stop): when it hangs, it waits for the lead, as Finish says'],
-  }[w.kind] ?? [];
-  const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
-  const sends = [...new Set([b.batches.get(w.ref), ...cards.map((c) => b.batchOf(c))])]
-    .filter((x) => x?.state === 'reported')
-    .map((x) => `send B${x.no} back to work: a fresh worker takes it over, and nothing lands it until that worker reports: ${ctx.cmd(`takeover B${x.no} --why "…"`)}`);
-  return {
-    cards,
-    text: `Nobody holds this: ${w.what}, since ${w.since} (${w.long}).${named}`,
-    moves: [...back, ...own, ...sends],
-  };
-}
-
-const CLOSES_MOVED = new Set(['escalated', 'wait', 'considering', 'markers', 'refs', 'away', 'stalled']);
-const CLOSES_HOW = 'It closes once its thing moved, or --made names what holds it: a question you asked or a batch you started since it opened, or an open card one of its cards waits on (edit <card> --after <the card that holds it> makes it wait).';
-const GONE_HOW = 'It closes as done, not as a failed call: what it was raised for no longer waits.';
-
-// his answer to what the engine asked once earlier calls on the same thing were used up; a settling call and a defect nothing shows say it in their own text
-function heardBefore(b, lead, cards) {
-  if (!['escalated', 'stalled', 'wait'].includes(lead.situation)) return [];
-  const calls = [...b.leads.values()].filter((l) => l.situation === lead.situation && l.ref === lead.ref && l.key === lead.key && l.n < lead.n);
-  const q = saidAbout(b, calls, cards.map((c) => c.id));
-  return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said. Words of his about the board's agents are the console's to record: ${stopIntents()}.`] : [];
-}
-
-// a lead call reads it, and an agent records nothing in his name: the line names no command of his
-function noEngineTagsLine() {
-  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list, the setting engine.tags, changes with the owner's words, which the console records`;
-}
-
-export function leadBrief(ctx, lead) {
-  const b = ctx.board();
-  const s = leadSituation(ctx, lead);
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine()];
-  const dec = decisions(b, 'lead', s.cards);
-  section(out, 'Boundaries', dec.boundaries);
-  section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
-  const ruling = `A decision of yours that changes what the owner sees or gets is a question that runs on your choice: ask it in five parts, the option you chose as --meanwhile <n> and its card as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}); the lead asks him when it is his. Your choice holds at once; an answer against it sends back what was built under it. Other rulings reach only your cards: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}; wider ones are the lead's.`;
-  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')}`, `${DOUBT_HOW} Never yours: the goal, a protection, the intake (taking any card into work), anything leaving the machine, money, stopping the agents.`]);
-  section(out, 'Rules in force for you', dec.rules);
-  // the close refuses a decision for every wait but a silent agent's, which may stay as it is
-  const madeKinds = lead.situation === 'wait' && !lead.key?.startsWith('silent:') ? '<Q|B|card>' : '<D|Q|card|B|V>';
-  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --keep|--card <n> --note "<what you decided and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
-  const made = ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
-  out.push('', '## Finish', ctx.cmd(finish), ...made, `Not yours, or you cannot decide it: ${ctx.cmd(`lead L${lead.no} --waits --note "<what it waits for>"`)}; it waits for the lead. Never hand it to the owner.`, "Your last message is the tool's answer line and nothing else.");
-  return out.join('\n');
-}
-
 export function brief(ctx, ent, opts = {}) {
   if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
   if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);
-  if (ent.kind_ === 'lead') return leadBrief(ctx, ent);
-  throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches, reviews and lead calls`, ctx.cmd('list batches'));
+  throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches and reviews`, ctx.cmd('list batches'));
 }

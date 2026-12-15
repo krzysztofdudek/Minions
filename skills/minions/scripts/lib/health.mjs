@@ -5,8 +5,8 @@ import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_REVIEWED } from './state.mjs';
-import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
-import { allWaits, failedCall } from './waits.mjs';
+import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText, entryLabel } from './flags.mjs';
+import { allWaits } from './waits.mjs';
 import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
 import { filesOf, conflicted } from './turns.mjs';
@@ -226,11 +226,6 @@ export function probeCost(b) {
   return per.length ? Math.round(median(per)) : null;
 }
 
-export function leadCalls(b) {
-  const closed = [...b.leads.values()].filter((l) => l.state === 'closed');
-  return { closed: closed.length, failed: closed.filter(failedCall) };
-}
-
 export function defaultsInForce(b) {
   return b.questionsOpen().filter((q) => q.default && q.to !== 'outside');
 }
@@ -317,7 +312,6 @@ export function health(ctx) {
   const longest = waits[0];
   const conflicts = conflictFiles(b);
   const cost = probeCost(b);
-  const calls = leadCalls(b);
   const seats = seatsView(ctx.env);
   const seated = seats.cap == null ? {} : {
     seats: {
@@ -349,7 +343,6 @@ export function health(ctx) {
       text: longest ? `${longest.what} since ${longest.since} (${longest.long}) → ${longest.move}` : '0', detail: waits.slice(1).map((w) => w.line).join('; '), cmd: `${m} health waits`,
     },
     conflicts: { value: conflicts.reduce((s, f) => s + f.n, 0), level: 'plain', label: `files in landing conflicts over ${CONFLICT_DAYS} days`, text: conflicts.length ? conflicts.slice(0, 5).map((f) => `${f.file} ${f.n}`).join(', ') : 'none', detail: '', cmd: `${m} health conflicts` },
-    lead_calls: { value: calls.failed.length, closed: calls.closed, level: calls.failed.length ? 'warn' : 'ok', label: 'lead calls that recorded nothing', text: `${calls.failed.length} of ${calls.closed}`, detail: calls.failed.slice(-10).map((l) => `L${l.no} ${l.situation}`).join(', '), cmd: `${m} health lead-calls` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
     words: wordsHealth(ctx),
@@ -474,8 +467,8 @@ function judged(b, ref, items = null) {
   const d = s ? null : doubtWaiting(b, ref);
   return {
     cleared: s?.cleared ? { by: s.cleared.by, review: b.label(s.cleared.review), why: s.cleared.why, at: s.cleared.at, text: settledText(b, s) } : null,
-    answered: s?.answered ? { question: s.answered.question?.answer ? b.label(s.answered.question) : null, answer: s.answered.question?.answer?.text ?? s.answered.lead.note ?? '', by: s.answered.question?.answer?.by === 'owner' ? 'owner' : 'lead', review: b.label(s.answered.review), text: settledText(b, s) } : null,
-    doubt: d ? { by: d.review.reviewer, review: b.label(d.review), line: d.doubt, question: d.question ? b.label(d.question) : null, lead: `L${d.lead.no}`, text: doubtText(b, d) } : null,
+    answered: s?.answered ? { question: s.answered.question?.answer ? b.label(s.answered.question) : null, answer: s.answered.question?.answer?.text ?? s.answered.entry.note ?? '', by: s.answered.question?.answer?.by === 'owner' ? 'owner' : 'lead', review: b.label(s.answered.review), text: settledText(b, s) } : null,
+    doubt: d ? { by: d.review.reviewer, review: b.label(d.review), line: d.doubt, question: d.question ? b.label(d.question) : null, entry: entryLabel(b, d.entry), text: doubtText(b, d) } : null,
   };
 }
 
@@ -565,8 +558,6 @@ export function healthDetail(ctx, key) {
     items = conflictFiles(b).map((f) => ({ label: f.file, text: plural(f.n, 'conflict'), n: f.n }));
   } else if (key === 'conflict_loops') {
     items = conflictLoops(b).map((x) => ({ label: `B${x.batch.no}`, text: `${plural(x.times, 'conflict')} in ${x.files.join(', ')}`, n: x.times, cards: b.cardsOf(x.batch.active).map(cardRef) }));
-  } else if (key === 'lead_calls') {
-    items = leadCalls(b).failed.map((l) => ({ label: `L${l.no}`, situation: l.situation, text: `${l.situation}${l.ref ? ` on ${b.label(l.ref)}` : ''}: ${l.note ?? ''}`, at: l.closedAt }));
   } else if (key === 'seats') {
     items = seatsView(ctx.env).waiting.map((w) => ({ label: w.name, root: w.root, since: w.since, here: w.root === ctx.root }));
   } else if (key === 'checkouts') {
