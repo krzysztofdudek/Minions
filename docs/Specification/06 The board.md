@@ -267,7 +267,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted by none of the rules that follow. Any other card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
@@ -283,8 +283,12 @@ Otherwise it waits in `ideas`.
 
 A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, the engine, a session beside the board).
 A worker or a reviewer is known by its checkout, its environment or its name: a batch's worker, a review's reviewer, or a name of the board's own form (`w<n>`, `B<n>`, `r<n>`, `V<n>`), whose batch or review may be over.
-A finding is not work: no rule, no intake, no decision and no lead call accepts it, it carries no release tag and no engine tag (the tags its filer names lose those, 6.5), no lead call is raised on it (neither for ideas nor for its plain line), and it does not reach the owner's list of what is his (7.3).
-It waits in `ideas` on one list, `list findings`, which the owner reads at the release: `release` names them (7.10), and only `accept` with his words takes one into Ready (the lead's `accept` is refused with nothing recorded).
+A finding is not work unless the owner said so: no intake, no decision of the lead and no lead call accepts it, it carries no release tag and no engine tag (the tags its filer names lose those, 6.5), no lead call is raised on it (neither for ideas nor for its plain line), and it does not reach the owner's list of what is his (7.3).
+It waits in `ideas` on one list, `list findings`, which the owner reads at the release: `release` names them (7.10), and `accept` with his words takes one into Ready.
+The lead's `accept` of a finding is refused with nothing recorded, except for a finding whose named test (6.1) failed in a run of its check at the tip of the target: the target shows the fault itself, so the console takes it in without his words, as any other card it accepts.
+A decision recorded with his words whose `accepts` selects a finding lets it into Ready as it is filed (`by:r* tag:release:0.6.0` lets in what reviewers find in the work of that release).
+For that selection the finding counts the release and engine tags of the work it was found in (the cards of its batch, or of the review's scope), and it keeps them when the rule lets it in; one no rule selects loses them as above.
+The event of such a card names the rule (`let_in`), so a rule recorded later takes in no finding that waited before it.
 The session that leads the board files no finding: what it files is the owner's work and its cuts.
 A card filed from a remark on a pull request (7.7.1 item 12) is no finding: it writes down what a person asked there, and a decision with `from:remark` lets it in.
 A session beside the board that a decision of the owner names, such as a pass over a tracker, files what that decision lets in; only a defect it files is a finding.
