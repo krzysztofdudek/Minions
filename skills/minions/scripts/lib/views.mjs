@@ -52,7 +52,7 @@ import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, traceJson, doorOn, unbacked, firstDayNextLine, firstDayText } from './door.mjs';
+import { traceAsked, traceLine, traceJson, doorOn, unbacked, firstDayText } from './door.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -383,8 +383,6 @@ export function digest(ctx, { withRules = true } = {}) {
   for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const traced = traceLine(ctx);
   if (traced) lines.push(traced);
-  const firstDayLine = firstDayNextLine(ctx);
-  if (firstDayLine) lines.push(firstDayLine);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
   if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
@@ -417,7 +415,6 @@ export function digest(ctx, { withRules = true } = {}) {
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const named = ownerNames(ctx);
   if (named.length) lines.push(`what waits on the owner, by the name he answers with (<name>: <answer>): ${named.slice(0, 12).map(namedText).join(' · ')}${named.length > 12 ? ` · and ${named.length - 12} more: ${ctx.m} owner` : ''}`);
-  lines.push(...intakeOut(ctx, b, { sentences: 3 }));
   const outside = outsideItems(ctx);
   if (outside.length) {
     lines.push(outsideText(outside.length));

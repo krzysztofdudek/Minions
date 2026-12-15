@@ -216,9 +216,7 @@ test('an answer that keeps the default in other words, picking its option, holds
   const but = e.ok(['answer', 'Q2', 'yes, but in blue', '--words', 'yes, but in blue']);
   assert.match(but, /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
   assert.equal(e.json(['show', 'B2']).state, 'back');
-  const moves = e.ok(['next']);
-  assert.doesNotMatch(moves, /Q1 answered against its default/);
-  assert.match(moves, /Q2 answered against its default/);
+  assert.doesNotMatch(e.ok(['next']), /answered against its default/, 'an answer against a default is no move that waits: the batch it held is told instead');
 }));
 
 test('a pick keeps the default exactly when it picks the default option, in any language; words in another language keep it only word for word', () => {
@@ -263,8 +261,7 @@ test('an answer that the English words do not settle is read by whoever leads th
   assert.match(against, /^the default was in force since .+: file what must be undone \(minions add … --kind defect --from Q2\)$/m);
   assert.match(against, /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
   next = e.ok(['next']);
-  assert.doesNotMatch(next, /Q1 answered against its default|does not read against its default/);
-  assert.match(next, /Q2 answered against its default/);
+  assert.doesNotMatch(next, /answered against its default|does not read against its default/);
 })));
 
 test('an answer is read against its default in English words, by another option word for word, or not at all', () => {

@@ -279,12 +279,3 @@ export function firstDayText(b, r) {
   return x.inForce ? 'agreed before the rule took hold, and in force: every named test green at the tip, no open card'
     : `agreed before the rule took hold, and listed for the lead: ${x.why.join('; ')}`;
 }
-
-// the lead's line in next: the requirements agreed before the rule that the tool has not seen proven, the first branch to go through
-export function firstDayNextLine(ctx) {
-  const day = firstDay(ctx.board());
-  if (!day?.count) return null;
-  const first = day.listed[0];
-  const name = first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 50)})` : 'the requirements outside the tree';
-  return `agreed before the rule and not seen proven: ${plural(day.count, 'requirement')} in ${plural(day.listed.length, 'branch', 'branches')}; the lead goes through them a branch at a time, ${name} first (${first.rows.length}): name the tests and finish cutting, or cut the work   → ${ctx.cmd(`requirements --first-day${first.branch ? ` ${first.branch.no}` : ''}`)}`;
-}

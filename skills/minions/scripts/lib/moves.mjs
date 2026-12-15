@@ -266,9 +266,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const q of b.questions.values()) {
     const read = b.defaultRead(q);
     if (read === 'unread') add(`Q${q.no} was answered in words the tool does not read against its default ("${cut(q.answer.text, 40)}" to "${cut(q.default, 40)}"): read whether they keep it; until then it stays in force`, `${m} answer Q${q.no} --read keeps|against --note "…"`, { engine: false });
-    if (read !== 'against' || q.answer.by !== 'owner') continue;
-    const filed = [...b.cards.values()].some((c) => c.from === q.id);
-    if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
   for (const q of b.questions.values()) {
     const ans = q.answer;

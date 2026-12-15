@@ -46,10 +46,11 @@ test('the day line carries the sentence the lead wrote with each decision, as wr
   assert.equal(day.label, LABEL);
   assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[2, 'taken', 'drop'], [3, 'put', 'bring back']]);
   assert.deepEqual(day.lines, [{ text: LINE_TAKEN, cards: [2] }, { text: LINE_PUT, cards: [3] }]);
-  const next = e.ok(['next']);
-  assert.match(next, /the lead's intake of the last day: 1 card taken into Ready \(2\) · 1 card put away \(3\)/);
-  assert.ok(next.split('\n').includes(`  ${LINE_TAKEN}`));
-  assert.ok(next.split('\n').includes(`  ${LINE_PUT}`));
+  const owner = e.ok(['owner']);
+  assert.match(owner, /the lead's intake of the last day: 1 card taken into Ready \(2\) · 1 card put away \(3\)/);
+  assert.ok(owner.split('\n').includes(`  ${LINE_TAKEN}`));
+  assert.ok(owner.split('\n').includes(`  ${LINE_PUT}`));
+  assert.doesNotMatch(e.ok(['next']), /intake of the last day/, 'next shows no list that never empties');
 }));
 
 test('owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it', withEnv({ git: false }, (e) => {

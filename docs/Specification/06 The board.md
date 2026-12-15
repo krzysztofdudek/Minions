@@ -331,7 +331,7 @@ A fix for a check red on the target goes to work at once; once landed it stays i
 The engine's first start or round under this rule, on a board that traces its work, records `door.start` with the target's tip.
 From then on, first-parent commits of the target that no batch brought (the side work of 9) read `not integrated` at each landing and at `gate`, which names them and the `land --here <card> --since <commit>` that adopts them; `land --here` takes only a card with a requirement behind it.
 A requirement agreed before that moment is in force when every `[run]` criterion of its own names its tests, the newest run of their check on the target that lists them all passed them, and no accepted card cut from it is open; `show` says so (`first day: …`).
-The others are listed for the lead a branch at a time, under the branch right below the top: `requirements --first-day [<branch>]` and one line in `next`.
+The others are listed for the lead a branch at a time, under the branch right below the top: `requirements --first-day [<branch>]`.
 A listed requirement still backs work.
 
 A board with no tree enforces nothing until the owner answers its first question: once the board holds open work, `owner` shows it apart from what waits on him (`the board's first question, which holds nothing until you answer: …`), `next` says the board's work cannot be traced and how a tree is started, and the board page says it where the tree would be.
