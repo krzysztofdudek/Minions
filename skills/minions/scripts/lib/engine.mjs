@@ -10,6 +10,7 @@ import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
+import { needsReading } from './within.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
@@ -855,14 +856,17 @@ export class Tick {
     }
   }
 
+  // a card the door holds at the hand-out (read beyond its requirement, or with no answer from the decision model) waits in Ready this round;
+  // once the model gives no answer, no other card is read this round, and each is read again at the next
   *dispatches() {
-    const unreproduced = new Set();
+    const held = new Set();
+    let silent = false;
     for (;;) {
       yield;
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
-        .map((x) => ({ ...x, cards: x.cards.filter((c) => !unreproduced.has(c.id)) }))
+        .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !(silent && needsReading(b, c))) }))
         .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
@@ -875,8 +879,10 @@ export class Tick {
       } catch (e) {
         freeSeat(this.ctx.env, seat);
         if (!(e instanceof Refusal)) throw e;
-        if (e.reproduction) {
-          unreproduced.add(e.reproduction.id);
+        if (e.held) {
+          e.held.forEach((id) => held.add(id));
+          if (e.unread) silent = true;
+          this.say(`held in Ready: ${e.message}`);
           continue;
         }
         this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);

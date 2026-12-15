@@ -71,6 +71,7 @@ const FIXED = {
   'engine.tags': { def: null, type: 'tags' },
   'sift.cmd': { def: null, type: 'command' },
   'sift.timeout': { def: 120, type: 'int', min: 1 },
+  'sift.beyond': { def: 0.7, type: 'num', max: 1 },
   'surface.cmd': { def: null, type: 'command' },
   description: { def: null, type: 'path' },
 };
@@ -154,6 +155,7 @@ export function parseValue(key, raw) {
     v = Number(raw);
     if (!Number.isFinite(v) || v < 0 || (spec.type === 'int' && !Number.isInteger(v))) return { error: `${key} is a number` };
     if (spec.min && v < spec.min) return { error: `${key} is ${spec.min} or more` };
+    if (spec.max != null && v > spec.max) return { error: `${key} is a number from 0 to ${spec.max}` };
   } else if (spec.type === 'when') {
     v = whenValue(raw);
     if (v == null) return { error: `${key} is landing (before every landing), release (only before a release) or a number N (every N landings)` };

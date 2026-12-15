@@ -59,24 +59,26 @@ function bringsFirstCriteria(b, card, r) {
 // a defect names what it breaks or where it came from: a criterion given at accept or in a finding, a test or probe the tool saw red, or the card that caused it
 const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.length || card.caused_by?.length);
 
-// Why a card has no agreed requirement behind it, or null when it has one or needs none: the owner's words that file or accept it back it, so does an
-// agreed requirement it stands under, and a defect is backed by what it names. kind: argues (it says a text is wrong), unagreed (its change waits for
-// his yes), none (nothing that can back work stands above it).
+// Why a card has no agreed requirement behind it, or null when it has one or needs none: an agreed requirement it stands under backs it, and a defect is
+// backed by what it names. The owner's words back no card by themselves: only the requirement or change he files with it, which his one yes agrees with
+// the card. kind: argues (it says a text is wrong), unagreed (its change waits for his yes), none (nothing that can back work stands above it).
 export function unbacked(b, card, { words = false, light = false } = {}) {
   if (card.kind === 'requirement' || exempt(card)) return null;
-  if (words || card.accepted?.rule === 'owner') return null;
   if (card.kind === 'defect' && namesWhat(card)) return null;
   if (card.argues) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
-  if (open.length) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
+  if (open.length) return words ? null : { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
   const reqs = nearestRequirements(b, card);
-  const backs = reqs.filter((r) => (light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r) })));
+  const backs = reqs.filter((r) => {
+    const laid = bringsFirstCriteria(b, card, r);
+    return light ? standsLight(b, r, laid) : !unprovable(b, r, { laid });
+  });
   return backs.length ? null : { kind: 'none', reqs };
 }
 
 // what unprovable reads, without the requirement's column or stage: those read the cards under it, so a card's own column cannot ask them
-function standsLight(b, r) {
-  if (r.mark || !r.accepted || !r.criteria.length || b.seriesParked(r)) return false;
+function standsLight(b, r, laid = false) {
+  if (r.mark || !r.accepted || (!laid && !r.criteria.length) || b.seriesParked(r)) return false;
   if (b.prunedBy(r).length || b.staleQuotes(r).length || b.staleAbove(r).length) return false;
   return treeIndex(b).at.has(r.id);
 }
