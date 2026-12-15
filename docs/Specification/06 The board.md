@@ -269,7 +269,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. Any other card is accepted at `card.add` when one of these holds:
 
-1. the owner filed it (`--words`, or the board page);
+1. the owner filed it (`--words`);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
    Where it was found is one of: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a probe on the target (that run is then what the tool saw, and no probe is needed); or `caused_by` a card that is accepted and has landed.
    The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
@@ -281,7 +281,7 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
 
 Otherwise it waits in `ideas`.
 
-A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, the engine, a session beside the board).
+A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, a session beside the board). The card the engine files for a check that is red on the target is no finding.
 A worker or a reviewer is known by its checkout, its environment or its name: a batch's worker, a review's reviewer, or a name of the board's own form (`w<n>`, `B<n>`, `r<n>`, `V<n>`), whose batch or review may be over.
 A finding is not work unless the owner said so: no intake, no decision of the lead and no lead call accepts it, it carries no release tag and no engine tag (the tags its filer names lose those, 6.5), no lead call is raised on it (neither for ideas nor for its plain line), and it does not reach the owner's list of what is his (7.3).
 It waits in `ideas` on one list, `list findings`, which the owner reads at the release: `release` names them (7.10), and `accept` with his words takes one into Ready.
