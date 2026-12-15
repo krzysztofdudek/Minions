@@ -448,7 +448,9 @@ test('without pr.status a pull request that waits on someone gets no visit from 
   seen('--gates', 'pending', '--mergeable', 'no');
   for (let i = 0; i < 4; i++) seen('--gates', 'pending', '--mergeable', 'no');
   assert.match(e.ok(['show', 'B1']), /^no visit comes on the clock: only a card joining it or `.*pr B1 --wake` brings the next one$/m);
-  assert.match(e.ok(['next']), /B1 is in a pull request: https:\/\/forge\.example\/pull\/1; no visit comes on the clock: only a card joining it or .*pr B1 --wake brings the next one → .*pr B1 --wake$/m);
+  const nextOut = e.ok(['next']);
+  assert.match(nextOut, /B1 is in a pull request: https:\/\/forge\.example\/pull\/1; no visit comes on the clock: only a card joining it or a platform wake brings the next one → .*show B1$/m);
+  assert.doesNotMatch(nextOut, /--wake/);
 
   const at = Date.parse('2026-12-05T10:00:00Z');
   const fresh = () => {
