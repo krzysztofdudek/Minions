@@ -152,7 +152,7 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
   assert.equal(st.next.find((x) => x.kind === 'review').waits, 'a reviewer runner');
 }));
 
-test('the question an older record\'s lead call put to the owner counts as waiting on him', withEnv({}, (e) => {
+test("the question an older record's lead call put to the owner counts as waiting on him", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);

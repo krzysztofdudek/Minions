@@ -116,7 +116,7 @@ test('engine: a landing its worker records while a round of the engine runs is r
   assert.equal(of(e, 'batch.land').length, 1);
 }));
 
-test('engine: a worker that dies is started again, then the batch escalates: no agent is raised, it goes to the lead\'s thread to decide, and the owner is not asked', withEnv({}, async (e) => {
+test("engine: a worker that dies is started again, then the batch escalates: no agent is raised, it goes to the lead's thread to decide, and the owner is not asked", withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -319,7 +319,7 @@ test('engine: a card that waits for a look longer than checkpoint.look gets a de
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('engine: a stuck card\'s question goes to the lead\'s thread with no agent raised for it, the session answers it, and a worker goes on with it in the same batch and checkout', withEnv({}, async (e) => {
+test("engine: a stuck card's question goes to the lead's thread with no agent raised for it, the session answers it, and a worker goes on with it in the same batch and checkout", withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
@@ -365,7 +365,7 @@ test('engine: a stuck question goes to the lead once and raises nothing more whi
   await settle(e);
 }));
 
-test('engine: a stuck question answered by the owner leaves the lead\'s matters, and no agent but its worker starts', withEnv({}, async (e) => {
+test("engine: a stuck question answered by the owner leaves the lead's matters, and no agent but its worker starts", withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);

@@ -16,7 +16,7 @@ function libCtx(e) {
   return ctx;
 }
 
-test('engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the lead and is no agent\'s: the owner is asked nothing; next, owner and health show it stalled', withEnv({}, async (e) => {
+test("engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the lead and is no agent's: the owner is asked nothing; next, owner and health show it stalled", withEnv({}, async (e) => {
   setup(e);
   await stallReview(e);
   const t = tick(e);
@@ -130,7 +130,7 @@ test('engine: a batch dispatched by hand to a carrier gets no agent from the eng
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
-test('engine: a stale batch handed out by hand goes to the lead\'s thread, and its matter says who carries it', withEnv({}, async (e) => {
+test("engine: a stale batch handed out by hand goes to the lead's thread, and its matter says who carries it", withEnv({}, async (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--carrier', 't3-thread-7']);

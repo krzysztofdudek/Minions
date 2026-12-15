@@ -120,7 +120,7 @@ test('a question to the owner that holds a card of a batch which came back after
   assert.match(e.ok(['owner']), /Which database does the app use\?/, 'the batch used its last takeover, and only his answer lets it go on');
 }));
 
-test('a stuck question asks the owner nothing: it goes to the lead\'s thread and waits for whoever leads the board, although the card stands under an agreed requirement', withEnv({}, (e) => {
+test("a stuck question asks the owner nothing: it goes to the lead's thread and waits for whoever leads the board, although the card stands under an agreed requirement", withEnv({}, (e) => {
   agreedCard(e);
   const wt = wtOf(e.ok(['dispatch', '3']));
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'stuck', note: 'postgres or sqlite?' } } }) });

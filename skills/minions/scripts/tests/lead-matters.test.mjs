@@ -86,7 +86,7 @@ test("init records the T3 thread of the session that runs it as the board's lead
   assert.equal(e.json(['board']).board.leadThread, 'thread-again');
 }));
 
-test('each matter that opened a lead call is sent once to the lead\'s thread as the watch event decide, naming what to decide and the command for it, and that command settles it from the lead\'s session', withEnv({}, async (e) => {
+test("each matter that opened a lead call is sent once to the lead's thread as the watch event decide, naming what to decide and the command for it, and that command settles it from the lead's session", withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);

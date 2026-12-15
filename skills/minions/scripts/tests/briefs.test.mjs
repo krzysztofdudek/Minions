@@ -61,7 +61,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   assert.match(e.ok(['next']), /boundaries and rules for you:\n- D5 \(owner: "nie pushuj"\): never push\n- D7 \(lead\): lead rule/);
 }));
 
-test('a stuck card becomes a question to the lead, which goes to the lead\'s thread with the command that answers it; the answer frees the card', withEnv({}, (e) => {
+test("a stuck card becomes a question to the lead, which goes to the lead's thread with the command that answers it; the answer frees the card", withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
   e.ok(['add', 'other', '--c', 'works', '--area', 'db', '--words', 'w']);

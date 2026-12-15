@@ -314,7 +314,7 @@ test('the session that leads the board, sent a batch that waits for a question i
   assert.deepEqual(waitMatters(e), []);
 }));
 
-test('the lead\'s matter on a requirement waiting for its cutting names the cut that finishes it, and once cutting is finished it names the proof its criteria still wait for', withEnv({}, async (e) => {
+test("the lead's matter on a requirement waiting for its cutting names the cut that finishes it, and once cutting is finished it names the proof its criteria still wait for", withEnv({}, async (e) => {
   setup(e);
   atOnce(e);
   const req = e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--area', 'billing', '--plain', 'Invoices show the tax.', '--c', '[run] the tax shows on every invoice', '--words', 'agreed']).match(/^(\d+)/m)[1];

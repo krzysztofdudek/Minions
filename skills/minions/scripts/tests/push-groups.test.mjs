@@ -451,7 +451,7 @@ test('push groups: a card waiting for a full run is held again by the CI run of 
   assert.equal(h.text, `the CI run of ${carried.slice(0, 7)} on origin/next, which carries its landing`);
 }));
 
-test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended green, the run of full that reads it closes the card', withEnv({}, async (e) => {
+test("push groups: once the CI run of next over the commit that carries a card's landing has ended green, the run of full that reads it closes the card", withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
@@ -462,7 +462,7 @@ test('push groups: once the CI run of next over the commit that carries a card\'
   assert.equal(e.json(['show', no]).column, 'done', 'that run closes the card');
 }));
 
-test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended red, the card is held by nobody', withEnv({}, async (e) => {
+test("push groups: once the CI run of next over the commit that carries a card's landing has ended red, the card is held by nobody", withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);

@@ -42,7 +42,7 @@ async function settle(e) {
   }
 }
 
-test('the engine raises no agent for what waits for whoever leads the board: each thing goes to the lead\'s thread as one decide event, none for ideas with a plain line, and a thing settled leaves it', withEnv({}, async (e) => {
+test("the engine raises no agent for what waits for whoever leads the board: each thing goes to the lead's thread as one decide event, none for ideas with a plain line, and a thing settled leaves it", withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
   e.ok(['add', 'first idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
@@ -138,7 +138,7 @@ test('a question on a card in consideration that does not hold it leaves the car
   assert.equal(considering().length, 0);
 }));
 
-test('a tag\'s tick goes to the lead as one matter, whose command writes it up for the owner with --tag; once the question is written up it leaves the matters', withEnv({}, async (e) => {
+test("a tag's tick goes to the lead as one matter, whose command writes it up for the owner with --tag; once the question is written up it leaves the matters", withEnv({}, async (e) => {
   setup(e);
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
@@ -153,7 +153,7 @@ test('a tag\'s tick goes to the lead as one matter, whose command writes it up f
   assert.deepEqual(matters(e), []);
 }));
 
-test('a no to a tag\'s tick, or an answer in free words, is acted on: the lead\'s matter names the card for what is missing, which the session that leads the board files; once that card is done the tag goes to the lead again', withEnv({}, async (e) => {
+test("a no to a tag's tick, or an answer in free words, is acted on: the lead's matter names the card for what is missing, which the session that leads the board files; once that card is done the tag goes to the lead again", withEnv({}, async (e) => {
   setup(e);
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);

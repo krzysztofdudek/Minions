@@ -250,7 +250,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
 }));
 
-test('engine: a batch out of review rounds is coming as its worker waiting for the lead\'s decision, not as its worker again', withEnv({}, async (e) => {
+test("engine: a batch out of review rounds is coming as its worker waiting for the lead's decision, not as its worker again", withEnv({}, async (e) => {
   setup(e);
   const CHANGES = APPROVE.replace('findings: []', "findings: [{ done: ['[see] it is settled'], breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'changes.mjs', CHANGES), '--words', 'use the script']);
