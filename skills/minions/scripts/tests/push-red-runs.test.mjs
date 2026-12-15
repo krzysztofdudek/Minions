@@ -64,3 +64,26 @@ test('push: once the run of a newer commit has ended green, the red run of an ol
   assert.deepEqual(of(e, 'ci').map((c) => [c.commit, c.state]), [[two, 'green']]);
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0);
 }));
+
+test('push: with the engine off, next reads the CI of the pushed branch and files the card for a test red in two concluded runs', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', gh.env);
+  const one = git(e.dir, 'rev-parse', 'HEAD');
+  await landCard(e, 'make more', gh.env);
+  const two = git(e.dir, 'rev-parse', 'HEAD');
+  assert.deepEqual(of(e, 'ci'), [], 'no run has concluded while the engine ran');
+  e.ok(['engine', 'off']);
+  const fails = () => e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title));
+  gh.setFor(one, 'failure');
+  assert.match(e.ok(['next'], { env: gh.env }), new RegExp(`CI of ${one.slice(0, 7)} on origin/next is red: no new card`));
+  assert.equal(fails().length, 0, 'a test red for the first time files nothing');
+  gh.setFor(two, 'failure');
+  assert.match(e.ok(['next'], { env: gh.env }), new RegExp(`CI of ${two.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next`));
+  assert.deepEqual(of(e, 'ci').map((c) => [c.commit, c.state]), [[one, 'red'], [two, 'red']]);
+  assert.equal(fails().length, 1);
+  assert.doesNotMatch(e.ok(['next'], { env: gh.env }), /CI of/, 'a concluded run is not read again');
+}));

@@ -516,6 +516,22 @@ export function followCi(ctx, repo) {
   return null;
 }
 
+// with the engine off no round reads the CI, so the session that leads the board reads it with next; each call reads what followCi answers until it has nothing more
+export function followCiByHand(ctx) {
+  const b = ctx.board();
+  if (b.engine.on) return [];
+  const lines = [];
+  for (const repo of new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)])) {
+    if (!pushBranch(b, repo) || ctx.noCheckout(repo)) continue;
+    for (let i = 0; i < MOST_FOLLOWED; i++) {
+      const line = followCi(ctx, repo);
+      if (!line) break;
+      lines.push(line);
+    }
+  }
+  return lines;
+}
+
 export function pushHealth(b, m, dir) {
   const branch = pushBranch(b);
   if (!branch) return null;
