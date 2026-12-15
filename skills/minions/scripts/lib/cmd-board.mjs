@@ -1088,12 +1088,20 @@ function filesFinding(ctx, inp) {
   return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
 }
 
-// a name a caller gives itself with --by is no agent the engine or the tool named, so no rule's by: matches it
+// a rule's by: matches an agent only under the name the engine or the tool gave it: an agent it raised that files under another name, or a caller
+// it did not raise that takes the name of one of its agents (r9, w3), is matched by no by:; a session beside the board keeps the name it files under
 function selfNamed(ctx, inp) {
   if (inp.by) return false;
   const by = ctx.who.by;
-  return !['owner', 'lead', 'console', 'engine'].includes(by) && ctx.toolNamedAgent() !== by;
+  if (['owner', 'lead', 'console', 'engine'].includes(by)) return false;
+  const named = ctx.toolNamedAgent();
+  if (named) return named !== by;
+  const b = ctx.board();
+  return AGENT_NAME.test(by) || [...b.batches.values()].some((x) => x.workers.includes(by)) || [...b.reviews.values()].some((r) => r.reviewer === by);
 }
+
+// the forms of the names the tool gives its agents: workers and their batches, reviewers and their reviews, agents and lead calls
+const AGENT_NAME = /^(w\d+(-\d+)?|B\d+|r\d+|V\d+|A\d+|L\d+)$/;
 
 export function letInLine(b, c) {
   return `card ${c.no} is a finding that D${b.decisions.get(c.accepted.decision).no}, a rule of the owner's, takes into ${b.column(c)}`;
