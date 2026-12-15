@@ -19,7 +19,6 @@ fi
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
   in_container() { shift 2; "$@"; }
 else
-  in_container() { devcontainer exec "$@"; }
   # the base images are the Dockerfile's FROMs; the dev container CLI tries a missing one five times, about a second apart, and does not show the registry's answer, so the pull is made here with tries of its own
   for base in $(sed -n 's/^FROM \([^ ]*\).*/\1/p' .devcontainer/Dockerfile); do
     if ! docker image inspect "$base" >/dev/null 2>&1; then
@@ -49,9 +48,19 @@ $folders
 EOF
     devcontainer up "$@" >/dev/null
   }
+  here=$(pwd -P)
+  # devcontainer exec looks its container up again on every call, and nothing in that lookup reads which folder the container holds: the run picks the running container that holds this folder once, and every later call goes to it, so its result is of this checkout's code
+  holding() {
+    for id in $(docker ps -q --filter "label=devcontainer.local_folder=$here"); do
+      if docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$id" | grep -qxF -- "$here"; then
+        echo "$id"
+        return
+      fi
+    done
+  }
   up
   # devcontainer up starts the container it finds for the folder, however old: one made before the dev container's files last changed is made again
-  cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
+  cid=$(holding)
   created=$(docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | sed -n 's/^\([0-9]\{4\}\)-\([0-9][0-9]\)-\([0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1\2\3\4\5.\6/p')
   if [ -n "$created" ]; then
     made=$(mktemp)
@@ -70,6 +79,12 @@ EOF
       up
     fi
   fi
+  box=$(holding)
+  if [ -z "$box" ]; then
+    echo "no running dev container holds this checkout, $here: its tests would run on another folder's copy of the code, so they do not run" >&2
+    exit 1
+  fi
+  in_container() { devcontainer exec --container-id "$box" "$@"; }
 fi
 # the dev container's own Docker starts with it; what the tests start there must be gone when they end
 inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || { echo "the end of /tmp/dockerd.log, the log of the dev container'"'"'s Docker:" >&2; tail -n 60 /tmp/dockerd.log >&2 || :; exit 1; }; sleep 1; done;docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
@@ -103,12 +118,9 @@ if [ -n "${MINIONS_GIT_CALLS:-}" ]; then
 fi
 in_container --workspace-folder . sh -c 'if [ -n "$0" ]; then PATH="$0:$PATH"; export PATH; fi; exec "$@"' "$gitdir" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
-if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
-  cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
-  if [ -z "$cid" ]; then
-    echo "no dev container runs for this checkout, so its engines, servers and agents cannot be checked" >&2
-    exit 1
-  fi
+if [ -z "${MINIONS_DEV_CONTAINER:-}" ] && [ -z "$(docker ps -q --filter "id=$box")" ]; then
+  echo "the dev container of this checkout no longer runs, so its engines, servers and agents cannot be checked" >&2
+  exit 1
 fi
 tagged='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; c=$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline"); printf "%s %s\n" "$p" "${c% }"; done'
 listed=$(in_container --workspace-folder . sh -c "$tagged" sh "$run") || { echo "cannot list the processes of the dev container" >&2; exit 1; }
