@@ -474,7 +474,7 @@ function judged(b, ref, items = null) {
   const d = s ? null : doubtWaiting(b, ref);
   return {
     cleared: s?.cleared ? { by: s.cleared.by, review: b.label(s.cleared.review), why: s.cleared.why, at: s.cleared.at, text: settledText(b, s) } : null,
-    answered: s?.answered ? { question: b.label(s.answered.question), answer: s.answered.question.answer.text, review: b.label(s.answered.review), text: settledText(b, s) } : null,
+    answered: s?.answered ? { question: s.answered.question?.answer ? b.label(s.answered.question) : null, answer: s.answered.question?.answer?.text ?? s.answered.lead.note ?? '', by: s.answered.question?.answer?.by === 'owner' ? 'owner' : 'lead', review: b.label(s.answered.review), text: settledText(b, s) } : null,
     doubt: d ? { by: d.review.reviewer, review: b.label(d.review), line: d.doubt, question: d.question ? b.label(d.question) : null, lead: `L${d.lead.no}`, text: doubtText(b, d) } : null,
   };
 }

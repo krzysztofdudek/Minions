@@ -381,7 +381,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const review = b.reviews.get(l.ref);
     const j = review?.verdict?.flags?.[l.entry - 1];
     const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
-    add(`${b.label(review)} doubts the change to what protects in ${j?.ref ? b.label(j.ref) : '?'}; ${taken ? 'a lead asks the owner' : 'you ask the owner as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
+    add(`${b.label(review)} doubts the change to what protects in ${j?.ref ? b.label(j.ref) : '?'}; ${taken ? 'a lead decides it' : 'you decide it as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
