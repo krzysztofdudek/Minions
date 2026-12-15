@@ -267,7 +267,7 @@ With `pr.status`, a pull request whose every look since its last visit found it 
 A batch whose takeovers and attempts are both used up waits by name: `B3 (cards 12 14) came back 3 times after 1 takeover: the engine starts nothing more on it, and whoever leads the board takes it over or cancels it`.
 
 **What the watch reports.**
-The watch reports a reached budget, a runner that cannot start, a pull request as its last visit left it and a batch that used its tries as `stuck`, once for each (the budget once a day, the runner once for each time it began to fail, the pull request once for each look it stands on), with `the engine waits: <the hold's line>`.
+The watch reports a reached budget, a runner that cannot start, a pull request as its last visit left it and a batch that used its tries as `stuck` (a batch that used its tries only when it is no `escalated` matter of `decide`, 11.5), once for each (the budget once a day, the runner once for each time it began to fail, the pull request once for each look it stands on), with `the engine waits: <the hold's line>`.
 
 **A gap in the rounds.**
 A machine that sleeps, or an engine that is not running, makes no rounds.
@@ -314,11 +314,11 @@ No agent is raised to decide one thing (the owner's word of 2026-12-15: every bo
 | `markers` | a batch that came back for conflict markers (7.7) | `takeover B<n> --worker <name> --why "…"` (or `cancel`), or `fine B<n>` when they are meant to be there |
 | `refs` | cards that would go out under no reference or under two (7.3) | `edit <card> --ref <system>:<key>` or `edit <card> --out <reference>` |
 | `away` | cards in Ready whose repository has no checkout here (7.4) | `repo add <name> <its folder>` |
-| `wait` | a wait nobody holds past `wait.limit` (step 7a, 9.1) | the move the wait names |
+| `wait` | a wait nobody holds past `wait.limit` (step 7a, 9.1); a reported batch is no wait while a landing runs in its repository, its merge or its check | the move the wait names |
 | `drift` | a drift entry of a review's verdict (7.6) | `drift V<n> <entry> --left`, `--card <n>` or `--asked <Q>`, with `--note` |
-| `doubt` | a reviewer's doubt about a change to what protects (7.6) | `doubt V<n> <entry> --keep`, `--card <n>` or `--asked <Q>`, with `--note` |
+| `doubt` | a reviewer's doubt about a change to what protects (7.6) | `doubt V<n> <entry> --keep` or `--card <n>`, with `--note`; never handed to the owner |
 
-Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. The lead decides each by the reading that keeps what exists, with one line why; only what is his goes to the owner, as one question (`ask`).
+Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. A stop whose question went to the lead, and a batch that is an `escalated` matter, are not sent as `stuck` besides. The lead decides each by the reading that keeps what exists, with one line why; only what is his goes to the owner, as one question (`ask`).
 
 `next` lists the same matters among its moves, a wait among them only when it is a card's; a board with no lead thread set (`watch thread`, 7.3) shows setting one as its first move, and its page says so at the top of The engine (10).
 

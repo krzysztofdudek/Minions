@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { liveAgent } from './moves.mjs';
-import { reportInFlight } from './batches.mjs';
+import { reportInFlight, landingRuns } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
 import { twinToCancel, STOP_FREES } from './state.mjs';
 import { threadChangedAt } from './runners.mjs';
@@ -38,6 +38,7 @@ function unlanded(ctx, b) {
   const out = [];
   for (const x of b.openBatches()) {
     if (b.deliversPr(x.repo ?? null) || x.state !== 'reported' || ctx.awayBatch(x) || b.needsReview(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id) || landsAfter(ctx, x)) continue;
+    if (landingRuns(ctx.repoDir(x.repo ?? null, { quiet: true }))) continue;
     const at = x.reports[x.reports.length - 1]?.at ?? x.at;
     out.push({ kind: 'unlanded', key: `unlanded:${x.id}`, ref: x.id, cards: [...x.active], since: at, what: `B${x.no} reported and not landed`, move: ctx.cmd(`land B${x.no}`) });
   }

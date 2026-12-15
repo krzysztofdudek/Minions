@@ -82,7 +82,7 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches. The list is the board's, the same for every lead; what the lead does with each one the owner agrees per board.
 export const WATCH_EVENTS = [
   { name: 'owner', what: 'a question or anything else waiting for the owner' },
-  { name: 'stuck', what: 'work that stands still: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
+  { name: 'stuck', what: 'work that stands still and is not sent as decide: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
@@ -97,18 +97,20 @@ function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
 }
 
+// a stop whose question went to the lead, and a batch the lead is to decide about, reach it once, as the decide event that names the command
+const askedLead = (b, c) => [...b.questions.values()].some((q) => q.to === 'lead' && q.card === c.id && q.n >= c.stuck.n);
+
 function stuckEvents(ctx, b) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (c.stuck?.state !== 'stuck' || closed(b, c)) continue;
+    if (c.stuck?.state !== 'stuck' || closed(b, c) || askedLead(b, c)) continue;
     const batch = b.batches.get(c.stuck.batch);
     out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
   }
-  // a stale batch the lead is to decide about reaches it once, as the decide event that names the command
   for (const x of staleBatches(b).filter((y) => !escalationWhy(ctx, b, y))) {
     out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
   }
-  for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind))) {
+  for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind) && !(x.kind === 'tries' && escalationWhy(ctx, b, b.batches.get(x.ref))))) {
     const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:${h.kind}:${h.key}`;
     out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
   }

@@ -94,9 +94,9 @@ test('a doubt goes to the lead, who keeps the change with doubt: the flag clears
   inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt: 'Three checks of the import were removed, and nothing in the work asked for it.' }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /· doubts B1 to the lead \(V1 doubt 1\)$/m);
   assert.equal(health(e).value, 1);
-  assert.match(e.ok(['next']), /r1 doubts in V1 the change to what protects in B1 \(V1 doubt 1\): "Three checks of the import were removed, and nothing in the work asked for it\." +→ minions doubt V1 1 --keep\|--card <n>\|--asked <Q> --note "<why, one line>"$/m);
+  assert.match(e.ok(['next']), /r1 doubts in V1 the change to what protects in B1 \(V1 doubt 1\): "Three checks of the import were removed, and nothing in the work asked for it\." +→ minions doubt V1 1 --keep\|--card <n> --note "<why, one line>"$/m);
   assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0, 'no lead call');
-  assert.match(e.run(['doubt', 'V1', '1', '--note', 'x']).err, /a doubt is settled with one of --keep, --card, --asked/);
+  assert.match(e.run(['doubt', 'V1', '1', '--note', 'x']).err, /a doubt is settled with one of --keep, --card/);
   assert.match(e.run(['doubt', 'V1', '1', '--left', '--note', 'x']).err, /doubt has no option --left; nothing is recorded/);
   assert.match(e.run(['doubt', 'V1', '1', '--keep', '--note', 'x', '--by', 'r9']).err, /the console's/);
   assert.match(e.ok(['doubt', 'V1', '1', '--keep', '--note', 'the checks went with the old import']), /^V1 doubt 1 settled: the change in B1 stays, and the flag clears for what the reviewer doubted · the checks went with the old import$/m);
@@ -157,20 +157,23 @@ test('health protection lists a change the lead kept, as the one who settled it'
 const ASK = ['Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1'];
 const DOUBT = 'Three checks of the import were removed, and nothing in the work asked for it.';
 
-test('a doubt the lead asks the owner about waits for his answer, and the restore option of his question files its card and settles the flag', withEnv({}, (e) => {
+test('a doubt is never handed to the owner: doubt --asked is refused with nothing recorded and the doubt stays with the lead, and the restore option of his own question still files its card', withEnv({}, (e) => {
   setup(e);
   landTrimmed(e, 1);
   const d = e.ok(['review', '--debt']);
   inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt: DOUBT }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  assert.match(e.ok(['ask', 'Is the part of the import that is left enough?', '--to', 'lead']), /^Q1 asked to the lead/m);
-  assert.match(e.run(['doubt', 'V1', '1', '--asked', 'Q1', '--note', 'his checks']).err, /Q1 is to the lead: --asked names a question you put to the owner/);
   e.ok(['ask', ...ASK, '--act', '2 restore B1']);
-  assert.match(e.ok(['doubt', 'V1', '1', '--asked', 'Q2', '--note', 'his checks']), /^V1 doubt 1 settled: asked the owner as Q2; the flag stays open until he answers · his checks$/m);
-  assert.equal(health(e).value, 1, 'the flag waits for his answer');
+  const events = e.events().length;
+  const refused = e.run(['doubt', 'V1', '1', '--asked', 'Q1', '--note', 'his checks']);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.err, /a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle V1 doubt 1 with --keep, which keeps the change, or --card <n>/);
+  assert.equal(e.events().length, events, 'nothing is recorded');
+  assert.equal(health(e).value, 1, 'the doubt stays open');
+  assert.match(e.ok(['next']), /doubts in V1 the change to what protects in B1 \(V1 doubt 1\)/);
   assert.match(e.ok(['owner']), /option 2: restore them => a card puts the checks back · picking it files the card that restores what the change to “The import tests” removed from what protects/);
   const before = e.json(['list', 'cards']).cards.length;
-  const said = e.ok(['answer', 'Q2', '--pick', '2', '--words', 'restore them']);
+  const said = e.ok(['answer', 'Q1', '--pick', '2', '--words', 'restore them']);
   assert.match(said, /option 2 files the card that restores what the change to “The import tests” removed from what protects/);
   const cards = e.json(['list', 'cards']).cards;
   assert.equal(cards.length, before + 1);
@@ -178,7 +181,6 @@ test('a doubt the lead asks the owner about waits for his answer, and the restor
   assert.equal(filed.title, 'Restore the checks that the change to “The import tests” removed');
   assert.equal(filed.column, 'ready');
   assert.match(e.ok(['show', String(filed.no)]), /deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)/);
-  assert.equal(health(e).value, 0, 'his answer settles the flag');
 }));
 
 const RESTORE_ASK = ['A check of finished work was taken out: bring it back?', '--context', 'A check that guards finished work was taken out while other work was done.', '--option', 'leave it out => the check stays out', '--option', 'bring it back => a card brings the check back', '--recommend', '2', '--because', 'nothing asked for it', '--nothing-waits'];
@@ -251,7 +253,7 @@ test("the lead's keep on a doubted change covers what the reviewer doubted: more
   assert.match(e.ok(['next']), /r\d+ doubts in V2 the change to what protects in B1 \(V2 doubt 1\)/);
 }));
 
-test("the owner's fine on a doubted change closes the doubt, and a question the lead asked him about it is answered", withEnv({}, (e) => {
+test("the owner's fine on a doubted change closes the doubt, and nothing about it waits for the lead", withEnv({}, (e) => {
   setup(e);
   commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
   landTrimmed(e, 1);
@@ -260,8 +262,6 @@ test("the owner's fine on a doubted change closes the doubt, and a question the 
   const doubt = 'Some checks of the import were removed, and nothing in the work asked for it.';
   inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt }, { flag: 'B2', doubt }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /· doubts B1 B2 to the lead \(V1 doubt 1, V1 doubt 2\)$/m);
-  e.ok(['ask', ...ASK]);
-  e.ok(['doubt', 'V1', '2', '--asked', 'Q1', '--note', 'his checks']);
   e.ok(['fine', 'B1', '--words', 'those checks went with the old import, it is fine']);
   e.ok(['fine', 'B2', '--words', 'these too']);
   assert.equal(health(e).value, 0);
@@ -269,7 +269,7 @@ test("the owner's fine on a doubted change closes the doubt, and a question the 
   assert.doesNotMatch(e.ok(['owner']), /Three checks of the import/);
   const shown = e.ok(['show', 'V1']);
   assert.match(shown, /^protection B1: doubted: .* → closed: the owner said the change is fine$/m);
-  assert.match(shown, /^protection B2: doubted: .* → asked the owner as Q1, answered: the owner said the change is fine$/m);
+  assert.match(shown, /^protection B2: doubted: .* → closed: the owner said the change is fine$/m);
 }));
 
 test('a batch reviewer clears what the batch changes before it lands; the cleared flag holds only for the tip it saw', withEnv({}, (e) => {

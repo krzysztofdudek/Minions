@@ -342,7 +342,7 @@ export function cmdVerdict(ctx) {
 // a drift entry or a doubt of a review's verdict, settled by the session that leads the board: no agent is raised for one
 function entryArg(ctx, kind) {
   const [rawReview, rawEntry] = ctx.args.pos;
-  const usage = kind === 'drift' ? 'drift V<n> <entry> --left|--card <n>|--asked <Q> --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n>|--asked <Q> --note "<why, one line>"';
+  const usage = kind === 'drift' ? 'drift V<n> <entry> --left|--card <n>|--asked <Q> --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n> --note "<why, one line>"';
   if (!rawReview || !rawEntry) throw new UsageError(`${kind} needs the review and the number of its ${kind === 'drift' ? 'drift entry' : 'doubt'}`, ctx.cmd(usage));
   const review = ctx.resolve(rawReview, ['review']);
   const b = ctx.board();
@@ -364,8 +364,9 @@ function settleEntry(ctx, kind) {
   ctx.requireConsole(`settling a ${kind === 'drift' ? 'drift entry' : 'doubt'} of a review`);
   const { review, x, usage } = entryArg(ctx, kind);
   const b = ctx.board();
-  const ways = kind === 'drift' ? ['left', 'card', 'asked'] : ['keep', 'card', 'asked'];
+  const ways = kind === 'drift' ? ['left', 'card', 'asked'] : ['keep', 'card'];
   const given = ['left', 'keep', 'card', 'asked'].filter((k) => ctx.args.has(k));
+  if (kind === 'doubt' && given.includes('asked')) throw new Refusal(`a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle ${entryLabel(b, x)} with --keep, which keeps the change, or --card <n>, the card you filed that restores what it removed; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
   if (given.length !== 1 || !ways.includes(given[0])) throw new Refusal(`a ${kind === 'drift' ? 'drift entry' : 'doubt'} is settled with one of ${ways.map((w) => `--${w}`).join(', ')}; nothing is recorded`, ctx.cmd(usage));
   const note = ctx.args.get('note')?.trim();
   if (!note) throw new UsageError(`${kind} needs --note: what you decided and why, in one line`, ctx.retry('--note "<why, one line>"'));
@@ -394,7 +395,7 @@ function settleEntry(ctx, kind) {
   } else {
     const q = askedArg(ctx);
     ctx.append([settle({ question: q.id }), ...call]);
-    became = `asked the owner as Q${q.no}${kind === 'doubt' ? '; the flag stays open until he answers' : ''}`;
+    became = `asked the owner as Q${q.no}`;
   }
   if (ctx.json) return { entry: name, became, note };
   ctx.out(`${name} settled: ${became} · ${cut(note, 120)}`);

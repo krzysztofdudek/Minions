@@ -126,7 +126,7 @@ function entryMatters(ctx, b) {
       continue;
     }
     const j = r.verdict?.flags?.[x.entry - 1];
-    out.push({ kind: 'doubt', key: `doubt:${x.id}`, ref: r.id, entry: x, cards, line: `${r.reviewer} doubts in ${b.label(r)} the change to what protects in ${j?.ref ? b.label(j.ref) : '?'} (${entryLabel(b, x)}): "${cut(j?.doubt ?? '', 200)}"`, cmd: ctx.cmd(`doubt ${b.label(r)} ${x.entry} --keep|--card <n>|--asked <Q> --note "<why, one line>"`) });
+    out.push({ kind: 'doubt', key: `doubt:${x.id}`, ref: r.id, entry: x, cards, line: `${r.reviewer} doubts in ${b.label(r)} the change to what protects in ${j?.ref ? b.label(j.ref) : '?'} (${entryLabel(b, x)}): "${cut(j?.doubt ?? '', 200)}"`, cmd: ctx.cmd(`doubt ${b.label(r)} ${x.entry} --keep|--card <n> --note "<why, one line>"`) });
   }
   return out;
 }

@@ -121,7 +121,7 @@ export const COMMANDS = {
   review: { usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
   verdict: { usage: 'verdict <V> --code <code> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },
   drift: { usage: 'drift <V> <entry> --left|--card <n>|--asked <Q> --note "<what you decided and why>"   (the session that leads the board, on a drift entry of a review: left as it is, filed as a card, or asked of the owner)', booleans: ['left'], run: lazy(W, 'cmdDrift') },
-  doubt: { usage: 'doubt <V> <entry> --keep|--card <n>|--asked <Q> --note "<what you decided and why>"   (the session that leads the board, on a doubt of a review about a change to what protects: kept, restored by a card, or asked of the owner)', booleans: ['keep'], run: lazy(W, 'cmdDoubt') },
+  doubt: { usage: 'doubt <V> <entry> --keep|--card <n> --note "<what you decided and why>"   (the session that leads the board, on a doubt of a review about a change to what protects: kept, or restored by a card; never handed to the owner)', booleans: ['keep'], run: lazy(W, 'cmdDoubt') },
   close: { usage: 'close [--summary "…"] --words "…"', run: lazy(W, 'cmdClose') },
   doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
   serve: { usage: 'serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },

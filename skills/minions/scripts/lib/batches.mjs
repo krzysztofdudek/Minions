@@ -141,8 +141,10 @@ export function worktreePath(ctx, repoDir, name) {
   return path.resolve(path.dirname(repoDir), p);
 }
 
+const landLockDir = (repoDir) => path.join(commonDir(repoDir), 'minions-land.lock');
+
 export function landLock(ctx, repoDir, { waitMs = 4 * 3600 * 1000 } = {}) {
-  const dir = path.join(commonDir(repoDir), 'minions-land.lock');
+  const dir = landLockDir(repoDir);
   const release = dirLock(dir, { waitMs, staleMs: null, pidCheck: true, onWait: (pid) => process.stderr.write(`waiting for the landing lock of ${repoDir}${pid ? ` (pid ${pid})` : ''}\n`) });
   ctx?.invalidate();
   return release;
@@ -707,6 +709,19 @@ export function report(ctx, batch, data) {
   } finally {
     release();
   }
+}
+
+// a landing in this repository runs now, its merge or its check: a live process holds the landing lock, which it keeps for both
+export function landingRuns(repoDir) {
+  if (!repoDir) return false;
+  const dir = landLockDir(repoDir);
+  let owner;
+  try {
+    owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n');
+  } catch {
+    return false;
+  }
+  return pidAlive(Number(owner[0])) && !fs.existsSync(path.join(dir, `released.${owner[2]}`));
 }
 
 export function reportInFlight(root, batchId) {
