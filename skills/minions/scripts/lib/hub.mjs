@@ -17,6 +17,7 @@ import { asset, sendAsset } from './wire.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
+import { makeLeadSender } from './leadthread.mjs';
 import {
   PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
 } from './server.mjs';
@@ -975,6 +976,8 @@ export async function cmdHub(ctx) {
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
   driver.begin(url);
   driver.pass(hub.boards());
+  const sender = makeLeadSender({ env, say: (root, l) => say(`${path.basename(root)}: ${l}`) });
+  const sends = setInterval(() => sender.pass(hub.boards()), SCAN_EVERY);
   ctx.quiet = true;
   const ended = await new Promise((resolve) => {
     let stopping = false;
@@ -982,6 +985,7 @@ export async function cmdHub(ctx) {
       if (stopping) return;
       stopping = true;
       clearInterval(code);
+      clearInterval(sends);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();

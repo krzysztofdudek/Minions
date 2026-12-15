@@ -133,11 +133,13 @@ Console; `react` takes his words. The one watch of the board, run by the console
 minions watch [--for <minutes>]
 minions watch events
 minions watch react <event> act|tell --words "…"
+minions watch thread here|<thread>|--off
 ```
 
 - `--for <minutes>`: with nothing new for that long it ends and says how to start it again; the next run prints what came meanwhile. Default 25, below the half hour after which agent hosts stop a command left in the background.
 - `events`: lists each event, what it covers and the reaction agreed for it on this board, with the command that agrees one.
 - `react <event> act|tell`: his choice of what the lead does when the watch sees that event, act on it alone or tell him. It is recorded as a decision of the board for the lead and replaces the reaction agreed before.
+- `thread here|<thread>`: set once, by the console, the T3 thread the machine's hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. `--off` stops it; no argument says which thread is set.
 
 #### `owner`
 
