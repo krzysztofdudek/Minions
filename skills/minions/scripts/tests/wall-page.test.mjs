@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, SCRIPT, stopServer, track, wtOf, commitFile } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer, track, wtOf, commitFile, beforeTracing } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
@@ -443,6 +443,7 @@ test('At 390 px the line under the board\'s name shows the chosen period\'s name
 
 test('A requirement reworded after a card cut from it was done says on its sheet that the card was built to its earlier text, and the card\'s sheet says so too', { skip }, withEnv({ git: false }, async (e) => {
   e.ok(['init', 'An invoicing shop', ...words]);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows it', '--doc', '-', ...words], { input: '# Tax\nThe rate is 23%.\n' });
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', ...words]);
   e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] ok', ...words]);
@@ -470,6 +471,7 @@ test('A requirement reworded after a card cut from it was done says on its sheet
 
 test('The pill of who is at work counts a batch a session handed out and a card carried outside a batch, and its sheet lists both with who leads or carries them', { skip }, withEnv({}, async (e) => {
   e.ok(['init', 'An invoicing shop', ...words]);
+  beforeTracing(e);
   e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
   e.ok(['add', 'the tax line', '--c', '[see] the tax shows', '--plain', 'The invoice shows the tax.', ...words]);
   e.ok(['dispatch', '1']);
@@ -495,6 +497,7 @@ test('The pill of who is at work counts a batch a session handed out and a card 
 
 test('A lead raised on a question about a card counts in the pill of who is at work, and its sheet lists it under the card the question is about', { skip }, withEnv({}, async (e) => {
   e.ok(['init', 'An invoicing shop', ...words]);
+  beforeTracing(e);
   e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
   e.ok(['ask', 'Should invoice numbers restart every year?', '--context', 'Each invoice gets a number, and the shop has to choose whether numbering starts again at 1 each January.',
     '--option', 'restart each year => numbers start at 1 in January', '--option', 'never restart => one number line for ever',
