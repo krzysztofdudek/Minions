@@ -8,6 +8,8 @@ import { parseArgs } from '../lib/args.mjs';
 import { leadMatters, MATTERS } from '../lib/matters.mjs';
 import { makeLeadSender, LEAD_SEND } from '../lib/leadthread.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
+import { landLock } from '../lib/batches.mjs';
+import { watchEvents } from '../lib/watch.mjs';
 
 const SCRIPTS = path.resolve(path.dirname(SCRIPT));
 const REPO = path.resolve(SCRIPTS, '..', '..', '..');
@@ -136,4 +138,40 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', '1 tick 2', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '2']);
   assert.deepEqual(leadMatters(libCtx(e)).filter((m) => before.includes(m.key)).map((m) => m.line), [], 'every matter the lead settled leaves');
   assert.deepEqual(e.events().filter((x) => x.do === 'lead.open'), []);
+}));
+
+test("one stop of a worker with a question to the lead reaches the lead's thread as one message: the decide that names its answer, and no stuck event besides", withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  e.ok(['add', 'pick a db', '--c', '[see] it has one', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
+  const sends = [];
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => 0 });
+  await sender.pass([e.dir]);
+  const aboutStop = sends.filter((m) => /postgres or sqlite\?|reported it stuck/.test(m));
+  assert.equal(aboutStop.length, 1, aboutStop.join('\n---\n'));
+  assert.match(aboutStop[0], /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"\n/);
+  e.ok(['answer', 'Q1', 'use sqlite']);
+  await sender.pass([e.dir]);
+  assert.equal(sends.filter((m) => /reported it stuck/.test(m)).length, 0, 'the stop is not sent as stuck once its question is answered');
+}));
+
+test('a reported batch is no wait for the lead while a landing runs in its repository, its merge or its check, and is one again once that landing ends', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
+  e.ok(['add', 'card 1', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  e.ok(['report', 'B1', '--done', 'all', '--note', 'see a.txt'], { cwd: wt });
+  const unlanded = () => watchEvents(libCtx(e)).filter((x) => x.event === 'decide' && /B1 reported and not landed/.test(x.line));
+  assert.equal(unlanded().length, 1, 'with no landing running, the batch waits for the lead');
+  const release = landLock(null, e.dir, { waitMs: 0 });
+  try {
+    assert.deepEqual(unlanded(), [], 'a landing runs: the lead is not told to land the batch');
+    assert.doesNotMatch(e.ok(['health']), /B1 reported and not landed/);
+  } finally {
+    release();
+  }
+  assert.equal(unlanded().length, 1, 'once the landing ends, the batch waits for the lead again');
 }));

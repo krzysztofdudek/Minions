@@ -57,7 +57,8 @@ test('one watch shows every lead the same events: a question for the owner, a st
   assert.equal(seen.ended, false);
   const of = (event) => seen.new.filter((x) => x.event === event);
   assert.match(of('owner').map((x) => x.line).join('\n'), /Which colour should the invoice use\?/);
-  assert.match(of('stuck').map((x) => x.line).join('\n'), /card 1 \(invoice total\): its worker in B1 reported it stuck: Which tax rate applies/);
+  assert.match(of('decide').map((x) => x.line).join('\n'), /stuck · Q1 to the lead, from worker \S+ of B1 stopped on card 1: "Which tax rate applies/);
+  assert.deepEqual(of('stuck').filter((x) => /card 1/.test(x.line)), [], 'the stop reaches the lead once, as decide');
   assert.match(of('red').map((x) => x.line).join('\n'), /the check probes is red on .+ at aaaaaaa.*: P7/);
   assert.match(of('board').map((x) => x.line).join('\n'), /card 2 \(export to the client board\): the board the client board reports it done: exported and checked there/);
   const delivery = of('delivery').map((x) => x.line).join('\n');

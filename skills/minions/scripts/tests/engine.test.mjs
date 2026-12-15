@@ -12,6 +12,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { leadMatters } from '../lib/matters.mjs';
 import { watchEvents } from '../lib/watch.mjs';
+import { makeLeadSender } from '../lib/leadthread.mjs';
 
 function libCtx(e) {
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
@@ -152,6 +153,26 @@ test('engine: a batch that comes back after its last allowed takeover waits for 
   assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length, of(e, 'agent.start').length], [0, 0, 2]);
   assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['worker', 'B1', 'the lead\'s decision: 1 worker ended without a report (last: failed)']]);
   assert.deepEqual(matters(e).map((m) => [m.kind, m.cmd]), [['escalated', 'minions cancel B1 --why "…"']], 'no takeover is left');
+}));
+
+test("engine: a batch that used its tries and takeovers reaches the lead's thread as one message: the decide that names its cancel, and no stuck event besides", withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['takeover', 'B1', '--why', 'one']);
+  e.ok(['takeover', 'B1', '--why', 'two']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  const sends = [];
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => 0 });
+  await sender.pass([e.dir]);
+  const aboutB1 = sends.filter((m) => /\bB1\b/.test(m));
+  assert.equal(aboutB1.length, 1, aboutB1.join('\n---\n'));
+  assert.match(aboutB1[0], /\nescalated · B1 \(cards 1\) gets no worker until you decide: .* {3}→ minions cancel B1 --why "…"\n/);
 }));
 
 // a worker that says, each time, how its work meets the card's criteria as they read now
