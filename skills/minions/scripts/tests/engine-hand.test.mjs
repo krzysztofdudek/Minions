@@ -2,16 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git, until, midday, explainFailure } from './helpers.mjs';
+import { withEnv, script, codeOf, commitFile, git, until, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Refusal } from '../lib/util.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
 import { watchEvents } from '../lib/watch.mjs';
-import { HEAD, WORKER, MARKERS, GO, go, DIES, runner, setup, tick, of, settle, coming, started, LEAD_SEES, stallReview } from './engine-kit.mjs';
+import { HEAD, WORKER, MARKERS, GO, go, DIES, runner, setup, tick, of, settle, coming, started, stallReview } from './engine-kit.mjs';
 
-test('engine: a review whose reviewer ends as often as attempts allows with no verdict stays with the console when there is no lead runner: the owner is asked nothing; next, owner and health show it stalled', withEnv({}, async (e) => {
+function libCtx(e) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  return ctx;
+}
+
+test('engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the lead and is no agent\'s: the owner is asked nothing; next, owner and health show it stalled', withEnv({}, async (e) => {
   setup(e);
   await stallReview(e);
   const t = tick(e);
@@ -20,10 +25,10 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.equal(of(e, 'question').length, 0);
   assert.equal(of(e, 'lead.open').length, 0);
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
-  assert.deepEqual(coming(e), [['lead', 'V1', 'whoever leads the board']]);
+  assert.deepEqual(coming(e), [['reviewer', 'V1', "the lead's decision: its reviewer ended 2 times without a verdict (last: failed, A3)"]]);
   const next = e.ok(['next']);
   assert.match(next, /^review open: V1 of B1 · cards 1 · reviewer r1 · stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)$/m);
-  assert.match(next, /^1\. V1 of B1 is stalled: its reviewer ended 2 times .*→ minions review B1$/m);
+  assert.match(next, /^\d+\. V1 of B1 is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\); the engine starts it no more, and nothing lands meanwhile +→ minions review B1 {3}\(a fresh reviewer by hand\) {3}or {3}minions cancel B1 --why "…"$/m);
   assert.match(next, /· stale 1 ·/);
   const owner = e.ok(['owner']);
   assert.match(owner, /^waiting on you: nothing$/m);
@@ -33,7 +38,8 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   const view = e.json(['board']);
   assert.equal(view.board.engine.waitsOnOwner, 0);
   assert.deepEqual(view.waiting, []);
-  assert.deepEqual(view.settle.map((x) => [x.kind, x.cards, x.lead, x.console]), [['stalled', [1], null, true]]);
+  assert.deepEqual(view.settle, []);
+  assert.deepEqual(view.matters.map((x) => [x.kind, x.cards]), [['stalled', [1]]]);
   assert.equal(view.titles['1'], view.columns.doing[0].cards[0].title);
   assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [1]));
   assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
@@ -42,50 +48,6 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   e.ok(['set', 'attempts', '3', '--words', 'one more try']);
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));
-
-test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes; once its leads are used up it waits for whoever leads the board, and the owner is not asked', withEnv({}, async (e) => {
-  setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
-  await stallReview(e);
-  assert.deepEqual(coming(e), [['lead', 'V1', null]]);
-  const t = tick(e);
-  assert.match(t, /L1 stalled on V1\n.*A4 lead lead started on L1/);
-  await settle(e);
-  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
-  assert.match(brief, /Review V1 of batch B1 \(cards 1\) is stalled: its reviewer ended 2 times without a verdict/);
-  assert.match(brief, /read what the last reviewer printed: minions log A3/);
-  assert.equal(e.json(['show', 'L1']).state, 'open', 'a note alone moves nothing: the call does not close');
-  tick(e);
-  await settle(e);
-  assert.doesNotMatch(tick(e), /to the owner|lead lead started/, 'two leads, as attempts allows, left the review where it was');
-  tick(e);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 0]);
-  assert.equal(e.json(['health']).stalled.value, 1);
-}));
-
-test('engine: a lead call the engine raises is titled as a lead call', withEnv({}, async (e) => {
-  setup(e);
-  const seen = path.join(e.base, 'title-seen.txt');
-  const titled = `${HEAD}fs.writeFileSync(${JSON.stringify(seen)}, process.argv[3]);\nm('lead', label, '--note', 'asked the owner');\n`;
-  e.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', titled)} {prompt} {title}`, '--words', 'use the script']);
-  await stallReview(e);
-  assert.match(tick(e), /L1 stalled on V1\n.*A4 lead lead started on L1/);
-  await settle(e);
-  assert.equal(fs.readFileSync(seen, 'utf8'), 'L1 - lead call');
-}));
-
-test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, explainFailure(async (e) => {
-  setup(e);
-  await stallReview(e);
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const lead = openLead(ctx, 'stalled', of(e, 'review.open')[0].id);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /--made <D\|Q\|card\|B\|V>/);
-  assert.match(e.run(['lead', `L${lead.no}`, '--made', 'V1', '--note', 'early']).err, /V1 was not written or changed since L1 opened/);
-  e.ok(['review', 'B1']);
-  assert.match(e.ok(['lead', `L${lead.no}`, '--made', 'V1', '--note', 'a fresh reviewer finishes it']), /^L1 closed: made V1 · a fresh reviewer/m);
-  assert.deepEqual(of(e, 'lead.close')[0].outcome, { made: of(e, 'review.open')[0].id });
-})));
 
 const drifts = async (e) => {
   setup(e);
@@ -96,29 +58,26 @@ const drifts = async (e) => {
   e.ok(['verdict', 'V1', '--code', code]);
 };
 
-test('engine: with no lead runner a drift entry waits as a move of the console, and the engine asks the owner nothing', withEnv({}, async (e) => {
+test('engine: a drift entry waits for the lead as a move of the console and goes to its thread, and the engine asks the owner nothing', withEnv({}, async (e) => {
   await drifts(e);
   assert.doesNotMatch(tick(e), /to the owner/);
   tick(e);
   assert.equal(of(e, 'question').length, 0);
-  assert.equal(e.json(['show', 'L1']).state, 'open');
-  assert.deepEqual(coming(e).filter((x) => x[1] === 'L1'), [['lead', 'L1', 'the session']]);
-  assert.match(e.ok(['next']), /V1 saw drift: .*you decide as the lead \(L1\) +→ minions brief L1$/m);
+  assert.equal(of(e, 'lead.open').length, 0);
+  assert.match(e.ok(['next']), /V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" +→ minions drift V1 1 --left\|--card <n>\|--asked <Q> --note "<why, one line>"$/m);
+  const [d] = watchEvents(libCtx(e)).filter((x) => x.event === 'decide');
+  assert.match(d.line, /^drift · V1 saw work that went beyond what was asked \(V1 drift 1\)/);
 }));
 
-test('engine: a lead runner takes a drift entry, and the move leaves the console', withEnv({}, async (e) => {
+test('engine: the session settles a drift entry with drift, and the move leaves the console', withEnv({}, async (e) => {
   await drifts(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--left', '--note', 'nobody sees it');\n`), '--words', 'use the script']);
-  const server = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
-  const driven = e.ok(['next']);
-  fs.rmSync(server);
-  assert.doesNotMatch(driven, /saw drift/);
-  assert.match(tick(e), /A\d+ lead lead started on L1/);
-  await settle(e);
-  tick(e);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.match(e.run(['drift', 'V1', '1', '--note', 'nobody sees it']).err, /a drift entry is settled with one of --left, --card, --asked/);
+  assert.match(e.ok(['drift', 'V1', '1', '--left', '--note', 'nobody sees it']), /^V1 drift 1 settled: left as it is, recorded as D\d+ · nobody sees it$/m);
+  assert.doesNotMatch(e.ok(['next']), /saw work that went beyond/);
+  assert.match(e.ok(['show', 'V1']), /^drift: A page changed: keep it\? → left as it is \(D\d+, V1 drift 1\): nobody sees it$/m);
+  assert.match(e.run(['drift', 'V1', '1', '--left', '--note', 'again']).err, /V1 drift 1 is settled already/);
   assert.equal(of(e, 'question').length, 0);
+  assert.equal(of(e, 'lead.open').length, 0);
 }));
 
 test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {
@@ -134,7 +93,7 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   assert.deepEqual(started(e), ['worker']);
   assert.equal(of(e, 'lead.open').length, 0);
   const next = e.ok(['next']);
-  assert.match(next, /^1\. B1 came back for conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
+  assert.match(next, /^\d+\. B1 came back for conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
   assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
   e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
   assert.match(tick(e), /A2 worker w1 started on B1/);
@@ -163,7 +122,7 @@ test('engine: a batch dispatched by hand to a carrier gets no agent from the eng
   e.ok(['set', 'stale', '0']);
   for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /started on B1/, 'stale, it waits for a lead to take it over');
   assert.equal(of(e, 'agent.start').length, 1);
-  assert.match(e.ok(['next']), /B1 is stale: no agent, commit or event for 0 min; it was handed out by hand to t3-thread-7, so the engine starts no worker of its own on it until a lead takes it over/);
+  assert.match(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand to t3-thread-7, and for 0 min nothing came from it/);
   e.ok(['takeover', 'B1', '--why', 'the lead gives it to the engine']);
   assert.match(tick(e), /A2 worker w1-2 started on B1/);
   await settle(e);
@@ -171,20 +130,18 @@ test('engine: a batch dispatched by hand to a carrier gets no agent from the eng
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
-test('engine: a stale batch handed out by hand opens a lead call when a lead runner is set, and the lead brief says who carries it', withEnv({}, async (e) => {
+test('engine: a stale batch handed out by hand goes to the lead\'s thread, and its matter says who carries it', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--carrier', 't3-thread-7']);
   assert.doesNotMatch(tick(e), /started on B1/);
   e.ok(['set', 'stale', '0']);
   const t = tick(e);
-  assert.match(t, /L1 escalated on B1/);
-  assert.doesNotMatch(t, /worker \S+ started on B1/);
-  await settle(e);
-  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
-  assert.match(brief, /Batch B1 \(cards 1\) was handed out by hand to t3-thread-7, and for 0 min nothing came from it/);
-  assert.match(brief, /see whether t3-thread-7 still works on it/);
+  assert.doesNotMatch(t, /escalated|started on B1/);
+  assert.equal(of(e, 'lead.open').length, 0);
+  const [d] = watchEvents(libCtx(e)).filter((x) => x.event === 'decide');
+  assert.match(d.line, /^escalated · B1 \(cards 1\) gets no worker until you decide: it was handed out by hand to t3-thread-7, and for 0 min nothing came from it.*look whether its carrier still works on it before you take it over$/);
+  assert.equal(d.cmd, 'minions takeover B1 --why "…"   or   minions cancel B1 --why "…"');
   assert.equal(of(e, 'agent.start').filter((a) => a.role === 'worker').length, 0);
 }));
 
@@ -211,7 +168,7 @@ test('engine: a batch a session handed out by hand that came back stays the sess
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.doesNotMatch(tick(e), /started on B1/);
   assert.equal(of(e, 'agent.start').length, 0);
-  assert.match(e.ok(['next']), /^1\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
+  assert.match(e.ok(['next']), /^\d+\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
   assert.match(e.ok(['next']), /^running: B1 · cards 1 · worker w1 · came back: its worker fixes it and reports again · led by the session lead, which handed it out$/m);
   const coming = e.json(['board']).next.find((x) => x.label === 'B1');
   assert.match(coming.text, /^worker w1 again on B1/);
@@ -378,7 +335,7 @@ test('engine: with nothing driving it, next lists the moves the engine would mak
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const undriven = e.ok(['next']);
-  assert.match(undriven, /^1\. 1 ready card in area a .* dispatch 1$/m);
+  assert.match(undriven, /^\d+\. 1 ready card in area a .* dispatch 1$/m);
   assert.doesNotMatch(undriven, /nothing needs a move/);
   const server = path.join(e.dir, '.minions', 'local', 'server.json');
   fs.mkdirSync(path.dirname(server), { recursive: true });
@@ -393,7 +350,7 @@ test('engine: a stalled review the engine opened is taken over by hand: review g
   setup(e);
   await stallReview(e);
   tick(e);
-  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions review B1$/m);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions review B1 {3}\(a fresh reviewer by hand\)/m);
   const noCode = e.run(['verdict', 'V1', '--code', 'nope']);
   assert.notEqual(noCode.code, 0);
   assert.match(noCode.all, /minions review B1 takes V1 over with a new code/);
@@ -426,7 +383,6 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
 
 test('engine: no call is opened only to write the line of a card for the owner, rewrite a question in his language, write the phrases of the tool or read an answer, and phrase is no command', withEnv({ env: midday() }, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('brief', label);\n`), '--words', 'Bitte macht die Rechnungsseite schneller']);
   e.ok(['add', 'faster invoices', '--kind', 'idea', '--why', 'slow', '--plain', 'Die Rechnungsseite lädt schneller.']);
   e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
   e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
@@ -443,20 +399,8 @@ test('engine: no call is opened only to write the line of a card for the owner, 
   assert.notEqual(e.run(['phrase']).code, 0);
 }));
 
-test('engine: a call of a kind the engine no longer makes, still open from before, is closed at its next round', withEnv({ env: midday() }, (e) => {
-  setup(e);
-  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'leave it', '--words', 'ask me']);
-  const ctx = engineCtx(e.dir, e.env());
-  openLead(ctx, 'word', ctx.board().find('question', 1).id);
-  assert.match(e.ok(['brief', 'L1']), /The engine no longer makes this kind of call/);
-  assert.match(tick(e), /L1 closed: the engine no longer makes this kind of call/);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
-  assert.deepEqual(started(e), []);
-}));
-
 test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
   e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
   e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
   const waits = e.ok(['next']);

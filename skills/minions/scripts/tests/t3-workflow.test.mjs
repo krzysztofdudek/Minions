@@ -43,7 +43,7 @@ const work = (label, dir) => {
   } else if (label.startsWith('V')) {
     fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
     m(dir, 'verdict', label);
-  } else m(dir, 'lead', label, '--note', 'nothing to decide');
+  }
   return 'reported ' + label;
 };
 const run = (id, more) => ({ runId: id, workflow: 'minions-agent', version: 1, status: 'running', detail: null, result: null, startedAt: new Date().toISOString(), ...more });
@@ -230,7 +230,7 @@ const waits = (e) => e.json(['health', 'waits']).items;
 // a board's watch looks at T3 every 30 seconds; the tests look every half second, so a test does not wait out the watch's period
 const presetTests = (e) => {
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 0.5`, '--words', 'a test watches T3 every half second']);
+  for (const role of ['worker', 'reviewer']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 0.5`, '--words', 'a test watches T3 every half second']);
 };
 
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
@@ -239,11 +239,11 @@ test('t3-workflow: the preset writes the waiter, the workflow file and the templ
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
   assert.match(out, /^the workflow .*minions-agent\.ts starts each agent as a step, so its thread stays off T3's thread list/m);
-  assert.match(out, /runner t3-workflow set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform$/m);
+  assert.match(out, /runner t3-workflow set for worker, reviewer: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform$/m);
   assert.equal(fs.readFileSync(path.join(t.workflows, 'minions-agent.ts'), 'utf8'), WORKFLOW_SOURCE);
   assert.match(WORKFLOW_SOURCE, /yield\* agent\("work", \{/);
   const config = e.json(['config']);
-  for (const r of ['worker', 'reviewer', 'lead']) {
+  for (const r of ['worker', 'reviewer']) {
     assert.equal(config[`runner.${r}.cmd`], PRESETS['t3-workflow'].cmd);
     assert.equal(config[`runner.${r}.stop`], 't3 workflow cancel {run} --reason "stopped by Minions"');
   }
@@ -906,11 +906,10 @@ test('t3-workflow: a worker whose wrapper a restart ended and whose thread T3 no
   assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 2);
 }));
 
-// a board whose worker asks: T3 runs the worker, and a lead that decides nothing leaves the answer to whoever leads the board
+// a board whose worker asks: T3 runs the worker, and the question waits for the session that leads the board
 async function asked(e, t, modes) {
   setup(e);
   presetTests(e);
-  e.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
   t.mode(modes);
   addWork(e);
   assert.deepEqual(e.json(['list', 'decisions']).decisions, [], 'a fresh board, with no decision of its own');
@@ -967,7 +966,7 @@ test('t3-workflow: a batch that comes back on a red check goes on in the own thr
 // the t3 preset as a board takes it, looking at T3 every second so a test does not wait the half minute a board waits
 const presetThreads = (e) => {
   e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents as threads']);
-  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS.t3.cmd} --every 1`, '--words', 'a test watches T3 every second']);
+  for (const role of ['worker', 'reviewer']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS.t3.cmd} --every 1`, '--words', 'a test watches T3 every second']);
 };
 
 test('t3: an agent of the t3 preset names its thread in its log as soon as the thread starts, and one whose wrapper a restart ended is resumed in that thread', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {

@@ -21,13 +21,13 @@ test('clock: a test moves the time of the commands it runs in its own process, a
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'left alone', '--c', 'works', '--area', 's', '--words', 'w']);
   e.ok(['dispatch', '1', '--by', 'w1']);
-  assert.doesNotMatch(e.ok(['next']), /B1 is stale/);
+  assert.doesNotMatch(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand/);
   const before = clockMs();
   testClock.shift(31 * 60 * 1000);
   assert.ok(clockMs() - before >= 31 * 60 * 1000);
-  assert.match(e.ok(['next']), /B1 is stale/);
+  assert.match(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand/);
   testClock.reset();
-  assert.doesNotMatch(e.ok(['next'], { env: { TZ: 'UTC', MINIONS_NOW: '2030-01-01T00:00:00Z', MINIONS_CLOCK: '+1d' } }), /B1 is stale/);
+  assert.doesNotMatch(e.ok(['next'], { env: { TZ: 'UTC', MINIONS_NOW: '2030-01-01T00:00:00Z', MINIONS_CLOCK: '+1d' } }), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand/);
 }));
 
 test('clock: a JSON file another process reads while it is written again and again is always whole, and no part file is left', withEnv({ git: false }, async (e) => {

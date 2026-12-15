@@ -4,12 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, wtOf, until, track, SCRIPT, PATIENCE } from './helpers.mjs';
-import { HEAD, WORKER, SLOW, setup, tick, of, settle, runner, go } from './engine-kit.mjs';
+import { HEAD, WORKER, SLOW, setup, tick, of, settle, go } from './engine-kit.mjs';
 import { world, onMachine } from './sync-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
-import { NEXT } from '../lib/store.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 import { conflictFiles, probeCost } from '../lib/health.mjs';
 
 function libCtx(e) {
@@ -18,134 +17,11 @@ function libCtx(e) {
   return ctx;
 }
 
-const LEAD_NOTHING = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-m('lead', label, '--note', 'looked at it');
-`;
-const lead = (e, code = LEAD_NOTHING) => e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', code), '--words', 'use the script']);
-const brief = (e, label) => fs.readFileSync(path.join(e.dir, '..', `brief-${label}.txt`), 'utf8');
-const waitCalls = (e) => of(e, 'lead.open').filter((l) => l.situation === 'wait');
+const waitMatters = (e) => leadMatters(libCtx(e)).filter((m) => m.kind === 'wait');
 const waits = (e) => e.json(['health', 'waits']).items;
 
-const LEAD_TAKES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-m('accept', '1', '--note', 'the CI run of next fails in the search box test');
-m('lead', label, '--made', '1', '--note', 'no command shows the fault: taken into work on the CI run');
-`;
-const LEAD_DROPS = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-m('drop', '1', '--why', 'no command shows it and no user meets it');
-m('lead', label, '--made', '1', '--note', 'no command shows the fault: dropped');
-`;
-
-test('a lead call that moved nothing does not close, and the refusal gives the moves; once its thing has moved, a hand-in closes it and health does not count it as failed', withEnv({}, async (e) => {
+test('a reported batch the engine has not landed shows in health with how long and the move; past wait.limit it goes to the lead once, with the move as its command', withEnv({}, async (e) => {
   setup(e);
-  lead(e);
-  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '1', '--note', 'worth a look']);
-  assert.match(tick(e), /L1 considering on 1/);
-  await settle(e);
-  assert.match(brief(e, 'L1'), /^minions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\.$/m);
-  assert.match(brief(e, 'L1'), /^It closes once its thing moved, or --made names what holds it: a question you asked or a batch you started since it opened, or an open card one of its cards waits on \(edit <card> --after <the card that holds it> makes it wait\)\.$/m);
-  assert.equal(e.json(['show', 'L1']).state, 'open');
-  const made = e.ok(['decide', 'leave it for now', '--scope', 'card:1', '--by', 'lead']).match(/\bD\d+/)[0];
-  const refused = e.run(['lead', 'L1', '--made', made, '--note', 'ruled']);
-  assert.equal(refused.code, 1, 'a decision moves nothing');
-  assert.match(refused.all, /L1 cannot close yet: card 1 is in consideration.*consider 1 --back/);
-  e.ok(['consider', '1', '--back']);
-  e.ok(['lead', 'L1', '--note', 'looked at it']);
-  const l1 = e.json(['show', 'L1']);
-  assert.deepEqual([l1.state, l1.failed], ['closed', false], 'what it was raised for moved: no failed call');
-  assert.doesNotMatch(e.ok(['show', 'L1']), /a failed call/);
-  const h = e.json(['health']).lead_calls;
-  assert.deepEqual([h.value, h.text, h.detail], [0, '0 of 1', '']);
-}));
-
-test('A lead call whose thing moved before the lead acted closes with the move its brief offers and is not counted as failed in health', withEnv({}, async (e) => {
-  setup(e);
-  lead(e, 'process.exit(0)\n');
-  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '1', '--note', 'worth a look']);
-  assert.match(tick(e), /L1 considering on 1/);
-  await settle(e);
-  e.ok(['consider', '1', '--back']);
-  assert.match(e.ok(['brief', 'L1']), /^- close the call: minions lead L1 --note "it no longer waits"$/m);
-  assert.match(e.ok(['lead', 'L1', '--note', 'it no longer waits']), /^L1 closed: what this call was raised for no longer waits on the board · it no longer waits$/m);
-  const shown = e.json(['show', 'L1']);
-  assert.deepEqual([shown.state, shown.failed, shown.made], ['closed', false, null]);
-  assert.match(e.ok(['show', 'L1']), /^L1 considering on 1 · closed: it no longer waits$/m);
-  assert.equal(e.json(['health']).lead_calls.value, 0);
-}));
-
-test('The brief of such a call and the tool\'s answer to its close move say the same thing', withEnv({}, async (e) => {
-  setup(e);
-  lead(e, 'process.exit(0)\n');
-  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '1', '--note', 'worth a look']);
-  assert.match(tick(e), /L1 considering on 1/);
-  await settle(e);
-  e.ok(['consider', '1', '--back']);
-  const brief = e.ok(['brief', 'L1']);
-  const [, said] = brief.match(/^## Situation\n(.+)$/m);
-  assert.equal(said, 'What this call was raised for no longer waits on the board.');
-  assert.doesNotMatch(brief, /counts as failed/, 'the call closes as done, so its brief does not say it counts as failed');
-  const answer = e.ok(['lead', 'L1', '--note', 'it no longer waits']).trim();
-  assert.equal(answer, `L1 closed: ${said.replace(/^W/, 'w').replace(/\.$/, '')} · it no longer waits`);
-}));
-
-test('the lead of a card in consideration that is about commissioned work takes nothing in: letting it into Ready is left to the session that leads the board, and an accept from the call is refused', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '2', '--note', 'worth a look']);
-  const l = openLead(libCtx(e), 'considering', e.events().filter((x) => x.do === 'card.add')[1].id);
-  const brief = e.ok(['brief', `L${l.no}`]);
-  assert.match(brief, /^- letting 2 into Ready takes the owner's words or the session that leads the board, never a call: minions lead L1 --waits --note/m);
-  assert.doesNotMatch(brief, /accept 2 --note/);
-  const [agent] = libCtx(e).append([{ do: 'agent.start', no: NEXT, role: 'lead', ref: l.id, runner: 'test', pid: null, attempt: 1 }]);
-  const mark = `${agent.id.slice(0, agent.id.lastIndexOf('.'))}-A${agent.no}`;
-  const refused = e.run(['accept', '2', '--note', 'a defect in finished work', '--by', 'lead'], { env: { MINIONS_AGENT: mark } });
-  assert.equal(refused.code, 1, refused.all);
-  assert.match(refused.err, /accepting cards is the console's: this call comes from A\d+, an agent of this board/);
-  assert.equal(e.json(['show', '2']).column, 'considering');
-  assert.match(e.ok(['lead', 'L1', '--waits', '--note', 'letting it in is the lead\'s']), /^L1 /m);
-}));
-
-test('a lead names the record it made with --made: something written or changed since its call opened, else the hand-in is refused and nothing is recorded', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '1', '--note', 'worth a look']);
-  e.ok(['add', 'other', '--kind', 'idea', '--plain', 'You would wait less.']);
-  const l = openLead(libCtx(e), 'considering', e.events().find((x) => x.do === 'card.add').id);
-  const refused = e.run(['lead', `L${l.no}`, '--made', '2', '--note', 'it is fine']);
-  assert.notEqual(refused.code, 0);
-  assert.match(refused.all, /2 was not written or changed since L1 opened: --made names the record this call made/);
-  assert.equal(e.json(['show', 'L1']).state, 'open');
-  e.ok(['consider', '1', '--back']);
-  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: card 1 holds the outcome · not yet$/m);
-  const shown = e.json(['show', 'L1']);
-  assert.deepEqual([shown.holds, shown.made, shown.failed], ['1', null, false]);
-  assert.equal(e.json(['health']).lead_calls.value, 0);
-}));
-
-test('A lead call closed with --made naming a card it did not change records that card as the one that holds the outcome, not as a change it made', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  const defect = e.events().filter((x) => x.do === 'card.add')[1].id;
-  e.ok(['consider', '2', '--note', 'worth a look']);
-  const first = openLead(libCtx(e), 'considering', defect, { cards: [defect] });
-  e.ok(['accept', '2', '--note', 'the session takes it into Ready', '--by', 'lead']);
-  assert.match(e.ok(['lead', `L${first.no}`, '--made', '2', '--note', 'taken into Ready by the session']), /^L1 closed: card 2 holds the outcome · taken into Ready by the session$/m);
-  const shown = e.json(['show', `L${first.no}`]);
-  assert.deepEqual([shown.made, shown.holds, shown.failed], [null, '2', false]);
-  assert.match(e.ok(['show', `L${first.no}`]), /^holds the outcome: card 2$/m);
-  assert.doesNotMatch(e.ok(['show', `L${first.no}`]), /made a change to/);
-}));
-
-test('a reported batch the engine has not landed shows in health with how long and the move; past wait.limit the engine raises one lead on it, whose brief names the move', withEnv({}, async (e) => {
-  setup(e);
-  lead(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
   tick(e);
@@ -156,21 +32,22 @@ test('a reported batch the engine has not landed shows in health with how long a
   assert.match(h.text, /^B1 reported and not landed since \d{4}-\d\d-\d\dT\S+ \(under a minute\) → minions land B1$/);
   assert.equal(h.level, 'warn', 'under wait.limit');
   assert.match(e.ok(['health']), /^longest wait without a holder: B1 reported and not landed since .* → minions land B1/m);
-  assert.doesNotMatch(tick(e), /wait on/, 'not past wait.limit yet');
+  assert.deepEqual(waitMatters(e), [], 'not past wait.limit yet');
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   assert.equal(e.json(['health']).waits.level, 'bad');
-  assert.match(tick(e), /L1 wait on B1/);
-  await settle(e);
-  assert.match(brief(e, 'L1'), /^Nobody holds this: B1 reported and not landed, since \S+ \(.+\)\. Cards: 1 one\.$/m);
-  assert.match(brief(e, 'L1'), /^- land it: minions land B1; /m);
-  assert.doesNotMatch(tick(e), /wait on/);
-  assert.equal(waitCalls(e).length, 1, 'one lead for one wait');
+  const [m] = waitMatters(e);
+  assert.match(m.line, /^B1 reported and not landed for /);
+  assert.equal(m.cmd, 'minions land B1');
+  tick(e);
+  assert.equal(of(e, 'lead.open').length, 0, 'no agent is raised for it');
+  assert.equal(waitMatters(e).length, 1, 'one matter for one wait');
   e.ok(['land', 'B1']);
   assert.equal(e.json(['health']).waits.value, 0);
   assert.equal(e.json(['health']).waits.text, '0');
+  assert.deepEqual(waitMatters(e), []);
 }));
 
-test("a card that stopped twice on a question shows in health with how long and the edit that gives it what the stops lacked as its move; the engine raises one lead on it, a rule of the lead does not end the wait, and the owner's question does", withEnv({}, async (e) => {
+test("a card that stopped twice on a question shows in health with how long and the edit that gives it what the stops lacked as its move; it goes to the lead once, a rule of the lead does not end the wait, and the owner's question does", withEnv({}, async (e) => {
   setup(e, { check: true });
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);
@@ -191,24 +68,20 @@ test("a card that stopped twice on a question shows in health with how long and 
   const [w] = waits(e);
   assert.equal(w.kind, 'stopped');
   assert.match(w.text, /^card 1 stopped 2 times on a question \(Q1 Q2\): it stays out of work until the owner speaks about it or its criteria or why change, and has waited for under a minute, since \S+ → minions edit 1 --add-c "<what the stops lacked>"$/);
-  lead(e);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  assert.match(tick(e), /L\d+ wait on 1\b/);
-  await settle(e);
   tick(e);
-  await settle(e);
   tick(e);
-  assert.equal(waitCalls(e).length, 1, 'one lead for one wait');
+  assert.equal(of(e, 'lead.open').length, 0);
+  assert.deepEqual(waitMatters(e).map((m) => [m.wait.kind, m.cmd]), [['stopped', 'minions edit 1 --add-c "<what the stops lacked>"']], 'one matter for one wait');
   e.ok(['decide', 'use sqlite everywhere', '--scope', 'worker', '--scope', 'area:db']);
   assert.equal(waits(e).length, 1, 'a rule of the lead does not free it');
   e.ok(['ask', 'Which database does the app use?', '--context', 'Its worker asked twice.', '--option', 'sqlite => one file', '--option', 'postgres => a server', '--recommend', '1', '--because', 'it is simpler', '--blocks', '1']);
   assert.deepEqual(waits(e), [], 'his question holds it');
 }));
 
-test('an agent silent past agent.silent shows in health with how long and its log as the move; the engine raises a lead on it, and while nothing new comes no other call and no question to the owner', withEnv({}, async (e) => {
+test('an agent silent past agent.silent shows in health with how long and its log as the move; it goes to the lead once, and no question to the owner', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
-  lead(e);
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
@@ -216,21 +89,15 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
   assert.match(w.text, /^A1 \(worker on B1\) silent for under a minute, since \S+, past wait\.limit → minions log A1$/);
-  assert.match(tick(e), /L1 wait on A1/);
-  const closed = async (n) => {
-    const end = Date.now() + PATIENCE;
-    while (of(e, 'lead.close').length < n && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
-    assert.equal(of(e, 'lead.close').length, n, 'a lead that looked may leave a running agent as it is');
-  };
-  await closed(1);
-  for (let i = 0; i < 3; i++) assert.doesNotMatch(tick(e), /wait on|to the owner/, 'its lead left it as it was, and nothing new came since');
-  assert.deepEqual([waitCalls(e).length, of(e, 'question').length], [1, 0], 'one call, no question, and none on the lead itself');
-  assert.equal(e.json(['health']).lead_calls.value, 1, 'a note alone on a call whose agent still runs is a failed call, and health counts it');
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(tick(e), /wait on|to the owner/);
+  const [m] = waitMatters(e);
+  assert.deepEqual([m.wait.kind, m.cmd], ['silent', 'minions log A1']);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [0, 0], 'no call and no question');
   go(e, 'B1');
   await settle(e);
 }));
 
-test('a card in two open batches shows in health with how long and the cancel as its move; the engine raises one lead on it', withEnv({ git: false }, async (e) => {
+test('a card in two open batches shows in health with how long and the cancel as its move; it goes to the lead once', withEnv({ git: false }, async (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
@@ -248,12 +115,12 @@ test('a card in two open batches shows in health with how long and the cancel as
   assert.equal(t.kind, 'twin');
   assert.match(t.text, /^card 1 in B\S+ and B\S+ at once for under a minute, since \S+ → minions cancel B\S+ --why "…"$/);
   mac.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
-  mac.ok(['set', 'runner.lead.cmd', `${runner(e, 'lead.mjs', LEAD_NOTHING)}`, '--words', 'w']);
   mac.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   mac.ok(['engine', 'on', '--words', 'drive']);
-  assert.match(mac.ok(['_engine', '--once']), /L1 wait on 1\b/);
-  await new Promise((r) => setTimeout(r, 1000));
-  assert.doesNotMatch(mac.ok(['_engine', '--once']), /wait on/);
+  mac.ok(['_engine', '--once']);
+  const twins = mac.json(['board']).matters.filter((m) => m.kind === 'wait' && /^card 1 in B\S+ and B\S+ at once/.test(m.line));
+  assert.equal(twins.length, 1);
+  assert.match(twins[0].cmd, /^minions cancel B\S+ --why "…"$/);
 }));
 
 test('health counts the files of landing conflicts over the last 7 days, the most often first, and the seconds the probes took per landing', () => {
@@ -280,105 +147,42 @@ test('health counts the files of landing conflicts over the last 7 days, the mos
 
 test('a defect with no probe and no check of its own shows no wait in health, raises no lead call, and the engine gives it to a worker at once', withEnv({}, async (e) => {
   setup(e);
-  lead(e);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.doesNotMatch(e.ok(['health', 'waits']), /card 1/);
   const first = tick(e);
   assert.doesNotMatch(first, /L\d+ wait/);
   assert.match(first, /B1 dispatched: 1 card/);
-  assert.equal(waitCalls(e).length, 0);
+  assert.deepEqual(waitMatters(e), []);
+  assert.equal(of(e, 'lead.open').length, 0);
   await settle(e);
 }));
 
 test('a defect whose check is green on the target gets no lead call and goes to a worker', withEnv({}, async (e) => {
   setup(e);
-  lead(e);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
   const first = tick(e);
   assert.doesNotMatch(first, /L\d+ wait/);
   assert.match(first, /B1 dispatched: 1 card/);
   await settle(e);
-  assert.equal(waitCalls(e).length, 0);
-}));
-
-// a call closed by a version of the tool that let a call close without moving its thing
-const closeAsBefore = (e, l, outcome = { failed: true }) => libCtx(e).append([{ do: 'lead.close', lead: l.id, note: 'Nothing to decide', outcome }]);
-
-test('a card in consideration whose lead call closed without moving it is not called again while nothing new comes, and the owner is not asked; an edit of its why by whoever leads the board brings its next call; a ready defect no command shows is called on by no lead', withEnv({}, async (e) => {
-  setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
-  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
-  e.ok(['add', 'the list is slow', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '3', '--note', 'worth a look']);
-  const calls = (kind) => of(e, 'lead.open').filter((l) => l.situation === kind);
-  tick(e);
-  await settle(e);
-  assert.deepEqual([calls('wait').length, calls('considering').length], [0, 1], 'a call on the card in consideration, none on the defect');
-  closeAsBefore(e, calls('considering')[0]);
-  for (let i = 0; i < 3; i++) tick(e);
-  await settle(e);
-  assert.deepEqual([calls('wait').length, calls('considering').length], [0, 1], 'no call again while nothing new comes');
-  assert.equal(of(e, 'question').length, 0, 'and no question to the owner');
-  e.ok(['edit', '3', '--why', 'it is slow on long lists']);
-  tick(e);
-  await settle(e);
-  assert.deepEqual([calls('wait').length, calls('considering').length], [0, 2], 'the edit of the card brings its next call; the defect still raises none');
-}));
-
-test('a lead that writes a ruling about a card in consideration without moving it brings no other call: what it writes is not something new', withEnv({}, async (e) => {
-  setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
-  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'the list is slow', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '2', '--note', 'worth a look']);
-  const calls = () => of(e, 'lead.open').filter((l) => l.situation === 'considering');
-  for (let i = 0; i < 5; i++) {
-    tick(e);
-    await settle(e);
-    const l = calls()[i];
-    if (!l) break;
-    e.ok(['decide', `ruling ${i}`, '--scope', 'card:2', '--by', 'lead']);
-    closeAsBefore(e, l, { made: of(e, 'decision').pop().id });
-  }
-  assert.equal(calls().length, 1, 'its ruling brings no second call');
-  assert.equal(of(e, 'question').length, 0, 'and the owner is asked nothing');
+  assert.deepEqual(waitMatters(e), []);
+  assert.equal(of(e, 'lead.open').length, 0);
 }));
 
 test('a ready defect no command shows is called on by no lead over several rounds, so no count of calls starts on it and the owner is asked nothing', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   for (let i = 0; i < 3; i++) {
     tick(e);
     await settle(e);
   }
-  assert.equal(waitCalls(e).length, 0);
+  assert.deepEqual(waitMatters(e), []);
+  assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'question').length, 0);
   assert.equal(of(e, 'batch.open').length, 1);
 }));
 
-test('a wait call closes when it names another open card that holds its card, and the card is called again once that card is done', withEnv({}, async (e) => {
-  setup(e);
-  lead(e, `${HEAD}process.exit(0);\n`);
-  e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  e.ok(['add', '--tag', 'feature:work', 'import the bank file', '--c', '[see] the file is in', '--needs', 'vpn', '--words', 'w']);
-  assert.match(tick(e), /L1 wait on 1\b/);
-  await settle(e);
-  assert.match(e.run(['lead', 'L1', '--note', 'Nothing to decide']).all, /L1 cannot close yet/);
-  e.ok(['add', 'a new import', '--kind', 'idea', '--plain', 'You would import faster.']);
-  e.ok(['lead', 'L1', '--made', '2', '--note', 'the new import replaces it']);
-  assert.doesNotMatch(tick(e), /L\d+ wait/);
-  e.ok(['drop', '2', '--why', 'not now']);
-  assert.match(tick(e), /L2 wait on 1\b/);
-  await settle(e);
-}));
-
 test('a defect no command shows goes to a worker with no lead call, so no lead takes it into work and the owner is asked nothing', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_TAKES), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
@@ -389,7 +193,6 @@ test('a defect no command shows goes to a worker with no lead call, so no lead t
 
 test('a defect no command shows is dropped by no lead: no call is raised, and it stays in work', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_DROPS), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
@@ -400,14 +203,14 @@ test('a defect no command shows is dropped by no lead: no call is raised, and it
 
 test('a question to the owner about a defect no command shows holds the card until he answers, with no wait call, and his answer lets a worker take it', withEnv({}, async (e) => {
   setup(e);
-  lead(e);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   e.ok(['ask', 'Does the search box jump on a phone?', '--context', 'No command shows the jump.', '--option', 'yes => the card is worked', '--option', 'no => the card is dropped', '--recommend', '1', '--because', 'phone users report it', '--blocks', '1']);
   const refused = e.run(['dispatch', '1']);
   assert.equal(refused.code, 1);
   assert.match(refused.err, /card 1 is blocked by Q1/);
   assert.doesNotMatch(tick(e), /L\d+ wait|B1 dispatched/, 'the question holds the card');
-  assert.equal(waitCalls(e).length, 0);
+  assert.deepEqual(waitMatters(e), []);
+  assert.equal(of(e, 'lead.open').length, 0);
   e.ok(['answer', 'Q1', 'it jumps on phones too', '--words', 'it jumps on phones too']);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);

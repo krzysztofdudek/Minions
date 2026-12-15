@@ -243,12 +243,14 @@ test('engine: what is coming next names the engine\'s own review again only whil
   assert.deepEqual(coming(e), [['reviewer', 'V1', null]]);
   tick(e);
   await settle(e);
-  assert.deepEqual(coming(e), [['lead', 'V1', 'whoever leads the board']]);
+  const [[kind, label, waits], ...rest] = coming(e);
+  assert.deepEqual([kind, label, rest], ['reviewer', 'V1', []]);
+  assert.match(waits, /^the lead's decision: its reviewer ended 2 times without a verdict/);
   tick(e);
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
 }));
 
-test('engine: a batch out of review rounds is coming as a lead call, not as its worker again', withEnv({}, async (e) => {
+test('engine: a batch out of review rounds is coming as its worker waiting for the lead\'s decision, not as its worker again', withEnv({}, async (e) => {
   setup(e);
   const CHANGES = APPROVE.replace('findings: []', "findings: [{ done: ['[see] it is settled'], breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'changes.mjs', CHANGES), '--words', 'use the script']);
@@ -259,9 +261,10 @@ test('engine: a batch out of review rounds is coming as a lead call, not as its 
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
-  assert.deepEqual(coming(e), [['lead', 'B1', 'whoever leads the board']]);
-  assert.match(tick(e), /L1 escalated on B1/);
+  assert.deepEqual(coming(e), [['worker', 'B1', "the lead's decision: it has used its 1 review round"]]);
+  assert.doesNotMatch(tick(e), /escalated|started/);
   assert.deepEqual(started(e), ['worker', 'reviewer']);
+  assert.equal(of(e, 'lead.open').length, 0);
 }));
 
 test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, explainFailure(async (e) => {
@@ -479,7 +482,6 @@ for (const attempts of ['3', '1']) {
     setup(e);
     e.ok(['set', 'attempts', attempts, '--words', 'w']);
     e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', `${HEAD}${GO}${APPROVE.slice(HEAD.length)}`), '--words', 'use the script']);
-    e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', DIES), '--words', 'use the script']);
     e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
     tick(e);
     await settle(e);
@@ -492,22 +494,6 @@ for (const attempts of ['3', '1']) {
     assert.deepEqual(started(e), ['worker', 'reviewer']);
   }));
 }
-
-test('engine: a lead that closes its call and ends while a round runs is not started again by that round', withEnv({}, async (e) => {
-  setup(e, { worker: DIES });
-  e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}${GO}m('ask', 'Is it still wanted?', '--context', 'Two workers ended without a result.', '--option', 'yes => another worker tries', '--option', 'no => it is dropped', '--recommend', '1', '--because', 'it is small', '--blocks', '1');
-m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', 'use the script']);
-  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  for (let i = 0; i < 2; i++) {
-    tick(e);
-    await settle(e);
-  }
-  assert.match(tick(e), /L1 escalated on B1\n.*A3 lead lead started on L1/);
-  assert.equal(await endsDuringRound(e, 'L1'), '');
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
-  assert.deepEqual(started(e), ['worker', 'worker', 'lead']);
-}));
 
 test('engine: the prompt of a worker the engine starts names the agent number of that run, and says a question goes into a stuck report', withEnv({}, async (e) => {
   setup(e, { worker: PROMPT_SEEN });

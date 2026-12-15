@@ -44,7 +44,7 @@ test('consider moves an idea into Considering without the owner; --back returns 
   assert.deepEqual(c.exhibits.map((x) => ({ ...x, url: x.url.replace(/\?v=[0-9a-f]{64}$/, '') })), [{ file: '1/analysis.html', caption: 'the analysis', url: 'exhibit/1/analysis.html' }]);
   assert.match(c.considered, /^considered by lead/);
   assert.deepEqual(b.waiting.map((x) => [x.kind, x.item]), [['idea', '2']]);
-  assert.deepEqual(b.settle.map((x) => [x.kind, x.cards, x.console]), [['considering', [1], true]]);
+  assert.deepEqual(b.settle.map((x) => [x.kind, x.cards]), [['considering', [1]]]);
   assert.match(e.ok(['consider', '1', '--back']), /^1 back: ideas$/m);
   assert.equal(e.json(['show', '1']).column, 'ideas');
   assert.doesNotMatch(e.ok(['next']), /considering/);

@@ -379,14 +379,14 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   assert.equal(PRESETS.t3.cmd, 'minions _t3-thread {repo} --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title}');
   assert.equal(e.run(['runner', 'preset', 't3', '--by', 'agentA']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents']);
-  assert.match(out, /runner t3 set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on$/m);
+  assert.match(out, /runner t3 set for worker, reviewer: .* · usage none · output t3-json · session remote · dispatch\.bring on$/m);
   const cfg = e.json(['config']);
   const get = (k) => cfg[k];
   assert.equal(get('runner.worker.cmd'), PRESETS.t3.cmd);
   assert.equal(get('runner.reviewer.output'), 't3-json');
-  assert.equal(get('runner.lead.usage'), 'none');
+  assert.equal(get('runner.reviewer.usage'), 'none');
   assert.equal(get('dispatch.bring'), true);
-  for (const role of ['worker', 'reviewer', 'lead']) assert.equal(get(`runner.${role}.session`), 'remote');
+  for (const role of ['worker', 'reviewer']) assert.equal(get(`runner.${role}.session`), 'remote');
   assert.equal(PRESETS.t3.session, 'remote');
   assert.deepEqual(Object.keys(PRESETS), ['t3', 't3-workflow']);
   assert.equal(e.run(['set', 'runner.worker.session', 'local', '--by', 'agentA']).code, 1);
