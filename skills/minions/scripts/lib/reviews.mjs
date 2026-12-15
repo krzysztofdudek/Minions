@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
+import { folderSnapshot, changedFiles } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
 import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
@@ -86,6 +87,14 @@ function reissue(ctx, r, head, model, cards) {
   return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
 }
 
+// the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the review says so
+function folderChanges(ctx, batch) {
+  if (!batch.snapshot) return { unknown: true };
+  const now = folderSnapshot(ctx.root);
+  if (batch.snapshot.over || now.over) return { over: true };
+  return { changed: changedFiles(batch.snapshot.files, now.files) };
+}
+
 export function openReview(ctx, batch, { reviewer, model, engine = false } = {}) {
   const b = ctx.board();
   if (!engine) refuseWorker(ctx, [batch]);
@@ -110,6 +119,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
   const scope = b.broughtNothing(batch) ? { from: batch.tip } : scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null);
   const flags = reviewersClear(b) ? batchFlags(ctx, batch, dir) : [];
+  const folder = batch.own ? folderChanges(ctx, batch) : undefined;
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
@@ -118,7 +128,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
     if (scope.made) git(dir, ['update-ref', keepRef(b.loop, `V${no}-from`), scope.from]);
     return {
       do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from: scope.from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: spent + 1,
-      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined, swaps: pass.swaps || undefined } : undefined, merged: scope.merged ?? undefined, flags: flags.length ? flags : undefined,
+      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined, swaps: pass.swaps || undefined } : undefined, merged: scope.merged ?? undefined, flags: flags.length ? flags : undefined, folder: folder ?? undefined,
     };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));

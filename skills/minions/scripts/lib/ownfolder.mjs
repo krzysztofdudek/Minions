@@ -1,3 +1,6 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { git, topLevel } from './git.mjs';
 import { readJson } from './util.mjs';
 
@@ -15,4 +18,36 @@ export function worksInOwnFolder(ctx) {
   if (Object.keys(readJson(ctx.local('repos.json'), {})).length) return false;
   const top = topLevel(ctx.root);
   return !top || carriesRecord(top, ctx.rec);
+}
+
+export const FOLDER_FILES_MAX = 2000;
+const FOLDER_BYTES_MAX = 64 * 1024 * 1024;
+
+// a digest of each file in a board's folder, hidden entries and the record left out; the digest is of the content, so it reads the same on every machine that holds the folder
+export function folderSnapshot(root) {
+  const files = {};
+  let count = 0;
+  let bytes = 0;
+  const pending = [['', root]];
+  while (pending.length) {
+    const [rel, dir] = pending.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const name = rel ? `${rel}/${entry.name}` : entry.name;
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) pending.push([name, abs]);
+      else if (entry.isFile()) {
+        bytes += fs.statSync(abs).size;
+        if (++count > FOLDER_FILES_MAX || bytes > FOLDER_BYTES_MAX) return { over: true };
+        files[name] = crypto.createHash('sha1').update(fs.readFileSync(abs)).digest('hex');
+      }
+    }
+  }
+  return { files };
+}
+
+// the files that differ between two snapshots: new and changed ones by name, removed ones marked so
+export function changedFiles(before, after) {
+  const names = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...names].filter((n) => before[n] !== after[n]).sort().map((n) => (Object.hasOwn(after, n) ? n : `${n} (removed)`));
 }
