@@ -93,10 +93,14 @@ test('a card with no agreed requirement behind it is taken into work by nobody, 
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '2', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
 
-  const filed = owner(e, ['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.']);
+  const before = e.events().length;
+  const refusedAdd = e.run(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.', '--words', 'tak']);
+  assert.equal(refusedAdd.code, 1, refusedAdd.all);
+  assert.match(refusedAdd.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps; nothing is recorded/);
+  assert.equal(e.events().length, before, 'his words at filing take in no card with nothing behind it');
+  const filed = e.ok(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.']);
   const clock = numberOf(filed);
   assert.match(filed, new RegExp(`^${clock} ideas, held: the owner's accept is refused until an agreed requirement stands behind it$`, 'm'));
-  assert.equal(column(e, clock), 'ideas', 'his words at filing take in no card with nothing behind it');
   const refused = e.run(['accept', clock, ...words]);
   assert.equal(refused.code, 1);
   assert.match(refused.all, new RegExp(`card ${clock} has no agreed requirement behind it: work enters Ready only under a requirement it builds or keeps; nothing is recorded`));

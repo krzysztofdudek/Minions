@@ -885,6 +885,11 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     }
     const held = heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    // his words on the command line accept what they file, so what accept would refuse is refused here; an idea waits in Ideas whatever the words
+    if (held && inp.acceptNow && ev.kind !== 'idea' && held.kind !== 'unagreed') {
+      const what = held.kind === 'argues' ? 'a defect that says a text is wrong is a proposed change to that text, not work' : `a ${ev.kind ?? 'task'} with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps`;
+      throw new Refusal(`${what}; nothing is recorded`, `do: file it under the requirement it builds or keeps (${ctx.retry('--from <requirement>')}), or file it without his words and bring the requirement it needs with it (${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with <card>')}), which his one yes agrees with the card`);
+    }
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
