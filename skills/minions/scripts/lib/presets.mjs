@@ -37,7 +37,6 @@ export const FORMER_T3_CMD = 't3 thread start {repo} - --provider {provider:clau
 export const PRESETS = {
   t3: {
     cmd: 'minions _t3-thread {repo} --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title}',
-    usage: 'none',
     output: 't3-json',
     session: 'remote',
     limit: T3_LIMIT,
@@ -48,7 +47,6 @@ export const PRESETS = {
   },
   't3-workflow': {
     cmd: 'minions _t3-workflow {repo} --provider {provider:claudeAgent} --model {model} --option {options} --ref {ref} --title {title} --key minions-{agent}',
-    usage: 'none',
     output: 't3-json',
     session: 'remote',
     limit: T3_LIMIT,
