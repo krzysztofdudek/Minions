@@ -708,7 +708,7 @@ function replay(ctx, ch, keeps) {
   sub.applying = { change: ch.id, keeps };
   how.run(sub);
   ctx.invalidate();
-  return [...sub.lines, ...(sub.closing ? [sub.closing] : [])];
+  return sub.lines;
 }
 
 function applyEdit(ctx, ch, keeps) {

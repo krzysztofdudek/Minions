@@ -2001,6 +2001,23 @@ export class Board {
     return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
   }
 
+  overlaps(d1, d2) {
+    const r1 = this.decisionReach(d1);
+    const r2 = this.decisionReach(d2);
+    if (r1.once || r2.once) return false;
+    const all = (r) => r.roles.includes('all');
+    if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
+    if (!r1.filters.length || !r2.filters.length) return true;
+    if (this.narrowerOrSame(d1, d2) || this.narrowerOrSame(d2, d1)) return true;
+    if (this.tagsMeetByTree(d1, d2) || this.areasMeetByTree(d1, d2)) return true;
+    return [...this.cards.values()].some((c) => this.cardMeets(d1, c) && this.cardMeets(d2, c));
+  }
+
+  overlapping(d) {
+    const gone = new Set(d.replaces ?? []);
+    return this.decisionsInForce().filter((x) => x.id !== d.id && !gone.has(x.id) && this.overlaps(d, x));
+  }
+
   defaultsFor(cards) {
     const lines = cards.map((c) => this.lineage(c));
     const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));

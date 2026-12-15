@@ -393,22 +393,22 @@ test('work sent back by an overturn is not taken again as it was: a new commit o
   assert.match(e.events().filter((x) => x.do === 'batch.report').at(-1).ruling, /takes the one the bundle page gives/);
 }));
 
-test('a new ruling ends with the line that names it, and prints no ruling in force over the same ground', withEnv({ git: false }, (e) => {
+test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'ui card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
   e.ok(['add', 'api card', '--area', 'api', '--c', 'works', '--words', 'w']);
   assert.doesNotMatch(e.ok(['decide', 'workers write tests first', '--scope', 'worker']), /same ground/);
   const second = e.ok(['decide', 'ui uses the gold palette', '--scope', 'area:ui']);
-  assert.match(second.trimEnd().split('\n').at(-1), /^D2 recorded: /);
-  assert.doesNotMatch(second, /same ground|^- D1/m);
+  assert.match(second, /^in force over the same ground:\n- D1 \(lead\): workers write tests first$/m);
   assert.doesNotMatch(e.ok(['decide', 'reviewers read the diff twice', '--scope', 'reviewer', '--scope', 'area:api']), /same ground/);
   const third = e.ok(['decide', 'ux cards keep the old icons', '--scope', 'tag:ux', '--scope', 'worker']);
-  assert.match(third.trimEnd().split('\n').at(-1), /^D4 recorded: /);
-  assert.doesNotMatch(third, /same ground|^- D/m);
+  assert.match(third, /- D1 \(lead\)/);
+  assert.match(third, /- D2 \(lead\)/);
+  assert.doesNotMatch(third, /- D3 \(/);
   assert.doesNotMatch(e.ok(['decide', 'a note', '--scope', 'once']), /same ground/);
   const over = e.ok(['overturn', 'D2', 'ui uses the blue palette', '--words', 'blue']);
-  assert.match(over.trimEnd().split('\n').at(-1), /^D2 overturned: D6 in its place, /);
-  assert.doesNotMatch(over, /same ground|^- D/m);
+  assert.doesNotMatch(over, /- D2 \(/);
+  assert.match(over, /- D4 \(lead\) \[tag ux\]: ux cards keep the old icons/);
 }));
 
 test('a decision until a date reaches briefs before that day and nobody from its start, and keeps what it let in before', withEnv({ git: false }, (e) => {

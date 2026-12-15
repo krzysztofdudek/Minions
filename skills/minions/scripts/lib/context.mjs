@@ -63,7 +63,6 @@ export class Ctx {
     this.command = command;
     this.json = args.bool('json');
     this.lines = [];
-    this.closing = null;
     this.m = ownName(env);
     this.endsAgents = false;
     this._board = null;
@@ -249,11 +248,6 @@ export class Ctx {
 
   out(line = '') {
     if (!this.json) this.lines.push(line);
-  }
-
-  // printed last, after the other lines and the sweeps that follow the command
-  endWith(line) {
-    this.closing = line;
   }
 
   shortName() {
