@@ -23,7 +23,7 @@ import { cut, cutTail, short, secs, pidAlive, nowIso, Refusal, UsageError, plura
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
 
 const DIFF_LINES = 40;
-import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson } from './cmd-board.mjs';
+import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
@@ -40,7 +40,7 @@ import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
-import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { clockMs } from './clock.mjs';
 import { waitFor } from './watch.mjs';
 import { planChanges } from './planchanges.mjs';
@@ -816,7 +816,8 @@ export function cmdShow(ctx) {
         out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
         if (blindSince(b, x)) out.push(blindText(blindSince(b, x)));
         const waits = waitsOnPerson(b, x);
-        if (waits?.same) out.push(`visits every ${plural(visitPeriod(b, x), 'minute')}: it waits on someone and ${plural(waits.same + 1, 'look')} in a row found it unchanged; the period doubles from pr.visit with each such look up to pr.visit.max, and a wake brings a visit at once`);
+        if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
+        else if (waits?.same) out.push(`visits every ${plural(visitPeriod(b, x), 'minute')}: it waits on someone and ${plural(waits.same + 1, 'look')} in a row found it unchanged; the period doubles from pr.visit with each such look up to pr.visit.max, and a wake brings a visit at once`);
         const open = b.unfiledRemarks(x);
         if (open.length) out.push(`remarks not filed yet: ${open.join(' ')}`);
         const joined = b.cardsOf(b.joinedUnreported(x));
@@ -1619,7 +1620,7 @@ export function gate(ctx, tag) {
   const held = heldBlockers(b).filter((c) => inScope(c) || (c.finding && blockerScope(b, c).some(inScope)));
   if (held.length) {
     reasons.push(`${plural(held.length, 'blocker')} waiting in ideas`);
-    lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${ctx.m} accept <card> --words "…")`);
+    lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${acceptCmd(ctx, held)})`);
   }
   const reqs = requirementRows(b).filter((x) => inScope(x.card));
   if (reqs.length) {

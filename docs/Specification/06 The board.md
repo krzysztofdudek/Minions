@@ -269,17 +269,22 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. Any other card is accepted at `card.add` when one of these holds:
 
-1. the owner filed it (`--words`, or the board page);
+1. the owner filed it (`--words`);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
    Where it was found is one of: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a probe on the target (that run is then what the tool saw, and no probe is needed); or `caused_by` a card that is accepted and has landed.
    The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
    So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
    A red run of a configured check or of a probe on the target is exempt, because that is the owner's own guard failing.
    A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
-3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
+3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), `from:review` (a card filed from a review's verdict: a reviewer's remark, 7.6), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 
 Otherwise it waits in `ideas`.
+
+A defect the session that leads the board files with `add --kind defect --under <requirement>.<n>`, under a criterion of a requirement the owner agreed, is accepted at `card.add` with no words of his, unless intake is `closed`: his agreement of the requirement is the authority, and the card stands under that criterion as one `accept --under` puts there.
+The event carries `under`, and the replay takes the card in only while that requirement is agreed and holds that criterion.
+The same defect filed by any agent of the board is a finding and waits like any other, and one filed under a requirement that is not agreed, that is put away or that is on its way waits in `ideas`; the answer says why (`7 breaks criterion 1 of requirement 3, and waits in Ideas: requirement 3 is proposed, not agreed`).
+Filed with the owner's words, it goes in by them whoever files it, and the answer says so (`9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in`).
 
 A **finding** is every card that neither the owner's words nor the session that leads the board file: every card a worker, a reviewer, a lead call or any other agent files, whatever it is about (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; a card a drift or doubt call files; an `add` in its own name), and every card filed from a remark on a pull request, whoever files it.
 Only the owner's words and the session that leads the board make a card work.
@@ -521,7 +526,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `before`: the batch does not land until a review of it has ended with no confirmed blocking finding, or every blocking finding had a probe and every probe now passes.
 - `checkpoint`: the batch lands at once and joins the **review debt**.
   A debt review (7.6) pays the debt.
-  It starts when the debt passes a threshold the owner set (`checkpoint.cards`, `checkpoint.lines`, 4), or, with none set, as on a fresh board, at the release: once no Ready card in the engine's tags can start, which is when the release's work is done and its gate asks for the review.
+  It starts when the debt passes a threshold the owner set (`checkpoint.cards`, `checkpoint.lines`, 4), or, with none set, as on a fresh board, at the release: once no Ready card in the engine's tags can start while a batch is open and every open batch waits on the owner or on the debt, or once a Ready card waits behind a card the debt holds; with no batch open it starts none, and the release's gate asks for the review.
   A card whose `[see]` criterion has waited longer than `checkpoint.look`, when it is set, starts one as well, whatever the count; until then `show` says it waits for `the review of the debt, which comes at the release`.
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
