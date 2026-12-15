@@ -6,7 +6,7 @@ import { ownerItems, ownJson, putOffItems, roleNames, intakeOf, carriedCards, ca
 import { saidToday } from './filed.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
-import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
+import { engineStatus, boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
 import { sessionName } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
@@ -235,7 +235,7 @@ export function machineStands(boards, name = machineName(), seats = null) {
   if (on !== 'nothing') line = `${say[on]()}${read.length > 1 ? ` · holds ${holding} of ${plural(read.length, 'board')}` : ''}`;
   else if (agents) line = `nothing: ${plural(agents, 'agent')} at work`;
   else if (starting) line = `nothing: work is starting on ${plural(starting, 'board')}`;
-  else line = read.length ? (waiting ? `nothing: ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: nothing is left to do') : 'nothing: no board yet';
+  else line = read.length ? (waiting ? `nothing: ${outsideWaitText(waiting, [...new Set(read.flatMap((b) => b.stands?.engineTags ?? []))].sort())}` : 'nothing: nothing is left to do') : 'nothing: no board yet';
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => (k === 'owner' ? `the owner: ${plural(counts.owner, 'thing')}` : say[k]()));
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   const head = [
