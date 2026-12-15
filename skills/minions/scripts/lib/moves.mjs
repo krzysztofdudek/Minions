@@ -353,7 +353,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const visited = !!b.config.get('runner.worker.cmd') && !x.here && !away;
       const silent = clockSilent(b, x);
       if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited && !silent });
-      else if (silent) add(`B${x.no} is ${prText(b, x)}; no visit comes on the clock: only a card joining it or ${m} pr B${x.no} --wake brings the next one`, `${m} pr B${x.no} --wake`, { engine: false });
+      else if (silent) add(`B${x.no} is ${prText(b, x)}; no visit comes on the clock: only a card joining it or a platform wake brings the next one`, `${m} show B${x.no}`, { engine: false });
       else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
       const blind = blindSince(b, x);
       if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });

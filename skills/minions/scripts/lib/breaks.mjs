@@ -1,7 +1,7 @@
 import { parseLabel } from './ids.mjs';
 import { cut } from './util.mjs';
 
-export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}; if it breaks nothing written, "beyond": true';
+export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"}, {"owner": "D<n>", "quote": "…"} or {"test": "<name>"}; if it breaks nothing written, "beyond": true';
 export const ARGUES_HOW = 'one that says what is written is wrong gives "argues" in place of "breaks", in the same form';
 
 const ELLIPSIS = /^(?:…|\.{3})+|(?:…|\.{3})+$/g;
@@ -52,8 +52,13 @@ function stopsOf(b, raw, has) {
 function namedOf(b, x, key) {
   const how = key === 'breaks' ? BREAKS_HOW : `"argues": {"card": <n>, "quote": "…"}, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}`;
   if (!x || typeof x !== 'object' || Array.isArray(x)) return { problem: `"${key}" is one object; ${how}` };
-  if (typeof x.quote !== 'string') return { problem: `"${key}" carries the quote as one string; ${how}` };
   const named = ['requirement', 'card', 'owner'].filter((k) => x[k] != null);
+  if (typeof x.quote !== 'string' && !(key === 'breaks' && x.test != null)) return { problem: `"${key}" carries the quote as one string; ${how}` };
+  if (key === 'breaks' && x.test != null) {
+    if (typeof x.test !== 'string' || !x.test.trim()) return { problem: `"breaks" names a test by its exact name, as one string; ${how}` };
+    if (named.length) return { problem: `"breaks" names one of requirement, card, owner or test; ${how}` };
+    return { ref: { test: x.test.trim() } };
+  }
   if (named.length !== 1) return { problem: `"${key}" names one of requirement, card or owner; ${how}` };
   if (x.requirement != null) {
     const c = cardFrom(b, x.requirement);
@@ -94,11 +99,13 @@ function namedOf(b, x, key) {
 }
 
 function whatText(b, x) {
+  if (x.test != null) return `the test "${cut(x.test, 200)}"`;
   const ent = b.entity(x.ref);
   return !ent ? 'something gone' : ent.kind_ === 'card' ? (x.criterion ? `criterion ${x.criterion} of ${ent.kind === 'requirement' ? 'requirement' : 'card'} ${ent.no}` : `requirement ${ent.no}`) : `the owner's words in ${b.label(ent)}`;
 }
 
 function whatJson(b, x) {
+  if (x.test != null) return { test: x.test };
   const ent = b.entity(x.ref);
   return { ...(ent ? { [ent.kind_ === 'card' ? (x.criterion ? 'card' : 'requirement') : 'owner']: ent.kind_ === 'card' ? ent.no : b.label(ent) } : {}), ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote };
 }
@@ -106,6 +113,7 @@ function whatJson(b, x) {
 export function breaksText(b, f) {
   if (f.beyond) return 'beyond: it breaks nothing written';
   if (f.argues) return `argues with ${whatText(b, f.argues)}: "${cut(f.argues.quote, 300)}"`;
+  if (f.breaks?.test != null) return `breaks ${whatText(b, f.breaks)}`;
   return f.breaks ? `breaks ${whatText(b, f.breaks)}: "${cut(f.breaks.quote, 300)}"` : null;
 }
 
@@ -113,4 +121,11 @@ export function breaksJson(b, f) {
   if (f.beyond) return { beyond: true };
   if (f.argues) return { argues: whatJson(b, f.argues) };
   return f.breaks ? { breaks: whatJson(b, f.breaks) } : null;
+}
+
+// the criterion a named thing stands on: the one it names, or the one its quote is taken from
+export function criterionOf(card, x) {
+  if (Number.isInteger(x.criterion)) return x.criterion;
+  const i = card.criteria.findIndex((k) => quoted(x.quote ?? '', [k.text]).ok);
+  return i < 0 ? null : i + 1;
 }

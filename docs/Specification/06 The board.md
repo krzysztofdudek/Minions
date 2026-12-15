@@ -269,19 +269,24 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. Any other card is accepted at `card.add` when one of these holds:
 
-1. the owner filed it (`--words`, or the board page);
+1. the owner filed it (`--words`);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
    Where it was found is one of: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a probe on the target (that run is then what the tool saw, and no probe is needed); or `caused_by` a card that is accepted and has landed.
    The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
    So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
    A red run of a configured check or of a probe on the target is exempt, because that is the owner's own guard failing.
    A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
-3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
+3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), `from:review` (a card filed from a review's verdict: a reviewer's remark, 7.6), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 
 Otherwise it waits in `ideas`.
 
-A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, the engine, a session beside the board).
+A defect the session that leads the board files with `add --kind defect --under <requirement>.<n>`, under a criterion of a requirement the owner agreed, is accepted at `card.add` with no words of his, unless intake is `closed`: his agreement of the requirement is the authority, and the card stands under that criterion as one `accept --under` puts there.
+The event carries `under`, and the replay takes the card in only while that requirement is agreed and holds that criterion.
+The same defect filed by any agent of the board is a finding and waits like any other, and one filed under a requirement that is not agreed, that is put away or that is on its way waits in `ideas`; the answer says why (`7 breaks criterion 1 of requirement 3, and waits in Ideas: requirement 3 is proposed, not agreed`).
+Filed with the owner's words, it goes in by them whoever files it, and the answer says so (`9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in`).
+
+A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, a session beside the board). The card the engine files for a check that is red on the target is no finding.
 A worker or a reviewer is known by its checkout, its environment or its name: a batch's worker, a review's reviewer, or a name of the board's own form (`w<n>`, `B<n>`, `r<n>`, `V<n>`), whose batch or review may be over.
 A finding is not work unless the owner said so: no intake, no decision of the lead and no lead call accepts it, it carries no release tag and no engine tag (the tags its filer names lose those, 6.5), no lead call is raised on it (neither for ideas nor for its plain line), and it does not reach the owner's list of what is his (7.3).
 It waits in `ideas` on one list, `list findings`, which the owner reads at the release: `release` names them (7.10), and `accept` with his words takes one into Ready.
