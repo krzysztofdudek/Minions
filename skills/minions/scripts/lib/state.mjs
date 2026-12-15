@@ -3491,6 +3491,16 @@ const HANDLERS = {
       if (c) pinAgreed(c, e);
     }
   },
+  // an agreement that carried no owner's words is taken back: the requirement keeps its place, children, tests and cards, and waits for his yes
+  'card.demote'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c?.kind !== 'requirement' || !c.accepted) continue;
+      c.demoted = { was: c.accepted, by: e.by, n: e.n, at: e.at };
+      c.accepted = null;
+      c.agreed = null;
+    }
+  },
   // the criterion of a text in force a defect breaks, named when it is taken into work
   'card.under'(b, e) {
     const c = b.cards.get(e.card);
