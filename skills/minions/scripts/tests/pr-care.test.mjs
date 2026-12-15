@@ -258,6 +258,7 @@ test('a remark is filed once as a card or a question with its address; the card 
 
 test('a decision of the owner that accepts cards from remarks lets them join at filing; a pull request merged before the joined card was reported lands without it', withEnv({}, (e) => {
   const { forge } = prBoard(e);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
