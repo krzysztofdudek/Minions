@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 The page records nothing: he reads what waits on him (`N wait on you` on the wall, For you on the hub) and answers you in the chat. Each thing that waits on him has one name, the same on the page, in `minions owner` and at the session start: a question its label (`Q31`), a tick, an idea (a proposed requirement too) and his own task the number of the card (`156`), a pull request its batch (`B12`), a change above its label (`C1`), a proposed pruning its label (`X1`).
 
-Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"`, which the table leaves out; with his words, `defer`, `drop`, `reopen` and `change drop` need no `--why`, and `prune drop` still does. `show C<n>` says which of the two kinds of change below a change is.
+Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"` and `--said <the moment he sent it>`, which the table leaves out; with his words, `defer`, `drop`, `reopen` and `change drop` need no `--why`, and `prune drop` still does. `show C<n>` says which of the two kinds of change below a change is.
 
 | He writes | You run |
 |---|---|
@@ -32,9 +32,7 @@ When he answers in his own words and the tool cannot read whether the answer kee
 
 Some things wait for you before he can be told; `minions next` and, under `to be written up for you`, `minions owner` list them, each line with its command. Until you act, he does not see them.
 
-- A question asked without its five parts, or the tool's own English question while he writes in another language (he sees it in English when nobody rewrites it in time): rewrite it with `ask … --rewrites Q<n>`. Any open question an agent or the tool asked him may be rewritten the same way, for instance into his language; a default in force keeps running and nothing is sent back.
 - What the lead settled in his place without its write-up: give it its `--about`, `--decided` and `--means`.
-- A sentence of the tool that waits for his language: write the phrase (`phrase`).
 
 ## Not yet
 

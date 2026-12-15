@@ -64,6 +64,7 @@ const TOP = 3;
 // the words the decision model uses when it refuses a call for the size of what it is given
 const SIZE_REFUSAL = /token limit|too (long|large)|context (length|window)/i;
 
+// it runs in the board's folder, so a board kept outside its repository names its own files by a relative path
 function call(ctx, request) {
   const b = ctx.board();
   const cmd = b.config.get('sift.cmd');
@@ -71,7 +72,7 @@ function call(ctx, request) {
   const grouped = process.platform !== 'win32';
   const started = realMs();
   const r = spawnSync(cmd, {
-    cwd: ctx.repoDir(null, { quiet: true }) ?? ctx.root, env: { ...process.env, ...ctx.env }, input: JSON.stringify(request),
+    cwd: ctx.root, env: { ...process.env, ...ctx.env }, input: JSON.stringify(request),
     shell: b.config.get('shell') || true, encoding: 'utf8', timeout: limit, windowsHide: true, detached: grouped, maxBuffer: 16 * 1024 * 1024,
   });
   const secs = Math.round((realMs() - started) / 100) / 10;

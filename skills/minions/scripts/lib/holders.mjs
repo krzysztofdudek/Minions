@@ -1,4 +1,4 @@
-import { isProposal, carriedText } from './state.mjs';
+import { isProposal, carriedText, STOP_FREES } from './state.mjs';
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
@@ -6,7 +6,8 @@ import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationStat
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
-import { namedOf, stuckCalls } from './calls.mjs';
+import { namedOf, stuckCalls, stuckStale } from './calls.mjs';
+import { NEWS_WAIT, waitsNews } from './news.mjs';
 import { clockMs } from './clock.mjs';
 import { ciHoldOf } from './pushes.mjs';
 import { ciCheckOwed } from './gates.mjs';
@@ -24,11 +25,10 @@ const latest = (times) => times.filter(Boolean).map((t) => Date.parse(t)).filter
 
 // Who or what brings each open card on. Only what is named here holds a card: anything else, also a state this code never heard of, is a wait with nobody holding it
 export class Holders {
-  constructor(ctx, { unshown = new Set(), nowMs = clockMs() } = {}) {
+  constructor(ctx, { nowMs = clockMs() } = {}) {
     this.ctx = ctx;
     this.b = ctx.board();
     this.nowMs = nowMs;
-    this.unshown = unshown;
     this.seen = new Map();
     this.away = this.b.engine.on ? drivenElsewhere(this.b, ctx.env) : null;
   }
@@ -78,6 +78,7 @@ export class Holders {
       if (q) return this.question(q);
     }
     if (st.held) return this.named(st, text);
+    if (st.stale) return held(NEWS_WAIT);
     const ends = [...st.open, ...st.closed].flatMap((l) => [l.at, l.closedAt, ...[...b.agents.values()].filter((a) => a.ref === l.id).map((a) => a.endAt ?? a.at)]);
     return this.due(text, [...times, ...ends], more);
   }
@@ -92,7 +93,6 @@ export class Holders {
   question(q) {
     const b = this.b;
     if (b.takeable(q)) return none(`the lead to take Q${q.no} back and decide it`, { move: this.ctx.cmd(`answer Q${q.no} --take-back --note "…"`) });
-    if (q.to === 'owner' && b.toRewrite(q)) return this.due(`Q${q.no} to be rewritten so that the owner sees it`, [q.at], { move: this.ctx.cmd(`show Q${q.no}`) });
     if (q.to === 'owner') return held(`the owner, asked in Q${q.no}`);
     if (q.to !== 'lead') return held(`someone outside, asked in Q${q.no}`);
     const call = stuckCalls(b, q).find((l) => l.state === 'open');
@@ -100,6 +100,7 @@ export class Holders {
     if (on) return on;
     const asked = call ? b.questionsOpen().find((x) => x.lead === call.id) : null;
     if (asked) return this.question(asked);
+    if (!call && stuckStale(b, q)) return held(NEWS_WAIT);
     return this.due(`the lead's answer to Q${q.no}`, [q.at, call?.at, ...[...b.agents.values()].filter((a) => a.ref === call?.id).map((a) => a.endAt)], { move: this.ctx.cmd(`answer Q${q.no} "…"`) });
   }
 
@@ -176,6 +177,7 @@ export class Holders {
   in_ideas(card) {
     const asked = this.holding(card);
     if (asked) return asked;
+    if (card.finding) return held('the owner, who reads the findings agents filed at the release');
     if (isProposal(card) && !this.b.proposalAsks(card).length) return held('its branch, where it stays a proposal until work he ordered needs it, it comes back a third time or it goes against his words');
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
     return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…" --line "…"`) });
@@ -209,7 +211,6 @@ export class Holders {
     });
     if (blocking.length) return this.all(blocking);
     if (b.unshaped(card)) return this.calls(shapeState(b), 'a criterion that says when it is done', [this.iso(this.since(card))], { move: ctx.cmd(`edit ${card.no} --c "…"`) });
-    if (this.unshown.has(card.id)) return none('its fault to be shown');
     if (ctx.noCheckout(card.repo)) return this.calls(cardCalls(ctx, 'away', card, this.things), `a checkout of ${card.repo} here`, [this.iso(this.since(card))], { move: ctx.cmd(`repo add ${card.repo} <its folder>`) });
     const lack = ctx.lacks(card);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
@@ -239,12 +240,7 @@ export class Holders {
     const st = b.cardStatus(card);
     const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(card.id) || q.card === card.id) && !b.takeable(q));
     if (asked) return this.question(asked);
-    const gate = b.waitsForReleaseGate(card);
-    if (gate && b.ownerTickOpen(card)) return held('the owner, whose tick it waits for');
-    if (gate) return held(`the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}`);
-    // when probes run only at a release, a pending one holds nothing: the card waits for whatever holds its other open items
-    const atRelease = b.config.probesWhen() === 'release';
-    const waits = st.items.filter((x) => !x.ok && !(atRelease && x.type === 'probe')).map((x) => {
+    const waits = st.items.filter((x) => !x.ok).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
       if (x.type === 'criterion' && x.c.by === 'owner') return held('the owner, whose tick it waits for');
       if (x.type === 'criterion' && x.c.by === 'run') return this.runWait(card, x.detail?.check);
@@ -258,7 +254,7 @@ export class Holders {
   stopped(hold) {
     const asked = this.b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(hold.card.id) || q.card === hold.card.id));
     if (asked) return this.question(asked);
-    return none(`the owner's answer: card ${hold.card.no} stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and only his answer lets it go on`, { move: this.ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${hold.card.no}`) });
+    return none(`something new on card ${hold.card.no}: it stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and it stays out of work until ${STOP_FREES}`, { move: this.ctx.cmd(`edit ${hold.card.no} --add-c "<what the stops lacked>"`) });
   }
 
   look(card) {
@@ -270,7 +266,9 @@ export class Holders {
     if (review) return this.review(review);
     const d = b.debt(repo);
     if (d.looks.includes(card) || d.batches.some((x) => x.active.includes(card.id))) {
-      return this.debt(repo, [this.iso(Date.parse((card.landed ?? card.done).at) + b.config.get('checkpoint.look') * 60000)]);
+      const look = b.config.get('checkpoint.look');
+      if (look == null && !b.openReviews().some((r) => r.kind === 'debt' && (r.repo ?? null) === repo)) return held('the review of the debt, which comes at the release');
+      return this.debt(repo, look == null ? [] : [this.iso(Date.parse((card.landed ?? card.done).at) + look * 60000)]);
     }
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
   }
@@ -371,6 +369,7 @@ export class Holders {
     const lack = ctx.lacks(cards);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
     if (escalates(b, x)) return this.escalation(x, at);
+    if (waitsNews(b, x, ctx)) return held(NEWS_WAIT);
     if (remoteDown(b, x.repo)) return held(`the next try of ${remoteDown(b, x.repo).remote}`);
     const shut = b.shut(cards);
     if (shut) return held(shutText(shut, { whose: "its cards'" }));

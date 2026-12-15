@@ -32,10 +32,10 @@ test('--result is merge, show or record; --on goes with record; a batch never mi
   assert.match(next, /dispatch 2$/m);
   assert.match(next, /dispatch 3$/m);
   assert.match(e.ok(['show', '3']), /^result: record from main$/m);
-  assert.match(e.run(['edit', '2', '--result', 'merge']).err, /changing where the result of card 2 goes is the owner's/);
+  assert.match(e.run(['edit', '2', '--result', 'merge', '--by', 'agentA']).err, /changing where the result of card 2 goes is the console's: this call comes from agentA/);
 }));
 
-test('show: the work is kept on a branch the card names, nothing is merged and no landing check runs; a report with nothing to look at is refused; someone not the author, and the owner for his criterion, finish it; done removes the branch unless the owner keeps it', withEnv({}, (e) => {
+test('show: the work is kept on a branch the card names, nothing is merged and no landing check runs; a report with nothing to look at is refused; someone not the author, and the owner for his criterion, finish it; done removes the branch unless the console keeps it', withEnv({}, (e) => {
   setup(e, 'node -e "process.exit(1)"');
   e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['add', 'a second prototype', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
@@ -72,8 +72,8 @@ test('show: the work is kept on a branch the card names, nothing is merged and n
   commitFile(wt2, 'b.html', 'b\n', '2: b');
   const out2 = e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, exhibits: [{ card: 2, path: 'b.html' }] }) });
   const kept2 = out2.match(/its work is kept on the branch (\S+?)[;,]/)[1];
-  assert.match(e.run(['keep', 'B2']).err, /keeping the branch of B2 is the owner's/);
-  assert.match(e.ok(['keep', 'B2', '--words', 'keep it']), /the branch .* stays when its cards are done or dropped/);
+  assert.match(e.run(['keep', 'B2', '--by', 'agentA']).err, /keeping the branch of B2 is the console's: this call comes from agentA/);
+  assert.match(e.ok(['keep', 'B2']), /the branch .* stays when its cards are done or dropped/);
   e.ok(['see', '2', '--note', 'ok', '--by', 'tester']);
   assert.equal(e.json(['show', '2']).column, 'done');
   assert.ok(git(e.dir, 'branch', '--list', kept2));

@@ -55,7 +55,7 @@ function copy(e, ref, text, more = []) {
 function landTax(e) {
   const wt = wtOf(e.ok(['dispatch', '3']));
   write(wt, { 'src/tax.mjs': 'export const rate = 23;\n', 'tests/tax.test.mjs': TAX }, 'the tax line and its test');
-  const r = report(e, 'B1', wt, { cards: { 3: { state: 'done', proof: 'the tax line shows' } } });
+  const r = report(e, 'B1', wt, { cards: { 3: { state: 'done', proof: 'the tax line shows', tests: { '2.1': ['the tax line shows the rate'] } } } });
   assert.equal(r.code, 0, r.all);
   e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
@@ -65,17 +65,14 @@ function landTax(e) {
 const entry = (o, handle) => o.branches.flatMap((b) => b.entries).find((x) => x.entry === handle);
 const branch = (o, no) => o.branches.find((b) => (no == null ? b.branch == null : b.branch?.no === no));
 
-test('the state gives per branch, at each landing and at the gate, the source lines and the owner\'s words not decided, the tests and the surface no requirement names and the code no requirement claims; each entry carries the landing that opened it and its two ways out', withEnv({}, (e) => {
+test('the state gives per branch, in outside and at the gate, the source lines and the owner\'s words not decided, the tests and the surface no requirement names and the code no requirement claims, each entry with its two ways out; no landing takes the lists', withEnv({}, (e) => {
   board(e);
   copy(e, 'jira:INV-1', 'Invoices show the tax.\nInvoices go out by e-mail.\n', ['--day', '2026-12-01']);
   e.ok(['quote', '2', 'jira:INV-1#1']);
   e.ok(['source', 'words', '--file', '-'], { input: 'Credit notes cancel an invoice.\n' });
   fs.writeFileSync(path.join(e.dir, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
   const first = landTax(e);
-  assert.match(first.all + e.ok(['show', 'B1']), /not in the tree, taken for the first time: /);
-  const taken = e.events().filter((x) => x.do === 'outside.taken');
-  assert.equal(taken.length, 1, 'the landing took the lists');
-  assert.equal(taken[0].first, true);
+  assert.doesNotMatch(first.all + e.ok(['show', 'B1']), /not in the tree/);
   e.ok(['run', 'fast']);
 
   commitFile(e.dir, 'src/export.mjs', 'export const out = 1;\n', 'an export no card brought');
@@ -86,7 +83,7 @@ test('the state gives per branch, at each landing and at the gate, the source li
   assert.equal(r.code, 0, r.all);
   e.ok(['see', '4', '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B2']).state !== 'landed') e.ok(['land', 'B2']);
-  assert.match(e.events().filter((x) => x.do === 'outside.taken').at(-1).opened.join('\n'), /^code:src\/export\.mjs$/m, 'the second landing recorded what it opened');
+  assert.ok(!e.events().some((x) => x.do === 'outside.taken'), 'no landing takes the lists');
 
   const o = e.json(['outside']);
   assert.deepEqual(Object.keys(o.totals), ['source', 'words', 'test', 'surface', 'code']);
@@ -94,7 +91,7 @@ test('the state gives per branch, at each landing and at the gate, the source li
   const line = entry(o, 'jira:INV-1#2');
   assert.equal(line.kind, 'source');
   assert.deepEqual(line.branch, { top: 1, sub: 2 }, 'a source line stands in the branch where its source is quoted');
-  assert.equal(line.opened, 'before the lists were first taken');
+  assert.equal(line.opened, null, 'no landing took the lists, so none opened it');
   assert.match(line.ways.take, /quote <requirement, C<n> or D<n>> jira:INV-1#2$/);
   assert.match(line.ways.cut, /outside cut jira:INV-1#2 --why "…"$/);
   assert.equal(entry(o, 'jira:INV-1#1'), undefined, 'a quoted line is decided');
@@ -105,7 +102,7 @@ test('the state gives per branch, at each landing and at the gate, the source li
   assert.match(orphan.ways.take, /probe <requirement> --test "s > an orphan test" --criterion <n>$/);
   assert.equal(entry(o, 'test:s > the tax line shows the rate'), undefined, 'a test named on a criterion is in the tree');
   const code = entry(o, 'code:src/export.mjs');
-  assert.equal(code.opened.batch, 'B2', 'the landing that opened it');
+  assert.equal(code.opened, null);
   assert.deepEqual(code.branch, { top: 1, sub: 2 }, 'a file stands in the branch of the files beside it');
   assert.match(code.ways.take, /outside take code:src\/export\.mjs --by <requirement>$/);
   assert.equal(entry(o, 'code:src/tax.mjs'), undefined, 'a file among a requirement\'s places is claimed');
@@ -117,9 +114,9 @@ test('the state gives per branch, at each landing and at the gate, the source li
   const shown = e.ok(['outside']);
   assert.match(shown, /^not in the tree at [0-9a-f]{7}: 1 source line not decided · 1 line of the owner's words not decided · 1 test no requirement names · surface not measured · \d+ files? no requirement claims$/m);
   assert.match(shown, /^top branch 1 \(invoices\): 1 source line not decided · 0 lines of the owner's words not decided · 0 tests no requirement names · surface not measured · 1 file no requirement claims$/m);
-  assert.match(shown, /^ {2}code code:src\/export\.mjs · opened by the landing of B2 at [0-9a-f]{7}$/m);
+  assert.match(shown, /^ {2}code code:src\/export\.mjs$/m);
   const gate = e.run(['gate']);
-  assert.match(gate.all, /^not in the tree at [0-9a-f]{7}: 1 source line not decided · /m, 'the gate takes the lists too');
+  assert.match(gate.all, /^not in the tree at [0-9a-f]{7}: 1 source line not decided · /m, 'the gate reads the lists too');
 }));
 
 test('a board setting names the command that prints the surface, one item per line; with none set the surface reads not measured', withEnv({}, (e) => {
@@ -127,7 +124,7 @@ test('a board setting names the command that prints the surface, one item per li
   assert.equal(e.json(['outside']).totals.surface, 'not measured');
   assert.match(e.ok(['outside']), /^surface: not measured, no surface command is set \(surface\.cmd\)$/m);
   const cmd = script(e, 'surface.mjs', "console.log('invoice --tax');\nconsole.log('invoice --void');\nconsole.log('');\n");
-  assert.match(e.run(['set', 'surface.cmd', cmd]).all, /owner/i, 'the setting is the owner\'s');
+  assert.match(e.run(['set', 'surface.cmd', cmd, '--by', 'agentA']).all, /console's/i, 'the setting is the console\'s');
   e.ok(['set', 'surface.cmd', cmd, '--words', 'w']);
   const o = e.json(['outside']);
   assert.equal(o.totals.surface, 1);

@@ -103,7 +103,7 @@ test('the wall\'s "decided without you", its matter rows and the sheet of what w
   e.ok(['ask', '[hard] publish the price list from prices.json now?', '--to', 'lead', '--default', 'publish it, V2', '--about', 'Whether the price list goes on the website.', '--decided', 'It goes up now.', '--means', 'Customers see the new prices today.']);
   e.ok(['ask', '[tech] which library for the totals, per A7?', '--to', 'lead', '--blocks', '5']);
   e.ok(['answer', 'Q4', 'the small one']);
-  e.ok(['add', 'receipts could print darker', '--plain', 'Receipts could print darker.', '--c', '[see] darker'], { env: { MINIONS_BY: 'w1' } });
+  e.ok(['add', 'receipts could print darker', '--plain', 'Receipts could print darker.', '--c', '[see] darker']);
   e.ok(['ask', '[easy] should receipts show the tax line?', ...parts({ meanwhile: 'go on as planned' })]);
   e.ok(['ask', '[hard] should the price list go on the website today?', ...parts({ meanwhile: 'go on as planned' })]);
 

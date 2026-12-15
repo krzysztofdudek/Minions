@@ -38,7 +38,7 @@ test('a routine batch that replaces a probe of its own card lands only after a r
   assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
   assert.match(e.events().find((x) => x.do === 'probe.retire').why, /^replaced by its twin P2 in B1: /);
   assert.equal(e.json(['show', '1']).column, 'done');
-  assert.deepEqual(e.json(['health', 'probes']).items.map((p) => [p.label, p.state]), [['P2', 'green']]);
+  assert.deepEqual(e.json(['list', 'probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', false]]);
 }));
 
 test('a batch whose only change is a replaced probe of its own card is reported, reviewed and settled without a commit, and its revert leaves the target alone', withEnv({}, (e) => {
@@ -108,14 +108,14 @@ test('a reviewer sends a wrong swap back without a probe, and an approval holds 
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
   const loose = { ...twin, cmd: 'node -e "process.exit(require(\'fs\').existsSync(\'about.txt\')?0:1)"', files: [] };
   report([loose]);
-  assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, title: 'it only looks for the file', plain: 'An empty page would pass.', why: 'it guards less', blocks: true }]).out, /^V1 changes: B1 back to w1/m);
+  assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, done: ['[run] an empty page fails the probe'], title: 'it only looks for the file', plain: 'An empty page would pass.', why: 'it guards less', blocks: true }]).out, /^V1 changes: B1 back to w1/m);
   report([twin]);
   assert.match(judge(e, 'V2').out, /^V2 approve: B1/m);
   commitFile(e.dir, 'about.txt', 'something else\n', 'the same file on main');
   assert.match(e.run(['land', 'B1']).all, /^B1 back to you: conflict/m);
   git(e.dir, 'reset', '-q', '--hard', 'HEAD~1');
   assert.match(report([loose]).out, /^B1 reported: waits for a review/m);
-  assert.match(judge(e, 'V3', [{ breaks: { card: 1, quote: 'green' }, title: 'it only looks for the file again', plain: 'An empty page would pass.', why: 'it guards less', blocks: true }]).brief, /V2 approved this batch at \w+, and no reviewer has approved the probe replacement as it stands now/);
+  assert.match(judge(e, 'V3', [{ breaks: { card: 1, quote: 'green' }, done: ['[run] an empty page fails the probe'], title: 'it only looks for the file again', plain: 'An empty page would pass.', why: 'it guards less', blocks: true }]).brief, /V2 approved this batch at \w+, and no reviewer has approved the probe replacement as it stands now/);
   report([twin]);
   assert.equal(e.run(['land', 'B1']).code, 1);
 }));
@@ -154,7 +154,7 @@ test('the engine lands a batch that only replaces a probe of its own card togeth
   assert.match(tick(e), /B\d B\d landed together at /);
   assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['landed', 'landed']);
   assert.deepEqual(['1', '2'].map((x) => e.json(['show', x]).column), ['done', 'done']);
-  assert.deepEqual(e.json(['health', 'probes']).items.map((p) => [p.label, p.state]), [['P2', 'green']]);
+  assert.deepEqual(e.json(['list', 'probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', false]]);
 }));
 
 test('with deliver pr a batch that only replaces a probe of its own card lands after its review, without a pull request', withEnv({}, (e) => {

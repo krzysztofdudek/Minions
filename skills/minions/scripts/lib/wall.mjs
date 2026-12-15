@@ -1,5 +1,5 @@
 import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind, notMet } from './tree.mjs';
-import { changeCards, changeAgreed, changeParts, nobodyBuilds, REQUIREMENT_PARTS } from './state.mjs';
+import { changeCards, changeAgreed, changeParts, nobodyBuilds, REQUIREMENT_PARTS, byRank } from './state.mjs';
 import { orderedJson, orderedOf } from './ordered.mjs';
 import { pidAlive } from './util.mjs';
 import { handedOut, holderName } from './moves.mjs';
@@ -117,17 +117,6 @@ export function wallJson(b, { waiting = [] } = {}) {
       if (list.length < HISTORY) list.push(row);
     }
   }
-  const noOf = new Map([...tops, ...subs].map((c) => [c.id, String(c.no)]));
-  // once a landing has taken the lists, a branch it found nothing in reads so
-  if (b.outsideBranches.size) for (const p of Object.values(places)) p.outside = {};
-  for (const branches of b.outsideBranches.values()) {
-    for (const [id, counts] of Object.entries(branches)) {
-      const k = id === 'none' ? 'none' : noOf.get(id);
-      if (!k || !places[k]) continue;
-      const into = (places[k].outside ??= {});
-      for (const [kind, n] of Object.entries(counts)) into[kind] = typeof n === 'number' ? (typeof into[kind] === 'number' ? into[kind] : 0) + n : typeof into[kind] === 'number' ? into[kind] : n;
-    }
-  }
   const proofs = new Map();
   for (const [id, x] of at) {
     const r = b.cards.get(id);
@@ -139,12 +128,13 @@ export function wallJson(b, { waiting = [] } = {}) {
   const grew = grewRows(b, keysOf);
   for (const rows of Object.values(grew)) for (const r of rows) named.add(b.find('card', r.no)?.id);
   for (const p of Object.values(places)) for (const k of ['faults', 'ready', 'history']) for (const no of p[k]) named.add(b.find('card', no)?.id);
+  for (const p of Object.values(places)) p.ready.sort((x, y) => byRank(b.find('card', x), b.find('card', y)));
   const cards = {};
   for (const id of named) {
     const c = b.cards.get(id);
     if (!c) continue;
     const h = homeOf(b, c);
-    cards[c.no] = { title: c.title, plain: c.plain ?? null, kind: c.kind, column: b.column(c), by: c.by, at: c.at, grown: grown(b, c), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).map((x) => x.no), home: h ? { top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by } : null };
+    cards[c.no] = { title: c.title, plain: c.plain ?? null, priority: c.priority ?? null, window: c.window ?? null, kind: c.kind, column: b.column(c), by: c.by, at: c.at, grown: grown(b, c), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).map((x) => x.no), home: h ? { top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by } : null };
     if (c.kind === 'requirement') {
       const { no, ...proof } = proofs.get(id) ?? proofRow(b, c);
       Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })), ordered: orderedJson(b, c), notMet: notMet(b, c), way: textsOnTheWay(b, c, way, builds) });
@@ -178,7 +168,7 @@ function textsOnTheWay(b, r, way, builds) {
 function proofRow(b, r) {
   const s = b.requirementState(r);
   const proof = proofKind(b, r);
-  return { no: r.no, origin: r.accepted ? orderedJson(b, r)?.origin ?? null : null, notMet: notMet(b, r), delivered: !!proof && !!s.delivered, proof, day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null, since: s.reprove?.batch ? b.label(s.reprove.batch) : null };
+  return { no: r.no, origin: r.accepted ? orderedJson(b, r)?.origin ?? null : null, notMet: notMet(b, r), delivered: !!proof && !!s.delivered, proof, day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null };
 }
 
 const GREW = 30;

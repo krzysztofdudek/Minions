@@ -259,9 +259,8 @@ test('a merge of another loop, or one with no green run, at the target\'s tip is
   assert.equal(e.json(['show', 'B2']).state, 'back');
 }));
 
-test('probes: refused when passing, done only when green on the target, not by the worker, tampered, standing guards', withEnv({}, (e) => {
+test('probes: refused when passing, done only when green on the target, not by the worker, tampered; once its card is done a probe guards no landing', withEnv({}, (e) => {
   setup(e);
-  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   const probes = path.join(e.dir, '.minions', 'probes');
   fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
   fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
@@ -280,24 +279,23 @@ test('probes: refused when passing, done only when green on the target, not by t
   assert.equal(e.json(['show', '1']).column, 'doing');
   commitFile(wt, 'b.txt', 'b\n', '1: wrong file');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: P1 still fails/);
+  const kept = fs.readFileSync(path.join(probes, 'x', 'has-a.mjs'), 'utf8');
+  fs.appendFileSync(path.join(probes, 'x', 'has-a.mjs'), 'process.exit(0);\n');
+  const t = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(t, /B1 back to you: P1 still fails/);
+  const tam = e.events().filter((x) => x.do === 'run' && x.tampered).pop();
+  assert.equal(tam.tampered, 'x/has-a.mjs');
+  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), kept);
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 1\/1 · cards 1 done/);
   assert.equal(e.json(['show', '1']).column, 'done');
-  assert.match(e.ok(['probes']), /P1 card 1 · standing/);
+  assert.doesNotMatch(e.ok(['list', 'probes']), /^P1 .*· standing/m);
   e.ok(['add', 'remove a', '--c', 'works', '--area', 'b', '--words', 'w']);
   const wt2 = worktreeOf(e.ok(['dispatch', '2']));
   git(wt2, 'rm', '-q', 'a.txt');
   git(wt2, 'commit', '-q', '-m', '2: drop a');
-  const g = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
-  assert.match(g, /B2 back to you: P1 \(card 1: make a\) fails after this change/);
-  fs.appendFileSync(path.join(probes, 'x', 'has-a.mjs'), '// changed\n');
-  e.ok(['add', 'other', '--c', 'works', '--area', 'c', '--words', 'w']);
-  const wt3 = worktreeOf(e.ok(['dispatch', '3']));
-  commitFile(wt3, 'c.txt', 'c\n', '3: c');
-  const t = e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 });
-  assert.match(t, /B3 back to you: P1 \(card 1: make a\) fails after this change/);
-  const tam = e.events().filter((x) => x.do === 'run' && x.tampered).pop();
-  assert.equal(tam.tampered, 'x/has-a.mjs');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /^B2 landed at /m);
+  assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
 test('a card reopened after its fix landed gets a new probe shown red on a commit before the fix', withEnv({}, explainFailure((e) => {

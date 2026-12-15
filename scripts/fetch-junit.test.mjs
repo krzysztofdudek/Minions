@@ -202,3 +202,25 @@ test('a commit that only a push to next ran has no release run: the check fails 
     assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
   });
 });
+
+test('the full check after a CI result of next reads the run on next of its commit, never the release run of the same commit', onPosix, () => {
+  const artifacts = { 'junit-dev-container': { 'junit-suite.xml': '<testsuites><testsuite name="s"><testcase name="one" classname="board"/></testsuite></testsuites>' } };
+  withGh([
+    { databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'success' },
+    { databaseId: 42, headBranch: 'main', status: 'completed', conclusion: 'failure' },
+  ], artifacts, (ctx) => {
+    const r = fetch({ ...ctx, env: { ...ctx.env, MINIONS_CI_BRANCH: 'next' } }, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /CI run 41 of commit aaaaaaa passed: 1 tests/);
+    assert.deepEqual(parseJunit(fs.readFileSync(path.join(ctx.cwd, 'junit.xml'), 'utf8')), [{ name: 'board > one', outcome: 'passed' }]);
+  });
+});
+
+test('a commit with no run on the branch its CI result came from fails with one plain line that names that branch', onPosix, () => {
+  withGh([{ databaseId: 42, headBranch: 'main', status: 'completed', conclusion: 'success' }], {}, (ctx) => {
+    const r = fetch({ ...ctx, env: { ...ctx.env, MINIONS_CI_BRANCH: 'next' } }, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /no CI run of commit aaaaaaa on GitHub for the branch next/);
+  });
+});

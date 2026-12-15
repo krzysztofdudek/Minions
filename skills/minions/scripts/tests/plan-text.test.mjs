@@ -75,7 +75,7 @@ test('plan --changes counts what the strip counts, lists each changed row, and r
   assert.match(first, /^Since the board started: 5 new$/m);
   yesterday(e);
   assert.match(e.ok(['plan', '--changes']), /^Nothing in the plan changed\. Since the start of today\.$/m);
-  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
+  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
   e.ok(['move', '2', '--top']);
   e.ok(['accept', '4', '--words', 'take it']);
   e.ok(['set', 'attempts', '5', '--words', 'five tries']);
@@ -100,7 +100,7 @@ test('plan --changes counts what the strip counts, lists each changed row, and r
 test('the outline marks the changed rows as the screen does', withEnv({}, async (e) => {
   fill(e);
   yesterday(e);
-  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
+  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
   const out = e.ok(['plan', '--by', 'release']);
   assert.match(out, /^ {2}1 Invoices print\. · \[reworded: title\] · ready/m);
   assert.match(out, /^release:0\.1 · 1 change · /m);

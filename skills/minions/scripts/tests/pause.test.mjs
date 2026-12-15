@@ -37,8 +37,8 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   const wt = fs.readFileSync(working, 'utf8');
   const a1 = of(e, 'agent.start')[0];
 
-  const refused = e.run(['pause']);
-  assert.notEqual(refused.code, 0, 'a pause is the owner\'s');
+  const refused = e.run(['pause', '--by', 'agentA']);
+  assert.notEqual(refused.code, 0, 'a pause is the console\'s');
   const out = e.ok(['pause', '--words', 'pause them, I restart the Mac']);
   assert.match(out, /^board stopped: stopped A1 \(worker on B1, in .+\); nothing starts until .*start/m);
   assert.match(out, /their checkouts and work stay as they are, and the stop uses up no attempt/);

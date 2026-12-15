@@ -92,7 +92,7 @@ test('--who goes only with a question to someone outside, both when asking and w
   assert.match(e.ok(['answer', 'Q2', 'yes']), /^Q2 answered: “yes” · recorded as D1$/m);
 }));
 
-test('the release check lists a question to someone outside and holds no release for it; one to the owner or the lead holds it', withEnv({}, (e) => {
+test('the release check lists a question to someone outside and holds no release for it; one to the owner or the lead that blocks a card holds it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--done', '--note', 'checked by hand', '--words', 'w']);
   e.ok(ask);
@@ -100,11 +100,12 @@ test('the release check lists a question to someone outside and holds no release
   assert.equal(outside.code, 0);
   assert.match(outside.out, /^waiting outside, not holding the release: Q1$/m);
   assert.match(outside.out, /^ready$/m);
-  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' })]);
-  e.ok(['ask', 'is the api frozen?', '--to', 'lead']);
+  e.ok(['add', 'b', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
+  e.ok(['ask', 'is the api frozen?', '--to', 'lead', '--blocks', '2']);
   const held = e.run(['gate']);
   assert.equal(held.code, 1);
   assert.match(held.out, /^questions: Q2 Q3$/m);
   assert.match(held.out, /^waiting outside, not holding the release: Q1$/m);
-  assert.match(held.out, /^not ready: 2 open questions$/m);
+  assert.match(held.out, /^not ready: .*2 open questions blocking a card$/m);
 }));

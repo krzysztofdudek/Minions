@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf, skillPart, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, skillPart, SCRIPT } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { proposals } from '../lib/moves.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
@@ -79,9 +79,9 @@ test('before and after refuse two cards of different priority with a try line th
 }));
 
 test('a fix the tool files for a check red on the target stands before every card with a priority, and no command places it', withEnv({}, (e) => {
-  standingProbe(e);
-  git(e.dir, 'rm', '-q', 'a.txt');
-  git(e.dir, 'commit', '-q', '-m', 'someone takes a out of main');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'whole.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken') ? 1 : 0);\n")}`]);
+  e.ok(['add', 'make a', '--done', '--note', 'built', '--words', 'w']);
+  commitFile(e.dir, 'broken', 'x\n', 'someone breaks main');
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   landCard(e, 2, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '2: menu'));
   assert.equal(e.json(['show', '3']).kind, 'defect');
@@ -192,24 +192,6 @@ test('the commands gives edit the --priority flag in the same words as move', ()
 });
 
 // the fix the tool files for a check that goes red on the target, as the test of the gates files it
-function okCheck(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-}
-
-// card 1 lands a.txt with P1 guarding it, so P1 stands on main
-function standingProbe(e) {
-  okCheck(e);
-  e.ok(['set', 'probes.when', 'landing', '--words', 'w']);
-  const probes = path.join(e.dir, '.minions', 'probes', 'x');
-  fs.mkdirSync(probes, { recursive: true });
-  fs.writeFileSync(path.join(probes, 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
-  e.ok(['add', 'make a', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['probe', '1', 'node {probes}/x/has-a.mjs']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'a.txt', 'a\n', '1: a');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at .* · probes 1\/1 · /m);
-}
-
 function landCard(e, no, change) {
   const out = e.ok(['dispatch', String(no)]);
   const batch = out.match(/^(B\d+) open: /m)[1];

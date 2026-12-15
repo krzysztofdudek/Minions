@@ -9,6 +9,7 @@ import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
+import { NEWS_WAIT } from './news.mjs';
 
 export const SETTLE = ['tick', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled'];
 
@@ -28,7 +29,7 @@ function rawThings(ctx) {
       out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, tag, cards: [], about, pending: t.pending });
     }
   }
-  const ideas = b.cardsIn('ideas').filter((c) => !c.plain || b.aboutCommissioned(c)).sort(byRank);
+  const ideas = b.cardsIn('ideas').filter((c) => !c.finding && (!c.plain || b.aboutCommissioned(c))).sort(byRank);
   if (ideas.length) out.push({ kind: 'ideas', key: 'ideas', ref: null, group: true, cards: ideas });
   for (const g of consideredGroups(b)) out.push(g);
   for (const x of markersHeld(b)) {
@@ -150,7 +151,7 @@ function stateOf(b, t) {
   const named = callsOn(b, t);
   const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
   const st = callState(b, calls, ids, Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
-  return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false } : st;
+  return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false, stale: false } : st;
 }
 
 export { rawThings as settleThings };
@@ -176,7 +177,7 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
       const open = [...new Set(each.flatMap((x) => x.st.open))].sort((x, y) => x.n - y.n);
       const plan = t.kind === 'considering' ? planningSession(b, t.cards) : null;
       const planning = plan?.on ? plan : null;
-      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
+      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), stale: each.filter((x) => x.st.stale).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
       continue;
     }
     if (writtenUp(b, t)) continue;
@@ -185,11 +186,12 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     const st = stateOf(b, t);
     if (st.held) continue;
     const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(namedOf(l))));
-    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
+    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, stale: st.stale ? t.cards : [], spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
   }
   for (const t of out) {
     t.raise = t.group ? t.fresh.length > 0 : t.first;
-    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || !!t.planning;
+    // a thing its last lead looked at waits for something new; until then it is the console's, not another lead's
+    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || !!t.planning || (t.stale.length > 0 && !t.raise && !t.open.length);
     t.line = thingLine(ctx, t);
   }
   return out;
@@ -270,7 +272,8 @@ export function missingMove(ctx, t) {
 }
 
 export function thingMove(ctx, t) {
-  return { text: `${t.line}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
+  const stale = t.console && runnerOf(ctx.board(), 'lead') && !t.spent.length && !t.planning && t.stale.length > 0;
+  return { text: `${t.line}${stale ? `; its last lead call left it as it was, so no lead is called on it again until ${NEWS_WAIT.replace(/^something new: /, '')}` : ''}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
 }
 
 function thingOf(things, lead) {
@@ -295,7 +298,8 @@ export function settleSituation(ctx, lead) {
   if (!t) return { cards, gone: true, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
-  const ask = (waits) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits)}`;
+  const ask = (waits) => `ask the lead, who asks the owner when it is his, one question in the five parts: ${askLine(ctx, waits)}`;
+  const waitsForLead = ctx.cmd(`lead L${lead.no} --waits --note "<what the owner is to answer, and what he looks at>"`);
   const list = cards.map((c) => c.no).join(',');
   if (t.kind === 'tick') {
     const c = t.cards[0];
@@ -307,7 +311,7 @@ export function settleSituation(ctx, lead) {
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
         ...filed,
-        `write it up for the owner, one question in the five parts: ${tickAsk(ctx, t, ' --look <card>/<exhibit>')}, with what he looks at and where`,
+        `the tick is the owner's, and the lead puts it to him: ${waitsForLead}`,
       ],
     };
   }
@@ -341,7 +345,7 @@ export function settleSituation(ctx, lead) {
         `send ${several ? 'them' : 'it'} back to ideas: ${ctx.cmd(`consider ${list} --back`)}`,
         `put away or drop what the analysis rules out: ${ctx.cmd(`defer <cards> --why "…" --line "…"`)}, ${ctx.cmd(`drop <cards> --why "…" --line "…"`)}`,
         ...(commissioned.length ? [`${commissioned.map((c) => c.no).join(' ')} ${commissioned.length > 1 ? 'are' : 'is'} about work he commissioned: take ${commissioned.length > 1 ? 'them' : 'it'} into Ready: ${ctx.cmd(`accept ${commissioned.map((c) => c.no).join(' ')} --note "…" --line "…"`)}`] : []),
-        ...(his.length ? [`letting ${his.map((c) => c.no).join(' ')} into Ready is the owner's: ${ask(`--nothing-waits${t.tag ? ` --look plan:${t.tag}` : ''} --act "1 accept ${his.map((c) => c.no).join(' ')}"`)}`] : []),
+        ...(his.length ? [`letting ${his.map((c) => c.no).join(' ')} into Ready is the owner's, and the lead puts it to him: ${waitsForLead}`] : []),
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
       ],
     };
@@ -354,7 +358,7 @@ export function settleSituation(ctx, lead) {
       text: `Batch B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) came back for conflict markers in ${x.lastBack.detail}. No worker starts on it until someone says whether they are meant to be there.${heard}`,
       moves: [
         `read them on its branch ${x.branch ?? ''}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}: ${ctx.cmd(out.args)}`,
-        `letting them land as they are is the owner's (${ctx.cmd(`fine B${x.no} --words "…"`)}): ${ask(`--blocks ${list}`)}`,
+        `letting them land as they are is the lead's (${ctx.cmd(`fine B${x.no}`)}): ${waitsForLead}`,
       ],
     };
   }

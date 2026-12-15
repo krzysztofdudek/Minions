@@ -55,34 +55,3 @@ test('an act that names no probe, or one that is not there, is refused when the 
   assert.equal(e.events().length, before);
 }));
 
-test('the lead retires a probe under a standing decision of the owner: the record cites the decision, and the owner is not asked', withEnv({}, (e) => {
-  board(e);
-  e.ok(['decide', 'the probes of screens that are gone are retired', '--scope', 'all', '--words', 'the probes of screens that are gone are retired']);
-  const asked = count(e, 'question');
-  assert.match(e.ok(['probe', 'retire', 'P1', '--decision', 'D1', '--why', 'the screen is gone']), /^P1 retired under D1: it guards nothing now$/m);
-  const [retire] = e.events().filter((x) => x.do === 'probe.retire');
-  assert.deepEqual([retire.by, retire.decision, retire.words], ['lead', e.events().find((x) => x.do === 'decision').id, undefined]);
-  assert.equal(e.run(['probe', 'retire', 'P1', '--decision', 'D1', '--why', 'again']).code, 1);
-  assert.equal(count(e, 'question'), asked);
-  assert.match(e.ok(['list', 'probes']), /^P1 card 1 · retired/m);
-}));
-
-test('a retirement under a decision is refused for a decision that is not the owner\'s, one not in force, one that reaches nobody, and for a call that is not the lead\'s', withEnv({}, (e) => {
-  board(e);
-  e.ok(['decide', 'the probes of gone screens are retired', '--scope', 'all', '--words', 'retire them']);
-  e.ok(['decide', 'the lead retires probes', '--scope', 'all']);
-  e.ok(['decide', 'only this once', '--scope', 'once', '--words', 'once']);
-  e.ok(['overturn', 'D1', '--words', 'no longer']);
-  for (const [args, said, opts] of [
-    [['probe', 'retire', 'P1', '--decision', 'D2', '--why', 'x'], /D2 is not the owner's: only a standing decision of his covers a probe's retirement/],
-    [['probe', 'retire', 'P1', '--decision', 'D3', '--why', 'x'], /D3 reaches nobody who would retire P1, so it covers nothing/],
-    [['probe', 'retire', 'P1', '--decision', 'D1', '--why', 'x'], /D1 is not in force, so it covers nothing/],
-    [['probe', 'retire', 'P1', '--decision', 'D1', '--why', 'x', '--words', 'retire it'], /only the lead retires a probe under a decision: this call comes from the owner/],
-    [['probe', 'retire', 'P1', '--decision', 'D2', '--why', 'x'], /only the lead retires a probe under a decision: this call comes from w1/, AGENT],
-  ]) {
-    const r = e.run(args, opts);
-    assert.equal(r.code, 1, args.join(' '));
-    assert.match(r.all, said, args.join(' '));
-  }
-  assert.equal(count(e, 'probe.retire'), 0);
-}));

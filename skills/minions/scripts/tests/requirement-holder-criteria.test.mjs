@@ -40,8 +40,8 @@ test('a landing does not put a holder whose criteria were taken off back on the 
   land(e, 4, 'header.txt');
   const holder = e.json(['show', '1']).id;
   assert.ok(!e.events().some((x) => x.do === 'batch.land' && (x.reprove ?? []).some((r) => r.card === holder)), 'the landing records no mark on the holder');
-  assert.deepEqual(e.json(['show', '1']).delivery.reprove.under, [2], 'it reads to prove again only through the requirement under it that does');
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove').map((x) => x.card), [2], 'the holder is not on his list');
+  assert.equal('reprove' in e.json(['show', '1']).delivery, false, 'nothing under it reads to prove again');
+  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove'), [], 'nothing is on his list to prove again');
   assert.equal(e.json(['show', '1']).stage, 'delivered');
 }));
 

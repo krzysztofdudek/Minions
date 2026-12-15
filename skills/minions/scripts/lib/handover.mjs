@@ -11,7 +11,6 @@ import { refsOf } from './refs.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
 import { exhibitFile } from './carried.mjs';
-import { refuseHeld } from './door.mjs';
 
 const FORMAT = 'handover';
 const VERSION = 1;
@@ -176,7 +175,6 @@ export function cmdSend(ctx) {
     lines.push(`results of card${cards.length > 1 ? 's' : ''} ${nos} for ${boardName(boards[0])}${found.length ? ` · ${plural(found.length, 'card')} found while working them: ${found.map((f) => f.card.no).join(' ')}` : ''} · ${plural(count, 'exhibit')}`);
   } else {
     if (!b.loop) throw new Refusal('this board has no id of its own, so nothing could come back to it', ctx.cmd('doctor'));
-    refuseHeld(ctx, cards.filter((c) => c.accepted), 'sending it to another board');
     const hop = (c) => (c.sent ? c.sent.hop : startable(c) ? c.hop + 1 : null);
     value = { minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b), cards: cards.map((c) => ({ ...cardEntry(ctx, b, c, () => true, missing), ...(hop(c) ? { hop: hop(c) } : {}) })) };
     count = value.cards.reduce((s, c) => s + c.exhibits.length, 0);

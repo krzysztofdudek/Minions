@@ -17,6 +17,7 @@ import { asset, sendAsset } from './wire.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
+import { makeLeadSender } from './leadthread.mjs';
 import {
   PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
 } from './server.mjs';
@@ -24,7 +25,8 @@ import { userDir, settingsFile, readSettings, machineName } from './machine.mjs'
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
 import { RESOURCE_RE, resourcesOf, setResource } from './resources.mjs';
-import { useView, entryText } from './use.mjs';
+import { useView, entryText, resourcesFile } from './use.mjs';
+import { keyCmd, makeDoor, DOOR_PORT, resourceLines, hubKey } from './peers.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
@@ -86,8 +88,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds: held, cards, by, card, url, base, look, lookParts, branch, why, plains, touches, today, will, alters, builds, branches, needs, waitsFor, cause, told, about, gist }) => (
-    { kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : { url, base, look, lookParts, branch }),...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches, today, will, alters, builds, branches } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds: held, cards, by, card, url, base, look, lookParts, branch, why, plains, touches, today, will, alters, builds, branches, told, about, gist }) => (
+    { kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : { url, base, look, lookParts, branch }),...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches, today, will, alters, builds, branches } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
@@ -194,7 +196,7 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
 function shapeHub(boards, patterns, processes, env) {
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
-    at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)),
+    at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)), resources: resourceLines(env),
     later: boards.flatMap((b) => b.later),
     answered: boards.flatMap((b) => b.answered).sort((x, y) => Date.parse(y.at) - Date.parse(x.at)),
     boards: boards.map(({ items: _i, later: _l, answered: _a, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
@@ -411,9 +413,17 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   const fresh = () => {
     if (realMs() - lastScan >= scanEvery) scan();
   };
+  // the machine's queue of resources changes the page as a board does
+  const queueSig = () => {
+    try {
+      return String(fs.statSync(resourcesFile(env)).mtimeMs);
+    } catch {
+      return '';
+    }
+  };
   scan();
   sigs = signaturesOf(roots);
-  sig = [...sigs.values()].join('\n');
+  sig = [...sigs.values(), queueSig()].join('\n');
 
   const broadcast = (text) => {
     for (const res of clients) res.write(text);
@@ -421,7 +431,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   const tick = () => {
     fresh();
     sigs = signaturesOf(roots);
-    const now = [...sigs.values()].join('\n');
+    const now = [...sigs.values(), queueSig()].join('\n');
     if (now === sig) return;
     sig = now;
     broadcast(`event: change\ndata: ${JSON.stringify({ boards: roots.length })}\n\n`);
@@ -878,7 +888,8 @@ export async function cmdHub(ctx) {
   if (a.pos[0] === 'agents') return agentsCmd(ctx);
   if (a.pos[0] === 'suites') return suitesCmd(ctx);
   if (a.pos[0] === 'resource') return resourceCmd(ctx);
-  if (a.pos.length) throw new UsageError(`hub takes find, agents, suites, resource, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
+  if (a.pos[0] === 'key') return keyCmd(ctx);
+  if (a.pos.length) throw new UsageError(`hub takes find, agents, suites, resource, key, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
   const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
@@ -890,12 +901,13 @@ export async function cmdHub(ctx) {
     const roots = findBoards(patternsOf(env), env);
     const st = hubState(roots, new Map(), patternsOf(env), running.pid, new Map(), env);
     ctx.out(running.url);
+    if (running.door) ctx.out(`door for other machines: ${running.door}${hubKey(env).key ? '' : ' · no key is set, so it refuses every request'}`);
     ctx.out(`holds ${plural(roots.length, 'board')}, drives ${st.machine.driven} · patterns in ${settingsFile(env)}`);
     ctx.out(st.machine.line);
     if (st.machine.seats.cap != null) ctx.out(st.machine.seats.text);
     for (const b of st.boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
     for (const x of st.machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
-    return { url: running.url, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
+    return { url: running.url, door: running.door ?? null, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
   }
   if (a.bool('stop')) {
     if (silent) throw silentRefusal(ctx, 'hub', silent, file, 'hub --stop');
@@ -925,6 +937,12 @@ export async function cmdHub(ctx) {
     syncEvery = Number(a.get('sync-every'));
     if (!Number.isFinite(syncEvery) || syncEvery < 0) throw new UsageError(`--sync-every is a number of seconds, got ${a.get('sync-every')}`, ctx.retry(`--sync-every ${SYNC_EVERY}`, { drop: ['sync-every'] }));
   }
+  const doorHost = a.has('door') ? String(a.get('door')).trim() : null;
+  if (a.has('door') && !doorHost) throw new UsageError('--door takes the address the door for other machines listens on, such as 0.0.0.0', ctx.retry('--door 0.0.0.0', { drop: ['door'] }));
+  if (a.has('door-port') && !doorHost) throw new UsageError('--door-port sets the port of the door, and --door opens it', ctx.retry('--door 0.0.0.0', { drop: ['door-port'] }));
+  const rawDoor = a.get('door-port') ?? DOOR_PORT;
+  const doorPort = Number(rawDoor);
+  if (!Number.isInteger(doorPort) || doorPort < 0 || doorPort > 65535) throw new UsageError(`--door-port is a number, got ${rawDoor}`, ctx.retry(`--door-port ${DOOR_PORT}`, { drop: ['door-port'] }));
   const say = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
   const driver = makeDriver({ env, log: say });
   const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
@@ -938,12 +956,28 @@ export async function cmdHub(ctx) {
     throw new Refusal(`cannot listen on ${host}:${port}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
   }
   const url = `http://${shown}:${port}/`;
+  let door = null;
+  let doorUrl = null;
+  if (doorHost) {
+    door = makeDoor({ env }).server;
+    try {
+      const at = await listenFree(door, doorHost, doorPort);
+      doorUrl = `http://${doorHost.includes(':') ? `[${doorHost}]` : doorHost}:${at}/`;
+    } catch (e) {
+      door.close();
+      server.close();
+      throw new Refusal(`cannot open the door for other machines on ${doorHost}:${doorPort}: ${e.code ?? e.message}`, ctx.retry('--door-port <another port>', { drop: ['door-port'] }));
+    }
+  }
   fs.mkdirSync(userDir(env), { recursive: true });
-  writeJson(file, { pid: process.pid, port, url, started: nowIso(), id, hub: true });
+  writeJson(file, { pid: process.pid, port, url, ...(doorUrl ? { door: doorUrl } : {}), started: nowIso(), id, hub: true });
   process.stdout.write(`${url}\n`);
+  if (doorUrl) process.stdout.write(`door for other machines: ${doorUrl}${hubKey(env).key ? '' : ` · no key is set, so it refuses every request until ${ctx.m} hub key --new`}\n`);
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
   driver.begin(url);
   driver.pass(hub.boards());
+  const sender = makeLeadSender({ env, say: (root, l) => say(`${path.basename(root)}: ${l}`) });
+  const sends = setInterval(() => sender.pass(hub.boards()), SCAN_EVERY);
   ctx.quiet = true;
   const ended = await new Promise((resolve) => {
     let stopping = false;
@@ -951,10 +985,12 @@ export async function cmdHub(ctx) {
       if (stopping) return;
       stopping = true;
       clearInterval(code);
+      clearInterval(sends);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();
-      const closed = new Promise((r) => server.close(r));
+      door?.closeAllConnections?.();
+      const closed = Promise.all([new Promise((r) => server.close(r)), door ? new Promise((r) => door.close(r)) : null]);
       const engines = Promise.race([driver.close(), new Promise((r) => setTimeout(r, 5000).unref())]);
       Promise.all([closed, engines]).then(() => resolve(why));
       // a restart listens on the same port, so it waits until the port is free

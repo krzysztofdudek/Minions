@@ -46,39 +46,32 @@ export function unagreedChanges(b, card) {
   return [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && !ch.applied && ch.cards.includes(card.id) && !changeAgreed(b, ch));
 }
 
-// a new requirement a card travels with stands in the tree once the owner's yes agrees it: it has criteria of its own and hangs under an agreed requirement
-function standsOnceAgreed(b, r) {
-  if (r.mark || !r.criteria.length || b.holdsOthers(r)) return false;
-  return b.requirementsOf(r).some((p) => p.accepted && !p.mark && (treeIndex(b).at.has(p.id) || !b.requirementsOf(p).some((x) => x.accepted && !x.mark)));
-}
-
-// a requirement with no criteria in force that a change the card travels with gives its first criteria, once agreed or agreed by the owner's words of this accept: the card stands under them as the change reads
-function bringsFirstCriteria(b, card, r, words) {
+// a requirement with no criteria in force that an agreed change the card travels with gives its first criteria: the card stands under them as the change reads
+function bringsFirstCriteria(b, card, r) {
   if (r.criteria.length) return false;
   return [...b.travelling].map((id) => b.changes.get(id)).some((ch) => {
-    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || !(words || changeAgreed(b, ch))) return false;
+    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || !changeAgreed(b, ch)) return false;
     const part = partOn(ch, r);
     return part?.what === 'edit' && Array.isArray(part.set?.criteria) && part.set.criteria.length > 0;
   });
 }
 
-// a defect names what it breaks: a criterion given at accept or in a finding, or a test or probe the tool saw red
-const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.length);
+// a defect names what it breaks or where it came from: a criterion given at accept or in a finding, a test or probe the tool saw red, or the card that caused it
+const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.length || card.caused_by?.length);
 
-// Why a card has no agreed requirement behind it, or null when it has one or needs none. words: this act carries the owner's words, which agree
-// a change or a new requirement the card travels with. kind: argues (it says a text is wrong), unagreed (its change waits for his yes),
-// criterion (a defect that names nothing it breaks), none (nothing that can back work stands above it).
+// Why a card has no agreed requirement behind it, or null when it has one or needs none: the owner's words that file or accept it back it, so does an
+// agreed requirement it stands under, and a defect is backed by what it names. kind: argues (it says a text is wrong), unagreed (its change waits for
+// his yes), none (nothing that can back work stands above it).
 export function unbacked(b, card, { words = false, light = false } = {}) {
   if (card.kind === 'requirement' || exempt(card)) return null;
-  if (card.argues && !words && card.accepted?.rule !== 'owner') return { kind: 'argues' };
+  if (words || card.accepted?.rule === 'owner') return null;
+  if (card.kind === 'defect' && namesWhat(card)) return null;
+  if (card.argues) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
-  if (open.length && !words) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
-  const brought = new Set(open.filter((ch) => ch.what === 'new').map((ch) => ch.on));
+  if (open.length) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
   const reqs = nearestRequirements(b, card);
-  const backs = reqs.filter((r) => (brought.has(r.id) ? standsOnceAgreed(b, r) : light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r, words) })));
-  if (!backs.length) return { kind: 'none', reqs };
-  if (card.kind === 'defect' && !namesWhat(card)) return { kind: 'criterion', reqs: backs };
-  return null;
+  const backs = reqs.filter((r) => (light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r) })));
+  return backs.length ? null : { kind: 'none', reqs };
 }
 
 // what unprovable reads, without the requirement's column or stage: those read the cards under it, so a card's own column cannot ask them
@@ -94,76 +87,20 @@ export function redFix(b, card) {
   return src?.kind_ === 'run' && redOnTarget(b, src);
 }
 
-const fromRun = (b, card) => (card.from ? b.entity(card.from)?.kind_ === 'run' : false);
-
 export const HELD = 'no agreed requirement behind it';
 
-// Why the door holds a card from work, or null: an accepted task, idea or defect on a board that traces its work, with nothing that can back work above it.
-// A card in work (in a batch or carried) finishes as it is, and a fix for a check red on the target goes to work at once.
-export function heldByDoor(b, card) {
-  if (card.kind === 'requirement' || exempt(card) || !doorOn(b)) return null;
-  if (card.landed || card.done || card.carried || b.inOpenBatch(card) || redFix(b, card)) return null;
-  return unbacked(b, card);
-}
-
-// a fix for a red check that landed with nothing behind it, after the rule took hold, stays in Checking until a requirement backs it
-export function landedUnbacked(b, card) {
-  if (!card.landed || !b.doorStart || card.landed.n < b.doorStart.n || card.kind === 'requirement' || exempt(card) || !fromRun(b, card) || !doorOn(b)) return null;
-  return unbacked(b, card, { light: true });
-}
-
-// the refusal of an act that would put a card into work or close it while the door holds it: one blocker line, then the ways to mend it
-export function doorStop(ctx, card, why, act) {
-  return new Refusal(`card ${card.no} is blocked by: ${HELD}: ${act} is refused; nothing is recorded (${unbackedText(ctx.board(), card, why)})`, `do: ${mendLines(ctx, card, why).join('\n')}`);
-}
-
-export function refuseHeld(ctx, cards, act) {
-  for (const c of cards) {
-    const why = heldByDoor(ctx.board(), c);
-    if (why) throw doorStop(ctx, c, why, act);
-  }
-}
-
-// the accepted cards the door holds, in rank order: those in Ready wait to be backed first, those put away when they come back
-export function heldCards(b) {
-  if (!doorOn(b)) return { ready: [], parked: [] };
-  const out = { ready: [], parked: [] };
-  for (const c of b.cards.values()) {
-    if (!c.accepted || c.mark === 'dropped') continue;
-    const col = b.column(c);
-    if (col !== 'ready' && col !== 'parked') continue;
-    if (heldByDoor(b, c)) out[col].push(c);
-  }
-  out.ready.sort(byRank);
-  out.parked.sort(byRank);
-  return out;
-}
-
-// the owner's one line: how many accepted cards wait for a requirement before anyone works them
-export function heldLine(b) {
-  const h = heldCards(b);
-  const n = h.ready.length + h.parked.length;
-  if (!n) return null;
-  return `${n === 1 ? '1 card waits' : `${n} cards wait`} for a requirement before anyone works ${n === 1 ? 'it' : 'them'}${h.parked.length ? ` (${h.parked.length} of them put away)` : ''}: the lead puts each under one, in rank order`;
-}
-
-// the lead's line in next: the held cards in rank order, the first with the command that backs it
-export function heldNextLine(ctx) {
-  const b = ctx.board();
-  const h = heldCards(b);
-  const all = [...h.ready, ...h.parked];
-  if (!all.length) return null;
-  const first = all[0];
-  const near = offersOf(b, first)?.[0]?.requirement ?? nearestRequirements(b, first).find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
-  const shown = all.slice(0, 12).map((c) => c.no).join(' ');
-  return `held at hand-out, ${HELD}: ${plural(h.ready.length, 'card')} in Ready${h.parked.length ? `, ${h.parked.length} put away` : ''}; back them in rank order: ${shown}${all.length > 12 ? ' …' : ''}   → ${ctx.cmd(`home ${first.no} ${near}`)}`;
+// the cards worked with nothing behind them on a board that traces its work: in work now, or landed or closed since the rule took hold; none of them is held for it
+export function workedUnbacked(b) {
+  if (!doorOn(b)) return [];
+  const from = b.doorStart?.n ?? 0;
+  const worked = (c) => b.inOpenBatch(c) || !!c.carried || (c.landed ?? c.done)?.n > from;
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && worked(c) && unbacked(b, c, { light: true })).sort(byRank);
 }
 
 export function unbackedText(b, card, why) {
   const what = card.kind === 'defect' ? `defect ${card.no}` : card.kind === 'idea' ? `idea ${card.no}` : `card ${card.no}`;
   if (why.kind === 'argues') return `${what} says a text is wrong: that is a proposed change to the text, not work`;
   if (why.kind === 'unagreed') return `${what} builds ${why.changes.map((ch) => `C${ch.no}`).join(' ')}, which ${why.changes.length > 1 ? 'wait' : 'waits'} for the owner's yes: only his words agree a change, and the same words take the card in`;
-  if (why.kind === 'criterion') return `${what} names no criterion it breaks: a defect enters work under the criterion of a text in force it breaks`;
   const near = why.reqs.map((r) => `requirement ${r.no} ${unprovable(b, r) ?? ''}`.trim());
   return `${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps`;
 }
@@ -250,7 +187,7 @@ export function cmdTrace(ctx) {
     return;
   }
   if (!['start', 'out'].includes(verb) || ctx.args.pos.length > 1) throw new UsageError(`trace takes start or out, got ${ctx.args.pos.join(' ')}`, `${ctx.m} trace start --words "…"   or   ${ctx.m} trace out --words "…"`);
-  ctx.requireOwner(verb === 'start' ? 'tracing the work of this board to requirements' : 'taking this board out of tracing its work');
+  ctx.requireOwner('trace', verb === 'start' ? 'tracing the work of this board to requirements' : 'taking this board out of tracing its work');
   if (verb === 'out') {
     if (t.state === 'out') throw new Refusal(`this board is out already, since ${String(t.at).slice(0, 10)}; nothing is recorded`, ctx.cmd('trace'));
     ctx.append([{ do: 'trace', state: 'out' }]);
@@ -281,8 +218,7 @@ export function markDoorStart(ctx) {
   ctx.append([{ do: 'door.start', commit: commit ?? undefined }]);
   const nb = ctx.board();
   const day = firstDay(nb);
-  const held = heldCards(nb);
-  return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are; ${firstDaySummary(day)}${held.ready.length + held.parked.length ? `; ${plural(held.ready.length + held.parked.length, 'accepted card')} wait for a requirement, held at hand-out` : ''}`;
+  return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are; ${firstDaySummary(day)}`;
 }
 
 // A requirement agreed before the rule is in force when the tool sees its proof as show reads it: every named test green on the target after the
@@ -342,13 +278,4 @@ export function firstDayText(b, r) {
   const x = firstDayOf(b, r);
   return x.inForce ? 'agreed before the rule took hold, and in force: every named test green at the tip, no open card'
     : `agreed before the rule took hold, and listed for the lead: ${x.why.join('; ')}`;
-}
-
-// the lead's line in next: the requirements agreed before the rule that the tool has not seen proven, the first branch to go through
-export function firstDayNextLine(ctx) {
-  const day = firstDay(ctx.board());
-  if (!day?.count) return null;
-  const first = day.listed[0];
-  const name = first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 50)})` : 'the requirements outside the tree';
-  return `agreed before the rule and not seen proven: ${plural(day.count, 'requirement')} in ${plural(day.listed.length, 'branch', 'branches')}; the lead goes through them a branch at a time, ${name} first (${first.rows.length}): name the tests and finish cutting, or cut the work   → ${ctx.cmd(`requirements --first-day${first.branch ? ` ${first.branch.no}` : ''}`)}`;
 }

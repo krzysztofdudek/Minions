@@ -82,9 +82,9 @@ test('hub find: patterns live in the user\'s own settings, find boards by folder
 test('hub: one page lists every board with its goal, columns, lead and waiting; the one list holds only what waits on the owner himself, over all boards, in the shape its page shows; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
-  e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1', '--by', 'w9'], { cwd: alpha });
-  e.ok(['add', 'second idea', '--plain', 'and this', '--by', 'w9'], { cwd: alpha });
-  e.ok(['add', 'third idea', '--plain', 'a third', '--by', 'w9'], { cwd: alpha });
+  e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1'], { cwd: alpha });
+  e.ok(['add', 'second idea', '--plain', 'and this'], { cwd: alpha });
+  e.ok(['add', 'third idea', '--plain', 'a third'], { cwd: alpha });
   e.ok(['ask', 'Which colour?', '--default', 'gold', '--words', 'w'], { cwd: alpha });
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
@@ -131,7 +131,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     assert.equal(ex.status, 200);
     assert.equal(ex.body, 'png');
     const gamma = board(e, 'gamma', 'gamma goal');
-    e.ok(['add', 'late idea', '--plain', 'late', '--by', 'w9'], { cwd: gamma });
+    e.ok(['add', 'late idea', '--plain', 'late'], { cwd: gamma });
     const later = await until(async () => (await state(url, '?scan')).boards.find((b) => b.name === 'gamma'));
     assert.equal(later.columns.ideas, 1);
   } finally {
@@ -199,7 +199,7 @@ test('hub: a board\'s own page opens inside the hub, its engine switch reaches o
 
 test('hub: the first screen is the board page\'s own For you: the state carries the five parts, the owner\'s tasks and what a stopped board needs; an answer sent from there answers 404 and the question stays open', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
-  e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour', '--by', 'w9'], { cwd: alpha });
+  e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
   e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'what you get', '--words', 'need it'], { cwd: alpha });
   e.ok(['ask', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--nothing-waits', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });

@@ -138,9 +138,11 @@ test('a rule recorded over another says so in a brief that holds both, the other
   const owners = e.ok(['decide', 'pages of the release stay small', '--scope', 'tag:release:2.2.0', '--words', 'małe strony']);
   assert.match(owners, /D\d+ recorded/);
   const ownerNo = e.events().filter((x) => x.do === 'decision').length;
-  const over = e.run(['decide', 'ecom pages may be large', '--scope', 'tag:ecom-template:1.0.0', '--over', `D${ownerNo}`]);
+  const over = e.run(['decide', 'ecom pages may be large', '--scope', 'tag:ecom-template:1.0.0', '--over', `D${ownerNo}`, '--by', 'agentA']);
   assert.equal(over.code, 1);
-  assert.match(over.err, /is the owner's: it needs his exact words/);
+  assert.match(over.err, /is the console's: this call comes from agentA/);
+  assert.equal(count(), ownerNo);
+  assert.match(e.ok(['decide', 'ecom pages may be large', '--scope', 'tag:ecom-template:1.0.0', '--over', `D${ownerNo}`]), new RegExp(`holds over D${ownerNo} where they contradict each other`), 'the console records a rule over the owner\'s');
 }));
 
 test('a rule recorded over a rule of a tag under its tag is accepted before any card is filed under that tag, and the rule it gives way to is named where the rules are listed', withEnv({}, (e) => {

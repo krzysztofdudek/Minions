@@ -17,9 +17,9 @@ test('each build after a change compares with the board as it stood at the momen
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   yesterday(e);
   assert.deepEqual(build(e).cards, []);
-  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
+  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
   assert.equal(of(build(e), 1).was.title, 'Print the invoice');
-  e.ok(['edit', '1', '--title', 'Print the invoice twice', '--words', 'w']);
+  e.ok(['edit', '1', '--title', 'Print the invoice twice', '--words', 'twice']);
   e.ok(['accept', '2', '--words', 'take it']);
   const ch = build(e);
   assert.equal(of(ch, 1).was.title, 'Print the invoice');
@@ -28,7 +28,7 @@ test('each build after a change compares with the board as it stood at the momen
   assert.equal(of(ch, 2).was.word, 'idea');
   yesterday(e);
   assert.deepEqual(build(e).cards, [], 'once the edits lie before the moment, the board they made is the one compared with');
-  e.ok(['edit', '1', '--title', 'Print it', '--words', 'w']);
+  e.ok(['edit', '1', '--title', 'Print it', '--words', 'just print it']);
   assert.equal(of(build(e), 1).was.title, 'Print the invoice twice');
 }));
 
@@ -79,7 +79,7 @@ test('a later build of the board state takes its owner\'s last look from the bui
   e.ok(['add', 'Print the invoice', '--c', '[see] it prints', '--words', 'w']);
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   yesterday(e);
-  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
+  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
   planChanges(fold(readEvents(e.dir)));
   const later = fold(readEvents(e.dir));
   const apply = Board.prototype.apply;
@@ -90,7 +90,7 @@ test('a later build of the board state takes its owner\'s last look from the bui
   });
   assert.equal(of(planChanges(later), 1).was.title, 'Print the invoice');
   assert.equal(folded, 0, 'the owner\'s last look is folded by the build before, not by this one');
-  e.ok(['add', 'Print the cover', '--c', '[see] it prints', '--words', 'w']);
+  e.ok(['add', 'Print the cover', '--c', '[see] it prints', '--words', 'the cover too']);
   const newer = fold(readEvents(e.dir));
   folded = 0;
   assert.equal(of(planChanges(newer), 1).was.title, 'Print the invoice');

@@ -6,6 +6,8 @@ import { PAGE_FILE } from '../lib/server.mjs';
 import { hubPage, HUB_PAGE } from '../lib/hub.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
+// cards a worker files are findings, and a finding carries no release tag, so the cards of a branch are filed by the board's lead session
+const LEAD = { env: { MINIONS_BY: 'lead' } };
 
 function ask(e, extra) {
   return e.run(['ask', 'Which of the planned invoice work goes to work?', '--context', 'Three ideas of the release wait for you.',
@@ -16,8 +18,8 @@ function ask(e, extra) {
 function board(e) {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
   e.ok(['add', 'start', '--plain', 'Already planned.', '--c', '[see] it works', '--tag', 'release:0.2', '--words', 'w']);
-  e.ok(['add', 'invoice page', '--plain', 'The invoice page.', '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
-  for (const t of ['invoice mail', 'invoice print']) e.ok(['add', t, '--plain', `The ${t}.`, '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
+  e.ok(['add', 'invoice page', '--plain', 'The invoice page.', '--c', '[see] it works', '--tag', 'release:0.2'], LEAD);
+  for (const t of ['invoice mail', 'invoice print']) e.ok(['add', t, '--plain', `The ${t}.`, '--c', '[see] it works', '--tag', 'release:0.2'], LEAD);
 }
 
 test('a question names a tag\'s branch on the wall or the changes on the board as what to look at', withEnv({ git: false }, (e) => {
@@ -45,7 +47,7 @@ test('a question names a tag\'s branch on the wall or the changes on the board a
 test('a tag\'s branch opened from a question follows the board, and the changes list what changed since he last saw it', withEnv({ git: false }, (e) => {
   board(e);
   ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
-  e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
+  e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], LEAD);
   const look = e.json(['show', 'Q1']).parts.look;
   assert.deepEqual(look[0].cards.map((c) => c.no), [1, 2, 3, 4, 5]);
   assert.ok(look[1].cards.find((c) => c.no === 5).kinds.includes('new'));
@@ -54,7 +56,7 @@ test('a tag\'s branch opened from a question follows the board, and the changes 
 test('picking an option accepts exactly the cards it named when it was asked, and the answer line says how many', withEnv({ git: false }, (e) => {
   board(e);
   ask(e, ['--look', 'plan:release:0.2', '--act', '1 accept 2 3 4', '--act', '2 accept 2']);
-  e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
+  e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], LEAD);
   e.ok(['accept', '4', '--words', 'this one is fine']);
   const line = e.ok(['answer', 'Q1', '--pick', '1', '--words', 'all of them']);
   assert.match(line, /option 1 accepts “The invoice page”, “The invoice mail” and “The invoice print”: 2 of the 3 it named let in, 1 accepted already/);

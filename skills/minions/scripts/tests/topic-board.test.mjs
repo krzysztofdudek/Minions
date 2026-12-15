@@ -222,12 +222,11 @@ test('each named repository lands on its own target branch: one whose main line 
   const m = at(e, topic);
   m.ok(['init', 'two main lines', '--words', 'go', '--check', 'fast=node verify.mjs']);
   m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
-  assert.match(m.ok(['repo', 'add', 'api', api]), /^api has no branch main, where its work would land: name the one it lands on: .*set target\.api <branch> --words/m);
+  assert.match(m.ok(['repo', 'add', 'api', api]), /^api has no branch main, where its work would land: name the one it lands on: .*set target\.api <branch>$/m);
   m.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
   m.ok(['add', 'topic note', '--c', '[run] the note is there', '--area', 'n', '--words', 'w']);
   assert.match(m.run(['dispatch', '1']).all, /main does not exist in .*\n.*set target\.api <branch>/);
-  assert.match(m.run(['set', 'target.api', 'master']).all, /owner's: it needs his exact words/);
-  m.ok(['set', 'target.api', 'master', '--words', 'api lands on master']);
+  assert.match(m.ok(['set', 'target.api', 'master']), /target\.api = master/, 'where a repository lands is the console\'s, without his words');
   const wt1 = wtOf(m.ok(['dispatch', '1']));
   const wt2 = wtOf(m.ok(['dispatch', '2']));
   commitFile(wt1, 'page.txt', 'page\n', '1: page');

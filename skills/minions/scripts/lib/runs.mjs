@@ -6,12 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS, shq } from './util.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
 import { devcontainerSync, ensureDevBox, imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { openPlainCall } from './plain.mjs';
 import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, IN_SUITE } from './suites.mjs';
@@ -583,7 +582,7 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite, probeOnCopy, probeFolder, outcomes }) {
+function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, suite, probeOnCopy, probeFolder, outcomes }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -591,7 +590,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite, 
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, probeOnCopy, probeFolder, suite, outcomes }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, probeOnCopy, probeFolder, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
@@ -655,18 +654,20 @@ export function runCommand(ctx, o) {
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
   const suite = suiteOf(ctx, o);
+  const set = { ...runSet(ctx, runDir), ...o.set };
 
   if (o.detach) {
     const [ev] = ctx.append([(prev, nextNo) => {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
         probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
+        ci_branch: o.ciBranch ?? undefined,
       };
     }]);
     return ev;
@@ -682,7 +683,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes });
+    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -721,7 +722,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log, waits: waits || undefined,
-    asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined,
+    asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
@@ -729,7 +730,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
 }
 
 // Runs commands that are expected to pass, up to `limit` at once, and records them in the order given, as runCommand would one after another: the first red is the last one recorded, and none is started after it. A job marked alone runs with no other.
-export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}) {
+export function runTogether(ctx, jobs, limit) {
   if (!jobs.length) return [];
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const token = randomBase36(10);
@@ -755,7 +756,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
   }
   const many = path.join(runsDir, `.x-${token}.json`);
   try {
-    return together(ctx, prepared, limit, many, calm, halt);
+    return together(ctx, prepared, limit, many);
   } finally {
     for (const x of prepared) for (const f of [x.file, x.result, x.log]) fs.rmSync(f, { force: true });
     fs.rmSync(many, { force: true });
@@ -763,7 +764,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
 }
 
 // the jobs of a group that work in a batch's checkout each run in a folder of their own, made and ended by the process that runs each job
-function together(ctx, prepared, limit, many, calm, halt) {
+function together(ctx, prepared, limit, many) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
     const run = x.box ? probeRun(x.box, x.o.cmd, inherited(ctx), x.o.timeout, { waits: x.waits }) : null;
@@ -771,7 +772,7 @@ function together(ctx, prepared, limit, many, calm, halt) {
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, probeOnCopy: x.probeOnCopy, probeFolder: run?.folder ?? undefined, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
   });
-  writeJson(many, { limit: Math.max(1, limit), calm, stop: halt?.file ?? undefined, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
+  writeJson(many, { limit: Math.max(1, limit), parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   ctx.beforeWait?.();
   const started = clockMs();
   runToEnd(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
@@ -779,8 +780,6 @@ function together(ctx, prepared, limit, many, calm, halt) {
   const out = [];
   for (const x of prepared) {
     const r = readJson(x.result, null);
-    // a stopped group starts no more jobs: the first without a result was never started
-    if (!r && halt?.stopped()) break;
     // jobs start in order and none after a red, so a job before the first red without a result could not be started at all
     if (!r || (r.exit !== 0 && gapDuring(ctx, started, ended))) {
       out.push(runCommand(ctx, x.o));
@@ -804,32 +803,15 @@ export async function execManyMain(arg) {
   let running = 0;
   let alone = false;
   let red = false;
-  let waiting = null;
   let gone = false;
-  let halted = false;
   let pump = () => {};
   const unwatch = onParentGone(spec.parent, () => {
     gone = true;
     pump();
   });
-  let said = false;
   await new Promise((done) => {
     pump = () => {
-      halted ||= !!spec.stop && fs.existsSync(spec.stop);
-      while (!gone && !red && !halted && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
-        // a job starts only while the machine is calm; the pump looks again shortly, and says once that it waits
-        const busy = spec.calm ? busyLoad() : null;
-        if (busy !== null) {
-          if (!said) {
-            said = true;
-            process.stderr.write(busyText(busy) + '\n');
-          }
-          waiting ??= setTimeout(() => {
-            waiting = null;
-            pump();
-          }, CALM_POLL_MS);
-          break;
-        }
+      while (!gone && !red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
         const job = jobs[next++];
         running++;
         if (job.alone) alone = true;
@@ -840,12 +822,11 @@ export async function execManyMain(arg) {
           pump();
         });
       }
-      if (!running && (gone || red || halted || next >= jobs.length)) done();
+      if (!running && (gone || red || next >= jobs.length)) done();
     };
     pump();
   });
   unwatch();
-  clearTimeout(waiting);
   if (gone || (spec.parent && parentGone(spec.parent))) removeFiles([arg, ...jobs.flatMap((j) => [j.file, j.result, readJson(j.file, null)?.log])]);
   return 0;
 }
@@ -855,8 +836,7 @@ function fileFlaky(ctx, check, ev) {
   const title = `check ${check} is flaky`;
   const open = [...b.cards.values()].some((c) => c.tags.includes('flaky') && c.title === title && !['done', 'dropped'].includes(b.column(c)));
   if (open) return null;
-  const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [resolvedCriterion(title)], class: 'standard', kind: 'defect', area: null, tags: b.filedTagsOf([], ['flaky']), after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
-  openPlainCall(ctx, c.id);
+  const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, plain: title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [resolvedCriterion(title)], class: 'standard', kind: 'defect', area: null, tags: b.filedTagsOf([], ['flaky']), after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
   return `filed card ${c.no}: ${title}`;
 }
 

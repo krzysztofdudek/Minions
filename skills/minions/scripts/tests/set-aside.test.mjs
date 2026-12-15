@@ -30,14 +30,14 @@ function stopOn(e, batch, wt) {
   return e.ok(['report', batch], { cwd: wt });
 }
 
-test('a lead that answers a second stop on the same card is told the card stays out of work until the owner answers, and how to ask him', withEnv({}, (e) => {
+test('a lead that answers a second stop on the same card is told the card stays out of work until the owner speaks about it or its criteria change, and how to give it what the stops lacked', withEnv({}, (e) => {
   setup(e);
   stopOn(e, 'B1', wtOf(e.ok(['dispatch', '1', '2'])));
   const ctx = libCtx(e);
   const firstQ = e.events().filter((x) => x.do === 'question').at(-1).id;
   const first = e.ok(['brief', `L${openLead(ctx, 'stuck', firstQ).no}`]);
   assert.doesNotMatch(first, /stopped before/);
-  assert.match(first, /^- an answer of yours frees card 1, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it\. When it should stay out of work \(set aside, put off, back to ideas\), that is the owner's, since only he puts an accepted card away: pass it to him as above; his question holds the card, and no batch takes it until he answers$/m);
+  assert.match(first, /^- an answer of yours frees card 1, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it\. When it should stay out of work \(set aside, put off, back to ideas\), that is the lead's, since no agent puts an accepted card away: it waits for the lead, as Finish says$/m);
   const once = e.ok(['answer', 'Q1', 'leave card 1 out until the owner decides']);
   assert.match(once, /Q1 answered: “leave card 1 out until the owner decides” · recorded as D1 · cards 1 free/);
   assert.doesNotMatch(once, /stopped before/);
@@ -48,17 +48,16 @@ test('a lead that answers a second stop on the same card is told the card stays 
   const againQ = e.events().filter((x) => x.do === 'question').at(-1).id;
   const second = e.ok(['brief', `L${openLead(libCtx(e), 'stuck', againQ).no}`]);
   assert.match(second, /^Card 1 stopped before, and the lead answered each stop itself \(D1; last: D1 \(lead\)[^\n]*leave card 1 out until the owner decides[^\n]*\)\. Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work\.$/m);
-  assert.match(second, /^This is card 1's stop number 2 since the owner last answered about it: an answer of yours no longer frees it, and the card stays out of work until he answers\. Pass it to him\.$/m);
+  assert.match(second, /^This is card 1's stop number 2 since the owner last spoke about it or its criteria or why changed: an answer of yours no longer frees it: the card stays out of work until the owner speaks about it or its criteria or why change, and this call waits for the lead\.$/m);
   const twice = e.ok(['answer', 'Q2', 'leave card 1 out until the owner decides']);
   assert.doesNotMatch(twice, /cards? 1 free/);
-  assert.match(twice, /^card 1 stays out of work: it stopped 2 times on a question \(Q1 Q2\) since the owner last answered about it, and no answer but his frees it\. Ask him: minions ask "<one question>\?" .* --blocks 1; an option that accepts the proof carries the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"$/m);
+  assert.match(twice, /^card 1 stays out of work: it stopped 2 times on a question \(Q1 Q2\) since the owner last spoke about it or its criteria or why changed, and no ruling frees it: it waits until the owner speaks about it or its criteria or why change\. Give it what the stops lacked: minions edit 1 --add-c "<what the stops lacked>"$/m);
   assert.equal(e.json(['show', '1']).blocked, true, 'held before he is asked');
   e.ok(['cancel', 'B2', '--why', 'the lead leaves card 1 out']);
 
-  const refused = e.run(['defer', '1', '--why', 'set aside by the lead']);
+  const refused = e.run(['defer', '1', '--why', 'set aside by an agent', '--by', 'agentA']);
   assert.equal(refused.code, 1, refused.all);
-  assert.match(refused.all, /putting away the accepted card 1 is the owner's: it needs his exact words; nothing is recorded/);
-  assert.match(refused.all, /to keep it out of work until he decides, ask him: minions ask .* --blocks 1; his question holds it, and no batch takes it until he answers/);
+  assert.match(refused.all, /putting away the accepted card 1 is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/);
 
   e.ok(['ask', 'work the rules change now or leave it out?', ...parts({ blocks: '1' })]);
   assert.equal(e.json(['show', '1']).blocked, true);

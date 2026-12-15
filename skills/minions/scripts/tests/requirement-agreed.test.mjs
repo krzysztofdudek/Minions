@@ -121,7 +121,7 @@ test('a requirement with no [run] or [see] criterion of its own is delivered onl
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
   e.ok(['cut', '1', '--finished', '--note', 'all of it']);
   assert.match(e.ok(['show', '1']), /^requirement: agreed · 1 card came from it, all done · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
-  assert.match(e.run(['gate']).out, /not ready: .*1 requirement not delivered/);
+  assert.match(e.run(['gate']).out, /^not delivered, holding nothing: 1 requirement$/m);
   const agent = e.run(['tick', '1', '--by', 'lead']);
   assert.equal(agent.code, 1, agent.all);
   e.ok(['tick', '1', '--words', 'delivered']);

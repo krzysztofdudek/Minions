@@ -9,7 +9,6 @@ const PAGE = (file) => fileURLToPath(new URL(`../page/${file}`, import.meta.url)
 const LEAD = { env: { MINIONS_BY: 'lead' } };
 const LINE_TAKEN = 'Wziąłem błąd w pierwszej karcie do Gotowych, bo dotyczy pracy, którą zleciłeś.';
 const LINE_PUT = 'Odłożyłem pomysł o wyszukiwarce na później.';
-const LINE_UNSHOWN = 'Wziąłem do realizacji błąd, którego żadne polecenie nie pokaże, bo dotyczy pracy, którą zleciłeś.';
 const LABEL = "the lead's intake of the last day";
 
 function setUp(e) {
@@ -47,10 +46,11 @@ test('the day line carries the sentence the lead wrote with each decision, as wr
   assert.equal(day.label, LABEL);
   assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[2, 'taken', 'drop'], [3, 'put', 'bring back']]);
   assert.deepEqual(day.lines, [{ text: LINE_TAKEN, cards: [2] }, { text: LINE_PUT, cards: [3] }]);
-  const next = e.ok(['next']);
-  assert.match(next, /the lead's intake of the last day: 1 card taken into Ready \(2\) · 1 card put away \(3\)/);
-  assert.ok(next.split('\n').includes(`  ${LINE_TAKEN}`));
-  assert.ok(next.split('\n').includes(`  ${LINE_PUT}`));
+  const owner = e.ok(['owner']);
+  assert.match(owner, /the lead's intake of the last day: 1 card taken into Ready \(2\) · 1 card put away \(3\)/);
+  assert.ok(owner.split('\n').includes(`  ${LINE_TAKEN}`));
+  assert.ok(owner.split('\n').includes(`  ${LINE_PUT}`));
+  assert.doesNotMatch(e.ok(['next']), /intake of the last day/, 'next shows no list that never empties');
 }));
 
 test('owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it', withEnv({ git: false }, (e) => {
@@ -101,12 +101,12 @@ test('a line that holds no words is refused, and a day with no intake by the lea
   assert.equal(e.json(['board']).intake, null);
 }));
 
-test('a defect no command can show, taken into work by the lead, keeps the sentence he wrote for it', withEnv({}, (e) => {
+test("a defect no command can show, filed with the owner's words, goes to Ready as he filed it, and the lead has nothing to take in or write for it", withEnv({}, (e) => {
   setUp(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--tag', 'feature:work', '--c', '[see] the search box stays on its row', '--area', 'a', '--words', 'w']);
-  e.ok(['accept', '4', '--note', 'no command shows the fault', '--line', LINE_UNSHOWN], LEAD);
-  assert.deepEqual(e.json(['board']).intake.lines, [{ text: LINE_UNSHOWN, cards: [4] }]);
+  assert.equal(e.json(['show', '4']).column, 'ready');
+  assert.equal(e.json(['board']).intake, null);
 }));
 
 test('the board page draws the day line with its sentences and, for each card that still stands, what to tell an agent to undo it', withEnv({ git: false }, (e) => {

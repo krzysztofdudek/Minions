@@ -50,7 +50,7 @@ test('an empty family, an empty name or a family that is no word is refused and 
   assert.equal(e.events().length, before);
 }));
 
-test('a card carries several tags of one family, from add, edit, a list of cards and a found entry', withEnv({}, (e) => {
+test('a card carries several tags of one family, from add, edit, a list of cards and a found entry, which drops its release tags', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--tag', 'release:0.4.0', '--words', 'w']);
   assert.deepEqual(card(e, 1).tags, [TAG, 'release:0.4.0']);
@@ -58,10 +58,10 @@ test('a card carries several tags of one family, from add, edit, a list of cards
   assert.deepEqual(card(e, 1).tags, [TAG, 'release:0.4.0', 'release:0.5.0']);
   e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify([{ title: 'b', c: '[see] ok', tags: [TAG, 'Release:0.4.0'] }]) });
   assert.deepEqual(card(e, 2).tags, [TAG, 'release:0.4.0']);
-  e.ok(['add', 'worked', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'worked', '--c', '[see] ok', '--tag', 'epic:billing', '--tag', 'epic:search', '--words', 'w']);
   e.ok(['dispatch', '3', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 3: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', tags: [TAG, 'Release:0.4.0'] }] }) });
-  assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, [TAG, 'release:0.4.0']);
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 3: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', tags: [TAG, 'Release:0.4.0', 'epic:billing', 'Epic:search'] }] }) });
+  assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, ['epic:billing', 'epic:search']);
 }));
 
 test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a filter, a tick and in putting the tag away', withEnv({}, (e) => {
@@ -137,12 +137,12 @@ test('list tags prints the tags by family, those with none last, and --family na
   assert.deepEqual(e.json(['board']).families, ['epic', 'release']);
 }));
 
-test('a new tag still needs the owner\'s words, and the refusal lists the tags by family', withEnv({}, (e) => {
+test('a new tag from a caller that is not the session that leads the board is refused, and the refusal lists the tags by family', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan', '--words', 'w']);
-  const r = e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.4.0']);
+  const r = e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.4.0', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /there is no tag release:0\.4\.0, and a new tag is the owner's; the tags that exist, by family: epic \(epic:plan\) · release \(release:0\.3\.0\) · no family \(ux\)\n/);
+  assert.match(r.err, /there is no tag release:0\.4\.0, and a new tag is the console's: the session that leads the board starts it; the tags that exist, by family: epic \(epic:plan\) · release \(release:0\.3\.0\) · no family \(ux\); nothing is recorded\n/);
   e.ok(['add', '--plain', PLAIN, 'b', '--tag', 'Release:0.3.0']);
 }));
 
@@ -152,7 +152,7 @@ test('the tags of a family are listed in the order of their numbers', withEnv({ 
   e.ok(['add', 'a', '--c', '[see] ok', ...[...releases].reverse().flatMap((t) => ['--tag', t]), '--words', 'w']);
   assert.deepEqual(listed(e, ['--family', 'release']).map((t) => t.tag), releases);
   assert.match(e.ok(['list', 'tags']), /release:0\.2\.0.*\n.*release:0\.9\.0.*\n.*release:0\.10\.0.*\n.*release:0\.11\.0/);
-  assert.match(e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.12.0']).err, /release:0\.2\.0, release:0\.9\.0, release:0\.10\.0, release:0\.11\.0/);
+  assert.match(e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.12.0', '--by', 'agentA']).err, /release:0\.2\.0, release:0\.9\.0, release:0\.10\.0, release:0\.11\.0/);
 }));
 
 test('a tag with a space or a comma in its name is refused where it is filed, since no rule or card list could name it', withEnv({}, (e) => {

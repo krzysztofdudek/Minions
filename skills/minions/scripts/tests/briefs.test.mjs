@@ -82,32 +82,14 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
   assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
   assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
-  assert.match(brief, /- when card 1 has to wait for another card .*minions edit 1 --after <card>.*--blocks 1 --act "1 wait for <card>"/);
+  assert.match(brief, /- when card 1 has to wait for another card .*: record the wait, minions edit 1 --after <card>, then answer as above\. The card stays out of work until that card is done/);
+  assert.match(brief, /^Not yours, or you cannot decide it: minions lead L1 --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
   assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);
   assert.equal(e.json(['show', '1']).blocked, false);
   const shape = openLead(ctx, 'escalated', e.events().find((x) => x.do === 'batch.open').id);
   assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
-}));
-
-test('a lead whose question names a reported batch offers the move that sends the batch back to work, and no such move once it is taken over', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['ask', 'which db?', ...parts({ meanwhile: 'postgres' }), '--card', '1']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.equal(e.json(['show', 'B1']).state, 'reported');
-  e.ok(['answer', 'Q1', 'wybierz sqlite', '--words', 'wybierz sqlite']);
-  const ctx = libCtx(e);
-  const lead = openLead(ctx, 'keeps', e.events().find((x) => x.do === 'question').id);
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /Built under the default: B1 \(reported\)/);
-  assert.match(brief, /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
-  e.ok(['takeover', 'B1', '--why', 'the answer changes the work']);
-  assert.equal(e.json(['show', 'B1']).state, 'open');
-  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
 }));
 
 test('a lead on a reported batch that waits to land offers the move that sends the batch back to work', withEnv({}, (e) => {
@@ -189,7 +171,7 @@ test('hook session-start: with no minions on PATH, every line names the tool by 
   }
 }));
 
-test('gate: not ready with blockers, debt, a red checkpoint check or a red standing probe; ready without', withEnv({}, async (e) => {
+test('gate: not ready with blockers, debt or a red checkpoint check; a probe of a done card red at the tip holds nothing; ready without', withEnv({}, async (e) => {
   const flag = path.join(e.base, 'red.flag');
   const full = script(e, 'full.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);\n`);
   setup(e);
@@ -228,8 +210,8 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   git(e.dir, 'rm', '-q', 'g.txt');
   git(e.dir, 'commit', '-q', '-m', 'side change that breaks the guard');
   const g = e.run(['gate']);
-  assert.equal(g.code, 1);
-  assert.match(g.out, /1 standing probe red/);
+  assert.equal(g.code, 0, g.all);
+  assert.doesNotMatch(g.out, /probe/);
 }));
 
 test('doctor and close', withEnv({}, (e) => {
@@ -385,4 +367,66 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   assert.match(line, /`export MINIONS_WS="\$PWD"; node \S+ \$MINIONS_WS`/);
   assert.ok(!line.includes(wt) && !line.includes(fs.realpathSync(wt)), line);
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'the brief started no container and no Docker process');
+}));
+
+const RESOURCE_LINE = /^Run every command that loads gpu as: `(.*)`$/m;
+
+test('a worker brief names the machine resource its cards need, the line that runs a command under it and how to hold it; a reviewer brief names the resource and the line; a brief whose cards need none carries none of it', withEnv({}, (e) => {
+  e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
+  setup(e);
+  e.ok(['add', 'train', '--c', 'works', '--area', 'a', '--needs', 'gpu', '--words', 'w']);
+  e.ok(['add', 'tidy', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const wb = e.ok(['brief', 'B1']);
+  assert.match(wb, /^## Resources your cards need$/m);
+  assert.match(wb, /^This machine's gpu is shared with every other board that uses it\. What loads it: loading or running a model\.$/m);
+  assert.equal(wb.match(RESOURCE_LINE)?.[1], 'minions use gpu -- <command>', wb);
+  assert.match(wb, /^It waits while another command uses gpu, runs yours, and frees gpu when yours ends\. Put only the command that loads gpu under it: no build, no test that leaves it alone, nothing of your own between two commands\. It may wait long, so start it in the background and wait for it to end\. A command you ran bare that loaded gpu goes into `found`\.$/m);
+  e.ok(['dispatch', '2']);
+  const tb = e.ok(['brief', 'B2']);
+  assert.doesNotMatch(tb, /shared with every other board|Run every command that loads|Resources your cards need/);
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  const rb = e.ok(['brief', 'V1']);
+  assert.match(rb, /^## Resources your cards need$/m);
+  assert.match(rb, /^This machine's gpu is shared with every other board that uses it\./m);
+  assert.equal(rb.match(RESOURCE_LINE)?.[1], 'minions use gpu -- <command>', rb);
+  assert.doesNotMatch(rb, /It waits while another command uses gpu/);
+}));
+
+test('a reviewer brief of cards that need no machine resource carries none of the resource text, though the machine has one', withEnv({}, (e) => {
+  e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
+  setup(e);
+  e.ok(['add', 'tidy', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  assert.doesNotMatch(e.ok(['brief', 'V1']), /Resources your cards need|shared with every other board|Run every command that loads/);
+}));
+
+test('the line a brief gives for a machine resource runs the command in the dev container when the checkout has one', withEnv({}, (e) => {
+  commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "resources" }\n', 'a dev container for the checkout');
+  e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
+  setup(e);
+  e.ok(['add', 'train', '--c', 'works', '--area', 'a', '--needs', 'gpu', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  // the dev container a test runs in has /.dockerenv, which makes the brief take its checkout for one inside a container: the file is hidden here
+  const hide = path.join(e.base, 'hide-dockerenv.cjs');
+  fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
+  const printed = (args) => {
+    const r = spawnSync(process.execPath, ['-r', hide, SCRIPT, ...args], { cwd: e.dir, encoding: 'utf8', env: e.env() });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const wb = printed(['brief', 'B1']);
+  const line = wb.match(RESOURCE_LINE)?.[1];
+  assert.match(line ?? '', /^minions use gpu -- devcontainer exec --workspace-folder (\S+|"[^"]+") <command>$/, wb);
+  assert.ok(line.includes(path.basename(wt)), line);
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  const rb = printed(['brief', 'V1']);
+  assert.match(rb.match(RESOURCE_LINE)?.[1] ?? '', /^minions use gpu -- devcontainer exec --workspace-folder (\S+|"[^"]+") <command>$/, rb);
 }));

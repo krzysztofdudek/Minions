@@ -34,7 +34,7 @@ test('event files with CRLF endings are read and appended to; unknown events and
   const other = { id: 'zzzzzzzz.1', n: 2, at: '2026-01-01T00:00:00Z', by: 'owner', via: 'x', words: 'w', do: 'card.add', no: 1, title: 'from windows', criteria: [], future: 1 };
   const odd = { id: 'zzzzzzzz.2', n: 3, at: '2026-01-01T00:00:00Z', by: 'lead', do: 'something.new', x: 1 };
   fs.writeFileSync(path.join(dir, 'zzzzzzzz.jsonl'), JSON.stringify(other) + '\r\n' + JSON.stringify(odd) + '\r\n');
-  e.ok(['add', '--tag', 'feature:work', 'mine', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'mine', '--words', 'add mine']);
   const j = e.json(['list', 'cards']);
   assert.deepEqual(j.cards.map((c) => [c.no, c.title]), [[1, 'from windows'], [2, 'mine']]);
   const mine = e.events().find((x) => x.title === 'mine');
@@ -170,15 +170,15 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal(e.run(['set', 'nonsense', '1']).code, 1);
   assert.equal(e.run(['set', 'wip', 'many']).code, 1);
   e.ok(['mode', 'strict', '--words', 'w']);
-  const r = e.run(['mode', 'fast']);
+  const r = e.run(['mode', 'fast', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /try: minions mode fast --words/);
+  assert.match(r.err, /setting mode is the console's: this call comes from agentA/);
   e.ok(['mode', 'fast', '--words', 'fast is fine']);
   assert.equal(e.json(['config'])['review.standard'], 'none');
-  assert.equal(e.run(['set', 'review.critical', 'checkpoint']).code, 1);
-  assert.equal(e.run(['set', 'intake', 'open']).code, 1);
+  assert.equal(e.run(['set', 'review.critical', 'checkpoint', '--by', 'agentA']).code, 1);
+  assert.equal(e.run(['set', 'intake', 'open', '--by', 'agentA']).code, 1);
   e.ok(['set', 'intake', 'closed', '--words', 'w']);
-  assert.equal(e.run(['set', 'runner.worker.cmd', 'x']).code, 1);
+  assert.equal(e.run(['set', 'runner.worker.cmd', 'x', '--by', 'agentA']).code, 1);
   for (const key of ['budget.usd.day', 'budget.tokens.day']) {
     const r = e.run(['set', key, '3']);
     assert.equal(r.code, 1, key);

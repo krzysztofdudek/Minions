@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import { liveAgent } from './moves.mjs';
-import { reportInFlight, reproStart, faultUnshown } from './batches.mjs';
+import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { twinToCancel } from './state.mjs';
+import { twinToCancel, STOP_FREES } from './state.mjs';
 import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { callState, coveringCalls, namedOf } from './calls.mjs';
 import { Holders, HELD_COLUMNS } from './holders.mjs';
+import { folderHolds } from './use.mjs';
 
 export function howLong(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);
@@ -50,8 +51,8 @@ function stoppedTwice(ctx, b) {
     const hold = b.stopHold(c);
     if (!hold || b.questionsOpen().some((q) => q.to === 'owner' && (q.blocks.includes(c.id) || q.card === c.id))) continue;
     out.push({
-      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: hold.last.answer.at, what: `card ${c.no} stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((q) => `Q${q.no}`).join(' ')}) and stays out of work until the owner answers`,
-      move: ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${c.no}`),
+      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: hold.last.answer.at, what: `card ${c.no} stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it stays out of work until ${STOP_FREES}, and has waited`,
+      move: ctx.cmd(`edit ${c.no} --add-c "<what the stops lacked>"`),
     });
   }
   return out;
@@ -77,6 +78,9 @@ function silentAgents(ctx, b, nowMs) {
     if (a.state !== 'running' || !pidAlive(a.pid)) continue;
     if (a.role === 'lead' && b.leads.get(a.ref)?.situation === 'wait') continue;
     const x = b.batches.get(a.ref);
+    // a command that waits for or uses a resource of this machine writes to no file while it waits: the table shows it at work
+    const rv = b.reviews.get(a.ref);
+    if ([x?.worktree, rv?.worktree].some((dir) => folderHolds(ctx.env, dir).length)) continue;
     const signs = [Date.parse(a.at), mtime(ctx.local('agents', `A${a.first}.log`))];
     if (x) {
       signs.push(Date.parse(x.lastEventAt ?? x.at));
@@ -101,9 +105,8 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
 
 // every open card for which Holders names nobody, one wait for each thing that stands: the cards behind it are in its wait, not in one of their own
 function unheldCards(ctx, b, known, nowMs) {
-  const faults = faultWaits(ctx, b);
-  const holders = new Holders(ctx, { unshown: new Set(faults.map((w) => w.ref)), nowMs });
-  const taken = new Set([...known, ...faults].filter((w) => !mayStay(w)).flatMap(waitIds));
+  const holders = new Holders(ctx, { nowMs });
+  const taken = new Set(known.filter((w) => !mayStay(w)).flatMap(waitIds));
   const byRoot = new Map();
   for (const col of HELD_COLUMNS) {
     for (const c of b.cardsIn(col)) {
@@ -159,27 +162,16 @@ function calledOn(b, w) {
 export function holderLine(ctx, card, nowMs = clockMs()) {
   const b = ctx.board();
   if (!HELD_COLUMNS.includes(b.column(card))) return null;
-  const faults = faultWaits(ctx, b);
-  const h = new Holders(ctx, { unshown: new Set(faults.map((w) => w.ref)), nowMs }).of(card);
+  const h = new Holders(ctx, { nowMs }).of(card);
   if (h.held) return { held: true, text: h.text };
-  const w = [...unheldWaits(ctx, nowMs), ...timed(b, faults, nowMs)].find((x) => !mayStay(x) && waitIds(x).includes(card.id));
+  const w = unheldWaits(ctx, nowMs).find((x) => !mayStay(x) && waitIds(x).includes(card.id));
   const called = w ? calledOn(b, w) : null;
   return called ? { held: true, text: called } : { held: false, text: `nobody${w ? ` since ${w.since}` : ''}: it waits for ${h.text}` };
 }
 
-export function unshownWaits(ctx, nowMs = clockMs()) {
-  const b = ctx.board();
-  return timed(b, faultWaits(ctx, b), nowMs);
-}
-
-// the card ids of the defects whose fault no command shows here: the lead decides those itself
-export function unshownIds(ctx) {
-  return new Set(unshownWaits(ctx).map((w) => w.ref));
-}
-
 export function allWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
-  return [...unheldWaits(ctx, nowMs).filter((w) => !isCardWait(w) || !calledOn(b, w)), ...unshownWaits(ctx, nowMs)].sort((x, y) => y.ms - x.ms);
+  return unheldWaits(ctx, nowMs).filter((w) => !isCardWait(w) || !calledOn(b, w)).sort((x, y) => y.ms - x.ms);
 }
 
 function timed(b, all, nowMs) {
@@ -191,25 +183,6 @@ function timed(b, all, nowMs) {
     w.line = `${w.what} for ${w.long}`;
   }
   return all.sort((x, y) => y.ms - x.ms);
-}
-
-function faultWaits(ctx, b) {
-  const tips = new Map();
-  const out = [];
-  for (const c of b.cardsIn('ready')) {
-    if (c.kind !== 'defect' || !b.inEngineTags(c) || c.unshownWork || b.dispatchBlockers(c).some((x) => x.kind !== 'question' || !b.takeable(x.question)) || b.unshaped(c)) continue;
-    const start = reproStart(ctx, c, tips);
-    if (!start) continue;
-    const bare = b.needsRepro(c);
-    const why = faultUnshown(ctx, c, start);
-    if (!bare && !why) continue;
-    out.push({
-      kind: 'unshown', key: `unshown:${c.id}`, ref: c.id, cards: [c.id], since: c.at,
-      what: bare ? `card ${c.no} has nothing a command can run to show its fault` : `card ${c.no} waits for its fault to be shown${why === 'unreproduced' ? ', and its worker could not reproduce it' : ''}`,
-      move: ctx.cmd(`probe ${c.no} "<a command that fails on ${b.branchOf(c.repo ?? null)} now>"`),
-    });
-  }
-  return out;
 }
 
 export function mentions(e, id) {
@@ -230,17 +203,13 @@ export function waitIds(w) {
   return [...new Set([w.ref, ...w.cards])];
 }
 
-// a wait past its limit, or past it again since its last call closed, gets the next call; a defect nothing shows gets it at once
+// a wait past its limit, or past it again since its last call closed, gets the next call
 export function waitState(b, w, nowMs = clockMs()) {
-  const named = [...b.leads.values()].filter((l) => l.situation === 'wait' && l.key === w.key && (w.kind === 'unshown' || Date.parse(l.at) >= Date.parse(w.since)));
-  const answered = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer?.by === 'owner' && !q.answer.rewritten && q.blocks.includes(w.ref)) : [];
-  // the calls that asked him what the lead now decides itself count no more
-  const asked = w.kind === 'unshown' ? named.filter((l) => [...b.questions.values()].some((q) => b.originOf(q).id === l.outcome?.made && (b.takeable(q) || q.answer?.takenBack))) : [];
+  const named = [...b.leads.values()].filter((l) => l.situation === 'wait' && l.key === w.key && Date.parse(l.at) >= Date.parse(w.since));
   const ids = waitIds(w);
   const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
-  const st = callState(b, calls, ids, Math.max(0, ...answered.map((q) => q.answer.n), ...asked.map((l) => l.n)));
+  const st = callState(b, calls, ids);
   if (w.kind === 'stopped') return { ...st, spent: false, raise: w.over && st.raise && !st.closed.length };
-  if (w.kind === 'unshown') return st;
   const closedAt = st.closed.reduce((at, l) => Math.max(at, Date.parse(l.closedAt)), 0);
   const due = w.over && nowMs - closedAt >= b.config.get('wait.limit') * 60000;
   return { ...st, raise: st.raise && due, spent: st.spent && (due || st.open.length > 0) };

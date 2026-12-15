@@ -11,11 +11,10 @@ const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport {
 const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
 m('lead', label, '--note', 'settled it');
 `;
-// a lead that writes the owner's tick up for him before it closes its call: a tick is closed only once it is written up
+// a lead call that leaves the owner's tick to the lead, who puts it to him: a call asks the owner nothing
 const LEAD_ASKS = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-if (label === 'L1') m('ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '4');
-if (label === 'L2') m('defer', '3', '--why', 'not now');
-m('lead', label, '--note', 'settled it');
+if (label === 'L1') m('lead', label, '--waits', '--note', 'the owner looks at the new screen on his phone and ticks it');
+if (label === 'L2') { m('defer', '3', '--why', 'not now'); m('lead', label, '--note', 'settled it'); }
 `;
 const DIES = `${HEAD}process.exit(1);\n`;
 
@@ -66,9 +65,10 @@ test('with a lead runner the engine raises one lead call per thing and none for 
   assert.match(brief(e, 'L2'), /^When the cards were proposed without the owner/m);
   assert.doesNotMatch(brief(e, 'L1'), /^When the cards were proposed without the owner/m);
   assert.match(brief(e, 'L1'), /^Card 4 \(the new screen\) is done, and 1 criterion of the owner waits for his tick: "it looks right on the phone"\.$/m);
-  assert.match(brief(e, 'L1'), /--nothing-waits --card 4 --look <card>\/<exhibit>/);
+  assert.match(brief(e, 'L1'), /lead L1 --waits --note "<what the owner is to answer, and what he looks at>"/);
   assert.match(brief(e, 'L2'), /^Card 3 \(third idea\) is in consideration: taken in by lead at .*: worth a look\. For the owner: You would see more\.$/m);
-  assert.equal(of(e, 'question').length, 1, 'the lead wrote the owner\'s tick up, and asked nothing else');
+  assert.equal(of(e, 'question').length, 0, 'a call asks the owner nothing: the tick waits for the lead');
+  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '4']);
   assert.deepEqual(moves(e).filter((x) => x.settle), [], 'what a lead settled is no move of the console');
 
   e.ok(['add', 'fourth idea', '--kind', 'idea', '--plain', 'You would keep your place.']);
@@ -77,7 +77,7 @@ test('with a lead runner the engine raises one lead call per thing and none for 
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '5']]);
 }));
 
-test('a lead that ends as often as attempts allows without settling an idea brings the owner one question about it, which goes once the idea no longer waits', withEnv({}, async (e) => {
+test('a lead that ends as often as attempts allows without settling an idea leaves it to whoever leads the board: the owner is not asked, it is a move of the console, and the call closes once the idea no longer waits', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
@@ -91,13 +91,13 @@ test('a lead that ends as often as attempts allows without settling an idea brin
   await settle(e);
   assert.match(tick(e), /A2 lead lead started on L1/);
   await settle(e);
-  assert.match(tick(e), /Q1 to the owner/);
+  assert.doesNotMatch(tick(e), /to the owner|lead started/);
   tick(e);
   tick(e);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 1], 'one call and one question, however many rounds pass');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1']]);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 0], 'one call and no question, however many rounds pass');
+  assert.equal(moves(e).filter((x) => x.settle).length, 1, 'the idea is the console\'s move');
   e.ok(['drop', '2', '--why', 'not worth doing']);
-  assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
+  tick(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
   assert.deepEqual(e.json(['owner']).waiting, []);
   assert.deepEqual(moves(e).filter((x) => x.settle), []);
@@ -153,7 +153,7 @@ test('a question on a card in consideration that does not hold it leaves the car
   assert.equal(considering().length, 0);
 }));
 
-test('a lead raised for a tag tick writes it up with --tag; closing the call while the tick still waits is refused, and once the question is written up it closes', withEnv({}, async (e) => {
+test('a lead raised for a tag tick leaves it to the lead, who writes it up with --tag; closing the call while the tick still waits is refused, and once the question is written up it closes', withEnv({}, async (e) => {
   const REFUSES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
 m('lead', label, '--note', 'nothing to do');
 `;
@@ -165,8 +165,8 @@ m('lead', label, '--note', 'nothing to do');
   await settle(e);
   const lead = brief(e, 'L1');
   assert.match(lead, /^The tag rel is open, and 1 criterion of the owner waits for his tick: "it ships"\.$/m);
-  assert.match(lead, /--nothing-waits --tag rel --look <card>\/<exhibit>/);
-  assert.doesNotMatch(lead, /^Decide it yourself when it is technical/m, 'the owner\'s tick is not the lead\'s to decide');
+  assert.match(lead, /lead L1 --waits --note "<what the owner is to answer, and what he looks at>"/);
+  assert.doesNotMatch(lead, /^Decide it yourself/m, 'the owner\'s tick is not the lead\'s to decide');
   assert.equal(e.json(['show', 'L1']).state, 'open', 'the close the lead tried was refused');
   const refused = e.run(['lead', 'L1', '--note', 'nothing to do']);
   assert.notEqual(refused.code, 0);
@@ -276,7 +276,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   assert.equal(ticks().length, 1);
 }));
 
-test('a tick whose lead gave up is asked of the owner; a card filed from his earlier answer withdraws that question, and the tick comes back to a lead once the card is done', withEnv({}, async (e) => {
+test('a tick whose lead gave up waits for whoever leads the board: the owner is not asked and it is a move of the console; a card filed from his earlier answer ends the call, and the tick comes back to a lead once the card is done', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
@@ -284,12 +284,13 @@ test('a tick whose lead gave up is asked of the owner; a card filed from his ear
   e.ok(['answer', 'Q1', NO, '--words', NO]);
   assert.match(tick(e), /L1 tick on 1/);
   await settle(e);
-  assert.match(tick(e), /Q2 to the owner/);
-  assert.deepEqual(moves(e).filter((x) => x.settle === 'tick'), [], 'the owner has the question now');
+  assert.doesNotMatch(tick(e), /to the owner/);
+  assert.equal(of(e, 'question').length, 1);
+  assert.ok(moves(e).some((x) => x.settle === 'tick'), 'the console has the move');
   fileFrom(e, { cmd: '--from Q1' });
   e.ok(['accept', '2', '--note', 'it finishes the screen he has not ticked']);
   e.ok(['edit', '2', '--for', 'owner', '--words', 'w']);
-  assert.match(tick(e), /Q2 withdrawn: what it was about no longer waits/);
+  tick(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
   e.ok(['done', '2', '--words', 'w']);
   assert.match(tick(e), /L2 tick on 1/);
@@ -328,7 +329,7 @@ test('ten cards of one tag taken into consideration by a live console raise no l
   assert.deepEqual(calls[0].cards.map((id) => e.events().find((x) => x.id === id).no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   const brief = e.ok(['brief', 'L1']);
   assert.match(brief, /^10 cards of the tag rel are in consideration, and they are settled together\. Card 1 \(idea 1\)/m);
-  assert.match(brief, /--look plan:rel --act "1 accept 1 2 3 4 5 6 7 8 9 10"/);
+  assert.match(brief, /letting 1 2 3 4 5 6 7 8 9 10 into Ready is the owner's, and the lead puts it to him: minions lead L1 --waits --note/);
 }));
 
 test('a card that an open question to the owner would accept raises no call; the cards it does not name are one call', withEnv({}, async (e) => {

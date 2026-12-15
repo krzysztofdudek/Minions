@@ -8,7 +8,7 @@ import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
-test('the worker of an open batch edits none of its cards; on an accepted card only the owner removes or changes a judged criterion', withEnv({}, (e) => {
+test('the worker of an open batch edits none of its cards; on an accepted card only the console or the owner removes or changes a judged criterion', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'page', '--c', '[run] it builds', '--c', '[see] it reads well', '--area', 'p', '--words', 'make the page']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -17,14 +17,14 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.match(own.err, /you carry B1: its worker does not edit its cards/);
   assert.match(own.err, /^do: /m);
   e.ok(['cancel', 'B1', '--why', 'reshape']);
-  const drops = e.run(['edit', '1', '--replace-c', '[run] it builds']);
+  const drops = e.run(['edit', '1', '--replace-c', '[run] it builds', '--by', 'agentA']);
   assert.equal(drops.code, 1);
-  assert.match(drops.err, /removing a criterion of card 1/);
-  const changes = e.run(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it looks fine', '--replace-c', '[run] it has a title']);
+  assert.match(drops.err, /removing a criterion of card 1.* is the console's: this call comes from agentA/);
+  const changes = e.run(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it looks fine', '--replace-c', '[run] it has a title', '--by', 'agentA']);
   assert.equal(changes.code, 1);
-  assert.match(changes.err, /changing the \[see\] criterion 2 of card 1/);
-  assert.equal(e.run(['edit', '1', '--kind', 'idea']).code, 1);
-  assert.equal(e.run(['edit', '1', '--class', 'routine']).code, 1);
+  assert.match(changes.err, /changing the \[see\] criterion 2 of card 1.* is the console's/);
+  assert.equal(e.run(['edit', '1', '--kind', 'idea', '--by', 'agentA']).code, 1);
+  assert.equal(e.run(['edit', '1', '--class', 'routine', '--by', 'agentA']).code, 1);
   e.ok(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it reads well', '--replace-c', '[run] it has a title']);
   e.ok(['edit', '1', '--class', 'critical']);
   assert.equal(e.json(['show', '1']).class, 'critical');
@@ -36,7 +36,7 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.equal(e.json(['show', '2']).column, 'dropped');
 }));
 
-test('fine clears a protection change; it is the owner\'s', withEnv({}, (e) => {
+test('fine clears a protection change; it is an act of the console', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\n', 'tests');
   e.ok(['add', 'trim the tests', '--c', '[see] fine', '--area', 't', '--words', 'trim']);
@@ -44,10 +44,10 @@ test('fine clears a protection change; it is the owner\'s', withEnv({}, (e) => {
   commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(e.ok(['health']), /^protection changes: 1/m);
-  assert.equal(e.run(['fine', 'B1']).code, 1);
-  assert.match(e.ok(['fine', 'B1', '--words', 'that test was obsolete']), /B1: the protection change is fine; the flag clears/);
+  assert.equal(e.run(['fine', 'B1', '--by', 'agentA']).code, 1);
+  assert.match(e.ok(['fine', 'B1']), /B1: the protection change is fine; the flag clears/);
   assert.match(e.ok(['health']), /^protection changes: 0/m);
-  assert.equal(e.run(['fine', 'B1', '--words', 'again']).code, 1);
+  assert.equal(e.run(['fine', 'B1']).code, 1);
 }));
 
 test('doctor names a damaged line of an event file, and the fold goes on without it', withEnv({ git: false }, (e) => {

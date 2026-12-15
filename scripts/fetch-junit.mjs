@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Fetches the test results of the release run of one commit, its CI run on main, and writes them as one JUnit report, which a check reads for each test's outcome.
+// Fetches the test results of the CI run of one commit on one branch, and writes them as one JUnit report, which a check reads for each test's outcome.
 //   node scripts/fetch-junit.mjs <commit> <report file>
+// The branch is the one MINIONS_CI_BRANCH names, which the board sets when it runs the check after a CI result of its push branch;
+// without it, the branch is main, so the full check of a release reads the release run.
 // The commit is given by its full name, as `git rev-parse HEAD` prints it. The report is written in the folder the command runs in.
 // Exit codes: 0 when the run passed, 1 when the run is missing, unfinished, has no results or did not pass, 2 on a wrong call.
 // A run that did not pass still writes its report, so the outcomes of its failed tests are read.
@@ -14,6 +16,7 @@ import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
 const WORKFLOW = 'ci';
 // a release is a push to main; a push to next of the same commit has a run of its own, which a release does not read
 const RELEASE_BRANCH = 'main';
+const CI_BRANCH = 'MINIONS_CI_BRANCH';
 // the CI workflow keeps the report of each job as an artifact whose name starts with junit-
 const ARTIFACTS = 'junit-*';
 // a test that several jobs ran counts by the outcome that says most about the run: a failure in any system fails it
@@ -85,7 +88,8 @@ function main(args) {
   if (!commit || !report || rest.length) return fail(USAGE, 2);
   if (!SHA.test(commit)) return fail(`${USAGE}: the commit must be given by its full name, 40 characters, as git rev-parse HEAD prints it`, 2);
   const short = commit.slice(0, 7);
-  const listed = gh(['run', 'list', '--workflow', WORKFLOW, '--branch', RELEASE_BRANCH, '--commit', commit, '--limit', '5', '--json', 'databaseId,status,conclusion']);
+  const branch = process.env[CI_BRANCH] || RELEASE_BRANCH;
+  const listed = gh(['run', 'list', '--workflow', WORKFLOW, '--branch', branch, '--commit', commit, '--limit', '5', '--json', 'databaseId,status,conclusion']);
   if (!listed.ok) return fail(`cannot list the CI runs of commit ${short}: ${listed.said}`);
   let runs;
   try {
@@ -94,7 +98,7 @@ function main(args) {
     return fail(`cannot read the CI runs of commit ${short} from GitHub`);
   }
   const run = runs[0];
-  if (!run) return fail(`no CI run of commit ${short} on GitHub for the branch ${RELEASE_BRANCH}, so there are no test results to fetch`);
+  if (!run) return fail(`no CI run of commit ${short} on GitHub for the branch ${branch}, so there are no test results to fetch`);
   const what = `CI run ${run.databaseId} of commit ${short}`;
   if (run.status !== 'completed') return fail(`${what} is not finished, so its test results are not all there yet`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-junit-'));

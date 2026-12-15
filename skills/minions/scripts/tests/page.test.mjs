@@ -98,7 +98,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
     assert.equal((await moment(`state?since=${encodeURIComponent(later)}`)).since.words, 0, 'a page that gives a later moment counts from it');
     assert.equal((await get('state?since=yesterday')).status, 400);
     assert.equal(state.today.landed, 1);
-    assert.deepEqual(state.health.debt.limit, { cards: 15, lines: 2000 });
+    assert.deepEqual(state.health.debt.limit, { cards: null, lines: null });
     assert.equal(state.health.protection.value, 1);
     const prot = await json('state?health=protection');
     assert.equal(prot.items[0].label, 'B1');

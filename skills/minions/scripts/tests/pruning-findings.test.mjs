@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, probeScript, olderRecordCard } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -31,8 +31,11 @@ const knocks = (e) => e.json(['show', 'X1']).knocks;
 // a proposal stands under requirement 1, then the owner prunes the branch; a review, a worker and a second review knock on it after
 function knockedThreeWays(e) {
   const d = landedUnderRequirement(e);
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
+  inbox(e, 'V1', { covered: 'all', findings: [] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  e.ok(['add', '--tag', 'feature:work', 'invoices could be sent by post', '--kind', 'requirement', '--from', '1', '--plain', PLAIN, '--c', '[see] every line is counted']);
+  olderRecordCard(e, 3, { by: 'r1', from: e.events().find((x) => x.do === 'review.open').id, beyond: true, finding: true });
+  assert.equal(e.json(['show', '3']).stage, 'proposed');
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const out = e.ok(['dispatch', '4']);
   const wt = wtOf(out);
@@ -74,7 +77,8 @@ test('a finding or a proposed requirement under a pruning is closed with a point
   const out = e.ok(['report', 'B3', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: 'done' }, found: [
     { title: 'a statement misses a credit note', plain: PLAIN, kind: 'defect', probe: fail, breaks: { card: 4, quote: 'a credit note lowers the total' } },
   ] }) });
-  assert.match(out, /^filed 6 ready \(defect from B3\) · blocked by requirement 1, pruned by X1$/m, 'a finding that names what it breaks and does not name the pruning is a defect as before, standing under the card it breaks, whose branch is pruned');
+  assert.match(out, /^filed 6 ideas \(waits for the owner: /m, 'a finding that names what it breaks and does not name the pruning is a defect as before, waiting on the list of findings');
+  assert.match(e.ok(['show', '6']), /^blocked by: requirement 1, pruned by X1$/m, 'it stands under the card it breaks, whose branch is pruned');
   assert.equal(knocks(e), 3, 'and is not counted on the pruning');
 
   const wrong = e.run(['report', 'B3', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: 'done' }, found: [{ title: 'x', plain: PLAIN, beyond: true, pruned: 'X9' }] }) });

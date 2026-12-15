@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, midday, track } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
-import { partsProblem } from '../lib/asked.mjs';
+import { NEWS_WAIT } from '../lib/news.mjs';
 import { S, HEAD, go, DIES, STUCK, STUCK_THEN_HELD, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started, coming, openQuestions } from './engine-kit.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
@@ -105,7 +105,7 @@ test('engine: a landing its worker records while a round of the engine runs is r
   assert.equal(of(e, 'batch.land').length, 1);
 }));
 
-test('engine: a worker that dies is started again, then the batch escalates; without a lead runner the owner is asked once', withEnv({}, async (e) => {
+test('engine: a worker that dies is started again, then the batch escalates; without a lead runner its call waits for whoever leads the board, and the owner is not asked', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -118,21 +118,13 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   await settle(e);
   const t3 = tick(e);
   assert.match(t3, /L1 escalated on B1/);
-  const qs = of(e, 'question');
-  assert.equal(qs.length, 1);
-  assert.equal(qs[0].text, 'Work failed several times: try again another way, split it into smaller pieces, or leave it?');
-  assert.equal(qs[0].context, 'It came back unfinished each time, and nobody is set up to decide it in your place. This is about: “make it”');
-  assert.equal(partsProblem({ ...qs[0], options: qs[0].options, nothing: qs[0].waits === 'nothing', held: qs[0].waits === 'held' }), null);
-  assert.match(qs[0].detail, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
-  assert.match(e.ok(['show', 'Q1']), /^for agents: L1 needs a decision and no lead runner is set: /m);
+  assert.doesNotMatch(t3, /to the owner/);
   tick(e);
-  assert.equal(of(e, 'question').length, 1);
-  assert.equal(of(e, 'agent.start').length, 2);
-  e.ok(['answer', 'Q1', 'cancel it', '--words', 'cancel it']);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual([of(e, 'question').length, of(e, 'agent.start').length, e.json(['show', 'L1']).state], [0, 2, 'open']);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'L1'), [['lead', 'L1', 'whoever leads the board']]);
 }));
 
-test('engine: a batch that comes back after its last allowed takeover goes to the owner, not to a lead', withEnv({}, async (e) => {
+test('engine: a batch that comes back after its last allowed takeover waits for whoever leads the board: no lead call and no question to the owner', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
@@ -143,21 +135,23 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
   e.ok(['takeover', 'B1', '--why', 'two']);
   assert.match(tick(e), /A2 worker w1-3 started on B1/);
   await settle(e);
-  const t = tick(e);
-  assert.match(t, /Q1 to the owner: B1 \(cards 1\) came back after 2 takeovers/);
-  assert.equal(of(e, 'lead.open').length, 0);
-  const q = of(e, 'question')[0];
-  assert.equal(q.to, 'owner');
-  assert.match(q.text, /^Work came back after being handed to a new worker 2 times, the most allowed: /);
-  assert.equal(q.waits, 'held');
-  assert.equal(partsProblem({ ...q, held: true }), null);
+  assert.doesNotMatch(tick(e), /to the owner|escalated/);
   tick(e);
-  assert.equal(of(e, 'question').length, 1);
-  assert.equal(of(e, 'agent.start').length, 2);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length, of(e, 'agent.start').length], [0, 0, 2]);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['lead', 'B1', 'whoever leads the board']]);
 }));
 
-test('engine: a critical batch gets a reviewer; a confirmed finding goes back to a new worker; the fix lands', withEnv({}, async (e) => {
-  setup(e);
+// a worker that says, each time, how its work meets the card's criteria as they read now
+const MEETS = `${HEAD}const f = 'work-' + label + '.txt';
+fs.writeFileSync(fs.existsSync(f) ? 'fixed-' + label + '.txt' : f, 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { 1: { state: 'done', note: 'see ' + f, criteria: 'it is safe, and the fix is in' } } }));
+m('report', label);
+`;
+
+test('engine: a critical batch gets a reviewer; after a confirmed finding a worker that keeps no thread is not replaced until something new comes; an edit of the criteria of its card brings a new worker whose fix lands', withEnv({}, async (e) => {
+  setup(e, { worker: MEETS });
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
@@ -168,6 +162,9 @@ test('engine: a critical batch gets a reviewer; a confirmed finding goes back to
   assert.match(t2, /A2 reviewer r1 started on V1/);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.doesNotMatch(tick(e), /A3/);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['worker', 'B1', NEWS_WAIT]]);
+  e.ok(['edit', '1', '--add-c', '[see] the fix is in']);
   assert.match(tick(e), /A3 worker w1 started on B1/);
   await settle(e);
   tick(e);
@@ -198,7 +195,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
 test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'remote.mjs', REMOTE), '--words', 'use the script']);
-  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote']).code, 1);
+  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote', '--by', 'agentA']).code, 1);
   assert.equal(e.run(['set', 'runner.reviewer.session', 'elsewhere', '--words', 'w']).code, 1);
   e.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'the reviewer runs in another session']);
   assert.match(e.ok(['runner']), /reviewer: .* · session remote/);
@@ -356,7 +353,7 @@ test('engine: a stuck call does not close with a decision while its question is 
   await settle(e);
 }));
 
-test('engine: a stuck question whose call was closed while it stayed open gets another call, and after attempts calls the owner one question whose answer starts the worker', withEnv({}, async (e) => {
+test('engine: a stuck question whose call was closed while it stayed open gets no other call until something new comes, and no question to the owner; the answer of whoever leads the board starts the worker', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
@@ -364,16 +361,13 @@ test('engine: a stuck question whose call was closed while it stayed open gets a
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
-  for (const n of [1, 2]) {
-    assert.match(tick(e), new RegExp(`L${n} stuck on Q1\\n.*lead lead started on L${n}`));
-    await settle(e);
-    const ctx = engineCtx(e.dir, e.env());
-    ctx.append([{ do: 'lead.close', lead: of(e, 'lead.open')[n - 1].id, note: 'decided', outcome: { failed: true } }]);
-  }
-  assert.match(tick(e), /L3 stuck on Q1\n.*Q2 to the owner/);
-  tick(e);
-  assert.deepEqual([started(e).filter((r) => r === 'lead').length, of(e, 'question').length], [2, 2]);
-  e.ok(['answer', 'Q2', 'use sqlite', '--words', 'use sqlite']);
+  assert.match(tick(e), /L1 stuck on Q1\n.*lead lead started on L1/);
+  await settle(e);
+  engineCtx(e.dir, e.env()).append([{ do: 'lead.close', lead: of(e, 'lead.open')[0].id, note: 'decided', outcome: { failed: true } }]);
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /L2|to the owner/);
+  assert.deepEqual([started(e).filter((r) => r === 'lead').length, of(e, 'question').length], [1, 1]);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'Q1'), [['lead', 'Q1', NEWS_WAIT]]);
+  e.ok(['answer', 'Q1', 'use sqlite']);
   assert.match(tick(e), /worker w1 started on B1/);
   await settle(e);
 }));
@@ -395,10 +389,7 @@ test('engine: a stuck call whose question was answered before its lead starts is
   assert.equal(e.json(['show', 'L1']).state, 'closed');
 }));
 
-const POINTS_AT_OWNER = `${HEAD}const asked = m('ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1');
-const no = asked.stdout.match(/^Q(\\d+) asked/m)[1];
-m('answer', 'Q1', 'asked the owner: Q' + no);
-m('lead', label, '--made', 'Q' + no, '--note', 'only the owner knows which database');
+const POINTS_AT_OWNER = `${HEAD}m('lead', label, '--waits', '--note', 'only the owner knows which database');
 `;
 
 const STUCK_THEN_SEES = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
@@ -426,6 +417,10 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
   assert.match(tick(e), /L1 stuck on Q1/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(of(e, 'question').length, 1);
+  const asked = e.ok(['ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1']);
+  const no = asked.match(/^Q(\d+) asked/m)[1];
+  e.ok(['answer', 'Q1', `asked the owner: Q${no}`]);
   assert.match(e.ok(['show', 'Q1']), /answered by lead: asked the owner: Q2/);
   assert.match(e.ok(['show', 'Q2']), /^meanwhile card 2 waits$/m);
   assert.doesNotMatch(tick(e), /worker w1 started on B1/);
@@ -445,26 +440,23 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
   assert.equal(of(e, 'batch.open').length, 1);
 }));
 
-test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({ env: midday() }, async (e) => {
+test('engine: a reached daily budget stops new agents and asks the owner nothing: it is a named wait', withEnv({ env: midday() }, async (e) => {
   setup(e);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   const t1 = tick(e);
   assert.match(t1, /A1 worker w1 started on B1/);
-  assert.match(t1, /Q1 to the owner: Today's limit on helpers started is reached: raise it, or wait for tomorrow\?/);
+  assert.doesNotMatch(t1, /to the owner/);
   await settle(e);
   tick(e);
   tick(e);
   assert.equal(of(e, 'agent.start').length, 1);
-  assert.equal(of(e, 'question').length, 1);
-  const budget = of(e, 'question')[0];
-  assert.deepEqual([budget.waits, budget.meanwhile, budget.default], ['option', 2, undefined], 'the work waits for tomorrow meanwhile, and that is no default an answer could go against');
-  assert.match(e.ok(['show', 'Q1']), /^meanwhile the work goes on with option 2: wait for tomorrow$/m);
-  assert.doesNotMatch(e.ok(['show', 'Q1']), /^default:/m);
+  assert.equal(of(e, 'question').length, 0);
   assert.equal(of(e, 'batch.open').length, 1);
   const st = e.json(['board']);
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
+  assert.deepEqual(st.board.holds.map((h) => [h.kind, h.stops]), [['budget', true]]);
   assert.match(st.board.engine.why, /the daily budget of agents is used|no server runs the engine/);
 }));
 

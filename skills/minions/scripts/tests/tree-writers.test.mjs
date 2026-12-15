@@ -89,7 +89,7 @@ test('a branch is written only by default; the owner\'s words set it to the sess
   assert.match(e.run(['branch', '1', 'maybe', '--words', 'x']).err, /a branch is written, decide or ask, got maybe/);
 }));
 
-test('a proposal under a branch set to ask me reaches the owner', withEnv({}, (e) => {
+test('a finding beyond what is written that a review finds under a branch set to ask me is a task, no requirement, that waits for the owner on the list of findings, and no lead decides it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
@@ -102,6 +102,11 @@ test('a proposal under a branch set to ask me reaches the owner', withEnv({}, (e
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ done: ['[see] it is settled'], title: 'invoices could be sent by post', plain: 'A customer who wants paper gets none.', blocks: false, about: 2, beyond: true, kind: 'requirement' }] }));
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^proposal 3 goes to the owner, since its branch is set to ask you$/m);
-  assert.ok(e.json(['owner']).waiting.some((x) => (x.cards ?? []).includes(3)));
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  assert.match(v, /^V1 findings: 1 batch leaves the debt · 1 card filed \(3\)$/m);
+  assert.doesNotMatch(v, /goes to the owner/);
+  assert.equal(e.json(['show', '3']).kind, 'task', 'an agent files no requirement');
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [3]);
+  assert.ok(!e.json(['owner']).waiting.some((x) => (x.cards ?? []).includes(3)));
+  assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
 }));

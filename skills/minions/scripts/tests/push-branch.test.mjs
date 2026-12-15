@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git, script, until, PATIENCE, explainFailure } from './helpers.mjs';
 import { setup, settle, of } from './engine-kit.mjs';
-import { engineLoop } from '../lib/engine.mjs';
+import { engineLoop, engineCtx } from '../lib/engine.mjs';
+import { watchEvents } from '../lib/watch.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
 import { fakeGh, fakeCi, bareRemote, landCard } from './push-kit.mjs';
 
@@ -35,7 +36,7 @@ test('push: after a landing the target\'s tip is on the branch push.branch names
   assert.doesNotMatch(e.ok(['health']), /push after landing/);
 }));
 
-test('push: a branch on the remote that holds commits the target lacks is not overwritten, and the owner is asked once', withEnv({}, async (e) => {
+test('push: a branch on the remote that holds commits the target lacks is not overwritten, and the owner is asked nothing: next and the watch name the wait', withEnv({}, async (e) => {
   setup(e);
   const remote = bareRemote(e);
   const gh = fakeGh(e, 'none');
@@ -50,11 +51,10 @@ test('push: a branch on the remote that holds commits the target lacks is not ov
   assert.match(said, /not pushed: origin\/next at \w+ holds commits \S+ lacks, and the engine never forces a push/);
   assert.equal(remote.at('next'), theirs);
   assert.deepEqual(of(e, 'push').map((p) => p.state), ['refused', 'refused']);
-  const asked = of(e, 'question').filter((q) => q.about === 'push:');
-  assert.equal(asked.length, 1);
-  assert.match(asked[0].text, /set it straight by hand, or stop pushing\?$/);
   e.ok(['_engine', '--once'], { env: gh.env });
-  assert.equal(of(e, 'question').filter((q) => q.about === 'push:').length, 1, 'asked once');
+  assert.equal(of(e, 'question').length, 0, 'nobody is asked');
+  assert.match(e.ok(['next']), /^\S+ is not pushed since .+: origin\/next at \w+ holds commits it lacks, and the engine never forces a push; it pushes again once that branch holds nothing it lacks$/m);
+  assert.deepEqual(watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'delivery').map((x) => x.key.split(':').slice(0, 2).join(':')), ['delivery:push']);
   assert.match(e.ok(['health']), /push after landing: not pushed: origin\/next at \w+ holds commits/);
 }));
 
@@ -79,8 +79,8 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   const card = e.json(['show', '2']);
   assert.equal(card.kind, 'defect');
   assert.equal(card.column, 'ideas', 'the lead decides it, as any idea an agent files about commissioned work');
-  assert.equal(card.plain, null, 'the tool writes no line of its own');
-  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'plain').length, 0, 'an idea gets its line with the other ideas that lack one');
+  assert.equal(card.plain, card.title, 'a card the tool files carries its title as the owner\'s line');
+  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'plain').length, 0, 'no call is opened to write its line');
   assert.match(card.title, /^CI fails on next: test \(windows-latest\)$/);
   assert.match(card.why, /2 failing tests no requirement names: landing keeps the tip; hub restarts on a new plugin/);
   assert.match(card.why, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
@@ -300,4 +300,41 @@ test('push: each failing test of a red CI run that a criterion names gets one ca
   ci.red(second, 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 3 holds it already`));
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^Test /.test(c.title)).length, 1, 'one card per test, not one per run');
+}));
+
+test('push: a red test whose card is in Checking, or put away, is still held by that card: a later red run of both tests files no new card for either', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  e.ok(['add', 'the hub restarts on a new plugin', '--kind', 'requirement', '--c', '[run] the hub restarts', '--words', 'agreed']);
+  e.ok(['probe', '1', '--test', 'hub restarts on a new plugin', '--criterion', '1']);
+  e.ok(['add', 'a landing keeps the tip', '--kind', 'requirement', '--c', '[run] the tip stays', '--words', 'agreed']);
+  e.ok(['probe', '2', '--test', 'landing keeps the tip', '--criterion', '1']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^Test /.test(c.title));
+  const no = (name) => String(testCards().find((c) => c.title.includes(name)).no);
+  assert.equal(testCards().length, 2, 'SETUP: one card for each red test');
+  const hub = no('hub restarts');
+  const tip = no('keeps the tip');
+  e.ok(['probe', hub, 'test -f {dir}/work-B2.txt']);
+  e.ok(['edit', hub, '--class', 'routine', '--difficulty', 'mechanical', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
+  e.ok(['accept', hub, '--note', 'a fault in work the owner accepted']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /B2 dispatched/);
+  await settle(e);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(e.json(['show', hub]).column, 'checking', 'SETUP: the card of one test landed and waits in Checking');
+  e.ok(['defer', tip, '--why', 'it waits for a later release', '--words', 'put it away']);
+  assert.equal(e.json(['show', tip]).column, 'parked', 'SETUP: the card of the other test is put away');
+  await landCard(e, 'make more', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
+  const said = e.ok(['_engine', '--once'], { env: ci.env });
+  assert.match(said, /is red: card \d+ holds it already/);
+  assert.doesNotMatch(said, /filed card/);
+  assert.equal(testCards().length, 2, 'no new card for either test');
+  assert.deepEqual([e.json(['show', hub]).column, e.json(['show', tip]).column], ['checking', 'parked']);
 }));

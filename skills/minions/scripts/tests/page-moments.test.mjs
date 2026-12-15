@@ -16,11 +16,14 @@ const [root, server, views, cli, moments] = process.argv.slice(2);
 const frozen = Date.now();
 Date.now = () => frozen;
 const { createRequire, syncBuiltinESMExports } = await import('node:module');
+const { pathToFileURL } = await import('node:url');
 const threads = createRequire(import.meta.url)('node:worker_threads');
 const Thread = threads.Worker;
 threads.Worker = class extends Thread {
   constructor(file, options = {}) {
-    super('Date.now = () => ' + frozen + '; import(' + JSON.stringify(String(file)) + ');', { ...options, eval: true });
+    // On Windows the loader reads a drive path as a URL whose scheme is the drive letter, so the worker's file goes in as a file URL.
+    const href = file instanceof URL ? file.href : pathToFileURL(String(file)).href;
+    super('Date.now = () => ' + frozen + '; import(' + JSON.stringify(href) + ');', { ...options, eval: true });
   }
 };
 syncBuiltinESMExports();
@@ -49,7 +52,7 @@ const fromScratch = () => sinces.map((since) => {
 const got1 = await fromCache();
 const builds1 = cache.builds();
 const want1 = fromScratch();
-execFileSync(process.execPath, [cli, 'add', 'a later card', '--c', 'it works', '--area', 'a', '--words', 'w'], { cwd: root, env: process.env, stdio: 'pipe' });
+execFileSync(process.execPath, [cli, 'add', 'a later card', '--c', 'it works', '--area', 'a', '--words', 'a later card'], { cwd: root, env: process.env, stdio: 'pipe' });
 const got2 = await fromCache();
 const builds2 = cache.builds();
 const want2 = fromScratch();
@@ -67,7 +70,7 @@ test('a page gets the state of its own moment; every page shares one build of th
   e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
   e.ok(['decide', 'workers read the card first', '--scope', 'worker']);
   testClock.shift(HOUR / 2);
-  e.ok(['add', 'second card', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second card', '--c', 'it works', '--area', 'a', '--words', 'a second card']);
   testClock.reset();
   const moments = [now - 4 * HOUR, now - 2 * HOUR, now - 45 * 60000, now].map((ms) => new Date(ms).toISOString());
   const probe = path.join(e.base, 'scripts', 'page-moments.mjs');

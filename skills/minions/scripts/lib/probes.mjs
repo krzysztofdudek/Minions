@@ -1,14 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT, localDir } from './store.mjs';
+import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
-import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
+import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
-import { openRepairs } from './state.mjs';
-import { doubtWaiting } from './flags.mjs';
 import { COMMANDS, isRead } from './commands.mjs';
 import { findCommand, parseArgs } from './args.mjs';
 import { locateRoot } from './root.mjs';
@@ -200,99 +198,8 @@ export function tamperedFile(root, probe) {
   return null;
 }
 
-// The record holds the checksum of each probe file, not its text: the text it was recorded with is kept under that checksum, so a repair in place can be shown against it.
-function probeText(root, sha) {
-  return localDir(root, 'probe-texts', sha);
-}
-
-function keepText(root, file, sha) {
-  if (!holdsFile(file, sha)) return;
-  const kept = probeText(root, sha);
-  if (holdsFile(kept, sha)) return;
-  ensureDir(path.dirname(kept));
-  fs.copyFileSync(file, kept);
-}
-
 export function recordedFiles(root, cmd) {
-  const files = probeFiles(root, cmd);
-  for (const f of files) keepText(root, path.join(probesDir(root), ...f.path.split('/')), f.sha256);
-  return files;
-}
-
-// A standing probe whose file no longer holds the text it was recorded with was repaired in place. The new text is kept beside the recorded one, and the first batch to see the change records it, so that batch's review shows the difference.
-export function noteRepairs(ctx, probe, batch = null) {
-  const p = ctx.board().probes.get(probe.id);
-  if (!p || p.retired) return [];
-  const dir = probesDir(ctx.root);
-  const changed = [];
-  for (const f of p.files ?? []) {
-    const file = path.join(dir, ...f.path.split('/'));
-    const now = holdsFile(file, null) ? sha256File(file) : null;
-    if (now === f.sha256) continue;
-    const seen = (p.repairs ?? []).filter((r) => r.files.some((x) => x.path === f.path && x.after === now));
-    if (seen.some((r) => r.batch) || (!batch && seen.length)) continue;
-    changed.push({ path: f.path, before: f.sha256, after: now });
-  }
-  if (!changed.length) return [];
-  for (const x of changed) if (x.after) keepText(ctx.root, path.join(dir, ...x.path.split('/')), x.after);
-  return ctx.append([{ do: 'probe.repair', probe: p.id, files: changed, batch: batch ?? undefined }]);
-}
-
-function textOf(root, sha) {
-  if (!sha) return 'nothing (the file is gone)';
-  try {
-    return `"${cut(fs.readFileSync(probeText(root, sha), 'utf8').replace(/\s+/g, ' ').trim(), 300)}"`;
-  } catch {
-    return 'text not kept';
-  }
-}
-
-export function repairLines(ctx, b, batches) {
-  const mine = new Set(batches.filter(Boolean).map((x) => x.id));
-  const text = (sha) => textOf(ctx.root, sha);
-  return [...b.probes.values()].flatMap((p) => (p.repairs ?? []).filter((r) => mine.has(r.batch)).flatMap((r) => r.files.map((f) => `- P${p.no} (card ${b.cards.get(p.card)?.no}) \`${cut(p.cmd, 120)}\`, file ${f.path}, changed in place and seen by ${b.label(r.batch)}: recorded ${text(f.before)}; now ${text(f.after)}`)));
-}
-
-function repairFlag(ctx, p, open) {
-  const b = ctx.board();
-  return {
-    ref: p.id,
-    items: open.map((x) => `changed in place by ${x.batch ? b.label(x.batch) : 'a run outside any batch'}, file ${x.path}: recorded ${textOf(ctx.root, x.before)}; now ${textOf(ctx.root, x.after)}`),
-    repairs: open.map((x) => ({ path: x.path, after: x.after })),
-  };
-}
-
-function judgeableRepairFlags(ctx, b, p, open) {
-  if (!open.length || doubtWaiting(b, p.id)) return [];
-  const flag = repairFlag(ctx, p, open);
-  return b.flagAnswered(p.id, flag.items) ? [] : [flag];
-}
-
-export function batchRepairFlags(ctx, batch) {
-  const b = ctx.board();
-  return [...b.probes.values()].flatMap((p) => {
-    if (p.retired) return [];
-    return judgeableRepairFlags(ctx, b, p, openRepairs(p).filter((x) => x.batch === batch.id));
-  });
-}
-
-export function doubtedRepairProbe(b, q) {
-  for (const lead of b.leads.values()) {
-    if (lead.situation !== 'doubt' || lead.outcome?.question !== q.id) continue;
-    const j = b.reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1];
-    const p = j?.ref ? b.probes.get(j.ref) : null;
-    if (p && !p.retired && openRepairs(p).length) return p;
-  }
-  return null;
-}
-
-export function debtRepairFlags(ctx, repo, area) {
-  const b = ctx.board();
-  return [...b.probes.values()].flatMap((p) => {
-    const card = b.cards.get(p.card);
-    if (p.retired || (card?.repo ?? null) !== (repo ?? null) || (area != null && card?.area !== area)) return [];
-    return judgeableRepairFlags(ctx, b, p, openRepairs(p).filter((x) => x.batch == null || b.batches.get(x.batch)?.state === 'landed'));
-  });
+  return probeFiles(root, cmd);
 }
 
 // The board's folder is not in git, so no batch or target checkout has it: a command that names a file there by a path from its own folder can run only from the board root.
@@ -307,7 +214,6 @@ export function probeCwd(ctx, cmd, dir) {
 }
 
 export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group, review } = {}) {
-  noteRepairs(ctx, probe, batch);
   const t = tamperedFile(ctx.root, probe);
   const card = ctx.board().cards.get(probe.card);
   const common = { check: 'probe', cmd: probe.cmd, repo: card?.repo ?? null, where: where ?? 'other', batch, group, review, probe: probe.id, expect };
@@ -322,22 +228,12 @@ const red = (r) => r.exit !== 0 || !!r.tampered;
 
 // Runs probes that should pass, several at once up to land.parallel (or the limit given), and records them as one after another would: in the order given, ending with the first red.
 export function runProbes(ctx, probes, cwd, opts = {}) {
-  for (const p of probes) noteRepairs(ctx, p, opts.batch);
   const limit = opts.limit ?? ctx.board().config.get('land.parallel');
   const out = [];
-  // a sweep the engine stops ends once the probes it runs have ended
-  const halted = () => !!opts.sweep && !!ctx.halt?.stopped();
   let i = 0;
-  while (i < probes.length && !halted()) {
+  while (i < probes.length) {
     let j = i;
     while (j < probes.length && !tamperedFile(ctx.root, probes[j])) j++;
-    if (opts.sweep) {
-      waitForCalm((text) => {
-        ctx.beforeWait?.();
-        process.stderr.write(text + '\n');
-      }, halted);
-    }
-    if (halted()) break;
     const runs = limit > 1 && j - i > 1 ? togetherProbes(ctx, probes.slice(i, j), cwd, opts, limit) : [runProbe(ctx, probes[i], cwd, opts)];
     out.push(...runs);
     if (red(runs.at(-1))) return out;
@@ -346,8 +242,8 @@ export function runProbes(ctx, probes, cwd, opts = {}) {
   return out;
 }
 
-function togetherProbes(ctx, probes, cwd, { where, batch, group, review, sweep } = {}, limit) {
-  return runTogether(ctx, probeJobs(ctx, probes, cwd, { where, batch, group, review }), limit, { calm: !!sweep, halt: sweep ? ctx.halt : null });
+function togetherProbes(ctx, probes, cwd, { where, batch, group, review } = {}, limit) {
+  return runTogether(ctx, probeJobs(ctx, probes, cwd, { where, batch, group, review }), limit);
 }
 
 // the board is read in a call of its own, so no frame holds it while the probes run
@@ -640,12 +536,12 @@ export function moveProbe(ctx, probe, text) {
   if (card) refuseOwnWorker(b, card, ctx.who.by);
   const recorded = probe.files ?? [];
   const files = recorded.length ? recorded : homeNamedFiles(ctx.root, probe.cmd);
-  if (!files.length) throw new Refusal(`P${probe.no} names no file of the board's folder: there is nothing to move; nothing is recorded`, ctx.cmd('probes'));
+  if (!files.length) throw new Refusal(`P${probe.no} names no file of the board's folder: there is nothing to move; nothing is recorded`, ctx.cmd('list probes'));
   if (files.length > 1) throw new Refusal(`P${probe.no} names ${files.length} files of the board's folder: a move carries one script, and the others would stay where they are; nothing is recorded`, retireWay(ctx, probe));
   const [from] = files;
   const rel = path.posix.normalize(String(text).replace(/^\{probes\}[\/\\]/, '').split('\\').join('/'));
   if (!MOVED_PATH.test(rel) || rel === '.' || rel === '..' || rel.startsWith('../') || rel.startsWith('/')) throw new Refusal(`"${text}" is no path below the board's probes folder: use letters, digits, dots, dashes, underscores and slashes, and stay inside the folder; nothing is recorded`, `do: name the file by such a path below {probes}, then move the probe again`);
-  if (rel === from.path) throw new Refusal(`P${probe.no} names {probes}/${rel} already: there is nothing to move; nothing is recorded`, ctx.cmd('probes'));
+  if (rel === from.path) throw new Refusal(`P${probe.no} names {probes}/${rel} already: there is nothing to move; nothing is recorded`, ctx.cmd('list probes'));
   const file = path.join(probesDir(ctx.root), ...rel.split('/'));
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Refusal(`there is no file at {probes}/${rel}: a move needs the script at its new path first; nothing is recorded`, `do: move the script to ${file}, then move the probe again`);
   if (sha256File(file) !== from.sha256) throw new Refusal(`the file at {probes}/${rel} holds other text than P${probe.no} was recorded with: a move keeps the check as it is, and a changed check goes through retirement; nothing is recorded`, retireWay(ctx, probe));

@@ -184,7 +184,7 @@ export function cmdOwed(ctx) {
   const text = rest.join(' ').trim();
   if (!off && !text) throw new UsageError(`owed ${ref.system} ${moment} needs the text that is owed outside, such as "Move {key} to In Progress"`, ctx.cmd(`owed ${ref.system} ${moment} "<text>" --words "…"`));
   if (off && text) throw new Refusal('--off removes the line: it takes no text', ctx.cmd(`owed ${ref.system} ${moment} --off --words "…"`));
-  ctx.requireOwner('the table of what is owed outside');
+  ctx.requireOwner('owed');
   const b = ctx.board();
   const key = `${ref.system} ${moment}`;
   const had = b.owedLines.get(key);

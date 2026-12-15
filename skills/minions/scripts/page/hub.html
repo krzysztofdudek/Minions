@@ -1234,7 +1234,7 @@ div.ag.ltile:hover { background: transparent; }
 .wl-spark i { flex: 1; background: rgba(231,222,203,.35); }
 .wl-spark i:last-child { background: var(--bone); }
 .wl-truth { position: absolute !important; left: 0; right: 0; bottom: 0; height: 3px; display: flex; gap: 1px; }
-.wl-tr-test { background: var(--proof); } .wl-tr-tick { background: var(--gold); } .wl-tr-noTest { background: var(--gray); } .wl-tr-reprove { background: var(--amber); }
+.wl-tr-test { background: var(--proof); } .wl-tr-tick { background: var(--gold); } .wl-tr-noTest { background: var(--gray); }
 .wl-sw { display: inline-block; width: 16px; height: 3px; vertical-align: middle; }
 .wl-sec { margin-top: 16px; }
 .wl-h { font-size: 12px; color: var(--gold-dim); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
@@ -1248,7 +1248,7 @@ div.ag.ltile:hover { background: transparent; }
 .wl-row-q { flex-basis: 100%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .wl-row-a { flex-basis: 100%; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wl-chip { font-size: 12px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--lit); color: var(--gray); }
-.wl-chip.test { color: var(--proof); border-color: var(--proof); } .wl-chip.tick { color: var(--gold); border-color: var(--gold); } .wl-chip.reprove, .wl-chip.hard { color: var(--amber); border-color: var(--amber); }
+.wl-chip.test { color: var(--proof); border-color: var(--proof); } .wl-chip.tick { color: var(--gold); border-color: var(--gold); } .wl-chip.hard { color: var(--amber); border-color: var(--amber); }
 .wl-at { margin-left: auto; font-family: var(--mono, ui-monospace, monospace); color: var(--gray); font-size: 12px; }
 .wl-group { margin: 0 0 4px 12px; }
 .wl-more { justify-content: center; border-style: dashed; color: var(--gold-dim); }
@@ -1335,6 +1335,7 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
 .stands .line { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
 .stands .stale { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: var(--amber); overflow-wrap: anywhere; }
 .stands .stale code { font: 500 12px var(--mono); color: var(--gold); }
+.stands .res { font-size: 12.5px; color: var(--gray); overflow-wrap: anywhere; }
 .nopatterns { margin-bottom: 18px; padding: 18px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
 .nopatterns code { font: 500 12.5px var(--mono); color: var(--gold); overflow-wrap: anywhere; }
 
@@ -1469,7 +1470,6 @@ function queueItem(w) {
   else if (w.kind === 'refs') id = 'refs';
   else if (w.kind === 'idea') id = 'idea-' + w.label;
   else if (w.kind === 'change') id = 'change-' + w.label;
-  else if (w.kind === 'reprove') id = 'reprove-' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
@@ -1507,7 +1507,7 @@ function unclearHtml(w) {
   if (w.kind !== 'question' || !w.unclear) return '';
   return '<section class="sec" data-k="q-unclear"><h3 class="lbl">Hard to follow</h3><p class="cap">After three tries the decision model still read ' + esc(w.unclear.join(', ')) + ' as not understandable to someone who has read nothing of the board. Ask the agent what it means before you pick.</p></section>';
 }
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'], reprove: ['To re-prove', 'tick'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'] };
 function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
 function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
@@ -1560,7 +1560,6 @@ function meanwhileText(w) {
   }
   if (w.kind === 'idea') return 'Nobody works on it until you accept it.';
   if (w.kind === 'change') return 'Until you answer, the earlier text holds.';
-  if (w.kind === 'reprove') return 'It stays delivered, but the release waits until it is proven again.';
   if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
   if (w.kind === 'merge' && w.about) return 'The work lands once it is merged.';
   if (w.kind === 'merge') return w.held.length ? w.held.length + (w.held.length === 1 ? ' card lands' : ' cards land') + ' once it is merged.' : 'Nothing else waits for it.';
@@ -1573,7 +1572,6 @@ function whyHtml(w) {
   if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
   if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';
   if (w.kind === 'task') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="task-why">' + (w.plain ? 'Card ' + esc(w.task) + ': ' + esc(w.title) + '. ' : '') + esc(w.why || 'Only you can do it.') + (w.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(w.by) || 'an agent') + '.</span>' : '') + '</p></section>';
-  if (w.kind === 'reprove') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="reprove-why">Requirement ' + esc(w.card) + ' was delivered, and a later change reached it: ' + esc(w.cause) + '. It waits for ' + esc(w.waitsFor) + '.</p></section>';
   if (w.kind === 'look') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="look-why">' + esc(w.title) + ' is done. Its result stays on the branch ' + esc(w.branch) + ' until you have looked at it.</p></section>';
   if (w.kind === 'merge') return '<section class="sec"><h3 class="lbl">Why</h3><p>Its checks passed and it can be merged' + (w.look ? ': ' + lookHtml(w.lookParts, w.look) : '') + '. Nobody merges it but you.</p></section>';
   if (w.stop === 'credit') { const h = w.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso)); return '<section class="sec"><h3 class="lbl">Why</h3><p>' + esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '.</p></section>'; }
@@ -1814,13 +1812,16 @@ function boardCard(b) {
   return '<li><a class="board" href="#/b/' + encodeURIComponent(b.key) + '" data-key="' + esc(b.key) + '"><div class="h"><b>' + esc(b.name) + '</b>' + (b.waiting ? '<span class="w" title="Waits on you">' + b.waiting + '</span>' : '') + '</div>' +
     (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + on + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
 }
+function resourcesHtml(list) {
+  return (list || []).map((r) => '<p class="res" title="' + esc(r.what) + '">' + esc(r.line) + '</p>').join('');
+}
 function boardsHtml() {
   const d = S.data;
   if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   let h = '';
   if (d.machine) {
     const m = d.machine;
-    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.head) + '</span></p>' +
+    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.head) + '</span></p>' + resourcesHtml(d.resources) +
       (m.stale.length ? '<ul class="stale">' + m.stale.map((x) => '<li>' + esc(x.boardName) + ': ' + esc(x.text) + ' → <code>' + esc(x.move) + '</code></li>').join('') + '</ul>' : '') + '</section>';
   }
   if (!d.patterns.length) h += '<div class="nopatterns"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';

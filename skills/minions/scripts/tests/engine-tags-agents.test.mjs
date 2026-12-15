@@ -47,7 +47,7 @@ test('the engine tags a card carries from another are the ones the list reaches:
   assert.deepEqual(closed.engineTagsOf([titled(closed, 'under the feature')]), []);
 }));
 
-test('a blocker a debt review files about a card in the engine tags carries that tag, so the engine takes it', withEnv({}, (e) => {
+test("a blocker a debt review files about a card in the engine tags carries no engine tag: it waits on the list of findings and holds the release of that card's tag", withEnv({}, (e) => {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
@@ -64,33 +64,36 @@ test('a blocker a debt review files about a card in the engine tags carries that
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  const blocker = e.json(['list', 'cards', '--column', 'ready']).cards.find((c) => c.tags.includes('blocker'));
-  assert.deepEqual([...blocker.tags].sort(), ['blocker', 'epic:studio']);
+  const blocker = e.json(['list', 'findings']).findings.find((c) => c.tags.includes('blocker'));
+  assert.deepEqual(blocker.tags, ['blocker']);
+  assert.equal(blocker.column, 'ideas');
+  assert.match(e.run(['gate', '--tag', 'epic:studio']).all, new RegExp(`held in ideas: ${blocker.no} \\(blocker of V1\\)`));
 }));
 
-test('a card a worker files as found from a batch carries the engine tags of the batch\'s cards', withEnv({}, (e) => {
+test("a card a worker files as found from a batch carries no engine tag of the batch's cards: it is a finding", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'epic:studio', '--words', 'the studio epic is on']);
   e.ok(['add', 'the studio work', '--c', '[see] ok', '--tag', 'epic:studio', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'a follow-up of the studio work', why: 'it came up while the work ran' }] }) });
-  const filed = e.json(['list', 'cards']).cards.find((c) => c.title === 'a follow-up of the studio work');
-  assert.deepEqual(filed.tags, ['epic:studio']);
+  const filed = e.json(['list', 'findings']).findings.find((c) => c.title === 'a follow-up of the studio work');
+  assert.deepEqual(filed.tags, []);
 }));
 
-test('a card an agent adds from a card names takes the engine tags of that card; the lead\'s add takes only the tags it names', withEnv({}, (e) => {
+test("a card an agent adds from a card takes no engine tag of that card, and the lead's add takes only the tags it names", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'epic:studio', '--words', 'the studio epic is on']);
   e.ok(['add', 'in the epic', '--c', '[see] ok', '--tag', 'epic:studio', '--words', 'w']);
   e.ok(['add', 'filed by a reviewer', '--c', '[see] ok', '--caused-by', '1', '--plain', PLAIN, '--by', 'V26']);
   e.ok(['add', 'filed by the lead', '--c', '[see] ok', '--caused-by', '1', '--plain', PLAIN, '--by', 'lead']);
   const cards = e.json(['list', 'cards']).cards;
-  assert.deepEqual(cards.find((c) => c.title === 'filed by a reviewer').tags, ['epic:studio']);
+  assert.deepEqual(cards.find((c) => c.title === 'filed by a reviewer').tags, []);
   assert.deepEqual(cards.find((c) => c.title === 'filed by the lead').tags, []);
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.title), ['filed by a reviewer']);
 }));
 
-test('a worker whose found card brings a tag the owner has not started is asked to put it to him, not told to report again with words it cannot give', withEnv({}, (e) => {
+test('a worker whose found card brings a tag the owner has not started is told to use a tag that exists or none, not to ask him or to report again with words it cannot give', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -98,22 +101,24 @@ test('a worker whose found card brings a tag the owner has not started is asked 
   const data = JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', why: 'it came up', tags: ['mine'] }] });
   const r = e.run(['report', 'B1', '-'], { cwd: wt, input: data });
   assert.equal(r.code, 1, r.all);
-  assert.match(r.err, /there is no tag mine, and a new tag is the owner's;/);
-  assert.match(r.err, /do: ask him whether to start it: minions ask "<one question>\?"/);
-  assert.match(r.err, /a worker reports the card "stuck" with the question/);
+  assert.match(r.err, /there is no tag mine, and a new tag is the console's: the session that leads the board starts it;/);
+  assert.match(r.err, /do: use a tag that exists, or none, and report again: starting a new one is the lead's, and nothing of yours waits for it/);
+  assert.doesNotMatch(r.err, /ask him|"stuck"/);
   assert.doesNotMatch(r.err, /report again with --words/);
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
 }));
 
-test('an agent told that a card cannot go under a closed tag is asked to put the reopening to the owner', withEnv({}, (e) => {
+test("an agent told that a card cannot go under a closed tag files it without that tag, and a closed release's tag is dropped from its finding", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'in the release', '--c', '[see] ok', '--tag', 'release:0.2', '--words', 'w']);
+  e.ok(['add', 'in the release', '--c', '[see] ok', '--tag', 'release:0.2', '--tag', 'epic:studio', '--words', 'w']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '2']);
-  boardOf(e).ctx.append([{ do: 'tag', tag: 'release:0.2', state: 'closed' }]);
-  const r = e.run(['add', 'd', '--c', '[see] ok', '--tag', 'release:0.2', '--by', 'w1']);
+  boardOf(e).ctx.append([{ do: 'tag', tag: 'release:0.2', state: 'closed' }, { do: 'tag', tag: 'epic:studio', state: 'closed' }]);
+  const r = e.run(['add', 'd', '--c', '[see] ok', '--tag', 'epic:studio', '--plain', PLAIN, '--by', 'w1']);
   assert.equal(r.code, 1, r.all);
-  assert.match(r.err, /the tag release:0\.2 is closed: a card cannot be filed into it/);
-  assert.match(r.err, /ask him whether to reopen release:0\.2: minions ask "<one question>\?"/);
-  assert.doesNotMatch(r.err, /if he does/);
+  assert.match(r.err, /the tag epic:studio is closed: a card cannot be filed into it/);
+  assert.match(r.err, /file it without epic:studio: reopening it is the lead's, and nothing of yours waits for it/);
+  assert.doesNotMatch(r.err, /ask him|if he does/);
+  assert.match(e.ok(['add', 'e', '--c', '[see] ok', '--tag', 'release:0.2', '--plain', PLAIN, '--by', 'w1']), /is a finding/);
+  assert.deepEqual(e.json(['list', 'findings']).findings.find((c) => c.title === 'e').tags, []);
 }));
