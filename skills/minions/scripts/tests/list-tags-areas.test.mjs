@@ -4,7 +4,7 @@ import { withEnv } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
-const NONE = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
+const NONE = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
 
 // The command refuses to close a tag with an unfinished card under it, so the closed state is written to the record here.
 function closedOnRecord(e, tag) {

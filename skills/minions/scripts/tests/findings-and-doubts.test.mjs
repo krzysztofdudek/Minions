@@ -166,22 +166,6 @@ test('a defect no command shows goes to a worker, who works it by its criteria, 
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /A defect no command shows: work it by its criteria, and say in the proof what you tried\./);
 }));
 
-test("a card in consideration that went to the lead brings no question to the owner and no agent over later rounds, and waits for the session that leads the board", withEnv({}, async (e) => {
-  setup(e);
-  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', 'totals in the footer', '--kind', 'idea', '--tag', 'feature:work', '--plain', 'The total would show at the bottom of the page as well.']);
-  e.ok(['consider', '1', '--note', 'worth a look']);
-  for (let i = 0; i < 3; i++) {
-    tick(e);
-    await settle(e);
-  }
-  assert.equal(of(e, 'lead.open').length, 0, 'no call on it');
-  assert.equal(of(e, 'agent.start').length, 0, 'no agent');
-  assert.deepEqual(leadMatters(libCtx(e)).map((m) => [m.kind, m.cards.map((c) => c.no)]), [['considering', [1]]]);
-  assert.deepEqual(of(e, 'question').filter((q) => q.to === 'owner'), [], 'nothing goes to the owner');
-  assert.match(e.ok(['next']), /^\d+\. 1 card of the tag feature:work is in consideration: 1: settle it, or write it up for the owner → minions ask/m, 'the card waits for the session that leads the board');
-}));
-
 test('a confirmed blocker of a debt review that names no card holds the release of the cards it breaks, waiting in ideas', withEnv({}, (e) => {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);

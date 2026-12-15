@@ -16,7 +16,7 @@ function tree(e) {
   e.ok(['quote', '2', 'jira:ABC-1#3']);
 }
 
-test('requirements export writes one file per requirement; an import files an edit of an agreed one as a change and a new leaf into consideration, and export again equals the files', withEnv({}, (e) => {
+test('requirements export writes one file per requirement; an import files an edit of an agreed one as a change and a new leaf into ideas, and export again equals the files', withEnv({}, (e) => {
   tree(e);
   const dir = path.join(e.dir, 'tree');
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 2 requirements to .*: 2 written, 0 unchanged$/m);
@@ -39,7 +39,7 @@ test('requirements export writes one file per requirement; an import files an ed
   const before = e.events().length;
   const dry = e.ok(['requirements', 'import', dir, '--dry']);
   assert.match(dry, /^- 2 the total adds the lines\.md: edit 2: plain line, filed as a change for the owner, since it is agreed$/m);
-  assert.match(dry, /^- credit notes\.md: file the new requirement "credit notes lower the total" under 1, into consideration$/m);
+  assert.match(dry, /^- credit notes\.md: file the new requirement "credit notes lower the total" under 1, into ideas$/m);
   assert.match(dry, /^- credit notes\.md: quote jira:ABC-1, line 4$/m);
   assert.match(dry, /^--dry: nothing is recorded$/m);
   assert.equal(e.events().length, before, 'a dry import records nothing');
@@ -51,7 +51,7 @@ test('requirements export writes one file per requirement; an import files an ed
   assert.equal(req.plain, 'The total is the sum of the lines.', 'the agreed text holds until the owner applies the change');
   assert.deepEqual(e.json(['list', 'changes']).changes.map((c) => [c.label, c.what, c.state]), [['C1', 'edit', 'proposed']]);
   const leaf = e.json(['show', '3']);
-  assert.deepEqual([leaf.title, leaf.column, leaf.kind], ['credit notes lower the total', 'considering', 'requirement']);
+  assert.deepEqual([leaf.title, leaf.column, leaf.kind], ['credit notes lower the total', 'ideas', 'requirement']);
   assert.deepEqual(e.json(['requirements', '1']).tree[0].children.map((n) => n.card), [2, 3]);
   assert.deepEqual(e.json(['show', '3']).origin.quotes.map((q) => [q.ref, q.lines]), [['jira:ABC-1', [4]]]);
 

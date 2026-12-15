@@ -41,7 +41,7 @@ test('pace: one command gives the open cards per column and the cards done and f
     finish(e, 1, 'tak, ta też działa');
 
     const at4 = e.json(['pace']);
-    assert.deepEqual(at4.open, { ideas: 0, considering: 0, ready: 1, owner: 0, doing: 0, checking: 0, parked: 0 });
+    assert.deepEqual(at4.open, { ideas: 0, ready: 1, owner: 0, doing: 0, checking: 0, parked: 0 });
     assert.deepEqual(at4.done, { 3: 1, 12: 2, 24: 2 });
     assert.deepEqual(at4.filed, { 3: 1, 12: 3, 24: 3 });
 
@@ -55,7 +55,7 @@ test('pace: one command gives the open cards per column and the cards done and f
     assert.deepEqual(at26.done, { 3: 0, 12: 0, 24: 1 });
     assert.deepEqual(at26.filed, { 3: 0, 12: 0, 24: 1 });
     assert.equal(e.ok(['pace']).trimEnd(), at26.text);
-    assert.match(at26.text, /^Open: ideas 0 · considering 0 · ready 1 · owner 0 · doing 0 · checking 0 · parked 0 \| last 3 h: 0 done, 0 filed · last 12 h: 0 done, 0 filed · last 24 h: 1 done, 1 filed$/);
+    assert.match(at26.text, /^Open: ideas 0 · ready 1 · owner 0 · doing 0 · checking 0 · parked 0 \| last 3 h: 0 done, 0 filed · last 12 h: 0 done, 0 filed · last 24 h: 1 done, 1 filed$/);
   } finally {
     testClock.reset();
   }

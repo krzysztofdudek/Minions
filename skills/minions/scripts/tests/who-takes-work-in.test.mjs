@@ -27,7 +27,6 @@ test('every card not filed by the owner\'s words or by the session that leads th
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
   e.ok(['add', 'the list is slow', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '2', '--note', 'worth a look']);
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'the list loads in pages', '--c', '[see] pages', '--area', 'b', '--words', 'w']);
   e.ok(['dispatch', '3']);
@@ -46,7 +45,7 @@ test('every card not filed by the owner\'s words or by the session that leads th
     assert.equal(r.code, 1, r.all);
     assert.match(r.err, /^minions: (card \d+ is a finding an agent filed|accepting cards is the console's: this call comes from A\d+, an agent of this board)/m);
   }
-  assert.deepEqual([2, byCall, bySession].map((no) => e.json(['show', String(no)]).column), ['considering', 'ideas', 'ideas'], 'the agent took nothing in');
+  assert.deepEqual([2, byCall, bySession].map((no) => e.json(['show', String(no)]).column), ['ideas', 'ideas', 'ideas'], 'the agent took nothing in');
   e.ok(['engine', 'on', '--words', 'drive']);
   assert.match(e.ok(['accept', String(bySession), '--note', 'it finishes work he commissioned']), new RegExp(`^accepted ${bySession}: ready`, 'm'), 'the session takes in what it filed');
 
@@ -55,7 +54,7 @@ test('every card not filed by the owner\'s words or by the session that leads th
   await settle(e);
   tick(e);
   assert.deepEqual(of(e, 'lead.open').map((l) => l.situation).filter((s) => s === 'ideas'), [], 'no call is raised on ideas');
-  assert.match(e.ok(['next']), /1 card in Ideas waits for the word of the session that leads the board or the owner's/);
+  assert.match(e.ok(['next']), /2 cards in Ideas wait for the word of the session that leads the board or the owner's: 2 8 /);
 }));
 
 test('an entry of a worker\'s report adds only to a finding or a proposal: one naming an accepted card is refused with its reason', withEnv({}, (e) => {

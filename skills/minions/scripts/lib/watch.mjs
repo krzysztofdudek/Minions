@@ -86,7 +86,7 @@ export const WATCH_EVENTS = [
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
-  { name: 'decide', what: 'a matter only the lead decides, with the command that settles it: a question an agent asked the lead, a batch that used its tries or rounds, a stalled review, a tick, cards in consideration, conflict markers, references, a missing checkout, a wait nobody holds, a drift entry or a doubt of a review' },
+  { name: 'decide', what: 'a matter only the lead decides, with the command that settles it: a question an agent asked the lead, a batch that used its tries or rounds, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds, a drift entry or a doubt of a review' },
 ];
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);

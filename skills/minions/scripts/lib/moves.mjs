@@ -250,7 +250,7 @@ export function consoleMoves(ctx, t) {
   return moves;
 }
 
-const DOCUMENT_COLUMNS = ['ideas', 'considering', 'ready', 'owner'];
+const DOCUMENT_COLUMNS = ['ideas', 'ready', 'owner'];
 
 export function computeMoves(ctx, { engineOn } = {}) {
   const b = ctx.board();

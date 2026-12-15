@@ -567,10 +567,7 @@ export function classesText(cards) {
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
-  if (col === 'considering' && card.accepted) {
-    return `${card.no} out of Ready while it is analysed (${ctx.m} consider ${card.no} --back, or ${ctx.m} accept ${card.no} --words "…")`;
-  }
-  if (col === 'ideas' || col === 'considering') {
+  if (col === 'ideas') {
     return `${card.no} ${col} (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
   }
   if (col === 'ready') {
@@ -1860,7 +1857,7 @@ function redAtTip(ctx, card) {
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
-  const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => b.cardsIn('ideas') });
   const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
   refuseOpenNew(ctx, cards);
   // a defect taken in already is put under the criterion it breaks as home puts a task under a requirement: a link, which takes nobody's yes
@@ -1888,21 +1885,20 @@ export function cmdAccept(ctx) {
   const under = underArg(ctx, cards);
   const fresh = cards.filter((c) => !c.accepted);
   const { ok, held } = sortAtDoor(ctx, fresh, { under, words: ctx.isOwner });
-  const back = cards.filter((c) => c.accepted && c.considered);
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
-  if (held.length && !ok.length && !back.length && !again.length) throw doorRefusal(ctx, held);
+  if (held.length && !ok.length && !again.length) throw doorRefusal(ctx, held);
   const brought = ctx.isOwner ? broughtWith(ctx, ok) : { reqs: [], changes: [] };
   refuseOpenNew(ctx, brought.reqs);
   brought.changes.forEach((ch) => readyToAgree(ctx, ch));
   const todo = [...ok, ...brought.reqs];
-  if (!todo.length && !back.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  const tests = [...todo, ...back].some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
+  if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
+  const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   ctx.append([
     ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
-    ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
+    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
@@ -1917,10 +1913,6 @@ export function cmdAccept(ctx) {
     now.forEach((c) => testAsks(ctx, c).forEach((l) => ctx.out(l)));
     joined.forEach((l) => ctx.out(l));
     now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
-  }
-  if (back.length) {
-    const now = back.map((c) => nb.cards.get(c.id));
-    ctx.out(`back in Ready: ${back.map((c) => c.no).join(' ')} · ${classesText(now)}`);
   }
   for (const c of again) {
     const r = nb.requirementState(nb.cards.get(c.id));
@@ -1984,41 +1976,6 @@ export function cmdCut(ctx) {
   ctx.append([{ do: 'card.cut', card: card.id, open: open || undefined, note }]);
   const nb = ctx.board();
   ctx.out(`${card.no} ${open ? 'open for cutting again' : 'cut: nothing more comes from it'} · ${cardLine(ctx, nb.cards.get(card.id))}`);
-}
-
-export function cmdConsider(ctx) {
-  const a = ctx.args;
-  const b = ctx.board();
-  const back = a.bool('back');
-  const cards = parseCards(ctx, a.pos, { all: () => (back ? b.cardsIn('considering').filter((c) => c.considered) : b.cardsIn('ideas')) });
-  for (const c of cards) {
-    const col = b.column(c);
-    if (back) {
-      if (c.considered) continue;
-      const w = b.considered(c)?.inWork;
-      if (w) throw new Refusal(`card ${c.no} is in consideration while card ${w.no} is in work, and nobody moved it there: it goes back to ideas when card ${w.no} leaves Doing`, ctx.cmd(`show ${c.no}`));
-      throw new Refusal(`card ${c.no} is not in consideration: it is ${col}`, ctx.cmd(`show ${c.no}`));
-    }
-    if (col === 'parked' || col === 'dropped') throw new Refusal(`card ${c.no} is ${col === 'parked' ? 'put away' : 'dropped'}: bring it back first`, ctx.cmd(`reopen ${c.no} --why "…"`));
-    if (c.considered) throw new Refusal(`card ${c.no} is in consideration already`, ctx.cmd(`show ${c.no}`));
-    if (!(c.accepted ? col === 'ready' : col === 'ideas')) throw new Refusal(`card ${c.no} is ${col === 'owner' ? "the owner's own task" : col}: only an idea or a card in Ready is taken into consideration`, ctx.cmd(`show ${c.no}`));
-    const agent = c.accepted ? ctx.agentHere() : null;
-    if (agent) throw new Refusal(`card ${c.no} is in Ready: taking it out for analysis needs the owner's say-so, and this call comes from ${agent}, an agent of this board; nothing is recorded`, `do: ask him whether card ${c.no} goes out of Ready to be looked into: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${c.no}`)}; his question holds it until he answers`);
-  }
-  ctx.append([{ do: 'card.consider', cards: cards.map((c) => c.id), note: a.get('note') ?? undefined, ...(back ? { back: true } : {}) }]);
-  const nb = ctx.board();
-  const now = cards.map((c) => nb.cards.get(c.id));
-  const cols = [...new Set(now.map((c) => nb.column(c)))];
-  const nos = now.map((c) => c.no).join(' ');
-  if (back) {
-    ctx.out(`${nos} back: ${cols.join(', ')}`);
-    return;
-  }
-  const ideas = now.filter((c) => !c.accepted).map((c) => c.no);
-  const ready = now.filter((c) => c.accepted).map((c) => c.no);
-  if (ideas.length) ctx.out(`${ideas.join(' ')} in consideration: nobody works ${ideas.length > 1 ? 'them' : 'it'} until the owner accepts; accept, defer or drop ${ideas.length > 1 ? 'them' : 'it'} as an idea`);
-  if (ready.length) ctx.out(`${ready.join(' ')} out of Ready while ${ready.length > 1 ? 'they are' : 'it is'} analysed: nobody works ${ready.length > 1 ? 'them' : 'it'} until ${ready.length > 1 ? 'they are' : 'it is'} back in Ready`);
-  ctx.next(ctx.cmd(`accept ${nos} --words "<the owner's exact words>"`));
 }
 
 export function cmdMark(ctx, forced) {
@@ -3107,7 +3064,7 @@ export function cmdDone(ctx) {
     if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, ctx.cmd(`cut ${c.no} --finished --note "…"`));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);
-    if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
+    if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
   const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);

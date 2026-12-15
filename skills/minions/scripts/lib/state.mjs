@@ -911,7 +911,7 @@ export class Board {
       if (card.mark === 'dropped') return 'dropped';
       if (card.kind === 'requirement') {
         if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
-        if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
+        if (!card.accepted) return 'ideas';
         return this.requirementState(card).delivered ? 'delivered' : 'agreed';
       }
       if (this.inOpenBatch(card)) return 'doing';
@@ -923,16 +923,8 @@ export class Board {
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
       if (card.carried && card.accepted) return 'doing';
       if (card.for === 'owner') return 'owner';
-      if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
-      return card.considered ? 'considering' : 'ready';
+      return card.accepted ? 'ready' : 'ideas';
     });
-  }
-
-  considered(card) {
-    if (card.accepted && !card.considered) return null;
-    const inWork = card.accepted ? null : (this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null);
-    if (!card.considered && !inWork) return null;
-    return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
 
   // the proposals findings left under a branch, a requirement or a card that is its own requirement
@@ -3140,7 +3132,7 @@ function agreeParts(b, ch, agreed) {
     const req = p.what === 'new' ? b.cards.get(p.on) : null;
     if (!req || req.accepted || req.mark === 'dropped') continue;
     req.accepted = { rule: 'change', change: ch.id, by: agreed.by, n: agreed.n, ...(agreed.by === 'owner' ? { words: agreed.words ?? null, at: agreed.at } : {}) };
-    req.considered = null;
+    req.shelved = null;
     pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at, tests: OWN_TESTS });
   }
 }
@@ -3413,7 +3405,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
@@ -3545,9 +3537,10 @@ const HANDLERS = {
     const told = e.session ? toldOf(e.told) : null;
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
+      if (c && !c.accepted && c.shelved) c.accepted = c.shelved;
+      if (c) c.shelved = null;
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
-      if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
@@ -3567,10 +3560,18 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (c && b.cards.has(e.on)) c.breaks = { ref: e.on, criterion: e.criterion, quote: e.quote ?? '' };
   },
+  // only an older record holds it: the column is gone, so a card taken into consideration is an idea again, and its acceptance waits for its way back
   'card.consider'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c) c.considered = e.back ? null : { by: e.by, note: e.note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+      if (!c) continue;
+      if (e.back) {
+        if (c.shelved && !c.accepted) c.accepted = c.shelved;
+        c.shelved = null;
+      } else if (c.accepted) {
+        c.shelved = c.accepted;
+        c.accepted = null;
+      }
     }
   },
   'card.mark'(b, e) {

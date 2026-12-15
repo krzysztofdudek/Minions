@@ -4,7 +4,7 @@ import { plural } from './util.mjs';
 
 const DONE = ['done', 'delivered'];
 const AWAY = ['parked', 'dropped'];
-const WORDS = ['changed since agreed', 'agreed', 'being considered', 'idea', 'ready', 'in work', 'checking', 'put away'];
+const WORDS = ['changed since agreed', 'agreed', 'idea', 'ready', 'in work', 'checking', 'put away'];
 const KINDS = { new: 'new', reworded: 'reworded', moved: 'moved', state: 'state changed', dropped: 'dropped' };
 const COUNTS = [['new', 'new', 'new'], ['reworded', 'reworded', 'reworded'], ['moved', 'moved', 'moved'], ['state', 'state changed', 'states changed'], ['dropped', 'dropped', 'dropped']];
 const OTHERS = [['rules', 'rule', 'rules'], ['settings', 'setting', 'settings'], ['engine', 'act on the engine', 'acts on the engine'], ['other', 'other act', 'other acts']];

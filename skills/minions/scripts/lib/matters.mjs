@@ -11,7 +11,7 @@ import { cut, plural } from './util.mjs';
 
 // What only the session that leads the board decides: no agent is raised for one. The watch sends each to the lead's thread once,
 // as the event decide, with the command that settles it from the lead's session.
-export const MATTERS = ['stuck', 'escalated', 'stalled', 'tick', 'considering', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'];
+export const MATTERS = ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'];
 
 const OR = '   or   ';
 
@@ -80,14 +80,7 @@ function stalledMatters(ctx, b) {
 }
 
 function thingCmd(ctx, b, t) {
-  const list = t.cards.map((c) => c.no).join(',');
   if (t.kind === 'tick') return missingMove(ctx, t)?.cmd ?? tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
-  if (t.kind === 'considering') {
-    // an idea or a finding is taken in by his words alone; an idea about work he commissioned by the session, with its line for his day
-    const his = t.cards.some((c) => !c.accepted && (c.finding || (c.kind === 'idea' && !b.aboutCommissioned(c))));
-    const accept = his ? `accept ${list} --words "<the owner's exact words>"` : t.cards.every((c) => b.aboutCommissioned(c)) ? `accept ${list} --note "…" --line "…"` : `accept ${list}`;
-    return [accept, `consider ${list} --back`, `defer ${list} --why "…" --line "…"`, `drop ${list} --why "…" --line "…"`].map((x) => ctx.cmd(x)).join(OR);
-  }
   if (t.kind === 'markers') return `${ctx.cmd(leftoverMove(b, t.batch).args)}${OR}${ctx.cmd(`fine B${t.batch.no}`)}   (when they are meant to be there)`;
   if (t.kind === 'refs') return `${ctx.cmd('edit <card> --ref <system>:<key>')}${OR}${ctx.cmd('edit <card> --out <one of its references>')}`;
   return ctx.cmd(`repo add ${t.repo} <its folder>`);
@@ -95,13 +88,12 @@ function thingCmd(ctx, b, t) {
 
 function thingLine(t) {
   if (t.kind === 'tick') return `${t.line}: you put it to the owner${t.answer ? `; he answered Q${t.answer.no} "${cut(t.answer.answer.text, 80)}": when that does not tick it, file a card for what he says is missing` : ''}`;
-  if (t.kind === 'considering') return `${t.line}: let ${t.cards.length > 1 ? 'them' : 'it'} into Ready, send ${t.cards.length > 1 ? 'them' : 'it'} back to ideas, defer or drop`;
   if (t.kind === 'markers') return `${t.line}: no worker starts on it until you say whether they are meant to be there`;
   return t.line;
 }
 
 function thingMatters(ctx, b) {
-  return consoleThings(ctx).filter((t) => !t.planning).map((t) => ({
+  return consoleThings(ctx).map((t) => ({
     kind: t.kind, key: `${t.key}:${t.answer?.answer.n ?? 0}:${t.cards.map((c) => c.no).join(',')}`, ref: t.ref, cards: t.cards, line: thingLine(t), cmd: thingCmd(ctx, b, t),
   }));
 }

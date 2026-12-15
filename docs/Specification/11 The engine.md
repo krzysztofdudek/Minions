@@ -106,10 +106,9 @@ Then, in order:
 6. **Stuck cards.**
    A question `--to lead` that holds a card not yet finished goes to the lead (11.5), who answers it (`answer`); once it is answered, the batch's worker hears the answer in the same round.
    6a.
-   **What waits for whoever leads the board** (7.3): a tick, cards in consideration, conflict markers, references and a missing checkout.
-   Each such thing that is not settled goes to the lead (11.5): one per card ticked, tag, batch with markers and repository with no checkout; one for the cards in consideration of one tag, and one per card in consideration of no tag; and one for the cards with no one reference.
+   **What waits for whoever leads the board** (7.3): a tick, conflict markers, references and a missing checkout.
+   Each such thing that is not settled goes to the lead (11.5): one per card ticked, tag, batch with markers and repository with no checkout, and one for the cards with no one reference.
    Nothing that waits in `ideas` goes there: an idea about work he commissioned that the session filed waits for its word, and `next` names it; a finding waits for the owner (6.2).
-   Cards in consideration go there only once the session that took them in has left them alone for `stale` minutes, counted from the last act on any card of the tag by anyone but the engine. A card that an option of an open question to the owner accepts (`--act "<n> accept <cards>"`) does not: he is asked about it already. A card taken out of Ready for analysis does not either: only bringing it back to work is left.
 7. **Debt.**
    Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
    7a.
@@ -310,7 +309,6 @@ No agent is raised to decide one thing (the owner's word of 2026-12-15: every bo
 | `escalated` | a batch the engine starts no worker on: it used its `attempts` or its review rounds, or it was handed out by hand and went stale (steps 4 and 5) | `takeover B<n> --why "…"` or `cancel B<n> --why "…"`; only `cancel` once it used its `takeovers` |
 | `stalled` | a review whose reviewer ended `attempts` times without a verdict (step 3) | `review B<n>` (or `review --debt`), a fresh reviewer by hand, or `cancel B<n> --why "…"` |
 | `tick` | a card or tag that waits for his tick (7.3) | `ask … --act "1 tick <card>"` with its five parts, or, once his answer did not tick it, `add … --from Q<n>` for what he says is missing |
-| `considering` | cards in consideration that the session left alone for `stale` minutes, one tag together (7.3) | `accept`, `consider --back`, `defer` or `drop` |
 | `markers` | a batch that came back for conflict markers (7.7) | `takeover B<n> --worker <name> --why "…"` (or `cancel`), or `fine B<n>` when they are meant to be there |
 | `refs` | cards that would go out under no reference or under two (7.3) | `edit <card> --ref <system>:<key>` or `edit <card> --out <reference>` |
 | `away` | cards in Ready whose repository has no checkout here (7.4) | `repo add <name> <its folder>` |

@@ -72,14 +72,12 @@ test('a card with no agreed requirement behind it is held at the hand-out, whoev
   assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 2 cards \\(${held} ${working}\\)$`, 'm'), 'his words that took them in back neither');
 }));
 
-test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
+test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
-  const considered = early(e, 'considered card');
   const dropped = early(e, 'dropped card');
   const returned = early(e, 'returned card');
   const cancelled = early(e, 'cancelled card');
   const reverted = early(e, 'reverted card');
-  e.ok(['consider', String(considered), '--note', 'look first']);
   owner(e, ['drop', String(dropped), '--why', 'not now']);
   e.ok(['done', String(returned), '--note', 'by hand']);
   const opened = e.ok(['dispatch', String(cancelled)]).match(/^(B\d+) open: /m)[1];
@@ -94,8 +92,6 @@ test('every way back brings a card to Ready, where it meets the blocker of a car
     assert.ok(b.blockers(b.cardOf(String(no))).some((x) => x.kind === 'unbacked'), `${how} brings it to the blocker until a requirement backs it`);
   };
 
-  e.ok(['consider', String(considered), '--back']);
-  wall(considered, 'consider --back');
   owner(e, ['reopen', String(dropped), '--why', 'wanted after all']);
   wall(dropped, 'reopen');
   owner(e, ['return', String(returned)]);

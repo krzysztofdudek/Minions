@@ -35,7 +35,7 @@ export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
 
 export const HUB_PORT = 4516;
 export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
-export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
+export const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
 
 const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;

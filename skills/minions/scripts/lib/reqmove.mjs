@@ -10,11 +10,12 @@ const NONE = 'nothing is recorded';
 const REQUIREMENT_STAGES = ['proposed', 'agreed', 'delivered', 'stale', 'pruned'];
 const CARD_STAGES = ['ideas', 'ready', 'doing', 'owner'];
 const AGREED = ['agreed', 'delivered', 'stale', 'ready', 'doing'];
+// a file written while boards still had a column for analysis may say "in consideration": its card arrives as an idea, not agreed
 const MORE = ['in consideration', 'parked'];
 
 function stageOf(f) {
   const [base, ...more] = String(f.stage ?? (f.card ? 'ideas' : 'proposed')).split(',').map((s) => s.trim()).filter(Boolean);
-  return { base, considering: more.includes('in consideration'), parked: more.includes('parked'), unknown: more.filter((m) => !MORE.includes(m)) };
+  return { base, analysed: more.includes('in consideration'), parked: more.includes('parked'), unknown: more.filter((m) => !MORE.includes(m)) };
 }
 
 // a file's quotes as the record holds them: one per source and point, a gone point's lines left behind with the point
@@ -48,7 +49,7 @@ function check(ctx, b, all, old, here) {
     if (f.board !== old) errors.push(`${f.name}: ${f.board ? `board: ${f.board} is not the board the other files come from` : 'it names no board'}: export the board it comes from again`);
     const s = stageOf(f);
     const stages = f.card ? CARD_STAGES : REQUIREMENT_STAGES;
-    if (!stages.includes(s.base) || s.unknown.length) errors.push(`${f.name}: stage: ${f.stage} is no stage of ${f.card ? 'an open card' : 'a requirement'}: ${stages.join(', ')}, then ", in consideration" or ", parked"`);
+    if (!stages.includes(s.base) || s.unknown.length) errors.push(`${f.name}: stage: ${f.stage} is no stage of ${f.card ? 'an open card' : 'a requirement'}: ${stages.join(', ')}, then ", parked"`);
     if (f.card && (f.kind === 'requirement' || !KINDS.includes(f.kind))) errors.push(`${f.name}: kind: ${f.kind} is no kind of an open card: task, defect or idea`);
     if (f.class && !CLASSES.includes(f.class)) errors.push(`${f.name}: class: ${f.class} is routine, standard or critical`);
     if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) errors.push(`${f.name}: difficulty: ${f.difficulty} is ${DIFFICULTIES.join(', ')}`);
@@ -96,16 +97,16 @@ export function cmdMove(ctx, dir, read, from) {
     const s = stageOf(f);
     const waits = !!f.change && AGREED.includes(s.base);
     const pruned = s.base === 'pruned';
-    return { f, agreed: AGREED.includes(s.base) && !waits, considering: s.considering || waits || pruned, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, pruned };
+    return { f, agreed: AGREED.includes(s.base) && !waits && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, pruned };
   });
   const kept = all.length - plan.length;
   const requirements = plan.filter((p) => !p.f.card).length;
   const counts = `${plural(requirements, 'requirement')} and ${plural(plan.length - requirements, 'open card')}`;
-  const stage = (p) => [p.owner ? "the owner's own task" : p.agreed ? (p.f.card ? 'in Ready' : 'agreed') : p.f.card ? 'an idea' : 'proposed', p.considering ? 'in consideration' : null, p.parked ? 'parked' : null].filter(Boolean).join(', ');
+  const stage = (p) => [p.owner ? "the owner's own task" : p.agreed ? (p.f.card ? 'in Ready' : 'agreed') : p.f.card ? 'an idea' : 'proposed', p.parked ? 'parked' : null].filter(Boolean).join(', ');
   const notes = [
     ...(kept ? [`already here, moved before, and left as they are: ${plural(kept, 'file')}`] : []),
-    ...plan.filter((p) => p.waits).map((p) => `${p.f.name}: its text is a change that waits for the owner on board ${old}, so it arrives in consideration, to be agreed here`),
-    ...plan.filter((p) => p.pruned).map((p) => `${p.f.name}: pruned on board ${old}, whose pruning stays there, so it arrives in consideration`),
+    ...plan.filter((p) => p.waits).map((p) => `${p.f.name}: its text is a change that waits for the owner on board ${old}, so it arrives proposed, to be agreed here`),
+    ...plan.filter((p) => p.pruned).map((p) => `${p.f.name}: pruned on board ${old}, whose pruning stays there, so it arrives proposed`),
     ...(plan.some((p) => p.doing) ? [`in work on board ${old}, so in Ready here: ${plan.filter((p) => p.doing).map((p) => p.f.no).join(' ')}`] : []),
     ...(plan.some((p) => p.f.quotes.some((q) => !q.gone)) ? [`the quotes come along; this board keeps no copy of a source until it is given one (${ctx.m} source <system>:<key> --file <path>), and only then tells when a quoted line changes`] : []),
   ];
@@ -147,8 +148,6 @@ export function cmdMove(ctx, dir, read, from) {
   const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
   const agreed = plan.filter((p) => p.agreed);
   if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
-  const considering = plan.filter((p) => p.considering);
-  if (considering.length) items.push((written) => ({ do: 'card.consider', by: actor, cards: ids(written, considering), note: `moved from board ${old}` }));
   const parked = plan.filter((p) => p.parked);
   if (parked.length) items.push((written) => ({ do: 'card.mark', by: 'owner', cards: ids(written, parked), state: 'deferred', why: `parked on board ${old}, which it moved from` }));
   const written = ctx.append(items);

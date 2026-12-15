@@ -8,7 +8,7 @@ import { PERIODS } from './tree.mjs';
 import { criterionText } from './input.mjs';
 import { linesText } from './sources.mjs';
 
-const OPEN = new Set(['ideas', 'considering', 'ready', 'doing', 'checking']);
+const OPEN = new Set(['ideas', 'ready', 'doing', 'checking']);
 const HISTORY = 30;
 
 // What the wall of the board page reads beside the branches' counts: for each branch of the requirement tree (a top branch, a branch under it,

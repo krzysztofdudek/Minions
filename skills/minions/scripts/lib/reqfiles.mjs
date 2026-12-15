@@ -35,13 +35,13 @@ function effective(b, card) {
 
 function stageOf(b, c) {
   const stage = b.requirementStage(c) ?? b.column(c);
-  return `${stage}${b.column(c) === 'considering' || (c.mark === 'deferred' && c.considered) ? ', in consideration' : ''}${c.mark === 'deferred' ? ', parked' : ''}`;
+  return `${stage}${c.mark === 'deferred' ? ', parked' : ''}`;
 }
 
 // a card's own stage, apart from its being parked: a parked card keeps what it was before the mark
 function cardStage(b, c) {
   const base = c.for === 'owner' ? 'owner' : !c.accepted ? 'ideas' : b.inOpenBatch(c) || c.carried ? 'doing' : 'ready';
-  return `${base}${c.considered && c.for !== 'owner' ? ', in consideration' : ''}${c.mark === 'deferred' ? ', parked' : ''}`;
+  return `${base}${c.mark === 'deferred' ? ', parked' : ''}`;
 }
 
 export function fileName(c) {
@@ -421,7 +421,7 @@ function planFile(ctx, f, cards) {
     for (const t of f.tags) argv.push(`--tag=${t}`);
     for (const r of f.refs) argv.push(`--ref=${r}`);
     if (f.doc != null) argv.push('--doc=-');
-    const steps = [{ argv, stdin: f.doc ?? '', says: `file the new requirement "${cut(f.title, 60)}"${f.parents.length ? ` under ${f.parents.join(' ')}` : ''}, into consideration`, adds: true }];
+    const steps = [{ argv, stdin: f.doc ?? '', says: `file the new requirement "${cut(f.title, 60)}"${f.parents.length ? ` under ${f.parents.join(' ')}` : ''}, into ideas`, adds: true }];
     steps.push(...quoteSteps('{no}', new Map()));
     return { file: f, card: null, steps, errors };
   }
@@ -491,8 +491,8 @@ function readFiles(ctx, dir) {
   return { files, cards, errors };
 }
 
-const BOOLEANS = { add: ['top', 'done', 'again', 'once'], edit: [], quote: [], consider: ['back'] };
-const RUN = { add: (x) => B.cmdAdd(x), edit: (x) => B.cmdEdit(x), quote: (x) => S.cmdQuote(x), consider: (x) => B.cmdConsider(x) };
+const BOOLEANS = { add: ['top', 'done', 'again', 'once'], edit: [], quote: [] };
+const RUN = { add: (x) => B.cmdAdd(x), edit: (x) => B.cmdEdit(x), quote: (x) => S.cmdQuote(x) };
 
 function runStep(ctx, argv, stdin = '') {
   const [command, ...rest] = argv;
@@ -555,11 +555,7 @@ export function cmdImport(ctx) {
         ctx.out(`${p.file.name}: ${s.says}: refused: ${e.message}`);
         throw new Refusal(`the import stopped at ${p.file.name}: what is listed above it is recorded, and an import of the same files goes on from there`, `do: mend ${p.file.name} or the board, then ${ctx.retry()}`);
       }
-      if (s.adds) {
-        no = got.result.cards[0];
-        const c = ctx.board().find('card', no);
-        if (ctx.board().column(c) === 'ideas') got.lines.push(...runStep(ctx, ['consider', String(no), '--note=filed by an import of requirement files']).lines);
-      }
+      if (s.adds) no = got.result.cards[0];
       done.push(...got.lines.map((l) => `${p.file.name}: ${l}`));
     }
     const nb = ctx.board();
