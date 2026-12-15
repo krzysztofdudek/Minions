@@ -172,6 +172,13 @@ test('a found entry of a report carries references; a record written before refe
   assert.ok(board.columns.ready.every((c) => Array.isArray(c.refs)));
 }));
 
+test('an idea is counted and listed under its reference', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--ref', 'jira:A-1', '--plain', PLAIN]);
+  assert.deepEqual(e.ok(['show', 'ref', 'jira:A-1']).trimEnd().split('\n'), ['jira:A-1 · nothing accepted · 1 card: 1 ideas', 'ideas:', '  1 · an idea']);
+  assert.equal(e.json(['show', 'ref', 'jira:A-1']).columns.ideas, 1);
+}));
+
 test('show of a decision names the cards it let in, also after it is taken back', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
