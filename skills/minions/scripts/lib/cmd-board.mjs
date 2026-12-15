@@ -13,6 +13,7 @@ import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
+import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
@@ -3031,6 +3032,7 @@ export function cmdDone(ctx) {
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
     if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, ctx.cmd(`cut ${c.no} --finished --note "…"`));
+    if (b.inOpenBatch(c) && workGone(ctx, b.batchOf(c))) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, which can no longer report it: ${workGoneText(b.batchOf(c))}; cancel the batch, and its cards go back to Ready, where this one can be done`, workGoneMove(ctx, b.batchOf(c)));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);
     if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));

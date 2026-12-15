@@ -8,7 +8,7 @@ import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { CUT_OFF } from './runs.mjs';
 import { pickKey } from './agents.mjs';
-import { commitInfo, uncommittedPaths } from './git.mjs';
+import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
 import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { isCardWait } from './waits.mjs';
@@ -186,6 +186,22 @@ function checkoutSeen(b, dir) {
     all.set(dir, seen);
   }
   return seen;
+}
+
+// a batch whose checkout and branch were both removed under it, as a tidy-up of merged worktrees does: nothing is left to report, finish or take over, and only cancel moves it
+export function workGone(ctx, batch) {
+  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree) || ctx.awayBatch(batch)) return false;
+  if (!batch.branch) return true;
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  return !!repoDir && !revParse(repoDir, `refs/heads/${batch.branch}`);
+}
+
+export function workGoneText(batch) {
+  return `its working copy ${batch.worktree}${batch.branch ? ` and its branch ${batch.branch} are` : ' is'} gone, and its work with ${batch.branch ? 'them' : 'it'}`;
+}
+
+export function workGoneMove(ctx, batch) {
+  return ctx.cmd(`cancel B${batch.no} --why "its working copy and branch are gone"`);
 }
 
 export function staleBatches(b, repoDirOf, nowMs = clockMs()) {
@@ -377,7 +393,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const hand = handHolder(b, x);
     // one handed out by hand is the lead's to decide, among the matters above
     if (hand && escalationWhy(ctx, b, x)) continue;
-    if (hand) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min; it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, so the engine starts no worker of its own on it until the lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: false });
+    if (workGone(ctx, x)) add(`B${x.no} is stale, and ${workGoneText(x)}: no worker can take it over; cancel it, and its cards go back to Ready`, workGoneMove(ctx, x), { engine: false });
+    else if (hand) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min; it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, so the engine starts no worker of its own on it until the lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: false });
     else add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
   }
   for (const repo of b.debtRepos()) {

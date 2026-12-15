@@ -1,5 +1,5 @@
 import { compareNos } from './ids.mjs';
-import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
+import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { runnerOf, removedRunnerLine } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -255,7 +255,9 @@ export function standsOn(ctx) {
   }
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => text[k]);
   const stale = [
-    ...staleBatches(b).map((x) => ({ label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
+    ...staleBatches(b).map((x) => (workGone(ctx, x)
+      ? { label: `B${x.no}`, text: `B${x.no} is stale, and ${workGoneText(x)}: no worker can take it over`, move: workGoneMove(ctx, x) }
+      : { label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
     ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => {
       const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt';
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: `${m} ${again}` };
