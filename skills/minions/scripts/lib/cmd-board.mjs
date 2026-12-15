@@ -168,12 +168,6 @@ export function cmdGoal(ctx) {
   ctx.out(`goal: ${cut(goal, 120)}`);
 }
 
-export function cmdOldTag(ctx) {
-  const given = ctx.args.pos.length > 0;
-  ctx.command = 'tag';
-  throw new Refusal('this command is gone: a title, criteria and a close belong to a tag, and the command is tag; nothing is recorded', `do: ${given ? ctx.retry() : ctx.cmd('list tags')}`);
-}
-
 export function cmdTag(ctx) {
   const a = ctx.args;
   const b = ctx.board();
