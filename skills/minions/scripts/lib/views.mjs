@@ -23,7 +23,7 @@ import { cut, cutTail, short, secs, pidAlive, nowIso, Refusal, UsageError, plura
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
 
 const DIFF_LINES = 40;
-import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson } from './cmd-board.mjs';
+import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
@@ -1619,7 +1619,7 @@ export function gate(ctx, tag) {
   const held = heldBlockers(b).filter((c) => inScope(c) || (c.finding && blockerScope(b, c).some(inScope)));
   if (held.length) {
     reasons.push(`${plural(held.length, 'blocker')} waiting in ideas`);
-    lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${ctx.m} accept <card> --words "…")`);
+    lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${acceptCmd(ctx, held)})`);
   }
   const reqs = requirementRows(b).filter((x) => inScope(x.card));
   if (reqs.length) {

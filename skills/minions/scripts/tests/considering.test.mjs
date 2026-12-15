@@ -69,7 +69,14 @@ test('a card leaves Considering by accept, defer or drop as an idea does', withE
   assert.equal(e.json(['show', '1']).column, 'considering');
   assert.match(e.run(['consider', '1']).err, /card 1 is in consideration already/);
   assert.match(e.run(['consider', '3']).err, /card 3 is dropped: bring it back first/);
-  assert.match(e.run(['dispatch', '2']).err, /card 2 waits in considering: only accepted cards are worked/);
+  assert.match(e.run(['dispatch', '2']).err, /card 2 waits in considering: only accepted cards are worked\ntry: minions accept 2 --words "<the owner's exact words>"$/m);
+}));
+
+test('a refused dispatch names the owner\'s words only for a card that needs them: a task the console filed is accepted without them', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a task', '--plain', PLAIN]);
+  assert.equal(e.json(['show', '1']).column, 'ideas');
+  assert.match(e.run(['dispatch', '1']).err, /card 1 waits in ideas: only accepted cards are worked\ntry: minions accept 1$/m);
 }));
 
 test('an idea shows as considered while a card that came from it is in work, and the view says which card', withEnv({}, (e) => {

@@ -528,6 +528,16 @@ export function listLinkFix(ctx, where) {
   return (bad) => `do: take ${bad.join(' ')} out of "from" or "related" of ${where}, then ${ctx.retry()}`;
 }
 
+export function acceptCmd(ctx, cards) {
+  const no = (list) => list.map((c) => c.no).join(' ');
+  const words = cards.filter((c) => c.kind === 'idea' || c.kind === 'requirement' || c.finding);
+  const plain = cards.filter((c) => !words.includes(c));
+  return [
+    ...(plain.length ? [ctx.cmd(`accept ${no(plain)}`)] : []),
+    ...(words.length ? [ctx.cmd(`accept ${no(words)} --words "<the owner's exact words>"`)] : []),
+  ].join('; ');
+}
+
 export function acceptReason(ctx, card) {
   const b = ctx.board();
   const a = card.accepted;
