@@ -86,6 +86,29 @@ test('the checkout of a lead or a worker in another program\'s session is known 
   e.ok(ADD.with(1, 'menu two'));
 }));
 
+test('an agent the engine started cannot act as the owner, though it names itself lead as the console is', withEnv({}, async (e) => {
+  setup(e);
+  const seen = path.join(e.base, 'seen.json');
+  const agent = script(e, 'agent.mjs', `import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, ...${JSON.stringify(ADD)}], { encoding: 'utf8', env: { ...process.env, MINIONS_BY: 'lead' } });
+fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ code: r.status, err: r.stderr, agent: process.env.MINIONS_AGENT }));
+`);
+  e.ok(['set', 'runner.worker.cmd', `${agent} {prompt}`, '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const end = Date.now() + 60000;
+  while (!fs.existsSync(seen) && Date.now() < end) {
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  const got = await jsonWhenWhole(seen, 'the agent did not start');
+  assert.ok(got.agent, 'the engine marks the agent it starts');
+  assert.equal(got.code, 1, got.err);
+  assert.match(got.err, /this call comes from A\d+, an agent of this board/);
+  assert.ok(!e.events().some((x) => x.title === 'menu'));
+  e.ok(ADD);
+}));
+
 test('the worker\'s brief says a proof that needs a board makes its own', withEnv({}, (e) => {
   setup(e);
   e.ok(['dispatch', '1']);
