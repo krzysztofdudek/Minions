@@ -93,7 +93,7 @@ test('The brief of such a call and the tool\'s answer to its close move say the 
   assert.equal(answer, `L1 closed: ${said.replace(/^W/, 'w').replace(/\.$/, '')} · it no longer waits`);
 }));
 
-test('the lead of a card in consideration that is about commissioned work takes nothing in: letting it into Ready is left to the session that leads the board, and the call\'s accept is refused', withEnv({}, (e) => {
+test('the lead of a card in consideration that is about commissioned work takes nothing in: letting it into Ready is left to the session that leads the board, and an accept from the call is refused', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
