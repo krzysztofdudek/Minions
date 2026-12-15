@@ -743,6 +743,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
+  const lined = cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review));
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
@@ -754,7 +755,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
-      `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
+      `2. Look first at what was only said: the proof lines and the [see] criteria.${lined ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A line you would word otherwise, a change a user meets with no line, or a line for one nobody notices is never a finding: write the line as it should read under "changelog" in the verdict ({"<card>": "<group>: <line>"}, or null for none), and the verdict puts it on the card.` : ''}`,
       `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
@@ -778,7 +779,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
     `               "done": ["[see] …"], "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
-    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the owner>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
+    `${lined ? ` "changelog": {"${aboutNo}": "fixed: <the line as it should read>"},\n` : ''} "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the owner>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
     '',
@@ -998,7 +999,7 @@ function waitSituation(ctx, lead) {
 }
 
 const CLOSES_MOVED = new Set(['escalated', 'wait', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled']);
-const CLOSES_HOW = 'It closes once its thing moved, or --made names an open Q, B or other card that holds it.';
+const CLOSES_HOW = 'It closes once its thing moved, or --made names what holds it: a question you asked or a batch you started since it opened, or an open card one of its cards waits on (edit <card> --after <the card that holds it> makes it wait).';
 const GONE_HOW = 'It closes as done, not as a failed call: what it was raised for no longer waits.';
 
 // his answer to what the engine asked once earlier calls on the same thing were used up; a settling call and a defect nothing shows say it in their own text
@@ -1009,8 +1010,9 @@ function heardBefore(b, lead, cards) {
   return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said. Words of his about the board's agents are the console's to record: ${stopIntents()}.`] : [];
 }
 
-function noEngineTagsLine(ctx) {
-  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: ${ctx.cmd(`set engine.tags "<tags>" --words "<the owner's exact words>"`)}`;
+// a lead call reads it, and an agent records nothing in his name: the line names no command of his
+function noEngineTagsLine() {
+  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list, the setting engine.tags, changes with the owner's words, which the console records`;
 }
 
 export function leadBrief(ctx, lead) {
@@ -1018,7 +1020,7 @@ export function leadBrief(ctx, lead) {
   const s = leadSituation(ctx, lead);
   const standing = b.standingProbes(undefined);
   const probed = (s.cards ?? []).some((c) => standing.some((p) => p.card === c.id));
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine(ctx), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine(), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);

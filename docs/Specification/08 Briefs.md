@@ -186,7 +186,7 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## Choices that run until the owner answers   (only when there is one; as in 8.1)
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
-2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
+2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A line you would word otherwise, a change a user meets with no line, or a line for one nobody notices is never a finding: write the line as it should read under "changelog" in the verdict ({"<card>": "<group>: <line>"}, or null for none), and the verdict puts it on the card.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
 3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
 4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.
    A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
@@ -199,7 +199,9 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 
 {"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
                "probe": "<command>", "about": 21, "kind": "defect", "difficulty": "…"}],
+ "changelog": {"21": "fixed: <the line as it should read>"},
  "covered": "what you read and probed", "not_covered": "what you did not look at"}
+      (the changelog line only when a card carries a line or the checkout has a CHANGELOG.md)
 
 Then run: minions verdict V2
 

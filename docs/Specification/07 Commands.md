@@ -703,8 +703,12 @@ The look counts for the work as it was finished when the review opened: a card f
                   "where": "src/board/history.js:88", "blocks": true,
                   "probe": "node {probes}/V2-k3f9a0qz/back-pin.mjs", "about": 21, "kind": "defect", "difficulty": "hard",
                   "breaks": { "card": 21, "quote": "going back keeps the part that was chosen" } } ],
+  "changelog": { "21": "fixed: Going back to a part keeps that part chosen." },
   "covered": "what was read and probed", "not_covered": "what was not looked at", "drift": [] }
 ```
+
+A remark on a changelog line is an edit of that line, never a finding: `changelog` maps a card the review covers to its line as it should read (`"<group>: <line>"`, `{group, line}`, or null for none), and the verdict records each as the reviewer's `card.changelog`, files no card and holds nothing for the release.
+It refuses, recording nothing, a card the review does not cover, a card whose line went out with a version, and a line `changelog` would refuse (7.2); it refuses a finding whose `where` is `CHANGELOG.md` or whose probe reads it, with the move to give the line under `changelog` instead.
 
 Every finding with a title carries `plain` (6.1): any finding can become a card.
 A verdict with a finding without one is refused before any probe runs, and records nothing.

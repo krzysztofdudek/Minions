@@ -457,6 +457,18 @@ function fullRunBrought(ctx, b, w) {
   });
 }
 
+// what --made accepts as holding the thing, and nothing else: a question or a batch written since the call opened, or an open card one of its cards waits on
+function holdHow(ctx, lead) {
+  const b = ctx.board();
+  const waiting = waitCards(lead).map((id) => b.cards.get(id)).filter(Boolean);
+  const ids = waiting.map((c) => c.id);
+  const on = [...new Map(waiting.flatMap((c) => b.openWaits(c)).filter((c) => holds(b, c, ids)).map((c) => [c.id, c])).values()];
+  const since = 'Or close with --made <Q|B|card>: a question you asked or a batch you started since it opened, that holds it';
+  if (on.length) return `${since}, or card ${on.map((c) => c.no).join(' or ')}, which ${waiting.length > 1 ? 'they wait' : 'it waits'} on`;
+  if (!waiting.length) return since;
+  return `${since}; when another open card holds it, make ${waiting.length > 1 ? 'the card' : 'it'} wait on that card, ${ctx.cmd(`edit ${waiting[0].no} --after <that card>`)}, then close with --made <that card>`;
+}
+
 // a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
 function refuseUnmoved(ctx, lead, made) {
   const b = ctx.board();
@@ -464,7 +476,7 @@ function refuseUnmoved(ctx, lead, made) {
   const refuse = (what, move) => {
     throw new Refusal(`L${lead.no} cannot close yet: ${what}; nothing is recorded`, move);
   };
-  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. Or close with --made <Q|B|card>: a question you asked, or another open batch or card, that holds it`;
+  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. ${holdHow(ctx, lead)}`;
   if (lead.situation === 'stuck') {
     const q = b.questions.get(lead.ref);
     if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));

@@ -2641,7 +2641,7 @@ const RELEASE_NOTES = 'CHANGELOG.md';
 // The release writes only the top file and a batch may not edit it, so only a probe that reads that file waits for the release.
 const TOP_RELEASE_NOTES = /(?<![\p{L}\p{N}_.\/}-])(?:\.\/|\{dir\}\/)?CHANGELOG\.md(?![\p{L}\p{N}_.\/-])/u;
 
-function readsReleaseNotes(probe) {
+export function readsReleaseNotes(probe) {
   return TOP_RELEASE_NOTES.test(String(probe.cmd ?? '').split('\\').join('/'));
 }
 

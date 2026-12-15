@@ -253,6 +253,34 @@ test('a lead call on a wait closes with --made naming an open card that holds it
   assert.deepEqual([e.json(['show', 'L1']).holds, e.json(['show', 'L1']).failed], ['1', false]);
 }));
 
+test('a lead call on a card waiting for a check run, held by another open card, is refused with a hint whose moves are each accepted, and following it closes the call', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  add(e, 'the red run of full is fixed', '--c', '[run] it works', '--needs', 'vpn');
+  add(e, 'waits for the whole suite', '--c', '[run:full] it works');
+  e.ok(['done', '2', '--note', 'made by hand', '--by', 'w7']);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  const ctx = libCtx(e);
+  const waiting = cardOf(ctx.board(), 2);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: waiting.id, key: `unheld:${waiting.id}`, cards: [waiting.id] }]);
+  const call = { env: { MINIONS_AGENT: `${e.events()[0].id.split('.')[0]}-L1`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } };
+
+  const decided = e.ok(['decide', 'the fix of the run holds it', '--scope', 'card:2'], call).match(/\bD\d+/)[0];
+  const refused = e.run(['lead', 'L1', '--made', decided, '--note', 'decided'], call);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.all, /L1 cannot close yet/);
+  assert.doesNotMatch(refused.all, /another open batch or card, that holds it/);
+  const hint = refused.all.match(/when another open card holds it, make it wait on that card, (.+?) --after <that card>, then close with --made <that card>/);
+  assert.ok(hint, refused.all);
+  assert.match(hint[1], /edit 2$/);
+  assert.match(e.run(['lead', 'L1', '--made', '1', '--note', 'card 1 holds it'], call).err, /was not written or changed since/, 'a card the waiting card does not wait on holds nothing');
+
+  e.ok(['edit', '2', '--after', '1'], call);
+  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'card 1 fixes the run it waits for'], call), /^L1 closed: /m);
+  assert.deepEqual([e.json(['show', 'L1']).state, e.json(['show', 'L1']).failed], ['closed', false]);
+}));
+
 test('a lead call on a wait names only a question, a batch or a card in its finish line, refuses a decision as its close, and closes with a question to the owner about its card', withEnv({}, async (e) => {
   setup(e);
   lead(e);
