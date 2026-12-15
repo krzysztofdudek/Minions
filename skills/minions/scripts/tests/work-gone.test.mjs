@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
+import { rootCtx } from '../lib/server.mjs';
+import { standsOn } from '../lib/live.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -27,7 +29,7 @@ function tryArgs(out) {
   return ['cancel', 'B1', '--why', line[2]];
 }
 
-test('a refused report, done or takeover of a batch whose working copy and branch are gone says what is wrong and gives a cancel that runs, and exits 1; next offers that cancel, not a takeover', withEnv({}, (e) => {
+test('a refused report, done or takeover of a batch whose working copy and branch are gone says what is wrong and gives a cancel that runs, and exits 1; next and the board page offer that cancel, not a takeover', withEnv({}, (e) => {
   const work = setup(e);
   removeWork(e, work);
   fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
@@ -45,6 +47,9 @@ test('a refused report, done or takeover of a batch whose working copy and branc
   const next = e.ok(['next']);
   assert.match(next, /B1 \(cards 1\) gets no worker until you decide, and its working copy .* are gone, and its work with them: no worker can take it over; cancel it, and its cards go back to Ready → \S+ cancel B1 --why "its working copy and branch are gone"\n/);
   assert.doesNotMatch(next, /takeover B1/);
+  const page = standsOn(rootCtx(e.dir)).stale;
+  assert.match(page[0].text, /^B1 is stale, and its working copy .* are gone/);
+  assert.match(page[0].move, / cancel B1 --why "its working copy and branch are gone"$/);
   const out = e.ok(tries[0]);
   assert.match(out, /B1 cancelled: cards 1 back in Ready/);
   e.ok(['done', '1', '--note', 'made elsewhere']);
