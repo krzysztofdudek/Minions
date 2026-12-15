@@ -1003,8 +1003,9 @@ function heardBefore(b, lead, cards) {
   return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said. Words of his about the board's agents are the console's to record: ${stopIntents()}.`] : [];
 }
 
-function noEngineTagsLine(ctx) {
-  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: ${ctx.cmd(`set engine.tags "<tags>" --words "<the owner's exact words>"`)}`;
+// a lead call reads it, and an agent records nothing in his name: the line names no command of his
+function noEngineTagsLine() {
+  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list, the setting engine.tags, changes with the owner's words, which the console records`;
 }
 
 export function leadBrief(ctx, lead) {
@@ -1012,7 +1013,7 @@ export function leadBrief(ctx, lead) {
   const s = leadSituation(ctx, lead);
   const standing = b.standingProbes(undefined);
   const probed = (s.cards ?? []).some((c) => standing.some((p) => p.card === c.id));
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine(ctx), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine(), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
