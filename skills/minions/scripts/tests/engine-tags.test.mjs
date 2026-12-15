@@ -162,7 +162,7 @@ test('with no list, the lead brief says the engine takes no work and names the s
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
   const lead = openLead(libCtx(e), 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /^engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: .*set engine\.tags "<tags>" --words "<the owner's exact words>"$/m);
+  assert.match(e.ok(['brief', `L${lead.no}`]), /^engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list, the setting engine\.tags, changes with the owner's words, which the console records$/m);
 }));
 
 test('the lead to shape a card is given only the Ready cards inside the engine tags', withEnv({}, (e) => {

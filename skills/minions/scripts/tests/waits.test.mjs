@@ -46,7 +46,7 @@ test('a lead call that moved nothing does not close, and the refusal gives the m
   assert.match(tick(e), /L1 considering on 1/);
   await settle(e);
   assert.match(brief(e, 'L1'), /^minions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\.$/m);
-  assert.match(brief(e, 'L1'), /^It closes once its thing moved, or --made names an open Q, B or other card that holds it\.$/m);
+  assert.match(brief(e, 'L1'), /^It closes once its thing moved, or --made names what holds it: a question you asked or a batch you started since it opened, or an open card one of its cards waits on \(edit <card> --after <the card that holds it> makes it wait\)\.$/m);
   assert.equal(e.json(['show', 'L1']).state, 'open');
   const made = e.ok(['decide', 'leave it for now', '--scope', 'card:1', '--by', 'lead']).match(/\bD\d+/)[0];
   const refused = e.run(['lead', 'L1', '--made', made, '--note', 'ruled']);

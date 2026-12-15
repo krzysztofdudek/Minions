@@ -440,7 +440,25 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
   const out = { from: null, cards: [], related: [], far: { from: [], related: [] } };
   const missing = [];
   const others = [];
-  const redo = fix ?? (() => ctx.retry());
+  const redo0 = fix ?? (() => ctx.retry());
+  // the try line drops every token the next run would refuse too, not only the one this refusal names
+  const refusedToo = (t, related) => {
+    if (farParts(t)) return false;
+    const p = parseLabel(t);
+    if (!p || (related && p.kind !== 'card')) return true;
+    if (p.kind !== 'card') {
+      try {
+        ctx.resolve(t);
+        return false;
+      } catch (err) {
+        if (err instanceof Refusal || err instanceof UsageError) return true;
+        throw err;
+      }
+    }
+    const c = b.find('card', p.no);
+    return !c || (!!self && c.id === self.id);
+  };
+  const redo = (bad) => redo0([...new Set([...bad, ...linkTokens(from).filter((t) => refusedToo(t, false)), ...linkTokens(related).filter((t) => refusedToo(t, true))])]);
   const take = (t, list) => {
     const c = b.find('card', parseLabel(t).no);
     if (!c) return missing.push(t);
@@ -483,7 +501,14 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
   }
   if (missing.length) throw new Refusal(`there ${missing.length > 1 ? 'are no cards' : 'is no card'} ${missing.map((t) => t.replace(/^#/, '')).join(' ')}: a card links only to cards on the board`, redo(missing));
   if (others.length > 1) throw new Refusal(`--from takes one label that is not a card (a review, batch, run, question or decision), got ${others.join(' and ')}`, redo(others.slice(1)));
-  if (others.length) out.from = ctx.resolve(others[0]).id;
+  if (others.length) {
+    try {
+      out.from = ctx.resolve(others[0]).id;
+    } catch (err) {
+      if (!(err instanceof Refusal || err instanceof UsageError)) throw err;
+      throw new Refusal(err.message, redo([others[0]]));
+    }
+  }
   return out;
 }
 
