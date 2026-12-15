@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, commitFile, withEnv } from './helpers.mjs';
-import { openLead } from '../lib/briefs.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
@@ -77,17 +76,3 @@ test('a probe added to a card whose result was recorded is refused, and one an o
   assert.equal(column(e, 1), 'done');
 }));
 
-test('lead --made names a card that moved from checking to done during its call, and refuses a card that has not moved', withEnv({}, (e) => {
-  setup(e);
-  land(e, 1, 'B1', 'fix.txt');
-  e.ok(['probe', '1', has('hand.txt')]);
-  assert.equal(column(e, 1), 'checking');
-  const call = openLead(libCtx(e), 'plain', e.events().find((x) => x.do === 'card.add').id);
-  const early = e.run(['lead', `L${call.no}`, '--made', '1', '--note', 'not yet']);
-  assert.equal(early.code, 1);
-  assert.match(early.all, /1 was not written or changed since L1 opened/);
-  commitFile(e.dir, 'hand.txt', 'x\n', 'by hand');
-  e.run(['gate']);
-  assert.equal(column(e, 1), 'done');
-  assert.match(e.ok(['lead', `L${call.no}`, '--made', '1', '--note', 'its probe is green now']), /^L1 closed: card 1 holds the outcome · its probe is green now$/m);
-}));

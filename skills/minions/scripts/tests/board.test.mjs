@@ -10,7 +10,8 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
   assert.match(out, /^the record is local: .* it stays local, because it sits in /m);
-  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 5);
+  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 6);
+  assert.match(out, /^no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own \(minions watch thread here\)$/m);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const bulk = path.join(e.base, 'cards.json');
   fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui' }, cards: [
@@ -115,7 +116,7 @@ test('questions: a default holds nothing, blocks holds exactly those cards, an a
   assert.equal(e.json(['show', '2']).blocked, true);
   assert.equal(e.json(['show', '3']).blocked, false);
   assert.equal(e.run(['answer', 'Q2', 'large']).code, 1);
-  assert.match(e.ok(['answer', 'Q2', 'large', '--words', 'large']), /Q2 answered: recorded as D1 · cards 1 2 free/);
+  assert.match(e.ok(['answer', 'Q2', 'large', '--words', 'large']), /Q2 answered: “large” · recorded as D1 · cards 1 2 free/);
   assert.equal(e.json(['show', '1']).blocked, false);
   const r = e.ok(['answer', 'Q1', 'change course', '--words', 'change course']);
   assert.match(r, /the default was in force since .*: file what must be undone \(minions add … --kind defect --from Q1\)/);

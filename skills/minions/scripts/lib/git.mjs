@@ -10,6 +10,15 @@ const BOUNDED = fileURLToPath(new URL('./bounded.mjs', import.meta.url));
 // bounded.mjs is run, not imported: this is the exit code it gives a call it stopped
 const BOUNDED_TIMED_OUT = 124;
 
+// Answers about refs, checkouts and ancestry are kept for one command. A call that may move one of them forgets every kept answer
+// before it runs, and another process can move a branch or add a checkout at any moment, so a kept answer also lapses after KEPT_LIFE.
+const kept = processCache();
+const KEPT_LIFE = 2000;
+// reads that name refs, checkouts or ancestry: their answers are kept
+const KEPT_READS = new Set(['rev-parse', 'merge-base', 'for-each-ref', 'show-ref', 'rev-list']);
+// reads of the files of a checkout or of objects: they move no ref, HEAD or checkout
+const READS = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'cat-file', 'merge-tree', 'check-ignore', 'version']);
+
 // opening /dev/tty works only for a process with a controlling terminal
 function hasTerminal() {
   try {
@@ -21,6 +30,11 @@ function hasTerminal() {
 }
 
 export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout } = {}) {
+  const kind = callKind(args);
+  const key = kind === 'keep' && !input && !env && !timeout && !raw ? `${cwd}\0${args.join('\0')}` : null;
+  const hit = key ? kept.get(key) : undefined;
+  if (hit && realMs() - hit.at < KEPT_LIFE) return hit.res;
+  if (kind === 'write') forgetAnswers();
   let full;
   if (env) {
     full = { ...process.env, ...env };
@@ -39,11 +53,11 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
   const r = wrapped
     ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...argv], opts)
     : spawnSync('git', argv, { ...opts, timeout, detached: group });
-  if (movesPlaces(args)) forgetPlaces();
   const timedOut = wrapped ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
   if (timedOut && group && r.pid) stopGroup(r.pid);
   const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: timedOut ? `no answer within ${Math.round(timeout / 1000)} s` : (r.stderr ?? '').trim(), timedOut };
+  if (key && res.code !== null && !timedOut && (res.ok || allowFail)) kept.set(key, { at: realMs(), res });
   if (!res.ok && !allowFail) {
     const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);
     e.git = res;
@@ -57,33 +71,26 @@ export function remoteGit(b, cwd, args, opts = {}) {
   return git(cwd, args, { ...opts, allowFail: true, timeout: secs > 0 ? secs * 1000 : undefined });
 }
 
-const places = new Map();
-// another process can add or remove a checkout at any moment: an answer is kept only while one command works
-const PLACE_LIFE = 2000;
-
-export function forgetPlaces() {
-  places.clear();
+function callKind(args) {
+  let i = 0;
+  while (i < args.length && args[i].startsWith('-')) i += args[i] === '-c' || args[i] === '-C' ? 2 : 1;
+  const sub = args[i];
+  const rest = args.slice(i + 1);
+  if (sub === 'worktree') return rest[0] === 'list' ? 'keep' : 'write';
+  if (sub === 'symbolic-ref') return rest.filter((a) => !a.startsWith('-')).length === 1 ? 'keep' : 'write';
+  if (KEPT_READS.has(sub)) return 'keep';
+  return READS.has(sub) ? 'read' : 'write';
 }
 
-function movesPlaces(args) {
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '-c' || args[i] === '-C') i++;
-    else if (!args[i].startsWith('-')) return ['init', 'clone', 'submodule'].includes(args[i]) || (args[i] === 'worktree' && args[i + 1] !== 'list');
-  }
-  return false;
+export function forgetAnswers() {
+  kept.clear();
 }
 
 export function place(dir) {
-  const key = path.resolve(dir);
-  const kept = places.get(key);
-  if (kept && realMs() - kept.at < PLACE_LIFE) return kept.place;
   // --show-toplevel last: in a git folder or a bare repository it fails after the other two are printed
   const r = git(dir, ['rev-parse', '--absolute-git-dir', '--git-common-dir', '--show-toplevel'], { allowFail: true });
   const [gd, cd, top] = r.out.split('\n');
-  const found = gd && cd ? { gitDir: gd, commonDir: realpath(path.resolve(dir, cd)), top: r.ok && top ? realpath(top) : null } : null;
-  // git did not start, as in a folder not made yet: nothing is known about it
-  if (r.code !== null) places.set(key, { place: found, at: realMs() });
-  return found;
+  return gd && cd ? { gitDir: gd, commonDir: realpath(path.resolve(dir, cd)), top: r.ok && top ? realpath(top) : null } : null;
 }
 
 export function topLevel(dir) {
@@ -164,16 +171,19 @@ export function uncommittedPaths(dir) {
   return out;
 }
 
+const FULL_HASH = /^[0-9a-f]{40,64}$/;
+// the ancestry of two commits never changes; a name for a commit moves, so only two commits are remembered for good
 const ancestry = processCache();
 export function isAncestor(dir, a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
-  const key = `${dir}\0${a}\0${b}`;
-  if (!ancestry.has(key)) ancestry.set(key, git(dir, ['merge-base', '--is-ancestor', a, b], { allowFail: true }).code === 0);
-  return ancestry.get(key);
+  const key = FULL_HASH.test(a) && FULL_HASH.test(b) ? `${dir}\0${a}\0${b}` : null;
+  if (key && ancestry.has(key)) return ancestry.get(key);
+  const r = git(dir, ['merge-base', '--is-ancestor', a, b], { allowFail: true });
+  if (key && (r.code === 0 || r.code === 1)) ancestry.set(key, r.code === 0);
+  return r.code === 0;
 }
 
-const FULL_HASH = /^[0-9a-f]{40,64}$/;
 const commits = processCache();
 export function commitInfo(dir, ref) {
   const key = FULL_HASH.test(ref) ? `${dir}\0${ref}` : null;

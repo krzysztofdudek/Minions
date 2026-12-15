@@ -4,6 +4,7 @@ import { eventsMark, NEXT } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
+import { leadMatters, escalationWhy } from './matters.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
@@ -81,31 +82,35 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches. The list is the board's, the same for every lead; what the lead does with each one the owner agrees per board.
 export const WATCH_EVENTS = [
   { name: 'owner', what: 'a question or anything else waiting for the owner' },
-  { name: 'stuck', what: 'work that stands still: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
+  { name: 'stuck', what: 'work that stands still and is not sent as decide: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
+  { name: 'decide', what: 'a matter only the lead decides, with the command that settles it: a question an agent asked the lead, a batch that used its tries or rounds, a stalled review, a tick, cards in consideration, conflict markers, references, a missing checkout, a wait nobody holds, a drift entry or a doubt of a review' },
 ];
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
 export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', board: 'act', delivery: 'act' };
+export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', board: 'act', delivery: 'act', decide: 'act' };
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
 }
 
+// a stop whose question went to the lead, and a batch the lead is to decide about, reach it once, as the decide event that names the command
+const askedLead = (b, c) => [...b.questions.values()].some((q) => q.to === 'lead' && q.card === c.id && q.n >= c.stuck.n);
+
 function stuckEvents(ctx, b) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (c.stuck?.state !== 'stuck' || closed(b, c)) continue;
+    if (c.stuck?.state !== 'stuck' || closed(b, c) || askedLead(b, c)) continue;
     const batch = b.batches.get(c.stuck.batch);
     out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
   }
-  for (const x of staleBatches(b)) {
+  for (const x of staleBatches(b).filter((y) => !escalationWhy(ctx, b, y))) {
     out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
   }
-  for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind))) {
+  for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind) && !(x.kind === 'tries' && escalationWhy(ctx, b, b.batches.get(x.ref))))) {
     const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:${h.kind}:${h.key}`;
     out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
   }
@@ -180,7 +185,8 @@ export function watchEvents(ctx) {
   const b = ctx.board();
   const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
   const of = (event, list) => list.map((x) => ({ ...x, event }));
-  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('board', boardEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b))];
+  const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
+  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('board', boardEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
 }
 
 function minutesArg(ctx) {
@@ -232,6 +238,11 @@ const THREAD_FILE = 'lead-thread.json';
 
 export const leadThread = (ctx) => readJson(ctx.local(THREAD_FILE), null)?.thread ?? null;
 
+// the session that starts a board leads it: its T3 thread is the board's lead thread on this machine, where the hub sends the watch's events
+export function setLeadThread(ctx, thread) {
+  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+}
+
 function cmdLeadThread(ctx) {
   const [, raw] = ctx.args.pos;
   const off = ctx.args.bool('off');
@@ -244,14 +255,14 @@ function cmdLeadThread(ctx) {
   if (raw != null && off) throw new UsageError('give a thread or --off, not both', ctx.cmd('watch thread --off'));
   ctx.requireConsole("setting the thread the hub sends the watch's events to");
   if (off) {
-    writeJson(ctx.local(THREAD_FILE), { thread: null, at: nowIso() });
+    setLeadThread(ctx, null);
     if (ctx.json) return { thread: null };
     ctx.out('the hub sends the events of the watch to no thread from now on');
     return;
   }
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
-  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+  setLeadThread(ctx, thread);
   if (ctx.json) return { thread };
   ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts`);
 }

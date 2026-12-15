@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, commitFile, yesterday } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 
 const NOT_PROOF = 'not proof: it creates, closes and changes nothing; the lead or the owner decides';
 
@@ -57,10 +57,9 @@ test('with a decision model on, a question to the lead is read as one to the own
 
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;
-  const lead = openLead(ctx, 'stuck', q1.id);
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /stopped on card 1: "\[hard\] publish the price list on the website now\?"\. The decision model read it as a question to the owner would be read: yours and hard to undo · outward: it goes out or cannot be taken back\. It looks like his decision: when you settle it in his place, you write it up for him\./);
-  assert.match(brief, /- answer it yourself only with a write-up for the owner, in three parts he can read without knowing the board \(what it was about, what was decided, what it means for him\): minions answer Q1 "…" --about "<what it was about>" --decided "<what was decided>" --means "<what it means for him>"/);
+  const [m] = leadMatters(ctx).filter((x) => x.kind === 'stuck');
+  assert.match(m.line, /stopped on card 1: "\[hard\] publish the price list on the website now\?"; the decision model read it as a question to the owner would be read: yours and hard to undo · outward: it goes out or cannot be taken back$/);
+  assert.equal(m.cmd, 'minions answer Q1 "<your answer>" --about "<what it was about>" --decided "<what was decided>" --means "<what it means for him>"', 'it looks like his decision: settled in his place, it is written up for him');
 
   const tech = e.ok(['ask', '[tech] which library for the totals?', '--to', 'lead', '--blocks', '2']);
   assert.match(tech, new RegExp(`^sifted, Q2, read for the owner: an agent could decide this · technical: a choice of how to build, test or repair \\(1,005 tokens; ${NOT_PROOF}\\)$`, 'm'));
@@ -86,7 +85,7 @@ test('an agent settling a question read as the owner\'s gives him a three-part w
   assert.match(half.all, /--means, what it means for him, does not stand: it is missing/);
   assert.equal(e.events().filter((x) => x.do === 'answer').length, 0, 'nothing is recorded on a refusal');
 
-  assert.match(e.ok(['answer', 'Q2', 'yes, rounded', ...TOLD]), /^Q2 answered: recorded as D1/m);
+  assert.match(e.ok(['answer', 'Q2', 'yes, rounded', ...TOLD]), /^Q2 answered: “yes, rounded” · recorded as D1/m);
   const answer = e.events().find((x) => x.do === 'answer');
   assert.deepEqual(answer.told, { about: TOLD[1], decided: TOLD[3], means: TOLD[5] });
   assert.match(e.ok(['answer', 'Q1', 'yes']), /^Q1 answered/m, 'Q1 is the same matter, and its write-up stands for both');
@@ -169,12 +168,12 @@ test('a matter decided only before the period is left out of it, and stays in a 
 test('with no decision model, or one that gives no answer, questions to the lead are asked and answered as today', withEnv({}, (e) => {
   board(e, false);
   assert.equal(e.ok(['ask', '[hard] publish now?', '--to', 'lead', '--default', 'publish it']).trim(), 'Q1 asked to the lead: holds nothing; meanwhile: publish it');
-  assert.match(e.ok(['answer', 'Q1', 'publish it']), /^Q1 answered: recorded as D1/m);
+  assert.match(e.ok(['answer', 'Q1', 'publish it']), /^Q1 answered: “publish it” · recorded as D1/m);
   assert.equal(sifts(e).length, 0);
   assert.doesNotMatch(e.ok(['owner']), /decided without you/);
 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
   assert.equal(e.ok(['ask', '[hard] publish today?', '--to', 'lead', '--default', 'publish it']).trim(), 'Q2 asked to the lead: holds nothing; meanwhile: publish it');
   assert.equal(sifts(e).at(-1).failed, 'the command ended with 3: the gateway is off');
-  assert.match(e.ok(['answer', 'Q2', 'publish it']), /^Q2 answered: recorded as D2/m);
+  assert.match(e.ok(['answer', 'Q2', 'publish it']), /^Q2 answered: “publish it” · recorded as D2/m);
 }));

@@ -594,6 +594,11 @@ function engineNoneHtml(b) {
   if (!((b.engine || {}).on) || (b.engineTags || []).length) return '';
   return '<p class="muted" data-k="engine-none">The engine takes nothing until a tag is listed: <code>' + esc('minions set engine.tags "<tag>" --words "<the owner\'s exact words>"') + '</code></p>';
 }
+// the hub sends what waits for the lead to the T3 thread of the session that leads the board: a board with none set sends it nowhere
+function leadThreadHtml(b) {
+  if (b.leadThread !== null) return '';
+  return '<p class="muted" data-k="lead-thread-none">This board has no lead thread, so what waits for the lead reaches no session. First set the T3 thread of the session that leads it: <code>' + esc('minions watch thread here') + '</code></p>';
+}
 function engineHtml(L) {
   const b = L.st.board || {}, on = !!(b.engine || {}).on;
   const e = engineText(L);
@@ -602,7 +607,7 @@ function engineHtml(L) {
   const since = b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '';
   const sw = engineOffered(L) ? '<button type="button" class="wl-act" data-act="engine" data-k="wl-engine">' + ic(on ? 'pause' : 'play') + (on ? 'Pause the engine' : 'Resume the engine') + '</button>' : '';
   const kv = [['Engine tags', (b.engineTags || []).join(', ') || 'none'], ['Worker slots', (L.running.filter((a) => a.role === 'worker').length + L.handed.length) + ' of ' + (b.wip || 0)], ['Reviews running', String(L.running.filter((a) => a.role === 'reviewer').length)], ['Attempts per batch', String(b.attempts || 0)], ['Review mode', b.mode || ''], ['Landing check', b.landCheck || 'none'], ['Push after landing', b.push || 'none'], ['Agents started today', bd ? (bd.used || 0) + (bd.limit ? ' of ' + bd.limit : ' · no limit') : '0 · no limit'], ['Today', plural(t.landed, 'batch', 'batches') + ' landed · ' + plural(t.cards, 'card') + ' done · ' + plural(t.red, 'red landing')]];
-  return bsec('The engine', null, '<div class="wl-eng" data-k="wl-engine-state"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><span><b>' + esc(e[1]) + '</b> · ' + esc(e[2] + since) + '</span></div>' + engineNoneHtml(b) + sw +
+  return bsec('The engine', null, leadThreadHtml(b) + '<div class="wl-eng" data-k="wl-engine-state"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><span><b>' + esc(e[1]) + '</b> · ' + esc(e[2] + since) + '</span></div>' + engineNoneHtml(b) + sw +
     '<dl class="wl-kv" data-k="wl-engine-runs">' + kv.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>', 'wl-b-engine');
 }
 const LV = { ok: 'fine', warn: 'look', bad: 'bad', you: 'yours', plain: '' };

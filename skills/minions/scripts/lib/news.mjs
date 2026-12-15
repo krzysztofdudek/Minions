@@ -1,5 +1,4 @@
 import { isAttempt } from './state.mjs';
-import { callOfMark, namedOf } from './calls.mjs';
 import { git } from './git.mjs';
 import { targetOf } from './batches.mjs';
 import { filesOf } from './turns.mjs';
@@ -57,18 +56,16 @@ function settledN(c) {
 }
 
 // What came since `since` that gives the next agent on these cards, batches or reviews something to work from, and nothing else:
-// an answer about them that decides; a card they wait on, or one a lead named as what holds them, landing or being done; a landing that
-// touches the files of one of their batches; an edit of the criteria or why of one of their cards by the owner or the lead; a word on a
-// batch's conflict markers. `mine` names the agents whose own answers do not count: a lead that answers each time would otherwise be called without end.
-export function newsSince(b, ids, since, { mine = () => false, ctx = null, named = [] } = {}) {
-  const set = new Set([...ids, ...named.filter((id) => b.questions.has(id))]);
+// an answer about them that decides; a card they wait on landing or being done; a landing that touches the files of one of their
+// batches; an edit of the criteria or why of one of their cards by the owner or the lead; a word on a batch's conflict markers.
+export function newsSince(b, ids, since, { ctx = null } = {}) {
+  const set = new Set(ids);
   const batches = batchesOf(b, ids);
   const cards = [...new Set([...ids, ...batches.flatMap((x) => x.active)])].map((id) => b.cards.get(id)).filter(Boolean);
   for (const x of batches) for (const id of x.active) set.add(id);
   for (const q of b.questions.values()) {
     const a = q.answer;
     if (!decides(a) || a.n <= since || !about(q, set, cards)) continue;
-    if (mine(b.byId.get(a.id)?.agent)) continue;
     return { kind: 'answer', n: a.n, text: `the answer to Q${q.no}` };
   }
   for (const c of cards) if ((c.editN ?? 0) > since) return { kind: 'edit', n: c.editN, text: `an edit of card ${c.no}` };
@@ -78,12 +75,6 @@ export function newsSince(b, ids, since, { mine = () => false, ctx = null, named
       const w = b.cards.get(id);
       if (settledN(w) > since) return { kind: 'target', n: settledN(w), text: `card ${w.no}, which card ${c.no} waits on, is done` };
     }
-  }
-  for (const id of named) {
-    const w = b.cards.get(id);
-    if (w && settledN(w) > since) return { kind: 'target', n: settledN(w), text: `card ${w.no}, which a lead named as what holds it, is ${w.mark === 'dropped' ? 'dropped' : 'done'}` };
-    const x = b.batches.get(id);
-    if (x?.landed && x.landed.n > since) return { kind: 'target', n: x.landed.n, text: `B${x.no}, which a lead named as what holds it, landed` };
   }
   if (!batches.length) return null;
   const on = new Set(batches.map((x) => x.on).filter(Boolean));
@@ -148,13 +139,4 @@ export function answersFor(b, batch, since) {
   const set = new Set(batch.active);
   const asked = new Set((batch.lastBack?.questions ?? []));
   return [...b.questions.values()].filter((q) => decides(q.answer) && q.answer.n > since && (asked.has(q.id) || q.blocks.some((id) => set.has(id)))).sort((x, y) => x.no - y.no);
-}
-
-// the calls on one thing wait for something new once one closed. The answers of the leads of these calls are not new
-export function callsWait(b, calls, ids) {
-  const leads = new Set(calls.map((l) => l.id));
-  const runs = [...b.agents.values()].filter((a) => a.role === 'lead' && leads.has(a.ref));
-  const since = Math.max(0, ...calls.map((l) => l.n), ...runs.map((a) => a.n));
-  const mine = (mark) => !!mark && leads.has(callOfMark(b, mark));
-  return !newsSince(b, ids, since, { mine, named: calls.map(namedOf).filter(Boolean) });
 }

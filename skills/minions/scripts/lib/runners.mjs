@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from './spawns.mjs';
 import { SCRIPT, BIN } from './context.mjs';
+import { forgetAnswers } from './git.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
 import { PRESETS, REMOVED, FORMER_T3_CMD } from './presets.mjs';
@@ -20,7 +21,7 @@ import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, usesThreadWaiter, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
-export const ROLES = ['worker', 'reviewer', 'lead'];
+export const ROLES = ['worker', 'reviewer'];
 
 export function splitTemplate(tmpl) {
   const out = [];
@@ -510,7 +511,7 @@ function threadOfLog(env, runner, text) {
 
 export const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
-export const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer or a lead records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
+export const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
 
 export const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
@@ -721,7 +722,10 @@ function dropVisitCheckout(ctx, a) {
   const repoDir = ctx.repoDir(batch?.repo ?? null, { quiet: true });
   const { path: dir, branch } = a.checkout;
   if (!repoDir || !fs.existsSync(dir)) return null;
-  const run = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const run = (cwd, args) => {
+    forgetAnswers();
+    return spawnSync('git', args, { cwd, encoding: 'utf8' });
+  };
   const keep = [batch?.branch, batch?.tip].filter(Boolean).map((x) => `^${x}`);
   const own = branch ? run(repoDir, ['rev-list', `refs/heads/${branch}`, ...keep]).stdout.trim() : '';
   if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
@@ -756,7 +760,7 @@ function preset(ctx, name) {
   if (REMOVED[name]) throw new Refusal(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `do: ${ctx.m} ${SWITCH}`);
   if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `${ctx.m} ${SWITCH}`);
   const role = ctx.args.get('role');
-  if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker, reviewer or lead, got ${role}`, ctx.retry());
+  if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker or reviewer, got ${role}`, ctx.retry());
   ctx.requireConsole('choosing a runner');
   if (p.workflows) {
     refuseWorkflowsOff(ctx, p.cmd, `the ${name} runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set`);
@@ -824,7 +828,7 @@ function writeTable(ctx, name, roles) {
 }
 
 function runnerTest(ctx, role) {
-  if (!ROLES.includes(role)) throw new UsageError('runner test takes worker, reviewer or lead', `${ctx.m} runner test worker`);
+  if (!ROLES.includes(role)) throw new UsageError('runner test takes worker or reviewer', `${ctx.m} runner test worker`);
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) throw new Refusal(`there is no ${role} runner`, ctx.cmd(`runner preset <${Object.keys(PRESETS).join('|')}> --role ${role} --words "<the owner's exact words>"`));

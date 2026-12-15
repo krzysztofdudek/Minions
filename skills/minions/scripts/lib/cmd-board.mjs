@@ -6,8 +6,7 @@ import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
-import { answeredElsewhere, answeredAs, callOfMark, leadCards } from './calls.mjs';
-import { leadSituation } from './briefs.mjs';
+import { setLeadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
 import { readySettings } from './ready.mjs';
@@ -97,10 +96,13 @@ export function cmdInit(ctx) {
   for (const [key, value] of Object.entries(ready ?? {})) evs.push({ do: 'config', key, value });
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
+  const thread = ctx.env.T3CODE_THREAD_ID || null;
+  if (thread) setLeadThread(ctx, thread);
   const b = ctx.board();
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
+  ctx.out(thread ? `lead thread: ${thread}, the T3 thread of this session, which leads the board: the hub sends it each event of the watch, what waits for the lead among them` : `no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own (${ctx.cmd('watch thread here')})`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
@@ -2551,44 +2553,6 @@ function overArg(ctx, { scope, boundary, replaces }, owner = (what) => ctx.requi
   return list;
 }
 
-// A call decides one thing: its rulings reach only its own cards, and a rule of the lead or the owner is not its to change.
-function callHere(ctx) {
-  const mark = ctx.agentHere();
-  const id = mark ? callOfMark(ctx.board(), mark) : null;
-  return id ? ctx.board().leads.get(id) : null;
-}
-
-function refuseCallReach(ctx, call, scope) {
-  const b = ctx.board();
-  const own = new Set([...leadSituation(ctx, call).cards.map((c) => c.id), ...leadCards(call)]);
-  const filters = scope.filter((s) => s.includes(':'));
-  const inside = filters.length > 0 && filters.every((s) => s.startsWith('card:') && s.slice(5).split(',').every((id) => own.has(id)));
-  if (inside || (scope.length === 1 && scope[0] === 'once')) return;
-  const nos = b.cardsOf([...own]).map((c) => c.no);
-  throw new Refusal(`L${call.no} decides one thing: a ruling of it reaches only its own card${nos.length === 1 ? '' : 's'} (${nos.join(' ') || 'none'}), and --scope ${ctx.args.all('scope').join(' ')} reaches beyond ${nos.length === 1 ? 'it' : 'them'}; a wider rule is the lead's; nothing is recorded`,
-    nos.length ? ctx.retry(`--scope card:${nos.join(',')}`, { drop: ['scope'] }) : ctx.cmd(`lead L${call.no} --waits --note "<the rule, and what it waits for>"`));
-}
-
-function refuseCallChange(ctx, call, list, verb) {
-  const b = ctx.board();
-  const theirs = list.filter((d) => ['owner', 'lead', 'console'].includes(d.by) && callOfMark(b, b.byId.get(d.id)?.agent) !== call.id);
-  if (!theirs.length) return;
-  const whose = theirs.some((d) => d.by === 'owner') ? 'the owner' : 'the lead';
-  throw new Refusal(`L${call.no} decides one thing: ${verb} ${theirs.map((d) => `D${d.no}`).join(' ')}, a rule of ${whose}, is not its to change; it waits for the lead; nothing is recorded`, ctx.cmd(`lead L${call.no} --waits --note "<what should change in ${theirs.map((d) => `D${d.no}`).join(' ')}, and why>"`));
-}
-
-// a ruling may contradict an answer that came while the lead of the call was at work, so it names that answer first
-function answeredMeanwhile(b, cardIds) {
-  return [...b.leads.values()].flatMap((l) => {
-    const q = l.state === 'open' ? answeredElsewhere(b, l) : null;
-    if (!q || q.answer.n <= l.n) return [];
-    const card = [q.card, ...b.heldCards(q).map((c) => c.id)].map((id) => b.cards.get(id)).find((c) => c && cardIds.includes(c.id));
-    if (!card) return [];
-    const d = answeredAs(b, q);
-    return [`Q${q.no}, on card ${card.no}, was answered${d ? ` as D${d.no}` : ''} after L${l.no} opened: "${cut(q.answer.text, 200)}". L${l.no} no longer waits on it.`];
-  });
-}
-
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -2597,8 +2561,6 @@ export function cmdDecide(ctx) {
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
   const part = a.has('in') ? inChange(ctx) : null;
   const asProposal = !part && replaces.length && waitsAsProposal(ctx, { what: 'rule', rules: replaces.map((x) => x.id) });
-  const call = callHere(ctx);
-  if (call) refuseCallChange(ctx, call, [...replaces, ...a.all('over').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']))], 'replacing or ruling over');
   const needs = [];
   const owner = (what) => (asProposal || part ? needs.push(what) : ctx.requireConsole(what));
   if (replaces.some((d) => d.by === 'owner')) {
@@ -2617,7 +2579,6 @@ export function cmdDecide(ctx) {
   if (a.bool('boundary')) owner('a boundary');
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : [];
   if (!scope.length) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
-  if (call) refuseCallReach(ctx, call, scope);
   for (const f of scope.filter((x) => x.startsWith('tag:'))) {
     const tag = f.slice(4);
     const closed = b.closedAbove(tag);
@@ -2647,7 +2608,6 @@ export function cmdDecide(ctx) {
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
   }
-  for (const line of answeredMeanwhile(b, scope.filter((s) => s.startsWith('card:')).flatMap((s) => s.slice(5).split(',')))) ctx.out(line);
   const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
@@ -2661,8 +2621,6 @@ export function cmdOverturn(ctx) {
   if (!label) throw new UsageError('overturn needs the decision', `${ctx.m} overturn <D> --words "…" ["<what holds instead>"]`);
   const old = ctx.resolve(label, ['decision']);
   const b = ctx.board();
-  const call = callHere(ctx);
-  if (call) refuseCallChange(ctx, call, [old], 'overturning');
   if (a.has('in')) {
     const ch = inChange(ctx);
     if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force, so a part of C${ch.no} has nothing to end; nothing is recorded`, ctx.cmd('list decisions'));
@@ -2695,8 +2653,6 @@ export function cmdNarrow(ctx) {
   if (!label) throw new UsageError('narrow needs the rule', `${ctx.m} narrow <D> --scope <s>…   or   ${ctx.m} narrow <D> --back`);
   const d = ctx.resolve(label, ['decision']);
   const b = ctx.board();
-  const call = callHere(ctx);
-  if (call) refuseCallChange(ctx, call, [d], 'narrowing');
   const none = 'nothing is recorded';
   const replace = (what) => ctx.cmd(`decide ${quote(rest.length ? rest.join(' ') : d.text)} --scope <s>… --replaces D${d.no}${what}`);
   if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it reaches nobody to narrow; ${none}`, ctx.cmd('list decisions'));
@@ -2976,13 +2932,13 @@ function settlePick(ctx, q, raw) {
   if (held) {
     const text = actText(ctx.board(), q.acts[pick - 1]);
     ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-    ctx.out(`Q${q.no}: option ${pick} ${text}: ${held}`);
+    ctx.out(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${text}: ${held}`);
     return;
   }
   const r = tryAct(ctx, q, pick);
   if (r.refused) throw new Refusal(`${r.doing} was not done: ${r.refused}`, ctx.cmd(`show Q${q.no}`));
   ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-  ctx.out(`Q${q.no}: option ${pick} ${r.done}`);
+  ctx.out(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${r.done}`);
   r.lines.forEach((l) => ctx.out(l));
 }
 
@@ -3031,8 +2987,8 @@ function takeBack(ctx, q, rest) {
 
 function refuseDoubtToOwner(ctx, q, pointed) {
   const b = ctx.board();
-  const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.outcome?.question === q.id);
-  const flagged = call ? b.reviews.get(call.ref)?.verdict?.flags?.[call.entry - 1]?.ref : null;
+  const x = [...b.entries.values()].find((y) => y.kind === 'doubt' && y.outcome?.question === q.id);
+  const flagged = x ? b.reviews.get(x.review)?.verdict?.flags?.[x.entry - 1]?.ref : null;
   if (!flagged) return;
   const label = b.label(flagged);
   throw new Refusal(`Q${q.no} asks about the doubted change ${label}, which the lead settles and never hands to the owner as Q${pointed.no}; nothing is recorded`,
@@ -3088,8 +3044,6 @@ export function cmdAnswer(ctx) {
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
-  const call = a.has('scope') ? callHere(ctx) : null;
-  if (call) refuseCallReach(ctx, call, scope);
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
     refuseDoubtToOwner(ctx, q, pointed);
@@ -3112,7 +3066,7 @@ export function cmdAnswer(ctx) {
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   if (q.to === 'lead') stillStoppedLine(ctx, q);

@@ -3,22 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile, codeOf, wtOf } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
 
 function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
-}
-
-function callOn(e, no) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const card = [...ctx.board().cards.values()].find((c) => c.no === no);
-  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unheld:${card.id}`, cards: [card.id] }]);
-  const writer = e.events()[0].id.split('.')[0];
-  return { env: { MINIONS_AGENT: `${writer}-L1`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } };
 }
 
 function reviewed(e) {
@@ -57,10 +46,8 @@ test('a verdict with a line remark records card.changelog and no finding; change
 
   assert.match(e.ok(['changelog', '1', 'fixed: An invoice total adds up to the cent.'], { env: { MINIONS_BY: 'r1' } }), /^1 changelog: Fixed: An invoice total adds up to the cent\.$/m);
   assert.equal(line(e, 1).line, 'An invoice total adds up to the cent.');
-  const call = callOn(e, 1);
-  assert.match(e.ok(['changelog', '1', 'fixed: Every invoice total adds up to the cent.'], call), /^1 changelog: Fixed: Every invoice total adds up to the cent\.$/m);
+  assert.match(e.ok(['changelog', '1', 'fixed: Every invoice total adds up to the cent.']), /^1 changelog: Fixed: Every invoice total adds up to the cent\.$/m);
   assert.equal(line(e, 1).line, 'Every invoice total adds up to the cent.');
-  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'the line reads right'], call), /^L1 closed: /m);
 }));
 
 test('a finding that reads the changelog is refused with nothing recorded, and the verdict says where the remark goes', withEnv({}, (e) => {

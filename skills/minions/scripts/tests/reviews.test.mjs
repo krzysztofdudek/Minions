@@ -126,7 +126,7 @@ test('debt accrues, a debt review clears it, its blocker waits on the list of fi
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: [{ question: 'The login page changed although you never asked for it: keep the change?', context: 'The sign-in screen got a new layout while other work was done.', options: ['leave it => the new layout stays', 'undo it => the sign-in screen goes back to how it was'], recommend: 1, because: 'nothing on it broke', meanwhile: 1 }] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 waits on the list of findings the owner reads at the release · 1 drift entry to the lead \(L1\)/);
+  assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 waits on the list of findings the owner reads at the release · 1 drift entry to the lead \(V1 drift 1\)/);
   assert.ok(!fs.existsSync(wt));
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.equal(e.json(['show', '2']).column, 'checking');
@@ -137,8 +137,8 @@ test('debt accrues, a debt review clears it, its blocker waits on the list of fi
   assert.ok(ready[0].tags.includes('blocker'));
   assert.match(e.ok(['show', '4']), /probe P1/);
   assert.equal(e.events().filter((x) => x.do === 'question').length, 0);
-  assert.match(e.ok(['show', 'V1']), /^drift: The login page changed although you never asked for it: keep the change\? → waits for the lead \(L1\)$/m);
-  assert.match(e.ok(['next']), /V1 saw drift: "The login page changed.*you decide as the lead \(L1\) +→ minions brief L1$/m);
+  assert.match(e.ok(['show', 'V1']), /^drift: The login page changed although you never asked for it: keep the change\? → waits for the lead \(V1 drift 1\)$/m);
+  assert.match(e.ok(['next']), /V1 saw work that went beyond what was asked \(V1 drift 1\): "The login page changed.* +→ minions drift V1 1 --left\|--card <n> --note "<why, one line>" {3}or {3}when it goes against his words/m);
   assert.match(e.ok(['health']), /debt: 0 cards/);
 }));
 
@@ -218,7 +218,7 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   commitFile(wt, 'two.txt', '2\n', '1: two');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.equal(e.json(['show', '1']).column, 'checking');
-  assert.match(e.ok(['next']), /moves: none: nothing needs a move/);
+  assert.deepEqual(e.json(['next']).moves.filter((m) => !m.thread), [], 'nothing needs a move but setting the lead thread');
   assert.doesNotMatch(e.ok(['next']), /review --debt/, 'a drained board offers no debt review: its debt waits for the release');
   const d = e.ok(['review', '--debt']);
   assert.match(d, /V1 open: the debt of 1 batch \(1 card, \d+ lines?\)/);
@@ -281,15 +281,15 @@ test('a drift entry the lead passes on keeps the option the reviewer names, writ
   const code = codeOf(e.ok(['review', '--debt']));
   inbox(e, 'V1', { findings: [], drift: [{ question: 'Zmieniła się strona logowania, o co nie prosisz: zostawić tę zmianę?', context: 'Ekran logowania dostał nowy układ przy innej pracy.', options: ['zostawić jak jest => nowy układ zostaje', 'cofnąć => ekran wraca do poprzedniego wyglądu'], recommend: 1, because: 'nic się na nim nie zepsuło', nothing_waits: false, meanwhile: 1 }] });
   e.ok(['verdict', 'V1', '--code', code]);
-  const ask = e.ok(['brief', 'L1']).match(/(ask "Zmieniła się.*--meanwhile 1), then minions lead L1 --asked <Q>/)[1];
+  const ask = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd.match(/(ask "Zmieniła się.*--meanwhile 1), then minions drift V1 1 --asked <Q>/)[1];
   assert.match(ask, /--option "zostawić jak jest => nowy układ zostaje"/);
   e.ok(['ask', 'Zmieniła się strona logowania, o co nie prosisz: zostawić tę zmianę?', '--context', 'Ekran logowania dostał nowy układ przy innej pracy.', '--option', 'zostawić jak jest => nowy układ zostaje', '--option', 'cofnąć => ekran wraca do poprzedniego wyglądu', '--recommend', '1', '--because', 'nic się na nim nie zepsuło', '--meanwhile', '1']);
-  assert.match(e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'he sees the screen']), /^L1 closed: asked the owner as Q1 · he sees the screen$/m);
+  assert.match(e.ok(['drift', 'V1', '1', '--asked', 'Q1', '--note', 'he sees the screen']), /^V1 drift 1 settled: asked the owner as Q1 · he sees the screen$/m);
   assert.match(e.ok(['list', 'questions']), /o co nie prosisz: zostawić tę zmianę\? · default: zostawić jak jest · drift seen by V1$/m);
-  assert.match(e.ok(['show', 'V1']), /→ asked the owner as Q1, not answered yet \(L1\): he sees the screen$/m);
+  assert.match(e.ok(['show', 'V1']), /→ asked the owner as Q1, not answered yet \(V1 drift 1\): he sees the screen$/m);
 }));
 
-test('the lead closes a drift entry with what became of it: left by a ruling that reaches nobody, or filed as a card', withEnv({}, (e) => {
+test('the lead settles a drift entry with what became of it: left by a ruling that reaches nobody, or filed as a card', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'login', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -298,28 +298,27 @@ test('the lead closes a drift entry with what became of it: left by a ruling tha
   const rv = e.ok(['review', 'B1']);
   const entry = (question) => ({ question, context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke', nothing_waits: true });
   inbox(e, 'V1', { findings: [], drift: [entry('A page changed: keep it?'), entry('A footer changed: keep it?')] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /^V1 approve: B1 · 2 drift entries to the lead \(L1 L2\)$/m);
-  const brief = e.ok(['brief', 'L1']);
-  assert.match(brief, /drift entry 1 of 2\): "A page changed: keep it\?"/);
-  assert.match(brief, /- leave it and record why: minions lead L1 --left --note/);
-  assert.match(brief, /- file the fix as a card: minions add /);
-  assert.match(brief, /- ask the lead, who asks the owner, only when the drift goes against words of his that the record holds .* or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits/);
-  assert.match(brief, /^minions lead L1 --left\|--card <n>\|--asked <Q> --note /m);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /^V1 approve: B1 · 2 drift entries to the lead \(V1 drift 1, V1 drift 2\)$/m);
+  const [first] = e.json(['board']).matters.filter((m) => m.kind === 'drift');
+  assert.match(first.line, /^V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?"$/);
+  assert.match(first.cmd, /^minions drift V1 1 --left\|--card <n> --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/);
+  assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
   const before = e.events().length;
-  assert.match(e.run(['lead', 'L1', '--note', 'fine']).err, /closes with what became of it/);
-  assert.match(e.run(['lead', 'L1', '--left', '--card', '1', '--note', 'fine']).err, /closes with what became of it/);
+  assert.match(e.run(['drift', 'V1', '1', '--note', 'fine']).err, /a drift entry is settled with one of --left, --card, --asked/);
+  assert.match(e.run(['drift', 'V1', '1', '--left', '--card', '1', '--note', 'fine']).err, /a drift entry is settled with one of --left, --card, --asked/);
+  assert.match(e.run(['drift', 'V1', '3', '--left', '--note', 'fine']).err, /V1 has no drift entry 3: open ones are 1 2/);
   assert.equal(e.events().length, before);
-  assert.match(e.ok(['lead', 'L1', '--left', '--note', 'nobody sees it']), /^L1 closed: left as it is, recorded as D1 · nobody sees it$/m);
+  assert.match(e.ok(['drift', 'V1', '1', '--left', '--note', 'nobody sees it']), /^V1 drift 1 settled: left as it is, recorded as D1 · nobody sees it$/m);
   assert.match(e.ok(['show', 'D1']), /Drift seen by V1, left as it is: A page changed: keep it\? Why: nobody sees it/);
   assert.match(e.ok(['show', 'D1']), /reaches nobody/);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(lead\): Drift seen by V1, left as it is: .* · reaches nobody \(recorded once\)$/m);
   e.ok(['add', 'put the footer back', '--c', 'works', '--plain', 'The footer looks as before.', '--from', 'V1']);
-  e.ok(['lead', 'L2', '--card', '2', '--note', 'he never asked']);
+  e.ok(['drift', 'V1', '2', '--card', '2', '--note', 'he never asked']);
   const shown = e.ok(['show', 'V1']);
-  assert.match(shown, /^drift: A page changed: keep it\? → left as it is \(D1, L1\): nobody sees it$/m);
-  assert.match(shown, /^drift: A footer changed: keep it\? → filed as card 2 \(L2\): he never asked$/m);
+  assert.match(shown, /^drift: A page changed: keep it\? → left as it is \(D1, V1 drift 1\): nobody sees it$/m);
+  assert.match(shown, /^drift: A footer changed: keep it\? → filed as card 2 \(V1 drift 2\): he never asked$/m);
   assert.equal(e.events().filter((x) => x.do === 'question').length, 0);
-  assert.doesNotMatch(e.ok(['next']), /saw drift/);
+  assert.doesNotMatch(e.ok(['next']), /saw work that went beyond/);
 }));
 
 test('a card waiting for a look is named in the debt brief, and the debt verdict gives it the look and moves it on', withEnv({}, (e) => {

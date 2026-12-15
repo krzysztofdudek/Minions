@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -9,7 +8,7 @@ import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
-import { sessionName, liveAgent } from './moves.mjs';
+import { sessionName } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
 import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { compareEvents } from './ids.mjs';
@@ -64,20 +63,18 @@ function cardIndex(b) {
 
 function leadOf(ctx, b) {
   const lead = boardLead(ctx);
-  const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open' && (!CONSOLE_LEADS.has(l.situation) || liveAgent(b, l.id)));
-  const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
   if (lead.who === 'engine') {
     const away = drivenElsewhere(b, ctx.env);
     const line = away ? `the engine on ${away}` : `the engine: ${engineStatus(ctx).why ?? 'at work'}`;
-    return { who: 'engine', line: `${line}${deciding}`, at: b.engine.at ?? null };
+    return { who: 'engine', line, at: b.engine.at ?? null };
   }
   if (lead.who === 'session') {
     const who = lead.sessions.join(', ');
     const last = [...b.events].reverse().find((e) => e.by && lead.sessions.includes(sessionName(e.by, e.via)));
-    return { who, line: `${who} at the console${deciding}`, at: last?.at ?? null };
+    return { who, line: `${who} at the console`, at: last?.at ?? null };
   }
-  if (b.engine.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
-  return { who: null, line: `nobody${deciding}`, at: null };
+  if (b.engine.on) return { who: null, line: 'nobody: the engine is on, but nothing drives it', at: b.engine.at ?? null };
+  return { who: null, line: 'nobody', at: null };
 }
 
 function itemId(w) {

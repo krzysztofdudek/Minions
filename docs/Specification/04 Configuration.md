@@ -53,14 +53,14 @@ Configuration is the fold of `config` events over these defaults.
 | `batch.max` | `8` | most cards the tool proposes for one batch |
 | `wip` | `3` | most open batches at once; a batch held by a target that is red by itself (7.7) does not count, nor one that waits only for the engine to land it, green at its reported tip (7.7, Landing together), nor one green at its reported tip that waits for its pull request, which counts against `pr.open` instead (7.7.1) |
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
-| `wait.limit` | `30` | minutes a wait nobody holds (9) may last before the engine raises a lead call `wait` on it (11.1, step 7a) |
+| `wait.limit` | `30` | minutes a wait nobody holds (9) may last before it goes to the lead to decide (11.1, step 7a; 11.5) |
 | `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout, a change in its T3 thread) before it counts as a wait nobody holds (9); a T3 thread that changed in the last ten minutes is never silent, whatever this is set to |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `branches` | `{name}` | pattern for the names of the branches the tool makes (a batch's, a shown result's, a revert's), with `{name}` where the name of the work goes, such as `feature/{name}`; `branches.<name>` says it for the repository `repo add` named so; a pattern without `{name}`, or one that makes no valid branch name, is refused; no name carries the tool's name, a label or the loop (7.4) |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
 | `models.<role>.<class>` | none | the older way, still read where no `agents` line answers: text passed to runners as `{model}` and printed with spawn prompts |
-| `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
+| `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`; a `runner.lead.*`, `agents.lead.*` or `models.lead.*` setting is refused as no setting any more, since no agent is raised to decide one thing for the lead (11.5), and one an older record holds is read as nothing |
 | `runner.<role>.usage` | `none` | how usage is read from the agent's output: `none` only, since T3 runners report no usage; the usage readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.output` | `text` | how the agent's output is read for people: `t3-json`, `text` (11.2); the readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.timeout` | `7200` | seconds |
@@ -108,7 +108,7 @@ The free keys `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`
 A caller that is not the session that leads the board and gives no words of his is refused a console act, with nothing recorded.
 
 Who clears a change to what protects (9): the console, with `fine`, always.
-A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the lead's call keeps it or the lead answers the call's question, keeping it or filing the card that restores it; the owner is not asked (7.6).
+A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the lead settles the doubt (`doubt`, 7.6), keeping it, filing the card that restores it or asking the owner.
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
 Nothing records what the owner has seen.
@@ -187,7 +187,7 @@ So it reads `yours and hard to undo` or `yours and easy to undo`, with the kind 
 Among the questions waiting on him, those of one matter (joined by `same` at 0.6 or more, or his, on the same card and of the same kind) take the hardest reading of the matter and name the others (`; the same matter as Q12`).
 The reading decides nothing: the question is filed either way, and the lead or the owner acts.
 
-A question to the lead is read in the same call, with the same state and the same six questions, once it is filed (a worker's stop) or as `ask` files it, so that the lead sees what the owner would see: one `sift` event with `task: question` on it, the line `sifted, Q<n>, read for the owner: …` to the agent that asked, and the reading in the lead's brief on the stop (8.4). A question to someone outside and one the owner asks are not read.
+A question to the lead is read in the same call, with the same state and the same six questions, once it is filed (a worker's stop) or as `ask` files it, so that the lead sees what the owner would see: one `sift` event with `task: question` on it, the line `sifted, Q<n>, read for the owner: …` to the agent that asked, and the reading in the line the watch sends the lead about the question (11.5). A question to someone outside and one the owner asks are not read.
 A matter is one question, or several the reading joins: by `same` at 0.6 or more, whatever each reads, or his on the same card and of the same kind; a matter reads the hardest reading of its questions and is counted by them.
 Whoever settles in his place a question whose matter reads as his, hard or easy to undo, writes it up for him (rule D895 of the owner): an agent's answer, a question to the owner the lead takes back, and a question to the lead with a default, which the work goes on with until it is answered. The write-up has three parts, what it was about, what was decided and what it means for him, each 1 to 3 sentences passing the check of text meant for him (6.1); without it the answer, or the question with its default, is refused (7.2). One write-up stands for its whole matter, and a matter the owner answered himself needs none.
 `owner` and `board --json` list for a period the matters decided without him: those of his matters in which an agent answered, the lead took a question back, or a question to the lead runs on its default, and none of whose questions he answered himself (7.3).

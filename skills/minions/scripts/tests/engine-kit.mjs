@@ -4,6 +4,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { script, SCRIPT, git, PATIENCE, track } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 
 export const S = JSON.stringify(SCRIPT);
 export const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
@@ -82,12 +85,6 @@ if (label === 'B1' && !fs.existsSync(once)) {
   m('report', 'B1');
 } else m('report', label, '--done', 'all');
 `;
-export const LEAD = `${HEAD}const brief = m('brief', label).stdout;
-const q = brief.match(/answer (Q\\d+)/)[1];
-m('answer', q, 'use sqlite');
-m('lead', label, '--note', 'answered ' + q);
-`;
-
 export function runner(e, name, code) {
   return `${script(e, name, code)} {prompt}`;
 }
@@ -103,6 +100,12 @@ export function setup(e, { worker = WORKER, check = true } = {}) {
 }
 
 export const tick = (e) => e.ok(['_engine', '--once']);
+export function libCtx(e) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  return ctx;
+}
+export const matters = (e) => leadMatters(libCtx(e));
 export const of = (e, kind) => e.events().filter((x) => x.do === kind);
 
 export async function settle(e, ms = PATIENCE) {
@@ -138,10 +141,6 @@ export function serveUntilUrl(e, extra = []) {
     child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
   });
 }
-export const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-m('lead', label, '--note', 'asked the owner');
-`;
-
 export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;
 
 export async function stallReview(e) {

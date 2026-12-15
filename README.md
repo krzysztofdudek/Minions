@@ -19,9 +19,9 @@ I gave agents long lists and came back later. I kept finding the same problems:
 Minions puts rules around this, and a program keeps them:
 
 - **Your test command decides.** The tool runs it on the merged result before anything lands. A red result goes back to the agent that wrote the code.
-- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. A finding about work you asked for is decided by the lead agent, which takes in only what a person using the product would plausibly hit and tells you each day. Everything else waits for your yes.
+- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. A finding about work you asked for is decided by the session that leads the board, which takes in only what a person using the product would plausibly hit and tells you each day. Everything else waits for your yes.
 - **One agent per part of the code.** Each card names the part it touches. Two agents never work in the same part at the same time.
-- **A complaint needs proof.** A reviewer stops work only with a command that fails while the defect is there. A finding about work you asked for, even a defect in its fix, is the lead agent's to decide.
+- **A complaint needs proof.** A reviewer stops work only with a command that fails while the defect is there. A finding about work you asked for, even a defect in its fix, is for the session that leads the board to decide.
 - **Everything is written down.** Each decision made in your name carries the sentence you said. Each landing carries the test run that allowed it.
 - **One page shows the state.** What is done, what is in work, and what waits for you.
 
@@ -63,7 +63,7 @@ Behind that answer, five things happened:
 2. The two cards touched one part of the code, so they went out as one **batch**.
 3. A **worker**, a fresh agent, got the batch on a branch and a working copy of its own. It saw only those two cards and the rules for them.
 4. The tool merged `main` into the batch's working copy and ran `npm test` there. The run was green, so the tool moved `main` to that merge.
-5. A **reviewer**, a second agent that wrote none of it, read the change after it landed. Its finding became card 3. It was about work I had asked for, so the lead agent decided on it, and I got a line about it that day.
+5. A **reviewer**, a second agent that wrote none of it, read the change after it landed. Its finding became card 3. It was about work I had asked for, so the session that leads the board decided on it, and I got a line about it that day.
 
 ## Install and start
 
@@ -88,10 +88,10 @@ The same plugin carries manifests for four more agents. I checked them less:
 
 | Agent | Install | How far it was checked |
 |---|---|---|
-| GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the three helper agents. Copilot asks before it runs the tool, because the tool lives outside the project folder. The two install commands were never run. |
+| GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the helper agents. Copilot asks before it runs the tool, because the tool lives outside the project folder. The two install commands were never run. |
 | OpenAI Codex | `codex plugin marketplace add krzysztofdudek/Minions`, then `codex plugin add minions@minions-marketplace` | The files match Codex's documentation. No Codex session ever ran it. |
 | Cursor | clone this repository and link it into `~/.cursor/plugins/local/minions` | The files match Cursor's published schema. No Cursor session ever ran it. |
-| Google Antigravity | `agy plugin install https://github.com/krzysztofdudek/Minions`, or the path of a clone | `agy plugin validate` 1.5.29 finds the skill, the hook and the three agents. The tool's tests check what the hook gives a session. `agy plugin validate --strict` passes once one expected warning is filtered out. No Antigravity session ever ran it, because one needs a Google sign-in. |
+| Google Antigravity | `agy plugin install https://github.com/krzysztofdudek/Minions`, or the path of a clone | `agy plugin validate` 1.5.29 finds the skill, the hook and the agents. The tool's tests check what the hook gives a session. `agy plugin validate --strict` passes once one expected warning is filtered out. No Antigravity session ever ran it, because one needs a Google sign-in. |
 
 [docs/platforms.md](docs/platforms.md) has the steps for T3 Code and for each agent, and what was checked on each.
 
@@ -150,7 +150,7 @@ The numbers I have are from small trials with Claude Code, Haiku as the worker a
 
 | What | Where | How long |
 |---|---|---|
-| The plugin: the instructions for your agent, the tool, three helper agents (worker, reviewer, lead) and a hook that shows the board when a session starts | your agent's plugins | until you remove it |
+| The plugin: the instructions for your agent, the tool, two helper agents (worker, reviewer) and a hook that shows the board when a session starts | your agent's plugins | until you remove it |
 | The board's record | `.minions/` in the folder where the board started. Its own `.gitignore` keeps it out of git. | until you close the board |
 | A branch and a working copy for each batch | your repository, and a folder `<repository>.minions/` beside it | while the batch is in work. Both go once it lands. |
 | One merge commit for each batch | your branch | for good, like any commit |

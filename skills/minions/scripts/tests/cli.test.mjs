@@ -41,7 +41,7 @@ test('refusals print try with the caller values and exit 1; missing arguments ex
   assert.ok(Array.isArray(j.lines));
 }));
 
-test('an option the command does not know is refused with the usage and records nothing', withEnv({}, (e) => {
+test('an option the command does not know is refused with its cause, then the corrected command on one try line, and records nothing', withEnv({}, (e) => {
   e.ok(['init', 'goal', '--words', 'go']);
   const before = e.events().length;
   for (const [args, mean] of [
@@ -54,7 +54,8 @@ test('an option the command does not know is refused with the usage and records 
     const r = e.run(args);
     assert.equal(r.code, 2, args.join(' '));
     assert.match(r.err, new RegExp(`has no option --${args.find((a) => a.startsWith('--') && !['--plain', '--nothing-waits'].includes(a)).slice(2)}${mean ? `: did you mean --${mean}\\?` : ''}; nothing is recorded`), args.join(' '));
-    assert.match(r.err, /minions (add|ask|edit|next) /);
+    assert.match(r.err, /^try: minions (add|ask|edit|next)\b/m);
+    assert.doesNotMatch(r.err, / {3}or {3}/);
   }
   assert.equal(e.events().length, before);
   assert.match(e.ok(['add', 'a', '--plain', 'p', '--tag', 'one', '--c', '[see] ok', '--words', 'w']), /./);

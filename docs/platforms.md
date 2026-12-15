@@ -1,6 +1,6 @@
 # Minions in T3 Code
 
-Minions runs its agents only through T3 Code. The thread you talk to leads the board. Every worker, reviewer and lead is a T3 thread, in a checkout T3 makes for it. A board without T3 Code can still be read and steered from any session, but no agent is started for it.
+Minions runs its agents only through T3 Code. The thread you talk to leads the board. Every worker and reviewer is a T3 thread, in a checkout T3 makes for it. A board without T3 Code can still be read and steered from any session, but no agent is started for it.
 
 T3 runs each thread with one provider's agent: Claude Code, Codex, Copilot CLI and the others T3 lists. That agent loads Minions through its own plugin. That is why this repository keeps a plugin manifest for each of them. The second half of this page says how each one gets the plugin.
 
@@ -62,7 +62,7 @@ Every agent gets the same parts from the plugin:
 - **The skill** `skills/minions/SKILL.md`, which turns the session into the board's console.
 - **The session-start hook.** It runs `minions hook session-start --platform <name>` through `node`. When the folder holds a Minions record, the agent's first context is the board's state, beginning with `Minions board at <path>`. Without a record it prints nothing. When the tool fails, it prints nothing and exits 0. If the script itself is missing, `node` exits with an error. Claude Code and Cursor document that a failed session-start hook does not stop the session; the Copilot and Codex documentation does not say.
 - **The tool.** The last line of the session-start context gives its full command, `node "<plugin folder>/skills/minions/scripts/minions.mjs"`. In Claude Code you can also run it as plain `minions`.
-- **Three agents**, `worker`, `reviewer` and `lead`, for the agents that take them from a plugin. Each one tells the agent to run the brief command named in its prompt and follow only the brief. They name no model: whoever raises the agent picks it.
+- **Two agents**, `worker` and `reviewer`, for the agents that take them from a plugin. Each one tells the agent to run the brief command named in its prompt and follow only the brief. They name no model: whoever raises the agent picks it.
 
 The checks below were made on 4 December 2026, on Linux, unless a line says otherwise.
 
@@ -82,7 +82,7 @@ To load it for one session without installing, start Claude Code with `claude --
 | manifest | `.claude-plugin/plugin.json`, marketplace `.claude-plugin/marketplace.json` | verified live; `claude plugin validate` passes |
 | hook | `hooks/claude-hooks.json`, with `${CLAUDE_PLUGIN_ROOT}` in the path | verified live: the context began `Minions board at <the test folder>` |
 | skill | `skills/minions` | verified live: listed as `minions:minions` |
-| agents | `agents/worker.md`, `agents/reviewer.md`, `agents/lead.md` | verified live: listed as `minions:worker`, `minions:reviewer`, `minions:lead` |
+| agents | `agents/worker.md`, `agents/reviewer.md` | verified live: listed as `minions:worker`, `minions:reviewer` |
 | tool | `bin/minions` joins the PATH of the Bash tool | verified live: `command -v minions` found `bin/minions` and `minions next` printed the board |
 
 Checked with Claude Code 2.1.333, `--plugin-dir` and `-p`. The two install commands were run in a container with Claude Code 2.1.336: the marketplace was added from this repository and the plugin installed as version 0.1.0-alpha.
@@ -133,7 +133,7 @@ To load it for one session without installing, start Copilot with `copilot --plu
 | manifest | `plugin.json` at the root, marketplace `.github/plugin/marketplace.json` | verified live |
 | hook | `com.github.copilot/hooks/hooks.json`, a relative path for bash and for PowerShell | verified live: the hook printed `Minions board at <the test folder>` and the model quoted it |
 | skill | `skills/minions` | verified live: listed and loaded as `minions` |
-| agents | `com.github.copilot/agents/*.agent.md` | verified live: listed as `minions:worker`, `minions:reviewer`, `minions:lead` |
+| agents | `com.github.copilot/agents/*.agent.md` | verified live: listed as `minions:worker`, `minions:reviewer` |
 | tool | by its full path, from the session-start context | the model took the command from the context; Copilot asks before it runs it, see below |
 
 Copilot runs a plugin's hook from the plugin's own folder. That is why the hook names the script by a relative path, which works the same in bash and PowerShell.
@@ -181,7 +181,7 @@ agy plugin install <path to a clone of this repository>
 | manifest | `.antigravity-plugin/plugin.json`, which Antigravity reads before the `plugin.json` at the root | verified by structure: `agy plugin validate` finds the plugin with no error |
 | hook | `hooks.json` at the root, a relative path: Antigravity runs a plugin's hook from the plugin's folder | verified by structure: the tool's tests run the command and read the context it gives |
 | skill | `skills/minions`: its core `SKILL.md` and the parts in `references/` | verified by structure: the core is under the 24,000 bytes Antigravity loads |
-| agents | `agents/worker.md`, `agents/reviewer.md`, `agents/lead.md`, the same files Claude Code reads | verified by structure: `agy plugin validate` counts three agents |
+| agents | `agents/worker.md`, `agents/reviewer.md`, the same files Claude Code reads | verified by structure: `agy plugin validate` counts each agent |
 | tool | by its full path, from the session-start context | verified by structure |
 
 Antigravity gives the hook the session's folder in its input, not as the folder the hook runs in. The hook looks for a board there. When the session has no folder or the folder holds no board, the hook prints an empty object, and Antigravity adds nothing to the session.

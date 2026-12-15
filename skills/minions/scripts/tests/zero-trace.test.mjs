@@ -218,7 +218,7 @@ test('the skill, its part on driving by hand and every agent definition tell age
   assert.match(part, /^## A repository carries no sign of the board$/m);
   assert.match(part, /names Minions, a board label \(B12, P12, V12, D12\) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines\. The one exception is the repository of Minions itself/);
   assert.match(part, /`minions scrub --words "…"`/);
-  for (const f of ['agents/worker.md', 'agents/reviewer.md', 'agents/lead.md', 'com.github.copilot/agents/worker.agent.md', 'com.github.copilot/agents/reviewer.agent.md', 'com.github.copilot/agents/lead.agent.md']) {
+  for (const f of ['agents/worker.md', 'agents/reviewer.md', 'com.github.copilot/agents/worker.agent.md', 'com.github.copilot/agents/reviewer.agent.md']) {
     assert.match(fs.readFileSync(path.join(top, f), 'utf8'), /nothing you write into a repository names Minions, a board label \(B12, P12, V12, D12\) or a board card number/, f);
   }
 });

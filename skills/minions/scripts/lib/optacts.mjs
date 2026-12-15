@@ -264,7 +264,7 @@ function restoreArgs(b, ref, w) {
   const label = b.label(ref);
   const ent = b.entity(ref);
   const doubt = b.flagDoubts(ref).pop();
-  const items = doubt?.review.verdict.flags[doubt.lead.entry - 1]?.items ?? [];
+  const items = doubt?.review.verdict.flags[doubt.entry.entry - 1]?.items ?? [];
   const probe = ent?.kind_ === 'probe';
   const changed = probe && !ent.retired && openRepairs(ent).length > 0;
   const title = changed ? `Put back the recorded text of ${checkTitle(b, ref)}` : probe ? `Bring back ${checkTitle(b, ref)}` : `Restore the checks that ${changeTitle(b, ref)} removed`;

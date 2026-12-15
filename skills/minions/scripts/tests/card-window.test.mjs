@@ -176,7 +176,6 @@ test('when the window opens the engine starts the card in the board\'s order, pr
 
 test('next and show say that a shut card waits for its window and when it opens, and the engine raises no lead call for that wait', withEnv({}, (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   add(e, 'trial at night', '--c', '[see] ok', '--area', 'a', '--window', NIGHTS);
   add(e, 'behind the vpn', '--c', '[see] ok', '--area', 'b', '--needs', 'vpn');

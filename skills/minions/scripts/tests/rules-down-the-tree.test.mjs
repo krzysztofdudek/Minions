@@ -1,9 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const ruleNos = (brief) => [...brief.matchAll(/^- D(\d+) \(/gm)].map((m) => Number(m[1]));
@@ -22,23 +19,15 @@ function tree(e) {
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'ecom under x']);
 }
 
-function libCtx(e) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  return ctx;
-}
-
 function briefs(e, card) {
   const wt = wtOf(e.ok(['dispatch', String(card)]));
   const batch = e.json(['show', String(card)]).batch;
   const worker = e.ok(['brief', batch]);
-  const lead = openLead(libCtx(e), 'escalated', e.events().filter((x) => x.do === 'batch.open').at(-1).id);
-  const leadBrief = e.ok(['brief', `L${lead.no}`]);
   commitFile(wt, `c${card}.txt`, 'c\n', `${card}: c`);
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });
   e.ok(['review', batch]);
   const review = e.events().filter((x) => x.do === 'review.open').at(-1);
-  return { worker, reviewer: e.ok(['brief', `V${review.no}`]), lead: leadBrief };
+  return { worker, reviewer: e.ok(['brief', `V${review.no}`]) };
 }
 
 test('a card filed later under a child tag gets the rules of the child, its parent and the release, in every brief, and not those of a sibling', withEnv({}, (e) => {
@@ -152,7 +141,10 @@ test('a rule recorded over a rule of a tag under its tag is accepted before any 
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['decide', 'feature x pages load lazily', '--scope', 'tag:feature:x']);
   assert.match(e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']), /^D2 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it · holds over D1 where they contradict each other$/m);
-  assert.match(e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']), /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
+  const titles = e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']);
+  assert.match(titles.split('\n')[0], /^D3 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it$/);
+  assert.match(titles, /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily/m);
 }));
 
 test('a rule for an area recorded over a rule of an area under it is accepted before any card is filed there, and a rule for a sibling area is still refused', withEnv({}, (e) => {
