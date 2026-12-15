@@ -1,4 +1,4 @@
-import { MARKERS_ITEM, coveredBy, openRepairs } from './state.mjs';
+import { MARKERS_ITEM, coveredBy, doubtJudged, openRepairs } from './state.mjs';
 import { cut } from './util.mjs';
 
 export const CONSOLE_LEADS = new Set(['drift', 'doubt']);
@@ -11,7 +11,7 @@ export function landedItems(x) {
 }
 
 export function unjudgedItems(b, ref, items) {
-  const asked = b.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).flatMap((d) => d.items);
+  const asked = b.flagDoubts(ref).filter(doubtJudged).flatMap((d) => d.items);
   return items.filter((i) => !coveredBy(asked, i));
 }
 
@@ -81,12 +81,15 @@ export function flagLines(b, review) {
 export function settledText(b, s) {
   if (s.fine) return 'the owner said it is fine';
   if (s.cleared) return `${s.cleared.by} cleared it in ${b.label(s.cleared.review)}, said: ${cut(s.cleared.why, 160)}`;
-  if (s.answered) return `the owner answered ${b.label(s.answered.question)}: ${cut(s.answered.question.answer.text, 120)}`;
+  const call = s.answered?.lead;
+  if (call?.outcome?.card) return `the lead filed card ${b.cards.get(call.outcome.card)?.no ?? '?'} to restore it (L${call.no}): ${cut(call.note ?? '', 120)}`;
+  if (call?.outcome?.kept) return `the lead kept the change (L${call.no}): ${cut(call.note ?? '', 120)}`;
+  if (s.answered) return `the ${s.answered.question.answer.by === 'owner' ? 'owner' : 'lead'} answered ${b.label(s.answered.question)}: ${cut(s.answered.question.answer.text, 120)}`;
   return '';
 }
 
 export function doubtText(b, d) {
   if (!d) return '';
-  if (d.question) return `${d.review.reviewer} doubts it in ${b.label(d.review)}; asked the owner as ${b.label(d.question)}`;
-  return `${d.review.reviewer} doubts it in ${b.label(d.review)}; the lead writes the question (L${d.lead.no})`;
+  if (d.question) return `${d.review.reviewer} doubts it in ${b.label(d.review)}; asked the ${d.question.to === 'owner' ? 'owner' : 'lead'} as ${b.label(d.question)}`;
+  return `${d.review.reviewer} doubts it in ${b.label(d.review)}; the lead decides it (L${d.lead.no})`;
 }

@@ -51,6 +51,13 @@ export function registerRepairs(p, repairs) {
   });
 }
 
+// the lead settles a doubt as the owner would: the call's keep or the lead's own answer counts, and an answer that hands it on waits for the question it points at
+export function doubtJudged(d) {
+  if (d.lead.outcome?.kept || d.lead.outcome?.card) return true;
+  const a = d.question?.answer;
+  return !!a && !a.rewritten && ['owner', 'lead', 'console'].includes(a.by);
+}
+
 export function coveredBy(answered, item) {
   if (answered.includes(item)) return true;
   const m = REMOVED_TEST_LINES.exec(item);
@@ -1585,7 +1592,7 @@ export class Board {
   }
 
   flagAnswered(ref, items = null) {
-    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten && !this.endedDoubts.has(d.lead.id));
+    const answered = this.flagDoubts(ref).filter((d) => doubtJudged(d) && !this.endedDoubts.has(d.lead.id));
     if (items && !items.every((i) => answered.some((d) => coveredBy(d.items, i)))) return null;
     return answered.pop() ?? null;
   }

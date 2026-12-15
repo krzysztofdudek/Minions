@@ -2245,7 +2245,7 @@ function probeNamed(ctx, card) {
   if (crit.check && crit.check !== check) throw new Refusal(`[run] ${index + 1} of ${what} asks for check ${crit.check}: its tests are tests of ${crit.check}, not of ${check}; nothing is recorded`, ctx.retry('', { map: { check: () => crit.check } }));
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
-  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: ask the owner to set checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
+  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
   ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names }]);
   ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
   const nb = ctx.board();
@@ -2952,15 +2952,14 @@ function takeBack(ctx, q, rest) {
   ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
 }
 
-// the owner settles a doubted protection change by keeping it or restoring it, so the question he gets for it carries the option that files the restoring card
-function refuseDoubtWithoutRestore(ctx, q, pointed) {
+function refuseDoubtToOwner(ctx, q, pointed) {
   const b = ctx.board();
   const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.outcome?.question === q.id);
   const flagged = call ? b.reviews.get(call.ref)?.verdict?.flags?.[call.entry - 1]?.ref : null;
-  if (!flagged || pointed.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) return;
+  if (!flagged) return;
   const label = b.label(flagged);
-  throw new Refusal(`Q${q.no} asks about the doubted change ${label}, and Q${pointed.no} has no option that files the card restoring what ${label} removed; nothing is recorded`,
-    `do: ask him again with --act "<option number> restore ${label}" on that option, then ${ctx.cmd(`answer Q${q.no} "asked the owner: Q<n>"`)}`);
+  throw new Refusal(`Q${q.no} asks about the doubted change ${label}, which the lead settles and never hands to the owner as Q${pointed.no}; nothing is recorded`,
+    `do: answer it yourself: keep the change, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it`);
 }
 
 function ownerQuestionPointedAt(b, text) {
@@ -3016,7 +3015,7 @@ export function cmdAnswer(ctx) {
   if (call) refuseCallReach(ctx, call, scope);
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
-    refuseDoubtWithoutRestore(ctx, q, pointed);
+    refuseDoubtToOwner(ctx, q, pointed);
     ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
     const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
     ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
