@@ -40,6 +40,11 @@ export function codeAt(script) {
   return code;
 }
 
+// where a checkout of the tool's own repository holds the copy of the tool it carries
+export function copyIn(dir) {
+  return path.join(dir, path.relative(path.resolve(HERE, '..', '..', '..', '..'), MINE));
+}
+
 export function thisCopy() {
   return { script: MINE, code: codeAt(MINE) };
 }
