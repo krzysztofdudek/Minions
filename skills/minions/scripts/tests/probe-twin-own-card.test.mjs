@@ -38,7 +38,7 @@ test('a routine batch that replaces a probe of its own card lands only after a r
   assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
   assert.match(e.events().find((x) => x.do === 'probe.retire').why, /^replaced by its twin P2 in B1: /);
   assert.equal(e.json(['show', '1']).column, 'done');
-  assert.deepEqual(e.json(['probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', false]]);
+  assert.deepEqual(e.json(['list', 'probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', false]]);
 }));
 
 test('a batch whose only change is a replaced probe of its own card is reported, reviewed and settled without a commit, and its revert leaves the target alone', withEnv({}, (e) => {
@@ -154,7 +154,7 @@ test('the engine lands a batch that only replaces a probe of its own card togeth
   assert.match(tick(e), /B\d B\d landed together at /);
   assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['landed', 'landed']);
   assert.deepEqual(['1', '2'].map((x) => e.json(['show', x]).column), ['done', 'done']);
-  assert.deepEqual(e.json(['probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', false]]);
+  assert.deepEqual(e.json(['list', 'probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', false]]);
 }));
 
 test('with deliver pr a batch that only replaces a probe of its own card lands after its review, without a pull request', withEnv({}, (e) => {

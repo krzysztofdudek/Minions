@@ -194,21 +194,6 @@ export function landingFail(b, f) {
   return !!r && (r.where === 'target' || r.where === 'landing');
 }
 
-export function probesAtTip(ctx, tip) {
-  const b = ctx.board();
-  const standing = b.standingProbes(null);
-  let green = 0;
-  const red = [];
-  const unknown = [];
-  for (const p of standing) {
-    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
-    if (!last) unknown.push(p);
-    else if (last.exit === 0 && !last.tampered) green++;
-    else red.push(p);
-  }
-  return { standing: standing.length, green, red, unknown };
-}
-
 const CONFLICT_DAYS = 7;
 
 // files named by landing conflicts over the last days, the most often first
@@ -231,7 +216,7 @@ export function conflictLoops(b) {
 
 const COST_LANDINGS = 10;
 
-// the seconds the standing probes took at each of the last landings
+// the seconds the probes took at each of the last landings
 export function probeCost(b) {
   const landed = [...b.batches.values()].filter((x) => x.landed).sort((p, q) => q.landed.n - p.landed.n).slice(0, COST_LANDINGS);
   const per = landed.map((x) => {
@@ -299,7 +284,6 @@ export function findingRecords(b) {
 export function health(ctx) {
   const b = ctx.board();
   const m = ctx.m;
-  const tip = targetTip(ctx);
   const side = sideWork(ctx);
   const li = letIn(b);
   const liTotal = Object.values(li).reduce((s, v) => s + v, 0);
@@ -307,7 +291,6 @@ export function health(ctx) {
   const looked = protectionLooked(b);
   const defaults = defaultsInForce(b);
   const debt = b.debt(null);
-  const pt = probesAtTip(ctx, tip);
   const landings = { red: 0, probe: 0, guard: 0, conflict: 0, reverts: 0 };
   for (const x of b.batches.values()) {
     for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
@@ -359,7 +342,7 @@ export function health(ctx) {
     protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), looked: looked.map((p) => p.text), label: 'protection changes', text: `${prot.length}${looked.length ? ` · ${plural(looked.length, 'more')} looked at` : ''}`, cmd: `${m} health` },
     defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
     debt: { value: debt.cards, lines: debt.lines, limit: { cards: b.config.get('checkpoint.cards'), lines: b.config.get('checkpoint.lines') }, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: `${plural(debt.batches.length, 'batch', 'batches')}${debt.looks.length ? ` and ${plural(debt.looks.length, 'card')} outside them` : ''}`, label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
-    probes: { value: pt.standing, green: pt.green, secs: cost, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}${cost != null ? `, ${cost} s per landing` : ''}`, cmd: `${m} probes` },
+    probes: { value: cost ?? 0, secs: cost, level: 'ok', detail: '', label: 'probes', text: cost != null ? `${cost} s per landing` : 'none run at a landing yet', cmd: `${m} list probes` },
     landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
     waits: {
       value: waits.length, level: waits.some((w) => w.over) ? 'bad' : waits.length ? 'warn' : 'ok', label: 'longest wait without a holder',
@@ -437,7 +420,7 @@ export function stats(ctx) {
     for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
     if (x.reverted) landings.reverted++;
   }
-  const probes = { registered: b.probes.size, redThenGreen: 0, standing: b.standingProbes().length };
+  const probes = { registered: b.probes.size, redThenGreen: 0 };
   for (const p of b.probes.values()) if ([...b.runs.values()].some((r) => r.probe === p.id && r.exit === 0)) probes.redThenGreen++;
   const reviews = {};
   for (const r of b.reviews.values()) {
@@ -560,12 +543,6 @@ export function healthDetail(ctx, key) {
     const d = b.debt(null);
     items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));
     items.push(...d.looks.map((c) => ({ label: String(c.no), look: true, text: 'waits for a look, outside the batches in the debt', at: (c.landed ?? c.done).at, cards: [cardRef(c)] })));
-  } else if (key === 'probes') {
-    const tip = targetTip(ctx);
-    items = b.standingProbes(null).map((p) => {
-      const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
-      return { label: `P${p.no}`, cmd: p.cmd, cards: b.guardedCards(p).map(cardRef), state: !last ? 'unknown' : last.exit === 0 && !last.tampered ? 'green' : 'red', run: last ? `R${last.no}` : null, at: last?.at ?? null };
-    });
   } else if (key === 'landings') {
     for (const x of b.batches.values()) {
       for (const f of x.fails) {

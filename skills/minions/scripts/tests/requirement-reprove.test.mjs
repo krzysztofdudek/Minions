@@ -41,7 +41,7 @@ test('a landing that changes a delivered requirement\'s places, or any landing f
   for (const no of ['1', '3']) {
     const one = e.json(['show', no]);
     assert.equal(one.column, 'delivered');
-    assert.equal(one.delivery.reprove, null);
+    assert.equal('reprove' in one.delivery, false);
   }
   assert.ok(!e.events().some((x) => x.do === 'batch.land' && x.reprove), 'no landing records a mark');
   const gate = e.run(['gate']);

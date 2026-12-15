@@ -34,7 +34,7 @@ test('a probe added to a done card with --at runs on the target at once and the 
   const out = e.ok(['probe', '1', has('fix.txt'), '--at', before]);
   assert.match(out, /^P1 of card 1 on main: green \(R\d+\) · card 1 is in done$/m);
   assert.equal(column(e, 1), 'done');
-  assert.match(e.ok(['health']), /probes: 0 standing/);
+  assert.doesNotMatch(e.ok(['health']), /standing/, 'a probe of a done card stands guard over nothing');
 }));
 
 test('a probe red on the target when added to a done card runs again at later landings and the card is done once it is green', withEnv({}, (e) => {
@@ -55,17 +55,6 @@ test('gate runs the probe a finished card waits on and counts the card by the re
   assert.match(e.run(['gate']).out, /open: 1 checking/);
   commitFile(e.dir, 'hand.txt', 'x\n', 'by hand');
   assert.doesNotMatch(e.run(['gate']).out, /open: /);
-  assert.equal(column(e, 1), 'done');
-}));
-
-test('with land.probes set to batch a landing leaves the probe of a finished card to the gate', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['set', 'land.probes', 'batch', '--words', 'w']);
-  land(e, 1, 'B1', 'fix.txt');
-  e.ok(['probe', '1', has('later.txt')]);
-  assert.doesNotMatch(land(e, 2, 'B2', 'later.txt'), /^P1 of card 1/m);
-  assert.equal(column(e, 1), 'checking');
-  e.run(['gate']);
   assert.equal(column(e, 1), 'done');
 }));
 

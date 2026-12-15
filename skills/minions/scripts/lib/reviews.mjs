@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, batchRepairFlags, debtRepairFlags, recordingOnBoard, recordingText } from './probes.mjs';
+import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -136,10 +136,9 @@ function batchFlags(ctx, batch, dir) {
   const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size'), protectRules(b.config)).items : [];
   items.push(...ownChecks(b, batch));
   if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
-  const repairs = batchRepairFlags(ctx, batch);
-  if (flagSettled(b, batch.id, items)) return repairs;
+  if (flagSettled(b, batch.id, items)) return [];
   const rest = unjudgedItems(b, batch.id, items);
-  return [...(rest.length ? [{ ref: batch.id, items: rest }] : []), ...repairs];
+  return rest.length ? [{ ref: batch.id, items: rest }] : [];
 }
 
 function debtPaths(ctx, repoDir, batches) {
@@ -167,7 +166,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
     if (live) throw new Refusal(`V${open.no} is open on the debt and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
     return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open));
   }
-  const flags = reviewersClear(b) ? [...debtFlags(b, repo ?? null, area ?? null), ...debtRepairFlags(ctx, repo ?? null, area ?? null)] : [];
+  const flags = reviewersClear(b) ? debtFlags(b, repo ?? null, area ?? null) : [];
   if (!engine) refuseWorker(ctx, flags.flatMap((f) => flagBatches(b, f)));
   if (!d.batches.length && !d.looks.length && !flags.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
@@ -270,13 +269,12 @@ export function checkCode(ctx, review, code, what = 'the verdict') {
 }
 
 function joinableProbe(b, repo, cmd) {
-  const standing = new Set(b.standingProbes(repo).map((p) => p.id));
   const open = (p) => guardCards(p).some((id) => {
     const c = b.cards.get(id);
     return !!c && !['dropped', 'parked'].includes(b.column(c));
   });
   const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && (b.cards.get(p.card)?.repo ?? null) === (repo ?? null) && open(p));
-  return same.sort((x, y) => (standing.has(y.id) - standing.has(x.id)) || x.no - y.no)[0] ?? null;
+  return same.sort((x, y) => x.no - y.no)[0] ?? null;
 }
 
 function guardProbe(ctx, review, f, card, who) {

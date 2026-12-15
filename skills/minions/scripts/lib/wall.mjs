@@ -168,7 +168,7 @@ function textsOnTheWay(b, r, way, builds) {
 function proofRow(b, r) {
   const s = b.requirementState(r);
   const proof = proofKind(b, r);
-  return { no: r.no, origin: r.accepted ? orderedJson(b, r)?.origin ?? null : null, notMet: notMet(b, r), delivered: !!proof && !!s.delivered, proof, day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null, since: s.reprove?.batch ? b.label(s.reprove.batch) : null };
+  return { no: r.no, origin: r.accepted ? orderedJson(b, r)?.origin ?? null : null, notMet: notMet(b, r), delivered: !!proof && !!s.delivered, proof, day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null };
 }
 
 const GREW = 30;

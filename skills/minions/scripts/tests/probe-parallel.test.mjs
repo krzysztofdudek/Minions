@@ -19,7 +19,6 @@ process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 1 : 0);
 function fiveGuarded(e, parallel, pause = 3000) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', String(parallel), '--words', 'probes at once']);
-  e.ok(['set', 'probes.when', 'landing', '--words', 'standing probes guard each landing']);
   const dir = path.join(e.dir, '.minions', 'probes', 'x');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'times.mjs'), PROBE);
@@ -57,10 +56,10 @@ test('a landing starts its probes several at once, up to land.parallel, and a pr
   for (const k of ['p1', 'p2', 'p4', 'p5']) assert.ok(!overlap(at.p3, at[k]), `the exclusive p3 runs without ${k}`);
   const most = Math.max(...Object.values(at).map((a) => Object.values(at).filter((b) => b.start <= a.start && a.start < b.end).length));
   assert.equal(most, 2, 'never more than land.parallel at once');
-  assert.match(e.ok(['probes']), /^P3 card 3 · runs alone · /m);
-  assert.equal(e.json(['probes']).probes.find((p) => p.label === 'P3').exclusive, true);
+  assert.match(e.ok(['list', 'probes']), /^P3 card 3 · runs alone · /m);
+  assert.equal(e.json(['list', 'probes']).probes.find((p) => p.label === 'P3').exclusive, true);
   assert.match(e.ok(['probe', 'exclusive', 'P3', '--off']), /^P3 runs beside other probes again$/m);
-  assert.equal(e.json(['probes']).probes.find((p) => p.label === 'P3').exclusive, false);
+  assert.equal(e.json(['list', 'probes']).probes.find((p) => p.label === 'P3').exclusive, false);
 }));
 
 test('land.parallel 1 runs the probes of a landing one after another', withEnv({}, (e) => {

@@ -13,7 +13,7 @@ import { keyAct } from './owneracts.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -102,7 +102,7 @@ export function cmdInit(ctx) {
   ctx.out(`goal: ${cut(goal, 120)}`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
-  ctx.out(`checks ${checkList} · standing probes ${whenText(cfg.probesWhen())} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
+  ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (ready) ctx.out(`ready scripts of this repository's host set: ${Object.keys(ready).join(', ')}`);
   if (byRemote) ctx.out(`shared because ${top} has the remote ${remote}: a board whose record stays on this machine alone is started with --local; if ${top} is a code repository the board changes, remove ${rec} and start it again with --local, or start it in a workspace`);
   if (!shared) ctx.out(localText(ctx));
@@ -596,37 +596,8 @@ export function momentJson(m) {
   return m ? { day: localDay(m.at), at: m.at, commit: m.commit ?? null } : null;
 }
 
-export function reproveWaits(r) {
-  if (r.reprove.under) return [`requirement${r.reprove.under.length > 1 ? 's' : ''} ${r.reprove.under.join(' ')} under it proven again`];
-  const out = [];
-  for (const x of r.reprove.own.items) {
-    if (x.ok) continue;
-    if (x.c.by === 'run' && ownTested(x)) {
-      if (x.named && !x.named.ok) out.push(`the next run of ${x.named.check} on the target that lists ${quotedNames(x.named.tests)} as passed`);
-      if (x.tests?.length && x.runs?.some((y) => !y.run)) out.push(`a green run of its test ${x.tests.map((p) => `P${p.no}`).join(' and ')} on the target`);
-    } else if (x.c.by === 'run' && x.untested && !x.suite) out.push(`a test of its own for [run] ${x.index + 1}`);
-    else if (x.c.by === 'run') out.push(`a green run of ${x.check ?? 'the check'} on the target`);
-    else if (x.c.by === 'see') out.push(`a fresh look ([see] ${x.index + 1})`);
-    else out.push(`your tick of [owner] ${x.index + 1}`);
-  }
-  if (!r.reprove.own.items.length) out.push("the owner's tick");
-  return [...new Set(out)];
-}
-
-export function reproveCause(m) {
-  if (m.under) return `requirement${m.under.length > 1 ? 's' : ''} ${m.under.join(' ')} under it ${m.under.length > 1 ? 'are' : 'is'} to re-prove`;
-  const what = m.files.length ? `changed ${m.files.length > 3 ? `${m.files.slice(0, 3).join(', ')} and ${m.files.length - 3} more` : m.files.join(', ')}, ${m.files.length === 1 ? 'one of its places' : 'among its places'}` : 'reached it, since it has no places in code';
-  return `${m.batchNo != null ? `B${m.batchNo}` : 'a landing'}${m.cards.length ? ` (card${m.cards.length > 1 ? 's' : ''} ${m.cards.join(' ')})` : ''} ${what}`;
-}
-
-export function reproveJson(r) {
-  if (!r.reprove) return null;
-  const m = r.reprove;
-  return { batch: m.batchNo != null ? `B${m.batchNo}` : null, cards: m.cards, files: m.files, ...(m.under ? { under: m.under } : {}), day: localDay(m.at), at: m.at, commit: m.commit ?? null, waits: reproveWaits(r) };
-}
-
 export function deliveryJson(r) {
-  return { by: r.by, delivered: momentJson(r.deliveredAt), notMet: notMetJson(r.notMet), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null, tests: testsJson(r) };
+  return { by: r.by, delivered: momentJson(r.deliveredAt), notMet: notMetJson(r.notMet), tests: testsJson(r) };
 }
 
 const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
@@ -681,8 +652,6 @@ export function requirementText(b, card) {
   if (b.onItsWay(card).some((w) => w.part.what === 'new' && w.agreed)) return [...parts, ...testsParts(r)].join(' · ');
   if (r.notMet?.length) parts.push(`in force, not met: ${notMetText(notMetJson(r.notMet))}`);
   if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : r.by === 'under' ? 'by the requirements under it' : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
-  if (r.reprove) parts.push(`to re-prove: ${reproveCause(r.reprove)} ${momentText(r.reprove)}; waits for ${reproveWaits(r).join(', ')}`);
-  else if (r.reproven) parts.push(`proven again ${momentText(r.reproven)}`);
   if (r.holds) {
     parts.push(`holds ${plural(r.under.length, 'agreed requirement')}: ${r.under.length - r.openUnder.length} delivered`);
     if (!r.delivered && card.accepted && !r.changed) parts.push(r.under.length ? `delivered when every requirement under it is: waits for ${r.openUnder.map((c) => c.no).join(' ') || 'the cards cut from it'}` : 'nothing agreed under it yet');
@@ -2138,7 +2107,6 @@ export function cmdMove(ctx) {
 export function cmdProbe(ctx) {
   const a = ctx.args;
   if (a.pos[0] === 'retire') return probeRetire(ctx);
-  if (a.pos[0] === 'restore') return probeRestore(ctx);
   if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
   if (a.pos[0] === 'move') return probeMove(ctx);
   const [cardText, ...cmdParts] = a.pos;
@@ -2317,55 +2285,10 @@ function probeMove(ctx) {
 function probeRetire(ctx) {
   const a = ctx.args;
   const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
-  if (a.has('decision')) return probeRetireUnder(ctx, p);
   ctx.requireConsole('retiring a probe');
-  if (p.retired) throw new Refusal(`P${p.no} is retired already`, ctx.cmd('probes'));
+  if (p.retired) throw new Refusal(`P${p.no} is retired already`, ctx.cmd('list probes'));
   ctx.append([{ do: 'probe.retire', probe: p.id, why: a.get('why') }]);
   ctx.out(`P${p.no} retired: it guards nothing now`);
-}
-
-function probeRetireUnder(ctx, p) {
-  const a = ctx.args;
-  if (ctx.who.by !== 'lead') {
-    const from = ctx.isOwner ? 'the owner, who retires with his own words and no decision' : ctx.who.by;
-    throw new Refusal(`only the lead retires a probe under a decision: this call comes from ${from}; nothing is recorded`, ctx.retry('', { drop: ['decision'] }));
-  }
-  if (p.retired) throw new Refusal(`P${p.no} is retired already`, ctx.cmd('probes'));
-  const d = ctx.resolve(a.get('decision'), ['decision']);
-  const b = ctx.board();
-  if (d.by !== 'owner') throw new Refusal(`D${d.no} is not the owner's: only a standing decision of his covers a probe's retirement; nothing is recorded`, ctx.cmd('list decisions'));
-  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
-  const card = b.cards.get(p.card);
-  if (!b.reaches(d, 'lead', card ? [card] : [])) throw new Refusal(`D${d.no} reaches nobody who would retire P${p.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
-  ctx.append([{ do: 'probe.retire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
-  ctx.out(`P${p.no} retired under D${d.no}: it guards nothing now`);
-}
-
-// the lead brings a retired probe back only under the owner's own decision that reaches the card asking for it, and only for the check that card names
-function probeRestore(ctx) {
-  const a = ctx.args;
-  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
-  if (!a.has('decision') || !a.has('card')) throw new UsageError('probe restore needs a probe, the decision that covers it and the card that asks for it', ctx.retry('--decision <D> --card <card>'));
-  if (ctx.who.by !== 'lead') {
-    const from = ctx.isOwner ? 'the owner' : ctx.who.by;
-    throw new Refusal(`only the lead brings a probe back under a decision: this call comes from ${from}; nothing is recorded`, ctx.retry('', { drop: ['words'] }));
-  }
-  if (!p.retired) throw new Refusal(`P${p.no} is not retired: there is nothing to bring back; nothing is recorded`, ctx.cmd('list probes'));
-  const b = ctx.board();
-  if (p.retired.twin) throw new Refusal(`P${p.no} was replaced by its twin ${b.label(p.retired.twin)}: it comes back only with the revert of the batch that replaced it; nothing is recorded`, ctx.cmd('list probes'));
-  const d = ctx.resolve(a.get('decision'), ['decision']);
-  if (d.by !== 'owner') throw new Refusal(`D${d.no} is not the owner's: only a standing decision of his brings a probe back; nothing is recorded`, ctx.cmd('list decisions'));
-  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
-  const card = ctx.resolve(a.get('card'), ['card']);
-  if (!b.reaches(d, 'lead', [card])) throw new Refusal(`D${d.no} reaches nobody who would bring P${p.no} back on card ${card.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
-  if (!namesProbe(card, p)) throw new Refusal(`card ${card.no} does not name P${p.no}: a decision brings back only the check the card asking for it names; nothing is recorded`, ctx.cmd(`show ${card.no}`));
-  ctx.append([{ do: 'probe.unretire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
-  ctx.out(`P${p.no} guards ${cardsPhrase(b.guardedCards(p))} again under D${d.no}`);
-}
-
-function namesProbe(card, p) {
-  const label = new RegExp(`\\bP${p.no}\\b`);
-  return [card.title, ...card.criteria.map((c) => c.text)].some((t) => label.test(t ?? ''));
 }
 
 export function cmdExhibit(ctx) {
@@ -2905,17 +2828,6 @@ function pickArg(ctx, q, raw, { none = false } = {}) {
   return n;
 }
 
-function keepDoubtedChange(ctx, q) {
-  const p = doubtedRepairProbe(ctx.board(), q);
-  if (!p) return [];
-  try {
-    return runOptionAct(ctx, { do: 'fine', ref: p.id }, ctx.who.words);
-  } catch (e) {
-    if (!(e instanceof Refusal)) throw e;
-    return [`the doubted change is not marked fine: ${e.message}`];
-  }
-}
-
 function tryAct(ctx, q, pick) {
   const act = pick ? q.acts[pick - 1] : null;
   if (!act) return { act: null };
@@ -2938,7 +2850,6 @@ function settlePick(ctx, q, raw) {
   if (!pick) {
     ctx.append([{ do: 'answer.act', question: q.id }]);
     ctx.out(`Q${q.no}: no act of its options is done; the answer stands as recorded`);
-    keepDoubtedChange(ctx, q).forEach((l) => ctx.out(l));
     return;
   }
   if (!q.acts[pick - 1]) throw new Refusal(`option ${pick} of Q${q.no} carries no act: give the option whose act his answer asks for, or none`, ctx.retry('', { drop: ['pick'] }));
@@ -3088,7 +2999,6 @@ export function cmdAnswer(ctx) {
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   if (q.to === 'lead') stillStoppedLine(ctx, q);
   (r.lines ?? []).forEach((l) => ctx.out(l));
-  if (pick && !r.act) keepDoubtedChange(ctx, q).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) againstLines(ctx, q, held);
   if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);

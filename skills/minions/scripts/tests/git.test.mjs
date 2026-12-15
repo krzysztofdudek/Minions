@@ -261,7 +261,6 @@ test('a merge of another loop, or one with no green run, at the target\'s tip is
 
 test('probes: refused when passing, done only when green on the target, not by the worker, tampered; once its card is done a probe guards no landing', withEnv({}, (e) => {
   setup(e);
-  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   const probes = path.join(e.dir, '.minions', 'probes');
   fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
   fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
@@ -290,7 +289,7 @@ test('probes: refused when passing, done only when green on the target, not by t
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 1\/1 · cards 1 done/);
   assert.equal(e.json(['show', '1']).column, 'done');
-  assert.doesNotMatch(e.ok(['probes']), /^P1 .*· standing/m);
+  assert.doesNotMatch(e.ok(['list', 'probes']), /^P1 .*· standing/m);
   e.ok(['add', 'remove a', '--c', 'works', '--area', 'b', '--words', 'w']);
   const wt2 = worktreeOf(e.ok(['dispatch', '2']));
   git(wt2, 'rm', '-q', 'a.txt');

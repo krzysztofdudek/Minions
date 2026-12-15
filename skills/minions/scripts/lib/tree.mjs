@@ -152,12 +152,11 @@ export function runCards(b, r) {
 
 export const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
 
-// how a requirement is proven, one kind each: not met, to prove again, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
+// how a requirement is proven, one kind each: not met, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
 export function proofKind(b, r) {
   const s = b.requirementState(r);
   if (s.holds) return null;
   if (s.notMet?.length) return 'notMet';
-  if (s.delivered && s.reprove && !s.reproven) return 'reprove';
   if ((s.own?.items ?? []).some((x) => x.c?.by === 'run' && !ownTested(x))) return 'noTest';
   if (s.delivered) return s.by === 'tick' ? 'tick' : 'test';
   return 'open';
@@ -248,7 +247,7 @@ export function branchesJson(b, { waiting = [] } = {}) {
   }
   for (const w of waiting) each((w.cards ?? []).map((no) => b.find('card', no)?.id).filter(Boolean), (s) => s.waiting++);
   const proofs = (top, sub) => {
-    const out = { test: 0, tick: 0, noTest: 0, reprove: 0, notMet: 0, open: 0 };
+    const out = { test: 0, tick: 0, noTest: 0, notMet: 0, open: 0 };
     for (const [id, x] of at) {
       if (x.top !== top || (sub && x.sub !== sub)) continue;
       const k = proofKind(b, b.cards.get(id));

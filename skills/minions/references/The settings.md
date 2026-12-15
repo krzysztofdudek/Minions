@@ -31,13 +31,12 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checks.<name>.outcomes` | none | How each test's outcome is read after a run: `junit <report file>`, `tap <report file>`, or `command <command>` printing `passed`, `failed` or `skipped`, a space and the test's name, one line per test. The report file is removed once read. Without it a run records no test outcomes, and a requirement cannot be proven by test names |
 | `checks.<name>.only` | none | A command that runs only the tests named to it, with `{tests}` where their names go; used by `run <check> --test "<name>"` |
 | `probes.container` | `true` | Whether the probes of a checkout with a dev container run in that container. `false` runs them on this machine, as a check runs, and brings no container up for them. A probe whose container cannot be brought up does not run: its run says so, and it is neither red nor green |
-| `probes.when` | `5` | No longer has an effect: a probe of a done card runs at no landing, gate or release. A batch's own probes and twins run before its landing whatever this says |
-| `probes.recent` | `50` | No longer has an effect, as `probes.when` |
 | `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it |
 | `land.check` | none | Older: `land.check <name>` reads as `checks.<name>.when landing` for that check and `release` for the others (`none`: no landing check), unless a check has its own `when`. Set `checks.<name>.when` instead |
-| `land.probes` | none | Older: `all` reads as `probes.when landing`, `batch` as `probes.when release`, unless `probes.when` is set. Set `probes.when` instead |
 | `checkpoint.check` | none | Older: reads as `release` for that check, which every check is at the release gate anyway |
 | `shell` | the system's | The shell that runs checks and probes, such as a path to bash on Windows |
+
+`probes.when`, `probes.recent` and `land.probes` are not settings any more: a probe proves only its own card, and none stands guard once its card is done, so no landing, gate or release runs the probe of a done card. `set` refuses them with that reason, and a record that holds them loads as before.
 
 ### Review
 
@@ -45,7 +44,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | overrides the preset for that class; the values are under `mode` in The commands |
-| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
+| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
 | `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed at the release |

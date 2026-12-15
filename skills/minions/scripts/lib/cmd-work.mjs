@@ -447,12 +447,11 @@ function leavesWithOwner(b, lead, made) {
 // a card whose full run is the only thing it waits for is brought by the CI run of the commit that holds its landing, in progress or done: any other open item keeps the call waiting
 function fullRunBrought(ctx, b, w) {
   if (!b.config.check('full')?.ci) return false;
-  const atRelease = b.config.probesWhen() === 'release';
   const cards = waitIds(w).map((id) => b.cards.get(id)).filter(Boolean);
   const brought = cards.some((c) => !!c.landed?.commit && ciRunBrings(ctx, c.repo ?? null, c.landed.commit));
   return brought && cards.every((c) => {
     const st = b.cardStatus(c);
-    const open = st.items.filter((x) => !x.ok && !(atRelease && x.type === 'probe'));
+    const open = st.items.filter((x) => !x.ok);
     return st.reviewOk && open.length > 0 && open.every((x) => x.type === 'criterion' && x.c.by === 'run' && x.detail?.check === 'full');
   });
 }

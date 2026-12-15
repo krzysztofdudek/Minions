@@ -57,7 +57,7 @@ test('a landing marks neither a holder nor the requirements under it to re-prove
   assert.ok(!e.events().some((x) => x.do === 'batch.land' && x.reprove), 'the landing records no mark');
   const after = e.json(['show', '1']);
   assert.equal(after.stage, 'delivered');
-  assert.equal(after.delivery.reprove, null);
+  assert.equal('reprove' in after.delivery, false);
   assert.doesNotMatch(e.ok(['show', '1']), /re-prove/);
   assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove'), [], 'nothing is on his list to prove again');
 }));

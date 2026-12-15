@@ -56,7 +56,7 @@ test('a landing on a place of a delivered requirement leaves no mark on it', wit
   assert.doesNotMatch(out, /re-prove/);
   assert.equal(e.events().filter((x) => x.do === 'batch.land').some((x) => 'reprove' in x), false, 'no landing writes a mark');
   const node = e.json(['requirements']).tree.find((n) => n.card === 1);
-  assert.equal(node.delivery.reprove, null);
+  assert.equal('reprove' in node.delivery, false, 'a delivery carries no re-prove mark at all');
   assert.equal(node.column, 'delivered');
   assert.doesNotMatch(e.run(['gate']).all, /re-prove/);
 }));
@@ -69,7 +69,7 @@ test('a record with re-prove marks from before loads clean, and the gate gives n
   assert.equal(e.events().filter((x) => x.do === 'batch.land').at(-1).reprove.length, 1, 'the record holds an old mark');
   const one = e.json(['show', '1']);
   assert.equal(one.column, 'delivered');
-  assert.equal(one.delivery.reprove, null);
+  assert.equal('reprove' in one.delivery, false, 'an old mark shows nowhere');
   const gate = e.run(['gate']);
   assert.doesNotMatch(gate.all, /re-prove/);
   assert.doesNotMatch(reasonsOf(gate.all), /requirement/);
@@ -214,7 +214,7 @@ test('no command yields a standing probe: a probe of a done card is run by no ga
   landCard(e, 1, 'footer.txt');
   e.ok(['see', '1', '--note', 'looked', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'done');
-  assert.equal(e.json(['stats']).probes.standing, 0);
+  assert.equal('standing' in e.json(['stats']).probes, false, 'no count of standing probes is kept');
   commitFile(e.dir, 'broken', 'x\n', 'break what the probe reads');
   const probeRuns = () => e.events().filter((x) => x.do === 'run' && x.probe).length;
   const runs = probeRuns();
