@@ -83,7 +83,7 @@ test('an agent sets --plain alone on a card that exists, accepted or in an open 
   assert.match(e.run(['edit', '1', '--plain', 'see B1']).err, /a label such as B12/);
 }));
 
-test('the owner\'s list holds each idea with a plain line; the lead brief on waiting ideas lists only those without one, by their title', withEnv({ git: false }, (e) => {
+test('the owner\'s list holds each idea with a plain line; one without it waits for the session that leads the board, which next names', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
@@ -91,12 +91,8 @@ test('the owner\'s list holds each idea with a plain line; the lead brief on wai
   assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}A new idea, not agreed yet: ${PLAIN.replace(/\./g, '\\.')}$`, 'm'));
   assert.match(e.ok(['owner']), /^2\. 2 {3}→ minions accept 2 --words "…"\n {3}A new idea, not agreed yet: Older ideas wait for you too\.$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']]);
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const ids = [...ctx.board().cardsIn('ideas')].map((c) => c.id);
-  const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: ids });
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /^1 idea waits for a word: 3 filed before plain lines\.$/m);
+  assert.match(e.ok(['next']), /^\d+\. 1 card in Ideas waits for the word of the session that leads the board or the owner's: 3 → minions accept 3 --note "…"$/m);
+  assert.match(e.ok(['show', '3']), /^held by: the session that leads the board, whose word or the owner's lets it in$/m);
 }));
 
 test('a found entry of a report needs a plain line, is refused before anything is recorded, and its card keeps it', withEnv({}, (e) => {

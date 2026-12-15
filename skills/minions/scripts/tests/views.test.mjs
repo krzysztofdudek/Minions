@@ -57,7 +57,7 @@ test('next proposes batches by area and respects after, wip, batch.max, unshaped
   e.ok(['set', 'engine.tags', 'work', '--words', 'the work is on']);
   e.ok(['defer', '7', '--why', 'later', '--words', 'later']);
   const out = e.ok(['next']);
-  assert.match(out, /1 ready card has no criterion: 6/);
+  assert.match(out, /1 ready card has no criterion and waits for the lead, who writes what done means: 6/);
   assert.match(out, /2 ready cards in area ui +→ minions dispatch 1 2$/m);
   assert.match(out, /1 ready card in area api +→ minions dispatch 4$/m);
   assert.doesNotMatch(out, /dispatch 3\b/);
