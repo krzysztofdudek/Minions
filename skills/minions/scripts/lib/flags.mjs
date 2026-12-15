@@ -4,7 +4,7 @@ import { cut } from './util.mjs';
 export const CONSOLE_LEADS = new Set(['drift', 'doubt']);
 
 // calls the engine made once and makes no more: one that only wrote a card's line for the owner, rewrote a question in his language, wrote the tool's phrases or read an answer
-export const RETIRED_CALLS = ['plain', 'word', 'phrase', 'keeps'];
+export const RETIRED_CALLS = ['plain', 'word', 'phrase', 'keeps', 'ideas', 'shape'];
 
 export function landedItems(x) {
   return x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];

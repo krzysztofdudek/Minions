@@ -24,6 +24,18 @@ function restCardTwo(e, waits) {
   e.ok(['answer', 'Q1', 'it waits for the page']);
 }
 
+test('an idle board with debt over nothing opens no debt review, and the release gate still asks for it', withEnv({}, (e) => {
+  landCardOne(e);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'idle2.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.doesNotMatch(e.ok(['next']), /the debt holds/);
+  assert.doesNotMatch(e.ok(['_engine', '--once']), /opened on the debt/);
+  const gate = e.run(['gate']);
+  assert.equal(gate.code, 1);
+  assert.match(gate.all, /debt 1 card/);
+}));
+
 test('a batch that rests only on a card the debt holds does not hold the debt review back: the next moves offer it, and the engine opens it', withEnv({}, (e) => {
   landCardOne(e);
   e.ok(['add', 'style', '--c', '[see] reads well', '--words', 'w']);

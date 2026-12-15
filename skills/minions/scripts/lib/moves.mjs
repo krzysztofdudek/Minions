@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
+import { byRank, isProposal, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -14,7 +14,7 @@ import { reviewStalled, stallText, leadStarts, engineStarts } from './engine.mjs
 import { landsAfter, turnText } from './turns.mjs';
 import { cardWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
-import { lookWho, blindSince, blindText } from './care.mjs';
+import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
@@ -60,9 +60,10 @@ function readyStill(b) {
   return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c));
 }
 
-// a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back
+// a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back; with no batch open the board is drained, and its debt waits for the release
 function boardStill(b) {
-  if (b.openBatches().some((x) => !b.waitsOnOwner(x) && !b.waitsOnDebt(x))) return false;
+  const open = b.openBatches();
+  if (!open.length || open.some((x) => !b.waitsOnOwner(x) && !b.waitsOnDebt(x))) return false;
   return readyStill(b);
 }
 
@@ -350,7 +351,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`B${x.no} ${heldText(ctx, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {
       const visited = !!b.config.get('runner.worker.cmd') && !x.here && !away;
-      if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited });
+      const silent = clockSilent(b, x);
+      if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited && !silent });
+      else if (silent) add(`B${x.no} is ${prText(b, x)}; no visit comes on the clock: only a card joining it or a platform wake brings the next one`, `${m} show B${x.no}`, { engine: false });
       else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
       const blind = blindSince(b, x);
       if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });
@@ -410,7 +413,15 @@ export function computeMoves(ctx, { engineOn } = {}) {
     else if (d.cards && debtStill(b, repo)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
-  if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
+  // no call takes a card in: what waits in Ideas for a word that is not the owner's waits for the session that leads the board
+  // an idea is taken in only by his words, so one without a plain line waits for the line that lets him read it; a card from a remark on a pull request the session may take in
+  const unsaid = b.cardsIn('ideas').filter((c) => (c.finding ? !!c.remark : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
+  const his = unsaid.filter((c) => c.kind === 'idea' || isProposal(c));
+  const ideas = unsaid.filter((c) => !his.includes(c));
+  if (ideas.length) add(`${plural(ideas.length, 'card')} in Ideas wait${ideas.length > 1 ? '' : 's'} for the word of the session that leads the board or the owner's: ${ideas.slice(0, 6).map((c) => c.no).join(' ')}${ideas.length > 6 ? ' …' : ''}`, `${m} accept ${ideas[0].no} --note "…"`, { engine: false });
+  if (his.length) add(`${plural(his.length, 'idea')} in Ideas ${his.length > 1 ? 'have' : 'has'} no plain line, and only the owner's words take ${his.length > 1 ? 'them' : 'it'} in: give ${his.length > 1 ? 'each' : 'it'} one so that he can read ${his.length > 1 ? 'them' : 'it'}: ${his.slice(0, 6).map((c) => c.no).join(' ')}${his.length > 6 ? ' …' : ''}`, `${m} edit ${his[0].no} --plain "…"`, { engine: false });
+  // no agent writes what done means: a card with no criterion waits for the lead, whether the engine runs or not
+  if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion and wait${unshaped.length > 1 ? '' : 's'} for the lead, who writes what done means: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: false });
   for (const h of b.outsideHolds()) {
     const tags = [...new Set([...h.card.tags, ...h.tags])];
     add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });

@@ -83,7 +83,7 @@ test('an agent sets --plain alone on a card that exists, accepted or in an open 
   assert.match(e.run(['edit', '1', '--plain', 'see B1']).err, /a label such as B12/);
 }));
 
-test('the owner\'s list holds each idea with a plain line; the lead brief on waiting ideas lists only those without one, by their title', withEnv({ git: false }, (e) => {
+test('the owner\'s list holds each idea with a plain line; one without it waits for the session that leads the board, which next names', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
@@ -91,12 +91,9 @@ test('the owner\'s list holds each idea with a plain line; the lead brief on wai
   assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}A new idea, not agreed yet: ${PLAIN.replace(/\./g, '\\.')}$`, 'm'));
   assert.match(e.ok(['owner']), /^2\. 2 {3}→ minions accept 2 --words "…"\n {3}A new idea, not agreed yet: Older ideas wait for you too\.$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']]);
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const ids = [...ctx.board().cardsIn('ideas')].map((c) => c.id);
-  const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: ids });
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /^1 idea waits for a word: 3 filed before plain lines\.$/m);
+  assert.match(e.ok(['next']), /^\d+\. 1 idea in Ideas has no plain line, and only the owner's words take it in: give it one so that he can read it: 3 → minions edit 3 --plain "…"$/m);
+  assert.doesNotMatch(e.ok(['next']), /accept 3 --note/, 'the session is not offered an accept it would be refused');
+  assert.match(e.ok(['show', '3']), /^held by: the session that leads the board, which writes its plain line so that the owner can take it in$/m);
 }));
 
 test('a found entry of a report needs a plain line, is refused before anything is recorded, and its card keeps it', withEnv({}, (e) => {
@@ -184,9 +181,9 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
   assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
-  assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, needs, waitsFor, cause, told, about, gist \}\) => \(\{/);
+  assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, told, about, gist \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(hub, /lookParts, branch, why, plains, touches, today, will, alters, builds, branches, needs, waitsFor, cause, told, about, gist \}\) => \(/);
+  assert.match(hub, /lookParts, branch, why, plains, touches, today, will, alters, builds, branches, told, about, gist \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.ok(page.length > 0);
   assert.match(hubPage, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);

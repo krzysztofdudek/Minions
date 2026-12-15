@@ -14,6 +14,6 @@ export function kindsTable() {
     ...rows.map((r) => `${r.slice(0, 3).map((x, i) => x.padEnd(width(i))).join('   ')}   ${r[3]}`),
     'a defect works and moves as a task does. Doing, checking, done, his own task, put away and dropped are not moved by consider.',
     'an idea is never in Ready: one yes agrees it with the requirement or change it brings, and it enters Ready as a task under it (From an idea to work, in Keeping the requirements)',
-    "an idea about work he commissioned is the lead's to decide: accept --note, or defer or drop --why",
+    "a card an agent files is a finding, whoever raised it: only his words, or the session that leads the board, take a card into work",
   ];
 }

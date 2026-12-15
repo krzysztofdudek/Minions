@@ -528,6 +528,16 @@ export function listLinkFix(ctx, where) {
   return (bad) => `do: take ${bad.join(' ')} out of "from" or "related" of ${where}, then ${ctx.retry()}`;
 }
 
+export function acceptCmd(ctx, cards) {
+  const no = (list) => list.map((c) => c.no).join(' ');
+  const words = cards.filter((c) => c.kind === 'idea' || c.kind === 'requirement' || c.finding);
+  const plain = cards.filter((c) => !words.includes(c));
+  return [
+    ...(plain.length ? [ctx.cmd(`accept ${no(plain)}`)] : []),
+    ...(words.length ? [ctx.cmd(`accept ${no(words)} --words "<the owner's exact words>"`)] : []),
+  ].join('; ');
+}
+
 export function acceptReason(ctx, card) {
   const b = ctx.board();
   const a = card.accepted;
@@ -539,6 +549,7 @@ export function acceptReason(ctx, card) {
   }
   if (a.rule === 'decision') return `rule ${b.label(a.decision)}`;
   if (a.rule === 'open') return 'open intake';
+  if (a.rule === 'under') return `defect under criterion ${card.breaks?.criterion} of requirement ${b.cards.get(card.breaks?.ref)?.no}, which the owner agreed`;
   return `accepted by ${a.by}`;
 }
 
@@ -771,7 +782,7 @@ function letFindingIn(ctx, ev, inp) {
   const have = b.seriesTags();
   const work = (inp.workTags ?? []).filter((t) => have.includes(t) && !b.tagInClosedBranch(t));
   const tags = sortTags([...new Set([...ev.tags, ...work])]);
-  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null }, inp.by ?? ctx.who.by);
+  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null, from: ev.from ?? null, selfNamed: !!ev.self_named }, inp.by ?? ctx.who.by);
   if (!rule) return;
   ev.tags = tags;
   ev.let_in = rule.id;
@@ -806,7 +817,9 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.out ? { out: inp.out } : {}),
       ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
+      ...(selfNamed(ctx, inp) ? { self_named: true } : {}),
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
+      ...(inp.under?.agreed ? { under: true } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
@@ -1069,20 +1082,55 @@ function filedByAgent(ctx) {
   return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
 }
 
-// a worker or a reviewer of this board, known by its checkout or its name; a name of the board's own form counts too, since its batch or review may be over
-function filedByWorkerOrReviewer(ctx) {
-  const agent = ctx.agentHere();
-  if (agent) return !/^[AL]\d+$/.test(agent);
-  return /^(w\d+(-\d+)?|B\d+|r\d+|V\d+)$/.test(ctx.who.by);
+// only the owner's words and the session that leads the board file work: every other card is a finding, a lead call's and any other agent's too,
+// and so is a card from a remark on a pull request, whoever files it, since anyone who can comment there, a bot included, wrote it
+function filesFinding(ctx, inp) {
+  return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
 }
 
-// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts, a session the owner's decision names, as a pass over a tracker, files what that decision lets in, and a card from a remark on a pull request writes down what a person asked there
-function filesFinding(ctx, inp) {
-  return !ctx.isOwner && !ctx.isSession && !inp.done && !inp.remark && (filedByWorkerOrReviewer(ctx) || inp.kind === 'defect');
+// a rule's by: matches an agent only under the name the engine or the tool gave it: an agent it raised that files under another name, or a caller
+// it did not raise that takes the name of one of its agents (r9, w3), is matched by no by:; a session beside the board keeps the name it files under
+function selfNamed(ctx, inp) {
+  if (inp.by) return false;
+  const by = ctx.who.by;
+  if (['owner', 'lead', 'console', 'engine'].includes(by)) return false;
+  const named = ctx.toolNamedAgent();
+  if (named) return named !== by;
+  const b = ctx.board();
+  return AGENT_NAME.test(by) || [...b.batches.values()].some((x) => x.workers.includes(by)) || [...b.reviews.values()].some((r) => r.reviewer === by);
 }
+
+// the forms of the names the tool gives its agents: workers and their batches, reviewers and their reviews, agents and lead calls
+const AGENT_NAME = /^(w\d+(-\d+)?|B\d+|r\d+|V\d+|A\d+|L\d+)$/;
 
 export function letInLine(b, c) {
   return `card ${c.no} is a finding that D${b.decisions.get(c.accepted.decision).no}, a rule of the owner's, takes into ${b.column(c)}`;
+}
+
+// add --under <requirement>.<n>: the criterion a defect breaks; filed by the session that leads the board under an agreed requirement, his agreement of it lets the defect in
+function addUnder(ctx, inputs) {
+  if (inputs.length !== 1 || ctx.args.has('file') || ctx.args.pos[0] === '-') throw new UsageError('--under files one defect under the criterion it breaks: give it on the command line', ctx.cmd('add "<title>" --kind defect --under <requirement>.<n> --plain "…"'));
+  const inp = inputs[0];
+  if (inp.kind !== 'defect') throw new Refusal(`--under names the criterion a defect breaks: give --kind defect; a task or an idea stands under the requirement it builds with --from; nothing is recorded`, ctx.retry('--kind defect'));
+  const raw = String(ctx.args.get('under') ?? '').trim();
+  const m = /^(\d+)\.(\d+)$/.exec(raw);
+  if (!m) throw new UsageError('--under names the criterion a defect breaks: <requirement>.<n>, such as 12.3', ctx.retry('--under <requirement>.<n>', { drop: ['under'] }));
+  const b = ctx.board();
+  const req = b.find('card', Number(m[1]));
+  if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}: --under names a requirement and one of its criteria; nothing is recorded`, ctx.cmd('requirements'));
+  const n = Number(m[2]);
+  if (n < 1 || n > req.criteria.length) throw new Refusal(`requirement ${req.no} has ${req.criteria.length ? `criteria 1 to ${req.criteria.length}` : 'no criterion of its own'}, got ${n}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  inp.breaks = { ref: req.id, criterion: n, quote: req.criteria[n - 1].text };
+  const why = unprovable(b, req) ?? (b.onItsWay(req).some((w) => w.part.what === 'new') ? 'is on its way, with no text in force yet' : null);
+  const agent = ctx.agentHere();
+  return { req, n, agreed: !why && !agent && ctx.isSession, why: why ? `requirement ${req.no} ${why}` : agent ? `${agent}, an agent of this board, filed it` : !ctx.isSession ? 'it was not filed by the session that leads the board' : null };
+}
+
+function underAddLine(b, card, under) {
+  const at = `criterion ${under.n} of requirement ${under.req.no}`;
+  if (card.accepted?.rule === 'under') return `${card.no} breaks ${at}, which the owner agreed: it goes into Ready with no words of his`;
+  if (card.accepted) return `${card.no} breaks ${at}, and is in ${b.column(card)}${card.accepted.rule === 'owner' ? ': the owner\'s words took it in' : ''}`;
+  return `${card.no} breaks ${at}, and waits in Ideas: ${under.why ?? 'nothing lets it in'}`;
 }
 
 export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no lead or engine takes it into work: only his words, or a rule of his own words that selects it';
@@ -1126,6 +1174,7 @@ export function cmdAdd(ctx) {
     if (a.bool('done')) throw new Refusal('a requirement is never declared done: it comes into force with the change it is a part of; nothing is recorded', ctx.retry('', { drop: ['done'] }));
     inputs[0].inChange = inChange(ctx);
   }
+  if (a.has('under')) inputs[0].under = addUnder(ctx, inputs);
   inputs.forEach((inp, i) => {
     if (inp.priority == null) return;
     const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
@@ -1169,6 +1218,7 @@ export function cmdAdd(ctx) {
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
+  if (inputs[0].under && res.length) ctx.out(underAddLine(ctx.board(), ctx.board().cards.get(res[0].card.id), inputs[0].under));
   const filed = ctx.board();
   for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
   const findings = res.filter((r) => filed.cards.get(r.card.id).finding && !filed.cards.get(r.card.id).accepted);
@@ -1796,9 +1846,11 @@ export function cmdAccept(ctx) {
     return;
   }
   const session = sessionAgrees(ctx, b, cards);
-  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && redAtTip(ctx, c)));
+  // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
+  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
   if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
-  const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  // the session that leads the board takes in what is about work he commissioned, with its note and his daily line; a call takes nothing in
+  const intake = !session && ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else if (!session) {
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
@@ -2532,7 +2584,7 @@ export function cmdDecide(ctx) {
   let accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
-      if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref: or from:remark`, ctx.retry());
+      if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && !['from:remark', 'from:review'].includes(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref:, from:remark or from:review`, ctx.retry());
     }
     owner('a rule that lets cards into Ready');
     accepts = accepts.split(/\s+/).map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');

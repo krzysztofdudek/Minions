@@ -6,7 +6,7 @@ import { withEnv, git, explainFailure } from './helpers.mjs';
 import { setup, of } from './engine-kit.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { watchEvents } from '../lib/watch.mjs';
-import { fakeGh, bareRemote, landCard } from './push-kit.mjs';
+import { fakeGh, bareRemote, landCard, firstRed } from './push-kit.mjs';
 
 test('push: after a landing the target\'s tip is on the branch push.branch names, and with push.branch none nothing is pushed', withEnv({}, async (e) => {
   setup(e);
@@ -63,10 +63,11 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  const flake = firstRed(e, gh.env, (c) => gh.setFor(c, 'failure'));
   const said = await landCard(e, 'make it', gh.env);
   assert.match(said, /pushed to origin\/next/);
   assert.doesNotMatch(said, /CI of/, 'a run in progress is waited for');
-  assert.equal(of(e, 'ci').length, 0);
+  assert.deepEqual(of(e, 'ci').map((c) => c.commit), [flake], 'only the first red run is read so far');
   gh.set('failure');
   const red = e.ok(['_engine', '--once'], { env: gh.env });
   const tip = git(e.dir, 'rev-parse', 'HEAD');
@@ -85,7 +86,7 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   assert.match(card.why, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
   const lists = gh.lists();
   assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/);
-  assert.equal(of(e, 'ci').length, 1);
+  assert.equal(of(e, 'ci').length, 2);
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'filed once');
   assert.equal(gh.lists(), lists, 'a concluded run is not asked about again');
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI red, card 2/);

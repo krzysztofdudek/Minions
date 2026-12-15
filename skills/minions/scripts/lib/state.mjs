@@ -1479,10 +1479,6 @@ export class Board {
     ])).has(card.id);
   }
 
-  readyUntagged() {
-    return this.cardsIn('ready').filter((c) => !c.tags.length && this.outsideEngine(c));
-  }
-
   outsideEngine(card) {
     return this.column(card) === 'ready' && !this.inEngineTags(card);
   }
@@ -2079,8 +2075,8 @@ export class Board {
       if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
       if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
-      if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
-      if (k === 'from') return v === 'remark' && !!card.remark;
+      if (k === 'by') return !card.selfNamed && (v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v);
+      if (k === 'from') return v === 'remark' ? !!card.remark : v === 'review' && this.entity(card.from)?.kind_ === 'review';
       if (k === 'state') return v === 'agreed' && agreedRequirement(card);
       return false;
     });
@@ -2151,7 +2147,7 @@ export class Board {
     return d.looks.some((c) => c.id === card.id) || d.batches.some((x) => x.active.includes(card.id));
   }
 
-  // with no threshold set, the debt is reviewed at the release, or once nothing else moves
+  // with no threshold set, the debt is reviewed at the release, or once nothing else moves while a batch is still open
   debtOver(d, factor = 1) {
     const cards = this.config.get('checkpoint.cards');
     const lines = this.config.get('checkpoint.lines');
@@ -2617,6 +2613,13 @@ function findingLetIn(b, card, e) {
   return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
 }
 
+// a defect the session that leads the board filed under a criterion of a requirement the owner agreed: his agreement of the requirement is the authority
+function underAgreed(b, card, e) {
+  if (!e.under || card.kind !== 'defect' || !Number.isInteger(card.breaks?.criterion)) return false;
+  const req = b.cards.get(card.breaks.ref);
+  return !!req && agreedRequirement(req) && !req.mark && !!req.criteria[card.breaks.criterion - 1];
+}
+
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
@@ -2631,6 +2634,7 @@ function acceptAtAdd(b, card, e) {
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
+  if (underAgreed(b, card, e)) return { rule: 'under', by: e.by, n: e.n };
   if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
   // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
   if (card.kind === 'requirement') return null;
@@ -3365,6 +3369,7 @@ const HANDLERS = {
     card.argues = e.argues ?? null;
     card.stops = e.stops ?? null;
     card.finding = e.finding === true;
+    card.selfNamed = e.self_named === true;
     b.create('card', e, card);
     accept(b, card, e);
   },
@@ -3484,6 +3489,16 @@ const HANDLERS = {
       if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
+    }
+  },
+  // an agreement that carried no owner's words is taken back: the requirement keeps its place, children, tests and cards, and waits for his yes
+  'card.demote'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c?.kind !== 'requirement' || !c.accepted) continue;
+      c.demoted = { was: c.accepted, by: e.by, n: e.n, at: e.at };
+      c.accepted = null;
+      c.agreed = null;
     }
   },
   // the criterion of a text in force a defect breaks, named when it is taken into work

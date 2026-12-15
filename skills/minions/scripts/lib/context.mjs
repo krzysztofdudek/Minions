@@ -169,7 +169,7 @@ export class Ctx {
 
   // The agent of this board that makes the call, or null: known by what the engine set in its environment, by its name, or by its checkout.
   // A board of its own that an agent makes for a proof knows none of these, so there it may play the owner.
-  agentHere() {
+  agentHere({ byName = true } = {}) {
     const b = this.board();
     const mark = String(this.env.MINIONS_AGENT ?? '');
     const writer = mark.slice(0, mark.lastIndexOf('-'));
@@ -177,7 +177,7 @@ export class Ctx {
     const batches = [...b.batches.values()].filter((x) => !x.here);
     const reviews = [...b.reviews.values()];
     const names = this.env.MINIONS_ROOT && !samePath(this.env.MINIONS_ROOT, this.root) ? [] : [this.args.get('by'), this.env.MINIONS_BY].filter((n) => n && !['lead', 'console', 'owner'].includes(n));
-    const name = names.find((n) => batches.some((x) => x.workers.includes(n)) || reviews.some((r) => r.reviewer === n));
+    const name = byName ? names.find((n) => batches.some((x) => x.workers.includes(n)) || reviews.some((r) => r.reviewer === n)) : null;
     if (name) return name;
     const checkouts = [
       ...batches.map((x) => [x.worktree, x.worker]),
@@ -191,6 +191,18 @@ export class Ctx {
       if (at) return at[1];
     }
     return null;
+  }
+
+  // the name the engine or the tool gave the agent that makes this call: by what the engine set in its environment or by its checkout, never by a name the caller gives
+  toolNamedAgent() {
+    const label = this.agentHere({ byName: false });
+    if (!label) return null;
+    const b = this.board();
+    const agent = /^A\d+$/.test(label) ? [...b.agents.values()].find((x) => `A${x.no}` === label) : null;
+    const ref = agent?.ref ? b.entity(agent.ref) : null;
+    if (ref?.kind_ === 'review') return ref.reviewer ?? label;
+    if (ref?.kind_ === 'batch') return ref.worker ?? label;
+    return label;
   }
 
   refuseAgent(what = `${this.command} --words`, whose = 'owner') {

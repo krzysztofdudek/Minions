@@ -26,12 +26,8 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
 
   e.ok(['decide', 'findings workers file against the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`, '--words', 'let them in']);
   const rule = e.events().filter((x) => x.do === 'decision').at(-1);
-  const out = finding(e, 'a total skips a discount', '--by', 'w9');
-  c = titled(e, 'a total skips a discount');
-  assert.equal(c.column, 'ready', 'his rule selects it: it goes into Ready by itself');
-  assert.ok(c.tags.includes(RELEASE), 'and keeps the release of the work it was found in');
-  assert.match(out, new RegExp(`^card ${c.no} is a finding that D${rule.no}, a rule of the owner's, takes into ready$`, 'm'));
-  assert.equal(e.events().find((x) => x.do === 'card.add' && x.title === 'a total skips a discount').let_in, rule.id);
+  finding(e, 'a total skips a discount', '--by', 'w9');
+  assert.equal(titled(e, 'a total skips a discount').column, 'ideas', 'w9 is a name the caller gave itself, not a worker the tool raised: his rule does not select it');
 
   finding(e, 'a reviewer sees a total off by one', '--by', 'r4');
   assert.equal(titled(e, 'a reviewer sees a total off by one').column, 'ideas', 'a finding his rule does not select still waits');
@@ -43,8 +39,9 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
     { title: 'a total ignores a credit note', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', criteria: ['[see] a credit note lowers the total'], breaks: { card: 1, quote: 'adds up every line' } },
   ] }) });
   c = titled(e, 'a total ignores a credit note');
-  assert.equal(c.column, 'ready', 'a found entry of a worker his rule selects goes into Ready too');
+  assert.equal(c.column, 'ready', 'a found entry of a worker the tool raised, which his rule selects, goes into Ready by itself');
   assert.ok(c.tags.includes(RELEASE), 'with the release of the batch it was found in');
+  assert.equal(e.events().find((x) => x.do === 'card.add' && x.title === 'a total ignores a credit note').let_in, rule.id);
 }));
 
 test('the console may accept a finding whose named test is red at the tip of the target without the owner\'s words; any other finding needs them', withEnv({}, (e) => {
