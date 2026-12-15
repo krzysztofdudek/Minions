@@ -46,5 +46,5 @@ test('a worker the engine starts on a batch worked in place gets a prompt that n
   const seen = path.join(e.dir, 'Topics', 'prompt-B1.txt');
   await until(() => `the worker of the batch starts and gets its prompt; the round said: ${tick.all}; the batch: ${e.run(['show', 'B1'], { cwd: folder }).all}`, () => fs.existsSync(seen));
   const prompt = fs.readFileSync(seen, 'utf8');
-  assert.ok(prompt.includes(`brief B1 --root ${fs.realpathSync(folder)}. Do what it prints.`), prompt);
+  assert.ok(prompt.includes(`brief B1 --root ${fs.realpathSync.native(folder).split(path.sep).join('/')}. Do what it prints.`), prompt);
 }));

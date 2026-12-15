@@ -60,7 +60,6 @@ Configuration is the fold of `config` events over these defaults.
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
 | `models.<role>.<class>` | none | the older way, still read where no `agents` line answers: text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`; a `runner.lead.*`, `agents.lead.*` or `models.lead.*` setting is refused as no setting any more, since no agent is raised to decide one thing for the lead (11.5), and one an older record holds is read as nothing |
-| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `none` only, since T3 runners report no usage; the usage readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.output` | `text` | how the agent's output is read for people: `t3-json`, `text` (11.2); the readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `runner.<role>.session` | `local` | where the runner starts its agent: `local` (a child of the engine, with its environment) or `remote` (in another program's session, which does not inherit the engine's environment; 11.2) |
@@ -79,6 +78,7 @@ Configuration is the fold of `config` events over these defaults.
 | `description` | none | the path, from the repository's top folder, of the product's written description, which the release writes from the requirement tree (7, `release`). Its hand-written text is kept as sources of the system `description`, one per file (`source description:<path> --file <path>`); once a copy is kept, no line of any of them is undecided (`not decomposed yet` or `proposed`) and each quoted line is a line of the document of an agreed requirement, the release writes the file and the landing refuses a batch that edits it (7.7). Until then the release leaves the file as it is and nothing is refused. `none` turns it off |
 
 `probes.when`, `probes.recent` and `land.probes` are not settings any more: a probe proves only its own card and stands guard over nothing once that card is done (6.4), so there is nothing left to schedule or to sweep. `set` refuses each of them with that reason; a record that holds them loads as before, and `config` does not show them.
+`runner.<role>.usage` is not a setting any more: T3 runners report no usage, so there is nothing to read it as, and `set` refuses it with that reason.
 
 ### 4.1 What only the owner changes
 

@@ -118,7 +118,8 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.match(brief, /^the owner merges it \(merge\.by\)$/m);
   assert.match(brief, /^5\. Never write under the pull request: no comment, reply, review/m);
   assert.match(brief, /^6\. Never merge it: the owner merges it\./m);
-  assert.ok(brief.split('\n=====')[0].length < 2750, `the visit brief is ${brief.length} characters`);
+  const own = [e.base, fs.realpathSync.native(e.base)].flatMap((p) => [p, p.split(path.sep).join('/')]).reduce((text, p) => text.split(p).join(''), brief.split('\n=====')[0]);
+  assert.ok(own.length < 2750, `the visit brief is ${own.length} characters, the board's folder left out`);
   assert.equal(of(e, 'batch.pr')[0].by, 'w1');
   const seen = of(e, 'pr.seen');
   assert.deepEqual(seen.map((x) => [x.by, x.gates, x.mergeable, !!x.tool]), [['w1', 'pending', false, false]]);

@@ -100,6 +100,7 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
   e.ok(['add', '--tag', 'feature:work', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'no criterion', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'builds on the landed one', '--c', '[see] ok', '--area', 'c', '--after', '1', '--words', 'w']);
   land(e, 1, 'B1');
   assert.doesNotMatch(e.ok(['next']), /review --debt/);
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
@@ -143,6 +144,7 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'builds on the landed one', '--c', '[see] ok', '--area', 'c', '--after', '1', '--words', 'w']);
   land(e, 1, 'B1');
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   e.ok(['engine', 'on', '--words', 'drive']);

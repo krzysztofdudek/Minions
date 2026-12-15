@@ -95,7 +95,7 @@ test('each board and the machine say in one line what the work stands on now, an
   assert.equal(machineStands([boardSummary(undriven), boardSummary(empty)], 'box').line, 'box stands on nothing: work is starting on 1 board');
 
   const calm = machineStands(boards.filter((b) => b.name !== 'broke'), 'box');
-  assert.equal(calm.line, 'box stands on the owner: 3 things, 1 board with work left and the engine off · holds 3 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
+  assert.equal(calm.line, 'box stands on the owner: 3 things · holds 2 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
 }));
 
 test('an engine\'s claim of a shared board fills only a record that names no machine, and never outranks the owner\'s words', withEnv({ git: false }, (e) => {

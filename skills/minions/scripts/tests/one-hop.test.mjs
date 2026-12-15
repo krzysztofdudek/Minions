@@ -209,6 +209,7 @@ test('one hop with the engine: a debt review finds two proven defects, the owner
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', REVIEWER)} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'review every landed card']);
   e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--words', 'make it']);
   e.ok(['engine', 'on', '--words', 'drive']);
   const of = (kind) => e.events().filter((x) => x.do === kind);

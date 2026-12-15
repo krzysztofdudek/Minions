@@ -114,12 +114,15 @@ test('about twelve cards of mixed class and area go through the whole tool to a 
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 
   const standIn = standIns(e);
+  // a drained board's debt waits for the release, whose gate asks for its review
+  const owed = () => (/^not ready: .*\bdebt \d/m.test(e.run(['gate']).all) ? [{ cmd: 'minions review --debt' }] : []);
   let moves = e.json(['next']).moves;
   for (let made = 0; moves.length; made++) {
     assert.ok(made < 60, `the board does not finish: ${JSON.stringify(moves)}`);
     standIn.move(moves[0]);
     for (const c of e.json(['list', 'cards', '--column', 'ready']).cards) if (!c.tags.includes('feature:work')) e.ok(['edit', String(c.no), '--tag', 'feature:work', '--words', 'the work is on']);
     moves = e.json(['next']).moves;
+    if (!moves.length) moves = owed();
   }
 
   const cards = e.json(['list', 'cards']).cards;
