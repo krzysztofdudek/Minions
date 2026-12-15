@@ -6,7 +6,8 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { WATCH_MINUTES } from '../lib/watch.mjs';
 
-const UNAGREED = 'no reaction agreed with the owner yet: tell him, and ask him what the lead does with it from now on';
+const DEFAULT_LINE = { owner: 'the lead tells the owner', stuck: 'the lead acts on it alone', red: 'the lead acts on it alone', board: 'the lead acts on it alone', delivery: 'the lead acts on it alone' };
+const UNAGREED = (event) => `no reaction agreed with the owner yet: by default ${DEFAULT_LINE[event]}`;
 
 function ask(e, text) {
   e.ok(['ask', text, '--context', 'The invoice page is plain grey today.',
@@ -62,7 +63,7 @@ test('one watch shows every lead the same events: a question for the owner, a st
   const delivery = of('delivery').map((x) => x.line).join('\n');
   assert.match(delivery, /the remote origin does not answer since .+: could not resolve host/);
   assert.match(delivery, /the CI is red on next at bbbbbbb: test \(ubuntu\) failed/);
-  assert.ok(seen.new.every((x) => x.reaction === null), 'nothing is agreed yet');
+  assert.ok(seen.new.every((x) => x.reaction === (x.event === 'owner' ? 'tell' : 'act') && x.decision === null), 'nothing is agreed yet, so each event keeps its default reaction');
 
   const text = await watch(e, '--for', '0.05');
   assert.equal(text.code, 0, text.err);
@@ -75,7 +76,7 @@ test('one watch shows every lead the same events: a question for the owner, a st
   assert.equal(next.code, 0, next.err);
   assert.match(next.out, /^new on the board: 1$/m, 'a gate that stays red is the same event');
   assert.match(next.out, /^1\. owner · .*Which colour should the receipt use\?/m);
-  assert.ok(next.out.includes(`   ${UNAGREED}`), next.out);
+  assert.ok(next.out.includes(`   ${UNAGREED('owner')}`), next.out);
   assert.match(next.out, /^then start the watch again   → minions watch$/m);
 }));
 
@@ -96,7 +97,7 @@ test('the watch keeps reporting while the lead works: it ends before an agent ho
 test('the owner agrees per board what the lead does with each event, and each agreed reaction stands in the board\'s decisions with his words', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const before = e.ok(['watch', 'events']);
-  for (const event of ['owner', 'stuck', 'red', 'board', 'delivery']) assert.match(before, new RegExp(`^- ${event} · .+ · ${UNAGREED}$`, 'm'));
+  for (const event of Object.keys(DEFAULT_LINE)) assert.match(before, new RegExp(`^- ${event} · .+ · ${UNAGREED(event)}$`, 'm'));
 
   const unsaid = e.run(['watch', 'react', 'stuck', 'act']);
   assert.equal(unsaid.code, 1, unsaid.all);
@@ -113,11 +114,19 @@ test('the owner agrees per board what the lead does with each event, and each ag
   assert.match(decisions, /^D2 \(owner: "czerwone mów mi"\): When the board's watch sees a check on the target that turned red, the lead tells the owner\./m);
   assert.match(decisions, /^D3 \(owner: "jednak mów mi"\): When the board's watch sees work that stands still/m);
   const rows = e.json(['watch', 'events']).events;
-  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', null, null], ['stuck', 'tell', 'D3'], ['red', 'tell', 'D2'], ['board', null, null], ['delivery', null, null]]);
+  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'tell', 'D3'], ['red', 'tell', 'D2'], ['board', 'act', null], ['delivery', 'act', null]]);
 
   e.ok(['watch', 'react', 'owner', 'act', '--words', 'pytania rozstrzygaj sam']);
   ask(e, 'Which colour should the invoice use?');
   const got = await watch(e);
   assert.equal(got.code, 0, got.err);
   assert.match(got.out, /^   agreed with the owner \(D4\): the lead acts on it alone$/m);
+}));
+
+test('On a fresh board a stuck, red, board and delivery event says act, an owner event says tell.', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const rows = e.json(['watch', 'events']).events;
+  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'act', null], ['red', 'act', null], ['board', 'act', null], ['delivery', 'act', null]]);
+  const text = e.ok(['watch', 'events']);
+  for (const event of Object.keys(DEFAULT_LINE)) assert.match(text, new RegExp(`^- ${event} · .+ · ${UNAGREED(event)}$`, 'm'));
 }));

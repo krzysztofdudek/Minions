@@ -218,7 +218,7 @@ function aboutCard(b, f, review) {
   return { card: first, first };
 }
 
-export const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the owner: what was loosened and what he may lose>"}';
+export const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the lead: what was loosened and what may be lost>"}';
 
 function flagJudgments(ctx, review, given) {
   const b = ctx.board();
@@ -237,7 +237,7 @@ function flagJudgments(ctx, review, given) {
     if (!!clear === !!doubt) throw new Refusal(`${label} needs one judgment: "clear" with a reason, or "doubt" with a plain line; nothing is recorded`, fix);
     if (doubt) {
       const problem = plainProblem(doubt);
-      if (problem) throw plainRefusal(`the doubt on ${label}, which reaches the owner,`, problem, fix);
+      if (problem) throw plainRefusal(`the doubt on ${label}, which the lead settles,`, problem, fix);
     }
     if (clear && !/[\p{L}\p{N}]/u.test(clear)) throw new Refusal(`the reason that clears ${label} holds no letter or digit; nothing is recorded`, fix);
     byRef.set(f.ref, clear ? { ref: f.ref, clear } : { ref: f.ref, doubt });
@@ -444,7 +444,7 @@ export function verdict(ctx, review, data, code) {
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []),
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
       after: [], caused_by: offered ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
     }], { silent: true });

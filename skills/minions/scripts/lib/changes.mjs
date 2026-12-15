@@ -103,7 +103,7 @@ export function touchJson(b, t) {
 }
 
 // The command and its arguments, to replay when the change is applied; who makes the call is given again then.
-const GLOBAL = new Set(['root', 'record', 'by', 'words', 'said', 'json', 'help', 'version']);
+const GLOBAL = new Set(['root', 'record', 'by', 'words', 'json', 'help', 'version']);
 
 export function replayArgv(ctx) {
   const out = [ctx.command, ...ctx.args.pos];
@@ -702,7 +702,7 @@ function replay(ctx, ch, keeps) {
   const [command, ...rest] = ch.argv;
   const how = REPLAY[command];
   if (!how) throw new Refusal(`C${ch.no} holds a command the tool does not replay (${command}); ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
-  const w = ctx.isOwner ? ['--words', ctx.who.words, ...(ctx.who.wordsAt ? ['--said', ctx.who.wordsAt] : []), ...(ctx.who.via && ctx.who.via !== 'lead' ? ['--by', ctx.who.via] : [])] : ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
+  const w = ctx.isOwner ? ['--words', ctx.who.words, ...(ctx.who.via && ctx.who.via !== 'lead' ? ['--by', ctx.who.via] : [])] : ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
   const sub = new Ctx({ args: parseArgs([...rest, ...w], new Set(how.booleans)), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
   sub.root = ctx.root;
   sub.applying = { change: ch.id, keeps };

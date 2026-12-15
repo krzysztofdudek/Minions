@@ -44,7 +44,7 @@ test('a move to a file whose text differs from the recorded one is refused, reti
   const r = e.run(['probe', 'move', 'P1', 'checks/fail1.mjs']);
   assert.equal(r.code, 1);
   assert.match(r.all, /the file at \{probes\}\/checks\/fail1\.mjs holds other text than P1 was recorded with/);
-  assert.match(r.all, /probe retire P1 --words/);
+  assert.match(r.all, /probe retire P1 --why/);
   assert.equal(count(e, 'probe.move'), 0);
   assert.match(probeLine(e, 'P1'), /node \{probes\}\/t\/fail1\.mjs$/);
 }));
