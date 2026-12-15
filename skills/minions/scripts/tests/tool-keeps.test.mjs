@@ -9,10 +9,9 @@ const NO_TRACE = /Nothing you write into the repository names Minions, a board l
 
 function freshBoard(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`, '--check', `full=${chk}`]);
-  e.ok(['set', 'checks.full.heavy', 'true', '--words', 'w']);
+  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'greet the visitor', '--c', '[run:full] it greets', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const worker = e.ok(['brief', 'B1'], { cwd: wt });
   commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
@@ -38,12 +37,11 @@ test('a fresh board with no decisions speaks English of its own: its briefs, dig
   assert.match(reviewer, /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here/);
 }));
 
-test('a fresh board with no decisions tells its worker and reviewer to leave no trace of the board in the repository and never to run a check marked heavy, and tells no agent to clean up', withEnv({}, (e) => {
+test('a fresh board with no decisions tells its worker to leave no trace of the board in the repository and to rewrite, never weaken, a test its cards change on purpose, makes such a trace a finding for its reviewer, and tells no agent to clean up', withEnv({}, (e) => {
   const { worker, reviewer, lead } = freshBoard(e);
   assert.doesNotMatch(worker, /## (Boundaries|Rules in force for you)/);
   assert.match(worker, NO_TRACE);
-  assert.match(worker, /^full: .* \(heavy: do not run it\)$/m);
-  assert.match(reviewer, /^1\. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy\./m);
+  assert.match(worker, /Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as \{test, file, old, new\}\. Any other test that is wrong stays as it is, and the report says so\./);
   assert.match(reviewer, /A sign of the board written into the repository \(Minions, a board label, a card number\) is a finding, unless it is Minions itself\./);
   for (const [name, text] of Object.entries({ worker, reviewer, lead })) {
     assert.doesNotMatch(text, /clean(?:ing)? up|clean-up|tidy|worktree remove|remove (?:your|the|its) (?:checkout|branch|container|temporary)/i, `${name} tells an agent to clean up`);
