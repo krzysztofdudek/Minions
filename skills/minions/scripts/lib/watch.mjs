@@ -89,7 +89,7 @@ export const WATCH_EVENTS = [
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
 export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-export const UNAGREED = 'no reaction agreed with the owner yet: tell him, and ask him what the lead does with it from now on';
+export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', board: 'act', delivery: 'act' };
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
@@ -167,9 +167,13 @@ export function reactionOf(b, event) {
   return [...b.decisions.values()].filter((d) => d.react?.event === event && !d.ended && b.decisionInForce(d)).sort((x, y) => y.n - x.n)[0] ?? null;
 }
 
-function reactionText(b, event) {
+export function howOf(b, event) {
+  return reactionOf(b, event)?.react.how ?? DEFAULT_HOWS[event];
+}
+
+export function reactionLine(b, event) {
   const d = reactionOf(b, event);
-  return d ? `agreed with the owner (D${d.no}): ${HOWS[d.react.how]}` : UNAGREED;
+  return d ? `agreed with the owner (D${d.no}): ${HOWS[d.react.how]}` : `no reaction agreed with the owner yet: by default ${HOWS[DEFAULT_HOWS[event]]}`;
 }
 
 export function watchEvents(ctx) {
@@ -216,11 +220,11 @@ function cmdEvents(ctx) {
   const b = ctx.board();
   const rows = WATCH_EVENTS.map((e) => {
     const d = reactionOf(b, e.name);
-    return { event: e.name, what: e.what, reaction: d ? d.react.how : null, decision: d ? `D${d.no}` : null };
+    return { event: e.name, what: e.what, reaction: howOf(b, e.name), decision: d ? `D${d.no}` : null };
   });
   if (ctx.json) return { events: rows };
   ctx.out(`what every lead of this board watches, with ${ctx.m} watch:`);
-  for (const r of rows) ctx.out(`- ${r.event} · ${r.what} · ${reactionText(b, r.event)}`);
+  for (const r of rows) ctx.out(`- ${r.event} · ${r.what} · ${reactionLine(b, r.event)}`);
   ctx.out(`the owner agrees a reaction: ${ctx.cmd('watch react <event> act|tell --words "<his exact words>"')}`);
 }
 
@@ -270,7 +274,7 @@ async function watchOnce(ctx, minutes) {
     return {
       new: items.map((it) => {
         const d = reactionOf(b, it.event);
-        return { event: it.event, line: it.line, cmd: it.cmd, reaction: d ? d.react.how : null, decision: d ? `D${d.no}` : null, ...(it.owned ? { kind: it.kind, item: it.item, ...(it.told ? { told: it.told } : {}), says: it.say.map((s) => s.said) } : {}) };
+        return { event: it.event, line: it.line, cmd: it.cmd, reaction: howOf(b, it.event), decision: d ? `D${d.no}` : null, ...(it.owned ? { kind: it.kind, item: it.item, ...(it.told ? { told: it.told } : {}), says: it.say.map((s) => s.said) } : {}) };
       }),
       replaced,
       ended: Boolean(ended),
@@ -292,7 +296,7 @@ async function watchOnce(ctx, minutes) {
       ctx.out(`${i + 1}. owner · ${head}`);
       rest.forEach((l) => ctx.out(`   ${l}`));
     } else ctx.out(`${i + 1}. ${it.event} · ${it.line}   → ${it.cmd}`);
-    ctx.out(`   ${reactionText(b, it.event)}`);
+    ctx.out(`   ${reactionLine(b, it.event)}`);
   });
   ctx.out(`then start the watch again   → ${again}`);
 }

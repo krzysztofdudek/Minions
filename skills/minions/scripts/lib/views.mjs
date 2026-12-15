@@ -1590,7 +1590,7 @@ export function printStats(ctx, s) {
   ctx.out(`batches: ${num(s.batches.count)} · cards per batch ${num(s.batches.cardsPerBatch)} · open→report ${s.batches.openToReport != null ? secs(s.batches.openToReport) : '-'} · report→land ${s.batches.reportToLand != null ? secs(s.batches.reportToLand) : '-'} · came back ${num(s.batches.cameBack)}`);
   for (const [k, v] of Object.entries(s.runs)) ctx.out(`runs ${k}: green ${num(v.green)} · red ${num(v.red)} · flaky ${num(v.flaky)} · median ${v.medianSecs != null ? secs(v.medianSecs) : '-'}`);
   ctx.out(`landings: ${kv(s.landings)}`);
-  ctx.out(`probes: registered ${num(s.probes.registered)} · red then green ${num(s.probes.redThenGreen)} · standing ${num(s.probes.standing)}`);
+  ctx.out(`probes: registered ${num(s.probes.registered)} · red then green ${num(s.probes.redThenGreen)}`);
   for (const [k, v] of Object.entries(s.reviews)) ctx.out(`reviews ${k}: ${num(v.count)} · findings ${num(v.findings)} · confirmed blockers ${num(v.confirmed)} · most rounds ${num(v.maxRound)}`);
   ctx.out(`defects that escaped (caused_by): ${num(s.escaped)}`);
   ctx.out(`questions: answered ${num(s.questions.answered)} · on a default ${num(s.questions.onDefault)} · open ${num(s.questions.open)}`);

@@ -450,7 +450,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
   A revert runs no probe it brings back: each guards a card that is done, and a probe stands guard over nothing once its card is done.
-  The defect filed carries the probe's command, and a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
+  A revert files no defect for a probe it brings back; a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   In a checkout with a dev container the probe is filed without its run (6.4), unless `probes.container` is off.
   Finders of defects (testers, reviewers) are expected to file that way.
