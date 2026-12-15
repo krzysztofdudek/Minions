@@ -444,8 +444,10 @@ test('a decision until a date reaches briefs before that day and nobody from its
   assert.match(refused('2020-01-01').all, /would never be in force/);
   assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--scope', 'lead', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
   assert.equal(e.json(['show', 'D1']).inForce, true);
-  e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.']);
-  assert.equal(e.json(['show', '1']).column, 'ready');
+  e.ok(['add', 'the page opens', '--kind', 'requirement', '--words', 'w']);
+  e.ok(['add', 'the page shows its text', '--kind', 'requirement', '--from', '1', '--c', '[see] the page shows its text', '--words', 'w']);
+  assert.match(e.ok(['add', 'it breaks', '--kind', 'defect', '--from', '2', '--c', 'works', '--plain', 'The page breaks when you open it.']), /^3 ready \(rule D1\)/m);
+  assert.equal(e.json(['show', '3']).column, 'ready');
 
   const dir = path.join(e.dir, '.minions', 'events');
   for (const name of fs.readdirSync(dir)) {
@@ -455,6 +457,6 @@ test('a decision until a date reaches briefs before that day and nobody from its
   }
   assert.equal(e.json(['show', 'D1']).inForce, false);
   assert.match(e.ok(['show', 'D1']), /^ended · reaches nobody \(ended at the start of 2021-01-01\)/m);
-  assert.equal(e.json(['show', '1']).column, 'ready');
+  assert.equal(e.json(['show', '3']).column, 'ready');
   assert.match(e.run(['overturn', 'D1', '--words', 'w2']).all, /D1 is not in force: it ended at the start of 2021-01-01/);
 }));
