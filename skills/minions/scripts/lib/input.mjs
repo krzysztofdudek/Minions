@@ -108,11 +108,17 @@ export function parseCriteria(ctx, list, landCheck) {
       continue;
     }
     const r = parseCriterion(t, landCheck);
+    if (/^\d+$/.test(r.c.text)) throw bareNumber(ctx, r.c.text);
     out.push(r.c);
     if (r.guessed) guessed.push(r.c.text);
   }
   if (guessed.length) ctx.readAs(`${guessed.map((g) => `"${g}"`).join(', ')} as [${landCheck ? 'run' : 'see'}]: ${guessed.length === 1 ? 'it has' : 'they have'} no marker`);
   return out;
+}
+
+function bareNumber(ctx, text) {
+  const map = Object.fromEntries(['c', 'add-c', 'replace-c'].map((f) => [f, (v) => (/^(\[[a-z:]+\]\s*)?\d+$/.test(String(v).trim()) ? '<the criterion as a sentence, with its marker>' : v)]));
+  return new Refusal(`"${text}" is a bare number, and a criterion says what must hold, in words a check can prove; nothing is recorded`, ctx.retry('', { map }));
 }
 
 export function criterionText(c) {

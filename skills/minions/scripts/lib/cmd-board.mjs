@@ -2647,11 +2647,12 @@ export function cmdDecide(ctx) {
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
   }
-  for (const line of answeredMeanwhile(b, scope.filter((s) => s.startsWith('card:')).flatMap((s) => s.slice(5).split(',')))) ctx.out(line);
+  const meanwhile = answeredMeanwhile(b, scope.filter((s) => s.startsWith('card:')).flatMap((s) => s.slice(5).split(',')));
   const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
+  meanwhile.forEach((line) => ctx.out(line));
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
@@ -2976,13 +2977,13 @@ function settlePick(ctx, q, raw) {
   if (held) {
     const text = actText(ctx.board(), q.acts[pick - 1]);
     ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-    ctx.out(`Q${q.no}: option ${pick} ${text}: ${held}`);
+    ctx.out(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${text}: ${held}`);
     return;
   }
   const r = tryAct(ctx, q, pick);
   if (r.refused) throw new Refusal(`${r.doing} was not done: ${r.refused}`, ctx.cmd(`show Q${q.no}`));
   ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-  ctx.out(`Q${q.no}: option ${pick} ${r.done}`);
+  ctx.out(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${r.done}`);
   r.lines.forEach((l) => ctx.out(l));
 }
 
@@ -3112,7 +3113,7 @@ export function cmdAnswer(ctx) {
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   if (q.to === 'lead') stillStoppedLine(ctx, q);
