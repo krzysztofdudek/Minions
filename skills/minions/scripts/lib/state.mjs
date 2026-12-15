@@ -51,6 +51,13 @@ export function registerRepairs(p, repairs) {
   });
 }
 
+// the lead settles a doubt as the owner would: the call's keep or the lead's own answer counts, and an answer that hands it on waits for the question it points at
+export function doubtJudged(d) {
+  if (d.lead.outcome?.kept || d.lead.outcome?.card) return true;
+  const a = d.question?.answer;
+  return !!a && !a.rewritten && ['owner', 'lead', 'console'].includes(a.by);
+}
+
 export function coveredBy(answered, item) {
   if (answered.includes(item)) return true;
   const m = REMOVED_TEST_LINES.exec(item);
@@ -1585,7 +1592,7 @@ export class Board {
   }
 
   flagAnswered(ref, items = null) {
-    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten && !this.endedDoubts.has(d.lead.id));
+    const answered = this.flagDoubts(ref).filter((d) => doubtJudged(d) && !this.endedDoubts.has(d.lead.id));
     if (items && !items.every((i) => answered.some((d) => coveredBy(d.items, i)))) return null;
     return answered.pop() ?? null;
   }
@@ -2077,6 +2084,14 @@ export class Board {
       if (k === 'state') return v === 'agreed' && agreedRequirement(card);
       return false;
     });
+  }
+
+  // a finding is no work unless a rule of the owner's own words selects it: no rule of the lead and no intake setting lets one in
+  findingRule(card, by, at) {
+    for (const d of this.decisions.values()) {
+      if (d.by === 'owner' && d.accepts && this.decisionInForce(d, at) && this.acceptsMatch(d.accepts, card, by)) return d;
+    }
+    return null;
   }
 
   reviewScope(r) {
@@ -2593,11 +2608,20 @@ function toolSawIt(b, card) {
 
 const oneHopDefect = (b, card, e) => card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card);
 
+// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
+function findingLetIn(b, card, e) {
+  if (!e.let_in || card.kind === 'idea' || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
+  if (b.config.get('intake') === 'closed') return null;
+  const d = b.decisions.get(e.let_in);
+  if (!d || d.by !== 'owner' || !d.accepts || !b.decisionInForce(d, e.at) || !b.acceptsMatch(d.accepts, card, e.by)) return null;
+  return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
+}
+
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
   // the mark is written when the card is filed, so a record from before it replays with its cards accepted as they were
-  if (card.finding) return null;
+  if (card.finding) return findingLetIn(b, card, e);
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
   // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with

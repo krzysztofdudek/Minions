@@ -3,7 +3,7 @@ import { branchText } from './requirements.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { notMetJson, notMetText } from './outcomes.mjs';
+import { notMetJson, notMetText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { answeredElsewhere, answeredAs, callOfMark, leadCards } from './calls.mjs';
@@ -13,7 +13,7 @@ import { keyAct } from './owneracts.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -21,7 +21,7 @@ import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
-import { tagsArg, tagArg, byFamily } from './tags.mjs';
+import { tagsArg, tagArg, byFamily, sortTags } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
@@ -763,6 +763,20 @@ function heldAtFiling(b, ev, { probed }) {
   return unbacked(b, card);
 }
 
+// a finding a rule of the owner's own words selects goes into work by itself, with the release and engine tags of the work it was found in,
+// which a finding that waits never carries
+function letFindingIn(ctx, ev, inp) {
+  if (ev.kind === 'idea' || ev.beyond || ev.argues) return;
+  const b = ctx.board();
+  const have = b.seriesTags();
+  const work = (inp.workTags ?? []).filter((t) => have.includes(t) && !b.tagInClosedBranch(t));
+  const tags = sortTags([...new Set([...ev.tags, ...work])]);
+  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null }, inp.by ?? ctx.who.by);
+  if (!rule) return;
+  ev.tags = tags;
+  ev.let_in = rule.id;
+}
+
 // a card the tool files itself carries its title as the owner's line: no agent is raised only to write one
 export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {}) {
   const results = [];
@@ -852,7 +866,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
-    if (inp.acceptNow && outcome) {
+    if (inp.acceptNow && outcome && !cannotLook(outcome.run)) {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     }
@@ -862,6 +876,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
     }
     if (held) ev.unbacked = true;
+    if (inp.finding && !held && !inp.done) letFindingIn(ctx, ev, inp);
     const items = [ev];
     // an idea waits in Ideas whatever words come with it: only an accept lets it in, so nothing here may accept it
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
@@ -1018,7 +1033,7 @@ function addToCard(ctx, card, inp) {
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
   const critFlag = card.criteria.length ? '--add-c' : '--c';
   for (const c of criteria) flags.push(critFlag, c);
-  for (const name of ['words', 'said', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
+  for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
   return ctx.cmd(`edit ${card.no} ${flags.map(quote).join(' ')}`);
 }
 
@@ -1066,7 +1081,11 @@ function filesFinding(ctx, inp) {
   return !ctx.isOwner && !ctx.isSession && !inp.done && !inp.remark && (filedByWorkerOrReviewer(ctx) || inp.kind === 'defect');
 }
 
-export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no rule, lead or engine takes it into work';
+export function letInLine(b, c) {
+  return `card ${c.no} is a finding that D${b.decisions.get(c.accepted.decision).no}, a rule of the owner's, takes into ${b.column(c)}`;
+}
+
+export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no lead or engine takes it into work: only his words, or a rule of his own words that selects it';
 
 export function cmdAdd(ctx) {
   const a = ctx.args;
@@ -1131,7 +1150,10 @@ export function cmdAdd(ctx) {
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
     inp.finding = filesFinding(ctx, inp);
-    if (inp.finding) inp.tags = ctx.board().findingTagsOf(inp.tags);
+    if (inp.finding) {
+      inp.workTags = inp.tags;
+      inp.tags = ctx.board().findingTagsOf(inp.tags);
+    }
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
@@ -1149,7 +1171,11 @@ export function cmdAdd(ctx) {
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   const filed = ctx.board();
   for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
-  const findings = res.filter((r) => filed.cards.get(r.card.id).finding);
+  const findings = res.filter((r) => filed.cards.get(r.card.id).finding && !filed.cards.get(r.card.id).accepted);
+  for (const r of res) {
+    const c = filed.cards.get(r.card.id);
+    if (c.finding && c.accepted?.rule === 'decision') ctx.out(letInLine(filed, c));
+  }
   if (findings.length) ctx.out(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((r) => r.card.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'}: ${FINDING_WAITS} (${ctx.cmd('list findings')})`);
   engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
@@ -1738,6 +1764,22 @@ function sessionAgrees(ctx, b, cards) {
   return true;
 }
 
+// a finding whose named test fails in a run at the target's tip is shown by the target itself, which is proof enough for the console to take it in
+function redAtTip(ctx, card) {
+  const b = ctx.board();
+  const repo = card.repo ?? null;
+  const named = card.criteria.map((c, i) => (c.by === 'run' ? b.namedTests(card, i) : null)).filter(Boolean);
+  if (card.redTest?.check) named.push({ check: card.redTest.check, tests: [card.redTest.test] });
+  if (!named.length || !b.branchOf(repo)) return false;
+  const dir = ctx.repoDir(repo, { quiet: true });
+  const tip = dir ? revParse(dir, `refs/heads/${b.branchOf(repo)}`) : null;
+  if (!tip) return false;
+  return named.some((n) => {
+    const run = b.runsOfCheck(n.check).filter((r) => b.outcomeRun(r, n.check) && coversNames(r, n.tests) && b.onTarget(r) && r.commit === tip && (r.repo ?? null) === repo).pop();
+    return !!run && namedVerdict(namedOutcomes(run, n.tests)) === 'red';
+  });
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
@@ -1754,8 +1796,8 @@ export function cmdAccept(ctx) {
     return;
   }
   const session = sessionAgrees(ctx, b, cards);
-  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted);
-  if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
+  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && redAtTip(ctx, c)));
+  if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else if (!session) {
@@ -2141,7 +2183,7 @@ function runFirstRuns(ctx, card) {
     }
     if (refusal) continue;
     const why = run.exit === 0 && !run.tampered ? `the probe passes already: it shows nothing (R${run.no})` : `the probe shows nothing (R${run.no}): ${unrunText(run)}`;
-    refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the owner retire P${p.no} with his words: ${ctx.cmd(`probe retire P${p.no} --words "<the owner's exact words>" --why "…"`)}`);
+    refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the console retire P${p.no}: ${ctx.cmd(`probe retire P${p.no} --why "…"`)}`);
   }
   if (refusal) throw refusal;
 }
@@ -2203,7 +2245,7 @@ function probeNamed(ctx, card) {
   if (crit.check && crit.check !== check) throw new Refusal(`[run] ${index + 1} of ${what} asks for check ${crit.check}: its tests are tests of ${crit.check}, not of ${check}; nothing is recorded`, ctx.retry('', { map: { check: () => crit.check } }));
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
-  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: ask the owner to set checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
+  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
   ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names }]);
   ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
   const nb = ctx.board();
@@ -2910,15 +2952,14 @@ function takeBack(ctx, q, rest) {
   ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
 }
 
-// the owner settles a doubted protection change by keeping it or restoring it, so the question he gets for it carries the option that files the restoring card
-function refuseDoubtWithoutRestore(ctx, q, pointed) {
+function refuseDoubtToOwner(ctx, q, pointed) {
   const b = ctx.board();
   const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.outcome?.question === q.id);
   const flagged = call ? b.reviews.get(call.ref)?.verdict?.flags?.[call.entry - 1]?.ref : null;
-  if (!flagged || pointed.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) return;
+  if (!flagged) return;
   const label = b.label(flagged);
-  throw new Refusal(`Q${q.no} asks about the doubted change ${label}, and Q${pointed.no} has no option that files the card restoring what ${label} removed; nothing is recorded`,
-    `do: ask him again with --act "<option number> restore ${label}" on that option, then ${ctx.cmd(`answer Q${q.no} "asked the owner: Q<n>"`)}`);
+  throw new Refusal(`Q${q.no} asks about the doubted change ${label}, which the lead settles and never hands to the owner as Q${pointed.no}; nothing is recorded`,
+    `do: answer it yourself: keep the change, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it`);
 }
 
 function ownerQuestionPointedAt(b, text) {
@@ -2974,7 +3015,7 @@ export function cmdAnswer(ctx) {
   if (call) refuseCallReach(ctx, call, scope);
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
-    refuseDoubtWithoutRestore(ctx, q, pointed);
+    refuseDoubtToOwner(ctx, q, pointed);
     ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
     const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
     ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);

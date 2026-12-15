@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { PerformanceObserver } from 'node:perf_hooks';
@@ -41,15 +42,20 @@ const get = async (url, p) => {
   return { t0, ms, answer, read: ms - answer, status: r.status, body, headers: r.headers };
 };
 
-// an answer is timed until all its bytes have arrived, and they are not decoded here: decoding them would put this process's own work, and the garbage it makes, inside the time of the requests after it
-const sized = async (url, p) => {
+// a browser asks for the compressed copy of an answer, so the timed requests ask for it too; an answer is timed until all its bytes have arrived, and they are not decoded here: decoding them would put this process's own work, and the garbage it makes, inside the time of the requests after it
+const sized = (url, p) => new Promise((resolve, reject) => {
   const t0 = performance.now();
-  const r = await fetch(new URL(p, url));
-  const answer = performance.now() - t0;
-  const bytes = (await r.arrayBuffer()).byteLength;
-  const ms = performance.now() - t0;
-  return { t0, ms, answer, read: ms - answer, status: r.status, bytes, headers: r.headers };
-};
+  http.get(new URL(p, url), { headers: { 'accept-encoding': 'gzip, deflate, br' } }, (res) => {
+    const answer = performance.now() - t0;
+    let bytes = 0;
+    res.on('data', (chunk) => { bytes += chunk.length; });
+    res.on('end', () => {
+      const ms = performance.now() - t0;
+      resolve({ t0, ms, answer, read: ms - answer, status: res.statusCode, bytes, enc: res.headers['content-encoding'] ?? null });
+    });
+    res.on('error', reject);
+  }).on('error', reject);
+});
 
 const land = (e, title) => new Promise((done, fail) => execFile(process.execPath, [SCRIPT, 'add', title, '--c', '[see] ok', '--words', 'w'], { cwd: e.dir, env: e.env(), encoding: 'utf8' }, (err) => (err ? fail(err) : done())));
 
@@ -167,7 +173,7 @@ test('state: the git side of the page is read once per moment, and requests in o
   });
 }));
 
-test('state: the page and its state answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e, t) => {
+test('state: the page and its state, compressed as a browser receives them, answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e, t) => {
   bigBoard(e);
   await serving(e, async (url) => {
     const ready = async () => (await boardOf(async () => JSON.parse((await get(url, 'state')).body))).columns.ready.length;
@@ -199,7 +205,7 @@ test('state: the page and its state answer every request within 200 ms for a min
       const ask = asks[i % asks.length];
       const r = await sized(url, ask);
       slowest.push(r.ms);
-      timed.push({ ask, t0: r.t0, ms: r.ms, answer: r.answer, read: r.read, size: r.bytes, enc: r.headers.get('content-encoding') });
+      timed.push({ ask, t0: r.t0, ms: r.ms, answer: r.answer, read: r.read, size: r.bytes, enc: r.enc });
       statuses.push(r.status);
       await sleep(50);
     }

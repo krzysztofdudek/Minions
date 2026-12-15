@@ -147,12 +147,12 @@ export function rootCtx(root, command = 'board', argv = [], stdin = '') {
 }
 
 // The page changes nothing but the engine's switch (design 1, the owner's word of 2026-12-07): every other act is said to an agent or run as a command.
-// The switch is the console's act; words the owner typed on the page are his, said at the moment he sent them.
+// The switch is the console's act; words the owner typed on the page are his.
 async function runAct(root, act) {
   if (act.do !== 'engine') throw new Refusal(`there is no action ${act.do}`, '{"do": "engine", "on": true|false}');
   const typed = act.words != null && String(act.words).trim() !== '' ? String(act.words) : null;
   const B = await import('./cmd-board.mjs');
-  const who = typed ? ['--words', typed, '--said', nowIso(), '--by', 'board'] : ['--by', 'lead'];
+  const who = typed ? ['--words', typed, '--by', 'board'] : ['--by', 'lead'];
   const ctx = rootCtx(root, 'engine', [act.on ? 'on' : 'off', ...who]);
   await B.cmdEngine(ctx);
   return ctx;

@@ -430,5 +430,5 @@ test('a decision until a date reaches briefs before that day and nobody from its
   assert.equal(e.json(['show', 'D1']).inForce, false);
   assert.match(e.ok(['show', 'D1']), /^ended · reaches nobody \(ended at the start of 2021-01-01\)/m);
   assert.equal(e.json(['show', '1']).column, 'ready');
-  assert.match(e.run(['overturn', 'D1', '--words', 'w']).all, /D1 is not in force: it ended at the start of 2021-01-01/);
+  assert.match(e.run(['overturn', 'D1', '--words', 'w2']).all, /D1 is not in force: it ended at the start of 2021-01-01/);
 }));

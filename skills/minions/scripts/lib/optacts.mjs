@@ -320,9 +320,8 @@ export function runOptionAct(ctx, act, words) {
   if (why) throw new Refusal(why);
   const via = ctx.who.via && ctx.who.via !== 'lead' ? ctx.who.via : null;
   const lines = [];
-  const at = ctx.who.wordsAt ? ['--said', ctx.who.wordsAt] : [];
   for (const [command, fn, argv] of argvsOf(b, act, words, via)) {
-    const sub = new Ctx({ args: parseArgs([...argv, ...at], new Set(['park', 'unpark'])), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
+    const sub = new Ctx({ args: parseArgs(argv, new Set(['park', 'unpark'])), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
     sub.root = ctx.root;
     if (typeof fn === 'function') fn(B, sub);
     else B[fn](sub);

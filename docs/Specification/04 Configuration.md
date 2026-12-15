@@ -84,11 +84,8 @@ Configuration is the fold of `config` events over these defaults.
 
 An act of the owner is a command with `--words "<his exact words>"`, or words he types on the board page.
 The words must hold at least one letter or digit.
-They sign acts for one hour after their first use: the same words later sign nothing, and the refusal asks for what he says about this act now; one command over many cards within the hour is one use.
-His words are one saying with the moment he said them: `--said <time>` gives that moment, as the lead read it where he said them, and the record keeps it as `words_at`.
-The same short answer said again later (`Tak`, `Ok`, `1`), with its own `--said`, is a new saying that signs for an hour of its own; an old quote given again with the moment it was said is still spent.
-Without `--said` the moment is the first use of those words; a `--said` that is no moment, or lies ahead of now, is refused.
-A refusal for spent words comes before the act writes anything: a refused `release --write` leaves the changelog as it was.
+His words sign what he answered, whenever he said them: the same words sign an act a day later as well, and no flag gives the moment he said them.
+What keeps an old quote of his from signing much is the short table of his acts below: every other act is the console's, and needs no words.
 `--by owner` and `MINIONS_BY=owner` do not make an act his: without words they are refused.
 
 Agents cannot change what protects.
@@ -110,7 +107,7 @@ The free keys `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`
 A caller that is not the session that leads the board and gives no words of his is refused a console act, with nothing recorded.
 
 Who clears a change to what protects (9): the console, with `fine`, always.
-A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
+A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the lead's call keeps it or the lead answers the call's question, keeping it or filing the card that restores it; the owner is not asked (7.6).
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
 Nothing records what the owner has seen.

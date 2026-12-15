@@ -46,7 +46,7 @@ export const COMMANDS = {
   defer: { usage: 'defer <cards> --why "…" (the lead, for its intake: --line "…")', run: lazy(B, 'cmdMark', 'deferred') },
   reopen: { usage: 'reopen <cards> --why "…"', run: lazy(B, 'cmdMark', 'open') },
   move: { usage: 'move <card> --top | --bottom | --before <card> | --after <card>   or   move <cards> --priority <n>|none', booleans: ['top', 'bottom'], run: lazy(B, 'cmdMove') },
-  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe <card>   (the first run of its probes that add filed in a dev container)   or   probe <requirement> "<command that runs only its test>" [--criterion <n>]   or   probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]   or   probe move <P> <new path>   or   probe retire <P> --why "…" --words "…"   or   probe exclusive <P> [--off] --why "…"', booleans: ['off'], run: lazy(B, 'cmdProbe') },
+  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe <card>   (the first run of its probes that add filed in a dev container)   or   probe <requirement> "<command that runs only its test>" [--criterion <n>]   or   probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]   or   probe move <P> <new path>   or   probe retire <P> --why "…"   or   probe exclusive <P> [--off] --why "…"', booleans: ['off'], run: lazy(B, 'cmdProbe') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary] [--in C<n>]   (with --in, a part of a change on its way: it holds when the change comes into force)', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
@@ -120,7 +120,7 @@ export const COMMANDS = {
   revert: { usage: 'revert <B> --why "…" [--message "<the revert commit\'s message, by the repository\'s rules>"] [--commit <commit>]   or   revert <B> --closed --why "…"', booleans: ['closed'], run: lazy(W, 'cmdRevert') },
   review: { usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
   verdict: { usage: 'verdict <V> --code <code> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },
-  lead: { usage: 'lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"   or, on a drift entry,   lead <L> --left|--card <n>|--asked <Q> --note "…"   or, on a doubt entry,   lead <L> --asked <Q> --note "…"   or, when it is not yours to decide,   lead <L> --waits --note "<what it waits for>"', booleans: ['left', 'waits'], run: lazy(W, 'cmdLead') },
+  lead: { usage: 'lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"   or, on a drift entry,   lead <L> --left|--card <n>|--asked <Q> --note "…"   or, on a doubt entry,   lead <L> --keep|--card <n>|--asked <Q> --note "…"   or, when it is not yours to decide,   lead <L> --waits --note "<what it waits for>"', booleans: ['left', 'waits', 'keep'], run: lazy(W, 'cmdLead') },
   close: { usage: 'close [--summary "…"] --words "…"', run: lazy(W, 'cmdClose') },
   doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
   serve: { usage: 'serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },
@@ -132,7 +132,7 @@ export const COMMANDS = {
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
 
-const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'said', 'file', 'json', 'help', 'version']);
+const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'file', 'json', 'help', 'version']);
 const EXTRA_FLAGS = { _engine: ['parent', 'parent-pipe', 'via', 'url'] };
 const FLAGS_OF = { edit: ['add'] };
 const allowed = new Map();

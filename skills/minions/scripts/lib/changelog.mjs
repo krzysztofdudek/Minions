@@ -35,6 +35,14 @@ export function changelogText(entry) {
   return entry ? `${groupTitle(entry.group)}: ${entry.line}` : null;
 }
 
+// a line that means a tag in angle brackets writes it in backticks, which this never reads
+function placeholderIn(text) {
+  const prose = text.replace(/`[^`]*`/g, '');
+  const phrase = /<[a-z][a-z'|-]*(?: [a-z'|-]+)+>/i.exec(prose);
+  if (phrase) return phrase[0];
+  return /^<[a-z][a-z'|-]*>$/i.test(prose.trim()) ? prose.trim() : null;
+}
+
 export function parseChangelog(value) {
   if (value == null || (typeof value === 'string' && value.trim().toLowerCase() === 'none')) return { entry: null };
   let group;
@@ -51,6 +59,8 @@ export function parseChangelog(value) {
   if (!key) return { error: `the changelog group is one of ${GROUPS_TEXT}, got "${cut(group.trim(), 40)}"` };
   const text = line.replace(/\s+/g, ' ').trim().replace(/^-\s+/, '');
   if (!hasWords(text)) return { error: 'the changelog line holds no words: say who meets the change and what changed for them' };
+  const hole = placeholderIn(text);
+  if (hole) return { error: `the changelog line still holds the placeholder ${hole} from an example: write the line itself, who meets the change and what changed for them` };
   return { entry: { group: key, line: text } };
 }
 

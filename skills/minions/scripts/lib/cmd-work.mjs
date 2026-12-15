@@ -141,11 +141,11 @@ export function cmdRun(ctx) {
   if (chk && a.has('cmd')) throw new Refusal(`${name} is a configured check: a run under its name runs its own command`, ctx.retry('', { drop: ['cmd'] }));
   const only = a.all('test').map(String).filter((t) => t.trim());
   if (a.has('test') && !only.length) throw new UsageError('--test names a test', `${ctx.m} run ${name} --test "<the test's name>"`);
-  if (only.length && !chk) throw new Refusal(`there is no check named ${name}: only a configured check runs chosen tests`, `do: ask the owner to configure ${name} with a command for chosen tests (checks.${name}.only)`);
-  if (only.length && !chk.only) throw new Refusal(`check ${name} names no command that runs chosen tests`, `do: run the whole check (${ctx.cmd(`run ${name}`)}), or ask the owner to set checks.${name}.only to a command with {tests} where the names go`);
+  if (only.length && !chk) throw new Refusal(`there is no check named ${name}: only a configured check runs chosen tests`, `do: run a configured check, or name in what you hand in, as waiting on the lead, that the lead configures ${name} with a command for chosen tests (checks.${name}.only)`);
+  if (only.length && !chk.only) throw new Refusal(`check ${name} names no command that runs chosen tests`, `do: run the whole check (${ctx.cmd(`run ${name}`)}), or name in what you hand in, as waiting on the lead, that the lead sets checks.${name}.only to a command with {tests} where the names go`);
   if (chk?.ci && !ctx.isSession) return ciResult(ctx, b, name);
   const cmd = only.length ? chk.only : a.get('cmd') ?? chk?.cmd;
-  if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or ask the owner to configure ${name}`);
+  if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or name in what you hand in, as waiting on the lead, that the lead configures ${name}`);
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
   const w = whereOf(ctx, cwd);
   const r = runCommand(ctx, {
@@ -371,18 +371,31 @@ export function cmdLead(ctx) {
     ctx.out(`L${lead.no} closed: it waits for the lead, and no other call is raised on it until something new comes · ${cut(note, 120)}`);
     return;
   }
-  if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
-  const given = ['left', 'card', 'asked'].filter((k) => ctx.args.has(k));
-  if (lead.situation === 'doubt' && given.some((k) => k !== 'asked')) throw new Refusal(`a lead call on a doubted protection change closes only with its question: --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>', { drop: given }));
+  if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--keep, --card <n> or --asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
+  const given = ['left', 'card', 'asked', 'keep'].filter((k) => ctx.args.has(k));
+  if (lead.situation === 'doubt' && (given.includes('left') || given.length > 1)) throw new Refusal(`a lead call on a doubted protection change closes with one of --keep, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--keep', { drop: given }));
+  if (lead.situation !== 'doubt' && given.includes('keep')) throw new Refusal(`--keep goes with a lead call on a doubted protection change; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: ['keep'] }));
   if (!['drift', 'doubt'].includes(lead.situation) && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
   if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
   if (lead.situation === 'doubt') {
-    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes when it is asked, --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>'));
-    const q = askedArg(ctx);
+    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes with --keep, which keeps the change, --card <n>, the card it filed that restores what protected, or --asked <Q>, the question it asked the lead; nothing is recorded`, ctx.retry('--keep'));
     const flagged = ctx.board().reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1]?.ref;
-    if (flagged && q.to === 'owner' && !q.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) throw new Refusal(`Q${q.no} has no option that files the card restoring what ${ctx.board().label(flagged)} removed: ask again with --act "<option number> restore ${ctx.board().label(flagged)}" on that option; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    if (given[0] === 'keep') {
+      ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { kept: true } }]);
+      ctx.out(`L${lead.no} closed: the change ${flagged ? `in ${ctx.board().label(flagged)} ` : ''}stays, and the flag clears for what the reviewer doubted · ${cut(note, 120)}`);
+      return;
+    }
+    if (given[0] === 'card') {
+      const card = ctx.resolve(ctx.args.get('card'), ['card']);
+      if (!(card.n > lead.n)) throw new Refusal(`card ${card.no} was filed before L${lead.no} opened: close with the card you filed that restores what protected; nothing is recorded`, ctx.retry('--card <n>', { drop: ['card'] }));
+      ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { card: card.id } }]);
+      ctx.out(`L${lead.no} closed: card ${card.no} restores what ${flagged ? ctx.board().label(flagged) : 'the change'} removed, and the flag clears for what the reviewer doubted · ${cut(note, 120)}`);
+      return;
+    }
+    const q = askedArg(ctx);
+    if (q.to === 'owner') throw new Refusal(`Q${q.no} is asked to the owner, and a doubted protection change is settled by the call or the lead, never by him: close with --keep, or with --card <n>, the card you filed that restores it; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
-    ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until ${q.to === 'owner' ? 'he' : 'the owner'} answers · ${cut(note, 120)}`);
+    ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until the lead answers · ${cut(note, 120)}`);
     return;
   }
   if (lead.situation === 'tick') {

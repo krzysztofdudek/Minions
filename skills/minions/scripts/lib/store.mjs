@@ -492,12 +492,10 @@ export function appendWith(root, who, build, env = process.env) {
         const words = body.words ?? who.words;
         if (!hasWords(words)) throw new Error(`an act of the owner without his words (${body.do})`);
         head.words = words;
-        const at = body.words !== undefined ? body.words_at : who.wordsAt;
-        if (at) head.words_at = at;
       }
       const ev = { ...head };
       for (const [k, v] of Object.entries(body)) {
-        if (k === 'by' || k === 'via' || k === 'words' || k === 'words_at' || v === undefined) continue;
+        if (k === 'by' || k === 'via' || k === 'words' || v === undefined) continue;
         ev[k] = v;
       }
       const kind = ev.do === 'number' ? kindOfTarget(ev.target) : KIND_BY_DO[ev.do];
