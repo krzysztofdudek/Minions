@@ -11,6 +11,7 @@ import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
+import { runnerOf } from './runners.mjs';
 import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems, entryLabel } from './flags.mjs';
 import { protection, protectRules, ownChecks } from './batches.mjs';
@@ -188,7 +189,9 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const to = t?.tip ?? null;
   const paths = (repo ?? null) === null && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
   const workers = new Set([...d.batches.flatMap((x) => x.workers), ...d.looks.flatMap((c) => b.buildersOf(c)), ...flagAuthors(b, flags)]);
-  const code = engine ? null : newCode();
+  // with the engine on and a reviewer runner set, the engine starts this review's reviewer and makes its code; a code printed to the opener here would be refused once it does
+  const byEngine = engine || (b.engine.on && !!runnerOf(b, 'reviewer'));
+  const code = byEngine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
@@ -209,10 +212,8 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const cards = [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks];
-  const lines = spawnLines(ctx, {
-    head: `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards - d.looks.length, 'card')}, ${plural(d.lines, 'line')})${d.looks.length ? ` and ${plural(d.looks.length, 'card')} outside them that ${d.looks.length > 1 ? 'wait' : 'waits'} for a look` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
-    model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
-  });
+  const head = `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards - d.looks.length, 'card')}, ${plural(d.lines, 'line')})${d.looks.length ? ` and ${plural(d.looks.length, 'card')} outside them that ${d.looks.length > 1 ? 'wait' : 'waits'} for a look` : ''} · reviewer ${r.reviewer} · ${r.worktree}`;
+  const lines = byEngine && !engine ? [head, 'the engine starts its reviewer on its next round: raise no agent for it yourself'] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
   if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${t.branch} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
