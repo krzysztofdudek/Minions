@@ -360,6 +360,7 @@ export function cmdRequirements(ctx) {
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   if (ctx.args.bool('unreasoned')) return unreasonedList(ctx);
   if (ctx.args.bool('first-day')) return firstDayList(ctx);
+  if (ctx.args.bool('demote')) return demote(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -409,12 +410,13 @@ export function cmdRequirements(ctx) {
   }
   const agreed = raw ? null : agreedCounts(b);
   const unbacked = raw || !doorOn(b) ? null : workedUnbacked(b);
-  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}) };
+  const waiting = waitingByBranch(b, underArg(ctx, b).under);
+  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}), waiting: waitingJson(waiting) };
   const lines = [];
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
-    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.delivery?.notMet ? 'in force, not met' : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.delivery?.notMet ? 'in force, not met' : n.stage === 'proposed' ? WAITS : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
     for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
@@ -423,7 +425,85 @@ export function cmdRequirements(ctx) {
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
   if (unbacked) lines.push(`worked with no requirement behind them: ${plural(unbacked.length, 'card')}${unbacked.length ? ` (${cut(unbacked.map((c) => c.no).join(' '), 200)})` : ''}`);
+  lines.push(...waitingLines(ctx, waiting));
   lines.forEach((l) => ctx.out(l));
+}
+
+const WAITS = 'proposed, waits for the owner';
+
+// the branch a requirement stands in: the requirement right under the top of its line, or itself at the top
+function branchHead(b, r) {
+  const line = [r];
+  const seen = new Set([r.id]);
+  for (let up = r; ;) {
+    const parent = b.requirementsOf(up).filter((x) => x.mark !== 'dropped' && !seen.has(x.id)).sort((x, y) => Number(x.no) - Number(y.no))[0];
+    if (!parent) break;
+    seen.add(parent.id);
+    line.unshift(parent);
+    up = parent;
+  }
+  return line[1] ?? line[0];
+}
+
+// every proposed requirement, grouped by its branch, so the owner agrees a branch's requirements in one answer
+export function waitingByBranch(b, under = () => true) {
+  const groups = new Map();
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && b.requirementStage(c) === 'proposed' && ['ideas', 'considering'].includes(b.column(c)) && under(c));
+  for (const r of reqs.sort((x, y) => Number(x.no) - Number(y.no))) {
+    const head = branchHead(b, r);
+    if (!groups.has(head.id)) groups.set(head.id, { branch: head, requirements: [] });
+    groups.get(head.id).requirements.push(r);
+  }
+  return [...groups.values()].sort((x, y) => Number(x.branch.no) - Number(y.branch.no));
+}
+
+export function waitingJson(groups) {
+  return groups.map((g) => ({ branch: g.branch.no, title: g.branch.title, requirements: g.requirements.map((r) => r.no) }));
+}
+
+export function waitingCount(groups) {
+  return groups.reduce((n, g) => n + g.requirements.length, 0);
+}
+
+export function waitingLines(ctx, groups) {
+  if (!groups.length) return [];
+  const out = [`waiting for the owner's yes: ${plural(waitingCount(groups), 'proposed requirement')} in ${plural(groups.length, 'branch', 'branches')}; one answer agrees a branch's requirements`];
+  for (const g of groups) {
+    const nos = g.requirements.map((r) => r.no).join(' ');
+    out.push(`  branch ${g.branch.no} (${cut(g.branch.title, 60)}): ${nos}     → ${ctx.cmd(`accept ${nos} --words "<his exact words>"`)}`);
+  }
+  return out;
+}
+
+// Takes back every agreement of a requirement that carried no owner's words: each stays where it hangs, with its children, tests and cards, as proposed.
+function demote(ctx) {
+  const b = ctx.board();
+  const { under, where } = underArg(ctx, b);
+  ctx.requireConsole('turning requirements agreed without the owner\'s words back to proposed');
+  const turned = [...b.cards.values()]
+    .filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && c.accepted && !ownersYes(c) && ['agreed', 'delivered', 'stale'].includes(b.requirementStage(c)) && under(c))
+    .sort((x, y) => Number(x.no) - Number(y.no));
+  if (!turned.length) {
+    if (ctx.json) return { turned: [], waiting: waitingJson(waitingByBranch(b, under)) };
+    ctx.out(`every agreed requirement${where} carries the owner's words; nothing is recorded`);
+    return;
+  }
+  const was = new Map(turned.map((r) => [r.id, { stage: b.requirementStage(r), by: r.accepted.by, rule: r.accepted.rule }]));
+  ctx.append([{ do: 'card.demote', cards: turned.map((r) => r.id) }]);
+  const nb = ctx.board();
+  const waiting = waitingByBranch(nb, under);
+  if (ctx.json) return { turned: turned.map((r) => ({ card: r.no, title: r.title, was: was.get(r.id).stage, agreed_by: was.get(r.id).by })), waiting: waitingJson(waiting) };
+  ctx.out(`turned to proposed${where}: ${plural(turned.length, 'requirement')} agreed without the owner's words; each keeps its place, children, tests and cards`);
+  for (const r of turned) {
+    const w = was.get(r.id);
+    ctx.out(`${r.no} · ${cut(r.title, 80)} · was ${w.stage}, agreed by ${w.by}${w.rule === 'session' ? ' (the session)' : ''} · under ${hangsText(nb, nb.cards.get(r.id))}`);
+  }
+  waitingLines(ctx, waiting).forEach((l) => ctx.out(l));
+}
+
+// an agreement the owner's own words gave: his accept, or his yes on the change that brought it
+export function ownersYes(c) {
+  return c.accepted?.by === 'owner' && !c.accepted.told;
 }
 
 // who agreed the requirements in force: the owner's words, the intake bringing a missing text in his place with its write-up, or the session writing what the product already does
