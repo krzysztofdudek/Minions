@@ -34,8 +34,6 @@ A question to the lead or to someone outside is not checked; one the owner asks 
 With the decision model on, a question an agent asks the lead is read as one to the owner is (4.2): when it reads as his, whoever settles it in his place writes it up for him in three parts that pass the check above, what it was about, what was decided and what it means for him, so that he learns what was decided without him (7.2, 7.3).
 
 An open question to the owner asked before this rule, without the five parts, is shown to him as it stands, with what it has; nothing asks for it to be rewritten.
-`ask --rewrites Q<n>` asks a new question in place of an open one that an agent or the tool asked, for instance written again in the owner's language, and closes the old one with the answer `rewritten as Q<m>`; the new question keeps the old one's card, cause and review, and `show` names the question it rewrites.
-A default in force keeps running, the batches built under the old question count as built under the new one, and an answer against the new one's default prints the time the first of them was asked; so a rewrite holds nothing and sends nothing back, and an answer recorded as `rewritten` never counts as an answer against a default.
 One the owner asked himself, and one to the lead or outside, is refused.
 
 The tool asks the owner one question of its own, about the takeover limit (`takeover` prints the whole `ask` command for it), with the same five parts, in fixed English, the tool's own language; it holds its cards.
