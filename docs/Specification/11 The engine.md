@@ -114,7 +114,7 @@ Then, in order:
    Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
    7a.
    **Waits nobody holds** (9).
-   Each wait that has waited `wait.limit` minutes goes to the lead (11.5); a card that stopped twice is such a wait.
+   Each wait that has waited `wait.limit` minutes goes to the lead (11.5).
    A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there, or fails there for another reason than its fault) is no wait of its own: it is dispatched like any card, and its worker works it by its criteria (8.1).
    The owner is not asked.
 8. **Shaping.**

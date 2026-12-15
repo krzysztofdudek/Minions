@@ -628,7 +628,7 @@ minions answer <Q> --take-back --note "…"
 
 #### `withdraw`
 
-Console, with no words of his. Withdraws an open question to the owner that nothing needs any more, with the reason: it leaves his list, and the cards it held are free of it. Nothing is answered and no decision of his is recorded. The engine withdraws such a question by itself and says why on its tick, once every card it holds stands under an agreed requirement, or an answer of his already decides what it asked. The question stays while a card still waits for his answer: a card whose worker stopped twice, a batch that came back after its last takeover, or what the engine of an older record asked him about a lead call.
+Console, with no words of his. Withdraws an open question to the owner that nothing needs any more, with the reason: it leaves his list, and the cards it held are free of it. Nothing is answered and no decision of his is recorded. The engine withdraws such a question by itself and says why on its tick, once every card it holds stands under an agreed requirement, or an answer of his already decides what it asked. The question stays while a card still waits for his answer: a batch that came back after its last takeover, or what the engine of an older record asked him about a lead call.
 
 `minions withdraw <Q> --why "<why nothing needs his answer>"`
 

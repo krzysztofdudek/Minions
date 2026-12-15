@@ -21,7 +21,7 @@ function stopOn(e, batch, wt) {
   return e.ok(['report', batch], { cwd: wt });
 }
 
-test('a lead that answers a second stop on the same card is told the card stays out of work until the owner speaks about it or its criteria change, and how to give it what the stops lacked', withEnv({}, (e) => {
+test('a lead that answers a second stop on the same card frees it as it freed the first: the card goes on in work, and only a question of the owner holds it', withEnv({}, (e) => {
   setup(e);
   stopOn(e, 'B1', wtOf(e.ok(['dispatch', '1', '2'])));
   const once = e.ok(['answer', 'Q1', 'leave card 1 out until the owner decides']);
@@ -32,10 +32,11 @@ test('a lead that answers a second stop on the same card is told the card stays 
 
   stopOn(e, 'B2', wtOf(e.ok(['dispatch', '1', '2'])));
   const twice = e.ok(['answer', 'Q2', 'leave card 1 out until the owner decides']);
-  assert.doesNotMatch(twice, /cards? 1 free/);
-  assert.match(twice, /^card 1 stays out of work: it stopped 2 times on a question \(Q1 Q2\) since the owner last spoke about it or its criteria or why changed, and no ruling frees it: it waits until the owner speaks about it or its criteria or why change\. Give it what the stops lacked: minions edit 1 --add-c "<what the stops lacked>"$/m);
-  assert.equal(e.json(['show', '1']).blocked, true, 'held before he is asked');
+  assert.match(twice, /cards 1 free/);
+  assert.match(twice, /card 1 stopped before, and a ruling freed it then too: it goes on in work again/);
+  assert.equal(e.json(['show', '1']).blocked, false, 'no stop holds it: the lead\'s ruling frees it');
   e.ok(['cancel', 'B2', '--why', 'the lead leaves card 1 out']);
+  assert.equal(e.json(['show', '1']).blocked, false);
 
   const refused = e.run(['defer', '1', '--why', 'set aside by an agent', '--by', 'agentA']);
   assert.equal(refused.code, 1, refused.all);

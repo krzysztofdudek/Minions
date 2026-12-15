@@ -41,12 +41,12 @@ function stuckMatters(ctx, b) {
   return out;
 }
 
-// why a batch waits for a decision no worker of the engine's makes: the same stops at which the engine starts no worker on it
+// why a batch waits for a decision no worker of the engine's makes
 export function escalationWhy(ctx, b, x) {
   if (liveAgent(b, x.id) || ctx.awayBatch(x) || b.orphanOf(x) || ctx.noCheckout(x.repo) || ctx.lacks(b.cardsOf(x.active)).length) return null;
   const rounds = `it has used its ${plural(b.config.get('rounds'), 'review round')}`;
   if (x.state === 'reported') return b.needsReview(x) && !b.openReview(x) && roundsUsed(b, x) ? rounds : null;
-  if (handHeld(b, x) || b.answerWait(x) || b.cardWait(x) || b.stopWait(x) || (x.state === 'back' && b.markersWaiting(x))) return null;
+  if (handHeld(b, x) || b.answerWait(x) || b.cardWait(x) || (x.state === 'back' && b.markersWaiting(x))) return null;
   if (handHolder(b, x) && staleByHand(b, x)) return `it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event; look whether its carrier still works on it before you take it over`;
   if (x.state === 'back' && roundsUsed(b, x)) return rounds;
   if (workerTries(b, x) < b.config.get('attempts')) return null;

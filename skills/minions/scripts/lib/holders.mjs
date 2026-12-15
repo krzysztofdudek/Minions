@@ -1,4 +1,4 @@
-import { isProposal, carriedText, STOP_FREES } from './state.mjs';
+import { isProposal, carriedText } from './state.mjs';
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
@@ -167,7 +167,6 @@ export class Holders {
       if (x.kind === 'sent') return held('the board it was sent to');
       if (x.kind === 'release') return held('the release');
       if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);
-      if (x.kind === 'stopped') return this.stopped(x.hold);
       if (x.kind === 'unbacked') return held(x.why.kind === 'unagreed' ? `the owner, whose yes agrees ${x.why.changes.map((ch) => `C${ch.no}`).join(' ')} with it` : 'the session that leads the board, which puts it under the agreed requirement it builds or keeps, or files the requirement it needs for the owner\'s yes');
       if (x.kind === 'beyond') return held('the session that leads the board, which edits it to fit its requirement, or brings the change the requirement needs for the owner\'s yes');
       return none('what blocks it');
@@ -212,12 +211,6 @@ export class Holders {
     });
     if (!st.reviewOk) waits.push(this.look(card));
     return this.all(waits);
-  }
-
-  stopped(hold) {
-    const asked = this.b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(hold.card.id) || q.card === hold.card.id));
-    if (asked) return this.question(asked);
-    return none(`something new on card ${hold.card.no}: it stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and it stays out of work until ${STOP_FREES}`, { move: this.ctx.cmd(`edit ${hold.card.no} --add-c "<what the stops lacked>"`) });
   }
 
   look(card) {
@@ -318,8 +311,6 @@ export class Holders {
     if (wait) return this.question(wait.question);
     const after = b.cardWait(x);
     if (after) return this.behindCard(after.on);
-    const stopped = b.stopWait(x);
-    if (stopped) return this.stopped(stopped);
     if (handHeld(b, x, this.nowMs)) {
       const h = handHolder(b, x);
       return held(`worker ${x.worker}, handed it by the session ${sessionName(h.by, h.via)}`);
