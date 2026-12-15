@@ -402,6 +402,7 @@ export function workerBrief(ctx, batch) {
     cl.push(...exhibitLines(ctx, c));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
     cl.push(...addedLines(b, c));
+    if (c.changelog) cl.push(`   changelog line now: ${changelogText(c.changelog)} (a report that leaves "changelog" out of this card keeps it)`);
     const items = c.criteria.map((x) => critText(b, x));
     const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const pid of c.probes) {
