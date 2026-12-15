@@ -2486,7 +2486,7 @@ function overlapLines(b, d) {
 
 export function heldUnder(ctx, ids, why) {
   const b = ctx.board();
-  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
+  const batches = [...new Map(ids.flatMap((id) => b.reachedUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
   const events = [];
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
