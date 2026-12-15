@@ -366,6 +366,7 @@ function settleEntry(ctx, kind) {
   const b = ctx.board();
   const ways = kind === 'drift' ? ['left', 'card', 'asked'] : ['keep', 'card'];
   const given = ['left', 'keep', 'card', 'asked'].filter((k) => ctx.args.has(k));
+  if (kind === 'doubt' && given.includes('asked')) throw new Refusal(`a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle ${entryLabel(b, x)} with --keep, which keeps the change, or --card <n>, the card you filed that restores what it removed; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
   if (given.length !== 1 || !ways.includes(given[0])) throw new Refusal(`a ${kind === 'drift' ? 'drift entry' : 'doubt'} is settled with one of ${ways.map((w) => `--${w}`).join(', ')}; nothing is recorded`, ctx.cmd(usage));
   const note = ctx.args.get('note')?.trim();
   if (!note) throw new UsageError(`${kind} needs --note: what you decided and why, in one line`, ctx.retry('--note "<why, one line>"'));

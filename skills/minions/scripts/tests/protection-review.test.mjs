@@ -166,9 +166,8 @@ test('a doubt is never handed to the owner: doubt --asked is refused with nothin
   e.ok(['ask', ...ASK, '--act', '2 restore B1']);
   const events = e.events().length;
   const refused = e.run(['doubt', 'V1', '1', '--asked', 'Q1', '--note', 'his checks']);
-  assert.equal(refused.code, 2, refused.all);
-  assert.match(refused.err, /doubt has no option --asked; nothing is recorded/);
-  assert.match(refused.all, /minions doubt <V> <entry> --keep\|--card <n> --note .*never handed to the owner/);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.err, /a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle V1 doubt 1 with --keep, which keeps the change, or --card <n>, the card you filed that restores what it removed; nothing is recorded\ntry: minions doubt V1 1 --note "his checks" --keep$/m);
   assert.equal(e.events().length, events, 'nothing is recorded');
   assert.equal(health(e).value, 1, 'the doubt stays open');
   assert.match(e.ok(['next']), /doubts in V1 the change to what protects in B1 \(V1 doubt 1\)/);

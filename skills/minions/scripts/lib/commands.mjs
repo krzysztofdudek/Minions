@@ -134,7 +134,8 @@ export const COMMANDS = {
 };
 
 const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'file', 'json', 'help', 'version']);
-const EXTRA_FLAGS = { _engine: ['parent', 'parent-pipe', 'via', 'url'] };
+// doubt names --asked only to refuse it with the ways a doubt is settled
+const EXTRA_FLAGS = { _engine: ['parent', 'parent-pipe', 'via', 'url'], doubt: ['asked'] };
 const FLAGS_OF = { edit: ['add'] };
 const allowed = new Map();
 
