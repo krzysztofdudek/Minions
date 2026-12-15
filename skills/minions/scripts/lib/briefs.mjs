@@ -651,6 +651,13 @@ function knownAlready(b, cards) {
     .slice(0, 30);
 }
 
+function folderScope(ctx, review, batch) {
+  const { changed, over } = review.folder;
+  if (over) return `${ctx.root} is too large for the tool to name what changed in it`;
+  if (!changed) return `the tool kept no record of ${ctx.root} when B${batch.no} was dispatched, so it does not name what changed in it`;
+  return changed.length ? `what changed in ${ctx.root} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${ctx.root} changed since B${batch.no} was dispatched`;
+}
+
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const b = ctx.board();
   const debt = review.kind === 'debt';
@@ -660,7 +667,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const cards = b.reviewCards(review);
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
   const only = review.paths?.length ? ` -- ${review.paths.map(quote).join(' ')}` : '';
-  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}${only}\`). Change no file there.`, NO_USER);
+  out.push(review.folder ? `You judge work you did not write. Scope: ${folderScope(ctx, review, batch)}. Change no file there.` : `You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}${only}\`). Change no file there.`, NO_USER);
   if (only) out.push(`The board's record is in ${review.paths[0]}, a folder of a repository that holds other work too: the scope is that folder and the files its batches changed, nothing else of the repository.`);
   if (review.merged) out.push(`The batch merged ${targetOf(b, review.repo ?? null).name} at ${short(review.merged)}. The scope leaves out what ${targetOf(b, review.repo ?? null).name} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
   const swaps = batch ? b.swaps(batch) : [];
@@ -720,7 +727,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const lined = cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review));
   const how = ['', '## How you review'];
   if (delta) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
   } else {
     const passed = review.passed ? b.reviews.get(review.passed.review) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
