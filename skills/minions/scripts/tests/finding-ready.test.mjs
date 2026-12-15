@@ -75,7 +75,7 @@ test('a found entry or a review finding is filed as a task or a defect unless it
   inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w' }] });
   const noCriterion = e.run(['verdict', 'V1', '--code', codeOf(d)]);
   assert.equal(noCriterion.code, 1);
-  assert.match(noCriterion.all, /finding 1 \("a refund prints a receipt"\) has no \[run\] or \[see\] criterion; give it "criteria": .*; nothing is recorded/);
+  assert.match(noCriterion.all, /finding 1 \("a refund prints a receipt"\) has no \[run\] or \[see\] criterion; give it "done": .*; nothing is recorded/);
   assert.doesNotMatch(noCriterion.all, /or a "probe" that fails now/, 'a probe does not stand for the criterion of a finding beyond what is written');
   inbox(e, 'V1', { findings: [
     { beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w', done: ['[see] a refund prints a receipt'] },
