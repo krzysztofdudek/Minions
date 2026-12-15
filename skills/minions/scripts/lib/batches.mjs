@@ -13,7 +13,7 @@ import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitT
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
-import { handHolder } from './moves.mjs';
+import { handHolder, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
@@ -753,6 +753,7 @@ function reportBatch(ctx, batch, data) {
     if (deliversPr(b, batch.repo ?? null) && batch.green) throw new Refusal(`B${batch.no} is reported already and green on ${remoteTarget(b, batch.repo ?? null).name}: it waits for its pull request`, batch.pr ? `do: ${prNext(ctx, batch)}` : ctx.cmd(`pr B${batch.no} <address>`));
     throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
   }
+  if (workGone(ctx, batch)) throw new Refusal(`B${batch.no} cannot be reported: ${workGoneText(batch)}; cancel it, and its cards go back to Ready`, workGoneMove(ctx, batch));
   if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${startOf(b, batch)}, work and commit there, then report`);
   const wt = batch.worktree;
   const tracked = !!topLevel(wt);
@@ -2012,14 +2013,14 @@ function busyAnswer(ctx, batch, move, commit, repoDir) {
   };
 }
 
-function remakeWorktree(ctx, batch, repoDir) {
+function remakeWorktree(ctx, batch, repoDir, { not = 'not landed', again = null } = {}) {
   const wt = batch.worktree;
   if (fs.existsSync(wt)) return null;
-  if (!revParse(repoDir, `refs/heads/${batch.branch}`)) throw new Refusal(`B${batch.no} not landed: its worktree ${wt} and its branch ${batch.branch} are gone`, ctx.cmd(`cancel B${batch.no} --why "its work is gone"`));
+  if (!revParse(repoDir, `refs/heads/${batch.branch}`)) throw new Refusal(`B${batch.no} ${not}: its worktree ${wt} and its branch ${batch.branch} are gone`, ctx.cmd(`cancel B${batch.no} --why "its work is gone"`));
   git(repoDir, ['worktree', 'prune'], { allowFail: true });
   fs.mkdirSync(path.dirname(wt), { recursive: true });
   const r = git(repoDir, ['worktree', 'add', '-q', wt, batch.branch], { allowFail: true });
-  if (!r.ok) throw new Refusal(`B${batch.no} not landed: git could not make its worktree again at ${wt}: ${cut(r.err.split('\n')[0], 200)}`, `do: look at ${repoDir} (git worktree list), then ${ctx.cmd(`land B${batch.no}`)}`);
+  if (!r.ok) throw new Refusal(`B${batch.no} ${not}: git could not make its worktree again at ${wt}: ${cut(r.err.split('\n')[0], 200)}`, `do: look at ${repoDir} (git worktree list), then ${again ?? ctx.cmd(`land B${batch.no}`)}`);
   writeRootPointer(wt, ctx.root);
   return `the worktree of B${batch.no} was gone: made it again at ${wt}`;
 }
@@ -3516,19 +3517,23 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
+  if (workGone(ctx, batch)) throw new Refusal(`B${batch.no} cannot be taken over: ${workGoneText(batch)}; cancel it, and its cards go back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`, workGoneMove(ctx, batch));
+  const repoDir = !batch.here && !batch.own && batch.worktree && batch.branch ? ctx.repoDir(batch.repo ?? null, { quiet: true }) : null;
+  const remade = repoDir && !ctx.awayBatch(batch) ? remakeWorktree(ctx, batch, repoDir, { not: 'not taken over', again: ctx.retry() }) : null;
   ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why, hand: hand || undefined, carrier: carrier ?? undefined }]);
   const nb = ctx.board();
   const x = nb.batches.get(batch.id);
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
+  const told = (lines) => (remade ? [lines[0], remade, ...lines.slice(1)] : lines);
   if (nb.engine.on && !hand) {
     const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
     const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no server or hub drives it now: its worker ${w} starts only once one does (${ctx.m} serve, or ${ctx.m} hub)`;
-    return [head, `${starts}: raise no agent for it yourself; to keep it with this session, take it over with --hand instead`];
+    return told([head, `${starts}: raise no agent for it yourself; to keep it with this session, take it over with --hand instead`]);
   }
-  return spawnLines(ctx, {
+  return told(spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,
     prompt: placePrompt(ctx, x),
-  });
+  }));
 }
 
 // stopped before the copy is read: a write after that read would be lost

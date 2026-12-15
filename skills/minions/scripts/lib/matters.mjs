@@ -1,4 +1,4 @@
-import { liveAgent, backReason, leftoverMove, handHeld, handHolder } from './moves.mjs';
+import { liveAgent, backReason, leftoverMove, handHeld, handHolder, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { roundsUsed, workerTries, staleByHand, reviewStalled, stallText } from './engine.mjs';
 import { consoleThings, missingMove, tickAsk } from './settle.mjs';
 import { unheldWaits } from './waits.mjs';
@@ -61,6 +61,11 @@ function escalatedMatters(ctx, b) {
   for (const x of b.openBatches()) {
     const why = escalationWhy(ctx, b, x);
     if (!why) continue;
+    const cards = b.cardsOf(x.active);
+    if (workGone(ctx, x)) {
+      out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, ref: x.id, cards, line: `B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) gets no worker until you decide, and ${workGoneText(x)}: no worker can take it over; cancel it, and its cards go back to Ready`, cmd: workGoneMove(ctx, x) });
+      continue;
+    }
     const used = x.takeovers.length >= b.config.get('takeovers');
     const cmd = used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
     out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
