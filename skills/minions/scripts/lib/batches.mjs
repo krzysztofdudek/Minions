@@ -51,7 +51,7 @@ export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
 // a batch worked in the checkout a board's folder sits in starts above that folder, where its record is not found by itself
 function placePrompt(ctx, batch) {
   if (waitsForCheckout(batch)) return bringPrompt(ctx, batch);
-  if (batch.own && batch.worktree && !samePath(batch.worktree, ctx.root)) return workerPrompt(ctx, 'worker', `B${batch.no}`, batch.worktree, null, ` --root ${quote(ctx.root)}`);
+  if ((batch.own || batch.here) && batch.worktree && !samePath(batch.worktree, ctx.root)) return workerPrompt(ctx, 'worker', `B${batch.no}`, batch.worktree, null, ` --root ${quote(ctx.root)}`);
   return undefined;
 }
 
