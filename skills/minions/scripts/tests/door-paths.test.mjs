@@ -42,7 +42,7 @@ const ctxOf = (e) => {
   return ctx;
 };
 
-test('a card with no agreed requirement behind it is held at no hand-out: it is handed out and closed like any other, and requirements counts it as worked without one; cards in work finish as they are', withEnv({}, (e) => {
+test('a card with no agreed requirement behind it is held at the hand-out, whoever accepted it: dispatch refuses it and the engine reads it held; it is still closed like any other, cards in work finish as they are, and requirements counts both as worked without one', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
   owner(e, ['set', 'engine.tags', 'rel']);
   const held = early(e, 'held card');
@@ -52,13 +52,14 @@ test('a card with no agreed requirement behind it is held at no hand-out: it is 
   tree(e);
 
   assert.equal(column(e, held), 'ready');
-  assert.doesNotMatch(e.ok(['show', String(held)]), HELD);
+  assert.match(e.ok(['show', String(held)]), HELD);
   const b = ctxOf(e).board();
-  assert.ok(!b.blocked(b.cardOf(String(held))), 'the lead and the engine read it free');
-  assert.doesNotMatch(e.ok(['next']), /held at hand-out/);
+  assert.ok(b.blocked(b.cardOf(String(held))), 'the lead and the engine read it held');
+  assert.ok(!proposals(b, { every: true }).some((x) => x.cards.some((c) => c.no === held)), 'the engine proposes no batch with it');
+  refused(e, ['dispatch', String(held)], new RegExp(`card ${held} has no agreed requirement behind it: .*the owner's words alone take no card there: it stays in Ready; nothing is recorded`));
   assert.doesNotMatch(e.ok(['owner']), /waits for a requirement before anyone works it/);
   assert.equal(e.json(['owner']).unbacked, undefined);
-  assert.match(owner(e, ['add', 'a thing already done', '--done', '--note', 'made']), /done/, "his words back a card filed done");
+  refused(e, ['add', 'a thing already done', '--done', '--note', 'made', ...words], /taken in by nobody, the owner's words included/);
 
   const wt = wtOf(out);
   commitFile(wt, 'working.txt', 'working\n', 'working');
@@ -68,10 +69,10 @@ test('a card with no agreed requirement behind it is held at no hand-out: it is 
 
   e.ok(['done', String(held), '--note', 'by hand']);
   assert.equal(column(e, held), 'checking', 'closing it done is not refused');
-  assert.match(e.ok(['requirements']), /^worked with no requirement behind them: 0 cards$/m, 'both were taken in by his words, which back them');
+  assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 2 cards \\(${held} ${working}\\)$`, 'm'), 'his words that took them in back neither');
 }));
 
-test('every way back brings a card to Ready free to be handed out, with no wall: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
+test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
   const considered = early(e, 'considered card');
   const dropped = early(e, 'dropped card');
@@ -90,7 +91,7 @@ test('every way back brings a card to Ready free to be handed out, with no wall:
   const wall = (no, how) => {
     assert.equal(column(e, no), 'ready', `${how} brings it back to Ready`);
     const b = ctxOf(e).board();
-    assert.ok(!b.blocked(b.cardOf(String(no))), `${how} leaves it free to be handed out`);
+    assert.ok(b.blockers(b.cardOf(String(no))).some((x) => x.kind === 'unbacked'), `${how} brings it to the blocker until a requirement backs it`);
   };
 
   e.ok(['consider', String(considered), '--back']);

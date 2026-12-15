@@ -33,6 +33,7 @@ import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtTo
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, markDoorStart } from './door.mjs';
+import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
@@ -575,7 +576,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' || x.kind === 'unbacked' || x.kind === 'beyond' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -765,8 +766,8 @@ function breaksBacking(b, breaks) {
   return c ? [String(c.no)] : [];
 }
 
-// A card filed on a board that traces its work is taken in at filing only when something backs it: an agreed requirement it stands under, or for a defect what it breaks or the card that caused it; any other waits in Ideas.
-// His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
+// A card filed on a board that traces its work is taken in at filing only when something backs it: an agreed requirement it stands under, or for a defect what it breaks or the card that caused it; any other waits in Ideas,
+// whatever words it came with. His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
 function heldAtFiling(b, ev, { probed }) {
   if (!doorOn(b) || ev.kind === 'requirement') return null;
   const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], caused_by: ev.caused_by ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
@@ -782,7 +783,7 @@ function letFindingIn(ctx, ev, inp) {
   const have = b.seriesTags();
   const work = (inp.workTags ?? []).filter((t) => have.includes(t) && !b.tagInClosedBranch(t));
   const tags = sortTags([...new Set([...ev.tags, ...work])]);
-  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null, from: ev.from ?? null }, inp.by ?? ctx.who.by);
+  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null, from: ev.from ?? null, selfNamed: !!ev.self_named }, inp.by ?? ctx.who.by);
   if (!rule) return;
   ev.tags = tags;
   ev.let_in = rule.id;
@@ -817,6 +818,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.out ? { out: inp.out } : {}),
       ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
+      ...(selfNamed(ctx, inp) ? { self_named: true } : {}),
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.under?.agreed ? { under: true } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
@@ -882,7 +884,12 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     }
-    const held = inp.acceptNow ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    const held = heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    // his words on the command line accept what they file, so what accept would refuse is refused here; an idea waits in Ideas whatever the words
+    if (held && inp.acceptNow && ev.kind !== 'idea' && held.kind !== 'unagreed') {
+      const what = held.kind === 'argues' ? 'a defect that says a text is wrong is a proposed change to that text, not work' : `a ${ev.kind ?? 'task'} with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps`;
+      throw new Refusal(`${what}; nothing is recorded`, `do: file it under the requirement it builds or keeps (${ctx.retry('--from <requirement>')}), or file it without his words and bring the requirement it needs with it (${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with <card>')}), which his one yes agrees with the card`);
+    }
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
@@ -1081,17 +1088,26 @@ function filedByAgent(ctx) {
   return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
 }
 
-// a worker or a reviewer of this board, known by its checkout or its name; a name of the board's own form counts too, since its batch or review may be over
-function filedByWorkerOrReviewer(ctx) {
-  const agent = ctx.agentHere();
-  if (agent) return !/^[AL]\d+$/.test(agent);
-  return /^(w\d+(-\d+)?|B\d+|r\d+|V\d+)$/.test(ctx.who.by);
+// only the owner's words and the session that leads the board file work: every other card is a finding, a lead call's and any other agent's too,
+// and so is a card from a remark on a pull request, whoever files it, since anyone who can comment there, a bot included, wrote it
+function filesFinding(ctx, inp) {
+  return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
 }
 
-// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts, a session the owner's decision names, as a pass over a tracker, files what that decision lets in, and a card from a remark on a pull request writes down what a person asked there
-function filesFinding(ctx, inp) {
-  return !ctx.isOwner && !ctx.isSession && !inp.done && !inp.remark && (filedByWorkerOrReviewer(ctx) || inp.kind === 'defect');
+// a rule's by: matches an agent only under the name the engine or the tool gave it: an agent it raised that files under another name, or a caller
+// it did not raise that takes the name of one of its agents (r9, w3), is matched by no by:; a session beside the board keeps the name it files under
+function selfNamed(ctx, inp) {
+  if (inp.by) return false;
+  const by = ctx.who.by;
+  if (['owner', 'lead', 'console', 'engine'].includes(by)) return false;
+  const named = ctx.toolNamedAgent();
+  if (named) return named !== by;
+  const b = ctx.board();
+  return AGENT_NAME.test(by) || [...b.batches.values()].some((x) => x.workers.includes(by)) || [...b.reviews.values()].some((r) => r.reviewer === by);
 }
+
+// the forms of the names the tool gives its agents: workers and their batches, reviewers and their reviews, agents and lead calls
+const AGENT_NAME = /^(w\d+(-\d+)?|B\d+|r\d+|V\d+|A\d+|L\d+)$/;
 
 export function letInLine(b, c) {
   return `card ${c.no} is a finding that D${b.decisions.get(c.accepted.decision).no}, a rule of the owner's, takes into ${b.column(c)}`;
@@ -1508,7 +1524,19 @@ function editCard(ctx, card) {
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
   if (reading) tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
+  readAgainAfterEdit(ctx, card).forEach((l) => ctx.out(l));
   notes.forEach((n) => ctx.out(n));
+}
+
+// an edit of a card the decision model read against its requirement asks it again at once, so the one who edits sees whether the card fits now
+function readAgainAfterEdit(ctx, card) {
+  const b = ctx.board();
+  const now = b.cards.get(card.id);
+  if (!now || now.landed || now.done || b.inOpenBatch(now) || !b.siftsOn(now.id).some((e) => e.task === 'within') || !needsReading(b, now)) return [];
+  const hold = checkWithin(ctx, now);
+  const nb = ctx.board();
+  if (!hold) return [`read again by the decision model: card ${now.no} stays within ${withinReqsText(nb, now)} now, so the door lets it pass`];
+  return [`read again by the decision model: ${withinText(nb, now, hold)}`, ...withinMend(ctx, now, hold)];
 }
 
 const TEXT_PARTS = ['title', 'plain', 'criteria', 'doc'];
@@ -1736,32 +1764,39 @@ function asUnder(card, under) {
   return { ...card, from_cards: [...new Set([...card.from_cards, under.req.id])], breaks: { ref: under.req.id, criterion: under.n, quote: under.quote } };
 }
 
-// the cards the door lets in, and those it holds with why: a board that does not trace its work holds none
+// the cards the door lets in, and those it holds with why: a board that does not trace its work holds none. A card with a requirement behind it is
+// read by the decision model, when it is on, against that requirement: one it reads as promising beyond or against it is held too
 function sortAtDoor(ctx, cards, { under = null, words = false } = {}) {
   const b = ctx.board();
   if (!doorOn(b)) return { ok: cards, held: [] };
   const ok = [];
   const held = [];
   for (const c of cards) {
-    const why = c.kind === 'requirement' ? null : unbacked(b, asUnder(c, under), { words });
+    const card = asUnder(c, under);
+    const why = c.kind === 'requirement' ? null : unbacked(b, card, { words }) ?? checkWithin(ctx, card);
     if (why) held.push({ card: c, why });
     else ok.push(c);
   }
   return { ok, held };
 }
 
+const READ_HOLDS = new Set(['beyond', 'unread']);
+const heldText = (b, x) => (READ_HOLDS.has(x.why.kind) ? withinText(b, x.card, x.why) : unbackedText(b, x.card, x.why));
+const heldMend = (ctx, x) => (READ_HOLDS.has(x.why.kind) ? withinMend(ctx, x.card, x.why) : mendLines(ctx, x.card, x.why));
+
 function doorRefusal(ctx, held) {
   const b = ctx.board();
-  const first = held[0];
-  const lines = held.map((x) => unbackedText(b, x.card, x.why));
-  return new Refusal(`${lines.join('; ')}; nothing is recorded`, `do: ${mendLines(ctx, first.card, first.why).join('\n')}`);
+  const lines = held.map((x) => heldText(b, x));
+  return new Refusal(`${lines.join('; ')}; ${held.some((x) => x.why.asked) ? "only the decision model's reading is recorded" : 'nothing is recorded'}`, `do: ${heldMend(ctx, held[0]).join('\n')}`);
 }
 
 function heldLines(ctx, held) {
   const b = ctx.board();
-  const out = [`not accepted, with no agreed requirement behind ${held.length > 1 ? 'them' : 'it'}: ${held.map((x) => x.card.no).join(' ')}`];
-  for (const x of held) out.push(`- ${unbackedText(b, x.card, x.why)}`);
-  out.push(...mendLines(ctx, held[0].card, held[0].why));
+  const read = held.every((x) => READ_HOLDS.has(x.why.kind));
+  const none = !held.some((x) => READ_HOLDS.has(x.why.kind));
+  const out = [`not accepted${none ? `, with no agreed requirement behind ${held.length > 1 ? 'them' : 'it'}` : read ? `, as the decision model reads ${held.length > 1 ? 'them' : 'it'} against ${held.length > 1 ? 'their requirements' : 'its requirement'}` : ''}: ${held.map((x) => x.card.no).join(' ')}`];
+  for (const x of held) out.push(`- ${heldText(b, x)}`);
+  out.push(...heldMend(ctx, held[0]));
   return out;
 }
 
@@ -1836,9 +1871,11 @@ export function cmdAccept(ctx) {
     return;
   }
   const session = sessionAgrees(ctx, b, cards);
-  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && redAtTip(ctx, c)));
+  // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
+  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
   if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
-  const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  // the session that leads the board takes in what is about work he commissioned, with its note and his daily line; a call takes nothing in
+  const intake = !session && ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else if (!session) {
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
@@ -2474,7 +2511,7 @@ function overlapLines(b, d) {
 
 export function heldUnder(ctx, ids, why) {
   const b = ctx.board();
-  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
+  const batches = [...new Map(ids.flatMap((id) => b.reachedUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
   const events = [];
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');

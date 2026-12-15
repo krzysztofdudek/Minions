@@ -10,6 +10,7 @@ import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
+import { needsReading } from './within.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
@@ -80,35 +81,6 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
 
 // a removed runner is told once in an engine's life, not at every round
 const told = new Set();
-
-function unshapedInTags(b) {
-  return b.cardsIn('ready').filter((c) => b.inEngineTags(c) && b.unshaped(c));
-}
-
-function shapingDue(b) {
-  const unshaped = unshapedInTags(b);
-  if (!unshaped.length) return false;
-  const shapes = shapeCalls(b);
-  if (shapes.some((l) => l.state === 'open')) return false;
-  const last = shapes[shapes.length - 1];
-  return !last || unshaped.some((c) => c.n > last.n) || (!!runnerOf(b, 'lead') && shapeState(b).raise);
-}
-
-function shapeCalls(b) {
-  return [...b.leads.values()].filter((l) => l.situation === 'shape');
-}
-
-// the ready cards inside the engine's tags with no criterion that no open question holds
-export function toShape(b) {
-  return unshapedInTags(b).filter((c) => !b.holdsOn(c).length);
-}
-
-// the calls are counted from the newest card that has to be shaped
-export function shapeState(b) {
-  const cards = toShape(b);
-  if (!cards.length) return { raise: false, spent: false };
-  return callState(b, shapeCalls(b), cards.map((c) => c.id), Math.max(...cards.map((c) => c.n)));
-}
 
 function agentsOn(b, ref, role, sinceN = 0) {
   return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && isAttempt(a) && a.n > sinceN);
@@ -269,7 +241,8 @@ export class Tick {
     }
   }
 
-  // the engine no longer makes calls that only write the owner's line of a card, rewrite a question in his language, write the tool's phrases or read an answer:
+  // the engine no longer makes calls that only write the owner's line of a card, rewrite a question in his language, write the tool's phrases or read an answer,
+  // nor calls that take ideas into work or write what done means for a card:
   // one still open from before is closed, and what it was about is the console's
   closeRetiredCalls() {
     for (const l of this.b.leads.values()) {
@@ -312,7 +285,6 @@ export class Tick {
     const b = this.b;
     if (l.situation === 'stuck') return stuckWaits(b, b.questions.get(l.ref));
     if (l.situation === 'escalated') return lastTakeoverN(b.batches.get(l.ref) ?? { takeovers: [] }) < l.n && escalates(b, b.batches.get(l.ref));
-    if (l.situation === 'shape') return unshapedInTags(b).length > 0;
     if (l.situation === 'wait') return unheldWaits(this.ctx).some((w) => w.key === l.key);
     return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
   }
@@ -884,18 +856,17 @@ export class Tick {
     }
   }
 
-  shaping() {
-    if (shapingDue(this.b)) this.openLeadCall('shape', null);
-  }
-
+  // a card the door holds at the hand-out (read beyond its requirement, or with no answer from the decision model) waits in Ready this round;
+  // once the model gives no answer, no other card is read this round, and each is read again at the next
   *dispatches() {
-    const unreproduced = new Set();
+    const held = new Set();
+    let silent = false;
     for (;;) {
       yield;
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
-        .map((x) => ({ ...x, cards: x.cards.filter((c) => !unreproduced.has(c.id)) }))
+        .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !(silent && needsReading(b, c))) }))
         .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
@@ -908,8 +879,10 @@ export class Tick {
       } catch (e) {
         freeSeat(this.ctx.env, seat);
         if (!(e instanceof Refusal)) throw e;
-        if (e.reproduction) {
-          unreproduced.add(e.reproduction.id);
+        if (e.held) {
+          e.held.forEach((id) => held.add(id));
+          if (e.unread) silent = true;
+          this.say(`held in Ready: ${e.message}`);
           continue;
         }
         this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);
@@ -1100,7 +1073,6 @@ export class Tick {
     yield* this.waits();
     yield* this.debt();
     yield;
-    this.shaping();
     yield* this.dispatches();
     yield* this.waits({ cards: true });
     return this.result(['runner', 'credit'].includes(this.stopped) ? this.stopped : this.stopped ? 'budget' : null);
