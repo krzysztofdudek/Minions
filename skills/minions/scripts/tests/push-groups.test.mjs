@@ -367,17 +367,18 @@ test('push groups: a red run files a card that lists the landings of its group a
   await land(e, 'make two', gh.env);
   await land(e, 'make three', gh.env);
   assert.equal(gh.next(), one);
-  gh.end(one, 'success');
-  e.ok(['_engine', '--once'], { env: gh.env });
-  const group = tip(e);
-  assert.equal(gh.next(), group);
-
   const log = [
     'test (windows-latest)\tRun tests\t2026-12-09T10:00:00.1234567Z ✖ failing tests:',
     'test (windows-latest)\tRun tests\t2026-12-09T10:00:00.1234567Z test at D:\\a\\r\\r\\tests\\work.test.mjs:1:1',
     'test (windows-latest)\tRun tests\t2026-12-09T10:00:00.1234567Z ✖ work is done (1.2ms)',
   ].join('\n');
-  gh.end(group, 'failure', { jobs: [{ name: 'test (windows-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log });
+  const jobs = [{ name: 'test (windows-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }];
+  gh.end(one, 'failure', { jobs, log });
+  e.ok(['_engine', '--once'], { env: gh.env });
+  const group = tip(e);
+  assert.equal(gh.next(), group);
+
+  gh.end(group, 'failure', { jobs, log });
   const out = e.ok(['_engine', '--once'], { env: gh.env });
   const no = out.match(new RegExp(`CI of ${group.slice(0, 7)} on origin/next is red: filed card (\\d+)`))?.[1];
   assert.ok(no, out);
@@ -397,10 +398,12 @@ test('push groups: when the failing tests reach what no single landing of the gr
   assert.equal(gh.next(), one);
   await land(e, 'make two', gh.env);
   await land(e, 'make three', gh.env);
-  gh.end(one, 'success');
+  const log = "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n";
+  const jobs = [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }];
+  gh.end(one, 'failure', { jobs, log });
   e.ok(['_engine', '--once'], { env: gh.env });
   const group = tip(e);
-  gh.end(group, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
+  gh.end(group, 'failure', { jobs, log });
   const no = e.ok(['_engine', '--once'], { env: gh.env }).match(/is red: filed card (\d+)/)?.[1];
   assert.ok(no);
   const card = e.json(['show', no]);
@@ -450,7 +453,7 @@ test('push groups: a card waiting for a full run is held again by the CI run of 
   const { no, carried } = await carriedLanding(e, gh);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
   gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
-  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card, as 1 test failed here for the first time/);
   gh.again(carried);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${carried.slice(0, 7)} on origin/next runs again`));
   const h = holderOf(e, no);
@@ -479,7 +482,7 @@ test('push groups: once the CI run of next over the commit that carries a card\'
   const { no, carried } = await carriedLanding(e, gh);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
   gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
-  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card, as 1 test failed here for the first time/);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${carried.slice(0, 7)}, after its CI run ended red: red`));
   assert.equal(holderOf(e, no).held, false, holderOf(e, no).text);
   const decided = callOn(e, no);

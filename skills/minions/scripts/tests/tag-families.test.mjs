@@ -142,9 +142,9 @@ test('list tags prints the tags by family, those with none last, and --family na
 test('a new tag from a caller that is not the session that leads the board is refused, and the refusal lists the tags by family', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan', '--words', 'w']);
-  const r = e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.4.0', '--by', 'agentA']);
+  const r = e.run(['add', '--plain', PLAIN, 'b', '--tag', 'epic:new', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /there is no tag release:0\.4\.0, and a new tag is the console's: the session that leads the board starts it; the tags that exist, by family: epic \(epic:plan\) · release \(release:0\.3\.0\) · no family \(ux\); nothing is recorded\n/);
+  assert.match(r.err, /there is no tag epic:new, and a new tag is the console's: the session that leads the board starts it; the tags that exist, by family: epic \(epic:plan\) · release \(release:0\.3\.0\) · no family \(ux\); nothing is recorded\n/);
   e.ok(['add', '--plain', PLAIN, 'b', '--tag', 'Release:0.3.0']);
 }));
 
@@ -154,7 +154,7 @@ test('the tags of a family are listed in the order of their numbers', withEnv({ 
   e.ok(['add', 'a', '--c', '[see] ok', ...[...releases].reverse().flatMap((t) => ['--tag', t]), '--words', 'w']);
   assert.deepEqual(listed(e, ['--family', 'release']).map((t) => t.tag), releases);
   assert.match(e.ok(['list', 'tags']), /release:0\.2\.0.*\n.*release:0\.9\.0.*\n.*release:0\.10\.0.*\n.*release:0\.11\.0/);
-  assert.match(e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.12.0', '--by', 'agentA']).err, /release:0\.2\.0, release:0\.9\.0, release:0\.10\.0, release:0\.11\.0/);
+  assert.match(e.run(['add', '--plain', PLAIN, 'b', '--tag', 'epic:new', '--by', 'agentA']).err, /release:0\.2\.0, release:0\.9\.0, release:0\.10\.0, release:0\.11\.0/);
 }));
 
 test('a tag with a space or a comma in its name is refused where it is filed, since no rule or card list could name it', withEnv({}, (e) => {

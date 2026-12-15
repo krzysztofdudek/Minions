@@ -584,6 +584,8 @@ export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, fi
   if (card.kind === 'requirement') refuse(`card ${card.no} is a requirement: nobody works it, so ${requirement(card)}`);
   if (card.landed || card.done || ctx.board().isDone(card)) refuse(`card ${card.no} is ${ctx.board().column(card)}: its work is finished and nobody works it again, so ${finished(card)}`);
   if (own.includes(card.id)) refuse(ownText(card));
+  // what is added to a card prints in its worker's brief, so adding to work already taken in would let an agent widen it with nobody's yes
+  if (card.accepted) refuse(`card ${card.no} is accepted work: what is added to it would join that work with nobody taking it in, so adds_to names only a finding or a proposal; ${instead()}`);
   if (probe) refuse(`${noun} that adds to card ${card.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
   return card;
 }

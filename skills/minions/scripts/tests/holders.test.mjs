@@ -51,7 +51,7 @@ const STATES = {
     'an idea about commissioned work': [(e) => {
       const first = add(e, 'the first card', '--done', '--note', 'in 0.9');
       return e.ok(['add', '--tag', 'feature:work', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', first, '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
-    }, /^the engine: the lead's word on this idea$/, null],
+    }, /^the session that leads the board, whose word or the owner's lets it in$/, /^the session that leads the board/],
   },
   considering: {
     'taken in for analysis': [(e) => {
@@ -67,7 +67,7 @@ const STATES = {
       e.ok(['dispatch', add(e, 'first', '--c', '[run] it works')]);
       return add(e, 'one', '--c', '[run] it works');
     }, /^its place in the queue/, /^its place in the queue/],
-    'no criterion': [(e) => add(e, 'one'), /^the engine: a criterion/, null],
+    'no criterion': [(e) => add(e, 'one'), /^the session that leads the board, which writes what done means for it$/, /^the session that leads the board/],
     'a question to the owner': [(e) => {
       const no = add(e, 'one', '--c', '[run] it works');
       e.ok(['ask', 'Blue or red?', '--context', 'The button needs a colour.', '--option', 'blue => it is blue', '--option', 'red => it is red', '--recommend', '1', '--because', 'it is calmer', '--blocks', no]);

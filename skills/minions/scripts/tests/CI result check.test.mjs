@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, git, commitFile } from './helpers.mjs';
 import { setup, settle } from './engine-kit.mjs';
-import { fakeCi, bareRemote } from './push-kit.mjs';
+import { fakeCi, bareRemote, firstRed } from './push-kit.mjs';
 
 // the check that reads a CI result, here a suite that writes its JUnit report from results.txt: each line is a test and its outcome
 function suite(e) {
@@ -55,15 +55,16 @@ test('CI result: when the CI run of the pushed commit ends green, the check that
 
 test('CI result: when the CI run of the pushed commit ends red, the check that reads it runs once for that commit too, and the red tests file their cards from the CI run as before', withEnv({}, async (e) => {
   const ci = board(e, ['tax failed']);
+  firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (ubuntu-latest, 22, 1/3)'], ['tax']));
   await landTax(e, ci.env);
   const at = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(at, 21, ['test (ubuntu-latest, 22, 1/3)'], ['tax']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${at.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next`));
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`check full at ${at.slice(0, 7)}, after its CI run ended red: red \\(R\\d+\\)`));
-  assert.deepEqual(fullRuns(e).map((r) => [r.commit, r.exit]), [[at, 1]]);
+  assert.deepEqual(fullRuns(e).filter((r) => r.commit === at).map((r) => [r.commit, r.exit]), [[at, 1]]);
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'one defect from the CI run, not one more from the check');
   e.ok(['_engine', '--once'], { env: ci.env });
-  assert.equal(fullRuns(e).length, 1, 'the check that reads the result runs once for that commit');
+  assert.equal(fullRuns(e).filter((r) => r.commit === at).length, 1, 'the check that reads the result runs once for that commit');
 }));
 
 test('CI result: the check that reads a CI result is told the branch that CI ran for, and the same check run by hand is told none', withEnv({}, async (e) => {

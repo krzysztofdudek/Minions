@@ -256,6 +256,30 @@ test('a remark is filed once as a card or a question with its address; the card 
   assert.match(e.ok(['land', 'B1']), /^B1 landed at .* · cards 1 2 done$/m);
 }));
 
+test('a card filed from a remark on a pull request is a finding, whoever files it: it waits in Ideas until the session that leads the board takes it in, and no other agent does', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const r1 = 'https://forge.example/pull/1#discussion_r1';
+  const r2 = 'https://forge.example/pull/1#discussion_r2';
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--remark', r1, '--remark', r2, '--mergeable', 'no'], { env: { MINIONS_BY: 'w1' } });
+  e.ok(['add', 'the title says page', '--plain', 'The heading reads wrong for readers.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  e.ok(['add', 'the footer says page', '--plain', 'The footer reads wrong for readers.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r2]);
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [2, 3], 'a remark\'s card is a finding, filed by the worker or by the session');
+  assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['ideas', 'ideas']);
+  assert.match(e.ok(['next']), /^\d+\. 2 cards in Ideas wait for the word of the session that leads the board or the owner's: 2 3 → minions accept 2 --note "…"$/m, 'next names them for the session');
+  assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, or a rule of the owner's with from:remark, which lets in what a person asked on a pull request$/m);
+  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'idea').map((w) => w.label), ['2', '3'], 'and the owner\'s list holds them, not the list read at the release');
+  assert.match(e.ok(['owner']), /^\d+\. 2 .*\n {3}.*The heading reads wrong for readers\.$/m);
+  const byWorker = e.run(['accept', '2', '--note', 'the reviewer asked for it'], { env: { MINIONS_BY: 'w1' } });
+  assert.equal(byWorker.code, 1, byWorker.all);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+  assert.match(e.ok(['accept', '2', '3', '--note', 'the reviewer asked for it on the pull request']), /^card 2 joins B1, in its pull request https:\/\/forge\.example\/pull\/1/m);
+  assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['doing', 'doing'], 'the session that leads the board takes them in');
+}));
+
 test('a decision of the owner that accepts cards from remarks lets them join at filing; a pull request merged before the joined card was reported lands without it', withEnv({}, (e) => {
   const { forge } = prBoard(e);
   e.ok(['trace', 'out', '--words', 'this board traces nothing']);

@@ -104,11 +104,13 @@ test("the worker, reviewer and lead briefs tell the agent that meets a doubt to 
   assert.doesNotMatch(worker, /Stuck, or a decision is not yours|Do not work around it|report that card "stuck"|"reproduced": false/);
   assert.match(worker, /^\d+\. Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   assert.doesNotMatch(reviewer, /goes to Ready|waits for a yes as a task/);
-  assert.match(lead, /stops nothing else\. Never yours: the goal, a protection, the intake \(not commissioned ideas\), anything leaving the machine, money, stopping the agents\.$/m);
+  assert.match(lead, /stops nothing else\. Never yours: the goal, a protection, the intake \(taking any card into work\), anything leaving the machine, money, stopping the agents\.$/m);
   assert.match(lead, /^Not yours, or you cannot decide it: minions lead L\d+ --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
   assert.doesNotMatch(lead, /ask the owner where his intent|pass it to the owner|write it up for the owner when it is his/);
   e.ok(['add', 'totals in the footer too', '--kind', 'idea', '--from', '1', '--plain', 'The total would show at the bottom of the page as well.', '--by', 'lead']);
-  const settling = e.ok(['brief', `L${openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [titled(e, 'totals in the footer too').id] }).no}`]);
+  const footer = titled(e, 'totals in the footer too');
+  e.ok(['consider', String(footer.no), '--note', 'worth a look']);
+  const settling = e.ok(['brief', `L${openLead(libCtx(e), 'considering', footer.id, { cards: [footer.id] }).no}`]);
   assert.match(settling, /^Decide it yourself by the reading that keeps what exists, and say why in one line\. Only an act a move below names as the owner's goes to him; what you leave unsettled comes back to a lead\.$/m);
   assert.match(settling, /Never hand it to the owner\.$/m);
   assert.doesNotMatch(settling, /write one question to the owner|write it up for him as one question|technical and can be undone/, 'a settling call is not told to hand what it cannot decide to the owner');
@@ -198,7 +200,8 @@ test("a lead call the engine raised that closes as waiting for the lead brings n
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--waits', '--note', 'it is not mine to decide');\n`), '--words', 'use the script']);
   e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
-  e.ok(['add', 'invoice totals', '--area', 'a', '--tag', 'feature:work', '--words', 'make it']);
+  e.ok(['add', 'totals in the footer', '--kind', 'idea', '--tag', 'feature:work', '--plain', 'The total would show at the bottom of the page as well.']);
+  e.ok(['consider', '1', '--note', 'worth a look']);
   tick(e);
   await settle(e);
   const calls = () => of(e, 'lead.open');
@@ -210,7 +213,7 @@ test("a lead call the engine raised that closes as waiting for the lead brings n
   }
   assert.equal(calls().length, 1, 'no other call on it');
   assert.deepEqual(of(e, 'question').filter((q) => q.to === 'owner'), [], 'nothing goes to the owner');
-  assert.match(e.ok(['next']), /^\d+\. 1 ready card has no criterion: 1 → minions edit 1 --c/m, 'the card it was raised for waits for the session that leads the board');
+  assert.match(e.ok(['next']), /^\d+\. 1 card of the tag feature:work is in consideration: 1; its last lead call left it as it was, so no lead is called on it again .*: settle it, or write it up for the owner → minions ask/m, 'the card it was raised for waits for the session that leads the board');
 }));
 
 test('a confirmed blocker of a debt review that names no card holds the release of the cards it breaks, waiting in ideas', withEnv({}, (e) => {

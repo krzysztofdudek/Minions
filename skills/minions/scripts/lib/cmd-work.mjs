@@ -14,7 +14,7 @@ import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
 import { waitingThing, thingLabel, thingAsk, settles, unsettled } from './settle.mjs';
 import { callOfMark, holds, stuckWaits } from './calls.mjs';
-import { escalates, toShape } from './engine.mjs';
+import { escalates } from './engine.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
@@ -498,9 +498,6 @@ function refuseUnmoved(ctx, lead, made) {
   } else if (lead.situation === 'escalated') {
     const x = b.batches.get(lead.ref);
     if (escalates(b, x) && !x.takeovers.some((t) => t.n > lead.n) && !held([x.id, ...x.cards])) refuse(`B${x.no} stands where it was${moves()}`, ctx.cmd(`takeover B${x.no} --why "…"`));
-  } else if (lead.situation === 'shape') {
-    const cards = toShape(b).filter((c) => c.n < lead.n);
-    if (cards.length && !held(cards.map((c) => c.id))) refuse(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} still ${cards.length > 1 ? 'have' : 'has'} no criterion${moves()}`, ctx.cmd(`edit ${cards[0].no} --c "…"`));
   } else if (settles(lead.situation) && lead.situation !== 'tick') {
     const t = unsettled(ctx, lead, made);
     if (t) refuse(`${t.line}${moves()}`, t.kind === 'stalled' ? ctx.cmd(t.review.kind === 'batch' ? `review ${b.label(t.review.batch)}` : 'review --debt') : thingAsk(ctx, t));

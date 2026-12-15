@@ -8,6 +8,7 @@ import { setup, settle, of } from './engine-kit.mjs';
 import { testClock } from '../lib/clock.mjs';
 import { engineCtx, engineTick } from '../lib/engine.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
+import { firstRed } from './push-kit.mjs';
 
 const TEMPLATES = path.resolve(path.dirname(SCRIPT), 'templates');
 
@@ -161,6 +162,7 @@ test('push.ci: a board that names no command reads the CI of its pushes to GitHu
   e.ok(['_engine', '--once']);
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
   e.fixed.GH_MODE = 'red';
+  firstRed(e, undefined, () => {});
   await landCard(e, 'make it');
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   assert.equal(remote.at('next'), tip);
@@ -184,11 +186,12 @@ test('push.ci: the board\'s own command answers the CI of each push: red files a
   answerFor(git(e.dir, 'rev-parse', 'HEAD'), { state: 'not answering', ended: true });
   const reader = `import fs from 'node:fs';\nconst all = JSON.parse(fs.readFileSync(${JSON.stringify(answers)}, 'utf8'));\nprocess.stdout.write(JSON.stringify(all[process.env.MINIONS_PUSH_COMMIT] ?? all.default));\n`;
   e.ok(['set', 'push.ci', script(e, 'answer.mjs', reader), '--words', 'the CI comes from my script']);
+  firstRed(e, undefined, (c) => answerFor(c, { state: 'red', failed: [{ name: 'CI', url: 'https://ci.example/runs/0', jobs: ['unit'], tests: ['the search box opens'], files: [] }] }));
 
   await landCard(e, 'make one');
   const tip1 = git(e.dir, 'rev-parse', 'HEAD');
   assert.equal(remote.at('next'), tip1);
-  assert.deepEqual(of(e, 'ci'), [], 'a run that goes is waited for, and nothing is recorded');
+  assert.deepEqual(of(e, 'ci').filter((c) => c.commit === tip1), [], 'a run that goes is waited for, and nothing is recorded');
   const held = await landCard(e, 'make two');
   const tip2 = git(e.dir, 'rev-parse', 'HEAD');
   assert.equal(remote.at('next'), tip1, 'the next push waits for the run going on the last push');
@@ -198,7 +201,7 @@ test('push.ci: the board\'s own command answers the CI of each push: red files a
   const red = e.ok(['_engine', '--once']);
   assert.equal(remote.at('next'), tip2);
   assert.match(red, new RegExp(`CI of ${tip1.slice(0, 7)} on origin/next is red: filed card`));
-  const failedRun = of(e, 'ci').find((c) => c.state === 'red');
+  const failedRun = of(e, 'ci').find((c) => c.state === 'red' && c.commit === tip1);
   assert.equal(failedRun.commit, tip1);
   assert.deepEqual(failedRun.jobs, ['unit']);
   assert.ok(e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'CI fails on next: unit'));
