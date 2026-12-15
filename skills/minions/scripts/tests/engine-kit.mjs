@@ -4,6 +4,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { script, SCRIPT, git, PATIENCE, track } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 
 export const S = JSON.stringify(SCRIPT);
 export const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
@@ -97,6 +100,12 @@ export function setup(e, { worker = WORKER, check = true } = {}) {
 }
 
 export const tick = (e) => e.ok(['_engine', '--once']);
+export function libCtx(e) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  return ctx;
+}
+export const matters = (e) => leadMatters(libCtx(e));
 export const of = (e, kind) => e.events().filter((x) => x.do === kind);
 
 export async function settle(e, ms = PATIENCE) {

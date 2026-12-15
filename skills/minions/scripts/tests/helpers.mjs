@@ -8,6 +8,7 @@ import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
+import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
@@ -179,6 +180,7 @@ export function wtOf(out) {
 }
 
 export function git(cwd, ...args) {
+  forgetAnswers();
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
   return r.stdout.trim();
@@ -475,9 +477,12 @@ export class Env {
       fd = fs.openSync(file, 'r');
     }
     let r;
+    // a process of its own may move a ref or a checkout that this process kept an answer about
+    forgetAnswers();
     try {
       r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL', detached: GROUPED });
     } finally {
+      forgetAnswers();
       if (fd != null) fs.closeSync(fd);
       if (file) fs.rmSync(file, { force: true });
     }

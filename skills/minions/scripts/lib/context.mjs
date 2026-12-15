@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { readEvents, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
-import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
+import { topLevel, isAncestor, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
@@ -49,7 +49,7 @@ const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'local', 'close
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
-    forgetPlaces();
+    forgetAnswers();
     this.args = args;
     this.wordsFilter = wordsFilter;
     this.cwd = cwd;
@@ -252,14 +252,24 @@ export class Ctx {
     return `${this.m} ${rest}${flag ? ` --${flag} ${quote(this.args.get(flag))}` : ''}`;
   }
 
-  retry(extra = '', { drop = [], map = {} } = {}) {
+  retry(extra = '', { drop = [], map = {}, rename = {}, unmeant = [] } = {}) {
     const parts = [];
     const raw = this.args.raw;
     for (let i = 0; i < raw.length; i++) {
       const a = raw[i];
       const name = a.startsWith('--') ? a.slice(2).split('=')[0] : null;
+      // an option that means nothing here keeps the value it was given, under a placeholder; a flag after it is never taken as that value
+      if (name && unmeant.includes(name)) {
+        if (a.includes('=')) parts.push(quote(`--<option>${a.slice(name.length + 2)}`));
+        else if (!BOOL_FLAGS.has(name) && raw[i + 1] !== undefined && !raw[i + 1].startsWith('--')) parts.push('--<option>');
+        continue;
+      }
       if (name && drop.includes(name)) {
         if (!a.includes('=') && !BOOL_FLAGS.has(name)) i++;
+        continue;
+      }
+      if (name && rename[name]) {
+        parts.push(a.includes('=') ? quote(`--${rename[name]}${a.slice(name.length + 2)}`) : `--${rename[name]}`);
         continue;
       }
       if (name && map[name]) {

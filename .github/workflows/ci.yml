@@ -32,11 +32,19 @@ jobs:
           node-version: 22
       - run: npm install -g @devcontainers/cli@0.90.0
       - run: mkdir test-results
-      - run: |
+      - env:
+          MINIONS_GIT_CALLS: /tmp/minions-git-calls.log
+        run: |
           files=()
           while IFS= read -r -d '' f; do files+=("$f"); done < <(node "scripts/Shard tests.mjs" linux "${{ matrix.shard }}")
           [ "${#files[@]}" -gt 0 ] || { echo "the shard holds no test file" >&2; exit 1; }
           scripts/test.sh --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-suite.xml "${files[@]}"
+      # the git calls of this job's tests, counted from the lines the git wrapper of the tests wrote; a job above 100,000 is red
+      - if: ${{ !cancelled() }}
+        run: |
+          calls=$(grep -c '^start$' /tmp/minions-git-calls.log 2>/dev/null || true)
+          echo "git calls in this job: ${calls:-0}"
+          [ "${calls:-0}" -le 100000 ]
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

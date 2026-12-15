@@ -2932,13 +2932,13 @@ function settlePick(ctx, q, raw) {
   if (held) {
     const text = actText(ctx.board(), q.acts[pick - 1]);
     ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-    ctx.out(`Q${q.no}: option ${pick} ${text}: ${held}`);
+    ctx.out(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${text}: ${held}`);
     return;
   }
   const r = tryAct(ctx, q, pick);
   if (r.refused) throw new Refusal(`${r.doing} was not done: ${r.refused}`, ctx.cmd(`show Q${q.no}`));
   ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-  ctx.out(`Q${q.no}: option ${pick} ${r.done}`);
+  ctx.out(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${r.done}`);
   r.lines.forEach((l) => ctx.out(l));
 }
 
@@ -3066,7 +3066,7 @@ export function cmdAnswer(ctx) {
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   if (q.to === 'lead') stillStoppedLine(ctx, q);

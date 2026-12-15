@@ -25,7 +25,7 @@ test('a lead that answers a second stop on the same card is told the card stays 
   setup(e);
   stopOn(e, 'B1', wtOf(e.ok(['dispatch', '1', '2'])));
   const once = e.ok(['answer', 'Q1', 'leave card 1 out until the owner decides']);
-  assert.match(once, /Q1 answered: recorded as D1 · cards 1 free/);
+  assert.match(once, /Q1 answered: “leave card 1 out until the owner decides” · recorded as D1 · cards 1 free/);
   assert.doesNotMatch(once, /stopped before/);
   e.ok(['cancel', 'B1', '--why', 'the lead leaves card 1 out']);
   assert.equal(e.json(['show', '1']).blocked, false);
