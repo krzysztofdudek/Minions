@@ -194,7 +194,8 @@ test('a landing that adds a test named on no criterion is not refused, and no ev
   e.ok(['add', 'the footer', '--from', '1', '--c', '[see] the footer is there', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   fs.mkdirSync(path.join(wt, 'tests'), { recursive: true });
-  commitFile(wt, 'tests/footer.test.mjs', "test('the footer shows', () => {});\n", 'a test of the footer');
+  // split, so a report of a branch that holds this file does not read the fixture's test as one of the suite
+  commitFile(wt, 'tests/footer.test.mjs', 'test' + "('the footer shows', () => {});\n", 'a test of the footer');
   const batch = e.json(['show', '2']).batch;
   const before = e.events().length;
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });
