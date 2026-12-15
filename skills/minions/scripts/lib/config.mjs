@@ -27,7 +27,6 @@ const FIXED = {
   product: { def: null, type: 'repo' },
   'land.check': {},
   'probes.container': { def: true, type: 'bool' },
-  'twins.unproven': { def: null, type: 'tags' },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
   'protect.paths': { type: 'globs' },
@@ -136,6 +135,7 @@ const RETIRED_SETTINGS = new Map([
   ['probes.when', 'probes.when is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to schedule'],
   ['probes.recent', 'probes.recent is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to sweep'],
   ['land.probes', 'land.probes is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so a landing runs only the probes of its own cards'],
+  ['twins.unproven', 'twins.unproven is not a setting any more: a replacement test is always run red before the fix and green after, so no tag can let one in without that run'],
 ]);
 
 // the settings of an agent that decided one thing for the lead: no such agent is raised, and the session that leads the board decides it

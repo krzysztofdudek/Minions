@@ -277,9 +277,9 @@ export function runsInContainer(root, cmd, dir, container = true) {
   return !!probeBox(root, runsFromBoardRoot(cmd) ? root : dir, probesDir(root), { container });
 }
 
-// a twin or an unproven probe does not wait for a first run: its red-before is judged by its batch, or by reading it
+// a twin does not wait for a first run: its red-before is judged by its batch
 export function pendingProbes(b, card) {
-  return b.liveProbes(card).filter((p) => p.card === card.id && p.run == null && !p.unproven && !p.replaces && !b.runsOfProbe(p.id).some(showsFault));
+  return b.liveProbes(card).filter((p) => p.card === card.id && p.run == null && !p.replaces &&!b.runsOfProbe(p.id).some(showsFault));
 }
 
 function waitingProbes(b, wanted, { oneEach = false } = {}) {
