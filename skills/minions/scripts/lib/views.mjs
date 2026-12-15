@@ -10,6 +10,7 @@ import { holderLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
+import { followCiByHand } from './pushes.mjs';
 import { health, healthDetail, wordsHealth, stats, targetTip, notIntegrated, notIntegratedLine } from './health.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { criterionText } from './input.mjs';
@@ -669,6 +670,7 @@ export function cardShort(b, c, { everyClass = false } = {}) {
 
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
+  const ci = ctx.args.bool('check') ? [] : followCiByHand(ctx);
   const d = digest(ctx);
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
@@ -677,8 +679,8 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
-  d.lines.forEach((l) => ctx.out(l));
+  if (ctx.json) return { ci, lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
+  [...ci, ...d.lines].forEach((l) => ctx.out(l));
 }
 
 export function batchLine(ctx, x) {
