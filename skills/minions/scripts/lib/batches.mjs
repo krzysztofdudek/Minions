@@ -1580,36 +1580,36 @@ function joinBatch(ctx, batch, wt, tip, reported) {
     const files = merging ? unmerged(wt) : [];
     git(wt, ['merge', '--abort'], { allowFail: true });
     if (files.length) return { conflict: files };
-    return merging && r.code === 1 ? { hook: hookSaid(r) } : { err: r.err || r.out };
+    return merging && r.code === 1 ? { hook: hookSaid(r) } : { refused: hookSaid(r) };
   }
   if (how === 'squash') {
     const r = git(wt, ['merge', '--squash', '-q', reported], { allowFail: true });
     if (!r.ok) {
       const files = unmerged(wt);
       git(wt, ['reset', '-q', '--hard', tip], { allowFail: true });
-      return files.length ? { conflict: files } : { err: r.err || r.out };
+      return files.length ? { conflict: files } : { refused: hookSaid(r) };
     }
     if (git(wt, ['diff', '--cached', '--quiet'], { allowFail: true }).ok) return { commit: head(wt) };
     const c = git(wt, ['commit', '-q', ...said], { allowFail: true, env: ENGLISH });
     if (!c.ok) {
       git(wt, ['reset', '-q', '--hard', tip], { allowFail: true });
-      return c.code === 1 ? { hook: hookSaid(c) } : { err: c.err || c.out };
+      return c.code === 1 ? { hook: hookSaid(c) } : { refused: hookSaid(c) };
     }
     const commit = head(wt);
     return { commit, commits: Object.fromEntries(batch.active.map((id) => [id, [commit]])) };
   }
   if (isAncestor(wt, tip, reported)) {
     const co = git(wt, ['checkout', '-q', '--detach', reported], { allowFail: true });
-    return co.ok ? { commit: reported } : { err: co.err };
+    return co.ok ? { commit: reported } : { refused: hookSaid(co) };
   }
   const co = git(wt, ['checkout', '-q', '--detach', reported], { allowFail: true });
-  if (!co.ok) return { err: co.err };
+  if (!co.ok) return { refused: hookSaid(co) };
   const r = git(wt, ['rebase', '-q', tip], { allowFail: true });
   if (!r.ok) {
     const files = unmerged(wt);
     git(wt, ['rebase', '--abort'], { allowFail: true });
     git(wt, ['checkout', '-q', '-f', '--detach', tip], { allowFail: true });
-    return files.length ? { conflict: files } : { err: r.err || r.out };
+    return files.length ? { conflict: files } : { refused: hookSaid(r) };
   }
   const commit = head(wt);
   const pairs = rebasedPairs(wt, `${tip}..${reported}`, `${tip}..${commit}`);
@@ -1622,9 +1622,10 @@ function joinBatch(ctx, batch, wt, tip, reported) {
 // git exits 1 when a commit hook refuses the commit, and 128 when git itself fails (a signature, an identity)
 const ENGLISH = { LC_ALL: 'C' };
 
+// the last lines git and the repository's hooks printed
 function hookSaid(r) {
-  const lines = `${r.out}\n${r.err}`.split('\n').map((l) => l.trim()).filter((l) => l && !/^Not committing merge;/.test(l));
-  return cut(lines.join(' · ') || 'it gave no reason', 600);
+  const lines = `${r.out ?? ''}\n${r.err ?? ''}`.split('\n').map((l) => l.trim()).filter((l) => l && !/^Not committing merge;/.test(l));
+  return cut(lines.slice(-10).join(' · ') || 'it gave no reason', 600);
 }
 
 function unmerged(wt) {
@@ -1969,6 +1970,16 @@ function hookRefusal(ctx, batch, said, tip, target) {
   };
 }
 
+// git stopped the landing with no file in conflict: nothing for the worker to resolve, so the batch waits for the landing to be tried again
+function refusedMerge(ctx, batch, said, tip, target, wt) {
+  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'refused', detail: said, commit: tip }]);
+  return {
+    lines: [`B${batch.no} not landed: git refused the landing merge with no file in conflict: ${cut(said, 300)}; ${target} was not touched; settle what git says in ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`],
+    batch: ctx.board().batches.get(batch.id),
+    busy: true,
+  };
+}
+
 function busyAnswer(ctx, batch, move, commit, repoDir) {
   const b = ctx.board();
   git(repoDir, ['update-ref', keptRef(b, batch), commit], { allowFail: true });
@@ -2090,7 +2101,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   if (!joined.commit) {
     backToBranch(wt, batch.branch);
     if (joined.hook) return { answer: hookRefusal(ctx, batch, joined.hook, tip, target) };
-    if (!joined.conflict?.length) throw new Refusal(`B${batch.no} not landed: git could not merge in ${wt}: ${cut(String(joined.err || 'git gave no reason').split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
+    if (joined.refused != null) return { answer: refusedMerge(ctx, batch, joined.refused, tip, target, wt) };
     const files = joined.conflict;
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', '), files, commit: tip }]);
     return { answer: { lines: [`B${batch.no} back to you: conflict with ${target} in ${files.join(', ')}: merge ${target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true } };

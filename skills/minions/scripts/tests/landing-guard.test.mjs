@@ -226,7 +226,7 @@ for (const join of ['merge', 'squash']) {
   }));
 }
 
-test('a merge that git leaves unfinished for another reason says that reason and records no conflict', withEnv({}, (e) => {
+test('A landing merge that fails with no unmerged file is recorded and told as a refused merge, not a conflict, with the last lines git and the repository\'s hooks printed, and the worker is not told to resolve a conflict', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
   e.ok(['add', '--tag', 'feature:work', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
@@ -234,15 +234,23 @@ test('a merge that git leaves unfinished for another reason says that reason and
   commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
   assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 reported: ready to land/);
   commitFile(e.dir, 'main.txt', 'from main\n', 'main changes another file');
+  const main = git(e.dir, 'rev-parse', 'main');
   git(e.dir, 'config', 'commit.gpgsign', 'true');
   // /bin/false is absent on macOS and Windows: the program is this node, which fails on the first option git passes it
   git(e.dir, 'config', 'gpg.program', process.execPath);
   const out = e.run(['land', 'B1']).all;
-  assert.match(out, /B1 not landed: git could not merge in .+: error: gpg failed to sign the data:?$/m);
-  assert.doesNotMatch(out, /conflict/);
-  assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
+  assert.match(out, /^B1 not landed: git refused the landing merge with no file in conflict: .*error: gpg failed to sign the data.*fatal: failed to write commit object.*; main was not touched; settle what git says in .+, then .+ land B1/m);
+  assert.doesNotMatch(out, /conflict with|resolve|back to you/);
+  const fails = e.events().filter((x) => x.do === 'batch.fail');
+  assert.deepEqual(fails.map((x) => x.kind), ['refused']);
+  assert.match(fails[0].detail, /gpg failed to sign the data/);
+  assert.equal(fails[0].files, undefined, 'no file list is recorded');
+  assert.equal(git(e.dir, 'rev-parse', 'main'), main);
   assert.equal(git(wt, 'status', '--porcelain'), '');
-  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.equal(e.json(['show', 'B1']).state, 'reported', 'the batch does not go back to its worker');
+  assert.match(e.ok(['next']), /B1 waits: git refused its landing merge with no file in conflict: .*gpg failed to sign the data/);
+  git(e.dir, 'config', '--unset', 'commit.gpgsign');
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
 }));
 
 test('a worker started after a conflict with a new target tip is not an attempt; one after the same tip again, or after a red, is', withEnv({}, (e) => {
