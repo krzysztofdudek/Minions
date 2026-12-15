@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, boardOf, olderRecordCard } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, boardOf, olderRecordCard, beforeTracing } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
 
@@ -29,6 +29,7 @@ async function serve(e, fn) {
 // requirement 1 holds card 2, landed, and a proposal a review filed, which the owner's pruning X1 closes unless the board is made with pruned: false; requirement 4 holds a task the owner's question waits on and an accepted defect
 function board(e, { pruned = true } = {}) {
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['tag', 'feature:work', '--title', 'Work', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--plain', 'Each invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);

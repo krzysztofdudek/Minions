@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, git, wtOf } from './helpers.mjs';
+import { withEnv, script, probeScript, commitFile, git, wtOf, beforeTracing } from './helpers.mjs';
 
 function board(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  beforeTracing(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
@@ -86,6 +87,7 @@ test('every requirement shows the day and the target commit it was delivered at,
 test('the release gate proves every delivered requirement\'s [run] criteria again with the runs of their own tests at the tip and adds no run of a check for them; at a new tip it runs none of their tests again and holds only on the check red there', withEnv({}, (e) => {
   const reads = "import fs from 'node:fs';\nprocess.exit(fs.existsSync('state.txt') && fs.readFileSync('state.txt', 'utf8').trim() === 'red' ? 1 : 0);\n";
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', reads)}`]);
+  beforeTracing(e);
   const test = probeScript(e, 'tax.mjs', reads);
   for (const [title, from] of [['invoices show the tax', 1], ['the app starts', 3]]) {
     e.ok(['add', title, '--kind', 'requirement', '--c', '[run] its tests pass', '--words', 'agreed']);

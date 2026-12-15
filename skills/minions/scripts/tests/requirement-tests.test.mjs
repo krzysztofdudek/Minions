@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, probeScript, commitFile, git } from './helpers.mjs';
+import { withEnv, script, probeScript, commitFile, git, beforeTracing } from './helpers.mjs';
 
 const READS = "import fs from 'node:fs';\nprocess.exit(fs.existsSync('tax.txt') && fs.readFileSync('tax.txt', 'utf8').trim() === 'ok' ? 0 : 1);\n";
 
@@ -16,6 +16,7 @@ function cutAndFinish(e, req, card) {
 test('a requirement\'s [run] criterion is proven only by its own test: a green run of the whole suite does not deliver it, the test does once it is green on the target', withEnv({}, (e) => {
   const whole = script(e, 'suite.mjs', 'process.exit(0)\n');
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${whole}`]);
+  beforeTracing(e);
   const added = e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--words', 'agreed']);
   assert.match(added, /^\[run\] 1 of requirement 1 has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: minions probe 1 "<a command that runs only that test file or test name>" --criterion 1, or name a test of the project's run: minions probe 1 --test "<test name>" --criterion 1$/m);
 
@@ -43,6 +44,7 @@ test('a requirement\'s [run] criterion is proven only by its own test: a green r
 
 test('requirements and show name each [run] criterion with no test of its own, and the release gate lists a requirement with no test of its own, runs no test of a delivered one again and holds nothing for either', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'suite.mjs', 'process.exit(0)\n')}`]);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--c', '[run] the rounding test passes', '--words', 'agreed']);
   e.ok(['add', 'the app starts', '--kind', 'requirement', '--c', '[run] the start test passes', '--words', 'agreed']);
 
@@ -78,6 +80,7 @@ test('requirements and show name each [run] criterion with no test of its own, a
 
 test('a requirement delivered by a green run of the whole suite before tests of their own is still delivered, and shows it is proven by the whole suite only until a test of its own is attached', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'suite.mjs', 'process.exit(0)\n')}`]);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--words', 'agreed']);
   cutAndFinish(e, 1, 2);
   e.ok(['run', 'fast']);

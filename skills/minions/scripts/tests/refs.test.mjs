@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv, git, beforeTracing } from './helpers.mjs';
 
 const PLAIN = 'The owner would file the same ticket twice.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 test('a card carries several references from add, edit and a list; one with no system or no key is refused and records nothing', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'export', '--c', '[see] ok', '--ref', 'jira:ABC-12', '--ref', 'Meet:2026-12-01 planning', '--ref', 'jira:ABC-12', '--words', 'w']);
   assert.deepEqual(e.json(['show', '1']).refs, ['jira:ABC-12', 'meet:2026-12-01 planning']);
   assert.match(e.ok(['show', '1']), /^refs: jira:ABC-12 meet:2026-12-01 planning$/m);
@@ -42,6 +43,7 @@ test('a card carries several references from add, edit and a list; one with no s
 
 test('edit --ref adds a reference and keeps the others; --unref takes one away alone; --replace-ref sets the whole list', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
   e.ok(['edit', '1', '--ref', 'jira:A-3']);
   assert.deepEqual(e.json(['show', '1']).refs, ['jira:A-1', 'jira:A-2', 'jira:A-3']);
@@ -66,6 +68,7 @@ test('edit --ref adds a reference and keeps the others; --unref takes one away a
 
 test('show ref and list refs give the cards by column and where the whole stands, as text and as JSON', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
   e.ok(['add', 'two', '--plain', PLAIN, '--ref', 'jira:A-1']);
   e.ok(['add', 'three', '--plain', PLAIN, '--ref', 'jira:A-3', '--kind', 'idea']);
@@ -150,6 +153,7 @@ test('a rule that accepts ref:<system> lets cards about that system into Ready, 
 
 test('a found entry of a report carries references; a record written before references reads with none', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'page', '--c', '[see] looks right', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   fs.writeFileSync(path.join(wt, 'x.txt'), 'x');
@@ -184,11 +188,12 @@ test('a card in consideration is counted and listed under its reference', withEn
 
 test('show of a decision names the cards it let in, also after it is taken back', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
   e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
   e.ok(['add', 'the tracker is read', '--kind', 'requirement', '--from', '1', '--plain', 'The tracker is read.', '--c', '[see] the tracker is read', '--words', 'w']);
   e.ok(['add', 'first from the tracker', '--c', '[see] ok', '--ref', 'jira:ABC-1', '--plain', 'A total can be off by one cent.', '--from', '2', '--by', 'jira-pass']);
-  e.ok(['add', 'his own', '--c', '[see] ok', '--ref', 'jira:ABC-2', '--words', 'w']);
+  e.ok(['add', 'his own', '--c', '[see] ok', '--ref', 'jira:ABC-2', '--from', '2', '--words', 'w']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  3 · first from the tracker.* \(ready\)$/m);
   e.ok(['decide', 'the tracker cards wait again', '--scope', 'lead', '--replaces', 'D1', '--words', 'stop']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  3 · first from the tracker/m);

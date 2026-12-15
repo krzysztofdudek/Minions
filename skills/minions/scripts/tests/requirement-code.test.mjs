@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile, boardOf } from './helpers.mjs';
+import { withEnv, commitFile, boardOf, beforeTracing } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
 
@@ -27,6 +27,7 @@ function board(e) {
   commitFile(e.dir, 'src/total.mjs', 'export const total = 1;\n', '3: the total');
   commitFile(e.dir, 'docs/notes.md', 'a note\n', '4: the tax note');
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['tag', 'feature:work', '--title', 'Work', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'invoices show the tax', '--kind', 'requirement', '--plain', 'An invoice shows its tax.', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   for (const title of ['the tax line', 'the total', 'the tax note']) e.ok(['add', title, '--from', '1', '--c', '[see] ok', '--words', 'w']);

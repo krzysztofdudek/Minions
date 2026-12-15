@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, beforeTracing } from './helpers.mjs';
 
 const TAX = 'The rate is 23%.\n';
 const NEW_TAX = 'The rate is 8%.\n';
 
 test('who built a card cut from a requirement does not give the look that proves the requirement', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built', '--by', 'w1']);
@@ -22,6 +23,7 @@ test('who built a card cut from a requirement does not give the look that proves
 
 test('an [owner] criterion of a requirement is proven only by a tick given after the last agreement', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--c', '[owner] the accountant approves the layout', '--doc', '-', '--words', 'agreed'], { input: TAX });
   e.ok(['tick', '1', '2', '--words', 'the accountant approved the 23% layout']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -41,6 +43,7 @@ test('an [owner] criterion of a requirement is proven only by a tick given after
 
 test('a card built to the earlier text keeps a requirement from being delivered by proof, and next asks to confirm it while the owner\'s tick delivers', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--doc', '-', '--words', 'agreed'], { input: TAX });
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
@@ -61,6 +64,7 @@ test('a card built to the earlier text keeps a requirement from being delivered 
 
 test('a card back in Ready from a cancelled batch is built again, so it loses the mark of the earlier text', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--doc', '-', '--words', 'agreed'], { input: TAX });
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '2']);
@@ -76,6 +80,7 @@ test('a card back in Ready from a cancelled batch is built again, so it loses th
 
 test('the owner returns a requirement he ticked delivered: the tick and the cut mark are taken back, and its proof is given again', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);

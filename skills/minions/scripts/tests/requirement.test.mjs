@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, probeScript, commitFile } from './helpers.mjs';
+import { withEnv, probeScript, commitFile, beforeTracing } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { Holders } from '../lib/holders.mjs';
@@ -50,6 +50,7 @@ test('dispatch and land --here refuse a requirement, the moves and the engine\'s
 
 test('every card cut from a requirement done does not deliver it: its line counts the done ones and the ones the tool saw proved beside what it still lacks', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--words', 'agreed']);
   e.ok(['probe', '1', probeScript(e, 'tax.test.cjs', "process.exit(require('fs').existsSync('tax.txt') ? 0 : 1)\n")]);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[run] the tests pass', '--words', 'w']);
@@ -73,6 +74,7 @@ test('every card cut from a requirement done does not deliver it: its line count
 
 test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'nothing cut yet', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'in work', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'a task of it', '--from', '2', '--c', '[see] ok', '--words', 'w']);
@@ -93,6 +95,7 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
 
 test('a worker\'s brief carries the title, the document and the rules of the requirements its cards came from, once each, and over the budget names the command', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: '# Tax\nThe rate is 23%.\n' });
   e.ok(['decide', 'round half up', '--scope', 'card:1']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -112,6 +115,7 @@ test('a worker\'s brief carries the title, the document and the rules of the req
 
 test('a requirement with no criteria of its own waits on the cards of its change once that change is cut: its line names them, and its holder asks for no cuts', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN, '--words', 'agreed']);
   e.ok(['add', 'the rate', '--plain', 'The rate is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '2']);

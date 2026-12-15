@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker, beforeTracing } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
 import { visitWhy, visitPeriod } from '../lib/care.mjs';
@@ -36,6 +36,7 @@ function prBoard(e, init = []) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${check}`, ...init]);
+  beforeTracing(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');

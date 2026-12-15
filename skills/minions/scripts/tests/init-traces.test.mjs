@@ -21,7 +21,7 @@ function writeBeforeTracing(dir) {
   fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), JSON.stringify(init) + '\n');
 }
 
-test('a fresh board traces from init with no question asked: a card with no words and no agreed requirement behind it waits in Ideas until his words take it in', withEnv({}, (e) => {
+test('a fresh board traces from init with no question asked: a card with no words and no agreed requirement behind it waits in Ideas, and his words do not take it in', withEnv({}, (e) => {
   const started = e.ok(['init', 'a shop that sells', ...words]);
   assert.match(started, /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
   assert.match(e.ok(['next']), /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
@@ -34,14 +34,18 @@ test('a fresh board traces from init with no question asked: a card with no word
   assert.notEqual(refused.code, 0, 'the console cannot accept it');
   assert.match(refused.all, /card 1 has no agreed requirement behind it/);
   assert.equal(column(e, 1), 'ideas', 'nothing is accepted without his words');
-  assert.match(owner(e, ['accept', '1']), /^accepted 1: ready/m);
+  const word = e.run(['accept', '1', ...words]);
+  assert.notEqual(word.code, 0, 'his words do not take it in either');
+  assert.match(word.all, /card 1 has no agreed requirement behind it/);
+  assert.equal(column(e, 1), 'ideas');
 }));
 
-test('a fresh board traces from init, so his trace start is refused, and his own words take a card in with no requirement behind it', withEnv({}, (e) => {
+test('a fresh board traces from init, so his trace start is refused, and his own words do not take a card in with no requirement behind it', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
   assert.match(e.run(['trace', 'start', ...words]).all, /^minions: this board traces its work already, since \d{4}-\d{2}-\d{2}; nothing is recorded$/m);
-  owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
-  assert.equal(column(e, 1), 'ready', 'his own words take a card in');
+  const word = e.run(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.', ...words]);
+  assert.match(word.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included/);
+  assert.notEqual(e.run(['show', '1']).code, 0, 'nothing is recorded');
 }));
 
 test('a board written before tracing began asks its first question once it holds open work, and holds nothing until he answers', withEnv({}, (e) => {

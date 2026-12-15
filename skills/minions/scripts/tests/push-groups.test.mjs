@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv, git, beforeTracing } from './helpers.mjs';
 import { setup, settle, of, HEAD } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -139,6 +139,7 @@ function started(e, gh) {
 
 test('push groups: landings made while a CI run of next is unfinished go in one push once it ends, at the tip that holds them all, and no push comes while a run goes', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -165,6 +166,7 @@ test('push groups: landings made while a CI run of next is unfinished go in one 
 
 test('push groups: a card waiting for a green run of full is held by the push that carries its landing while the CI run of next goes, then by that run, and no lead is called for it', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -191,6 +193,7 @@ test('push groups: a card waiting for a green run of full is held by the push th
 
 test('push groups: a card waiting for a green run of full is held by the run the engine makes once the CI run that carried its landing has ended green, and that run closes it', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -214,6 +217,7 @@ test('push groups: a card waiting for a green run of full is held by the run the
 
 test('push groups: a card waiting for a green run of full stays held by the CI run of next after one read of GitHub failed during it, and no lead is called for it', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -238,6 +242,7 @@ test('push groups: a card waiting for a green run of full stays held by the CI r
 
 test('push groups: a card waiting for a green run of full is held again by the CI run of next once a cancelled run of it is started again, and nobody holds it between the two', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -279,6 +284,7 @@ test('push groups: a card waiting for a green run of full is held again by the C
 
 test('push groups: a check that cannot run on this machine holds nothing: a card waiting for a green run of full is nobody\'s, and a lead is called for it', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node -e "process.exit(127)"', '--words', 'the CI of a push is read where a program can run']);
@@ -296,6 +302,7 @@ test('push groups: a check that cannot run on this machine holds nothing: a card
 
 test('push groups: a card held by a run whose read failed is nobody\'s once that run ends without a reason', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -320,6 +327,7 @@ test('push groups: a card held by a run whose read failed is nobody\'s once that
 
 test('push groups: while gh cannot answer, health says the tip is held back from the branch, since when and how many landings wait, until the push comes', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
@@ -354,6 +362,7 @@ m('report', label, '--done', 'all');
 
 test('push groups: a red run files a card that lists the landings of its group and names the one whose changed files the failing tests reach', withEnv({}, async (e) => {
   setup(e, { worker: WORKER });
+  beforeTracing(e);
   fs.mkdirSync(path.join(e.dir, 'tests'));
   fs.writeFileSync(path.join(e.dir, 'tests', 'work.test.mjs'), "import { done } from '../lib/work-B3.mjs';\n");
   fs.writeFileSync(path.join(e.dir, 'tests', 'other.test.mjs'), "import fs from 'node:fs';\n");
@@ -391,6 +400,7 @@ test('push groups: a red run files a card that lists the landings of its group a
 
 test('push groups: when the failing tests reach what no single landing of the group changed, the card lists the group and names none', withEnv({}, async (e) => {
   setup(e, { worker: WORKER });
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   started(e, gh);
   await land(e, 'make one', gh.env);
@@ -438,6 +448,7 @@ function callOn(e, no, lead = 1) {
 
 test('push groups: a card waiting for a green run of full is held by the CI run of next over a later commit that carries its landing, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   const h = holderOf(e, no);
@@ -449,6 +460,7 @@ test('push groups: a card waiting for a green run of full is held by the CI run 
 
 test('push groups: a card waiting for a full run is held again by the CI run of next once that commit runs again after a red result, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
@@ -465,6 +477,7 @@ test('push groups: a card waiting for a full run is held again by the CI run of 
 
 test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended green, a lead call on the card closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   gh.end(carried, 'success');
@@ -478,6 +491,7 @@ test('push groups: once the CI run of next over the commit that carries a card\'
 
 test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended red, a lead call on the card closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
@@ -491,6 +505,7 @@ test('push groups: once the CI run of next over the commit that carries a card\'
 
 test('push groups: on a board whose full check runs only on GitHub, no try-line tells anyone to run full, while the run goes, after it ended without a result, and after it ended green', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   const quiet = (out) => assert.doesNotMatch(out, /run full\b/);
@@ -518,6 +533,7 @@ test('push groups: on a board whose full check runs only on GitHub, no try-line 
 
 test('A card whose proof waits for a full run counts a CI run on the push branch over a commit that contains its landing, in progress or done, as the run that brings it, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
+  beforeTracing(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);

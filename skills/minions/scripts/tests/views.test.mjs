@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, parts, probeScript } from './helpers.mjs';
+import { withEnv, script, parts, probeScript, beforeTracing } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
 test('putting a tag away counts the cards it puts away: a dropped card is not one', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--tag', 'feature:x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['add', 'b', '--tag', 'feature:x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--title', 'x', '--words', 'w']);
@@ -17,6 +18,7 @@ test('putting a tag away counts the cards it puts away: a dropped card is not on
 
 test('series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--tag', 'rel', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['add', '--tag', 'work', 'other', '--c', '[see] ok', '--area', 'y', '--words', 'w']);
   e.ok(['add', 'old', '--tag', 'rel', '--done', '--words', 'w']);
@@ -42,6 +44,7 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
 
 test('next proposes batches by area and respects after, wip, batch.max, unshaped and parked cards; next --check', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   assert.equal(e.run(['next', '--check']).code, 3);
   e.ok(['set', 'batch.max', '2']);
   e.ok(['set', 'wip', '2']);
@@ -75,6 +78,7 @@ test('next proposes batches by area and respects after, wip, batch.max, unshaped
 
 test('loose input: card lists, tag selectors, missing markers, read as, try with the caller values', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
+  beforeTracing(e);
   const r = e.ok(['add', 'x', '--c', 'it works', '--c', '[see] it looks right', '--words', 'w']);
   assert.match(r, /^read as: "it works" as \[run\]: it has no marker$/m);
   e.ok(['tag', 'grp', '--title', 'Group', '--words', 'w']);
@@ -94,6 +98,7 @@ test('loose input: card lists, tag selectors, missing markers, read as, try with
 
 test('a plain folder: cards, decisions, questions, done, see, tick work; dispatch without --here works a card in the folder and its report finishes it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'plain goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'write notes', '--c', '[see] readable', '--c', '[owner] I like them', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--words', 'w']);
   e.ok(['decide', 'keep it short', '--scope', 'all']);
@@ -111,6 +116,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
 
 test('views: show, list, owner, health, stats, board text and json, move and edit', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] ok', '--area', 'z', '--words', 'w']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
   assert.match(e.ok(['move', '3', '--top']), /3 is 1 of 3 in ready/);
@@ -138,6 +144,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
 
 test('the state the Health screen reads lists what was recorded in the owner\'s name and the rulings made without asking him', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
   e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
   e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'short']);
@@ -148,6 +155,7 @@ test('the state the Health screen reads lists what was recorded in the owner\'s 
 
 test('the state the Health screen reads gives the last 50 events as plain lines, the newest first', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   for (let i = 1; i <= 60; i++) e.ok(['add', `card ${i}`, '--c', '[see] it works', '--area', 'a', '--words', 'w']);
   const feed = e.json(['board']).feed;
   assert.equal(feed.length, 50);

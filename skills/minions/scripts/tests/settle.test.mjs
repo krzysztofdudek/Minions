@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, SCRIPT, PATIENCE, PROCESSES, parts } from './helpers.mjs';
+import { withEnv, script, SCRIPT, PATIENCE, PROCESSES, parts, beforeTracing } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -26,6 +26,7 @@ const moves = (e) => e.json(['next']).moves;
 
 function setup(e, lead) {
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   if (lead) e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', lead), '--words', 'use the script']);

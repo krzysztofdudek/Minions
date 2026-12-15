@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo } from './helpers.mjs';
+import { withEnv, makeRepo, beforeTracing } from './helpers.mjs';
 
 const record = (dir) => {
   const events = path.join(dir, '.minions', 'events');
@@ -13,12 +13,14 @@ function other(e, name) {
   const dir = path.join(e.base, name);
   makeRepo(dir);
   e.ok(['init', `${name} goal`, '--words', 'go'], { cwd: dir });
+  beforeTracing({ dir });
   return dir;
 }
 
 // the old board: a tree of three requirements, two quoting a source, and open cards under it linked to each other, besides a done card and a card under no requirement
 function oldBoard(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  beforeTracing(e);
   e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   fs.writeFileSync(path.join(e.dir, 'abc-1.txt'), 'Invoices\nEvery invoice shows the tax.\nThe total adds the lines.\n');
   e.ok(['source', 'jira:ABC-1', '--file', 'abc-1.txt']);

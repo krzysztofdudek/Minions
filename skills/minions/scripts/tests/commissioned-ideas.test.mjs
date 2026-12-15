@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, beforeTracing } from './helpers.mjs';
 import { setup, settle } from './engine-kit.mjs';
 
 test('an idea about work the owner accepted stays with the lead: the owner gets no write-up and no count for it; a product idea still waits for him', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   e.ok(['add', 'a product idea', '--kind', 'idea', '--plain', 'You would wait less.']);
@@ -20,7 +21,9 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
 
 test('once work has landed in a repository, a defect with no source is the lead\'s, while an idea or a task with no source still waits for the owner', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
+  e.ok(['add', 'the work works', '--kind', 'requirement', '--from', '1', '--plain', 'The work works.', '--c', '[see] it works', '--words', 'w']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--tag', 'feature:work', '--from', '2', '--words', 'w']);
   e.ok(['_engine', '--once']);
   await settle(e);
   e.ok(['_engine', '--once']);
@@ -32,15 +35,17 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.match(owner, /You would wait less/);
   assert.match(owner, /You would be told sooner/);
   assert.doesNotMatch(owner, /You would see it fail/);
-  assert.equal(e.json(['show', '2']).column, 'ideas');
-  assert.match(e.ok(['accept', '2', '--note', 'a fault in landed work']), /accepted 2/);
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+  assert.match(e.ok(['accept', '4', '--note', 'a fault in landed work']), /accepted 4/);
 }));
 
 test('a task filed from work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'the rest of it', '--from', '1', '--plain', 'You would find the rest sooner.']);
-  assert.equal(e.json(['show', '2']).column, 'ideas');
-  assert.match(e.ok(['accept', '2', '--note', 'it finishes the first card the owner commissioned']), /accepted 2/);
-  assert.equal(e.json(['show', '2']).column, 'ready');
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
+  e.ok(['add', 'the first card works', '--kind', 'requirement', '--from', '1', '--plain', 'The first card works.', '--c', '[see] it works', '--words', 'w']);
+  e.ok(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--from', '2', '--words', 'w']);
+  e.ok(['add', 'the rest of it', '--from', '3', '--plain', 'You would find the rest sooner.']);
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+  assert.match(e.ok(['accept', '4', '--note', 'it finishes the first card the owner commissioned']), /accepted 4/);
+  assert.equal(e.json(['show', '4']).column, 'ready');
 }));

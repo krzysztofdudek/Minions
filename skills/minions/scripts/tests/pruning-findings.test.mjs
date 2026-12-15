@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript, olderRecordCard } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, probeScript, olderRecordCard, beforeTracing } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -16,6 +16,7 @@ function inbox(e, label, data) {
 // requirement 1 is the owner's; card 2, cut from it, landed; the debt review it left is open
 function landedUnderRequirement(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
@@ -111,6 +112,7 @@ test('the record keeps each closed finding, so the count reads back with the fin
 
 test('the brief of a worker and of a reviewer lists every pruning in reach of its cards, each with its reason, and none outside', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['set', 'engine.tags', 'release:2.2.0', '--words', 'on']);

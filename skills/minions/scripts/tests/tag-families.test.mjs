@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, parts } from './helpers.mjs';
+import { withEnv, parts, beforeTracing } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 
 const PLAIN = 'The owner would lose time.';
@@ -13,12 +13,14 @@ const decision = (e, label) => e.events().filter((x) => x.do === 'decision').fin
 
 test('a family is recorded in lower case and the name is everything after the first colon', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'Release:0.3.0', '--tag', 'tag:Client:JB:east', '--tag', 'UX', '--words', 'w']);
   assert.deepEqual(card(e, 1).tags, [TAG, 'client:JB:east', 'UX']);
 }));
 
 test('an empty family, an empty name or a family that is no word is refused and nothing is recorded', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--words', 'w']);
   e.ok(['add', 'b', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '2', '--here']);
@@ -52,6 +54,7 @@ test('an empty family, an empty name or a family that is no word is refused and 
 
 test('a card carries several tags of one family, from add, edit, a list of cards and a found entry, which drops its release tags', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--tag', 'release:0.4.0', '--words', 'w']);
   assert.deepEqual(card(e, 1).tags, [TAG, 'release:0.4.0']);
   e.ok(['edit', '1', '--tag', TAG, '--tag', 'release:0.4.0', '--tag', 'release:0.5.0', '--words', 'w']);
@@ -66,6 +69,7 @@ test('a card carries several tags of one family, from add, edit, a list of cards
 
 test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a filter, a tick and in putting the tag away', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--words', 'w']);
   e.ok(['add', 'other', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'the release ships', '--kind', 'requirement', '--plain', 'The release ships.', '--words', 'w']);
@@ -102,6 +106,7 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
 
 test('a tag with a family names cards in a card list, after the prefix, and narrows the gate', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', '--plain', PLAIN, 'an idea', '--c', '[see] ok', '--kind', 'idea']);
   e.ok(['edit', '1', '--tag', TAG, '--words', 'w']);
   assert.match(e.ok(['accept', 'tag:Release:0.3.0', '--words', 'w']), /^accepted 1: ready/m);
@@ -118,6 +123,7 @@ test('a tag recorded before families existed is still found as it is written', w
 
 test('list tags prints the tags by family, those with none last, and --family narrows it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan', '--words', 'w']);
   e.ok(['add', '--plain', PLAIN, 'b', '--kind', 'idea', '--tag', TAG]);
   e.ok(['tag', 'epic:plan', '--title', 'The plan', '--words', 'w']);
@@ -141,6 +147,7 @@ test('list tags prints the tags by family, those with none last, and --family na
 
 test('a new tag from a caller that is not the session that leads the board is refused, and the refusal lists the tags by family', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan', '--words', 'w']);
   const r = e.run(['add', '--plain', PLAIN, 'b', '--tag', 'epic:new', '--by', 'agentA']);
   assert.equal(r.code, 1);
@@ -150,6 +157,7 @@ test('a new tag from a caller that is not the session that leads the board is re
 
 test('the tags of a family are listed in the order of their numbers', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   const releases = ['release:0.2.0', 'release:0.9.0', 'release:0.10.0', 'release:0.11.0'];
   e.ok(['add', 'a', '--c', '[see] ok', ...[...releases].reverse().flatMap((t) => ['--tag', t]), '--words', 'w']);
   assert.deepEqual(listed(e, ['--family', 'release']).map((t) => t.tag), releases);
@@ -159,6 +167,7 @@ test('the tags of a family are listed in the order of their numbers', withEnv({ 
 
 test('a tag with a space or a comma in its name is refused where it is filed, since no rule or card list could name it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  beforeTracing(e);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'q1', '--words', 'w']);
   const before = e.events().length;
   for (const args of [

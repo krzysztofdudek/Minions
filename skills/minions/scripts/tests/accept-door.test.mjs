@@ -199,16 +199,18 @@ test('his own task and work that is shown or recorded pass the door, and making 
   assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined]);
 }));
 
-test('a board traces from init: it asks no first question, holds a card with no agreed requirement behind it until his words take it in, next says its work is traced, and a board he takes out stays out', withEnv({}, (e) => {
+test('a board traces from init: it asks no first question, holds a card with no agreed requirement behind it, and his words do not take it in, next says its work is traced, and a board he takes out stays out', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
   assert.equal(e.json(['trace']).state, 'on');
   assert.equal(e.json(['owner']).trace, null, 'a board that traces asks no first question');
   assert.doesNotMatch(e.ok(['next']), /cannot be traced/);
-  owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
-  assert.equal(column(e, 1), 'ready', 'his own words take a card in');
+  const word = e.run(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.', ...words]);
+  assert.match(word.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included/);
+  e.ok(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
+  assert.equal(column(e, 1), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
+  assert.notEqual(e.run(['accept', '1', ...words]).code, 0, 'his words do not take it in');
   e.ok(['add', 'a fault', '--kind', 'defect', '--c', '[see] fixed', '--plain', 'Usterka.']);
-  assert.equal(column(e, 2), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
-  assert.match(owner(e, ['accept', '2']), /^accepted 2: ready/m);
+  assert.equal(column(e, 2), 'ideas');
   assert.equal(e.json(['owner']).trace, null, 'still no first question once the board holds work');
   assert.match(e.ok(['next']), /^this board traces its work since the owner started it on \d{4}-\d{2}-\d{2}, and its tree has no branch yet: write what the product already does/m);
   assert.match(e.json(['board']).trace.text, /^You started tracing this board's work on \d{4}-\d{2}-\d{2}: its tree grows as agents write what the product already does\.$/);
