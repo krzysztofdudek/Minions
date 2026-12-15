@@ -134,16 +134,18 @@ test('filed --ref answers a pass what is filed already; add --once refuses a sec
   assert.equal(e.json(['filed', '--ref', 'jira:A-1']).refs[0].cards.length, 3);
 }));
 
-test('a rule that accepts ref:<system> lets cards about that system into Ready, and nothing else', withEnv({}, (e) => {
+test('a rule that accepts ref:<system> lets cards about that system into Ready, and nothing else', withEnv({ traces: true }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['decide', 'tracker', '--accepts', 'ticket:jira', '--words', 'w']).code, 1);
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
-  assert.match(e.ok(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1']), /^1 ready \(rule D1\)/m);
-  assert.match(e.ok(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1']), /^2 ideas/m);
-  assert.match(e.ok(['add', 'no reference', '--plain', PLAIN]), /^3 ideas/m);
-  assert.match(e.ok(['add', 'a jira idea', '--plain', PLAIN, '--ref', 'jira:X-2', '--kind', 'idea']), /^4 ideas/m);
-  e.ok(['edit', '2', '--ref', 'jira:X-3']);
-  assert.equal(e.json(['show', '2']).column, 'ideas');
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
+  e.ok(['add', 'the tracker is read', '--kind', 'requirement', '--from', '1', '--plain', PLAIN, '--c', '[see] the tracker is read', '--words', 'w']);
+  assert.match(e.ok(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1', '--from', '2']), /^3 ready \(rule D1\)/m);
+  assert.match(e.ok(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1', '--from', '2']), /^4 ideas/m);
+  assert.match(e.ok(['add', 'no reference', '--plain', PLAIN, '--from', '2']), /^5 ideas/m);
+  assert.match(e.ok(['add', 'a jira idea', '--plain', PLAIN, '--ref', 'jira:X-2', '--kind', 'idea', '--from', '2']), /^6 ideas/m);
+  e.ok(['edit', '4', '--ref', 'jira:X-3']);
+  assert.equal(e.json(['show', '4']).column, 'ideas');
 }));
 
 test('a found entry of a report carries references; a record written before references reads with none', withEnv({}, (e) => {

@@ -434,8 +434,9 @@ function leftRunning(pgid) {
 }
 
 export class Env {
-  constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
+  constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false, traces = false } = {}) {
     this.processes = processes;
+    this.traces = traces;
     this.base = plain ? plainTmpDir() : tmpDir();
     const tmp = path.join(this.base, 'tmp');
     if (plain) fs.mkdirSync(tmp);
@@ -463,7 +464,15 @@ export class Env {
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
-  run(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
+  run(args, opts = {}) {
+    const r = this.runCommand(args, opts);
+    // a board that init makes stands as one written before tracing began, unless the test asks for tracing with traces: true
+    const at = args.indexOf('--root');
+    const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
+    if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'events'))) beforeTracing({ dir });
+    return r;
+  }
+  runCommand(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
     if (!processes && !startsProcess(args)) {
       const r = runInside(args, { cwd, env: this.env(env), input });
       if (r) return r;
@@ -694,6 +703,15 @@ export function trackEvents(repo, recordDir) {
   fs.writeFileSync(path.join(rec, '.gitignore'), 'local/\n');
   fs.rmSync(path.join(rec, 'loop'));
   git(repo, 'add', '--', rec);
+}
+
+// a record written before tracing began: the tracing record of its init is taken out, so the board starts with no tree and no answer
+export function beforeTracing(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((line) => !line.includes('"do":"trace"')).join('\n'));
+  }
 }
 
 export function parts({ meanwhile, blocks, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {

@@ -18,9 +18,11 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
   assert.match(e.ok(['next']), /1 card in Ideas waits for the word of the session that leads the board or the owner's: 2/);
 }));
 
-test('once work has landed in a repository, a defect with no source is the lead\'s, while an idea or a task with no source still waits for the owner', withEnv({}, async (e) => {
+test('once work has landed in a repository, a defect with no source is the lead\'s, while an idea or a task with no source still waits for the owner', withEnv({ traces: true }, async (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
+  e.ok(['add', 'it is made', '--kind', 'requirement', '--from', '1', '--plain', 'It is made.', '--c', '[see] it works', '--words', 'w']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--tag', 'feature:work', '--from', '2', '--words', 'w']);
   e.ok(['_engine', '--once']);
   await settle(e);
   e.ok(['_engine', '--once']);
@@ -32,6 +34,20 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.match(owner, /You would wait less/);
   assert.match(owner, /You would be told sooner/);
   assert.doesNotMatch(owner, /You would see it fail/);
-  assert.equal(e.json(['show', '2']).column, 'ideas');
-  assert.match(e.ok(['accept', '2', '--note', 'a fault in landed work']), /accepted 2/);
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+  assert.match(e.ok(['accept', '4', '--note', 'a fault in landed work']), /accepted 4/);
+  assert.equal(e.json(['show', '4']).column, 'ready');
+  assert.notEqual(e.run(['accept', '6', '--note', 'nobody sent it']).code, 0, 'a task with no source is not the lead\'s');
+  assert.equal(e.json(['show', '6']).column, 'ideas');
+}));
+
+test('a task caused by work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ git: false, traces: true }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
+  e.ok(['add', 'the first card works', '--kind', 'requirement', '--from', '1', '--plain', 'The first card works.', '--c', '[see] it works', '--words', 'w']);
+  e.ok(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--from', '2', '--words', 'w']);
+  e.ok(['add', 'the rest of it', '--caused-by', '3', '--plain', 'You would find the rest sooner.']);
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+  assert.match(e.ok(['accept', '4', '--note', 'it finishes the first card the owner commissioned']), /accepted 4/);
+  assert.equal(e.json(['show', '4']).column, 'ready');
 }));
