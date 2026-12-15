@@ -15,6 +15,39 @@ const drifts = async (e) => {
   e.ok(['verdict', 'V1', '--code', code]);
 };
 
+test("engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the lead and is no agent's: the owner is asked nothing; next, owner and health show it stalled", withEnv({}, async (e) => {
+  setup(e);
+  await stallReview(e);
+  const t = tick(e);
+  assert.doesNotMatch(t, /L1|Q1/);
+  tick(e);
+  assert.equal(of(e, 'question').length, 0);
+  assert.equal(of(e, 'lead.open').length, 0);
+  assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+  assert.deepEqual(coming(e), [['reviewer', 'V1', "the lead's decision: its reviewer ended 2 times without a verdict (last: failed, A3)"]]);
+  const next = e.ok(['next']);
+  assert.match(next, /^review open: V1 of B1 · cards 1 · reviewer r1 · stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)$/m);
+  assert.match(next, /^\d+\. V1 of B1 is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\); the engine starts it no more, and nothing lands meanwhile +→ minions review B1 {3}\(a fresh reviewer by hand\) {3}or {3}minions cancel B1 --why "…"$/m);
+  assert.match(next, /· stale 1 ·/);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^waiting on you: nothing$/m);
+  assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
+  const h = e.json(['health']).stalled;
+  assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
+  const view = e.json(['board']);
+  assert.equal(view.board.engine.waitsOnOwner, 0);
+  assert.deepEqual(view.waiting, []);
+  assert.deepEqual(view.settle, []);
+  assert.deepEqual(view.matters.map((x) => [x.kind, x.cards]), [['stalled', [1]]]);
+  assert.equal(view.titles['1'], view.columns.doing[0].cards[0].title);
+  assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [1]));
+  assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
+  assert.equal(view.roles.w1, 'worker');
+  assert.ok(view.feed.some((f) => /^worker A1 started on B1$/.test(f.text) && f.cards[0] === 1));
+  e.ok(['set', 'attempts', '3', '--words', 'one more try']);
+  assert.match(tick(e), /A4 reviewer r1 started on V1/);
+}));
+
 test('engine: a drift entry waits for the lead as a move of the console and goes to its thread, and the engine asks the owner nothing', withEnv({}, async (e) => {
   await drifts(e);
   assert.doesNotMatch(tick(e), /to the owner/);
