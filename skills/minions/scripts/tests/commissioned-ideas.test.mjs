@@ -14,7 +14,8 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
   assert.doesNotMatch(owner, /to be written up for you/);
   assert.deepEqual(e.json(['owner']).to_write_up, []);
   assert.doesNotMatch(e.ok(['next']), /to write up/);
-  assert.ok(e.json(['board']).settle.some((x) => x.kind === 'ideas' && JSON.stringify(x.cards) === '[2]'));
+  assert.ok(!e.json(['board']).settle.some((x) => x.kind === 'ideas'), 'no call takes it in: it waits for the session that leads the board');
+  assert.match(e.ok(['next']), /1 card in Ideas waits for the word of the session that leads the board or the owner's: 2/);
 }));
 
 test('once work has landed in a repository, a defect with no source is the lead\'s, while an idea or a task with no source still waits for the owner', withEnv({}, async (e) => {

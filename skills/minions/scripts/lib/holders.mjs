@@ -2,7 +2,7 @@ import { isProposal, carriedText, STOP_FREES } from './state.mjs';
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, shapeState, stallState } from './engine.mjs';
+import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, stallState } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
@@ -177,10 +177,12 @@ export class Holders {
   in_ideas(card) {
     const asked = this.holding(card);
     if (asked) return asked;
+    if (card.finding && card.remark) return held('the session that leads the board, or a rule of the owner\'s with from:remark, which lets in what a person asked on a pull request');
     if (card.finding) return held('the owner, who reads the findings agents filed at the release');
     if (isProposal(card) && !this.b.proposalAsks(card).length) return held('its branch, where it stays a proposal until work he ordered needs it, it comes back a third time or it goes against his words');
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
-    return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…" --line "…"`) });
+    if (card.kind === 'idea' || isProposal(card)) return held('the session that leads the board, which writes its plain line so that the owner can take it in');
+    return held('the session that leads the board, whose word or the owner\'s lets it in');
   }
 
   in_considering(card) {
@@ -210,7 +212,7 @@ export class Holders {
       return none('what blocks it');
     });
     if (blocking.length) return this.all(blocking);
-    if (b.unshaped(card)) return this.calls(shapeState(b), 'a criterion that says when it is done', [this.iso(this.since(card))], { move: ctx.cmd(`edit ${card.no} --c "…"`) });
+    if (b.unshaped(card)) return held('the session that leads the board, which writes what done means for it');
     if (ctx.noCheckout(card.repo)) return this.calls(cardCalls(ctx, 'away', card, this.things), `a checkout of ${card.repo} here`, [this.iso(this.since(card))], { move: ctx.cmd(`repo add ${card.repo} <its folder>`) });
     const lack = ctx.lacks(card);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });

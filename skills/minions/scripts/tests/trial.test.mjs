@@ -7,6 +7,7 @@ import { actsText } from '../lib/views.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
 import { partsEvent } from '../lib/asked.mjs';
+import { openLead } from '../lib/briefs.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -156,11 +157,11 @@ test('the question of a lead call counts as waiting on the owner', withEnv({}, (
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'no criterion', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would wait less.']);
+  e.ok(['consider', '1', '--note', 'worth a look']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  const t = e.ok(['_engine', '--once']);
-  assert.match(t, /L1 shape/);
-  assert.doesNotMatch(t, /to the owner/, 'with no lead runner the call waits for whoever leads the board');
+  openLead(engineCtx(e.dir, e.env()), 'considering', e.events().find((x) => x.do === 'card.add').id);
+  assert.doesNotMatch(e.ok(['_engine', '--once']), /to the owner/, 'with no lead runner the call waits for whoever leads the board');
   const lead = e.events().find((x) => x.do === 'lead.open');
   const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
   engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
