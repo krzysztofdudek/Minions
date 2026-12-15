@@ -4,22 +4,27 @@ import { withEnv, yesterday } from './helpers.mjs';
 
 const page = (n, ...more) => ['add', `page ${n}`, '--c', '[see] the page shows', '--plain', 'A reader would miss this page.', ...more];
 
-test('the words of the owner sign acts for one hour after their first use: one command over ten cards passes, and the same words a day later are refused', withEnv({ git: false }, (e) => {
+test('the same words of the owner sign acts a day later; --said is no flag; the short table of his acts still refuses an act without words', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (let n = 1; n <= 10; n++) e.ok(page(n));
   e.ok(['accept', '1-10', '--words', 'take all ten']);
-  const accepted = e.events().filter((x) => x.do === 'card.accept');
-  assert.deepEqual(accepted.map((x) => [x.by, x.words, x.cards.length]), [['owner', 'take all ten', 10]]);
-  e.ok(page(11, '--words', 'take all ten'));
-  assert.equal(e.events().at(-1).words, 'take all ten', 'within the hour the same words sign another act');
+  assert.deepEqual(e.events().filter((x) => x.do === 'card.accept').map((x) => [x.by, x.words, x.cards.length]), [['owner', 'take all ten', 10]]);
 
   yesterday(e);
+  e.ok(page(11, '--words', '  take  all ten '));
+  assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['owner', '  take  all ten '], 'a day later the same words still sign');
+  assert.equal(e.json(['show', '11']).column, 'ready');
+
   const before = e.events().length;
-  const spent = e.run(page(12, '--words', '  take  all ten '));
-  assert.equal(spent.code, 1, spent.all);
-  assert.match(spent.err, /the owner's words "take all ten" first signed an act at \d{4}-\d\d-\d\d \d\d:\d\d UTC, and his words sign acts for one hour after their first use: they do not sign this one; when he gave the same words again for this act, --said gives the moment he gave them; nothing is recorded/);
-  assert.match(spent.err, /^try: .*--words "<what the owner says about this act now>" --said "<the moment he said it>"$/m);
+  const said = e.run(page(12, '--words', 'Tak', '--said', '2026-12-15T09:30Z'));
+  assert.equal(said.code, 2, said.all);
+  assert.match(said.err, /add has no option --said; nothing is recorded/);
+  assert.equal(e.events().length, before, '--said records nothing');
+
+  const bare = e.run(['goal', 'a second goal']);
+  assert.equal(bare.code, 1, bare.all);
+  assert.match(bare.err, /the goal is the owner's: it needs his exact words/);
   assert.equal(e.events().length, before);
-  e.ok(page(12, '--words', 'and page twelve too'));
-  assert.equal(e.events().at(-1).words, 'and page twelve too');
+  e.ok(['goal', 'a second goal', '--words', 'take all ten']);
+  assert.equal(e.events().at(-1).by, 'owner');
 }));

@@ -75,7 +75,7 @@ test('a found entry or a review finding is filed as a task or a defect unless it
   inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w' }] });
   const noCriterion = e.run(['verdict', 'V1', '--code', codeOf(d)]);
   assert.equal(noCriterion.code, 1);
-  assert.match(noCriterion.all, /finding 1 \("a refund prints a receipt"\) has no \[run\] or \[see\] criterion; give it "criteria": .*; nothing is recorded/);
+  assert.match(noCriterion.all, /finding 1 \("a refund prints a receipt"\) has no \[run\] or \[see\] criterion; give it "done": .*; nothing is recorded/);
   assert.doesNotMatch(noCriterion.all, /or a "probe" that fails now/, 'a probe does not stand for the criterion of a finding beyond what is written');
   inbox(e, 'V1', { findings: [
     { beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w', done: ['[see] a refund prints a receipt'] },
@@ -141,7 +141,7 @@ test("accepting a filed finding with the owner's words takes it into Ready with 
   for (const n of [defect, lead]) {
     const refused = e.run(['accept', String(n), '--note', 'a buyer meets it', '--line', 'Wzięte.', ...(n === defect ? ['--under', '2.1'] : [])]);
     assert.equal(refused.code, 1);
-    assert.match(refused.all, new RegExp(`card ${n} is a finding an agent filed: .*only the owner's words take it in; nothing is recorded`));
+    assert.match(refused.all, new RegExp(`card ${n} is a finding an agent filed: .*only the owner's words take it in, or the lead when a named test of it fails at the tip of the target; nothing is recorded`));
     assert.equal(column(e, n), 'ideas');
   }
   assert.match(owner(e, ['accept', String(defect), '--under', '2.1']), new RegExp(`^accepted ${defect}: ready`, 'm'));
