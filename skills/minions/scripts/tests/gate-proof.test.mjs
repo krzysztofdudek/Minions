@@ -18,8 +18,7 @@ const results = (lines, dir) => commitFile(dir, 'results.txt', `${lines.join('\n
 const reasonsOf = (out) => out.match(/^not ready: (.*)$/m)?.[1] ?? '';
 const idOf = (e, title) => e.events().find((x) => x.do === 'card.add' && x.title === title).id;
 
-function landCard(e, no, file) {
-  const wt = wtOf(e.ok(['dispatch', String(no)]));
+function landCard(e, no, file, wt = wtOf(e.ok(['dispatch', String(no)]))) {
   commitFile(wt, file, `${no}\n`, `work of ${file}`);
   const batch = e.json(['show', String(no)]).batch;
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });
@@ -91,11 +90,13 @@ const FORMER = [
     e.ok(['set', 'land.auto', 'false', '--words', 'w']);
     e.ok(['set', 'intake', 'open', '--words', 'w']);
     e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
+    // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
+    const wt = wtOf(e.ok(['dispatch', '1']));
     tree(e);
     e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
     e.ok(['engine', 'on', '--words', 'w']);
     e.ok(['engine', 'off', '--words', 'w']);
-    landCard(e, 1, 'footer.txt');
+    landCard(e, 1, 'footer.txt', wt);
     e.ok(['see', '1', '--note', 'looked', '--by', 'tester']);
     const debt = e.ok(['review', '--debt']);
     const label = debt.match(/^(V\d+) open/m)[1];
@@ -176,9 +177,11 @@ test('requirements counts the cards worked with no requirement behind them', wit
   e.ok(['set', 'intake', 'open', '--words', 'w']);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
   assert.equal(e.json(['show', '1']).column, 'ready');
+  // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
+  const wt = wtOf(e.ok(['dispatch', '1']));
   tree(e);
   assert.equal(e.json(['trace']).state, 'on');
-  landCard(e, 1, 'footer.txt');
+  landCard(e, 1, 'footer.txt', wt);
   assert.match(e.ok(['requirements']), /^worked with no requirement behind them: 1 card \(1\)$/m);
   assert.deepEqual(e.json(['requirements']).worked_unbacked, [1]);
 }));

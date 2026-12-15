@@ -134,8 +134,7 @@ test('the wall\'s "decided without you", its matter rows and the sheet of what w
   assert.deepEqual(waiting.map((r) => r.handle), ['Q6', 'Q5', '7'], `what is read as his and hard to undo first: ${JSON.stringify(waiting)}`);
   assert.match(waiting[0].text, /^hard to undo .*The decision model read it as yours and hard to undo · outward: .*Tell an agent: Q6: 1 \(/);
   assert.match(waiting[1].text, /The decision model read it as yours and easy to undo · product: /);
-  assert.match(waiting[2].text, /Receipts could print darker\..*Tell an agent: 7: put away \(nobody works on it until you bring it back\) · 7: drop \(it leaves the board\)/, 'the idea waits on him, in its plain line, with what to tell an agent');
-  assert.doesNotMatch(waiting[2].text, /7: accept/, 'no requirement stands behind the idea, so the door refuses it and the sheet offers no accept');
+  assert.match(waiting[2].text, /Receipts could print darker\..*Tell an agent: 7: put away \(nobody works on it until you bring it back\) · 7: drop \(it leaves the board\)/, 'the idea waits on him, in its plain line, with what to tell an agent: with no requirement behind it his words do not take it in');
 
   for (const r of [...matters, ...waiting]) {
     const outside = r.text.split(/[^\w.]+/).filter((t) => t && t !== r.handle && /^(?:[QDBPVALRC]\d+|\d{2,})$/.test(t) && !/^\d\d$/.test(t));

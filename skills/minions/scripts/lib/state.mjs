@@ -11,6 +11,7 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
+import { doorHold, withinHold, partsText } from './within.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what frees a card that stopped twice on the same thing
@@ -1290,6 +1291,14 @@ export class Board {
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
+      // work taken in goes out only under an agreed requirement, and only as far as the decision model reads it within that requirement
+      // a requirement behind it that changed since agreed, is stale or pruned holds it under its own name instead
+      if (card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned', 'readagain'].includes(x.kind))) {
+        const door = doorHold(this, card);
+        const read = door ? null : withinHold(this, card);
+        if (door) out.push({ kind: 'unbacked', why: door });
+        else if (read) out.push(read);
+      }
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
@@ -2056,8 +2065,32 @@ export class Board {
     return [...this.batches.values()].filter((x) => x.built && (x.built.decisions.includes(id) || x.built.defaults.includes(id)));
   }
 
+  // builtUnder lists every board-wide rule for every batch, so an overturn of such a rule holds on the words of the rule, never on that list alone
+  reachedUnder(id) {
+    const built = this.builtUnder(id);
+    const d = this.decisions.get(id);
+    if (!d || this.decisionReach(d).filters.length) return built;
+    const words = nameWords(d.text);
+    return built.filter((x) => this.cardsOf(x.active.length ? x.active : x.cards).some((c) => [...this.namesOf(c)].some((n) => mentionedIn(words, n))));
+  }
+
+  namesOf(card) {
+    return this.m(`names:${card.id}`, () => {
+      const out = new Set();
+      for (const id of this.lineage(card)) {
+        const c = this.cards.get(id);
+        if (!c) continue;
+        out.add(String(c.no));
+        const segments = (c.area ?? '').split('/').filter(Boolean);
+        for (let i = 1; i <= segments.length; i++) out.add(nameWords(segments.slice(0, i).join('/')));
+        for (const t of c.tags ?? []) for (const x of [t, ...this.tagAncestors(t)]) out.add(nameWords(x));
+      }
+      return out;
+    });
+  }
+
   heldIfEnded(id) {
-    return this.builtUnder(id).filter((x) => x.state === 'open' || x.state === 'reported');
+    return this.reachedUnder(id).filter((x) => x.state === 'open' || x.state === 'reported');
   }
 
   decisionsFor(role, cards, at) {
@@ -2717,6 +2750,8 @@ export function blockerText(x) {
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   if (x.kind === 'stopped') return stoppedText(x.hold);
+  if (x.kind === 'unbacked') return x.why.kind === 'unagreed' ? `${x.why.changes.map((ch) => `C${ch.no}`).join(' ')}, waiting for the owner's yes` : 'no agreed requirement behind it';
+  if (x.kind === 'beyond') return `the decision model, which reads it beyond its requirement: ${partsText(x)}`;
   return `Q${x.question.no}`;
 }
 
@@ -2784,6 +2819,8 @@ const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
 const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
+const nameWords = (s) => String(s ?? '').toLowerCase().replace(/[:_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const mentionedIn = (words, name) => (/^\d+$/.test(name) ? new RegExp(`(?<![\\p{L}\\d.])${name}(?![\\p{L}\\d]|\\.\\d)`, 'u') : sayingRe(name, 'iu')).test(words);
 
 // one clause in another language may hold the change he asks for
 function addsNothing(rest, said, others) {
@@ -3515,6 +3552,16 @@ const HANDLERS = {
       if (c) pinAgreed(c, e);
     }
   },
+  // an agreement that carried no owner's words is taken back: the requirement keeps its place, children, tests and cards, and waits for his yes
+  'card.demote'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c?.kind !== 'requirement' || !c.accepted) continue;
+      c.demoted = { was: c.accepted, by: e.by, n: e.n, at: e.at };
+      c.accepted = null;
+      c.agreed = null;
+    }
+  },
   // the criterion of a text in force a defect breaks, named when it is taken into work
   'card.under'(b, e) {
     const c = b.cards.get(e.card);
@@ -3768,7 +3815,7 @@ const HANDLERS = {
   },
   sift(b, e) {
     if (e.on == null) return;
-    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), by: e.by, n: e.n, at: e.at };
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at };
     b.sifts.push(s);
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
