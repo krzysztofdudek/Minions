@@ -214,13 +214,13 @@ export class Tick {
     return id;
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key, seat }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, here, prompt, key, seat }) {
     if (!seat && !this.canStart()) return null;
     const taken = seat ?? this.seat(ref);
     if (!taken) return null;
     let a;
     try {
-      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key });
+      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, here, prompt, key });
     } finally {
       if (a) fillSeat(this.ctx.env, taken, a);
       else freeSeat(this.ctx.env, taken);
@@ -228,7 +228,7 @@ export class Tick {
     return a;
   }
 
-  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
+  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, here, prompt, key }) {
     const b = this.b;
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
@@ -236,7 +236,7 @@ export class Tick {
     const choice = chooseAgent(b, role === 'visit' ? 'worker' : role, cards);
     let a;
     try {
-      const text = typeof prompt === 'function' ? prompt(repoDir, AGENT_TOKEN) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`, null, AGENT_TOKEN);
+      const text = typeof prompt === 'function' ? prompt(repoDir, AGENT_TOKEN) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote || here ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`, null, AGENT_TOKEN);
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
         choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
@@ -267,7 +267,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: batch.bring, here: batch.here, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
 
