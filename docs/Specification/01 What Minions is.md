@@ -103,8 +103,8 @@ Every board has them from its first command, with no decision of its own, and no
    Nothing the tool writes, and nothing it tells an agent to write, into a repository a board works on names Minions, uses a label of the board or carries a card number: no commit message or trailer, branch, tag, ref, file, comment, test, pull request or changelog line (8.1, 8.2, 13).
    The tool recognises its own work from its record.
    The Minions repository itself is the one exception.
-5. **No agent loads the machine.**
-   The worker's and the reviewer's briefs forbid a check marked heavy, a load run, a CPU burner and a test run in a loop to show slowness: a heavy check, such as a whole suite, and a measurement under load run on the CI, never on the machine the agents share (4, 8.1, 8.2).
+5. **No agent runs a heavy check.**
+   A check marked heavy, such as a whole suite, is never run by an agent: the worker's brief lists it as `(heavy: do not run it)` and the reviewer's says never to start one; it runs where the board runs it, such as on the CI (4, 8.1, 8.2).
    In this repository `scripts/test.sh` refuses to run the whole suite outside GitHub Actions (13).
 6. **The push branch.**
    With `push.branch` set, the engine pushes the target's tip there after landings, never forced, follows its CI and files a defect for a red run; `main` on the remote moves only at a release (4, 11.1, step 2b).

@@ -5,7 +5,6 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
 
-const NO_LOAD = /Load nothing here: no heavy check, load run, CPU burner or looped test\./;
 const NO_TRACE = /Nothing you write into the repository names Minions, a board label \(B12, P12\) or a card number: no code, comment, test, file, commit message, branch or pull request; the Minions repository itself is the one exception\./;
 
 function freshBoard(e) {
@@ -39,13 +38,12 @@ test('a fresh board with no decisions speaks English of its own: its briefs, dig
   assert.match(reviewer, /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here/);
 }));
 
-test('a fresh board with no decisions tells its worker and reviewer to leave no trace of the board in the repository and to load nothing on purpose, marks a heavy check not to be run, and tells no agent to clean up', withEnv({}, (e) => {
+test('a fresh board with no decisions tells its worker and reviewer to leave no trace of the board in the repository and never to run a check marked heavy, and tells no agent to clean up', withEnv({}, (e) => {
   const { worker, reviewer, lead } = freshBoard(e);
   assert.doesNotMatch(worker, /## (Boundaries|Rules in force for you)/);
   assert.match(worker, NO_TRACE);
-  assert.match(worker, NO_LOAD);
   assert.match(worker, /^full: .* \(heavy: do not run it\)$/m);
-  assert.match(reviewer, /^1\. Do not repeat a run the tool recorded green on this commit\. Load nothing here: no heavy check, load run, CPU burner or looped test\./m);
+  assert.match(reviewer, /^1\. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy\./m);
   assert.match(reviewer, /A sign of the board written into the repository \(Minions, a board label, a card number\) is a finding, unless it is Minions itself\./);
   for (const [name, text] of Object.entries({ worker, reviewer, lead })) {
     assert.doesNotMatch(text, /clean(?:ing)? up|clean-up|tidy|worktree remove|remove (?:your|the|its) (?:checkout|branch|container|temporary)/i, `${name} tells an agent to clean up`);
