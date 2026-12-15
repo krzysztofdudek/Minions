@@ -82,12 +82,6 @@ if (label === 'B1' && !fs.existsSync(once)) {
   m('report', 'B1');
 } else m('report', label, '--done', 'all');
 `;
-export const LEAD = `${HEAD}const brief = m('brief', label).stdout;
-const q = brief.match(/answer (Q\\d+)/)[1];
-m('answer', q, 'use sqlite');
-m('lead', label, '--note', 'answered ' + q);
-`;
-
 export function runner(e, name, code) {
   return `${script(e, name, code)} {prompt}`;
 }
@@ -138,10 +132,6 @@ export function serveUntilUrl(e, extra = []) {
     child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
   });
 }
-export const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-m('lead', label, '--note', 'asked the owner');
-`;
-
 export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;
 
 export async function stallReview(e) {
