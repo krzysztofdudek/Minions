@@ -294,7 +294,7 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 - `--under <requirement>.<n>`: `<n>` is the criterion's number as `show <requirement>` prints it. Takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
 - `accept <requirement> --note "…" [--about "…" --decided "…" --means "…"]`: the session agrees a requirement in a branch set to `decide`, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. The write-up, which he reads later, is required for a requirement brought for a fault a defect shows: `--about "…"` what it is about, `--decided "…"` what was decided, `--means "…"` what it means for him.
 
-**No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused without his words, records nothing, and prints what the decision model (`sift`, below) offers; with his words it goes in. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
+**No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, his words included, records nothing, and prints what the decision model (`sift`, below) offers; once a requirement or change is filed with it, his one yes takes both in. With the decision model on, a card with a requirement behind it is read against that requirement first: one read as promising beyond or against it at `sift.beyond` or more is refused with each such part named and the two ways to mend it, and one the model gives no answer on waits with why; only that reading is recorded. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
 #### `consider`
 
@@ -805,7 +805,7 @@ minions quote context <system>:<key>#<lines>…
 
 #### `sift`
 
-Console, or a session beside the board. Asks the decision model, when the owner turned it on. On an agent's question to him it reads by itself `yours and hard to undo`, `yours and easy to undo` or `an agent could decide this`, with why. Its answers are never proof: it creates, closes, moves and changes nothing, and the lead or the owner acts on it with the commands they already have. With the model off the command is refused and prints how to turn it on.
+Console, or a session beside the board. Asks the decision model, when the owner turned it on. At the door it reads by itself each card against the requirement it hangs under (`accept`, `dispatch`, the engine, `gate`, and again after an `edit` of a card it read), and that reading alone holds work: a card read beyond or against its requirement at `sift.beyond` or more stays out of work until it is mended. On an agent's question to him it reads by itself `yours and hard to undo`, `yours and easy to undo` or `an agent could decide this`, with why. Its other answers are never proof: they create, close, move and change nothing, and the lead or the owner acts on them with the commands they already have. With the model off the command is refused and prints how to turn it on.
 
 ```
 minions sift <requirement>
@@ -825,7 +825,7 @@ Console. Opens a batch of ready cards and prints the prompt that raises its work
 
 `minions dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--carrier <thread id or label>] [--force]`
 
-- `<cards>`: the cards of the batch. All must be ready, shaped (with at least one criterion or probe), not blocked and of one repository. Blocked means waiting: on an `--after` card not done, on an open question that holds it (`--blocks`), on a requirement it came from that changed or is stale, on a pruning that covers it, or on the release (a probe reads `CHANGELOG.md`). A card outside the engine's tags is dispatched all the same, and the answer says so.
+- `<cards>`: the cards of the batch. All must be ready, shaped (with at least one criterion or probe), not blocked and of one repository. Blocked means waiting: on an `--after` card not done, on an open question that holds it (`--blocks`), on a requirement it came from that changed or is stale, on a pruning that covers it, on the release (a probe reads `CHANGELOG.md`), on an agreed requirement behind it on a board that traces its work (`no agreed requirement behind it`, whoever accepted it), or, with the decision model on, on that model's reading of it as promising beyond or against its requirement. A card in Ready that has no reading for its texts as they stand is read at dispatch, one call; the engine's hand-out reads it the same way and passes over a card it holds. A card outside the engine's tags is dispatched all the same, and the answer says so.
 - `--worker <name>`: the worker's name. Default `w<no>`.
 - `--model "<text>"`: the model to record for the worker. Without it the output says which table line gives it, or that the choice is yours.
 - `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD.
@@ -840,6 +840,8 @@ Common refusals and the next move:
 - An open batch holds the area: wait for it, or use `--force`.
 - `no checkout of <name> here`: run `minions repo add <name> <its folder>`. The card stays in Ready.
 - `card <n> waits for the release`: a probe reads `CHANGELOG.md`, so a batch may not edit it. Wait for `minions release`.
+- `card <n> has no agreed requirement behind it`: put it under the requirement it builds or keeps (`home <card> <requirement>`), or bring the requirement or change it needs with it for his one yes. The card stays in Ready.
+- `card <n> promises what requirement <r> does not, as the decision model reads it`: edit the card so it promises only what the requirement says (the edit asks the model again), or bring the change the requirement needs with it (`edit <requirement> --add-c "…" --with <card>`) for his one yes. With no answer from the model the card waits, and the next dispatch or round asks again.
 - With `deliver pr`, cards of more than one request (cards under different outside references): dispatch them apart, as the refusal's `do:` line says.
 - A stack (batches whose pull requests each stand on the one below) deeper than `pr.depth`: wait for the pull request below to land.
 
@@ -1123,7 +1125,7 @@ Console. The protection change is fine. The flag clears. On a batch that came ba
 
 Console; `--over` his words. Checks release readiness, and holds only on proof: open cards and a blocker waiting in ideas, a check red or with no run at the tip, debt, his ticks waiting, and an open question that blocks an open card. A check with no run at the tip runs then, unless a green run of the push branch's CI at the tip counts for it: the gate never starts a check that reads CI. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
-Beside them it prints, holding nothing: the requirements not delivered, a delivered one no longer proven at the tip, what is not in the tree (`outside`), work landed with no requirement behind it, and the questions that block no card. A probe of a done card runs at no gate.
+Beside them it prints, holding nothing: the requirements not delivered, a delivered one no longer proven at the tip, what is not in the tree (`outside`), work landed with no requirement behind it, each card of the release the decision model reads as promising beyond its requirement (with the model on, every card of the tag that went into work and is not released is read, one call for each card with no reading for its texts as they stand), and the questions that block no card. A probe of a done card runs at no gate.
 
 Since the rule that work stands under a requirement took hold it also holds the release for:
 - a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;

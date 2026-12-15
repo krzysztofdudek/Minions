@@ -337,6 +337,7 @@ A card that comes back by `consider --back`, `reopen`, `return`, `cancel` or `re
 `accept <defect> --under <requirement>.<n>` on a defect accepted already records only what it breaks: a link, which takes nobody's words.
 A card in work (in a batch, or carried) finishes as it is.
 A fix for a check red on the target goes to work at once; once landed it stays in Checking until a requirement backs it.
+With the decision model on, a card with a requirement behind it is also read against that requirement at `accept`, `dispatch` and the engine's hand-out (4.2): a card is a cut of its requirement, so one whose line for the owner or a criterion the model reads as promising beyond or against it, at `sift.beyond` or more, is refused by `accept` and held in Ready with the blocker `the decision model, which reads it beyond its requirement: …`, until an edit keeps it within (the edit asks again) or the change the requirement needs is brought with it for his one yes.
 `owner` shows one line with how many accepted cards wait for a requirement (`<k> cards wait for a requirement before anyone works them: the lead puts each under one, in rank order`), and `next` lists them in rank order with the command that backs the first.
 
 The engine's first start or round under this rule, on a board that traces its work, records `door.start` with the target's tip.

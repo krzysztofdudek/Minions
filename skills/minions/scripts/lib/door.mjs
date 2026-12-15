@@ -72,25 +72,29 @@ function commissionBacks(b, card) {
   return card.kind === 'defect' && b.landedIn(card.repo ?? null);
 }
 
-// Why a card has no agreed requirement behind it, or null when it has one or needs none: the owner's words that file or accept it back it, so does an
-// agreed requirement it stands under, and a defect is backed by what it names. kind: argues (it says a text is wrong), unagreed (its change waits for
-// his yes), none (nothing that can back work stands above it). commission: the owner's commission of the work it is missing from backs it too.
+// Why a card has no agreed requirement behind it, or null when it has one or needs none: an agreed requirement it stands under backs it, and a defect is
+// backed by what it names. The owner's words back no card by themselves: only the requirement or change he files with it, which his one yes agrees with
+// the card. kind: argues (it says a text is wrong), unagreed (its change waits for his yes), none (nothing that can back work stands above it).
+// commission: the work the owner commissioned backs what is missing from it.
 export function unbacked(b, card, { words = false, light = false, commission = false } = {}) {
   if (card.kind === 'requirement' || exempt(card)) return null;
-  if (words || card.accepted?.rule === 'owner') return null;
   if (card.kind === 'defect' && namesWhat(card)) return null;
-  if (card.argues) return { kind: 'argues' };
+  // a finding that argues with a text stands under the requirement it argues with: his words take it in from there, as any card under one
+  if (card.argues && !words) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
-  if (open.length) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
+  if (open.length) return words ? null : { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
   if (commission && commissionBacks(b, card)) return null;
   const reqs = nearestRequirements(b, card);
-  const backs = reqs.filter((r) => (light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r) })));
+  const backs = reqs.filter((r) => {
+    const laid = bringsFirstCriteria(b, card, r);
+    return light ? standsLight(b, r, laid) : !unprovable(b, r, { laid });
+  });
   return backs.length ? null : { kind: 'none', reqs };
 }
 
 // what unprovable reads, without the requirement's column or stage: those read the cards under it, so a card's own column cannot ask them
-function standsLight(b, r) {
-  if (r.mark || !r.accepted || !r.criteria.length || b.seriesParked(r)) return false;
+function standsLight(b, r, laid = false) {
+  if (r.mark || !r.accepted || (!laid && !r.criteria.length) || b.seriesParked(r)) return false;
   if (b.prunedBy(r).length || b.staleQuotes(r).length || b.staleAbove(r).length) return false;
   return treeIndex(b).at.has(r.id);
 }
