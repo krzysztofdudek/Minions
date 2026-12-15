@@ -77,30 +77,19 @@ test('with a lead runner the engine raises one lead call per thing and none for 
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '5']]);
 }));
 
-test('a lead that ends as often as attempts allows without settling an idea leaves it to whoever leads the board: the owner is not asked, it is a move of the console, and the call closes once the idea no longer waits', withEnv({}, async (e) => {
+test('an idea about work he commissioned raises no lead call: it waits for the session that leads the board, which next names, and the owner is not asked', withEnv({}, async (e) => {
   setup(e, DIES);
-  e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
   e.ok(['add', 'an idea', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  assert.match(tick(e), /L1 ideas\n.*A1 lead lead started on L1/);
-  const server = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
-  const held = moves(e).filter((x) => x.settle);
-  fs.rmSync(server);
-  assert.deepEqual(held, [], 'while the lead works on it, the engine holds the move');
-  await settle(e);
-  assert.match(tick(e), /A2 lead lead started on L1/);
-  await settle(e);
-  assert.doesNotMatch(tick(e), /to the owner|lead started/);
+  assert.doesNotMatch(tick(e), /L\d|lead started/);
   tick(e);
-  tick(e);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 0], 'one call and no question, however many rounds pass');
-  assert.equal(moves(e).filter((x) => x.settle).length, 1, 'the idea is the console\'s move');
-  e.ok(['drop', '2', '--why', 'not worth doing']);
-  tick(e);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
-  assert.deepEqual(e.json(['owner']).waiting, []);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [0, 0], 'no call and no question, however many rounds pass');
   assert.deepEqual(moves(e).filter((x) => x.settle), []);
+  assert.deepEqual(moves(e).filter((x) => /in Ideas wait/.test(x.text)).map((x) => [x.text, x.cmd]), [['1 card in Ideas waits for the word of the session that leads the board or the owner\'s: 2', 'minions accept 2 --note "…"']]);
+  assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, whose word or the owner's lets it in$/m);
+  assert.deepEqual(e.json(['owner']).waiting, []);
+  e.ok(['drop', '2', '--why', 'not worth doing']);
+  assert.deepEqual(moves(e).filter((x) => /in Ideas wait/.test(x.text)), []);
 }));
 
 test('without a lead runner the engine raises no call: next lists each thing as a move of the console; a question to the owner about it takes the move away, and his answer brings it back to be acted on; gate counts the tick all along', withEnv({}, (e) => {
@@ -177,13 +166,10 @@ m('lead', label, '--note', 'nothing to do');
   assert.equal(e.json(['show', 'L1']).state, 'closed');
 }));
 
-test('a no to a tag\'s tick, or an answer in free words, is acted on: the lead files a card for what is missing and closes its call with it; once that card is done the owner is asked about the tag again', withEnv({}, async (e) => {
+test('a no to a tag\'s tick, or an answer in free words, is acted on: the lead call leaves the card for what is missing to the session that leads the board, which files it; once that card is done the owner is asked about the tag again', withEnv({}, async (e) => {
   const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-if (label === 'L1') {
-m('add', 'the export', '--c', 'the export opens', '--tag', 'rel', '--caused-by', '1', '--plain', 'Without the export you cannot show the release to users.');
-m('accept', '2', '--note', 'the export finishes the release he has not ticked');
-m('lead', label, '--note', 'filed the export he says is missing', '--made', '2');
-} else m('lead', label, '--note', 'nothing to do');
+if (label === 'L1') m('lead', label, '--waits', '--note', 'he says the export is missing');
+else m('lead', label, '--note', 'nothing to do');
 `;
   setup(e, FILES);
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
@@ -195,9 +181,12 @@ m('lead', label, '--note', 'filed the export he says is missing', '--made', '2')
   await settle(e);
   const first = brief(e, 'L1');
   assert.match(first, /The owner answered Q1 about it: "no, the export is missing"; act on what he said\./);
-  assert.match(first, /add "<what is missing>" --c "<what he can check>" --tag rel/);
-  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
-  assert.equal(e.json(['show', '2']).column, 'ready', 'the card finishes work he commissioned, so it goes into Ready');
+  assert.match(first, /a card for what he says is missing is filed and taken into Ready by the session that leads the board, never by a call/);
+  assert.doesNotMatch(first, /accept <card>/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed as waiting for the lead');
+  e.ok(['add', 'the export', '--c', 'the export opens', '--tag', 'rel', '--caused-by', '1', '--plain', 'Without the export you cannot show the release to users.', '--from', 'Q1']);
+  e.ok(['accept', '2', '--note', 'the export finishes the release he has not ticked']);
+  assert.equal(e.json(['show', '2']).column, 'ready', 'the session takes the card in');
   assert.deepEqual(moves(e).filter((x) => x.settle), [], 'the tag waits for that card, which is not done yet');
   e.ok(['done', '2', '--words', 'w']);
   assert.match(tick(e), /L2 tick\n/, 'once that card is done, the owner is asked about the tag again');
@@ -207,13 +196,10 @@ m('lead', label, '--note', 'filed the export he says is missing', '--made', '2')
   assert.doesNotMatch(again, /act on what he said/, 'his answer to the earlier question was acted on already');
 }));
 
-test('a free answer to a card\'s tick is acted on the same way: the lead files a card caused by the card, and its tick comes back once that card is done', withEnv({}, async (e) => {
+test('a free answer to a card\'s tick is acted on the same way: the session that leads the board files a card caused by the card, and its tick comes back once that card is done', withEnv({}, async (e) => {
   const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
-if (label === 'L1') {
-m('add', 'the list', '--c', 'the list shows the export', '--caused-by', '1', '--plain', 'Without the list the screen is empty.');
-m('accept', '2', '--note', 'the list finishes the screen he has not ticked');
-m('lead', label, '--note', 'filed the list he says is missing', '--made', '2');
-} else m('lead', label, '--note', 'nothing to do');
+if (label === 'L1') m('lead', label, '--waits', '--note', 'he says the list is empty');
+else m('lead', label, '--note', 'nothing to do');
 `;
   setup(e, FILES);
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
@@ -223,8 +209,10 @@ m('lead', label, '--note', 'filed the list he says is missing', '--made', '2');
   await settle(e);
   const first = brief(e, 'L1');
   assert.match(first, /The owner answered Q1 about it: "no, the list is empty"; act on what he said\./);
-  assert.match(first, /add "<what is missing>" --c "<what he can check>" --caused-by 1 --plain/);
-  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
+  assert.match(first, /a card for what he says is missing is filed and taken into Ready by the session that leads the board, never by a call/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed as waiting for the lead');
+  e.ok(['add', 'the list', '--c', 'the list shows the export', '--caused-by', '1', '--plain', 'Without the list the screen is empty.', '--from', 'Q1']);
+  e.ok(['accept', '2', '--note', 'the list finishes the screen he has not ticked']);
   assert.deepEqual(moves(e).filter((x) => x.settle), [], 'the card\'s tick waits for the card it filed, which is not done yet');
   e.ok(['done', '2', '--words', 'w']);
   assert.match(tick(e), /L2 tick on 1/, 'once that card is done, the owner is asked about the card again');
@@ -329,7 +317,7 @@ test('ten cards of one tag taken into consideration by a live console raise no l
   assert.deepEqual(calls[0].cards.map((id) => e.events().find((x) => x.id === id).no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   const brief = e.ok(['brief', 'L1']);
   assert.match(brief, /^10 cards of the tag rel are in consideration, and they are settled together\. Card 1 \(idea 1\)/m);
-  assert.match(brief, /letting 1 2 3 4 5 6 7 8 9 10 into Ready is the owner's, and the lead puts it to him: minions lead L1 --waits --note/);
+  assert.match(brief, /letting 1 2 3 4 5 6 7 8 9 10 into Ready takes the owner's words or the session that leads the board, never a call: minions lead L1 --waits --note/);
 }));
 
 test('a card that an open question to the owner would accept raises no call; the cards it does not name are one call', withEnv({}, async (e) => {

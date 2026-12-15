@@ -66,17 +66,6 @@ test('the reviewer brief tells it not to file a case nobody using the product wo
   assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\}, \{"owner": "D<n>", "quote": "…"\} or \{"test": "<name>"\}; if it breaks nothing written, "beyond": true\. Each needs a \[run\] or \[see\] line in "done"\.$/m);
 }));
 
-test('the lead\'s brief on ideas takes one into Ready only when a person using the product would plausibly hit it, and asks the note to say so', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', '--tag', 'x', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'an idea', '--kind', 'defect', '--caused-by', '1', '--plain', PLAIN]);
-  const ctx = libCtx(e);
-  const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: [ctx.board().cardOf('2').id] });
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /^- take into Ready what is about work he commissioned, a defect in it or the finish of it, only when a person using the product would plausibly hit it; the note says who hits it and when: minions accept <cards> --note "<who using the product hits it, and when>" --line "…"$/m);
-  assert.match(brief, /^- put away or drop what is not worth doing, and every case a person using the product would not plausibly hit \(one that would never happen, or once a year to one person in a thousand\): /m);
-}));
-
 test('a finding that quotes a criterion, a requirement or the owner\'s words is filed with that quote; one marked beyond is filed as beyond', withEnv({}, (e) => {
   const d = landedOwnerCard(e);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);

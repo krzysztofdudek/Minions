@@ -262,7 +262,7 @@ test('a decision with a scope the tool does not know prints a try line that corr
   assert.match(e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']), /D1 recorded: reaches reviewers holding area ui/);
 }));
 
-test('the briefs ask for a difficulty: the worker for each found entry, the reviewer for each finding, the lead for each card it shapes', withEnv({}, (e) => {
+test('the briefs ask for a difficulty: the worker for each found entry, the reviewer for each finding', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -275,8 +275,6 @@ test('the briefs ask for a difficulty: the worker for each found entry, the revi
   const rb = e.ok(['brief', 'V1']);
   assert.match(rb, /Give each finding a difficulty, how hard the work is: mechanical \(one obvious way\)/);
   assert.match(rb, /"kind": "defect", "difficulty": "…"\}\],/);
-  const lead = openLead(libCtx(e), 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /give each card criteria, a class, a difficulty and an area: .*--difficulty … --area …\. The difficulty is how hard the work is: mechanical \(one obvious way\)/);
 }));
 
 test('a worker brief asks for each repository test its cards deliberately change to be rewritten and listed, on a board with no rules', withEnv({}, (e) => {

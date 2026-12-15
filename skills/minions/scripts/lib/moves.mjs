@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
+import { byRank, isProposal, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -413,7 +413,15 @@ export function computeMoves(ctx, { engineOn } = {}) {
     else if (d.cards && debtStill(b, repo)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
-  if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
+  // no call takes a card in: what waits in Ideas for a word that is not the owner's waits for the session that leads the board
+  // an idea is taken in only by his words, so one without a plain line waits for the line that lets him read it; a card from a remark on a pull request the session may take in
+  const unsaid = b.cardsIn('ideas').filter((c) => (c.finding ? !!c.remark : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
+  const his = unsaid.filter((c) => c.kind === 'idea' || isProposal(c));
+  const ideas = unsaid.filter((c) => !his.includes(c));
+  if (ideas.length) add(`${plural(ideas.length, 'card')} in Ideas wait${ideas.length > 1 ? '' : 's'} for the word of the session that leads the board or the owner's: ${ideas.slice(0, 6).map((c) => c.no).join(' ')}${ideas.length > 6 ? ' …' : ''}`, `${m} accept ${ideas[0].no} --note "…"`, { engine: false });
+  if (his.length) add(`${plural(his.length, 'idea')} in Ideas ${his.length > 1 ? 'have' : 'has'} no plain line, and only the owner's words take ${his.length > 1 ? 'them' : 'it'} in: give ${his.length > 1 ? 'each' : 'it'} one so that he can read ${his.length > 1 ? 'them' : 'it'}: ${his.slice(0, 6).map((c) => c.no).join(' ')}${his.length > 6 ? ' …' : ''}`, `${m} edit ${his[0].no} --plain "…"`, { engine: false });
+  // no agent writes what done means: a card with no criterion waits for the lead, whether the engine runs or not
+  if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion and wait${unshaped.length > 1 ? '' : 's'} for the lead, who writes what done means: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: false });
   for (const h of b.outsideHolds()) {
     const tags = [...new Set([...h.card.tags, ...h.tags])];
     add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });
