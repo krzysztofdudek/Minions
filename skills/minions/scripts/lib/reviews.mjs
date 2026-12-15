@@ -7,12 +7,11 @@ import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProb
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
-import { openLeadEvent } from './briefs.mjs';
 import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
-import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems } from './flags.mjs';
+import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems, entryLabel } from './flags.mjs';
 import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf, criterionOf } from './breaks.mjs';
@@ -251,9 +250,9 @@ function flagJudgments(ctx, review, given) {
 function flagsText(b, reviewId, judgments) {
   if (!judgments.length) return '';
   const cleared = judgments.filter((j) => j.clear).map((j) => b.label(j.ref));
-  const calls = [...b.leads.values()].filter((l) => l.situation === 'doubt' && l.ref === reviewId).map((l) => `L${l.no}`);
+  const doubts = b.reviewEntries(reviewId, 'doubt').map((x) => entryLabel(b, x));
   const doubted = judgments.filter((j) => j.doubt).map((j) => b.label(j.ref));
-  return `${cleared.length ? ` · cleared ${cleared.join(' ')}` : ''}${doubted.length ? ` · doubts ${doubted.join(' ')} to the lead (${calls.join(' ')})` : ''}`;
+  return `${cleared.length ? ` · cleared ${cleared.join(' ')}` : ''}${doubted.length ? ` · doubts ${doubted.join(' ')} to the lead (${doubts.join(', ')})` : ''}`;
 }
 
 export function reviewCode(ctx) {
@@ -502,11 +501,11 @@ export function verdict(ctx, review, data, code) {
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
-  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined }, ...drift.map((d, i) => openLeadEvent('drift', review.id, i + 1)), ...judgments.flatMap((j, i) => (j.doubt ? [openLeadEvent('doubt', review.id, i + 1)] : []))], who);
+  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
   lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && review.kind === 'batch') && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
-  const calls = b.driftCalls(review.id).map((l) => b.label(l));
-  const driftText = (calls.length ? ` · ${plural(calls.length, 'drift entry', 'drift entries')} to the lead (${calls.join(' ')})` : '') + flagsText(b, review.id, judgments);
+  const entries = b.reviewEntries(review.id, 'drift').map((x) => entryLabel(b, x));
+  const driftText = (entries.length ? ` · ${plural(entries.length, 'drift entry', 'drift entries')} to the lead (${entries.join(', ')})` : '') + flagsText(b, review.id, judgments);
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
   if (review.kind === 'debt') {

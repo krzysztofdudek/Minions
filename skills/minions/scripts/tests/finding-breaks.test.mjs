@@ -5,7 +5,6 @@ import path from 'node:path';
 import { withEnv, commitFile, codeOf, probeScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];

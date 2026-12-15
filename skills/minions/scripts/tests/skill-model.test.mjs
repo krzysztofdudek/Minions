@@ -15,9 +15,9 @@ test('the skill opens with the model: one glossary before the first moves, with 
   assert.equal(skill.indexOf('\n## '), skill.indexOf('\n## The model\n'));
   const model = skill.slice(skill.indexOf('\n## The model\n'), skill.indexOf('\n## First moves\n'));
   assert.ok(model.length > 0);
-  for (const term of ['**Kind.**', '**Class and difficulty.**', '**Tag.**', '**Area.**', '**Reference.**', '**State.**', '**Put away.**', '**Decision and rule.**', '**Check and probe.**', '**Batch.**', '**Engine.**', '**Lead call.**', '**Requirement tree.**', '**Selector.**', '**Question.**', "**The owner's words.**"]) assert.ok(model.includes(term), term);
+  for (const term of ['**Kind.**', '**Class and difficulty.**', '**Tag.**', '**Area.**', '**Reference.**', '**State.**', '**Put away.**', '**Decision and rule.**', '**Check and probe.**', '**Batch.**', '**Engine.**', '**Lead thread.**', '**Requirement tree.**', '**Selector.**', '**Question.**', "**The owner's words.**"]) assert.ok(model.includes(term), term);
   const roles = skill.slice(skill.indexOf('\n## Who is who\n'), skill.indexOf('\n## First moves\n'));
-  for (const role of ['**owner**', '**console**', '**a session beside the board**', '**worker**', '**reviewer**', '**lead**', '**visit**', '**carrier**', '**someone outside**']) assert.ok(roles.includes(role), role);
+  for (const role of ['**owner**', '**console**', '**a session beside the board**', '**worker**', '**reviewer**', '**visit**', '**carrier**', '**someone outside**']) assert.ok(roles.includes(role), role);
   for (const state of ['`ideas`', '`considering`', '`ready`', '`owner`', '`doing`', '`checking`', '`done`', '`agreed`', '`delivered`', '`put away`', '`dropped`']) assert.ok(model.includes(state), state);
   for (const kind of ['`task`', '`defect`', '`idea`', '`requirement`']) assert.ok(model.includes(kind), kind);
 });

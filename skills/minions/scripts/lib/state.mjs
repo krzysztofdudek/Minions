@@ -52,9 +52,27 @@ export function registerRepairs(p, repairs) {
   });
 }
 
-// the lead settles a doubt as the owner would: the call's keep or the lead's own answer counts, and an answer that hands it on waits for the question it points at
+export const ENTRY_KINDS = ['drift', 'doubt'];
+
+export const entryId = (review, kind, entry) => `${review}:${kind}:${entry}`;
+
+function openEntry(b, review, kind, entry, e) {
+  const id = entryId(review, kind, entry);
+  if (!b.entries.has(id)) b.entries.set(id, { id, kind, review, entry, state: 'open', note: null, outcome: null, closedAt: null, closedN: null, call: null, n: e.n, at: e.at });
+  return b.entries.get(id);
+}
+
+function closeEntry(x, e, outcome) {
+  x.state = 'closed';
+  x.note = e.note ?? null;
+  x.closedAt = e.at;
+  x.closedN = e.n;
+  x.outcome = outcome;
+}
+
+// the lead settles a doubt as the owner would: its keep or its own answer counts, and an answer that hands it on waits for the question it points at
 export function doubtJudged(d) {
-  if (d.lead.outcome?.kept || d.lead.outcome?.card) return true;
+  if (d.entry.outcome?.kept || d.entry.outcome?.card) return true;
   const a = d.question?.answer;
   return !!a && !a.rewritten && ['owner', 'lead', 'console'].includes(a.by);
 }
@@ -138,6 +156,7 @@ export class Board {
     this.fine = new Set();
     this.cleared = new Map();
     this.endedDoubts = new Set();
+    this.entries = new Map();
     this.laters = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
@@ -1580,30 +1599,35 @@ export class Board {
 
   flagDoubts(ref) {
     const out = [];
-    for (const l of this.leads.values()) {
-      if (l.situation !== 'doubt') continue;
-      const r = this.reviews.get(l.ref);
-      const j = r?.verdict?.flags?.[l.entry - 1];
+    for (const x of this.entries.values()) {
+      if (x.kind !== 'doubt') continue;
+      const r = this.reviews.get(x.review);
+      const j = r?.verdict?.flags?.[x.entry - 1];
       if (!j || j.ref !== ref) continue;
-      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: this.doubtQuestion(l) });
+      out.push({ entry: x, review: r, doubt: j.doubt, items: j.items ?? [], question: this.doubtQuestion(x) });
     }
     return out;
   }
 
-  // a doubt call asks the lead; the lead's answer that it asked the owner hands the doubt on to the owner's question
-  doubtQuestion(l) {
-    const asked = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
+  // a doubt the lead settled by asking the owner hands it on to the owner's question, and an answer that points at another question to that one
+  doubtQuestion(x) {
+    const asked = x.outcome?.question ? this.questions.get(x.outcome.question) : null;
     return (asked?.answer?.points && this.questions.get(asked.answer.points)) || asked;
   }
 
   flagAnswered(ref, items = null) {
-    const answered = this.flagDoubts(ref).filter((d) => doubtJudged(d) && !this.endedDoubts.has(d.lead.id));
+    const answered = this.flagDoubts(ref).filter((d) => doubtJudged(d) && !this.endedDoubts.has(d.entry.id));
     if (items && !items.every((i) => answered.some((d) => coveredBy(d.items, i)))) return null;
     return answered.pop() ?? null;
   }
 
-  driftCalls(reviewId) {
-    return [...this.leads.values()].filter((l) => l.situation === 'drift' && l.ref === reviewId);
+  // the drift entries and doubts of a review's verdict, each settled by the session that leads the board
+  reviewEntries(reviewId, kind) {
+    return [...this.entries.values()].filter((x) => x.review === reviewId && x.kind === kind).sort((x, y) => x.entry - y.entry);
+  }
+
+  reviewEntry(reviewId, kind, entry) {
+    return this.entries.get(entryId(reviewId, kind, entry)) ?? null;
   }
 
   decisionsInForce(at) {
@@ -3913,7 +3937,7 @@ const HANDLERS = {
     // the owner's word, a reviewer's clearance and the answers to doubts cover the replacement they were given for: undoing that replacement ends them
     b.fine.delete(p.id);
     b.cleared.delete(p.id);
-    for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.lead.id);
+    for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.entry.id);
   },
   'probe.exclusive'(b, e) {
     const p = b.probes.get(e.probe);
@@ -4268,6 +4292,11 @@ const HANDLERS = {
     const r = b.reviews.get(e.review);
     if (!r) return;
     r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
+    // an older verdict left its drift entries and doubts to the calls opened after it, or asked them of the owner at once
+    if (e.entries) {
+      r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
+      r.verdict.flags.forEach((j, i) => j?.doubt && openEntry(b, r.id, 'doubt', i + 1, e));
+    }
     for (const j of r.verdict.flags) {
       if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
       const p = b.probes.get(j.ref);
@@ -4430,11 +4459,7 @@ const HANDLERS = {
     if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
       const said = `the ${e.by === 'owner' ? 'owner' : 'lead'} said the change is fine`;
-      if (d.lead.state === 'open') {
-        d.lead.state = 'closed';
-        d.lead.note = said;
-        d.lead.closedAt = e.at;
-      }
+      if (d.entry.state === 'open') closeEntry(d.entry, { ...e, note: said }, null);
       if (d.question && !d.question.answer) d.question.answer = { text: said, scope: [], by: e.by, words: e.words, via: e.via, who: null, n: e.n, at: e.at, id: e.id, settled: true };
     }
     const x = b.batches.get(e.ref);
@@ -4533,8 +4558,10 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (batch) batch.remote = false;
   },
+  // an older record's one-off lead calls: read as they were, and a call on a drift entry or a doubt opened and settled that entry
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], sentences: e.sentences ?? [], state: 'open', note: null, outcome: null });
+    const l = b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], sentences: e.sentences ?? [], state: 'open', note: null, outcome: null });
+    if (ENTRY_KINDS.includes(e.situation) && e.ref && e.entry) openEntry(b, e.ref, e.situation, e.entry, e).call = l.id;
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);
@@ -4546,7 +4573,16 @@ const HANDLERS = {
       l.outcome = e.outcome ?? null;
       const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
       if (q && l.situation === 'drift') q.review ??= l.ref;
+      const x = ENTRY_KINDS.includes(l.situation) && l.ref && l.entry ? b.reviewEntry(l.ref, l.situation, l.entry) : null;
+      if (x?.state === 'open') closeEntry(x, e, e.outcome ?? null);
     }
+  },
+  'review.settle'(b, e) {
+    const x = b.reviewEntry(e.review, e.kind, e.entry);
+    if (!x || x.state !== 'open') return;
+    closeEntry(x, e, e.outcome ?? null);
+    const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
+    if (q && x.kind === 'drift') q.review ??= x.review;
   },
   // a sentence of the tool, written once in the language of the owner's words
   phrase(b, e) {

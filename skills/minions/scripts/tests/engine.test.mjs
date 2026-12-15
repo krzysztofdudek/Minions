@@ -6,7 +6,8 @@ import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE, track } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
-import { DIES, LEAD, runner, setup, tick, of, settle, coming } from './engine-kit.mjs';
+import { makeLeadSender } from '../lib/leadthread.mjs';
+import { DIES, setup, tick, of, settle, coming, matters } from './engine-kit.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
   setup(e);
@@ -104,7 +105,7 @@ test('engine: a landing its worker records while a round of the engine runs is r
   assert.equal(of(e, 'batch.land').length, 1);
 }));
 
-test('engine: a worker that dies is started again, then the batch escalates; without a lead runner its call waits for whoever leads the board, and the owner is not asked', withEnv({}, async (e) => {
+test("engine: a worker that dies is started again, then the batch escalates: no agent is raised, it goes to the lead's thread to decide, and the owner is not asked", withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -116,17 +117,18 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   assert.equal(of(e, 'agent.start')[1].attempt, 2);
   await settle(e);
   const t3 = tick(e);
-  assert.match(t3, /L1 escalated on B1/);
-  assert.doesNotMatch(t3, /to the owner/);
+  assert.doesNotMatch(t3, /escalated|to the owner/);
   tick(e);
-  assert.deepEqual([of(e, 'question').length, of(e, 'agent.start').length, e.json(['show', 'L1']).state], [0, 2, 'open']);
-  assert.deepEqual(coming(e).filter(([, l]) => l === 'L1'), [['lead', 'L1', 'whoever leads the board']]);
+  assert.deepEqual([of(e, 'question').length, of(e, 'agent.start').length, of(e, 'lead.open').length], [0, 2, 0]);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['worker', 'B1', 'the lead\'s decision: 2 workers ended without a report (last: failed)']]);
+  const [m] = matters(e);
+  assert.deepEqual([m.kind, m.cmd], ['escalated', 'minions takeover B1 --why "…"   or   minions cancel B1 --why "…"']);
+  assert.match(m.line, /^B1 \(cards 1\) gets no worker until you decide: 2 workers ended without a report \(last: failed\)$/);
 }));
 
 test('engine: a batch that comes back after its last allowed takeover waits for whoever leads the board: no lead call and no question to the owner', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
@@ -137,5 +139,26 @@ test('engine: a batch that comes back after its last allowed takeover waits for 
   assert.doesNotMatch(tick(e), /to the owner|escalated/);
   tick(e);
   assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length, of(e, 'agent.start').length], [0, 0, 2]);
-  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['lead', 'B1', 'whoever leads the board']]);
+  assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['worker', 'B1', 'the lead\'s decision: 1 worker ended without a report (last: failed)']]);
+  assert.deepEqual(matters(e).map((m) => [m.kind, m.cmd]), [['escalated', 'minions cancel B1 --why "…"']], 'no takeover is left');
+}));
+
+test("engine: a batch that used its tries and takeovers reaches the lead's thread as one message: the decide that names its cancel, and no stuck event besides", withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['takeover', 'B1', '--why', 'one']);
+  e.ok(['takeover', 'B1', '--why', 'two']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  const sends = [];
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => 0 });
+  await sender.pass([e.dir]);
+  const aboutB1 = sends.filter((m) => /\bB1\b/.test(m));
+  assert.equal(aboutB1.length, 1, aboutB1.join('\n---\n'));
+  assert.match(aboutB1[0], /\nescalated · B1 \(cards 1\) gets no worker until you decide: .* {3}→ minions cancel B1 --why "…"\n/);
 }));

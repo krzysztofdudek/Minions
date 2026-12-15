@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript, markRunnable } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead } from '../lib/briefs.mjs';
+import { leadMatters } from '../lib/matters.mjs';
 import { runnerPrompt } from '../lib/batches.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -61,7 +61,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   assert.match(e.ok(['next']), /boundaries and rules for you:\n- D5 \(owner: "nie pushuj"\): never push\n- D7 \(lead\): lead rule/);
 }));
 
-test('a stuck card becomes a question to the lead; the lead brief states the situation; lead closes the call', withEnv({}, (e) => {
+test("a stuck card becomes a question to the lead, which goes to the lead's thread with the command that answers it; the answer frees the card", withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
   e.ok(['add', 'other', '--c', 'works', '--area', 'db', '--words', 'w']);
@@ -75,38 +75,15 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   const q = e.json(['show', 'Q1']);
   assert.equal(q.text, 'postgres or sqlite?');
   assert.equal(e.json(['show', '1']).blocked, true);
-  const ctx = libCtx(e);
-  const qid = e.events().find((x) => x.do === 'question').id;
-  const lead = openLead(ctx, 'stuck', qid);
-  const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
-  assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
-  assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
-  assert.match(brief, /- when card 1 has to wait for another card .*: record the wait, minions edit 1 --after <card>, then answer as above\. The card stays out of work until that card is done/);
-  assert.match(brief, /^Not yours, or you cannot decide it: minions lead L1 --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
-  assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
+  const [m] = leadMatters(libCtx(e));
+  assert.deepEqual([m.kind, m.cmd], ['stuck', 'minions answer Q1 "<your answer>"']);
+  assert.match(m.line, /^Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?"$/);
   e.ok(['answer', 'Q1', 'sqlite']);
-  assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);
   assert.equal(e.json(['show', '1']).blocked, false);
-  const shape = openLead(ctx, 'escalated', e.events().find((x) => x.do === 'batch.open').id);
-  assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
+  assert.deepEqual(leadMatters(libCtx(e)), []);
 }));
 
-test('a lead on a reported batch that waits to land offers the move that sends the batch back to work', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  const ctx = libCtx(e);
-  const batch = ctx.board().batches.get(e.events().find((x) => x.do === 'batch.open').id);
-  const lead = openLead(ctx, 'wait', batch.id, { key: `unlanded:${batch.id}`, cards: batch.active });
-  assert.match(e.ok(['brief', `L${lead.no}`]), /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
-  e.ok(['takeover', 'B1', '--why', 'it does not land as it is']);
-  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
-}));
-
-test('the budgets of 8.5: the static text of a worker brief under 3300 characters, of a reviewer brief under 3200, of a lead brief under 3000 (the board\'s folder, the tool\'s path and full commit ids left out), the digest of 200 cards under 3000', withEnv({}, (e) => {
+test('the budgets of 8.5: the static text of a worker brief under 3300 characters and of a reviewer brief under 3200 (the board\'s folder, the tool\'s path and full commit ids left out), the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -121,9 +98,6 @@ test('the budgets of 8.5: the static text of a worker brief under 3300 character
   e.ok(['review', 'B1']);
   const rb = e.ok(['brief', 'V1']);
   assert.ok(own(rb).length < 3200, `reviewer brief ${own(rb).length}`);
-  const lead = openLead(libCtx(e), 'shape', null);
-  const lb = e.ok(['brief', `L${lead.no}`]);
-  assert.ok(own(lb).length < 3000, `lead brief ${own(lb).length}`);
   const cards = [];
   for (let i = 0; i < 200; i++) cards.push({ plain: 'The owner would lose time.', title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
   const f = path.join(e.base, 'many.json');

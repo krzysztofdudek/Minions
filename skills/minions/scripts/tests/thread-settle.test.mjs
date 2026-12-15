@@ -7,14 +7,12 @@ import { PRESETS } from '../lib/presets.mjs';
 
 // a stand-in for the T3 runner: after its work it prints the JSON its "thread start --json" prints, with the thread it ran in
 const T3_WORKER = `${WORKER}console.log(JSON.stringify({ threadId: 'th-B1', runId: 'ru-1', status: 'completed', reply: 'reported', error: null }));\n`;
-const T3_LEAD = `${HEAD}console.log(JSON.stringify({ threadId: 'th-' + label, runId: 'ru-2', status: 'completed', reply: 'closed', error: null }));\nm('drop', '2', '--why', 'not worth doing');\nm('lead', label, '--note', 'dropped it');\n`;
 
 // the settle command of a runner with {thread}: it records the thread it was given
 function settleTo(e) {
   const file = `${e.base}/settled.txt`;
   const code = `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(file)}, process.argv[2] + '\\n');\n`;
   e.ok(['set', 'runner.worker.settle', `${script(e, 'settle.mjs', code)} {thread}`, '--words', 'use the script']);
-  e.ok(['set', 'runner.lead.settle', `${script(e, 'settle-lead.mjs', code)} {thread}`, '--words', 'use the script']);
   return file;
 }
 
@@ -46,19 +44,6 @@ test('the thread of a worker whose agent failed stays active', withEnv({}, async
   assert.equal(of(e, 'agent.end')[0].state, 'failed');
   assert.deepEqual(settled(file), []);
   assert.deepEqual(of(e, 'agent.settle'), []);
-}));
-
-test('the thread of a lead is settled once its call is closed', withEnv({}, async (e) => {
-  setup(e, { worker: WORKER });
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', T3_LEAD), '--words', 'use the script']);
-  const file = settleTo(e);
-  e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  assert.match(tick(e), /L1 ideas\n/);
-  await settle(e);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
-  tick(e);
-  assert.deepEqual(settled(file), ['th-L1']);
 }));
 
 test('a runner with no settle command settles nothing', withEnv({}, async (e) => {

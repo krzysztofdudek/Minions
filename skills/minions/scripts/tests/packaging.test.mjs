@@ -26,7 +26,7 @@ const MARKETPLACES = {
 const COPILOT_HOOKS = 'com.github.copilot/hooks/hooks.json';
 const ANTIGRAVITY_HOOKS = 'hooks.json';
 const COPILOT_AGENTS = 'com.github.copilot/agents';
-const ROLES = ['worker', 'reviewer', 'lead'];
+const ROLES = ['worker', 'reviewer'];
 
 const ROOT_VARIABLE = {
   claude: 'CLAUDE_PLUGIN_ROOT',
@@ -216,7 +216,7 @@ test('packaging: the agent definitions are the same on every platform, name thei
     assert.match(shared, /minions brief <label>/);
   }
   const bodies = ROLES.map((role) => read(`agents/${role}.md`).replace(/^---\n[\s\S]*?\n---\n/, '').replace(role, '<role>'));
-  assert.equal(new Set(bodies).size, 1, 'the three agents differ in more than their role');
+  assert.equal(new Set(bodies).size, 1, 'the agents differ in more than their role');
   assert.deepEqual(fs.readdirSync(path.join(REPO, 'agents')).sort(), ROLES.map((r) => `${r}.md`).sort());
   assert.deepEqual(fs.readdirSync(path.join(REPO, COPILOT_AGENTS)).sort(), ROLES.map((r) => `${r}.agent.md`).sort());
 });

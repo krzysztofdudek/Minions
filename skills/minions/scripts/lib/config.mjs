@@ -98,16 +98,16 @@ const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.when$/, { type: 'when' }],
   [/^checks\.[A-Za-z0-9_-]+\.outcomes$/, { type: 'outcomes' }],
   [/^checks\.[A-Za-z0-9_-]+\.only$/, { type: 'only' }],
-  [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
-  [/^agents\.(worker|reviewer|lead)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
-  [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
-  [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['none'] }],
-  [/^runner\.(worker|reviewer|lead)\.output$/, { def: 'text', values: OUTPUTS }],
-  [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
-  [/^runner\.(worker|reviewer|lead)\.session$/, { def: 'local', values: ['local', 'remote'] }],
-  [/^runner\.(worker|reviewer|lead)\.limit$/, {}],
-  [/^runner\.(worker|reviewer|lead)\.settle$/, {}],
-  [/^runner\.(worker|reviewer|lead)\.stop$/, {}],
+  [/^models\.(worker|reviewer)\.(routine|standard|critical)$/, {}],
+  [/^agents\.(worker|reviewer)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
+  [/^runner\.(worker|reviewer)\.cmd$/, {}],
+  [/^runner\.(worker|reviewer)\.usage$/, { def: 'none', values: ['none'] }],
+  [/^runner\.(worker|reviewer)\.output$/, { def: 'text', values: OUTPUTS }],
+  [/^runner\.(worker|reviewer)\.timeout$/, { def: 7200, type: 'int' }],
+  [/^runner\.(worker|reviewer)\.session$/, { def: 'local', values: ['local', 'remote'] }],
+  [/^runner\.(worker|reviewer)\.limit$/, {}],
+  [/^runner\.(worker|reviewer)\.settle$/, {}],
+  [/^runner\.(worker|reviewer)\.stop$/, {}],
 ];
 
 export function whenValue(raw) {
@@ -138,8 +138,18 @@ const RETIRED_SETTINGS = new Map([
   ['land.probes', 'land.probes is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so a landing runs only the probes of its own cards'],
 ]);
 
+// the settings of an agent that decided one thing for the lead: no such agent is raised, and the session that leads the board decides it
+const LEAD_AGENT = /^(?:models|agents|runner)\.lead\./;
+
+function retiredText(key) {
+  if (RETIRED_SETTINGS.has(key)) return RETIRED_SETTINGS.get(key);
+  if (LEAD_AGENT.test(key)) return `${key} is not a setting any more: no agent is raised to decide one thing for the lead; the session that leads the board decides it, sent each such matter by the watch`;
+  return null;
+}
+
 export function parseValue(key, raw) {
-  if (RETIRED_SETTINGS.has(key)) return { error: RETIRED_SETTINGS.get(key) };
+  const retired = retiredText(key);
+  if (retired) return { error: retired };
   const spec = keySpec(key);
   if (!spec) return { error: `there is no setting ${key}` };
   let v = raw;
@@ -300,7 +310,7 @@ export class Config {
   }
   effective() {
     const old = ['checkpoint.check'].filter((k) => !(k in this.raw));
-    const keys = new Set([...Object.keys(FIXED).filter((k) => !old.includes(k)), ...Object.keys(this.raw).filter((k) => !RETIRED_SETTINGS.has(k)), ...this.checks().map((c) => `checks.${c.name}.when`)]);
+    const keys = new Set([...Object.keys(FIXED).filter((k) => !old.includes(k)), ...Object.keys(this.raw).filter((k) => !retiredText(k)), ...this.checks().map((c) => `checks.${c.name}.when`)]);
     const out = {};
     for (const k of [...keys].sort()) out[k] = this.get(k);
     return out;
