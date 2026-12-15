@@ -153,8 +153,8 @@ test('a rule recorded over a rule of a tag under its tag is accepted before any 
   e.ok(['decide', 'feature x pages load lazily', '--scope', 'tag:feature:x']);
   assert.match(e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']), /^D2 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it · holds over D1 where they contradict each other$/m);
   const titles = e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']);
-  assert.match(titles.trimEnd().split('\n').at(-1), /^D3 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it$/);
-  assert.doesNotMatch(titles, /same ground/);
+  assert.match(titles.split('\n')[0], /^D3 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it$/);
+  assert.match(titles, /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
   assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily/m);
 }));
 
