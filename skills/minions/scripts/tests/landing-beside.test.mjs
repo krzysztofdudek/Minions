@@ -60,9 +60,8 @@ function stuck(e, no, cwd) {
   e.ok(['report', `B${no}`], { cwd });
 }
 
-test('engine: while a landing is checked it starts a ready card, the worker of an answered batch and a lead; the landing keeps its proofs, and the next one waits for it', withEnv({}, async (e) => {
+test('engine: while a landing is checked it starts a ready card and the worker of an answered batch; the landing keeps its proofs, and the next one waits for it', withEnv({}, async (e) => {
   board(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', waitForGo(path.join(e.base, 'go'))), '--words', 'a lead that takes its time']);
   reported(e, 1, 'a')();
   const reportSecond = reported(e, 2, 'b');
   e.ok(['add', '--tag', 'feature:work', 'card 3', '--c', 'it works', '--area', 'c', '--words', 'w']);
@@ -76,8 +75,8 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
   const during = (what, cond) => until(() => `${what} while B1 is checked; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, cond);
   try {
     await during('the check runs', () => check.lines().length === 1);
-    await during('a lead starts on the question of B3', () => startedOn('lead'));
     assert.ok(!startedOn('worker', batch(3)), 'B3 waits for its answer');
+    assert.ok(!startedOn('lead'), 'no agent is raised on the question of B3');
     e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
     await during('the worker of B3 starts', () => startedOn('worker', batch(3)));
     e.ok(['add', '--tag', 'feature:work', 'card 4', '--c', 'it works', '--area', 'd', '--words', 'w']);
@@ -108,7 +107,6 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
 
 test('engine: a reported batch that waits behind a landing being checked raises no lead for its wait', withEnv({}, async (e) => {
   board(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'idle.mjs', IDLE), '--words', 'an idle lead']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   reported(e, 1, 'a')();
   const check = heldCheck(e);

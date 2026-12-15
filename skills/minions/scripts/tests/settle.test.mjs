@@ -61,7 +61,7 @@ test('the engine raises no agent for what waits for whoever leads the board: eac
   assert.match(tickEvent.line, /^tick · card 4 waits for the owner's tick on 1 criterion: you put it to the owner$/);
   assert.match(tickEvent.cmd, /minions ask .* --act "1 tick 4" --act "2 return 4" .*--card 4/);
   assert.match(considerEvent.line, /^considering · card 3 is in consideration: third idea: let it into Ready, send it back to ideas, defer or drop$/);
-  assert.match(considerEvent.cmd, /minions accept 3 --note "…" {3}or {3}minions consider 3 --back/);
+  assert.match(considerEvent.cmd, /minions accept 3 --words "<the owner's exact words>" {3}or {3}minions consider 3 --back/, 'an idea is taken in by his words');
   assert.equal(of(e, 'question').length, 0, 'the tool asks the owner nothing: the tick waits for the lead');
   e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '4']);
   e.ok(['defer', '3', '--why', 'not now', '--line', 'The third idea waits for later.']);
@@ -252,7 +252,7 @@ test('ten cards of one tag taken into consideration by a live console go to the 
   assert.match(e.ok(['show', '4']), /^held by: the session that leads the board: a word on it after its analysis$/m);
   const [d] = decideEvents(e);
   assert.match(d.line, /^considering · 10 cards of the tag rel are in consideration: 1 2 3 4 5 6 …: let them into Ready, send them back to ideas, defer or drop$/);
-  assert.match(d.cmd, /minions accept 1,2,3,4,5,6,7,8,9,10 --note "…"/);
+  assert.match(d.cmd, /minions accept 1,2,3,4,5,6,7,8,9,10 --words "<the owner's exact words>"/);
   assert.equal(of(e, 'lead.open').length, 0);
 }));
 

@@ -657,21 +657,33 @@ His words (`--words "<his exact words>"`). Puts off an item that waits on him (a
 - `--back`: brings the item back at once.
 - It is refused for an item that waits on him with nothing, and for a condition that waits for the item's own card (such as `later 12 --until 12`).
 
-#### `drift` and `doubt`
+#### `drift`
 
-Console, with no words of his. Settles a drift entry of a review's verdict (work that went beyond what was asked) or a doubt (a change to what protects that the reviewer would not clear). No agent is raised for either: the watch sends each to the lead's thread as `decide`, with this command. A refusal records nothing.
+Console, with no words of his. Settles a drift entry of a review's verdict: work that went beyond what was asked. No agent is raised for it: the watch sends it to the lead's thread as `decide`, with this command and a question in the reviewer's words for when it is his. A refusal records nothing.
 
 ```
 minions drift <V> <entry> --left|--card <n>|--asked <Q> --note "<what you decided and why>"
+```
+
+- `<V> <entry>`: the review and the number of its drift entry, as `show V<n>` and the watch name it (`V12 drift 1`).
+- `--note "<what you decided and why>"`: one line.
+- `--left`: leaves the work as it is, and records a ruling that reaches nobody and names the review.
+- `--card <n>`: the card filed for the fix after the verdict.
+- `--asked <Q>`: the question you put to the owner, when the drift goes against his words or changes what he sees or gets. A question to anyone else is refused.
+
+#### `doubt`
+
+Console, with no words of his. Settles a reviewer's doubt about a change to what protects, which the reviewer would not clear. No agent is raised for it: the watch sends it to the lead's thread as `decide`, with this command. The flag stays open until it is settled. A refusal records nothing.
+
+```
 minions doubt <V> <entry> --keep|--card <n>|--asked <Q> --note "<what you decided and why>"
 ```
 
-- `<V> <entry>`: the review and the number of its drift entry or doubt, as `show V<n>` and the watch name it (`V12 drift 1`, `V12 doubt 2`).
+- `<V> <entry>`: the review and the number of its doubt among its flags (`V12 doubt 2`).
 - `--note "<what you decided and why>"`: one line.
-- `--left` (drift): leaves the work as it is, and records a ruling that reaches nobody and names the review.
-- `--keep` (doubt): the change stays, the reading that keeps what exists, and the flag clears for what the reviewer doubted.
-- `--card <n>`: the card filed after the verdict: for drift the fix, for a doubt the card that restores what protected; the flag clears the same way.
-- `--asked <Q>`: the question you put to the owner, when it goes against his words or changes what he sees or gets; a doubt's flag stays open until he answers. A question to anyone else is refused.
+- `--keep`: the change stays, the reading that keeps what exists, and the flag clears for what the reviewer doubted.
+- `--card <n>`: the card filed after the verdict that restores what protected; the flag clears the same way.
+- `--asked <Q>`: the question you put to the owner; the flag stays open until he answers. A question to anyone else is refused.
 
 A record from before lead calls were gone keeps its lead calls (`L<n>`) as history: `show L<n>` reads one, and settling a drift entry or a doubt an open call was raised for closes that call too.
 

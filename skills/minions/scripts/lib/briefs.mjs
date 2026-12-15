@@ -763,6 +763,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
+function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?', more = '') {
+  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${more}`);
+}
+
 export function brief(ctx, ent, opts = {}) {
   if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
   if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);

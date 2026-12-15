@@ -26,7 +26,7 @@ test('a batch whose worktree holds uncommitted changes younger than the stale li
   const stale = () => {
     const next = e.ok(['next']);
     const offered = /takeover B1/.test(next);
-    assert.equal(/B1 is stale/.test(next), offered);
+    assert.equal(/B1 \(cards 1\) gets no worker until you decide: it was handed out by hand, and for \d+ min nothing came from it/.test(next), offered);
     assert.equal(e.json(['health']).stalled.value, offered ? 1 : 0);
     return offered;
   };

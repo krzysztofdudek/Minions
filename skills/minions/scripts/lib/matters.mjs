@@ -82,7 +82,12 @@ function stalledMatters(ctx, b) {
 function thingCmd(ctx, b, t) {
   const list = t.cards.map((c) => c.no).join(',');
   if (t.kind === 'tick') return missingMove(ctx, t)?.cmd ?? tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
-  if (t.kind === 'considering') return [`accept ${list} --note "…"`, `consider ${list} --back`, `defer ${list} --why "…" --line "…"`, `drop ${list} --why "…" --line "…"`].map((x) => ctx.cmd(x)).join(OR);
+  if (t.kind === 'considering') {
+    // an idea or a finding is taken in by his words alone; an idea about work he commissioned by the session, with its line for his day
+    const his = t.cards.some((c) => !c.accepted && (c.finding || (c.kind === 'idea' && !b.aboutCommissioned(c))));
+    const accept = his ? `accept ${list} --words "<the owner's exact words>"` : t.cards.every((c) => b.aboutCommissioned(c)) ? `accept ${list} --note "…" --line "…"` : `accept ${list}`;
+    return [accept, `consider ${list} --back`, `defer ${list} --why "…" --line "…"`, `drop ${list} --why "…" --line "…"`].map((x) => ctx.cmd(x)).join(OR);
+  }
   if (t.kind === 'markers') return `${ctx.cmd(leftoverMove(b, t.batch).args)}${OR}${ctx.cmd(`fine B${t.batch.no}`)}   (when they are meant to be there)`;
   if (t.kind === 'refs') return `${ctx.cmd('edit <card> --ref <system>:<key>')}${OR}${ctx.cmd('edit <card> --out <one of its references>')}`;
   return ctx.cmd(`repo add ${t.repo} <its folder>`);

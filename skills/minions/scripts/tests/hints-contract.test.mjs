@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv, commitFile, codeOf, wtOf, script } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
+import { watchEvents } from '../lib/watch.mjs';
 
 // a refusal that names who calls rather than what is asked: the command was printed to someone who may not run it
 const WHO = /this call comes from|is the owner's: it needs his exact words|you carry B\d+|only the agent that added it|is the console's|needs the owner's say-so|only the lead (?:retires|brings)|is the lead's to ask/;
@@ -60,11 +61,6 @@ function libCtx(e) {
 
 const cardOf = (b, no) => [...b.cards.values()].find((c) => String(c.no) === String(no));
 
-function openCall(e, no, situation, ref, key, cards) {
-  libCtx(e).append([{ do: 'lead.open', no, situation, ref, key, cards }]);
-  return { env: { MINIONS_AGENT: `${e.events()[0].id.split('.')[0]}-L${no}`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } };
-}
-
 // runs every command a text prints, as the one it is printed to, and gives back those refused because of who calls
 function refusedForWho(e, text, as) {
   const cmds = printedCommands(text);
@@ -84,13 +80,15 @@ function board(e) {
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
 }
 
-test('for each role and call situation on a fixture board, every printed command runs and none is refused because of who calls', withEnv({}, (e) => {
+test('for each role on a fixture board, and for each matter the watch sends the lead, every printed command runs and none is refused because of who calls', withEnv({}, (e) => {
   board(e);
   const check = (who, text, as) => {
     const r = refusedForWho(e, text, as);
     assert.ok(r.cmds.length, `${who}: its text prints commands`);
     assert.deepEqual(r.refused, [], `${who} is told to run commands it may not`);
   };
+  // what the hub sends the lead's thread, each matter as its line and the command that settles it
+  const decide = () => watchEvents(libCtx(e)).filter((x) => x.event === 'decide').map((x) => `${x.line}   → ${x.cmd}`).join('\n');
 
   const wt = wtOf(e.ok(['dispatch', '1']));
   check('the worker', e.ok(['brief', 'B1'], { cwd: wt }), { cwd: wt });
@@ -98,10 +96,8 @@ test('for each role and call situation on a fixture board, every printed command
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt2, 'export.txt', 'csv\n', 'export');
   e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'stuck', note: 'which format do they want for the export' } } }) });
-  const q = libCtx(e).board().questionsOpen()[0];
-  assert.ok(q, 'the stop asks a question');
-  const stuck = openCall(e, 1, 'stuck', q.id);
-  check('a lead call on a stop', e.ok(['brief', 'L1'], stuck), stuck);
+  assert.ok(libCtx(e).board().questionsOpen()[0], 'the stop asks a question');
+  check('the lead on a stop', decide(), {});
 
   commitFile(wt, 'totals.txt', 'right\n', 'totals');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: 'fixed: Totals are right now.' } } }) });
@@ -111,25 +107,15 @@ test('for each role and call situation on a fixture board, every printed command
   const reviewer = { cwd: rwt, env: { MINIONS_BY: 'r1', MINIONS_REVIEW_CODE: codeOf(review) } };
   check('the reviewer', e.ok(['brief', 'V1'], reviewer), reviewer);
 
-  const idea = cardOf(libCtx(e).board(), 3);
-  const ideas = openCall(e, 2, 'ideas', idea.id, `ideas:${idea.id}`, [idea.id]);
-  check('a lead call on ideas', e.ok(['brief', 'L2'], ideas), ideas);
-
+  e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   e.ok(['add', 'waits for the whole suite', '--c', '[run] it works', '--area', 'c', '--words', 'w']);
   e.ok(['done', '4', '--note', 'made by hand', '--by', 'w7']);
-  const waiting = cardOf(libCtx(e).board(), 4);
-  const wait = openCall(e, 3, 'wait', waiting.id, `unheld:${waiting.id}`, [waiting.id]);
-  check('a lead call on a wait', e.ok(['brief', 'L3'], wait), wait);
+  check('the lead on a wait', decide(), {});
 
-  e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--area', 'd', '--words', 'w']);
-  const shape = openCall(e, 4, 'shape', null);
-  check('a lead call to shape a card', e.ok(['brief', 'L4'], shape), shape);
-
+  e.ok(['set', 'stale', '0', '--words', 'at once']);
   e.ok(['add', 'another idea', '--kind', 'idea', '--plain', 'You would wait less.']);
-  e.ok(['consider', '6', '--note', 'worth a look']);
-  const looked = cardOf(libCtx(e).board(), 6);
-  const considering = openCall(e, 5, 'considering', looked.id, `considering:${looked.id}`, [looked.id]);
-  check('a lead call on a card in consideration', e.ok(['brief', 'L5'], considering), considering);
+  e.ok(['consider', '5', '--note', 'worth a look']);
+  check('the lead on a card in consideration', decide(), {});
 
   check('the console', e.ok(['next']), {});
 }));
