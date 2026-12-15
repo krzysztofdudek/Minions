@@ -75,6 +75,12 @@ export function cmdInit(ctx) {
   }
   const top = topLevel(root);
   const remote = top ? git(top, ['remote'], { allowFail: true }).out.split('\n').find(Boolean) ?? null : null;
+  if (a.bool('shared') && remote && samePath(root, top)) {
+    throw new Refusal(
+      `${root} is the top of a repository that has the remote ${remote}: a board there works on that repository, and a board never becomes shared inside a code repository; nothing is written`,
+      `do: start a shared board in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository) and point it at this repository with ${ctx.m} repo add <name> ${top}; or start a local board here, without --shared`,
+    );
+  }
   const unsaid = !a.bool('shared') && !a.bool('local') && !!remote;
   const ownRepo = unsaid && samePath(root, top);
   const byRemote = unsaid && !ownRepo;

@@ -1373,7 +1373,7 @@ His words. Makes a board in the current folder, which may be a repository, a fol
 `minions init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
 
 - `"<goal>"`: the board's goal. His words here also start the board's tracing its work to what the product promises (`trace`): no question is asked, and cards with no agreed requirement behind them wait in Ideas.
-- `--shared`: a shared record that clones carry with `sync`. It is the default in a folder below the top of a git repository that has a remote, and `init` says so. At the top of a repository the default is local: a board there works on that repository, a board never becomes shared inside a code repository, and `init` says that a shared board lies in the Workspace topic of its product.
+- `--shared`: a shared record that clones carry with `sync`. It is the default in a folder below the top of a git repository that has a remote, and `init` says so. At the top of a repository the default is local: a board there works on that repository, a board never becomes shared inside a code repository, and `init` says that a shared board lies in the Workspace topic of its product; `--shared` there is refused when the repository has a remote, and nothing is written.
 - `--local`: a local record, kept out of git on this machine alone. It is the default in a folder of a repository with no remote, or of none. A local board can be shared later with `share`.
 - `--target <branch>`: the branch work lands on. Default the branch checked out in the repository, else `main`.
 - `--intake <v>`: who may put cards into Ready: `open`, `guarded` (default) or `closed`.
