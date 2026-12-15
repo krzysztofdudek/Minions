@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, parts, explainFailure, beforeTracing } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, explainFailure } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -11,7 +11,6 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`, '--mode', 'fast']);
-  beforeTracing(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
@@ -55,7 +54,6 @@ test('list decisions and show --json name a card scope by card numbers, the ones
 
 test("a ruling with no scope is refused with the scopes to choose from, the owner's words included; once and a scope still go", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'a card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
   const r = e.run(['decide', 'keep it short']);
   assert.equal(r.code, 1);
@@ -71,7 +69,6 @@ test("a ruling with no scope is refused with the scopes to choose from, the owne
 
 test("the owner's words need a scope too: with none nothing is recorded, and the refusal lists the open tags as a tree, the areas and how to say everywhere", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'a card', '--area', 'ui', '--tag', 'release:0.4.0', '--tag', 'feature:x', '--c', 'works', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--parent', 'release:0.4.0', '--words', 'w']);
   const before = e.events().length;
@@ -131,7 +128,6 @@ test('the board page lists the rulings agents made in the board sheet, where not
   assert.match(html, /data-k="decided-h">Ruled by agents<span>' \+ decided\.length/);
   assert.match(html, /engineHtml\(L\) \+ healthHtml\(L, part\) \+ landingsHtml\(L\) \+ feedHtml\(L\) \+ rulesHtml\(L\) \+ wordsHtml\(L\)/, 'the rulings sit in the board sheet');
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['decide', 'keep it', '--scope', 'card:1']);
   const st = e.json(['board']);
@@ -425,7 +421,6 @@ test('an overturn of a rule on the whole board holds only the batches whose card
 
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'ui card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
   e.ok(['add', 'api card', '--area', 'api', '--c', 'works', '--words', 'w']);
   assert.doesNotMatch(e.ok(['decide', 'workers write tests first', '--scope', 'worker']), /same ground/);
@@ -449,10 +444,8 @@ test('a decision until a date reaches briefs before that day and nobody from its
   assert.match(refused('2020-01-01').all, /would never be in force/);
   assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--scope', 'lead', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
   assert.equal(e.json(['show', 'D1']).inForce, true);
-  e.ok(['add', 'the page opens', '--kind', 'requirement', '--words', 'w']);
-  e.ok(['add', 'the page shows its text', '--kind', 'requirement', '--from', '1', '--c', '[see] the page shows its text', '--words', 'w']);
-  assert.match(e.ok(['add', 'it breaks', '--kind', 'defect', '--from', '2', '--c', 'works', '--plain', 'The page breaks when you open it.']), /^3 ready \(rule D1\)/m);
-  assert.equal(e.json(['show', '3']).column, 'ready');
+  e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.']);
+  assert.equal(e.json(['show', '1']).column, 'ready');
 
   const dir = path.join(e.dir, '.minions', 'events');
   for (const name of fs.readdirSync(dir)) {
@@ -462,6 +455,6 @@ test('a decision until a date reaches briefs before that day and nobody from its
   }
   assert.equal(e.json(['show', 'D1']).inForce, false);
   assert.match(e.ok(['show', 'D1']), /^ended · reaches nobody \(ended at the start of 2021-01-01\)/m);
-  assert.equal(e.json(['show', '3']).column, 'ready');
+  assert.equal(e.json(['show', '1']).column, 'ready');
   assert.match(e.run(['overturn', 'D1', '--words', 'w2']).all, /D1 is not in force: it ended at the start of 2021-01-01/);
 }));

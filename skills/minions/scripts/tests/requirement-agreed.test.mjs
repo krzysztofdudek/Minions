@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, beforeTracing } from './helpers.mjs';
+import { withEnv } from './helpers.mjs';
 
 const TAX = '# Tax\nThe rate is 23%.\n';
 const NEW_TAX = '# Tax\nThe rate is 8%.\n';
 
 test('agreeing a requirement pins its document; an agent\'s change to it with cards under it waits as a change above while the earlier text holds, and applied on the owner\'s yes it marks the done cards until someone confirms each', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows it', '--doc', '-', '--words', 'agreed'], { input: TAX });
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -67,7 +66,6 @@ test('agreeing a requirement pins its document; an agent\'s change to it with ca
 
 test('a requirement is delivered only when cutting it is finished, its cards are done and its own criteria are proven on the target, or by the owner\'s tick; a change undoes either', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['probe', '1', 'node -e "process.exit(0)"', '--criterion', '1']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -117,7 +115,6 @@ test('a requirement is delivered only when cutting it is finished, its cards are
 
 test('a requirement with no [run] or [see] criterion of its own is delivered only by the owner\'s tick', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
@@ -135,7 +132,6 @@ test('a requirement with no [run] or [see] criterion of its own is delivered onl
 
 test('the agreed text is the title, the plain line, the criteria and the document: an agent changing any of them on a requirement with cards under it waits as a change above, which on the owner\'s yes agrees the new text and takes away the cut mark; the owner\'s own edit agrees the new text at once', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'invoices show the tax in every country', '--kind', 'requirement', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax tests pass', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -186,7 +182,6 @@ test('the owner\'s own edit agrees only what he changed: an agent\'s change stil
 
 test('the one who declared a card done does not confirm it holds to a requirement\'s new text', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'tax', '--kind', 'requirement', '--doc', '-', '--words', 'a'], { input: '23%\n' });
   e.ok(['add', 'line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built', '--by', 'w1']);

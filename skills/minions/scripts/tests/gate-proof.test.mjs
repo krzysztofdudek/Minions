@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, probeScript, commitFile, wtOf, parts, codeOf, beforeTracing } from './helpers.mjs';
+import { withEnv, script, probeScript, commitFile, wtOf, parts, codeOf } from './helpers.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
 function suite(e) {
@@ -38,7 +38,6 @@ function rewriteRecord(e, change) {
 
 function deliveredBoard(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
-  beforeTracing(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -110,7 +109,6 @@ const FORMER = [
 for (const [name, make, line] of FORMER) {
   test(name, withEnv({}, (e) => {
     e.ok(['init', 'g', '--words', 'go']);
-    beforeTracing(e);
     make(e);
     const gate = e.run(['gate']);
     assert.equal(gate.code, 0, gate.all);
@@ -121,7 +119,6 @@ for (const [name, make, line] of FORMER) {
 
 test('the gate holds on a question that blocks an open card', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--words', 'w']);
   e.ok(['ask', 'which size?', ...parts({ blocks: '1' })]);
   const gate = e.run(['gate']);
@@ -132,7 +129,6 @@ test('the gate holds on a question that blocks an open card', withEnv({}, (e) =>
 test("a card's named test passing in a run where another test failed closes its criterion; its own test failing does not", withEnv({}, (e) => {
   const cmd = suite(e);
   e.ok(['init', 'g', '--words', 'go', '--check', 'land=node -e 0', '--check', `fast=${cmd}`]);
-  beforeTracing(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
@@ -179,7 +175,6 @@ test('requirements counts the cards worked with no requirement behind them', wit
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'intake', 'open', '--words', 'w']);
-  beforeTracing(e);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
   assert.equal(e.json(['show', '1']).column, 'ready');
   // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
@@ -194,7 +189,6 @@ test('requirements counts the cards worked with no requirement behind them', wit
 test('a landing that adds a test named on no criterion is not refused, and no event or take follows it', withEnv({}, (e) => {
   const cmd = suite(e);
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${cmd}`]);
-  beforeTracing(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
@@ -216,7 +210,6 @@ test('a landing that adds a test named on no criterion is not refused, and no ev
 
 test('no command yields a standing probe: a probe of a done card is run by no gate or landing and holds nothing, and retiring it takes no words', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
-  beforeTracing(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   const probe = probeScript(e, 'reads.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('footer.txt') && !fs.existsSync('broken') ? 0 : 1);\n");
   e.ok(['add', 'the footer', '--c', '[see] ok', '--words', 'w']);

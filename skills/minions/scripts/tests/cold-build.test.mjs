@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, yesterday, beforeTracing } from './helpers.mjs';
+import { withEnv, yesterday } from './helpers.mjs';
 import { readEvents, damagedLines } from '../lib/store.mjs';
 import { fold, Board } from '../lib/state.mjs';
 import { planChanges } from '../lib/planchanges.mjs';
@@ -13,7 +13,6 @@ const writerFile = (e) => path.join(e.dir, '.minions', 'events', `${fs.readFileS
 
 test('each build after a change compares with the board as it stood at the moment, also when the moment moves', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'Print the invoice', '--c', '[see] it prints', '--words', 'w']);
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   yesterday(e);
@@ -35,7 +34,6 @@ test('each build after a change compares with the board as it stood at the momen
 
 test('damaged lines stay right while the record grows, and after a file is mended or replaced', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   const file = writerFile(e);
   const name = `events/${path.basename(file)}`;
   assert.deepEqual(damagedLines(e.dir), []);
@@ -63,7 +61,6 @@ test('damaged lines stay right while the record grows, and after a file is mende
 
 test('a later check of the damaged lines reads a record file from where the last check ended, not whole', withEnv({ git: false }, (e, t) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   const dir = path.dirname(writerFile(e));
   assert.deepEqual(damagedLines(e.dir), []);
   e.ok(['add', 'after it', '--c', '[see] ok', '--words', 'w']);
@@ -79,7 +76,6 @@ test('a later check of the damaged lines reads a record file from where the last
 
 test('a later build of the board state takes its owner\'s last look from the build before and folds it no second time', withEnv({}, (e, t) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'Print the invoice', '--c', '[see] it prints', '--words', 'w']);
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   yesterday(e);

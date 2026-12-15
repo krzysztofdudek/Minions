@@ -21,7 +21,7 @@ function writeBeforeTracing(dir) {
   fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), JSON.stringify(init) + '\n');
 }
 
-test('a fresh board traces from init with no question asked: a card with no words and no agreed requirement behind it waits in Ideas, and his words do not take it in', withEnv({}, (e) => {
+test('a fresh board traces from init with no question asked: a card with no words and no agreed requirement behind it waits in Ideas, and his words do not take it in', withEnv({ traces: true }, (e) => {
   const started = e.ok(['init', 'a shop that sells', ...words]);
   assert.match(started, /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
   assert.match(e.ok(['next']), /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
@@ -40,7 +40,7 @@ test('a fresh board traces from init with no question asked: a card with no word
   assert.equal(column(e, 1), 'ideas');
 }));
 
-test('a fresh board traces from init, so his trace start is refused, and his own words do not take a card in with no requirement behind it', withEnv({}, (e) => {
+test('a fresh board traces from init, so his trace start is refused, and his own words do not take a card in with no requirement behind it', withEnv({ traces: true }, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
   assert.match(e.run(['trace', 'start', ...words]).all, /^minions: this board traces its work already, since \d{4}-\d{2}-\d{2}; nothing is recorded$/m);
   const word = e.run(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.', ...words]);

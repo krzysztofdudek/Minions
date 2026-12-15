@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, beforeTracing } from './helpers.mjs';
+import { withEnv } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
 const FIRST = ['Invoices', '', 'Every invoice shows the tax.', 'A credit note cancels an invoice.', 'Prices are in euro.', 'Invoices go out by e-mail.'].join('\n');
@@ -75,7 +75,6 @@ test('for a source, every line reads as quoted, pruned, proposed or not decompos
 
 test('a new copy that changes a quoted line makes the requirements quoting it stale', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   copy(e, 'jira:ABC-12', FIRST, ['--day', '2026-12-01']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--words', 'agreed']);

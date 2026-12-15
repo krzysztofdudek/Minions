@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf, beforeTracing } from './helpers.mjs';
+import { withEnv, script, wtOf } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 import { branchesJson } from '../lib/tree.mjs';
 import { localDay } from '../lib/util.mjs';
@@ -134,7 +134,6 @@ test('the first mend for a card the decision model reads as fitting no branch na
 
 test('home --all is refused on a board whose tree has no branches yet', withEnv({}, (e) => {
   e.ok(['init', 'a shop', ...words]);
-  beforeTracing(e);
   modelOn(e);
   e.ok(['add', 'a lone requirement', '--kind', 'requirement', '--plain', 'One thing.', ...words]);
   e.ok(['add', 'a card', '--c', '[see] ok', ...words]);

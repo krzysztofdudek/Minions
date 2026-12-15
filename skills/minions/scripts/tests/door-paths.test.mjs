@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Env, withEnv, git, commitFile, wtOf, script, beforeTracing } from './helpers.mjs';
+import { Env, withEnv, git, commitFile, wtOf, script } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { proposals } from '../lib/moves.mjs';
@@ -44,7 +44,6 @@ const ctxOf = (e) => {
 
 test('a card with no agreed requirement behind it is held at the hand-out, whoever accepted it: dispatch refuses it and the engine reads it held; it is still closed like any other, cards in work finish as they are, and requirements counts both as worked without one', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
-  beforeTracing(e);
   owner(e, ['set', 'engine.tags', 'rel']);
   const held = early(e, 'held card');
   const working = early(e, 'working card');
@@ -75,7 +74,6 @@ test('a card with no agreed requirement behind it is held at the hand-out, whoev
 
 test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
-  beforeTracing(e);
   const considered = early(e, 'considered card');
   const dropped = early(e, 'dropped card');
   const returned = early(e, 'returned card');
@@ -128,7 +126,6 @@ test('every way back brings a card to Ready, where it meets the blocker of a car
   const other = new Env({ git: false });
   try {
     owner(other, ['init', 'another board']);
-    beforeTracing(other);
     owner(other, ['add', 'sent card', '--c', '[see] sent', '--plain', 'Sent.']);
     other.ok(['send', '1', '--to', path.join(e.base, 'sent.json')]);
   } finally {
@@ -144,7 +141,6 @@ test('every way back brings a card to Ready, where it meets the blocker of a car
   const dir = path.join(e.base, 'moved');
   try {
     owner(away, ['init', 'a board with no tree']);
-    beforeTracing(away);
     owner(away, ['add', 'a promise there', '--kind', 'requirement', '--plain', 'A promise.', '--c', '[see] kept']);
     owner(away, ['add', 'moved card', '--from', '1', '--c', '[see] moved', '--plain', 'Moved.']);
     away.ok(['requirements', 'export', dir]);

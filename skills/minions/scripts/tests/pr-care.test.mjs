@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker, beforeTracing } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
 import { visitWhy, visitPeriod } from '../lib/care.mjs';
@@ -36,7 +36,6 @@ function prBoard(e, init = []) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${check}`, ...init]);
-  beforeTracing(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');
@@ -283,7 +282,6 @@ test('a card filed from a remark on a pull request is a finding, whoever files i
 
 test('a decision of the owner that accepts cards from remarks lets them join at filing; a pull request merged before the joined card was reported lands without it', withEnv({}, (e) => {
   const { forge } = prBoard(e);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });

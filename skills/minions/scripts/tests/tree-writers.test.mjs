@@ -2,14 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, beforeTracing } from './helpers.mjs';
+import { withEnv, commitFile, codeOf } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 // requirement 1 is the owner's under feature:x; requirement 2, proposed under it by the lead, waits; card 3 from 1 is in work
 function tree(e) {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['set', 'engine.tags', 'release:2.2.0', '--words', 'on']);
@@ -92,7 +91,6 @@ test('a branch is written only by default; the owner\'s words set it to the sess
 
 test('a finding beyond what is written that a review finds under a branch set to ask me is a task, no requirement, that waits for the owner on the list of findings, and no lead decides it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total adds up every line', '--area', 'a', '--words', 'make it']);

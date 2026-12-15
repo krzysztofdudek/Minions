@@ -47,7 +47,6 @@ test('a landing does not put a holder whose criteria were taken off back on the 
 
 test('taking every criterion off a requirement with no requirement under it still marks what was built to its earlier text: only a holder carries what its criteria said', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--plain', 'The app makes invoices.', '--c', '[owner] the invoice shows its tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--done', '--note', 'built', '--plain', 'Each invoice line shows its tax.', '--c', '[see] the line shows the tax']);
   e.ok(['edit', '1', '--replace-c', '', '--words', 'the owner takes the criterion off']);

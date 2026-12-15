@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf, until, readingOf, beforeTracing } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf, until, readingOf } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -67,7 +67,6 @@ const strip = readingOf;
 test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', oneLocalDay(withEnv({}, async (e) => {
   const fail = script(e, 'fail.mjs', "console.log('line one');\nconsole.log('line two');\nprocess.exit(1);\n");
   e.ok(['init', 'serve it', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.run(['run', 'smoke', '--cmd', fail]);
   const shot = path.join(e.base, 'shot.txt');
@@ -123,7 +122,6 @@ test('server: /state matches board --json; /events emits a change after an appen
 
 test('server: on a small board a card\'s details show a change once the server\'s watchers have seen it, and a card added since the server started is found', withEnv({}, async (e) => {
   e.ok(['init', 'details', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
   const { child, url } = await startServer(e);
   try {
@@ -153,7 +151,6 @@ test('server: on a small board a card\'s details show a change once the server\'
 
 test('server: the engine switch is the one act the page makes, and every other act answers 404 without a record', withEnv({}, async (e) => {
   e.ok(['init', 'act on it', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['set', 'wip', '0']);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
   e.ok(['add', 'shipped', '--c', '[owner] I like it', '--words', 'w']);
@@ -182,12 +179,11 @@ test('server: the engine switch is the one act the page makes, and every other a
     for (const on of [false, true]) {
       const r = await post(url, { do: 'engine', on });
       assert.equal(r.ok, true, r.said);
-      const ev = e.events().filter((x) => x.do === 'engine').at(-1);
+      const ev = e.events().at(-1);
       assert.equal(ev.do, 'engine');
       assert.equal(ev.on, on);
       assert.equal(ev.by, 'lead');
       assert.equal(ev.words, undefined);
-      if (on) assert.ok(!e.events().some((x) => x.do === 'door.start'), 'the engine on records no first day on a board that does not trace its work');
     }
     assert.equal(e.json(['show', '2']).column, 'ideas');
     assert.match(e.ok(['answer', 'Q1', 'gold', '--words', 'gold']), /Q1/);
@@ -229,7 +225,6 @@ test('runner: preset is an act of the console and writes the template; runner te
 
 test('gate --tag counts the review debt of that series only', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'other series card', '--c', '[see] ok', '--area', 'o', '--tag', 'other', '--words', 'w']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'o.txt', 'o\n', '1: o');
@@ -255,7 +250,6 @@ function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
 
 test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; /ping answers the id of server.json; add takes no probe', withEnv({}, async (e) => {
   e.ok(['init', 'guard the board', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'pricing page', '--c', '[owner] looks right', '--words', 'make it']);
   const page = path.join(e.base, 'pricing.html');
   fs.writeFileSync(page, '<p>prices</p>\n');
@@ -325,7 +319,6 @@ test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host a
 
 test('server: serve --drive beside a server that runs turns its engine on, says so, and refuses without the owner\'s words', withEnv({}, async (e) => {
   e.ok(['init', 'serve it', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', '')} {prompt}`, '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);

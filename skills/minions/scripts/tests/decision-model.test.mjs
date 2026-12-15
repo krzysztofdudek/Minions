@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, script, boardOf, codeOf, until, beforeTracing } from './helpers.mjs';
+import { withEnv, commitFile, script, boardOf, codeOf, until } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -44,7 +44,6 @@ function asked(e) {
 function story(e, cmd) {
   commitFile(e.dir, 'src/total.mjs', 'export const total = (lines) => lines.reduce((x, y) => x + y, 0);\n', '3: the total');
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
@@ -172,7 +171,6 @@ test('a decision model that does not answer in time is stopped with what it star
   const pidFile = path.join(e.base, 'child.pid');
   const cmd = script(e, 'slow.cjs', `const { spawn } = require('child_process'); const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setTimeout(() => {}, 60000);\n`);
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['set', 'sift.cmd', cmd, '--words', 'tak']);
   e.ok(['set', 'sift.timeout', '1', '--words', 'tak']);
   e.ok(['add', 'receipts come out', '--kind', 'requirement', '--words', 'w']);

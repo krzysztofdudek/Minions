@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, beforeTracing } from './helpers.mjs';
+import { withEnv, script } from './helpers.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -88,7 +88,6 @@ test('with the decision model on, a card it reads as promising beyond its requir
 
 test('a card with no agreed requirement behind it is taken into work by nobody, the owner\'s words included, and goes out to nobody; the requirement he files with it lets his one yes take both in', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
-  beforeTracing(e);
   const early = numberOf(owner(e, ['add', 'a weather widget', '--c', '[see] weather', '--plain', 'Weather.']));
   assert.equal(column(e, early), 'ready', 'a board with no tree does not trace its work');
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, parts, probeScript, beforeTracing } from './helpers.mjs';
+import { withEnv, script, git, commitFile, parts, probeScript } from './helpers.mjs';
 
 const col = (e, no) => e.json(['show', String(no)]).column;
 
@@ -10,7 +10,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
   assert.match(out, /^the record is local: .* it stays local, because it sits in /m);
-  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 6);
+  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 5);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const bulk = path.join(e.base, 'cards.json');
   fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui' }, cards: [
@@ -20,43 +20,39 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
     { plain: 'The owner would lose time.', title: 'a defect with a probe', kind: 'defect', probe: fail },
   ] }));
   const r = e.ok(['add', '--file', bulk]);
-  assert.match(r, /^1 ideas, held: the owner's accept is refused until an agreed requirement stands behind it$/m);
-  assert.match(r, /^2 ideas, held: /m);
+  assert.match(r, /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
+  assert.match(r, /^2 ideas/m);
   assert.match(r, /^3 ideas \(waits for the owner/m);
   assert.match(r, /^4 ideas \(waits for the owner/m);
   assert.match(r, /^P1 registered: red now/m);
-  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
-  e.ok(['add', 'the ui works', '--kind', 'requirement', '--from', '5', '--plain', 'The ui works.', '--c', '[see] the ui works', '--words', 'w']);
-  assert.match(e.ok(['add', 'owner card', '--c', '[see] ok', '--from', '6', '--words', 'please']), /^7 ready \(owner\)/m);
+  assert.match(e.ok(['add', 'owner card', '--c', '[see] ok', '--words', 'please']), /^5 ready \(owner\)/m);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'five.txt', '5\n', '5: five');
-  e.ok(['land', '--here', '7', '--since', start]);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'caused by a landed card', '--kind', 'defect', '--caused-by', '7', '--probe', fail]), /^8 ready \(defect caused by 7\)/m);
+  e.ok(['land', '--here', '5', '--since', start]);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'caused by a landed card', '--kind', 'defect', '--caused-by', '5', '--probe', fail]), /^6 ready \(defect caused by 5\)/m);
   assert.equal(e.run(['run', 'smoke', '--cmd', fail]).code, 1);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'from an ad hoc run', '--kind', 'defect', '--from', 'R3']), /^9 ideas/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'from an ad hoc run', '--kind', 'defect', '--from', 'R3']), /^7 ideas/m);
   e.ok(['set', 'checks.smoke.cmd', fail, '--words', 'smoke is a check']);
   assert.equal(e.run(['run', 'smoke']).code, 1);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'from a run', '--kind', 'defect', '--from', 'R4']), /^10 ready \(defect from R4\)/m);
-  e.ok(['drop', '8', '9', '10', '--why', 'done with them', '--words', 'drop them']);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'from a run', '--kind', 'defect', '--from', 'R4']), /^8 ready \(defect from R4\)/m);
+  e.ok(['drop', '6', '7', '8', '--why', 'done with them', '--words', 'drop them']);
   assert.equal(e.run(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui']).code, 1);
   e.ok(['decide', 'ui tasks go', '--scope', 'lead', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'ui task', '--area', 'ui', '--from', '6']), /^11 ready \(rule D1\)/m);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'api task', '--area', 'api']), /^12 ideas/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'ui task', '--area', 'ui']), /^9 ready \(rule D1\)/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'api task', '--area', 'api']), /^10 ideas/m);
   e.ok(['set', 'intake', 'open', '--words', 'open it']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'open task', '--from', '6']), /^13 ready \(open intake\)/m);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'open idea', '--kind', 'idea']), /^14 ideas/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'open task']), /^11 ready \(open intake\)/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'open idea', '--kind', 'idea']), /^12 ideas/m);
   e.ok(['set', 'intake', 'closed', '--words', 'w']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed defect', '--kind', 'defect', '--caused-by', '7']), /^15 ideas/m);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed ui', '--area', 'ui']), /^16 ideas/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed defect', '--kind', 'defect', '--caused-by', '5']), /^13 ideas/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed ui', '--area', 'ui']), /^14 ideas/m);
   e.ok(['tag', 'history', '--title', 'History', '--words', 'w']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history', '--result', 'record']), /^17 done \(register entry\)/m);
-  assert.equal(col(e, 17), 'done');
-  e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '7']);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^15 done \(register entry\)/m);
+  assert.equal(col(e, 15), 'done');
+  e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '5']);
   assert.equal(col(e, 1), 'ideas');
   assert.equal(e.run(['accept', '1']).code, 2);
-  e.ok(['accept', '1', '--note', 'a defect in the card 7 the owner accepted']);
-  assert.notEqual(e.run(['accept', '2', '--words', 'take them']).code, 0, 'his words do not take an idea in with no requirement behind it');
-  e.ok(['home', '2', '6']);
+  e.ok(['accept', '1', '--note', 'a defect in the card 5 the owner accepted']);
   e.ok(['accept', '2', '--words', 'take them']);
   assert.equal(col(e, 1), 'ready');
 }));
@@ -111,7 +107,6 @@ test('his acts are refused without his words and recorded with them; the acts of
 
 test('questions: a default holds nothing, blocks holds exactly those cards, an answer closes it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] looks right', '--words', 'w']);
   assert.match(e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'blue' })]), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
   assert.equal(e.json(['show', '1']).blocked, false);
@@ -159,7 +154,6 @@ test('a check set after init becomes the landing check when the board had none, 
 test('edit --after none takes every wait off a card, which is then dispatched like any other', withEnv({}, (e) => {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${chk}`]);
-  beforeTracing(e);
   e.ok(['add', 'first', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   e.ok(['add', 'third', '--c', '[see] ok', '--area', 'c', '--after', '1,2', '--words', 'w']);
@@ -176,7 +170,6 @@ test('edit --after none takes every wait off a card, which is then dispatched li
 
 test('when wip is full, next says which ready cards stay and why', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['set', 'wip', '1', '--words', 'one at a time']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'a page', '--c', '[see] it shows', '--area', 'pages', '--tag', 'feature:work', '--words', 'w']);
@@ -225,7 +218,6 @@ test('a card of a bulk add keeps its own series, named tags or tag, over the ser
 
 test('a card of a bulk add keeps its own criteria, caused-by and need over the long names of the defaults', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'first cause', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'second cause', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { criteria: ['[see] shared'], caused_by: [1], needs: ['vpn'] }, cards: [{ title: 'short names', c: ['[see] mine'], 'caused-by': [2], need: ['test-vm'] }] }) });

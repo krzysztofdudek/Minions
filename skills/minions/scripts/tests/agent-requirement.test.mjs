@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, wtOf, beforeTracing } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, wtOf } from './helpers.mjs';
 
 const PLAIN = 'Invoices could go out by post, so a customer without e-mail gets one too.';
 
@@ -16,7 +16,6 @@ const requirements = (e) => e.events().filter((x) => x.do === 'card.add' && x.ki
 
 test('a requirement from a worker is refused with nothing recorded, and a finding of a reviewer beyond what is written that names the kind requirement is a task on the list of findings', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  beforeTracing(e);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '2']));

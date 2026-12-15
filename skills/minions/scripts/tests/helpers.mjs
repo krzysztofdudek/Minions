@@ -434,8 +434,9 @@ function leftRunning(pgid) {
 }
 
 export class Env {
-  constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
+  constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false, traces = false } = {}) {
     this.processes = processes;
+    this.traces = traces;
     this.base = plain ? plainTmpDir() : tmpDir();
     const tmp = path.join(this.base, 'tmp');
     if (plain) fs.mkdirSync(tmp);
@@ -461,7 +462,14 @@ export class Env {
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
-  run(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
+  run(args, opts = {}) {
+    const r = this.runCommand(args, opts);
+    // a board that init makes here stands as one written before tracing began, unless the test asks for tracing with traces: true
+    const dir = opts.cwd ?? this.dir;
+    if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'events'))) beforeTracing({ dir });
+    return r;
+  }
+  runCommand(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
     if (!processes && !startsProcess(args)) {
       const r = runInside(args, { cwd, env: this.env(env), input });
       if (r) return r;

@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, beforeTracing } from './helpers.mjs';
+import { withEnv } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 import { unbacked } from '../lib/door.mjs';
 
-// the goal's top requirement, and requirement 2 under it agreed with no criteria of its own yet: a record written before tracing began starts its tree
+// the goal's top requirement, and requirement 2 under it agreed with no criteria of its own yet
 function tree(e) {
   e.ok(['init', 'the goal', '--words', 'tak']);
-  beforeTracing(e);
   e.ok(['trace', 'start', '--words', 'tak']);
   e.ok(['add', 'the requirement', '--kind', 'requirement', '--from', '1', '--plain', 'The product does it.']);
   e.ok(['accept', '2', '--words', 'tak']);
