@@ -53,7 +53,7 @@ export function registerRepairs(p, repairs) {
 
 // the lead settles a doubt as the owner would: the call's keep or the lead's own answer counts, and an answer that hands it on waits for the question it points at
 export function doubtJudged(d) {
-  if (d.lead.outcome?.kept) return true;
+  if (d.lead.outcome?.kept || d.lead.outcome?.card) return true;
   const a = d.question?.answer;
   return !!a && !a.rewritten && ['owner', 'lead', 'console'].includes(a.by);
 }

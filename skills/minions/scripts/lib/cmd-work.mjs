@@ -371,22 +371,29 @@ export function cmdLead(ctx) {
     ctx.out(`L${lead.no} closed: it waits for the lead, and no other call is raised on it until something new comes · ${cut(note, 120)}`);
     return;
   }
-  if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--keep or --asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
+  if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--keep, --card <n> or --asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
   const given = ['left', 'card', 'asked', 'keep'].filter((k) => ctx.args.has(k));
-  if (lead.situation === 'doubt' && (given.some((k) => k !== 'asked' && k !== 'keep') || given.length > 1)) throw new Refusal(`a lead call on a doubted protection change closes with one of --keep or --asked <Q>; nothing is recorded`, ctx.retry('--keep', { drop: given }));
+  if (lead.situation === 'doubt' && (given.includes('left') || given.length > 1)) throw new Refusal(`a lead call on a doubted protection change closes with one of --keep, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--keep', { drop: given }));
   if (lead.situation !== 'doubt' && given.includes('keep')) throw new Refusal(`--keep goes with a lead call on a doubted protection change; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: ['keep'] }));
   if (!['drift', 'doubt'].includes(lead.situation) && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
   if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
   if (lead.situation === 'doubt') {
-    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes with --keep, which keeps the change, or --asked <Q>, the question it asked the lead; nothing is recorded`, ctx.retry('--keep'));
+    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes with --keep, which keeps the change, --card <n>, the card it filed that restores what protected, or --asked <Q>, the question it asked the lead; nothing is recorded`, ctx.retry('--keep'));
     const flagged = ctx.board().reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1]?.ref;
     if (given[0] === 'keep') {
       ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { kept: true } }]);
       ctx.out(`L${lead.no} closed: the change ${flagged ? `in ${ctx.board().label(flagged)} ` : ''}stays, and the flag clears for what the reviewer doubted · ${cut(note, 120)}`);
       return;
     }
+    if (given[0] === 'card') {
+      const card = ctx.resolve(ctx.args.get('card'), ['card']);
+      if (!(card.n > lead.n)) throw new Refusal(`card ${card.no} was filed before L${lead.no} opened: close with the card you filed that restores what protected; nothing is recorded`, ctx.retry('--card <n>', { drop: ['card'] }));
+      ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { card: card.id } }]);
+      ctx.out(`L${lead.no} closed: card ${card.no} restores what ${flagged ? ctx.board().label(flagged) : 'the change'} removed, and the flag clears for what the reviewer doubted · ${cut(note, 120)}`);
+      return;
+    }
     const q = askedArg(ctx);
-    if (q.to === 'owner') throw new Refusal(`Q${q.no} is asked to the owner, and a doubted protection change is settled by the call or the lead, never by him: close with --keep, or ask the lead and close with that question; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
+    if (q.to === 'owner') throw new Refusal(`Q${q.no} is asked to the owner, and a doubted protection change is settled by the call or the lead, never by him: close with --keep, or with --card <n>, the card you filed that restores it; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
     ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until the lead answers · ${cut(note, 120)}`);
     return;

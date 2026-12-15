@@ -81,7 +81,9 @@ export function flagLines(b, review) {
 export function settledText(b, s) {
   if (s.fine) return 'the owner said it is fine';
   if (s.cleared) return `${s.cleared.by} cleared it in ${b.label(s.cleared.review)}, said: ${cut(s.cleared.why, 160)}`;
-  if (s.answered && !s.answered.question?.answer) return `the lead kept the change (L${s.answered.lead.no}): ${cut(s.answered.lead.note ?? '', 120)}`;
+  const call = s.answered?.lead;
+  if (call?.outcome?.card) return `the lead filed card ${b.cards.get(call.outcome.card)?.no ?? '?'} to restore it (L${call.no}): ${cut(call.note ?? '', 120)}`;
+  if (call?.outcome?.kept) return `the lead kept the change (L${call.no}): ${cut(call.note ?? '', 120)}`;
   if (s.answered) return `the ${s.answered.question.answer.by === 'owner' ? 'owner' : 'lead'} answered ${b.label(s.answered.question)}: ${cut(s.answered.question.answer.text, 120)}`;
   return '';
 }

@@ -120,7 +120,7 @@ export const COMMANDS = {
   revert: { usage: 'revert <B> --why "…" [--message "<the revert commit\'s message, by the repository\'s rules>"] [--commit <commit>]   or   revert <B> --closed --why "…"', booleans: ['closed'], run: lazy(W, 'cmdRevert') },
   review: { usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
   verdict: { usage: 'verdict <V> --code <code> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },
-  lead: { usage: 'lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"   or, on a drift entry,   lead <L> --left|--card <n>|--asked <Q> --note "…"   or, on a doubt entry,   lead <L> --keep|--asked <Q> --note "…"   or, when it is not yours to decide,   lead <L> --waits --note "<what it waits for>"', booleans: ['left', 'waits', 'keep'], run: lazy(W, 'cmdLead') },
+  lead: { usage: 'lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"   or, on a drift entry,   lead <L> --left|--card <n>|--asked <Q> --note "…"   or, on a doubt entry,   lead <L> --keep|--card <n>|--asked <Q> --note "…"   or, when it is not yours to decide,   lead <L> --waits --note "<what it waits for>"', booleans: ['left', 'waits', 'keep'], run: lazy(W, 'cmdLead') },
   close: { usage: 'close [--summary "…"] --words "…"', run: lazy(W, 'cmdClose') },
   doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
   serve: { usage: 'serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },

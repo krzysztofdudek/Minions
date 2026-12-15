@@ -829,7 +829,7 @@ function doubtSituation(ctx, lead) {
     text: `Reviewer ${review?.reviewer ?? '?'} in ${review ? b.label(review) : '?'} doubts a change to what protects, ${label}: ${(j.items ?? []).join('; ')}. The reviewer's doubt: "${j.doubt ?? ''}". Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ') || 'none'}. You settle it; the owner is not asked. The flag stays open until you do.`,
     moves: [
       `keep the change, the reading that keeps what exists, when the cards or the work explain why it went: ${ctx.cmd(`lead L${lead.no} --keep --note "<why, one line>"`)}; the flag clears`,
-      `when it should come back, ask the lead to file the card that restores what protected: ${ctx.cmd(`ask "<what was removed, and why it should come back>" --default "the change stays until the lead files the card"`)}, then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}; the lead's answer settles the flag`,
+      `when it should come back, file the card that restores what protected: ${ctx.cmd(`add "<what comes back>" --c "<criterion>" --plain "<what the owner gets back>"`)}, then ${ctx.cmd(`lead L${lead.no} --card <its number> --note "<why, one line>"`)}; the flag clears`,
     ],
   };
 }
@@ -1013,7 +1013,7 @@ export function leadBrief(ctx, lead) {
   section(out, 'Rules in force for you', dec.rules);
   // the close refuses a decision for every wait but a silent agent's, which may stay as it is
   const madeKinds = lead.situation === 'wait' && !lead.key?.startsWith('silent:') ? '<Q|B|card>' : '<D|Q|card|B|V>';
-  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --keep|--asked <Q> --note "<what you decided and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
+  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --keep|--card <n> --note "<what you decided and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
   const made = ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
   out.push('', '## Finish', ctx.cmd(finish), ...made, `Not yours, or you cannot decide it: ${ctx.cmd(`lead L${lead.no} --waits --note "<what it waits for>"`)}; it waits for the lead. Never hand it to the owner.`, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');

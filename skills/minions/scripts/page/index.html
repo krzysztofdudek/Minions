@@ -622,7 +622,7 @@ function healthDetail(t) {
   const x = d.indicator || {};
   if (t.id === 'protection') return items.length ? items.map((p) => hrow(p.label, p.kind === 'probe' ? 'probe retired' : p.files.map((f) => f.removed != null ? 'removed ' + plural(f.removed, 'test line') : f.skip ? 'added a skip' : f.markers ? 'holds conflict markers' : 'changed a check').join(', '), [
     esc(p.kind === 'probe' ? (p.cmd || '') + (p.why ? ' · ' + p.why : '') : p.files.map((f) => f.path).filter(Boolean).join(', ') + (p.commit ? ' · commit ' + p.commit : '') + (p.worker ? ' · worker ' + p.worker : '')) + (p.at ? ' · ' + tc(p.at) : ''),
-    p.fine ? 'You said it is fine.' : p.cleared ? esc(p.cleared.by + ' looked at it in ' + p.cleared.review + ' and said: “' + p.cleared.why + '”') : p.answered ? esc(p.answered.review + ' doubted it; you answered ' + p.answered.question + ': “' + p.answered.answer + '”') : '',
+    p.fine ? 'You said it is fine.' : p.cleared ? esc(p.cleared.by + ' looked at it in ' + p.cleared.review + ' and said: “' + p.cleared.why + '”') : p.answered ? esc(p.answered.review + ' doubted it; ' + (p.answered.by === 'owner' ? 'you answered ' + p.answered.question : p.answered.question ? 'the lead answered ' + p.answered.question : 'the lead settled it') + ': “' + p.answered.answer + '”') : '',
     p.doubt ? esc(p.doubt.by + ' doubts it in ' + p.doubt.review + ': “' + p.doubt.line + '”') : '',
     esc(cardsLine(p.cards)),
     p.fine ? '' : 'To clear it, tell an agent: ' + esc(p.label) + ' is fine'
