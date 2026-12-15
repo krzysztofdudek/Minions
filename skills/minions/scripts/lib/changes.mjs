@@ -114,8 +114,9 @@ export function replayArgv(ctx) {
   return out;
 }
 
+// only a change to a rule may alter nothing the owner gets: a change to what a requirement promises, a pruning or a lift is always his
 export function keepable(ch) {
-  return !ch.owner && ch.what !== 'prune' && ch.what !== 'lift';
+  return !ch.owner && ch.what === 'rule';
 }
 
 function nextLine(ctx, ch) {
@@ -711,7 +712,7 @@ function replay(ctx, ch, keeps) {
   return sub.lines;
 }
 
-function applyEdit(ctx, ch, keeps) {
+function applyEdit(ctx, ch) {
   const b = ctx.board();
   const card = b.cards.get(ch.on);
   if (!card || !live(card)) throw new Refusal(`the requirement C${ch.no} changes is no longer on the board; ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
@@ -720,7 +721,7 @@ function applyEdit(ctx, ch, keeps) {
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
   const untouched = untouchedUnder(b, b.changes.get(ch.id) ?? ch, card);
-  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(keeps ? { keeps: true } : {}), ...(carriedBelow ? { carriedBelow: true } : {}), ...(untouched.length ? { untouched } : {}) }]);
+  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(carriedBelow ? { carriedBelow: true } : {}), ...(untouched.length ? { untouched } : {}) }]);
   const follow = 'title' in ch.set ? B.followTitle(ctx, card.title, card.id) : null;
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
@@ -762,27 +763,6 @@ export function staleLine(ctx, above, stale) {
   return `stale now, agreed under the earlier text of requirement ${above.no}: ${stale.map((c) => c.no).join(' ')}; each is suspended (no card is built toward it, no reviewer enforces it) until it is agreed again (${ctx.cmd(`accept ${stale[0].no} --words "…"`)}), rewritten or pruned`;
 }
 
-// The session brings a criterion missing from a requirement, for a defect a person using the product would plausibly meet: only in a branch the owner set
-// to decide, and only with the write-up for him, since it decides in his place what the product promises.
-function broughtCriterion(ctx, ch) {
-  const a = ctx.args;
-  if (!['about', 'decided', 'means'].some((k) => a.has(k))) return null;
-  const b = ctx.board();
-  const label = `C${ch.no}`;
-  const req = ch.what === 'edit' ? b.cards.get(ch.on) : null;
-  const was = req?.criteria ?? [];
-  const now = ch.set?.criteria ?? null;
-  const added = now ? now.length - was.length : 0;
-  if (!req || !now || added < 1 || ['title', 'plain', 'doc'].some((k) => k in (ch.set ?? {}) && ch.set[k] !== req[k]) || was.some((k, i) => k.text !== now[i]?.text || k.by !== now[i]?.by)) {
-    throw new Refusal(`${label} does not only add criteria to a requirement: the write-up goes with the session bringing a criterion that is missing, and any other change is the owner's; nothing is recorded`, ctx.cmd(`show ${label}`));
-  }
-  const s = b.branchSetting(req);
-  if (s.setting !== 'decide') throw new Refusal(`requirement ${req.no} stands in a branch that is ${s.setting === 'ask' ? 'set to ask him' : 'written only'}${s.on ? '' : ', as every branch is until the owner sets it'}: outside a branch set to decide, only his words bring a criterion it misses; nothing is recorded`, `do: show him the change and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}; or he lets the session decide there: ${ctx.cmd(`branch ${req.no} decide --words "…"`)}`);
-  const note = a.get('note');
-  if (note == null || !hasWords(note)) throw new UsageError(`bringing a missing criterion needs --note: who using the product meets the fault, and when`, ctx.retry('--note "<who meets it, and when>"', { drop: ['note'] }));
-  return { req, added, told: B.toldArg(ctx, null) };
-}
-
 function cmdApply(ctx, ch) {
   const label = `C${ch.no}`;
   if (ch.travels) {
@@ -791,23 +771,12 @@ function cmdApply(ctx, ch) {
   }
   const note = ctx.args.get('note');
   let keeps = false;
-  const brought = !ctx.isOwner && ctx.isSession ? broughtCriterion(ctx, ch) : null;
-  if (brought) {
-    openAccount(ctx, ch, 'applied');
-    const before = readingAgainKeys(ctx.board());
-    const lines = applyEdit(ctx, ch, false);
-    ctx.append([{ do: 'change.apply', change: ch.id, note, told: brought.told, added: brought.added }]);
-    ctx.out(`${label} applied in the owner's place, with its write-up: ${plural(brought.added, 'criterion', 'criteria')} brought into requirement ${brought.req.no} in a branch set to decide; he sees it under what was decided without him`);
-    lines.filter((l) => !l.startsWith('read as:')).forEach((l) => ctx.out(l));
-    tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
-    return;
-  }
   if (!ctx.isOwner) {
     if (!ctx.isSession) {
       const who = ctx.agentHere() ?? ctx.who.by;
       throw new Refusal(`${who} proposes changes and never applies one: ${label} holds once the owner says yes, or once the session applies it as altering nothing he gets; ${NONE}`, ctx.cmd(`show ${label}`));
     }
-    if (!keepable(ch)) throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes what only his words change on an accepted card', rule: 'changes a rule only his words change' }[ch.what]}, which alters what he gets; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
+    if (!keepable(ch)) throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes the text of an agreed requirement', rule: 'changes a rule only his words change' }[ch.what]}, which alters what he gets; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
     if (note == null || !hasWords(note)) throw new UsageError(`the session applies ${label} only when it alters nothing the owner gets: say why in --note; any other change is one question to him`, ctx.retry('--note "<why it alters nothing he gets>"', { drop: ['note'] }));
     keeps = true;
     // a change that alters nothing he gets leaves every candidate as it is, for the reason its note gives
@@ -816,7 +785,7 @@ function cmdApply(ctx, ch) {
   }
   if (ch.what !== 'edit') openAccount(ctx, ch, 'applied');
   const before = readingAgainKeys(ctx.board());
-  const lines = ch.what === 'edit' ? applyEdit(ctx, ch, keeps) : replay(ctx, ch, keeps);
+  const lines = ch.what === 'edit' ? applyEdit(ctx, ch) : replay(ctx, ch, keeps);
   ctx.append([{ do: 'change.apply', change: ch.id, ...(keeps ? { keeps: true, note } : {}) }]);
   ctx.out(`${label} applied${keeps ? ', as altering nothing the owner gets: nothing under it turns stale' : ''}`);
   lines.filter((l) => !l.startsWith('read as:')).forEach((l) => ctx.out(l));

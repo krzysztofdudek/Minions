@@ -266,7 +266,7 @@ export function cmdOutside(ctx) {
     }
     if (!first && r.entries.length > 8) ctx.out(`  and ${r.entries.length - 8} more: ${ctx.m} outside ${r.branch ? r.branch.no : ''}`.trimEnd());
   }
-  ctx.out(`each entry has two ways out: into the tree (a source line quoted by a requirement, a change or a rule, or marked context: ${ctx.m} quote …; a test named on a criterion: ${ctx.m} probe <requirement> --test "<name>" --criterion <n>; a surface item or a file held by a requirement the session writes in a branch set to decide: ${ctx.m} outside take <entry> --by <requirement>), or cut with its reason, which is the owner's: ${ctx.m} outside cut <entry>… --why "…"`);
+  ctx.out(`each entry has two ways out: into the tree (a source line quoted by a requirement, a change or a rule, or marked context: ${ctx.m} quote …; a test named on a criterion: ${ctx.m} probe <requirement> --test "<name>" --criterion <n>; a surface item or a file held by a requirement the owner agreed: ${ctx.m} outside take <entry> --by <requirement>), or cut with its reason, which is the owner's: ${ctx.m} outside cut <entry>… --why "…"`);
 }
 
 function entriesNamed(ctx, raws, o) {
@@ -279,7 +279,7 @@ function entriesNamed(ctx, raws, o) {
   return out;
 }
 
-// A surface item or a file is held by an agreed requirement, written by the session in a branch set to decide or agreed by the owner.
+// A surface item or a file is held by a requirement the owner agreed.
 function takeEntries(ctx, raws) {
   if (!raws.length) throw new UsageError('outside take needs the entries a requirement holds', `${ctx.m} outside take <entry>… --by <requirement>`);
   const b = ctx.board();
@@ -292,7 +292,7 @@ function takeEntries(ctx, raws) {
   const by = ctx.args.get('by');
   if (!by) throw new UsageError('outside take needs the requirement that holds the entries: --by <requirement>', ctx.retry('--by <requirement>'));
   const r = ctx.resolve(by, ['card']);
-  if (r.kind !== 'requirement' || !inTree(r) || !canBack(b, r)) throw new Refusal(`card ${r.no} is no agreed requirement in force: an entry is held by an agreed requirement, one the session writes and agrees in a branch set to decide (${ctx.m} add "<title>" --kind requirement …, then ${ctx.m} accept <requirement> --note "…"), or one the owner agreed; ${NONE}`, ctx.cmd(`show ${r.no}`));
+  if (r.kind !== 'requirement' || !inTree(r) || !canBack(b, r)) throw new Refusal(`card ${r.no} is no agreed requirement in force: an entry is held by a requirement the owner agreed (the session proposes one with ${ctx.m} add "<title>" --kind requirement …, and his words agree it: ${ctx.m} accept <requirement> --words "…"); ${NONE}`, ctx.cmd(`show ${r.no}`));
   ctx.append([{ do: 'outside.take', requirement: r.id, keys: list.map((e) => e.key), repo: o.repo ?? undefined }]);
   ctx.out(`requirement ${r.no} (${cut(r.title, 60)}) holds ${list.map((e) => e.handle).join(', ')}: ${list.length > 1 ? 'they are' : 'it is'} in the tree`);
 }

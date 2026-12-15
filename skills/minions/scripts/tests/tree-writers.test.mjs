@@ -30,9 +30,8 @@ test('a worker, a reviewer or the lead can only propose a requirement; agreeing 
   const refused = (opts, who) => {
     const r = e.run(['accept', '2'], opts);
     assert.equal(r.code, 1, r.all);
-    assert.match(r.err, new RegExp(`^minions: ${who} only proposes a requirement: agreeing requirement 2 takes the owner's words, or the session in a branch he set to decide; nothing is recorded$`, 'm'));
+    assert.match(r.err, new RegExp(`^minions: ${who} only proposes a requirement: agreeing requirement 2 takes the owner's words; nothing is recorded$`, 'm'));
   };
-  e.ok(['branch', 'tag:release:2.2.0', 'decide', '--words', 'sesja decyduje w tym wydaniu']);
   refused({ env: { MINIONS_AGENT: `${writer}-A7`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } }, 'A7');
   const wt = wtOf(e.ok(['dispatch', '3']));
   const worker = e.events().find((x) => x.do === 'batch.open').worker;
@@ -52,44 +51,25 @@ test('a worker, a reviewer or the lead can only propose a requirement; agreeing 
   assert.ok(!e.events().some((x) => x.do === 'card.accept' && x.cards.includes(e.json(['show', '2']).id)), 'nothing agreed requirement 2');
 }));
 
-test('a branch is written only by default; the owner\'s words set it to the session decides or ask me, and the session agrees only in a branch set to decide', withEnv({}, (e) => {
+test('the tool has no move that sets who agrees a branch: only the owner\'s words agree a requirement, and the session only proposes one', withEnv({}, (e) => {
   tree(e);
-  assert.match(e.ok(['branch', '1']), /^requirement 1 \(invoices show the tax\): written only: only the owner's words agree a requirement here \(the default\)$/m);
+  for (const args of [['branch', '1', 'decide', '--words', 'decyduj sam'], ['branch', 'tag:feature:x', 'ask', '--words', 'pytaj mnie'], ['branch', '1']]) {
+    const r = e.run(args);
+    assert.notEqual(r.code, 0, r.all);
+    assert.match(r.err, /^minions: unknown command branch$/m);
+  }
+  assert.doesNotMatch(e.ok(['help']), /^ *branch /m);
+  assert.equal(e.events().filter((x) => x.do === 'branch.set').length, 0);
   const closed = e.run(['accept', '2']);
   assert.equal(closed.code, 1);
-  assert.match(closed.err, /^minions: requirement 2 stands in a branch that is written only, as every branch is until the owner sets it: only the owner's words agree it; nothing is recorded$/m);
+  assert.match(closed.err, /^minions: lead only proposes a requirement: agreeing requirement 2 takes the owner's words; nothing is recorded$/m);
+  assert.match(closed.err, /^do: show him the requirement and record his yes: minions accept 2 --words "<his exact words>"$/m);
   assert.equal(stage(e, 2), 'proposed');
-
-  const unsaid = e.run(['branch', '1', 'decide']);
-  assert.equal(unsaid.code, 1);
-  assert.match(unsaid.err, /the setting of a branch is the owner's: it needs his exact words/);
-  const writer = e.events()[0].id.split('.')[0];
-  const agent = e.run(['branch', '1', 'decide', '--words', 'decyduj'], { env: { MINIONS_AGENT: `${writer}-A7`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } });
-  assert.equal(agent.code, 1, 'an agent records nothing in his name');
-  assert.equal(e.events().filter((x) => x.do === 'branch.set').length, 0);
-
-  assert.match(e.ok(['branch', 'tag:feature:x', 'ask', '--words', 'pytaj mnie o feature x']), /^tag feature:x is set: ask me: /m);
-  assert.match(e.ok(['branch', '2']), /^requirement 2 \(the tax per line\): ask me: .* \(from tag feature:x\)$/m);
-  assert.equal(e.run(['accept', '2']).code, 1, 'ask me: the session does not agree');
-  assert.match(e.run(['accept', '2']).err, /stands in a branch that is set to ask me \(tag feature:x\)/);
-
-  e.ok(['branch', '1', 'decide', '--words', 'w tym wymaganiu decyduj sam']);
-  assert.equal(e.json(['branch', '2']).setting, 'decide', 'the nearest setting holds: requirement 1 sits below the tag');
-  assert.match(e.ok(['accept', '2']), /^accepted 2: /m);
-  assert.equal(stage(e, 2), 'agreed');
-  assert.match(e.ok(['show', '2']), /^accepted: session \(lead\)$/m);
-
-  e.ok(['add', 'invoices in euro', '--kind', 'requirement', '--tag', 'feature:y', '--plain', 'Invoices can be made out in euro.']);
-  assert.equal(e.run(['accept', '4']).code, 1, 'feature:y is written only');
-  e.ok(['branch', '1', 'written', '--words', 'jednak tylko moje słowa']);
-  e.ok(['add', 'the tax rounding', '--kind', 'requirement', '--from', '1', '--plain', 'The tax is rounded once per invoice.']);
-  assert.equal(e.run(['accept', '5']).code, 1, 'set back to written only');
-  assert.match(e.ok(['accept', '5', '--words', 'tak, to przyjmuję']), /^accepted 5: /m, 'the owner\'s words agree in any branch');
-  assert.match(e.ok(['show', '5']), /^accepted: owner$/m);
-  assert.match(e.run(['branch', '1', 'maybe', '--words', 'x']).err, /a branch is written, decide or ask, got maybe/);
+  assert.match(e.ok(['accept', '2', '--words', 'tak, to przyjmuję']), /^accepted 2: /m);
+  assert.match(e.ok(['show', '2']), /^accepted: owner$/m);
 }));
 
-test('a finding beyond what is written that a review finds under a branch set to ask me is a task, no requirement, that waits for the owner on the list of findings, and no lead decides it', withEnv({}, (e) => {
+test('a finding beyond what is written that a review finds is a task, no requirement, that waits for the owner on the list of findings, and no lead decides it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
@@ -98,7 +78,6 @@ test('a finding beyond what is written that a review finds under a branch set to
   commitFile(wt, 'card-2.txt', 'x\n', '2: work');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'card-2.txt'], { cwd: wt });
   const d = e.ok(['review', '--debt']);
-  e.ok(['branch', '1', 'ask', '--words', 'o fakturach pytaj']);
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ done: ['[see] it is settled'], title: 'invoices could be sent by post', plain: 'A customer who wants paper gets none.', blocks: false, about: 2, beyond: true, kind: 'requirement' }] }));

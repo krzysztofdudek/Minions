@@ -595,9 +595,9 @@ export function strangerStreak(b, key) {
 const yesOf = (a) => (a ? (a.choice === 'yes' ? a.p ?? 1 : 1 - (a.p ?? 1)) : null);
 const pointed = (a, at) => (a && a.choice !== 'none' && (a.p ?? 1) >= at ? a.choice : null);
 
-// a requirement that waits to be agreed, in a branch where only the owner's words agree one: a question that holds it is his, whatever the model answers
+// a requirement that waits to be agreed, which only the owner's words agree: a question that holds it is his, whatever the model answers
 const waitsToBeAgreed = (c) => c.kind === 'requirement' && c.mark !== 'dropped' && (!c.accepted || changedSinceAgreed(c));
-const agreedByOwnerOnly = (b, q) => b.heldCards(q).some((c) => waitsToBeAgreed(c) && b.branchSetting(c).setting !== 'decide');
+const agreedByOwnerOnly = (b, q) => b.heldCards(q).some(waitsToBeAgreed);
 
 // the reading of one call, from its answers alone: a question asked before counts only once it was answered before this call
 function readingOf(b, e, q) {
@@ -792,7 +792,7 @@ export function decidedWithout(b, period = 'day', now = clockMs()) {
   return { period: p === PERIODS[period] ? period : 'day', text: p.text, from, matters: owners.length, hard, reasons: [...reasons.values()].sort((x, y) => y.matters.length - x.matters.length), others, texts };
 }
 
-// the texts the session brought in the owner's place, each with its write-up: a requirement it agreed, or criteria it added, in a branch set to decide
+// the texts the session brought in the owner's place, each with its write-up: a requirement it agreed, or criteria it added; only records written before the owner alone agreed requirements hold them
 export function broughtInPlace(b) {
   const out = [];
   for (const c of b.cards.values()) {

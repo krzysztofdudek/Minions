@@ -151,7 +151,7 @@ export function mendLines(ctx, card, why, { offered = true } = {}) {
   if (card.kind === 'defect' || why.kind === 'argues') {
     out.push('three doors for a defect:');
     out.push(`  1. it breaks a criterion of a text in force: ${ctx.cmd(`accept ${n} --under ${near}.<criterion> ${ctx.isOwner ? '--words "<his exact words>"' : '--note "…" --line "…"'}`)}`);
-    out.push(`  2. nothing written covers it, and a person using the product would plausibly meet it: the lead brings the missing criterion in a branch set to decide, with the write-up for the owner (${ctx.cmd(`edit ${near} --add-c "<criterion>"`)}, then ${ctx.cmd('change apply C<n> --note "…" --about "…" --decided "…" --means "…"')}), or the missing requirement (${ctx.cmd(`add "<title>" --kind requirement --from <branch> --c "<criterion>"`)}, then ${ctx.cmd('accept <requirement> --note "…" --about "…" --decided "…" --means "…"')}), then door 1; otherwise it stays a proposal: no work and no question`);
+    out.push(`  2. nothing written covers it, and a person using the product would plausibly meet it: the lead brings the missing criterion with it, which the owner's yes agrees with the card (${ctx.cmd(`edit ${near} --add-c "<criterion>" --with ${n}`)}), or the missing requirement (${ctx.cmd(`add "<title>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with ${n}`)}); otherwise it stays a proposal: no work and no question`);
     out.push(`  3. it says the text is wrong: that is a proposed change to the text, which waits for the owner, and no work: ${ctx.cmd(`edit ${near} --replace-c "<each criterion as it should read>"`)}`);
     return out;
   }
@@ -218,11 +218,10 @@ export function cmdTrace(ctx) {
   if (!b.goal) throw new Refusal('this board has no goal to start its tree from; nothing is recorded', ctx.cmd('goal "<goal>" --words "…"'));
   const added = ctx.append([
     { do: 'card.add', no: NEXT, title: cut(b.goal, 200), plain: b.goal, kind: 'requirement', criteria: [], rank: b.maxRank() + 1, tests: OWN_TESTS, why: 'started by the owner\'s answer to the board\'s first item: the top of its requirement tree, from its goal' },
-    (prev) => ({ do: 'branch.set', on: prev[0].id, setting: 'decide' }),
     (prev) => ({ do: 'trace', state: 'start', req: prev[0].id }),
   ]);
   const top = ctx.board().cards.get(added[0].id);
-  ctx.out(`this board traces its work from now: requirement ${top.no} (${cut(top.title, 60)}) is the top of its tree, agreed by his words, and its branch is set to decide, so the session writes under it what the product already does`);
+  ctx.out(`this board traces its work from now: requirement ${top.no} (${cut(top.title, 60)}) is the top of its tree, agreed by his words; the session proposes under it what the product already does, and his yes agrees each`);
   ctx.out(`no task or idea enters Ready without an agreed requirement behind it; cards in work finish as they are`);
   ctx.next(ctx.cmd(`add "<what the product does>" --kind requirement --from ${top.no} --c "<criterion>" --plain "…"`));
 }

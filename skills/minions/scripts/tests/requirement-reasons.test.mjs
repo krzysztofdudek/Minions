@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv } from './helpers.mjs';
+import { withEnv, agreedBySession } from './helpers.mjs';
 
 const DAY = '\\d{4}-\\d{2}-\\d{2}';
 
@@ -16,7 +16,7 @@ function copy(e, ref, text) {
   }
 }
 
-// 1 is the top, agreed by his sentence; 2 is agreed by his "1" to a question; 3 quotes a ticket line; 4 the session wrote from what exists; 5 has only "tak" behind it
+// 1 is the top, agreed by his sentence; 2 is agreed by his "1" to a question; 3 quotes a ticket line; 4 the session wrote from what exists, on an older board; 5 has only "tak" behind it
 function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'the shop needs invoices for its business customers']);
@@ -27,9 +27,8 @@ function board(e) {
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'A credit note cancels an invoice.', '--c', '[run] cancelled']);
   e.ok(['quote', '3', 'jira:SHOP-7#3']);
   e.ok(['accept', '3', '--words', 'tak']);
-  e.ok(['branch', '1', 'decide', '--words', 'here the session decides']);
   e.ok(['add', 'invoices are numbered', '--kind', 'requirement', '--from', '1', '--plain', 'Each invoice has its own number.', '--c', '[run] numbered']);
-  e.ok(['accept', '4']);
+  agreedBySession(e, 4);
   e.ok(['add', 'invoices go out by e-mail', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices are sent by e-mail.', '--c', '[run] sent', '--words', 'tak']);
 }
 

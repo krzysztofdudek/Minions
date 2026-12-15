@@ -131,34 +131,36 @@ test('a defect enters work under the criterion it breaks or naming the card that
   assert.match(unbackedText(b, { ...arguing, no: 9 }, why), /^defect 9 says a text is wrong: that is a proposed change to the text, not work$/);
 }));
 
-test('the intake brings a missing criterion or requirement only in a branch set to decide and with the write-up, which the owner sees as decided without him and which is counted apart', withEnv({}, (e) => {
+test('change apply and adding a criterion to an agreed requirement without the owner\'s words are refused: the lead only proposes the change, and his words apply it', withEnv({}, (e) => {
   tree(e);
   owner(e, ['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.']);
   e.ok(['add', 'a half cent is lost', '--kind', 'defect', '--caused-by', '4', '--c', '[see] halves kept', '--plain', 'Pół grosza ginie.']);
-  e.ok(['edit', '2', '--add-c', '[see] a half cent rounds half up']);
+  assert.match(e.ok(['edit', '2', '--add-c', '[see] a half cent rounds half up']), /^C1 proposed: the criteria of requirement 2 \(invoices add up\)\. Nothing of it holds until it is applied/m);
+  assert.equal(e.json(['show', '2']).evidence.length, 1, 'the lead adds no criterion to an agreed requirement');
   const told = ['--about', 'Przy płatności ginęło pół grosza na rachunku.', '--decided', 'Dopisałem, że pół grosza zaokrągla się w górę.', '--means', 'Rachunki będą się zgadzać co do grosza.'];
-  const shut = e.run(['change', 'apply', 'C1', '--note', 'a buyer paying a half cent meets it', ...told]);
-  assert.equal(shut.code, 1);
-  assert.match(shut.all, /requirement 2 stands in a branch that is written only, as every branch is until the owner sets it: outside a branch set to decide, only his words bring a criterion it misses; nothing is recorded/);
-  owner(e, ['branch', '1', 'decide']);
-  assert.match(e.run(['change', 'apply', 'C1', '--note', 'a buyer paying a half cent meets it', '--about', 'x']).all, /--decided, what was decided, does not stand/);
-  const applied = e.ok(['change', 'apply', 'C1', '--note', 'a buyer paying a half cent meets it', ...told]);
-  assert.match(applied, /^C1 applied in the owner's place, with its write-up: 1 criterion brought into requirement 2 in a branch set to decide/m);
+  assert.match(e.run(['change', 'apply', 'C1', '--note', 'a buyer paying a half cent meets it', ...told]).all, /^minions: change has no option --about, --decided, --means; nothing is recorded$/m);
+  const shut = e.run(['change', 'apply', 'C1', '--note', 'it alters nothing the owner gets']);
+  assert.equal(shut.code, 1, shut.all);
+  assert.match(shut.all, /^minions: C1 is the owner's: it changes the text of an agreed requirement, which alters what he gets; nothing is recorded$/m);
+  assert.equal(e.json(['show', '2']).evidence.length, 1);
+  e.ok(['edit', '3', '--add-c', '[see] a receipt names the shop']);
+  assert.match(e.ok(['show', '3']), /^requirement: agreed · changed since agreed/m, 'with nothing under it, the added criterion holds the requirement for him');
+  assert.match(e.run(['accept', '3']).all, /only proposes a requirement: agreeing requirement 3 takes the owner's words; nothing is recorded/);
+  assert.match(e.ok(['show', '3']), /^requirement: agreed · changed since agreed/m);
+  assert.match(owner(e, ['change', 'apply', 'C1']), /^C1 applied$/m);
+  assert.equal(e.json(['show', '2']).evidence.length, 2, 'his words apply it');
   assert.match(e.ok(['accept', '5', '--under', '2.2', '--note', 'a buyer paying a half cent meets it', '--line', 'Wzięte.']), /^accepted 5: ready/m);
 
   e.ok(['add', 'gift cards', '--kind', 'requirement', '--from', '1', '--plain', 'Karty podarunkowe działają.', '--c', '[see] a gift card pays']);
-  const agreed = e.ok(['accept', '6', '--note', 'a buyer with a gift card meets it', '--about', 'Karta podarunkowa nie działała przy kasie.', '--decided', 'Dopisałem wymaganie, że karta płaci.', '--means', 'Kupujący z kartą zapłacą bez kłopotu.']);
-  assert.match(agreed, /^decided in the owner's place, with its write-up/m);
+  const agreed = e.run(['accept', '6', '--note', 'a buyer with a gift card meets it']);
+  assert.equal(agreed.code, 1, agreed.all);
+  assert.match(agreed.all, /only proposes a requirement: agreeing requirement 6 takes the owner's words; nothing is recorded/);
   e.ok(['add', 'a receipt is late', '--kind', 'defect', '--caused-by', '4', '--c', '[see] on time', '--plain', 'Paragon się spóźnia.']);
-  assert.match(e.run(['accept', '7', '--under', '3.1', '--note', 'x', '--line', 'l', '--about', 'a', '--decided', 'b', '--means', 'c']).all, /they go with the session agreeing a requirement in a branch set to decide/);
+  assert.match(e.run(['accept', '7', '--under', '3.1', '--note', 'x', '--line', 'l', '--about', 'a', '--decided', 'b', '--means', 'c']).all, /^minions: accept has no option --about, --decided, --means; nothing is recorded$/m);
 
-  const own = e.ok(['owner']);
-  assert.match(own, /^what you are promised, written in your place for a fault a person using the product would meet \(2\):$/m);
-  assert.match(own, /^- requirement 6, new · by lead, /m);
-  assert.match(own, /^- 1 criterion added to requirement 2 \(C1\) · by lead, /m);
-  assert.match(own, /^ {2}what was decided: Dopisałem, że pół grosza zaokrągla się w górę\.$/m);
-  assert.deepEqual(e.json(['requirements']).agreed, { words: 3, intake: { requirements: 1, criteria: 1 }, session: 0 });
-  assert.match(e.ok(['requirements']), /^agreed by the owner's words: 3 requirements · brought by the intake in his place: 1 requirement and 1 criterion · written by the session from what the product does: 0 requirements$/m);
+  assert.doesNotMatch(e.ok(['owner']), /written in your place/);
+  assert.deepEqual(e.json(['requirements']).agreed, { words: 3, intake: { requirements: 0, criteria: 0 }, session: 0 });
+  assert.doesNotMatch(e.ok(['requirements']), /brought by the intake in his place/);
 }));
 
 test('acceptance at filing takes in only a card already backed: his words, a rule that accepts and an open intake leave an unbacked card in Ideas', withEnv({}, (e) => {
@@ -224,19 +226,19 @@ test('a board with no tree refuses nothing until the owner answers its first ite
   assert.equal(column(e, 3), 'ready', 'a board he took out stays out');
 }));
 
-test('his start agrees a top requirement from the goal in a branch set to decide, and from then the door holds the board\'s work', withEnv({}, (e) => {
+test('his start agrees a top requirement from the goal, under which the session proposes what the product already does, and from then the door holds the board\'s work', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
   owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
   const started = owner(e, ['trace', 'start']);
-  assert.match(started, /^this board traces its work from now: requirement 2 \(a shop that sells\) is the top of its tree, agreed by his words, and its branch is set to decide/m);
+  assert.match(started, /^this board traces its work from now: requirement 2 \(a shop that sells\) is the top of its tree, agreed by his words; the session proposes under it what the product already does, and his yes agrees each$/m);
   assert.equal(e.json(['show', '2']).column, 'agreed');
-  assert.match(e.ok(['branch', '2']), /decide/);
   assert.match(e.ok(['next']), /^this board traces its work since the owner started it on \d{4}-\d{2}-\d{2}, and its tree has no branch yet: write under requirement 2 what the product already does/m);
   assert.equal(column(e, 1), 'ready', 'a card taken in before stays where it is');
   e.ok(['add', 'a second till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
   assert.equal(column(e, 3), 'ideas', 'from his start, a card with no agreed requirement behind it waits in Ideas');
   e.ok(['add', 'the till takes cash', '--kind', 'requirement', '--from', '2', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
-  assert.match(e.ok(['accept', '4', '--note', 'written from what the product does']), /^accepted 4: agreed/m);
+  assert.equal(e.run(['accept', '4', '--note', 'written from what the product does']).code, 1, 'the session only proposes it');
+  assert.match(owner(e, ['accept', '4']), /^accepted 4: agreed/m);
   e.ok(['home', '3', '4']);
   assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
   assert.equal(e.json(['trace']).state, 'on');

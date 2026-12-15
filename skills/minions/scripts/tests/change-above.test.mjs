@@ -84,7 +84,7 @@ test('until the owner answers, the earlier text holds; the session applies alone
   assert.match(worker.err, /proposes changes and never applies one/);
   const bare = e.run(['change', 'apply', 'C1']);
   assert.notEqual(bare.code, 0, bare.all);
-  assert.match(bare.err, /the session applies C1 only when it alters nothing the owner gets: say why in --note/);
+  assert.match(bare.err, /C1 is the owner's: it changes the text of an agreed requirement, which alters what he gets/);
   const pruning = e.run(['prune', 'X1']);
   assert.equal(pruning.code, 1, pruning.all);
   assert.match(pruning.err, /putting X1 in force is the owner's: it needs his exact words/);
@@ -152,13 +152,12 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   e.ok(['prune', '--branch', '2', 'the whole of it', '--why', 'the totals come from the shop now', '--words', 'tniemy']);
   assert.match(e.ok(['show', '2']), /^requirement: pruned by X1 · /m, 'pruned');
 
-  e.ok(['edit', '1', '--title', 'invoices are right, always']);
-  assert.match(e.ok(['change', 'apply', 'C1', '--note', 'a wording fix of the same promise']), /^C1 applied, as altering nothing the owner gets: nothing under it turns stale$/m);
   e.ok(['add', 'a requirement for refunds', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
   e.ok(['edit', '1', '--title', 'invoices are right, every time']);
-  e.ok(['change', 'apply', 'C2', '--note', 'a wording fix of the same promise']);
-  assert.match(e.ok(['show', '6']), /^requirement: agreed · /m, 'a change that alters nothing makes nothing stale');
-  assert.match(e.ok(['show', 'C2']), /^ {2}requirement 6 \(a requirement for refunds\): untouched: a wording fix of the same promise \(lead\)$/m, 'its note answers every candidate untouched');
+  assert.match(e.run(['change', 'apply', 'C1', '--note', 'a wording fix of the same promise']).all, /C1 is the owner's: it changes the text of an agreed requirement, which alters what he gets; nothing is recorded/, 'no change to a requirement passes as altering nothing he gets');
+  e.ok(['change', 'account', 'C1', '2', '6', '--as', 'untouched', '--why', 'a wording fix of the same promise']);
+  e.ok(['change', 'apply', 'C1', '--words', 'tak']);
+  assert.match(e.ok(['show', '6']), /^requirement: agreed · /m, 'a candidate his account answers untouched does not turn stale');
 }));
 
 test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; a change the session may apply alone is not on it, and putting it off takes it away until it comes back', withEnv({}, (e) => {

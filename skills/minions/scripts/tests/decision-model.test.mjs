@@ -63,7 +63,8 @@ function story(e, cmd) {
   return { reported, change, source };
 }
 
-const timeless = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['at', 'since'].includes(k) ? undefined : v)));
+// the time and the record's own ids differ between two boards by nature
+const timeless = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['at', 'since', 'ref'].includes(k) ? undefined : v)));
 
 // what the board does with its work: no answer of the decision model may change any of it
 function work(e) {
@@ -100,6 +101,8 @@ test('with the decision model off, nothing is asked and nothing is recorded or s
 test('turned on, the decision model\'s answers create, close and change no work: the board stands as it does with the model off', withEnv({}, (e) => {
   const cmd = model(e);
   story(e, cmd);
+  assert.match(e.ok(['show', 'C1']), /requirement 2/, 'the model named requirement 2 for the account of C1');
+  e.ok(['change', 'account', 'C1', '2', '--as', 'untouched', '--why', 'credit notes leave the invoice totals as they are']);
   const on = work(e);
   const read = e.ok(['sift', '1']);
   assert.match(read, /^sifted, requirement 1: read against 2 files of its 2 places in code/m);

@@ -160,7 +160,7 @@ test('a message of the owner that asks for something is kept as a source of its 
   assert.deepEqual(e.json(['show', 'source', 'words:2026-12-10.2']).lines.map((l) => l.by), [[`C${c.no}`]], 'a change quotes his line');
 }));
 
-test('an entry closes by a test named on a criterion, by a requirement the session writes in a branch set to decide, or by a cut whose reason is the owner\'s; entries that need him are one item per branch', withEnv({}, (e) => {
+test('an entry closes by a test named on a criterion, by a requirement the owner agreed, or by a cut whose reason is the owner\'s; entries that need him are one item per branch', withEnv({}, (e) => {
   board(e);
   fs.writeFileSync(path.join(e.dir, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
   landTax(e);
@@ -174,9 +174,9 @@ test('an entry closes by a test named on a criterion, by a requirement the sessi
 
   assert.match(e.run(['outside', 'take', 'code:src/export.mjs', '--by', '3']).err, /card 3 is no agreed requirement in force/);
   assert.match(e.run(['outside', 'take', 'code:src/export.mjs']).err, /--by <requirement>/);
-  e.ok(['branch', '1', 'decide', '--words', 'w']);
   e.ok(['add', 'invoices can be exported', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices can be exported.', '--c', '[see] an export holds every invoice']);
-  e.ok(['accept', '4', '--note', 'the product exports already']);
+  assert.equal(e.run(['accept', '4', '--note', 'the product exports already']).code, 1, 'the session only proposes it');
+  e.ok(['accept', '4', '--words', 'tak, eksport jest']);
   assert.match(e.ok(['outside', 'take', 'code:src/export.mjs', '--by', '4']), /^requirement 4 \(invoices can be exported\) holds code:src\/export\.mjs: it is in the tree$/m);
   assert.equal(entry(e.json(['outside']), 'code:src/export.mjs'), undefined);
 

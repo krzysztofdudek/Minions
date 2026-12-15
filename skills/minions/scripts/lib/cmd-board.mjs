@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { branchText } from './requirements.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
@@ -34,7 +33,6 @@ import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, markDoorStart } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
-import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
 import { parseWindow } from './windows.mjs';
@@ -1819,27 +1817,16 @@ function broughtWith(ctx, cards) {
   return { reqs: [...reqs.values()], changes: [...changes.values()] };
 }
 
-// Only three hands write in the tree: the owner's words, the session in a branch he set to decide, and nobody else.
-function sessionAgrees(ctx, b, cards) {
+// Only the owner's words agree a requirement: the session and every agent only propose one.
+function refuseUnworded(ctx, cards) {
   const reqs = cards.filter((c) => c.kind === 'requirement');
-  if (!reqs.length || ctx.args.has('words')) return false;
+  if (!reqs.length || ctx.args.has('words')) return;
   const list = reqs.map((c) => c.no).join(' ');
-  if (!ctx.isSession) {
-    const who = ctx.agentHere() ?? ctx.who.by;
-    throw new Refusal(`${who} only proposes a requirement: agreeing requirement ${list} takes the owner's words, or the session in a branch he set to decide; nothing is recorded`,
-      `do: leave it proposed; when work he ordered cannot be finished without it, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>`)}`);
-  }
-  if (reqs.length !== cards.length) throw new Refusal(`requirement ${list} is agreed apart from other cards: accept it alone; nothing is recorded`, ctx.cmd(`accept ${list}`));
-  const closed = reqs.filter((c) => b.branchSetting(c).setting !== 'decide');
-  if (closed.length) {
-    const c = closed[0];
-    const s = b.branchSetting(c);
-    throw new Refusal(`requirement ${c.no} stands in a branch that is ${s.setting === 'ask' ? 'set to ask me' : 'written only'}${s.on ? ` (${branchText(b, s.on)})` : ', as every branch is until the owner sets it'}: only the owner's words agree it; nothing is recorded`,
-      `do: show him the requirement and record his yes: ${ctx.cmd(`accept ${c.no} --words "<his exact words>"`)}; or he lets the session decide there: ${ctx.cmd(`branch <card or tag> decide --words "…"`)}`);
-  }
-  const branch = reqs.find((c) => topHolder(b, c));
-  if (branch) throw new Refusal(`requirement ${branch.no} is a new branch at the two top levels of the tree, holding others: only the owner's words agree it, in the one item of the change that brings it; nothing is recorded`, `do: show him that item and record his yes: ${ctx.cmd(`accept ${branch.no} --words "<his exact words>"`)}`);
-  return true;
+  const who = ctx.agentHere() ?? ctx.who.by;
+  throw new Refusal(`${who} only proposes a requirement: agreeing requirement ${list} takes the owner's words; nothing is recorded`,
+    ctx.isSession
+      ? `do: show him the requirement and record his yes: ${ctx.cmd(`accept ${list} --words "<his exact words>"`)}`
+      : `do: leave it proposed; when work he ordered cannot be finished without it, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>`)}`);
 }
 
 // a finding whose named test fails in a run at the target's tip is shown by the target itself, which is proof enough for the console to take it in
@@ -1873,19 +1860,18 @@ export function cmdAccept(ctx) {
     ctx.out(`it was accepted already: it stands under the criterion it breaks now, so ${HELD} holds it no longer`);
     return;
   }
-  const session = sessionAgrees(ctx, b, cards);
+  refuseUnworded(ctx, cards);
   // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
-  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
+  const findings = ctx.isOwner ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
   if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
   // the session that leads the board takes in what is about work he commissioned, with its note and his daily line; a call takes nothing in
-  const intake = !session && ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  const intake = ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
-  else if (!session) {
+  else {
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
   }
-  const told = session ? toldArg(ctx, null) : toldArg(ctx, 'they go with the session agreeing a requirement in a branch set to decide');
   const under = underArg(ctx, cards);
   const fresh = cards.filter((c) => !c.accepted);
   const { ok, held } = sortAtDoor(ctx, fresh, { under, words: ctx.isOwner });
@@ -1902,7 +1888,7 @@ export function cmdAccept(ctx) {
     ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
-    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
+    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
@@ -1913,7 +1899,6 @@ export function cmdAccept(ctx) {
     for (const r of brought.reqs) ctx.out(`requirement ${r.no} agreed with the same words, with the card${ok.filter((c) => c.from_cards.includes(r.id)).length > 1 ? 's' : ''} that build${ok.filter((c) => c.from_cards.includes(r.id)).length > 1 ? '' : 's'} it`);
     for (const ch of brought.changes) ctx.out(`C${ch.no} agreed with the same words: ${travelState(nb, nb.changes.get(ch.id))}`);
     if (under && todo.includes(under.card)) ctx.out(underLine(nb, under));
-    if (told) ctx.out(`decided in the owner's place, with its write-up: he sees it under what was decided without him`);
     now.forEach((c) => testAsks(ctx, c).forEach((l) => ctx.out(l)));
     joined.forEach((l) => ctx.out(l));
     now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
