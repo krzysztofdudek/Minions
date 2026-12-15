@@ -331,7 +331,7 @@ Exempt are the owner's own task (`--for owner`) and a card whose result is shown
 Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
 `dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.
 `land --here`, `done --note`, `add --done`, `carry` and `send` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
-A card that comes back by `consider --back`, `reopen`, `return`, `cancel` or `revert`, or that `import jarl`, `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
+A card that comes back by `consider --back`, `reopen`, `return`, `cancel` or `revert`, or that `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
 `edit --unfrom` that would take away the last link that backs an accepted card not done is refused, and names `home <card> <requirement>` to put its replacement first.
 `accept <defect> --under <requirement>.<n>` on a defect accepted already records only what it breaks: a link, which takes nobody's words.
 A card in work (in a batch, or carried) finishes as it is.

@@ -111,7 +111,7 @@
   `tag:<t>` reaches every card that carries the tag or a tag under it, at any depth (6.5), read from the tree as it stands when a brief is written: a card filed later is reached, and after a tag moves to another parent its cards get the rules of the new branch and no longer those of the old one.
   A decision without `--scope` is refused, whether it comes with the owner's words or without them: the refusal names the scopes to choose from, the areas and open tags of the board, and nothing is recorded; `--scope once` is a scope.
   A decision scoped to `tag:<t>` ends while that tag or a tag above it is closed (6.5).
-  A decision with `--until` ends when that card is done or that tag is closed; one brought over from a Jarl loop also ends while that card is dropped or put away (7.11).
+  A decision with `--until` ends when that card is done or that tag is closed.
   `--until <YYYY-MM-DD>` is a date: the decision stops reaching anyone at the start of that day, by the local day of the machine that reads the record.
   A date that is not later than today, or not in the calendar, is refused and nothing is recorded.
   What the decision let into work or what was built under it before that day stays so.
@@ -501,7 +501,7 @@ boundaries and rules for you:
 2. Without `--here`: creates a branch named by the `branches` setting (4), with `{name}` the slug of the first card's title cut to 40 characters and `-2`, `-3`… added when an open batch, a local branch or a branch of `deliver.remote` has that name already, from the target's tip (for a batch that stands on another, from that batch's reported tip, 7.7.1 item 8) and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory.
    `dispatch` and `review` also make sure the directory `local/inbox/` exists, because the brief sends the agent there.
    With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
-   On a board with no code repository every card is worked in place, with or without `--here`: no branch, no base, and no worktree; the work happens in the checkout the record's folder sits in, or in that folder when it is in no repository. A board has no code repository when it names none (no `product`, no card with `--repo`, no `repo add` on this machine) and its folder is in no git repository or in one that carries its record, as a workspace does (`sync`, 7.12). The spawn prompt then carries `--root <root>` when the record's folder is not that checkout's top, so the worker's commands find the record. Its brief asks for no changelog line.
+   On a board with no code repository every card is worked in place, with or without `--here`: no branch, no base, and no worktree; the work happens in the checkout the record's folder sits in, or in that folder when it is in no repository. A board has no code repository when it names none (no `product`, no card with `--repo`, no `repo add` on this machine) and its folder is in no git repository or in one that carries its record, as a workspace does (`sync`, 7.11). The spawn prompt then carries `--root <root>` when the record's folder is not that checkout's top, so the worker's commands find the record. Its brief asks for no changelog line.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`).
    A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
    One that fails with an exit other than 1 is reported too: `P4 fails before any work for another reason than its fault, so it shows nothing of card 21: it exits 2, not 1: …` (6.4).
@@ -931,7 +931,7 @@ After its checks it reads the runs already at the tip of the tests of every deli
 ### 7.7.1 Delivery through pull requests
 
 With `deliver pr` (the owner's words, 4.1) the work reaches the target through pull requests on the remote, and the tool does not move the target.
-The tool never pushes work and never calls a forge (the one push it makes is a shared record's own, 7.12): the worker's agent pushes its branch and opens the pull request with its own means, and tells the tool the address.
+The tool never pushes work and never calls a forge (the one push it makes is a shared record's own, 7.11): the worker's agent pushes its branch and opens the pull request with its own means, and tells the tool the address.
 What the tool keeps is the proof: a batch lands only when the tool, after fetching the target, finds the batch's work in it.
 Batches opened with `--here` and boards without a repository land as above.
 
@@ -1170,79 +1170,7 @@ The tool writes the file and reads it; it opens no connection.
 - `take` refuses a file the board wrote itself, a results file that answers another board, and a file that is not in the format (version 1); a refused file records nothing.
   Taking the same file twice records nothing the second time.
 
-### 7.11 Bringing a Jarl loop over
-
-`import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"`
-
-It reads a Jarl loop of record format 4 (the line `Format: 4` in `.jarl/goal.md`, written by Jarl 6.3 and 6.4) from the folder that holds `.jarl/`, or from `.jarl/` itself.
-It never writes into the loop.
-A loop of another format is refused, and so is a folder with no loop.
-The import is the owner's act and needs his words; `--dry` needs none, records nothing and prints in numbers what a run would file.
-
-- **Issues become cards.**
-  An issue's status is read from the loop's log, which Jarl keeps as the record, and from its header when the log has no move of it.
-  A status that closes the record (`done`) makes the card done, with the reason of its last move as the note.
-  A finished status that settles the issues after it (`dropped`) drops the card; a finished one that does not (`deferred`) puts it away.
-  Every other status, `in-progress` too, leaves the card open.
-- **Agreed or an idea.**
-  An open card is accepted under the import's words only when the loop holds the owner's agreement to the issue: he filed it, he ticked one of its lines and did not take the tick back, or a ruling of his waives its review.
-  A ruling of his that only settles it is no agreement, because it may as well turn the issue down, and the import does not read a yes or a no from its text.
-  For the same reason such a ruling takes back what he did before it (filing, a tick, a waiver), and only a tick or a waiver after it counts; the order is the order of the loop's log, and the output names each issue filed as an idea for this.
-  Every other card comes in as an idea, whatever the intake and the decisions that accept cards say.
-- **The owner's sign-off lines.**
-  Each acceptance line marked `[owner]` becomes an `[owner]` criterion of the card, with its material and its check, so the card is not done without his tick.
-  They are read under `## Acceptance`, or under the heading the loop's profile names for it.
-  A done card gets none.
-  A tick the loop holds on such a line is not carried over: the board asks for his own.
-  The other acceptance lines stay in the card's document only.
-- **Kind.**
-  `--kind` maps a kind of the loop to a kind of card, one pair per flag or several separated by commas: `--kind gap=requirement,research=idea`.
-  Without a pair, `bug` becomes `defect` and every other kind `task`.
-  The output names the mapping used.
-- **The rest of the card.**
-  The title is the issue's title, the why its Why section, and the document the whole issue file after its title, cut at 20 000 characters with a line that says where the whole text is.
-  The tier sets the difficulty (light mechanical, standard ordinary, strong hard).
-  Priority orders the new cards.
-  `After` becomes the card's wait and `Parent` the card it came from, when those issues are in the loop.
-- **Tags and references.**
-  `--ref <system>=<pattern>` turns each tag that matches the pattern (a regular expression) into a reference `<system>:<key>`, the key being the first group of the match, or the whole match without one.
-  A tag that becomes a reference is not kept as a tag.
-  The other tags stay tags, and a new one starts under the import's words.
-- **Rulings become decisions,** in the order of the loop's `decisions.md`.
-  A decision keeps who ruled.
-  A ruling of the owner carries his words when the loop kept them, and the import's words otherwise.
-  A ruling the loop marks as superseded is replaced by the decision of the ruling that superseded it, unless the loop took that supersession back.
-- **Scope.**
-  `loop` becomes `all`.
-  A role becomes a role: `worker` and `reviewer` as they are, every other role `lead`; roles joined by `or` reach each of them.
-  `tag <t>` becomes `tag:<t>`, and `issue <n>` the card of that issue, also several joined by `or`; `until issue <n> closes` ends the decision with that card.
-  As in Jarl, any closed status ends it.
-  A rule whose issue is closed already ended in the loop: it is filed with the scope `once` and listed as reaching nobody.
-  One that ends later is not in force while its card is done, dropped or put away, whether the loop or the board closed it.
-  Everything else has no scope on the board: `history`, a ruling with no scope, `slice`, `moment`, `kind`, `tier`, `files`, `repo`, and `or` between other selectors.
-  Such a ruling is filed with the scope `once`, its text ending with the scope it had in the loop, and the output lists it at the end as reaching nobody, with why.
-  A ruling that ends on a date still to come, or today (in UTC, as Jarl counts the day), is filed in force with an end date, and the output says so.
-  Jarl holds a rule through the day it names, and a decision stops at the start of its date (`decide --until`), so the decision's date is the day after the loop's.
-  One whose date has passed ended in the loop: it is filed with the scope `once` and listed as reaching nobody.
-- **A second run** files what is new and brings the cards it filed before up to date.
-  Each card and decision keeps where it came from (`imported`: the issue's key, the ruling's date and slug), and each card what the loop said about its issue (`source`), so a change in the loop is told from a change on the board.
-  What changed in the loop since is brought over: the state (done, dropped, deferred, reopened), the title, why, document, kind, difficulty, tags and references, `After` and `Parent`, and the `[owner]` lines.
-  Tags are added and removed one by one, so those given on the board stay.
-  A title, why, document, kind, difficulty or state that the board changed as well is left as the board has it, and so is the state of a card whose work the board landed; the output names each.
-  A card in an open batch is left whole until a later run.
-  A sign-off line is not removed from a card that holds ticks.
-  A new agreement accepts an idea.
-  Agreement the loop no longer holds (a tick taken back, a settling ruling) puts an open card away.
-  A card filed before `source` was kept is compared with what its first event holds; its state is then brought over only from open to closed.
-  Decisions are compared with the loop too.
-  When the loop gives a ruling in force on the board another scope or another end date, the decision is filed again as a new one that replaces it, and so is one that ended on its date when the loop now names a later one.
-  When the loop takes back the supersession that ended a decision, that decision is filed again as a new one that replaces nothing.
-  The output names each.
-  A decision the owner ended on the board stays ended.
-- **The table.**
-  Every run writes `.minions/Jarl import.md`: each issue of the loop with its key, title, card, column and references, and each ruling with its decision and scope.
-
-### 7.12 Carrying a shared record
+### 7.11 Carrying a shared record
 
 `sync` carries a shared record (3.1) between clones of the git repository its folder is in.
 It is refused for a local record and for a repository with no remote.
