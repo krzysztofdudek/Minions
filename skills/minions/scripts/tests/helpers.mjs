@@ -466,8 +466,9 @@ export class Env {
   }
   run(args, opts = {}) {
     const r = this.runCommand(args, opts);
-    // a board that init makes here stands as one written before tracing began, unless the test asks for tracing with traces: true
-    const dir = opts.cwd ?? this.dir;
+    // a board that init makes stands as one written before tracing began, unless the test asks for tracing with traces: true
+    const at = args.indexOf('--root');
+    const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
     if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'events'))) beforeTracing({ dir });
     return r;
   }
