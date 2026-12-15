@@ -85,3 +85,19 @@ test('a finding that reads the changelog is refused with nothing recorded, and t
   assert.match(e.ok(['verdict', 'V1', '--code', code]), /^1 carries no changelog line$/m);
   assert.equal(line(e, 1), null);
 }));
+
+test('a verdict whose changelog line still holds the example\'s placeholder is refused with nothing recorded, and the card keeps its line', withEnv({}, (e) => {
+  const code = reviewed(e);
+  const example = e.ok(['brief', 'V1']).match(/"changelog": \{"1": "([^"]+)"\}/)[1];
+  const before = e.events().length;
+  for (const given of [example, 'fixed: <line>', 'added: Totals add up for <who meets the change>.']) {
+    inbox(e, 'V1', { changelog: { 1: given }, findings: [], covered: 'totals.txt' });
+    const refused = e.run(['verdict', 'V1', '--code', code]);
+    assert.equal(refused.code, 1, refused.all);
+    assert.match(refused.err, /the changelog line of card 1: the changelog line still holds the placeholder <[^>]+> from an example: write the line itself/);
+    assert.equal(e.events().length, before);
+    assert.equal(line(e, 1).line, 'Totals are right now.');
+  }
+  inbox(e, 'V1', { changelog: { 1: 'fixed: The `<details>` block of an invoice shows its total.' }, findings: [], covered: 'totals.txt' });
+  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^1 changelog: Fixed: The `<details>` block of an invoice shows its total\.$/m);
+}));
