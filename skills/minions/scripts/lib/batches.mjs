@@ -1160,7 +1160,6 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   }
   out.twins = new Map();
   for (const { x, t, old } of twins) {
-    if (t.unproven) continue;
     const r = runTwin(ctx, x, t, dir, where, of);
     out.probes.total++;
     if (heldProbe(r)) return holdOn(`the twin of P${old}`, r);

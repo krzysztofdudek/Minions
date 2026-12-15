@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { withEnv, commitFile, git, wtOf, codeOf, script } from './helpers.mjs';
-import { SAYS, writeFile, inbox } from './probe-twin-kit.mjs';
+import { withEnv, commitFile, git, wtOf, script } from './helpers.mjs';
+import { SAYS, writeFile } from './probe-twin-kit.mjs';
 
 const TAG = 'release:9.9.9';
 
@@ -21,7 +21,7 @@ function repairOfAboutPage(e) {
   return { before, report };
 }
 
-test('a twin of a probe repair under a release tag, on a board that lists no tag in twins.unproven, takes its red-before from a run in the checkout of its commit, as on any board', withEnv({}, (e) => {
+test('a twin of a probe repair under a release tag takes its red-before from a run in the checkout of its commit, as on any board', withEnv({}, (e) => {
   const { before, report } = repairOfAboutPage(e);
   const accepted = report();
   assert.equal(accepted.code, 0, accepted.all);
@@ -29,38 +29,16 @@ test('a twin of a probe repair under a release tag, on a board that lists no tag
 
   const events = e.events();
   const [p] = events.filter((x) => x.do === 'batch.report').at(-1).probe_twins;
-  assert.equal(p.unproven, undefined);
   const proof = events.find((x) => x.do === 'run' && x.id === p.red);
   assert.equal(proof.commit, before);
   assert.equal(proof.exit, 1);
   assert.deepEqual(events.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')).map((x) => x.id), [p.red, p.green]);
 }));
 
-test('a twin of a probe repair under a tag that twins.unproven lists is accepted with nothing run in the checkout of its commit, neither red nor green: the record and the review brief say its red-before is not proven and that GitHub is the only green', withEnv({}, (e) => {
-  const { before, report } = repairOfAboutPage(e);
-  e.ok(['set', 'twins.unproven', TAG, '--words', 'probe repairs under this tag land without a red-before']);
-  const accepted = report();
-  assert.equal(accepted.code, 0, accepted.all);
-  assert.match(accepted.out, /^B1 reported/m);
-
-  const events = e.events();
-  const [p] = events.filter((x) => x.do === 'batch.report').at(-1).probe_twins;
-  assert.equal(p.unproven, true);
-  assert.equal(p.red, null);
-  assert.equal(p.green, null);
-  assert.equal(p.at, before);
-  assert.deepEqual(events.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')), []);
-
-  const r = e.ok(['review', 'B1']);
-  const vb = e.ok(['brief', 'V1']);
-  assert.match(vb, /^- P1 of card 1, a card of B1 itself: was `node \{probes\}\/p\/about\.mjs`; now `node \{probes\}\/B1\/about-us\.mjs`: red-before and green not run here: nothing ran at \w+, because a tag of its card is listed in twins\.unproven; GitHub's test run is the only green; judge the twin by reading it; why:/m);
-  inbox(e, 'V1', { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^B1 landed at /m);
-
-  const landed = e.events();
-  assert.deepEqual(landed.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')), []);
-  const registered = landed.filter((x) => x.do === 'probe.add').at(-1);
-  assert.equal(registered.unproven, true);
-  assert.equal(registered.run, null);
-  assert.equal(registered.green, undefined);
+test('a removed setting that would take a replacement test in without its red before the fix is refused with its reason, and nothing is recorded', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const set = e.run(['set', 'twins.unproven', TAG, '--words', 'probe repairs under this tag land without a red-before']);
+  assert.equal(set.code, 1, set.all);
+  assert.match(set.all, /^minions: twins\.unproven is not a setting any more: a replacement test is always run red before the fix and green after/m);
+  assert.equal(e.events().some((x) => x.do === 'config' && x.key === 'twins.unproven'), false);
 }));

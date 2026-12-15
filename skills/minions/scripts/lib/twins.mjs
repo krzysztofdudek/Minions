@@ -94,15 +94,6 @@ function twinRun(ctx, batch, twin, cwd, { where, expect }) {
   return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, expect });
 }
 
-function unprovenRepair(b, batch) {
-  const tags = b.config.get('twins.unproven') ?? [];
-  if (!tags.length) return false;
-  return batch.cards.some((id) => {
-    const c = b.cards.get(id);
-    return !!c && c.tags.some((t) => [t, ...b.tagAncestors(t)].some((x) => tags.includes(x)));
-  });
-}
-
 function redHere(ctx, batch, t, b) {
   const at = `the twin of P${t.probe.no}`;
   const twt = worktreePath(ctx, t.repoDir, `${b.loop}-twin-B${batch.no}-P${t.probe.no}`);
@@ -124,7 +115,6 @@ export function proveTwins(ctx, batch, entries, wt) {
   const out = [];
   const b = ctx.board();
   const dir = path.join(probesDir(ctx.root), twinFolder(batch));
-  const unproven = unprovenRepair(b, batch);
   for (const t of entries) {
     const at = `the twin of P${t.probe.no}`;
     if (t.sources.length) ensureDir(dir);
@@ -140,10 +130,10 @@ export function proveTwins(ctx, batch, entries, wt) {
       const n = path.basename(src);
       if (!recorded.has(`${twinFolder(batch)}/${n}`)) throw new Refusal(`${at}: its file ${n} is not reached by its command; nothing is recorded`, `do: import it from the script the command runs, or drop it from "files", then ${ctx.retry()}`);
     }
-    const red = unproven ? null : redHere(ctx, batch, t, b);
-    const green = unproven ? null : twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
-    if (green && green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
-    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red?.id ?? null, green: green?.id ?? null, own: t.own, ...(unproven ? { unproven: true } : {}) });
+    const red = redHere(ctx, batch, t, b);
+    const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
+    if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
+    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red.id, green: green.id, own: t.own });
   }
   return out;
 }
@@ -203,11 +193,11 @@ export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
     const green = runs?.get(twinKey(batch, t)) ?? b.lastRun((r) => (r.batch === batch.id || !!r.group?.includes(batch.id)) && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
     // a requirement's test keeps standing for its criterion in its twin
     const criterion = Number.isInteger(old.criterion) ? old.criterion : null;
-    const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker, ...(criterion != null ? { criterion } : {}), ...(t.unproven ? { unproven: true } : {}) }]);
+    const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker, ...(criterion != null ? { criterion } : {}) }]);
     const carried = guardCards(old).slice(1);
     if (carried.length) ctx.append([{ do: 'probe.attach', probe: p.id, cards: carried, replaces: old.id, batch: batch.id, by: batch.worker }]);
     if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no} in B${batch.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
-    lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now${t.unproven ? ' (red-before not proven)' : ''}`);
+    lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now`);
   }
   return lines;
 }
@@ -217,7 +207,7 @@ export function twinLines(b, batches, tag = () => '') {
     const old = b.probes.get(t.probe);
     const card = old ? b.cards.get(old.card) : null;
     const red = b.runs.get(t.red);
-    const seen = t.unproven ? `red-before and green not run here: nothing ran at ${short(t.at)}, because a tag of its card is listed in twins.unproven; GitHub's test run is the only green; judge the twin by reading it` : `red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip`;
+    const seen = `red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip`;
     if (t.own) return `- P${old?.no} of card ${card?.no}, a card of B${x.no} itself: was \`${old?.cmd}\`; now \`${t.cmd}\`: ${seen}; why: ${cut(t.why, 600)}${tag(t)}`;
     return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): ${seen}; why: ${cut(t.why, 200)}${tag(t)}`;
   }));
