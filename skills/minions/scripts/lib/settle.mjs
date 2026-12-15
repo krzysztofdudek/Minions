@@ -1,9 +1,8 @@
-import { doorOn } from './door.mjs';
 import { byRank } from './state.mjs';
 import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
-import { awayCards, untaggedNote } from './views.mjs';
+import { awayCards } from './views.mjs';
 import { askedBy, callState, coveringCalls, holds, leadCards, namedOf } from './calls.mjs';
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
@@ -11,7 +10,7 @@ import { cut, plural } from './util.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { NEWS_WAIT } from './news.mjs';
 
-export const SETTLE = ['tick', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled'];
+export const SETTLE = ['tick', 'considering', 'markers', 'refs', 'away', 'stalled'];
 
 export function settles(situation) {
   return SETTLE.includes(situation);
@@ -29,8 +28,6 @@ function rawThings(ctx) {
       out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, tag, cards: [], about, pending: t.pending });
     }
   }
-  const ideas = b.cardsIn('ideas').filter((c) => !c.finding && (!c.plain || b.aboutCommissioned(c))).sort(byRank);
-  if (ideas.length) out.push({ kind: 'ideas', key: 'ideas', ref: null, group: true, cards: ideas });
   for (const g of consideredGroups(b)) out.push(g);
   for (const x of markersHeld(b)) {
     if (ctx.awayBatch(x)) continue;
@@ -166,12 +163,12 @@ export function cardCalls(ctx, kind, card, things) {
 }
 
 // a thing waits until it moved, a question to the owner about it is open, or what its last call named holds it; that a call was raised for it settles nothing
-export function consoleThings(ctx, { forOwner = false } = {}) {
+export function consoleThings(ctx) {
   const b = ctx.board();
   const out = [];
   for (const t of rawThings(ctx)) {
     if (t.group) {
-      const each = t.cards.map((c) => ({ ...t, cards: [c], about: [c] })).filter((one) => !(forOwner && t.kind === 'ideas' && one.cards[0].plain && b.aboutCommissioned(one.cards[0])) && !writtenUp(b, one)).map((one) => ({ c: one.cards[0], st: stateOf(b, one) })).filter((x) => !x.st.held);
+      const each = t.cards.map((c) => ({ ...t, cards: [c], about: [c] })).filter((one) => !writtenUp(b, one)).map((one) => ({ c: one.cards[0], st: stateOf(b, one) })).filter((x) => !x.st.held);
       if (!each.length) continue;
       const live = each.map((x) => x.c);
       const open = [...new Set(each.flatMap((x) => x.st.open))].sort((x, y) => x.n - y.n);
@@ -232,10 +229,6 @@ function nos(cards, n = 6) {
 function thingLine(ctx, t) {
   const b = ctx.board();
   if (t.kind === 'tick') return t.tag ? `the tag ${t.tag} waits for the owner's tick on ${t.pending.map((x) => `"${cut(x.c.text, 40)}"`).join(', ')}` : `card ${t.cards[0].no} waits for the owner's tick on ${plural(t.pending.length, 'criterion', 'criteria')}`;
-  if (t.kind === 'ideas') {
-    const held = t.cards.filter((c) => holdsRelease(b, c));
-    return `${plural(t.cards.length, 'idea')} wait${t.cards.length > 1 ? '' : 's'} for a word: ${nos(t.cards)}${held.length ? `; ${held.map((c) => c.no).join(' ')} ${held.length > 1 ? 'hold' : 'holds'} the release` : ''}`;
-  }
   if (t.kind === 'considering') return t.cards.length > 1 || t.tag ? `${plural(t.cards.length, 'card')} of ${t.tag ? `the tag ${t.tag}` : 'no tag'} ${t.cards.length > 1 ? 'are' : 'is'} in consideration: ${nos(t.cards)}` : `card ${t.cards[0].no} is in consideration: ${cut(t.cards[0].title, 40)}`;
   if (t.kind === 'markers') return `B${t.batch.no} came back for conflict markers in ${t.batch.lastBack.detail}`;
   if (t.kind === 'refs') return `${noOneRefText(t.cards)}: ${nos(t.cards)}`;
@@ -256,7 +249,7 @@ export function tickAsk(ctx, t, look = '') {
 
 export function thingAsk(ctx, t) {
   if (t.kind === 'tick') return tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
-  if (t.kind === 'ideas' || t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
+  if (t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
   return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',') || '<cards>'}`);
 }
 
@@ -290,11 +283,6 @@ export function settleSituation(ctx, lead) {
   const things = consoleThings(ctx);
   const t = thingOf(things, lead);
   const cards = t ? t.cards.filter((c) => !t.group || leadCards(lead).includes(c.id)) : b.cardsOf(lead.cards ?? []);
-  // an ideas call is about the ideas it names: the other ideas still in Ideas are not what it was raised for, so once none of its own waits it is over
-  if (t?.kind === 'ideas' && !cards.length) {
-    const named = b.cardsOf(leadCards(lead));
-    return { cards: named, gone: true, text: named.length ? `None of the ideas this call was raised for waits for a word any more (${nos(named)}), so what it was raised for no longer waits on the board.` : 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  }
   if (!t) return { cards, gone: true, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
@@ -305,7 +293,7 @@ export function settleSituation(ctx, lead) {
     const c = t.cards[0];
     const what = t.pending.map((x) => `"${x.c.text}"`).join('; ');
     const shows = c ? exhibitsText(c) : '';
-    const filed = t.answer ? [`file a card for what he says is missing: ${fileMissing(ctx, t)}; take it into Ready as the finish of work he commissioned: ${ctx.cmd('accept <card> --note "…" --line "…"')}. --line is one plain sentence for his daily line of what was taken, in the language he writes in: what you did with the card and why; then close this call with it: ${ctx.cmd(`lead L${lead.no} --note "…" --made <card>`)}`] : [];
+    const filed = t.answer ? [`a card for what he says is missing is filed and taken into Ready by the session that leads the board, never by a call: name what he says is missing for it: ${ctx.cmd(`lead L${lead.no} --waits --note "<what he says is missing, in his words>"`)}`] : [];
     return {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
@@ -315,28 +303,8 @@ export function settleSituation(ctx, lead) {
       ],
     };
   }
-  if (t.kind === 'ideas') {
-    return {
-      cards,
-      text: `${plural(cards.length, 'idea')} wait${cards.length > 1 ? '' : 's'} for a word: ${cards.map(plainOf).join('; ')}.${heard}`,
-      moves: [
-        `take into Ready what is about work he commissioned, a defect in it or the finish of it, only when a person using the product would plausibly hit it; the note says who hits it and when: ${ctx.cmd('accept <cards> --note "<who using the product hits it, and when>" --line "…"')}`,
-        ...(doorOn(b) ? [
-          `a card enters Ready only with an agreed requirement behind it: a task or an idea stands under the requirement it builds or keeps (${ctx.cmd('home <card> <requirement>')}); a defect names the criterion of a text in force it breaks: ${ctx.cmd('accept <defect> --under <requirement>.<n> --note "…" --line "…"')}`,
-          `when nothing written covers a defect, bring the missing criterion only if a person using the product would plausibly meet the fault, and only in a branch set to decide, with the write-up for the owner: ${ctx.cmd('edit <requirement> --add-c "<criterion>"')}, then ${ctx.cmd('change apply C<n> --note "<who meets it, and when>" --about "…" --decided "…" --means "…"')}; for a missing requirement, ${ctx.cmd('add "<title>" --kind requirement --from <branch> --c "<criterion>" --plain "…"')}, then ${ctx.cmd('accept <requirement> --note "…" --about "…" --decided "…" --means "…"')}. Otherwise the finding stays a proposal: no work and no question. A defect that says a text is wrong is a proposed change to that text, never work`,
-          `a new task or a change to what is promised takes the owner's words: one item to him, and his yes agrees the card and its requirement together`,
-        ] : []),
-        `put away or drop what is not worth doing, and every case a person using the product would not plausibly hit (one that would never happen, or once a year to one person in a thousand): ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
-        `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
-        `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
-        ...b.readyUntagged().map((c) => untaggedNote(ctx, c, true)),
-      ],
-    };
-  }
   if (t.kind === 'considering') {
     const one = (c) => `Card ${c.no} (${c.title}) is in consideration: ${b.considered(c) ? considerWhy(b, c) : 'taken in'}.${c.plain ? ` For the owner: ${c.plain}` : ''}${exhibitsText(c)}`;
-    const commissioned = cards.filter((c) => b.aboutCommissioned(c));
-    const his = cards.filter((c) => !b.aboutCommissioned(c));
     const several = cards.length > 1;
     return {
       cards,
@@ -344,9 +312,8 @@ export function settleSituation(ctx, lead) {
       moves: [
         `send ${several ? 'them' : 'it'} back to ideas: ${ctx.cmd(`consider ${list} --back`)}`,
         `put away or drop what the analysis rules out: ${ctx.cmd(`defer <cards> --why "…" --line "…"`)}, ${ctx.cmd(`drop <cards> --why "…" --line "…"`)}`,
-        ...(commissioned.length ? [`${commissioned.map((c) => c.no).join(' ')} ${commissioned.length > 1 ? 'are' : 'is'} about work he commissioned: take ${commissioned.length > 1 ? 'them' : 'it'} into Ready: ${ctx.cmd(`accept ${commissioned.map((c) => c.no).join(' ')} --note "…" --line "…"`)}`] : []),
-        ...(his.length ? [`letting ${his.map((c) => c.no).join(' ')} into Ready is the owner's, and the lead puts it to him: ${waitsForLead}`] : []),
-        `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
+        `letting ${list.split(',').join(' ')} into Ready takes the owner's words or the session that leads the board, never a call: ${waitsForLead}`,
+        `--line is one plain sentence for his daily line of what was put away and dropped, in the language he writes in: what you did with the card and why`,
       ],
     };
   }

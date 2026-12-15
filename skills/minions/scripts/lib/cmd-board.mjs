@@ -771,7 +771,7 @@ function letFindingIn(ctx, ev, inp) {
   const have = b.seriesTags();
   const work = (inp.workTags ?? []).filter((t) => have.includes(t) && !b.tagInClosedBranch(t));
   const tags = sortTags([...new Set([...ev.tags, ...work])]);
-  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null }, inp.by ?? ctx.who.by);
+  const rule = b.findingRule({ kind: ev.kind, class: ev.class ?? null, area: ev.area ?? null, tags, refs: ev.refs ?? [], remark: ev.remark ?? null, selfNamed: !!ev.self_named }, inp.by ?? ctx.who.by);
   if (!rule) return;
   ev.tags = tags;
   ev.let_in = rule.id;
@@ -806,6 +806,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.out ? { out: inp.out } : {}),
       ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
+      ...(selfNamed(ctx, inp) ? { self_named: true } : {}),
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
@@ -1069,16 +1070,17 @@ function filedByAgent(ctx) {
   return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
 }
 
-// a worker or a reviewer of this board, known by its checkout or its name; a name of the board's own form counts too, since its batch or review may be over
-function filedByWorkerOrReviewer(ctx) {
-  const agent = ctx.agentHere();
-  if (agent) return !/^[AL]\d+$/.test(agent);
-  return /^(w\d+(-\d+)?|B\d+|r\d+|V\d+)$/.test(ctx.who.by);
+// only the owner's words and the session that leads the board file work: every other card is a finding, a lead call's and any other agent's too,
+// and so is a card from a remark on a pull request, whoever files it, since anyone who can comment there, a bot included, wrote it
+function filesFinding(ctx, inp) {
+  return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
 }
 
-// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts, a session the owner's decision names, as a pass over a tracker, files what that decision lets in, and a card from a remark on a pull request writes down what a person asked there
-function filesFinding(ctx, inp) {
-  return !ctx.isOwner && !ctx.isSession && !inp.done && !inp.remark && (filedByWorkerOrReviewer(ctx) || inp.kind === 'defect');
+// a name a caller gives itself with --by is no agent the engine or the tool named, so no rule's by: matches it
+function selfNamed(ctx, inp) {
+  if (inp.by) return false;
+  const by = ctx.who.by;
+  return !['owner', 'lead', 'console', 'engine'].includes(by) && ctx.toolNamedAgent() !== by;
 }
 
 export function letInLine(b, c) {
@@ -1644,13 +1646,9 @@ export function cmdPick(ctx) {
   }
 }
 
-function leadNote(ctx) {
-  if (!ctx.args.has('note') || !hasWords(ctx.args.get('note'))) throw new UsageError('accept by the lead needs --note: why the idea goes into Ready', ctx.retry('--note "<why it goes into Ready>"', { drop: ['note'] }));
-}
-
 function dayLine(ctx, leadIntake) {
   if (!ctx.args.has('line')) return {};
-  if (!leadIntake) throw new UsageError('--line goes with the lead\'s intake: taking, putting away or dropping a card; the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
+  if (!leadIntake) throw new UsageError('--line goes with the lead\'s putting away or dropping of a card; taking one in, the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
   if (!hasWords(ctx.args.get('line'))) throw new UsageError('--line holds no words: one plain sentence for the owner\'s daily line, in the language he writes in', ctx.retry('--line "<one plain sentence for him, in his language>"', { drop: ['line'] }));
   return { line: ctx.args.get('line') };
 }
@@ -1796,11 +1794,10 @@ export function cmdAccept(ctx) {
     return;
   }
   const session = sessionAgrees(ctx, b, cards);
-  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && redAtTip(ctx, c)));
+  // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
+  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
   if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
-  const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
-  if (intake) leadNote(ctx);
-  else if (!session) {
+  if (!session) {
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
@@ -1823,7 +1820,7 @@ export function cmdAccept(ctx) {
     ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
-    ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
+    ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, false) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
