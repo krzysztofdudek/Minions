@@ -1273,7 +1273,8 @@ export class Board {
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
       // work taken in goes out only under an agreed requirement, and only as far as the decision model reads it within that requirement
-      if (card.accepted) {
+      // a requirement behind it that changed since agreed, is stale or pruned holds it under its own name instead
+      if (card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned', 'readagain'].includes(x.kind))) {
         const door = doorHold(this, card);
         const read = door ? null : withinHold(this, card);
         if (door) out.push({ kind: 'unbacked', why: door });

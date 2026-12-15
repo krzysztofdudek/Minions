@@ -85,7 +85,9 @@ function outOf(a) {
   if (!a) return null;
   if (a.top?.length > 1) {
     const p = Object.fromEntries(a.top);
-    const out = (p.beyond ?? 0) + (p.against ?? 0);
+    const sum = a.top.reduce((x, [, v]) => x + v, 0);
+    // a model whose probabilities add up to more than 1 is read by their shares
+    const out = ((p.beyond ?? 0) + (p.against ?? 0)) / (sum > 1 ? sum : 1);
     return { out, how: (p.against ?? 0) > (p.beyond ?? 0) ? 'against' : 'beyond' };
   }
   const p = a.p ?? 1;

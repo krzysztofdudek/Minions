@@ -65,7 +65,8 @@ const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.lengt
 export function unbacked(b, card, { words = false, light = false } = {}) {
   if (card.kind === 'requirement' || exempt(card)) return null;
   if (card.kind === 'defect' && namesWhat(card)) return null;
-  if (card.argues) return { kind: 'argues' };
+  // a finding that argues with a text stands under the requirement it argues with: his words take it in from there, as any card under one
+  if (card.argues && !words) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
   if (open.length) return words ? null : { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
   const reqs = nearestRequirements(b, card);
