@@ -39,7 +39,7 @@ test('a lead that answers a second stop on the same card is told the card stays 
   assert.doesNotMatch(first, /stopped before/);
   assert.match(first, /^- an answer of yours frees card 1, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it\. When it should stay out of work \(set aside, put off, back to ideas\), that is the lead's, since no agent puts an accepted card away: it waits for the lead, as Finish says$/m);
   const once = e.ok(['answer', 'Q1', 'leave card 1 out until the owner decides']);
-  assert.match(once, /Q1 answered: recorded as D1 · cards 1 free/);
+  assert.match(once, /Q1 answered: “leave card 1 out until the owner decides” · recorded as D1 · cards 1 free/);
   assert.doesNotMatch(once, /stopped before/);
   e.ok(['cancel', 'B1', '--why', 'the lead leaves card 1 out']);
   assert.equal(e.json(['show', '1']).blocked, false);

@@ -147,13 +147,17 @@ export function flagsOf(command) {
 
 const RENAMED = { series: 'tag', tags: 'tag', criterion: 'c', criteria: 'c' };
 
+function meantBy(known, flag) {
+  const mean = RENAMED[flag] && known.has(RENAMED[flag]) ? RENAMED[flag] : [...known].find((k) => k === `${flag}s` || `${k}s` === flag);
+  return mean ?? null;
+}
+
 export function unknownFlag(command, given) {
   const known = flagsOf(command);
   const bad = Object.keys(given).filter((f) => !known.has(f));
   if (!bad.length) return null;
-  const flag = bad[0];
-  const mean = RENAMED[flag] && known.has(RENAMED[flag]) ? RENAMED[flag] : [...known].find((k) => k === `${flag}s` || `${k}s` === flag);
-  return { flag, mean: mean ?? null, all: bad };
+  const means = Object.fromEntries(bad.map((f) => [f, meantBy(known, f)]));
+  return { flag: bad[0], mean: means[bad[0]], all: bad, means };
 }
 
 function helpCmd(ctx) {

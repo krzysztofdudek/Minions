@@ -152,7 +152,10 @@ test('a rule recorded over a rule of a tag under its tag is accepted before any 
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['decide', 'feature x pages load lazily', '--scope', 'tag:feature:x']);
   assert.match(e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']), /^D2 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it · holds over D1 where they contradict each other$/m);
-  assert.match(e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']), /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
+  const titles = e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']);
+  assert.match(titles.split('\n')[0], /^D3 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it$/);
+  assert.match(titles, /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily/m);
 }));
 
 test('a rule for an area recorded over a rule of an area under it is accepted before any card is filed there, and a rule for a sibling area is still refused', withEnv({}, (e) => {
