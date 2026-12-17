@@ -25,8 +25,8 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
     // inside, docker is the dev container's own: asked only what it holds, never the machine's questions
     standIn(bin, 'docker', `case "$1 $2" in "info "|"ps -a"|"images -a") exit 0 ;; esac; echo "docker $*" >> ${JSON.stringify(outside)}; exit 1`);
   } else {
-    standIn(bin, 'devcontainer', 'what=$1; shift 3; [ "$what" = up ] || exec "$@"');
-    standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; esac');
+    standIn(bin, 'devcontainer', 'what=$1; shift; while [ "${1#--}" != "$1" ]; do shift 2; done; [ "$what" = up ] || exec "$@"');
+    standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; inspect) case "$3" in *Source*) pwd -P ;; esac ;; esac');
   }
   const pidsFile = path.join(e.base, 'pids');
   const pids = () => (fs.existsSync(pidsFile) ? fs.readFileSync(pidsFile, 'utf8').trim().split('\n').map(Number) : []);
