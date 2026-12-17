@@ -1,5 +1,5 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { COMMANDS, isRead, loadModule, loadedModule, unknownFlag } from './commands.mjs';
+import { COMMANDS, commandHelp, isRead, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
@@ -99,7 +99,7 @@ export function cli(argv, { cwd, env, stdin }) {
       throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, ctx.retry('', { unmeant, rename }));
     }
     if (args.bool('help') && command !== 'help') {
-      process.stdout.write(`${ctx.m} ${spec.usage}\n`);
+      process.stdout.write(commandHelp(command, ctx.m).join('\n') + '\n');
       return 0;
     }
     if (spec.root !== false) {

@@ -10,10 +10,9 @@ import { topLevel } from './git.mjs';
 import { readEvents } from './store.mjs';
 import { fold } from './state.mjs';
 import { ownName } from './context.mjs';
+import { commandHelp } from './commands.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 import { dirLock, pidAlive, groupAlive, readJson, writeJson, randomBase36, plural, secs, samePath, cut } from './util.mjs';
-
-export const USAGE = 'use <resource> -- <command> [<argument>…]';
 
 // what the command under a use inherits: a use of the same resource inside it is part of that use, and a use of another one is refused,
 // since two commands that take two resources in opposite order would wait for each other for good
@@ -355,7 +354,7 @@ export async function useMain(rest, { cwd, env }) {
   const head = cut2 < 0 ? rest : rest.slice(0, cut2);
   const argv = cut2 < 0 ? [] : rest.slice(cut2 + 1);
   if (head.includes('--help')) {
-    process.stdout.write(`${m} ${USAGE}\n`);
+    process.stdout.write(commandHelp('use', m).join('\n') + '\n');
     return 0;
   }
   const eg = `${m} use gpu -- python trials.py`;

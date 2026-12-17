@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## The commands
 
-Every command of the tool, each with whose act it is, what it does, its usage and every flag. A usage block shows the common forms, and the bullets under it explain every form and flag; `minions help <command>` prints the full usage line. Look a command up here before you run one that neither the tool nor the skill printed for you.
+Every command of the tool, each with whose act it is, what it does, its usage and every flag. A usage block shows the common forms, and the bullets under it explain every form and flag; `minions help <command>` prints the full usage line, then what the command is for. Look a command up here before you run one that neither the tool nor the skill printed for you.
 
 **Who may run it.** Each command starts with one of these:
 
@@ -206,7 +206,7 @@ Anyone. Checks the machine and the record: node and git, the target checkout, st
 
 #### `help`
 
-Anyone. Prints the usage of every command, or of one. `help kinds` prints, for each kind and state, whether the engine works it and how it moves into work; the states are the ones of the core's model.
+Anyone. Prints the usage of every command, or of one with what that command is for. `help kinds` prints, for each kind and state, whether the engine works it and how it moves into work; the states are the ones of the core's model.
 
 `minions help [<command>]`
 
