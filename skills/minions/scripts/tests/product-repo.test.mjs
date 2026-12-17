@@ -89,3 +89,25 @@ test('naming the product repository after a batch took a card leaves that card i
   assert.doesNotMatch(m.ok(['show', '1']), /· repo api/);
   assert.match(m.ok(['show', '2']), /· repo api/);
 })));
+
+test('a branch pattern set for one repository and the worktrees pattern take effect on the next dispatch there, and another repository keeps the default branch name', oneLocalDay(withEnv({ git: false }, async (e) => {
+  const workspace = makeRepo(path.join(e.base, 'Workspace'));
+  const api = makeRepo(path.join(e.base, 'code', 'api'));
+  const web = makeRepo(path.join(e.base, 'code', 'web'));
+  const m = boardIn(e, workspace);
+  m.ok(['init', 'one board per topic', '--words', 'go', '--check', 'fast=node -e 0']);
+  m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
+  m.ok(['repo', 'add', 'api', api]);
+  m.ok(['repo', 'add', 'web', web]);
+  m.ok(['set', 'branches.api', 'api/{name}', '--words', 'api branches carry a prefix']);
+  m.ok(['add', 'api list', '--c', '[run] the list is there', '--area', 'l', '--repo', 'api', '--words', 'w']);
+  m.ok(['add', 'web page', '--c', '[run] the page is there', '--area', 'w', '--repo', 'web', '--words', 'w']);
+  const wtApi = wtOf(m.ok(['dispatch', '1']));
+  const wtWeb = wtOf(m.ok(['dispatch', '2']));
+  assert.match(git(wtApi, 'branch', '--show-current'), /^api\//);
+  assert.equal(path.basename(path.dirname(wtApi)), 'api.trees');
+  assert.equal(commonOf(wtApi), gitDirOf(api));
+  assert.doesNotMatch(git(wtWeb, 'branch', '--show-current'), /\//);
+  assert.equal(path.basename(path.dirname(wtWeb)), 'web.trees');
+  assert.equal(commonOf(wtWeb), gitDirOf(web));
+})));
