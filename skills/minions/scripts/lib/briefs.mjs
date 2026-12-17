@@ -657,6 +657,7 @@ function checkLines(ctx, b, cards, repo) {
   }
   const checks = b.config.landChecks();
   out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}`);
+  out.push(...agentChecks(b, cards).filter((c) => c.heavy).map((c) => `${c.name}: ${c.cmd} (heavy: do not run it)`));
   return out;
 }
 
