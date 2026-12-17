@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git, script, PATIENCE, pidsWhenWhole } from './helpers.mjs';
 import { makeHub } from '../lib/hub.mjs';
+import { startHub, stopHub } from './hub-drive-kit.mjs';
 import { ENV, clone, world } from './sync-kit.mjs';
 
 test('the hub runs sync for the shared boards it holds, on the period it is given, so a clone sees what another one filed', withEnv({ git: false }, async (e) => {
@@ -72,5 +73,33 @@ test('a background sync of the hub that hangs is stopped after its time limit: t
     assert.ok(await wait(() => !/record unsynced/.test(two.m.ok(['next']))));
   } finally {
     server.close();
+  }
+}));
+
+test('the hub runs sync for every shared board it holds on the period hub --sync-every <seconds> gives it, and 0 turns it off', withEnv({ git: false }, async (e) => {
+  const { one, two, three } = world(e, ['one', 'two', 'three']);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  for (const name of ['two', 'three']) e.ok(['hub', 'find', 'add', path.join(e.base, name, 'Workspace', 'Topics', '*')], { cwd: e.base, env: ENV });
+  one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.m.ok(['sync']);
+  const home = path.join(e.base, 'home');
+  const titles = (c) => c.m.json(['list', 'cards']).cards.map((x) => x.title);
+  const off = await startHub(e, home, ['--sync-every', '0'], { env: ENV });
+  try {
+    await new Promise((r) => setTimeout(r, 5000));
+    assert.deepEqual(titles(two), []);
+    assert.deepEqual(titles(three), []);
+  } finally {
+    await stopHub(e, home, off.child);
+  }
+  const on = await startHub(e, home, ['--sync-every', '1'], { env: ENV });
+  try {
+    const end = Date.now() + 45000;
+    while (!(titles(two).includes('filed on one') && titles(three).includes('filed on one')) && Date.now() < end) await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(titles(two), ['filed on one']);
+    assert.deepEqual(titles(three), ['filed on one']);
+  } finally {
+    await stopHub(e, home, on.child);
   }
 }));
