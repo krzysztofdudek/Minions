@@ -874,6 +874,7 @@ Anyone, from any folder: a worker or a reviewer whose card needs a resource, the
 - Told to stop (Ctrl+C, SIGTERM), it ends its command and what the command started, then frees the resource.
 - Run in a batch's checkout, it names the board and the batch in the table; elsewhere, the folder. `hub resource` alone shows what uses each resource and what waits. The table is `resources.json` in the user's own Minions folder.
 - In a checkout with a dev container, it wraps the command that enters the container: `minions use gpu -- devcontainer exec --workspace-folder <checkout> <command>`.
+- A resource that names a keeper (`hub resource <name> --keeper`) is queued at that machine's hub: `use` asks it every 2 seconds while it waits and every 10 while its command runs, and names the machine of whatever uses the resource there. When the keeper does not answer, refuses the key, or names no such resource, `use` says so in one line that names the cause, and then the resource's setting decides: `run` takes its place in this machine's own queue and runs the command, `wait` waits until the keeper lets it in. A keeper that stops answering while the command runs changes nothing for it; one that answers that the place went to the next command is told once, and the command goes on.
 
 #### `report`
 
@@ -1218,7 +1219,7 @@ minions hub --status | --stop
 minions hub find add|remove|list [<folder pattern>]
 minions hub agents [<n>|none]
 minions hub suites [<n>|none]
-minions hub resource [<name> [--what "<what loads it>" | --drop]]
+minions hub resource [<name> [--what "<what loads it>"] [--keeper <address>|none] [--unreachable run|wait] | <name> --drop]
 minions hub key [--new | - | --drop]
 ```
 
@@ -1230,8 +1231,26 @@ minions hub key [--new | - | --drop]
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
 - `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
 - `suites <n>`: at most that many full-suite check runs at once on this machine, across every board. Each run of a configured check (`checks.<name>.cmd`) counts, at a landing, a gate, a release or a worker's proof; a probe does not. A run past the limit waits for a place and says what it waits for, and a landing's, a gate's or a release's run goes ahead of a worker's. Default 1. `none` removes the limit. Alone, it prints the limit and what runs and waits now. Raise it when he asks, for a machine with room for several suites at once.
-- `resource [<name> [--what "<what loads it>" | --drop]]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`. The hub's page shows one line per resource: what uses it and what waits, each with its machine.
+- `resource [<name> [--what "<what loads it>"] [--keeper <address>|none] [--unreachable run|wait] | <name> --drop]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`. The hub's page shows one line per resource: what uses it and what waits, each with its machine.
+  - `--keeper <address>`: the door of the hub of another machine that keeps this resource's queue, such as `http://host.internal:4517`; a `use` of the resource then stands in that machine's line, with the commands of every machine that names the same keeper. `--keeper none` brings the queue back to this machine. A resource can be named with `--keeper` alone.
+  - `--unreachable run|wait`: what a command does when the keeper does not answer, refuses this machine's key, or names no such resource. `run`, the default, takes its place in this machine's own queue and runs; `wait` waits until the keeper lets it in.
+  - With no name, a resource that names a keeper shows the keeper, whether it answers now, and this machine's own commands that hold or wait there.
 - `key [--new | - | --drop]`: the key other machines carry to stand in this machine's queues, and the one this machine sends. `--new` makes one, `-` reads one from standard input, `--drop` removes it; alone, it says only whether one is set. The tool never prints the key and never takes it as an argument: carry it from the settings file to each machine that shares the hub. It is kept as `hub.key`.
+
+**Several machines on one host.** Virtual machines or containers that share one GPU queue their heavy commands at the host's hub, which keeps the line for all of them:
+
+```
+# on the host, once
+minions hub key --new
+minions hub resource gpu --what "loading or running a model"
+minions hub --door 0.0.0.0
+
+# on each machine that shares the host, once
+minions hub key -                                       (the host's key, on standard input)
+minions hub resource gpu --keeper http://host.internal:4517
+```
+
+Then `minions use gpu -- <command>` on any of them, or on the host, runs one command at a time across all of them. When the host does not answer, each machine runs its commands in its own queue, unless `--unreachable wait` says to wait for it.
 
 #### `runner`
 

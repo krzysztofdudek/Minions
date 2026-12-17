@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from './spawns.mjs';
 import { userDir, machineName } from './machine.mjs';
-import { RESOURCE_RE, resourcesOf } from './resources.mjs';
+import { RESOURCE_RE, resourcesOf, keeperOf, unreachableOf } from './resources.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { locateRoot } from './root.mjs';
 import { topLevel } from './git.mjs';
@@ -105,10 +105,10 @@ export function entryText(e) {
   return `${who} on ${e.machine} ("${e.cmd}") since ${clockText(e.since)}`;
 }
 
-function waitText(name, w) {
+export function waitText(name, w, keeper = null) {
   const now = w.using.length ? `; used now by ${w.using.map(entryText).join(', ')}` : '';
   const ahead = w.ahead ? `; ${plural(w.ahead, 'command waits', 'commands wait')} ahead` : '';
-  return `minions: waiting for ${name}${now}${ahead}`;
+  return `minions: waiting for ${name}${keeper ? ` at its keeper ${keeper}` : ''}${now}${ahead}`;
 }
 
 // a command as a message shows it: each argument in its shell's quotes, where it needs them. On Windows none gets quotes of its own: a backslash there divides a path, and the message's double quotes frame the command
@@ -132,7 +132,8 @@ function placeOf(cwd, env) {
   return place;
 }
 
-// puts the entry in the line, or finds it there by its id; each call is also the entry's beat. The hub's door stands another machine's entries in the same line
+// puts the entry in the line, or finds it there by its id; each call is also the entry's beat. The hub's door stands another machine's entries in the same line.
+// An entry that stands at a keeper is this machine's note of where its command is, and takes no place here
 export function standIn(t, name, id, me) {
   const r = (t[name] ??= { using: [], waiting: [] });
   const now = realMs();
@@ -145,13 +146,28 @@ export function standIn(t, name, id, me) {
   if (!mine) r.waiting.push((mine = { ...me, id, since: now }));
   mine.beat = now;
   r.waiting.sort(order);
-  const at = r.waiting.indexOf(mine);
-  if (at < placesOf(name) - r.using.length) {
-    r.waiting.splice(at, 1);
+  const here = (e) => !e.keeper;
+  const users = r.using.filter(here);
+  const at = r.waiting.filter(here).indexOf(mine);
+  if (at < placesOf(name) - users.length) {
+    r.waiting.splice(r.waiting.indexOf(mine), 1);
     r.using.push({ ...mine, since: now });
     return { took: true };
   }
-  return { took: false, using: [...r.using], ahead: at };
+  return { took: false, using: users, ahead: at };
+}
+
+// this machine's note of a command that waits or holds at a keeper: what uses the resource there and how many wait ahead, as the keeper said
+export function mirror(env, name, id, me, { keeper, using, users, ahead }) {
+  locked(env, (t) => {
+    const r = (t[name] ??= { using: [], waiting: [] });
+    const old = [...r.using, ...r.waiting].find((e) => e.id === id);
+    r.using = r.using.filter((e) => e.id !== id);
+    r.waiting = r.waiting.filter((e) => e.id !== id);
+    const now = realMs();
+    const e = { ...me, id, keeper, since: old && !!old.held === using ? old.since : now, beat: now, held: using, users: users ?? old?.users ?? [], ahead: ahead ?? old?.ahead ?? 0 };
+    (using ? r.using : r.waiting).push(e);
+  });
 }
 
 function take(env, name, id, me, watch) {
@@ -170,7 +186,7 @@ function beat(env, name, id) {
   });
 }
 
-function leave(env, name, id) {
+export function leave(env, name, id) {
   try {
     locked(env, (t) => {
       const r = t[name];
@@ -193,18 +209,21 @@ export function folderHolds(env, folder) {
   if (!folder) return [];
   const out = [];
   for (const [name, x] of Object.entries(useView(env))) {
-    for (const mine of x.using) if (samePath(mine.folder, folder)) out.push({ name, using: true, mine, users: x.using, ahead: 0 });
-    x.waiting.forEach((mine, ahead) => {
-      if (samePath(mine.folder, folder)) out.push({ name, using: false, mine, users: x.using, ahead });
+    const here = x.using.filter((e) => !e.keeper);
+    for (const mine of x.using) if (samePath(mine.folder, folder)) out.push({ name, using: true, mine, users: here, ahead: 0 });
+    x.waiting.filter((e) => !e.keeper).forEach((mine, ahead) => {
+      if (samePath(mine.folder, folder)) out.push({ name, using: false, mine, users: here, ahead });
     });
+    for (const mine of x.waiting) if (mine.keeper && samePath(mine.folder, folder)) out.push({ name, using: false, mine, users: mine.users ?? [], ahead: mine.ahead ?? 0 });
   }
   return out;
 }
 
 export function holdText({ name, using, mine, users, ahead }) {
-  if (using) return `uses ${name} since ${clockText(mine.since)} ("${mine.cmd}")`;
+  const at = mine.keeper ? ` at its keeper ${mine.keeper}` : '';
+  if (using) return `uses ${name}${at} since ${clockText(mine.since)} ("${mine.cmd}")`;
   const who = users.length ? `, used by ${users.map(entryText).join(', ')}` : ', which nothing uses now';
-  return `waits for ${name}${who}${ahead ? `; ${plural(ahead, 'command waits', 'commands wait')} ahead` : ''}`;
+  return `waits for ${name}${at}${who}${ahead ? `; ${plural(ahead, 'command waits', 'commands wait')} ahead` : ''}`;
 }
 
 function groupRuns(pgid) {
@@ -381,36 +400,51 @@ export async function useMain(rest, { cwd, env }) {
   };
 
   const id = randomBase36(12);
+  const nap = (ms) => new Promise((done) => {
+    const t = setTimeout(done, ms);
+    wake = () => {
+      clearTimeout(t);
+      done();
+    };
+  }).then(() => {
+    wake = null;
+  });
   let queued = false;
+  let atKeeper = null;
   if (!inside) {
-    queued = true;
     const me = { machine: machineName(env), pid: process.pid, cmd: commandText(argv), ...placeOf(cwd, env) };
-    const watch = makeWatch(env);
-    const started = realMs();
-    let told = false;
-    for (;;) {
-      if (stopped) {
-        leave(env, name, id);
+    const keeper = keeperOf(env, name);
+    if (keeper) {
+      const { waitAtKeeper, beatAtKeeper } = await import('./keeper.mjs');
+      const r = await waitAtKeeper({ env, name, id, me, keeper, setting: unreachableOf(env, name), say, nap, stopped: () => stopped });
+      if (r.stopped) {
         unlisten();
         return signalCode(stopped);
       }
-      const r = take(env, name, id, me, watch);
-      if (r.took) {
-        if (told) say(`minions: waited ${secs((realMs() - started) / 1000)} for ${name}, and runs now`);
-        break;
+      if (r.granted) atKeeper = beatAtKeeper({ env, name, id, me, keeper, say });
+    }
+    if (!atKeeper) {
+      queued = true;
+      const watch = makeWatch(env);
+      const started = realMs();
+      let told = false;
+      for (;;) {
+        if (stopped) {
+          leave(env, name, id);
+          unlisten();
+          return signalCode(stopped);
+        }
+        const r = take(env, name, id, me, watch);
+        if (r.took) {
+          if (told) say(`minions: waited ${secs((realMs() - started) / 1000)} for ${name}, and runs now`);
+          break;
+        }
+        if (!told) {
+          told = true;
+          say(waitText(name, r));
+        }
+        await nap(lookMs(env));
       }
-      if (!told) {
-        told = true;
-        say(waitText(name, r));
-      }
-      await new Promise((done) => {
-        const t = setTimeout(done, lookMs(env));
-        wake = () => {
-          clearTimeout(t);
-          done();
-        };
-      });
-      wake = null;
     }
   }
 
@@ -481,6 +515,7 @@ export async function useMain(rest, { cwd, env }) {
   });
   if (beating) clearInterval(beating);
   if (queued) leave(env, name, id);
+  if (atKeeper) await atKeeper.end();
   unlisten();
   return code;
 }
