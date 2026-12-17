@@ -27,11 +27,13 @@ function setup(e) {
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
 case "$1 $2" in
   "ps -q") echo c1 ;;
+  "inspect -f") case "$3" in *Source*) pwd -P ;; esac ;;
 esac
 exit 0`);
   standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${quote(calls)}
 [ "$1" != up ] || exit 0
-shift 3
+shift
+while [ "\${1#--}" != "$1" ]; do shift 2; done
 case "$*" in *"node --test"*) exit 0 ;; esac
 exec "$@"`);
   return (args, env = {}) => {
