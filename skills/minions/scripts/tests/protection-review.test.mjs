@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, probeScript } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -330,4 +330,18 @@ test('a reviewer never clears a change it made: a debt review that lists a flag 
   inbox(e, 'V2', { findings: [], flags: [{ flag: 'B1', clear: 'the cases went with the code they tested' }] });
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d2)]), /cleared B1/);
   assert.equal(health(e).value, 0);
+}));
+
+test('with review.clears on, a debt review opens for a change to what protects with no batch in the debt, and refuses when there is neither', withEnv({}, (e) => {
+  setup(e);
+  const none = e.run(['review', '--debt']);
+  assert.equal(none.code, 1);
+  assert.match(none.all, /nothing landed is waiting for a debt review/);
+  const fail = probeScript(e, 'fail1.mjs', 'process.exit(1)\n');
+  e.ok(['add', '--plain', 'The screen shows the total.', 'with probe 1', '--kind', 'defect', '--probe', fail]);
+  e.ok(['probe', 'retire', 'P1', '--why', 'the screen is gone']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 0 batches/m);
+  const brief = e.ok(['brief', 'V1']);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^- P1: retired/m);
 }));
