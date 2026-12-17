@@ -16,7 +16,7 @@ export const ORDERS = {
   intake: ['open', 'guarded', 'closed'],
 };
 
-const FIXED = {
+export const FIXED = {
   intake: { def: 'guarded', values: ORDERS.intake },
   mode: { def: 'balanced', values: ORDERS.mode },
   'review.routine': { values: ORDERS.review },
@@ -81,7 +81,7 @@ const KEY = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}|\bbearer
 export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
 const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
 
-const PATTERNS = [
+export const PATTERNS = [
   [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
   [/^target\.[A-Za-z0-9_.-]+$/, { def: null }],
   [/^deliver\.[A-Za-z0-9_.-]+$/, { values: ['local', 'pr'] }],
