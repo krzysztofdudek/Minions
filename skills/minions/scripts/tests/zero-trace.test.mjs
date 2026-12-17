@@ -249,3 +249,28 @@ test('a requirement\'s places in code come from the commits the record names for
   ctx.root = e.dir;
   assert.deepEqual(placesOf(ctx, ctx.board().cards.get(e.events().find((x) => x.do === 'card.add').id)), { files: ['src/tax.mjs'], cards: [2] });
 }));
+
+test('scrub leaves every commit a remote already holds as it is', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'say goodbye', '--c', 'it says goodbye', '--area', 'a', '--words', 'w']);
+  const save = (file, text, subject) => {
+    fs.writeFileSync(path.join(e.dir, file), text);
+    git(e.dir, 'add', '--', file);
+    git(e.dir, 'commit', '-q', '-m', subject);
+    return git(e.dir, 'rev-parse', 'HEAD');
+  };
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'init', '-q', '--bare', origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  const held = save('hello.txt', 'hello\n', '1: greet the visitor');
+  git(e.dir, 'push', '-q', 'origin', 'main');
+  const local = save('bye.txt', 'bye\n', '2: say goodbye');
+  assert.match(e.ok(['scrub', '--dry']), /^would rewrite 1 commit of main from [0-9a-f]{7}: 0 landings, 0 reverts, 1 commit with card numbers or the board's lines$/m);
+  assert.match(e.ok(['scrub', '--words', 'clean the history']), /^rewrote 1 commit of main: 0 landings, 0 reverts, 1 commit with card numbers or the board's lines; main is at [0-9a-f]{7} \(was [0-9a-f]{7}\)/m);
+  assert.equal(git(e.dir, 'rev-parse', 'origin/main'), held);
+  assert.equal(git(e.dir, 'rev-parse', 'main~1'), held);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main~1'), '1: greet the visitor');
+  assert.notEqual(git(e.dir, 'rev-parse', 'main'), local);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main'), 'say goodbye');
+}));
