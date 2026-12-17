@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
 
 function landCardOne(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
@@ -55,6 +55,31 @@ test('a batch that also rests on a card the debt does not hold keeps the debt re
   restCardTwo(e, '1,3');
   assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
   assert.doesNotMatch(e.ok(['next']), /nothing else moves and the debt holds/);
+}));
+
+function landHere(e, card) {
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, `page ${card}.txt`, 'x\n', `page ${card}: work`);
+  e.ok(['land', '--here', String(card), '--since', start]);
+}
+
+test('an area whose review debt is over twice the threshold gets no batch proposed and refuses a dispatch, and a card of another area still goes', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  for (let no = 1; no <= 3; no++) e.ok(['add', `page ${no}`, '--c', '[see] reads well', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'page 4', '--c', '[see] reads well', '--area', 'pages', '--tag', 'feature:work', '--words', 'w']);
+  e.ok(['add', 'footer', '--c', '[see] reads well', '--area', 'footer', '--tag', 'feature:work', '--words', 'w']);
+  landHere(e, 1);
+  assert.match(e.ok(['next']), /dispatch 4\b/, 'a debt of one card is not over twice the threshold');
+  landHere(e, 2);
+  assert.match(e.ok(['next']), /dispatch 4\b/, 'a debt of two cards is twice the threshold, not over it');
+  landHere(e, 3);
+  const next = e.ok(['next']);
+  assert.doesNotMatch(next, /dispatch 4\b/, 'a debt of three cards is over twice the threshold: no batch is proposed in the area');
+  assert.match(next, /dispatch 5\b/, 'a card of another area is still proposed');
+  assert.match(e.run(['dispatch', '4']).all, /the review debt of area pages is over twice the threshold/);
+  assert.match(e.ok(['dispatch', '5']), /^B\d+ open: /m);
 }));
 
 test("When no Ready card in the engine's tags can start and at least one of them waits behind a card in checking, the engine opens a debt review of what is landed, whatever the thresholds", withEnv({}, (e) => {

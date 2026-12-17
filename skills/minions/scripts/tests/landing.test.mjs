@@ -52,6 +52,20 @@ test('revert of a batch opened with --here undoes its commits with a new commit,
   assert.match(e.ok(['health']), /reverts 1/);
 }));
 
+test('a revert of a landed batch keeps the reason given with its --why in the record, where it reads back', withEnv({}, (e) => {
+  initWithCheck(e);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'h1.txt', '1\n', 'hand 1');
+  e.ok(['add', 'hand work', '--c', '[run] the landing check is green', '--words', 'w']);
+  e.ok(['land', '--here', '1', '--since', start]);
+  assert.match(e.ok(['revert', 'B1', '--why', 'the owner wants the file out']), /^B1 reverted at [0-9a-f]{7}/m);
+  const landed = e.events().find((x) => x.do === 'batch.land');
+  const reverts = e.events().filter((x) => x.do === 'batch.revert');
+  assert.equal(reverts.length, 1);
+  assert.equal(reverts[0].batch, landed.batch);
+  assert.equal(reverts[0].why, 'the owner wants the file out');
+}));
+
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 test('a red landing check that changes a tracked file leaves the target and the batch\'s branch as they were', withEnv({}, (e) => {

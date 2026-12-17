@@ -80,3 +80,11 @@ test('the spec says there is no default scope, and that a decision without one i
   assert.match(commands, /A decision without `--scope` is refused, whether it comes with the owner's words or without them/);
   assert.doesNotMatch(commands, /the owner's default\)/);
 });
+
+test('the console is told to pick a card again before it dispatches it when the guidance it reads gives a later day for its data than the pick records', () => {
+  const part = skillPart('Driving by hand');
+  const step = part.split('\n').find((line) => line.startsWith("**Before you dispatch, check the pick's day.**"));
+  assert.ok(step, 'the step to check the pick is in the console part');
+  assert.match(step, /When the guidance you read now gives a later day for its data, pick again with `minions pick` before you dispatch/);
+  assert.match(step, /the board records the change/);
+});
