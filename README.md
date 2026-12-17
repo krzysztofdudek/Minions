@@ -122,6 +122,8 @@ The page is read only, with one exception. The board sheet's Pause switch stops 
 
 **Many boards, one page.** `minions hub` serves every board it finds on your machine on one page, at `http://127.0.0.1:4516/` unless you pick another port. Its first screen is For you across all boards. Tell it once where your boards live, for example `minions hub find add "~/repos/*/*"`. [docs/guide.md](docs/guide.md) has the service files that keep it running on Linux and macOS.
 
+**Heavy commands take turns.** Name something heavy your machine shares, such as a GPU, with `minions hub resource gpu --what "loading or running a model"`, and an agent runs its heavy command as `minions use gpu -- <command>`: one such command runs at a time, from every board on the machine. Virtual machines or containers on one host can share one line: the host opens its hub to them with a key, and each of them names the host as the keeper of `gpu`. When the host does not answer, each machine goes on with its own line, unless you tell it to wait. [The commands](skills/minions/references/The%20commands.md) has the example under `hub`.
+
 ## Leaving it to run on its own
 
 In a session, your agent hands out the work and you are there. To walk away, tell it something like:

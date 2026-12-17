@@ -91,12 +91,16 @@ export function resourceLines(env) {
   const all = resourcesOf(env);
   const view = useView(env);
   return Object.keys(all).map((name) => {
-    const { using, waiting } = view[name] ?? { using: [], waiting: [] };
+    const x = view[name] ?? { using: [], waiting: [] };
+    const using = x.using.filter((e) => !e.keeper);
+    const waiting = x.waiting.filter((e) => !e.keeper);
+    const there = [...x.using, ...x.waiting].filter((e) => e.keeper);
     const keeper = keeperOf(env, name);
     const parts = [
-      using.length ? `used by ${using.map(entryText).join(', ')}` : 'free',
+      using.length ? `used by ${using.map(entryText).join(', ')}` : keeper ? null : 'free',
       waiting.length ? `waits: ${waiting.map(entryText).join(', ')}` : null,
       keeper ? `kept by ${keeper}` : null,
+      there.length ? `at the keeper: ${there.map((e) => `${e.held ? 'holds' : 'waits'}: ${entryText(e)}`).join(', ')}` : null,
     ].filter(Boolean);
     return { name, what: all[name], keeper, using: using.map(shown), waiting: waiting.map(shown), line: `${name}: ${parts.join(' · ')}` };
   });

@@ -26,14 +26,25 @@ export function keeperOf(env, name) {
   return typeof k === 'string' && k.trim() && k.trim() !== 'none' ? k.trim() : null;
 }
 
-// what null takes the resource away
-export function setResource(env, name, what) {
+// what a command does when the keeper does not answer: run in this machine's own queue, or wait for the keeper
+export const UNREACHABLE = ['run', 'wait'];
+export function unreachableOf(env, name) {
+  return declared(env)[name]?.unreachable === 'wait' ? 'wait' : 'run';
+}
+
+// the fields given replace those of the resource, and a field given as null goes; fields null takes the resource away
+export function setResource(env, name, fields) {
   const s = readSettings(env);
   const resources = { ...declared(env) };
-  if (what == null) delete resources[name];
+  if (fields == null) delete resources[name];
   else {
     const old = resources[name];
-    resources[name] = { ...(old && typeof old === 'object' ? old : {}), what };
+    const r = { ...(old && typeof old === 'object' ? old : {}) };
+    for (const [k, v] of Object.entries(fields)) {
+      if (v == null) delete r[k];
+      else r[k] = v;
+    }
+    resources[name] = r;
   }
   s.hub = { ...(s.hub ?? {}), resources };
   fs.mkdirSync(userDir(env), { recursive: true });

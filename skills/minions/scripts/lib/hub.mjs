@@ -23,7 +23,8 @@ import {
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
-import { RESOURCE_RE, resourcesOf, setResource } from './resources.mjs';
+import { RESOURCE_RE, resourcesOf, setResource, keeperOf, unreachableOf, UNREACHABLE } from './resources.mjs';
+import { keeperAddress, lookAtKeeper } from './keeper.mjs';
 import { useView, entryText, resourcesFile } from './use.mjs';
 import { keyCmd, makeDoor, DOOR_PORT, resourceLines, hubKey } from './peers.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
@@ -833,49 +834,95 @@ function suitesCmd(ctx) {
   return { cap: v.cap, running: v.running.map(holderText), waiting: v.waiting.map(holderText) };
 }
 
-function resourceCmd(ctx) {
+function keeperLine(env, name) {
+  const keeper = keeperOf(env, name);
+  if (!keeper) return `${name} is kept on ${machineName(env)}: its queue is this machine's own`;
+  const when = unreachableOf(env, name) === 'wait' ? 'a command waits until it answers' : 'a command takes its place in this machine\'s own queue';
+  return `${name} is kept by ${keeper}; when the keeper does not answer, ${when}`;
+}
+
+async function resourceCmd(ctx) {
   const env = ctx.env;
   const a = ctx.args;
   const [, name, ...extra] = a.pos;
   const eg = `${ctx.m} hub resource gpu --what "loading or running a model"`;
   if (extra.length) throw new UsageError(`hub resource takes one name, got ${a.pos.slice(1).join(' ')}`, eg);
   const all = resourcesOf(env);
+  const setting = ['what', 'keeper', 'unreachable'].filter((k) => a.has(k));
   if (name == null) {
-    if (a.has('what') || a.bool('drop')) throw new UsageError('--what and --drop act on one resource: give its name', eg);
+    if (setting.length || a.bool('drop')) throw new UsageError(`${[...setting.map((k) => `--${k}`), ...(a.bool('drop') ? ['--drop'] : [])].join(' and ')} act on one resource: give its name`, eg);
     const names = Object.keys(all);
     if (!names.length) ctx.out(`no resources on this machine: ${eg} names one`);
     const view = useView(env);
     const of = (n) => view[n] ?? { using: [], waiting: [] };
-    for (const n of names) {
-      ctx.out(`${n} · ${all[n]}`);
-      const { using, waiting } = of(n);
-      if (!using.length && !waiting.length) ctx.out('  free: no command uses it');
+    const shown = (e) => ({ machine: e.machine, board: e.board ?? null, batch: e.batch ?? null, folder: e.folder, cmd: e.cmd, since: new Date(e.since).toISOString() });
+    const looks = await Promise.all(names.map((n) => (keeperOf(env, n) ? lookAtKeeper(env, n, keeperOf(env, n)) : null)));
+    const out = names.map((n, i) => {
+      const keeper = keeperOf(env, n);
+      ctx.out(`${n} · ${all[n] || '(no sentence: --what gives one)'}`);
+      const here = (e) => !e.keeper;
+      const using = of(n).using.filter(here);
+      const waiting = of(n).waiting.filter(here);
+      const there = { using: of(n).using.filter((e) => e.keeper), waiting: of(n).waiting.filter((e) => e.keeper) };
+      if (keeper) {
+        const look = looks[i];
+        ctx.out(`  kept by ${keeper}: ${look.answers ? 'it answers' : look.text}; when it does not answer, ${unreachableOf(env, n) === 'wait' ? 'a command waits for it' : 'a command takes its place in this machine\'s own queue'}`);
+        if (!there.using.length && !there.waiting.length) ctx.out(`  no command of ${machineName(env)} waits or holds there`);
+        for (const e of there.using) ctx.out(`  holds there: ${entryText(e)}`);
+        for (const e of there.waiting) ctx.out(`  waits there: ${entryText(e)}${e.users?.length ? `, used by ${e.users.map(entryText).join(', ')}` : ''}`);
+        if (using.length || waiting.length) ctx.out('  in this machine\'s own queue, while the keeper did not answer:');
+      } else if (!using.length && !waiting.length) ctx.out('  free: no command uses it');
       for (const e of using) ctx.out(`  used by ${entryText(e)}`);
       for (const e of waiting) ctx.out(`  waits: ${entryText(e)}`);
-    }
+      return {
+        name: n, what: all[n], using: using.map(shown), waiting: waiting.map(shown),
+        ...(keeper ? { keeper: { address: keeper, answers: looks[i].answers, cause: looks[i].cause ?? null, unreachable: unreachableOf(env, n), holds: there.using.map(shown), waits: there.waiting.map(shown) } } : {}),
+      };
+    });
     ctx.out(`settings: ${settingsFile(env)}`);
-    const shown = (e) => ({ machine: e.machine, board: e.board ?? null, batch: e.batch ?? null, folder: e.folder, cmd: e.cmd, since: new Date(e.since).toISOString() });
-    return { resources: names.map((n) => ({ name: n, what: all[n], using: of(n).using.map(shown), waiting: of(n).waiting.map(shown) })) };
+    return { resources: out };
   }
   if (!RESOURCE_RE.test(name)) throw new UsageError(`a resource is one word of letters, digits, . - and _, got ${name}`, eg);
   if (a.bool('drop')) {
-    if (a.has('what')) throw new UsageError('--drop removes a resource and --what sets its sentence: give one of them', eg);
+    if (setting.length) throw new UsageError(`--drop removes a resource and ${setting.map((k) => `--${k}`).join(' and ')} set${setting.length > 1 ? '' : 's'} it: give one of them`, eg);
     if (!Object.hasOwn(all, name)) throw new Refusal(`no resource ${name} on this machine`, `${ctx.m} hub resource`);
     setResource(env, name, null);
     ctx.out(`removed: ${name}`);
     return { name, removed: true };
   }
-  if (a.has('what')) {
-    const what = String(a.get('what')).trim();
-    if (!what) throw new UsageError('--what is one sentence that says what loads the resource, got nothing', eg);
-    setResource(env, name, what);
-    ctx.out(`${name} · ${what}`);
+  if (setting.length) {
+    const fields = {};
+    if (a.has('what')) {
+      const what = String(a.get('what')).trim();
+      if (!what) throw new UsageError('--what is one sentence that says what loads the resource, got nothing', eg);
+      fields.what = what;
+    }
+    if (a.has('keeper')) {
+      const raw = String(a.get('keeper')).trim();
+      if (raw === 'none') fields.keeper = null;
+      else {
+        const keeper = keeperAddress(raw);
+        if (!keeper) throw new UsageError(`--keeper takes the address of the door of the hub that keeps the queue, such as http://host.internal:${DOOR_PORT}, or none, got ${raw || 'nothing'}`, `${ctx.m} hub resource ${name} --keeper http://host.internal:${DOOR_PORT}`);
+        fields.keeper = keeper;
+      }
+    }
+    if (a.has('unreachable')) {
+      const v = String(a.get('unreachable')).trim();
+      if (!UNREACHABLE.includes(v)) throw new UsageError(`--unreachable takes run or wait, got ${v || 'nothing'}`, `${ctx.m} hub resource ${name} --unreachable run`);
+      fields.unreachable = v === 'run' ? null : v;
+    }
+    if (!Object.hasOwn(all, name) && !fields.what && !fields.keeper) throw new Refusal(`${name} is no resource of this machine yet: name it with the sentence that says what loads it, or with the keeper that keeps its queue`, `${ctx.m} hub resource ${name} --what "<what loads it>"`);
+    setResource(env, name, fields);
+    const what = resourcesOf(env)[name];
+    ctx.out(`${name} · ${what || '(no sentence: --what gives one)'}`);
+    ctx.out(keeperLine(env, name));
     ctx.out(`every board on ${machineName(env)} reaches ${name} · settings: ${settingsFile(env)}`);
-    return { name, what };
+    return { name, what, keeper: keeperOf(env, name), unreachable: unreachableOf(env, name) };
   }
   if (!Object.hasOwn(all, name)) throw new Refusal(`${name} is no resource of this machine yet`, `${ctx.m} hub resource ${name} --what "<what loads it>"`);
-  ctx.out(`${name} · ${all[name]}`);
-  return { name, what: all[name] };
+  ctx.out(`${name} · ${all[name] || '(no sentence: --what gives one)'}`);
+  ctx.out(keeperLine(env, name));
+  return { name, what: all[name], keeper: keeperOf(env, name), unreachable: unreachableOf(env, name) };
 }
 
 export async function cmdHub(ctx) {
