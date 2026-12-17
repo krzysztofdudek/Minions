@@ -28,7 +28,7 @@ import { keeperAddress, lookAtKeeper } from './keeper.mjs';
 import { useView, entryText, resourcesFile } from './use.mjs';
 import { keyCmd, makeDoor, DOOR_PORT, resourceLines, hubKey } from './peers.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
-import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
+import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath, lockHolder } from './util.mjs';
 import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
 
@@ -580,14 +580,6 @@ export function codeSignature(dir = CODE_DIR) {
   }).join('\n');
 }
 
-function lockPid(dir) {
-  try {
-    return Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]) || null;
-  } catch {
-    return null;
-  }
-}
-
 // a landing into the repository the code runs from writes the new code file by file, and a round cut by the restart ends halfway:
 // the hub restarts only between them. The engine of a stopped hub or server ends by itself: its round is not waited for
 export function restartWaits(roots, dir = CODE_DIR) {
@@ -597,7 +589,7 @@ export function restartWaits(roots, dir = CODE_DIR) {
     if (d?.parent && d.pid === r.busy && !orphaned(d)) return `a round runs on ${path.basename(root)}`;
   }
   for (const c of new Set([...roots, dir].map((d) => commonDir(d)).filter(Boolean))) {
-    const pid = lockPid(path.join(c, 'minions-land.lock'));
+    const pid = lockHolder(path.join(c, 'minions-land.lock'));
     if (pid && pidAlive(pid)) return `a landing runs in ${path.basename(path.dirname(c))}`;
   }
   return null;

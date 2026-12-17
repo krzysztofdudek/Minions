@@ -34,7 +34,7 @@ import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelogs, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
-import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { unbackedText, mendLines } from './door.mjs';
@@ -712,24 +712,13 @@ export function report(ctx, batch, data) {
 // a landing in this repository runs now, its merge or its check: a live process holds the landing lock, which it keeps for both
 export function landingRuns(repoDir) {
   if (!repoDir) return false;
-  const dir = landLockDir(repoDir);
-  let owner;
-  try {
-    owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n');
-  } catch {
-    return false;
-  }
-  return pidAlive(Number(owner[0])) && !fs.existsSync(path.join(dir, `released.${owner[2]}`));
+  const pid = lockHolder(landLockDir(repoDir));
+  return !!pid && pidAlive(pid);
 }
 
 export function reportInFlight(root, batchId) {
-  let owner;
-  try {
-    owner = fs.readFileSync(path.join(localDir(root, 'reports', batchId), 'owner'), 'utf8');
-  } catch {
-    return false;
-  }
-  return pidAlive(Number(owner.split('\n')[0]));
+  const pid = lockHolder(localDir(root, 'reports', batchId));
+  return !!pid && pidAlive(pid);
 }
 
 function answeredStuck(b, batch) {
