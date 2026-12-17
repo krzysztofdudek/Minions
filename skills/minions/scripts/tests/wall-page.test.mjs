@@ -363,6 +363,7 @@ function longBoard(e) {
 // the long board with two landings, a file nobody claims and a change on its way: a tile then carries every mark it can
 function longBoardMarked(e) {
   longBoard(e);
+  e.ok(['set', 'surface.cmd', script(e, 'surface.mjs', "console.log('shop --export-ledger');\n"), ...words]);
   commitFile(e.dir, 'shop/loose.txt', 'loose\n', 'a file nobody claims');
   const land = (no, file) => {
     const wt = wtOf(e.ok(['dispatch', String(no)]));
@@ -388,7 +389,7 @@ test('The wall keeps its shape on a board with a 300-character line for the owne
     await page.waitForSelector('[data-k="wl-tiles"] .wl-tile', { timeout: 15000 }).catch(async () => assert.fail(`no tiles: ${errors.join('\n')}\n${(await page.content()).slice(0, 3000)}`));
     const marks = await page.textContent('[data-k="wl-tile-1"] .wl-marks');
     assert.match(marks, /1 on its way/, `the tile carries the mark of a change on its way: ${marks}`);
-    assert.doesNotMatch(marks, /not in the tree/, 'no landing takes the lists, so the tile carries no count of what is not in the tree');
+    assert.match(marks, /\d+ not in the tree/, `the tile carries the count of what is not in the tree: ${marks}`);
     const tiles = await page.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
     assert.ok(tiles.every((h) => h < 160), `every tile is under 160 px high: ${tiles}`);
     const shots = process.env.MINIONS_SHOT_DIR;
