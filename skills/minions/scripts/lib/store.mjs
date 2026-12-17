@@ -97,22 +97,41 @@ function eventDirs(root) {
 }
 
 export function eventsMark(root) {
-  const parts = [];
-  for (const d of eventDirs(root)) {
-    let files = [];
-    try {
-      files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
-    } catch {
-      continue;
-    }
-    for (const f of files) {
-      try {
-        const st = fs.statSync(path.join(d, f));
-        parts.push(`${f} ${st.size} ${st.mtimeMs}`);
-      } catch {}
-    }
+  return eventFileStats(root).map((s) => `${path.basename(s.file)} ${s.size} ${s.mtimeMs}`).sort().join('\n');
+}
+
+// each event file with how long it is: a view kept beside the record is up to date while no file grew or was replaced
+export function eventFileStats(root) {
+  const out = [];
+  for (const file of eventFiles(root)) {
+    const st = fileStat(file);
+    if (st) out.push({ file, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs });
   }
-  return parts.sort().join('\n');
+  return out;
+}
+
+// how many whole lines the file holds after byte `from`: the events appended since a reader stopped there
+export function linesAfter(file, from = 0) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+  } catch {
+    return 0;
+  }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const chunk = from < size ? Buffer.allocUnsafe(Math.min(CHUNK, size - from)) : null;
+    let count = 0;
+    for (let at = from; at < size; ) {
+      const buf = readSlice(fd, at, Math.min(CHUNK, size - at), chunk);
+      if (!buf.length) break;
+      for (let i = buf.indexOf(0x0a); i >= 0; i = buf.indexOf(0x0a, i + 1)) count++;
+      at += buf.length;
+    }
+    return count;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 // A long-running process reads the record again on every change, and a board of tens of thousands of check runs holds

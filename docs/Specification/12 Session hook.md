@@ -7,6 +7,12 @@ It finds the record from the folder in the hook input: the `cwd`, and for antigr
 
 No record: prints nothing (antigravity: `{}`).
 A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor, `injectSteps[0].systemMessage.systemMessage` for antigravity).
+A record whose event files hold 1 MB or more is not folded in the session start, which must print within 2 seconds whatever the length of the record.
+Its page is kept in `local/pages/<key>.json`, the key made from the caller's `MINIONS_BY` and the folder, with the copy of the tool that made it, when, and the length of each event file it was made from.
+A page this copy of the tool made from every event the record holds is printed as it is.
+Otherwise the start has `minions _start-page` make the page and keep it, one process at a time for a key (`local/pages/<key>.building` names it; one whose process is gone, or that ran for 10 minutes, is taken over), and waits for it until 1.5 seconds after it began.
+A page not ready by then: the start prints the last page kept, under a first line that says when it was kept and how many events came after it (or that another version of the tool made it), and that `next` prints the board as it stands; with no page kept, one line that says the page is being made and that `next` prints the board.
+The process goes on after the start ends, so the next start finds the page made. At most 16 pages are kept, the oldest removed first.
 Each group of rules is the newest first.
 Each open tag that has rules in force gets one line under `rules on open tags:`, with how many rules name it and the command that prints them. A tag in a closed branch gets none.
 When the context is too long, tag lines are left out first, then rule lines, the oldest first, then the boundaries; a line says how many more `list tags` or `list decisions` prints.
