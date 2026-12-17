@@ -32,7 +32,7 @@ import { markDoorStart } from './door.mjs';
 import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, LockHeld, processCache } from './util.mjs';
+import { dirLock, lockHolder, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, LockHeld, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
@@ -931,16 +931,8 @@ function beating(dir) {
 
 export function engineDriver(root) {
   const dir = engineLockDir(root);
-  let owner;
-  try {
-    owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n');
-  } catch {
-    return null;
-  }
-  const pid = Number(owner[0]);
+  const pid = lockHolder(dir);
   if (!pid || !pidAlive(pid)) return null;
-  // a holder that could not take its folder away leaves this mark: its number may belong to another process by now
-  if (owner[2] && fs.existsSync(path.join(dir, `released.${owner[2]}`))) return null;
   const h = readJson(path.join(dir, 'holder.json'), null);
   if (beatLost(dir, pid, h)) return null;
   return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
