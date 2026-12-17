@@ -134,7 +134,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - The page and its state, compressed as a browser receives them, answer every request within 200 ms for a minute, on a board of 2600 cards, while work lands on it.
 - A state request reads no agent log, however many logs a board keeps, and takes its change from the poll.
 - A landing and a gate on an interval hold neither the board nor its read of the record while their checks and probes run.
-- No test measures the 500 MB itself.
+- The engine and the hub, run through a day's worth of work on a test board, stay under 500 MB: the record of the busiest day the tool's own board has seen, about 28,000 events, written hour by hour while the engine lands two batches an hour, with the memory of both processes sampled through the whole day.
 - A process reads the record once. Afterwards it reads only what was appended, and a line only once it is whole.
 - A process sees a file rewritten or removed as it is now.
 - Two boards folded from the same record are equal, and folding one leaves the record as it was read.
