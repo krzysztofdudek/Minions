@@ -834,10 +834,11 @@ export function cmdShow(ctx) {
       out.push(runLine(b, ent));
       out.push(`${ent.cmd ?? ''}`);
       out.push(`where ${ent.where}${ent.batch ? ` (${b.label(ent.batch)})` : ''} · expect ${ent.expect} · by ${ent.by} · ${ent.at}`);
+      if (ent.not_covered) out.push(`not covered: ${ent.not_covered}`);
       if (ent.asked) out.push(`asked for: ${ent.asked.join('; ')}`);
       out.push(...testLines(ent));
       if (ent.tail && ent.exit !== 0) out.push(ent.tail);
-      json = { ...json, check: ent.check, cmd: ent.cmd, exit: ent.exit, commit: ent.commit, state: ent.state, secs: ent.secs, tail: ent.tail, ...testsJson(ent) };
+      json = { ...json, check: ent.check, cmd: ent.cmd, exit: ent.exit, commit: ent.commit, state: ent.state, secs: ent.secs, tail: ent.tail, ...(ent.not_covered ? { not_covered: ent.not_covered } : {}), ...testsJson(ent) };
       break;
     }
     case 'probe': {
