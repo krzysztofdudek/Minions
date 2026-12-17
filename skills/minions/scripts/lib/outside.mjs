@@ -80,6 +80,11 @@ function requirementTexts(b) {
   return [...b.cards.values()].filter(inTree).map((c) => ({ id: c.id, text: [c.title, c.plain ?? '', ...c.criteria.map((k) => k.text), typeof c.doc === 'string' ? c.doc : ''].join('\n') }));
 }
 
+// a text names an item only as a whole: minions run is not named by minions runner, nor pr.visit by pr.visit.max
+function namesItem(text, item) {
+  return new RegExp(`(?<![\\w-])${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-]|\\.\\w)`).test(text);
+}
+
 // the items the project prints as its surface, one per line, from the command its board names; without one the surface is not measured
 export function surfaceItems(b, dir) {
   const cmd = b.config.get('surface.cmd');
@@ -168,7 +173,7 @@ export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sou
   if (surface.measured) {
     const texts = requirementTexts(b);
     for (const item of surface.items) {
-      if (held.has(`surface:${item}`) || texts.some((x) => x.text.includes(item))) continue;
+      if (held.has(`surface:${item}`) || texts.some((x) => namesItem(x.text, item))) continue;
       put('surface', `surface:${item}`, `surface:${item}`, item, null);
     }
   }

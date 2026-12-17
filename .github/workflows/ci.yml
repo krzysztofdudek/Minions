@@ -159,13 +159,15 @@ jobs:
           path: test-results/
   # The state tests time each answer against 200 ms, so they run on a runner of their own: on the runner that has just run its share of the
   # suite, other work there takes all three cores of a macOS runner while the test process idles, and holds its one thread for 200 ms and more.
+  # Only the release run on main runs them here, on all three systems with Node 20 and 22; every other run runs them once, on Linux, in dev-container-state.
   state:
     name: test (${{ matrix.os }}, ${{ matrix.node }}, state)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '[22]' || '[20, 22]') }}
-        os: [macos-latest, windows-latest]
+        node: [20, 22]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
