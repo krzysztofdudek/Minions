@@ -275,7 +275,7 @@ Console, or a session beside the board. Changes a card. It takes the flags of `a
 - `edit <requirement> [--title, --plain, --c, --add-c, --replace-c or --doc] --in C<n>` (`--in C<n>`): adds a changed or narrowed text of an agreed requirement to the change `C<n>` on its way, as one of its parts. The earlier text holds until that change comes into force. A requirement takes one part of a change. Naming a change that is to be read again on that requirement writes it again on the text in force, which frees its held cards.
 - `--title "…"`: changes the title.
 - `--priority <n>|none`: gives the card a priority, a whole number from 1, or clears it with `none`, as `move --priority` does: the card joins the back of the cards that share its number. A requirement, a card in work, landed, done or dropped, and a fix the tool filed for a red check take no priority. A list of cards takes none here: `move <cards> --priority <n>` gives each card of a list its number.
-- `--window <from>-<to>|none`: sets the card's window, as `add --window` does, or clears it with `none`. A requirement and a card landed, done or dropped take none.
+- `--window <from>-<to>|none`: sets the card's window, as `add --window` does, or clears it with `none`. A requirement and a card landed, done or dropped take none. The answer names each tag's window that still reaches the card, since the card starts only while all of them are open.
 - `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way and opens its cutting again.
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
@@ -357,9 +357,9 @@ Console. Moves a card in the whole order, which the engine works from the top. T
 
 #### `tag`
 
-Console; the reading forms are anyone's. Gives a tag a title and criteria, sets its parent, and closes, reopens or puts away the whole tag. A new tag is the console's too: it starts with the first card that carries it. Alone it lists the tags that have a title, criteria or a state; with only a tag it prints what `show <tag>` prints.
+Console; the reading forms are anyone's. Gives a tag a title and criteria, sets its parent and its window, and closes, reopens or puts away the whole tag. A new tag is the console's too: it starts with the first card that carries it. Alone it lists the tags that have a title, criteria or a state; with only a tag it prints what `show <tag>` prints.
 
-`minions tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]`
+`minions tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--window <from>-<to>|none] [--words "…"]`
 
 - `--title "…"`: the tag's title.
 - `--c "<criterion>"`: a criterion of the tag; once for each. While the tag is open it has a progress line in the digest.
@@ -369,6 +369,7 @@ Console; the reading forms are anyone's. Gives a tag a title and criteria, sets 
 - `--reopen`: reopens a closed tag and brings its rules back.
 - `--park`: puts the whole tag away: its cards that are not done show as parked and nobody works them. `--why "…"` says why.
 - `--unpark`: brings it back.
+- `--window <from>-<to>|none`: the hours of the day in which work starts on every card under the tag and under the tags below it, as `add --window` sets them on one card; `none` clears them. It is his: it needs his words, and it goes alone, so with another flag of this command it is refused. A card starts only while every window that reaches it is open, its own and those of the tags above it, and a card filed later is reached too. `show tag:<t>` prints the window.
 
 #### `probe`
 

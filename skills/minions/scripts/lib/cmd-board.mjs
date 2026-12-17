@@ -187,6 +187,7 @@ export function cmdTag(ctx) {
     return { tags: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: b.tagState(s.tag), ...b.seriesProgress(s.tag) })) };
   }
   const tag = tagArg(ctx, a.pos[0]);
+  if (a.has('window')) return tagWindow(ctx, tag);
   const s = b.series.get(tag);
   const moved = parentMove(ctx, tag);
   const before = moved?.event ? [moved.event] : [];
@@ -225,6 +226,22 @@ export function cmdTag(ctx) {
   }
   if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   return showTag(ctx, tag);
+}
+
+function tagWindow(ctx, tag) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const others = ['title', 'c', 'parent', 'unparent', 'close', 'reopen', 'park', 'unpark'].filter((f) => a.has(f));
+  if (others.length) throw new Refusal(`--window sets the window of tag ${tag} on its own: give it without ${others.map((f) => `--${f}`).join(' and ')}; nothing is recorded`, ctx.retry('', { drop: others }));
+  if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
+  ctx.requireOwner('window', `setting the window of the tag ${tag}`);
+  const window = windowArg(ctx, a.get('window'), { clear: true });
+  if ((b.series.get(tag)?.window ?? null) === window) {
+    ctx.out(window ? `tag ${tag} has the window ${window} already: nothing is recorded` : `tag ${tag} has no window: nothing is recorded`);
+    return;
+  }
+  ctx.append([{ do: 'tag', tag, window }]);
+  ctx.out(window ? `tag ${tag} window ${window}: work on every card under it starts only inside it` : `tag ${tag} window cleared`);
 }
 
 // Closing ends every rule hung on the branch; the owner sees them first, so that a lasting one can be moved to an area.
@@ -1522,6 +1539,7 @@ function editCard(ctx, card) {
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${shown.length ? `: ${shown.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   if (priority !== undefined) waitingLines(ctx, ctx.board(), ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));
+  if (a.has('window')) windowLines(ctx, ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));
   if (follow) ctx.out(follow);
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
@@ -2090,6 +2108,13 @@ function windowArg(ctx, raw, { clear = false, where = '' } = {}) {
   if (!w) throw new UsageError(`${where}a window is two times of the day, such as 23:00-07:00${clear ? ', or none to clear it' : ''}, got ${raw}`, again);
   if (w.from === w.to) throw new UsageError(`${where}a window from ${w.text.split('-')[0]} to the same time is no window: give two different times; nothing is recorded`, again);
   return w.text;
+}
+
+function windowLines(ctx, card) {
+  const tagged = ctx.board().windowsOf(card).filter((w) => w.tag);
+  if (!tagged.length) return [];
+  const own = card.window ? `has window ${card.window} of its own` : 'has no window of its own';
+  return [`card ${card.no} ${own}; ${tagged.map((w) => `the tag ${w.tag} ${card.window ? 'also' : 'still'} holds it to ${w.window}`).join('; ')}`];
 }
 
 function refuseWindow(ctx, b, card, kind) {
