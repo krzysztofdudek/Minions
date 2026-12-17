@@ -2614,6 +2614,12 @@ function changelogLines(e, given) {
   return lines.length ? lines : null;
 }
 
+// A null given on purpose is a mark, which the release gate reads apart from a card never given a line: do not fold the two together.
+function setChangelog(c, e, given) {
+  c.changelog = changelogLines(e, given);
+  c.changelogNone = given === null ? { by: e.by, n: e.n, at: e.at } : null;
+}
+
 const RELEASE_NOTES = 'CHANGELOG.md';
 // The release writes only the top file and a batch may not edit it, so only a probe that reads that file waits for the release.
 const TOP_RELEASE_NOTES = /(?<![\p{L}\p{N}_.\/}-])(?:\.\/|\{dir\}\/)?CHANGELOG\.md(?![\p{L}\p{N}_.\/-])/u;
@@ -3404,7 +3410,7 @@ const HANDLERS = {
   },
   'card.changelog'(b, e) {
     const c = b.cards.get(e.card);
-    if (c && !c.released) c.changelog = changelogLines(e, e.entries !== undefined ? e.entries : e.entry);
+    if (c && !c.released) setChangelog(c, e, e.entries !== undefined ? e.entries : e.entry);
   },
   release(b, e) {
     const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: (e.repo ?? null) === null && b.outsideTaken ? olderOutside(b) : null };
@@ -3951,7 +3957,7 @@ const HANDLERS = {
         keep.push(id);
         if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
-        if (c && r.changelog !== undefined && !c.released) c.changelog = changelogLines(e, r.changelog);
+        if (c && r.changelog !== undefined && !c.released) setChangelog(c, e, r.changelog);
       } else if (c) {
         c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}) };
       }

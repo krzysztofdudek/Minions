@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, git, commitFile, wtOf, makeRepo } from './helpers.mjs';
 import { writeRelease, parseChangelog } from '../lib/changelog.mjs';
 
 const OLD = `# Changelog
@@ -326,4 +326,43 @@ test('changelog keeps its single-line forms: words the shell split are one line 
   assert.match(bad.err, /^minions: line 2 of 2: the changelog group is one of upgrade, added, changed, fixed, removed, deprecated, security, got "improved"; nothing is recorded$/m);
   assert.equal(e.events().length, before);
   assert.deepEqual(e.json(['show', '1']).changelog.map((x) => x.line), ['A total on an invoice adds up to the cent.']);
+}));
+
+test('release with --repo writes the version into that repository\'s CHANGELOG.md, with only the lines of that repository\'s cards', withEnv({}, (e) => {
+  board(e);
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'other page', '--plain', 'The other page cannot be opened.', '--c', '[see] the page opens', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'totals.txt', 'right\n', '1: totals');
+  e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: { group: 'fixed', line: 'A total on an invoice is no longer off by one cent.' } } } }) });
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'page.txt', 'open\n', '2: other page');
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'page.txt', changelog: { group: 'fixed', line: 'The other page opens again.' } } } }) });
+  const before = fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8');
+
+  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07', '--repo', 'other']), /^1 card carries a line: 2/m);
+  assert.equal(fs.existsSync(path.join(other, 'CHANGELOG.md')), false);
+  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--repo', 'other', '--write', '--words', 'yes, release it']);
+  assert.equal(fs.readFileSync(path.join(other, 'CHANGELOG.md'), 'utf8'), '# Changelog\n\n## 0.3.0 (2026-12-07)\n\n### Fixed\n\n- The other page opens again.\n');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), before);
+
+  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
+  const text = fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8');
+  assert.match(text, /^- A total on an invoice is no longer off by one cent\.$/m);
+  assert.doesNotMatch(text, /The other page opens again/);
+}));
+
+test('changelog --none marks a card as having no line on purpose, so a card landed by hand is not asked for one', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'tidy', '--plain', 'Nothing you see changes.', '--c', '[see] tidy', '--area', 'b', '--words', 'w']);
+  assert.match(e.ok(['changelog', '2', '--none']), /^2 carries no changelog line$/m);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'totals.txt', 'right\n', 'totals by hand');
+  commitFile(e.dir, 'tidy.txt', 'tidy\n', 'tidy by hand');
+  const landed = e.ok(['land', '--here', '1', '2', '--since', start]);
+  assert.match(landed, /^card 1 has no changelog line, so the release notes will leave it out: /m);
+  assert.doesNotMatch(landed, /^card 2 has no changelog line/m);
 }));

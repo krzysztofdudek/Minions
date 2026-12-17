@@ -168,3 +168,18 @@ test('the release note lists the changes that came into force since the last rel
   assert.match(next, new RegExp(`^  C3 \\(.*\\): invoices show the tax\\.\\n    ${one} · Added: totals in euro \\(went out with 0\\.1\\.0\\)\\n    ${two} · no line$`, 'm'));
   assert.doesNotMatch(e.run(['gate']).all, /^release note: /m, 'every line has its change and every change its line');
 }));
+
+test('a card marked as having no line on purpose does not make its change one in force with no line for the release gate', withEnv({}, (e) => {
+  owner(e, ['init', 'g', '--check', 'fast=node -e 0']);
+  const dates = delivered(e, 'invoices show the date');
+  owner(e, ['release', '0.0.1', '--write']);
+  ruleOn(e);
+  const day = task(e, 'the weekday', dates);
+  owner(e, ['edit', String(dates), '--add-c', '[see] an invoice shows the weekday', '--with', String(day)]);
+  landHere(e, day, 'weekday.txt');
+  assert.match(e.run(['gate']).all, new RegExp(`^release note: 1 change in force with no line: C\\d+ \\(the criteria of requirement ${dates} change\\); `, 'm'));
+
+  assert.match(e.ok(['changelog', String(day), '--none']), new RegExp(`^${day} carries no changelog line$`, 'm'));
+  assert.doesNotMatch(e.run(['gate']).all, /^release note: /m, 'a card marked as having no line on purpose is not a missing line');
+  assert.match(e.ok(['release', '0.1.0']), /^came into force since 0\.0\.1: 1 change$/m);
+}));
