@@ -488,6 +488,10 @@ export function followCi(ctx, repo) {
     if (ans.state === 'not answering') {
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
       if (!ans.ended) {
+        if (last?.state === 'blind' && !last.absent) {
+          record(push, { state: 'going', said: ans.said ?? undefined, first: true });
+          return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs${ans.said ? `: ${ans.said}` : ''}`;
+        }
         if (last?.state !== 'ended') continue;
         record(push, { state: 'going', said: ans.said ?? undefined, ...(last.none ? { first: true } : {}) });
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ${last.none ? 'runs' : 'runs again'}${ans.said ? `: ${ans.said}` : ''}`;

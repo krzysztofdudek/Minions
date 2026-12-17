@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, git } from './helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { SCRIPT, track, withEnv, git, script } from './helpers.mjs';
 import { setup, of } from './engine-kit.mjs';
 import { fakeGh, bareRemote, landCard, firstRed } from './push-kit.mjs';
 
@@ -86,4 +89,35 @@ test('push: with the engine off, next reads the CI of the pushed branch and file
   assert.deepEqual(of(e, 'ci').map((c) => [c.commit, c.state]), [[one, 'red'], [two, 'red']]);
   assert.equal(fails().length, 1);
   assert.doesNotMatch(e.ok(['next'], { env: gh.env }), /CI of/, 'a concluded run is not read again');
+}));
+
+function watchNew(e) {
+  return new Promise((resolve, reject) => {
+    const child = track(spawn(process.execPath, [SCRIPT, 'watch', '--json', '--for', '0.01'], { cwd: e.dir, env: e.env(), stdio: ['ignore', 'pipe', 'pipe'] }));
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.stderr.on('data', (chunk) => (err += chunk));
+    child.once('close', (code) => (code === 0 ? resolve(JSON.parse(out).new) : reject(new Error(err))));
+  });
+}
+
+test('push: a run that answers again after a read of the CI that failed is followed again: health stops saying the CI is not followed, and the watch stops reporting it', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const answer = path.join(e.base, 'ci-state.txt');
+  fs.writeFileSync(answer, 'down');
+  const reader = `import fs from 'node:fs';\nconst state = fs.readFileSync(${JSON.stringify(answer)}, 'utf8').trim();\nif (state === 'down') {\n  process.stderr.write('the CI service is down\\n');\n  process.exit(1);\n}\nprocess.stdout.write(JSON.stringify({ state: 'not answering', ended: false, said: 'still going' }));\n`;
+  e.ok(['set', 'push.ci', script(e, 'reader.mjs', reader), '--words', 'the CI comes from my script']);
+  await landCard(e, 'make it');
+  const pushed = remote.at('next');
+  assert.match(e.json(['health']).push.text, /pushed to origin\/next · CI not followed: the CI service is down/);
+
+  fs.writeFileSync(answer, 'running');
+  assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${pushed.slice(0, 7)} on origin/next runs: still going`));
+  assert.match(e.json(['health']).push.text, /pushed to origin\/next · CI not concluded yet/);
+  assert.doesNotMatch(e.json(['health']).push.text, /not followed|does not answer/);
+  assert.deepEqual(of(e, 'ci').filter((c) => c.commit === pushed).map((c) => [c.state, c.first ?? null]), [['blind', null], ['going', true]]);
+  assert.doesNotMatch(JSON.stringify(await watchNew(e)), /cannot be followed|does not answer/);
 }));
