@@ -3,7 +3,7 @@ import { doorOn, exempt, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
-import { changelogText } from './changelog.mjs';
+import { changelogText, changelogTexts } from './changelog.mjs';
 import { cut, plural } from './util.mjs';
 
 // What a release would ship that no text in force describes, read from the record at the gate and at the release. A change is either one that
@@ -164,7 +164,7 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
 export function noteLines(b, note) {
   const out = [];
   const label = (x) => changeTitle(b, x);
-  const cards = (list) => list.map(({ card, line, out: v }) => `    ${card.no} · ${line ? changelogText(line) : v ? `${changelogText(card.changelog)} (went out with ${v})` : 'no line'}`);
+  const cards = (list) => list.flatMap(({ card, line, out: v }) => (line ? line.map((x) => `    ${card.no} · ${changelogText(x)}`) : [`    ${card.no} · ${v ? `${changelogTexts(card.changelog).join(' · ')} (went out with ${v})` : 'no line'}`]));
   out.push(`came into force since ${note.since ?? 'the start'}: ${note.changes.length ? plural(note.changes.length, 'change') : 'nothing'}`);
   for (const y of note.changes) out.push(`  ${label(y.x)}${y.x.req?.plain ? `: ${y.x.req.plain}` : ''}`, ...cards(y.cards));
   if (note.partly.length) {
@@ -175,7 +175,7 @@ export function noteLines(b, note) {
 }
 
 export function noteJson(b, note) {
-  const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.x.landed.length, of: y.x.live.length, cards: y.cards.map(({ card, line, out: v }) => ({ no: card.no, line: line ? changelogText(line) : null, ...(v ? { went_out: v } : {}) })) });
+  const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.x.landed.length, of: y.x.live.length, cards: y.cards.map(({ card, line, out: v }) => ({ no: card.no, lines: line ? changelogTexts(line) : null, ...(v ? { went_out: v } : {}) })) });
   return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change), line_alone: note.lineAlone.map((c) => c.no), change_alone: note.changeAlone.map((x) => (x.ch ? `C${x.ch.no}` : `requirement ${x.req.no}`)) };
 }
 
@@ -183,7 +183,7 @@ export function noteJson(b, note) {
 export function unpairedLines(ctx, note) {
   const b = ctx.board();
   const out = [];
-  if (note.lineAlone.length) out.push(`release note: ${plural(note.lineAlone.length, 'card line')} with no change in force behind ${note.lineAlone.length === 1 ? 'it' : 'them'}: ${note.lineAlone.map((c) => `${c.no} (${changelogText(c.changelog)})`.slice(0, 120)).join(' · ')}; the line goes out once its change is in force, or it moves to the card that brings one (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
+  if (note.lineAlone.length) out.push(`release note: ${plural(note.lineAlone.length, 'card line')} with no change in force behind ${note.lineAlone.length === 1 ? 'it' : 'them'}: ${note.lineAlone.map((c) => `${c.no} (${changelogTexts(c.changelog).join(' · ')})`.slice(0, 120)).join(' · ')}; the line goes out once its change is in force, or it moves to the card that brings one (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
   if (note.changeAlone.length) out.push(`release note: ${plural(note.changeAlone.length, 'change')} in force with no line: ${note.changeAlone.map((x) => changeTitle(b, x)).join(' · ')}; one of its cards carries it (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
   return out;
 }

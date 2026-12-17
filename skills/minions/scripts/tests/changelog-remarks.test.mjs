@@ -20,7 +20,7 @@ function reviewed(e) {
   return codeOf(e.ok(['review', 'B1']));
 }
 
-const line = (e, no) => e.json(['show', String(no)]).changelog;
+const line = (e, no) => e.json(['show', String(no)]).changelog?.[0] ?? null;
 
 test('a verdict with a line remark records card.changelog and no finding; changelog <card> works for the reviewer and the lead; nothing waits for the release because of it', withEnv({}, (e) => {
   const code = reviewed(e);

@@ -32,7 +32,7 @@ import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
-import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
+import { CHANGELOG, parseChangelogs, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
@@ -445,10 +445,10 @@ function normReport(ctx, batch, data, docs = {}) {
     }
     out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined, wording: hasWords(val.wording ?? '') ? val.wording.trim() : undefined };
     if (val.state === 'done' && 'changelog' in val) {
-      const cl = parseChangelog(val.changelog);
+      const cl = parseChangelogs(val.changelog);
       if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
       if (card.released) throw reportRefusal(ctx, `card ${card.no}: its changelog line went out with version ${card.released.version}, and a released section is not changed`);
-      out[card.id].changelog = cl.entry;
+      out[card.id].changelog = cl.entries;
     }
     if (val.doc != null) {
       if ((batch.result ?? 'merge') !== 'record') throw reportRefusal(ctx, `card ${card.no}: a document comes in the report only from a batch whose result is record; B${batch.no}'s is ${batch.result ?? 'merge'}`);

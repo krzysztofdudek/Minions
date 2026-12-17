@@ -41,7 +41,7 @@ test('a batch that reports a card with a changelog line lands without touching C
   assert.match(out, /B1 landed at/);
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
   assert.match(e.ok(['show', '1']), /^changelog: Fixed: A total on an invoice is no longer off by one cent\. \(/m);
-  const { by, ...shown } = e.json(['show', '1']).changelog;
+  const [{ by, ...shown }] = e.json(['show', '1']).changelog;
   assert.deepEqual(shown, { group: 'fixed', title: 'Fixed', line: 'A total on an invoice is no longer off by one cent.', released: null });
   assert.ok(by);
 
@@ -263,4 +263,67 @@ test('a card whose checks read the release notes is declared done by a release w
   const events = e.events();
   const declared = events.map((x) => x.do).lastIndexOf('card.done');
   assert.ok(events.slice(declared + 1).some((x) => x.do === 'run' && x.exit === 0), 'a check ran green after card 1 was declared done');
+}));
+
+test('a card carries several changelog lines: changelog takes each as its own quoted line, a report gives them as a list, and the release writes each under its group', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: [{ group: 'fixed', line: 'A total on an invoice is no longer off by one cent.' }, { group: 'added', line: 'An invoice shows the cent of its total.' }] } } }) });
+  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => [x.group, x.line]), [['fixed', 'A total on an invoice is no longer off by one cent.'], ['added', 'An invoice shows the cent of its total.']]);
+  assert.match(e.ok(['show', '1']), /^changelog: Fixed: A total on an invoice is no longer off by one cent\. \(/m);
+  assert.match(e.ok(['show', '1']), /^changelog: Added: An invoice shows the cent of its total\. \(/m);
+
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'export.txt', 'csv\n', '2: export');
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'export.txt' } } }) });
+  const set = e.ok(['changelog', '2', 'added: You can export the list as CSV.', 'upgrade: Run the export once to create its folder.']);
+  assert.match(set, /^2 changelog: Added: You can export the list as CSV\.$/m);
+  assert.match(set, /^2 changelog: Before you upgrade: Run the export once to create its folder\.$/m);
+  assert.deepEqual(e.json(['show', '2']).changelog.map((x) => x.group), ['added', 'upgrade']);
+
+  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^2 cards carry a line: 1 2; the section starts from what CHANGELOG\.md holds under Unreleased$/m);
+  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), `# Changelog
+
+What changed between versions.
+
+## 0.3.0 (2026-12-07)
+
+### Before you upgrade
+
+- Run the export once to create its folder.
+
+### Added
+
+- An invoice shows the cent of its total.
+- You can export the list as CSV.
+
+### Fixed
+
+- A fix written before cards carried their lines.
+- A total on an invoice is no longer off by one cent.
+
+## 0.2.0 (2026-12-05)
+
+### Added
+
+- Something old.
+`);
+  assert.match(e.ok(['show', '1']), /^changelog: Added: An invoice shows the cent of its total\. \(released in 0\.3\.0\)$/m);
+}));
+
+test('changelog keeps its single-line forms: words the shell split are one line again, and a malformed line among several is refused with nothing recorded', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  e.ok(['changelog', '1', 'fixed:', 'A', 'total', 'on', 'an', 'invoice', 'adds', 'up', 'to', 'the', 'cent.']);
+  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => [x.group, x.line]), [['fixed', 'A total on an invoice adds up to the cent.']]);
+  const before = e.events().length;
+  const bad = e.run(['changelog', '1', 'fixed: A total on an invoice adds up.', 'improved: Better.']);
+  assert.equal(bad.code, 1, bad.all);
+  assert.match(bad.err, /^minions: line 2 of 2: the changelog group is one of upgrade, added, changed, fixed, removed, deprecated, security, got "improved"; nothing is recorded$/m);
+  assert.equal(e.events().length, before);
+  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => x.line), ['A total on an invoice adds up to the cent.']);
 }));

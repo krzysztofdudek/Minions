@@ -20,7 +20,7 @@ import { breaksOf, criterionOf } from './breaks.mjs';
 import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
-import { CHANGELOG, GROUPS_TEXT, parseChangelog, changelogText } from './changelog.mjs';
+import { CHANGELOG, GROUPS_TEXT, parseChangelogs, changelogTexts } from './changelog.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
@@ -299,7 +299,7 @@ function guardProbe(ctx, review, f, card, who) {
   return p.id;
 }
 
-const changelogHow = () => `a remark on a card's changelog line is no finding: write the line as it should read under "changelog" in the verdict, {"<card>": "<group>: <line>"} with the group one of ${GROUPS_TEXT}, or {"<card>": null} for a card nobody using the product notices, and the verdict records it on the card`;
+const changelogHow = () => `a remark on a card's changelog line is no finding: write the line as it should read under "changelog" in the verdict, {"<card>": "<group>: <line>"} with the group one of ${GROUPS_TEXT} (a list of such lines for a card that carries several), or {"<card>": null} for a card nobody using the product notices, and the verdict records it on the card`;
 
 // a remark on a changelog line is an edit of that line, by the reviewer, on a card the review covers: it is never a finding, so nothing waits for the release because of it
 function lineRemarks(ctx, review, given) {
@@ -315,9 +315,9 @@ function lineRemarks(ctx, review, given) {
     if (seen.has(card.id)) throw new Refusal(`"changelog" names card ${card.no} twice; nothing is recorded`, fix);
     seen.add(card.id);
     if (card.released) throw new Refusal(`card ${card.no}'s line went out with version ${card.released.version}, and a released section is not changed; nothing is recorded`, fix);
-    const r = parseChangelog(value);
+    const r = parseChangelogs(value);
     if (r.error) throw new Refusal(`the changelog line of card ${card.no}: ${r.error}; nothing is recorded`, fix);
-    return { card, entry: r.entry };
+    return { card, entries: r.entries };
   });
 }
 
@@ -434,8 +434,8 @@ export function verdict(ctx, review, data, code) {
   const judgments = flagJudgments(ctx, review, data.flags);
   const remarks = lineRemarks(ctx, review, data.changelog);
   if (remarks.length) {
-    ctx.append(remarks.map((x) => ({ do: 'card.changelog', card: x.card.id, entry: x.entry })), who);
-    for (const x of remarks) lines.push(x.entry ? `${x.card.no} changelog: ${changelogText(x.entry)}` : `${x.card.no} carries no changelog line`);
+    ctx.append(remarks.map((x) => ({ do: 'card.changelog', card: x.card.id, entries: x.entries })), who);
+    for (const x of remarks) lines.push(...(x.entries ? changelogTexts(x.entries).map((text) => `${x.card.no} changelog: ${text}`) : [`${x.card.no} carries no changelog line`]));
     b = ctx.board();
   }
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {

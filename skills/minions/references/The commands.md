@@ -417,10 +417,10 @@ minions pick <cards> --clear
 
 #### `changelog`
 
-Console. Writes or mends a card's line for the changelog, which the release writes into `CHANGELOG.md`. The line says, in the user's terms, who meets the change and what changed for them. A line that went out with a version is refused. A worker gives its line in its report instead.
+Console. Writes or mends a card's lines for the changelog, which the release writes into `CHANGELOG.md`. Each line says, in the user's terms, who meets the change and what changed for them; a card whose change needs several lines gives one in each group. A line that went out with a version is refused. A worker gives its lines in its report instead.
 
 ```
-minions changelog <card> "<group>: <line>"
+minions changelog <card> "<group>: <line>" ["<group>: <line>"]…
 minions changelog <card> --none
 ```
 
@@ -888,7 +888,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof` and `changelog` line, or `stuck` with the question), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof` and its `changelog` lines, or `stuck` with the question), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
