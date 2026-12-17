@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, markRunnable } from './helpers.mjs';
+
+test('With the setting shell named, checks and probes run through that shell, and with it unset through the system\'s own', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const marks = path.join(e.base, 'marks');
+  fs.mkdirSync(marks, { recursive: true });
+  const log = path.join(marks, 'shells.log');
+  const named = path.join(e.base, 'shells', 'named shell');
+  fs.mkdirSync(path.dirname(named), { recursive: true });
+  fs.writeFileSync(named, `#!/bin/sh\nprintf '%s\\n' "$0" "$2" >> '${log}'\nexec /bin/sh "$@"\n`);
+  markRunnable(named);
+  const shellOf = (file) => path.join(marks, file);
+  const check = shellOf('check shell');
+  const checkCmd = `printf %s "$0" > '${check}'`;
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${checkCmd}`]);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  e.ok(['run', 'fast']);
+  assert.equal(fs.readFileSync(check, 'utf8'), '/bin/sh');
+  const probeCmd = (file) => `printf %s "$0" > '${shellOf(file)}'; exit 1`;
+  e.ok(['probe', '1', probeCmd('probe shell one')]);
+  assert.equal(fs.readFileSync(shellOf('probe shell one'), 'utf8'), '/bin/sh');
+  assert.equal(fs.existsSync(log), false);
+  e.ok(['set', 'shell', named, '--words', 'run the checks and probes through it']);
+  e.ok(['run', 'fast']);
+  e.ok(['probe', '1', probeCmd('probe shell two')]);
+  const lines = fs.readFileSync(log, 'utf8').split('\n');
+  const through = (cmd) => lines.some((l, i) => l === named && (lines[i + 1] ?? '').includes(cmd));
+  assert.ok(through(checkCmd), 'the named shell runs the check');
+  assert.ok(through(probeCmd('probe shell two')), 'the named shell runs the probe');
+}));
