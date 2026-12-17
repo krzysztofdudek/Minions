@@ -157,7 +157,8 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
   const behind = new Set([...inForce, ...over].flatMap((x) => x.live.map((c) => c.id)));
   const restores = (c) => !unbacked(b, c, { light: true }) && nearestRequirements(b, c).some((r) => tenseOf(b, c, r) === 'restores');
   note.lineAlone = traced ? [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && lineOf(c) && workIn(c) && workN(c) > b.doorStart.n && !behind.has(c.id) && !restores(c)).sort(byNo) : [];
-  note.changeAlone = traced ? inForce.filter((x) => x.inForce > b.doorStart.n && !x.live.some((c) => c.changelog)) : [];
+  const allNone = (x) => x.live.length > 0 && x.live.every((c) => c.changelogNone);
+  note.changeAlone = traced ? inForce.filter((x) => x.inForce > b.doorStart.n && !x.live.some((c) => c.changelog) && !allNone(x)) : [];
   return note;
 }
 

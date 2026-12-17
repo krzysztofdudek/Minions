@@ -1888,7 +1888,7 @@ function checksLine(v) {
 }
 
 function changelogAsks(ctx, batch) {
-  return ctx.board().cardsOf(batch.active).filter((c) => !c.changelog).map((c) => `card ${c.no} has no changelog line, so the release notes will leave it out: ${ctx.cmd(`changelog ${c.no} "<group>: <line>"`)}, or ${ctx.cmd(`changelog ${c.no} --none`)} if nobody using the product notices`);
+  return ctx.board().cardsOf(batch.active).filter((c) => !c.changelog && !c.changelogNone).map((c) => `card ${c.no} has no changelog line, so the release notes will leave it out: ${ctx.cmd(`changelog ${c.no} "<group>: <line>"`)}, or ${ctx.cmd(`changelog ${c.no} --none`)} if nobody using the product notices`);
 }
 
 function targetRef(b, repo = null) {

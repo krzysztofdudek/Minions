@@ -244,7 +244,7 @@ export function cmdRelease(ctx) {
   if (write) ctx.requireOwner('release', `writing version ${version} into ${CHANGELOG}`);
   const batch = a.has('batch') ? ctx.resolve(a.get('batch'), ['batch']) : ctx.batchHere();
   if (a.has('batch') && (!b.isOpenBatch(batch) || !batch.worktree)) throw new Refusal(`B${batch.no} has no open checkout to write ${CHANGELOG} in; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
-  const top = a.has('batch') ? batch.worktree : topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });
+  const top = a.has('batch') ? batch.worktree : repo ? ctx.repoDir(repo) : (topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true }));
   if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
