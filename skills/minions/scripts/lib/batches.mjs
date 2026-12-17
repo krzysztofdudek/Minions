@@ -103,6 +103,11 @@ export function bringPrompt(ctx, batch, { runner = false, agent = null } = {}) {
   return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints.${runner ? workerNotes(agent) : ''} End with the one line the tool gives you.`;
 }
 
+export function placedPrompt(ctx, batch, { agent = null } = {}) {
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  return `You are a Minions worker. Go to ${batch.worktree} and run: ${engineTool()} brief B${batch.no}${rootArg(ctx, repoDir, { runner: true })}. Do what it prints.${workerNotes(agent)} End with the one line the tool gives you.`;
+}
+
 export function agentTitle(lbl, role, name) {
   return `${lbl} - ${role}${name && name !== role ? ` ${name}` : ''}`.replace(PROMPT_SAFE, '-');
 }
