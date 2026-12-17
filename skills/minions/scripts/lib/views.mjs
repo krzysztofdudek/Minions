@@ -1972,6 +1972,7 @@ export function boardJson(ctx) {
   const parked = b.cardsIn('parked');
   const h = health(ctx);
   const words = wordsJson(b);
+  const outside = hasTree(b) ? outsideTree(ctx, { repo: null }) : null;
   return {
     n: b.n, at: nowIso(),
     board: {
@@ -2008,7 +2009,7 @@ export function boardJson(ctx) {
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     branches: branchesJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
-    wall: wallJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ name: it.name, kind: it.kind, title: it.gist ?? it.title, cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
+    wall: wallJson(b, { outside, waiting: waitingOnOwner(ctx).map((it) => ({ name: it.name, kind: it.kind, title: it.gist ?? it.title, cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
     order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),

@@ -211,6 +211,11 @@ function branchesOf(b, entries, surfaceMeasured) {
   return [...rows.values()].sort((x, y) => (x.branch ? 0 : 1) - (y.branch ? 0 : 1) || (x.branch && y.branch ? Number(x.branch.no) - Number(y.branch.no) : 0));
 }
 
+export function countsAt(o, key) {
+  const row = o.branches.find((r) => (r.branch ? String(r.branch.no) : 'none') === String(key));
+  return row ? row.counts : blankCounts(o.surface.measured);
+}
+
 export function countsText(counts) {
   return OUT_KINDS.map((k) => (counts[k] === NOT_MEASURED ? `surface ${NOT_MEASURED}` : plural(counts[k], ...OUT_TEXT[k]))).join(' · ');
 }

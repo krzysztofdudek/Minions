@@ -1023,18 +1023,24 @@ function wlBranchReqs(D, n) {
   const keys = [String(n.no), ...(n.isTop ? (n.under || []).map(String) : [])];
   return keys.flatMap((k) => ((D.wall.places[k] || {}).reqs || [])).filter((q) => q.proof !== null && (!WL.origin || q.origin === WL.origin));
 }
+function wlOutLine(D, P) {
+  if (!P.outside) return '';
+  const s = D.wall.surface || {};
+  const head = wlOutN(P.outside) ? 'Not in the tree: ' + wlOutText(P.outside) + '.' : 'Nothing here is outside the tree.';
+  const note = s.measured === false ? (s.configured ? 'The surface is not measured: ' + s.why + '.' : 'The board lists no surface.') : '';
+  return '<p class="wl-sub" data-k="wl-outside">' + esc([head, note].filter(Boolean).join(' ')) + '</p>';
+}
 // A branch from two sides: as it is (its requirements, how many proven and not met, and what no requirement holds), and on its way (each change with its cards).
 function wlSides(D, n) {
   const P = D.wall.places[String(n.no)] || {};
   const reqs = wlBranchReqs(D, n);
   const unmet = reqs.filter((q) => q.notMet).length, proven = reqs.filter((q) => q.delivered && !q.notMet).length;
-  const out = wlOutN(P.outside);
   const now = [wlN(reqs.length, 'requirement') + ', ' + proven + ' proven', unmet ? unmet + ' not met' : null].filter(Boolean).join(' · ');
   const way = (P.way || []).filter(wlKeep).sort((a, b) => (b.agreed - a.agreed) || String(a.since).localeCompare(String(b.since)));
   const wayRow = (w) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="impact:' + esc(w.change) + '" data-k="wl-way-' + esc(w.change) + '"><b>' + esc(w.change) + '</b><span class="wl-row-t">' + esc(w.summary) + '</span><span class="wl-row-x">' +
     esc([!w.agreed ? 'waits for your yes' : w.nobody ? 'agreed, nobody builds it' : w.landed + ' of ' + w.total + ' ' + (w.total === 1 ? 'card' : 'cards') + ' landed', wlAge(w.since) === 'today' ? 'since today' : wlAge(w.since) + ' old', w.by.length ? 'built by ' + w.by.join(', ') : w.agreed && !w.nobody && w.landed < w.total ? 'nobody at work on it now' : null].filter(Boolean).join(' · ')) + '</span></button>';
   return '<div class="wl-sides" data-k="wl-sides"><section class="wl-side" data-k="wl-asis"><div class="wl-h">As it is</div><p class="wl-sentence">' + esc(now) + '</p>' +
-    (out ? '<p class="wl-sub" data-k="wl-outside">Not in the tree: ' + esc(wlOutText(P.outside)) + '</p>' : P.outside ? '<p class="wl-sub" data-k="wl-outside">Nothing here is outside the tree.</p>' : '') + '</section>' +
+    wlOutLine(D, P) + '</section>' +
     '<section class="wl-side" data-k="wl-onway"><div class="wl-h">On its way<span>' + way.length + '</span></div>' + (way.length ? way.map(wayRow).join('') : '<p class="wl-none">No change is on its way here.</p>') + '</section></div>';
 }
 // what was cut here, each with its reason and the words that cut it: prunings, dropped changes, and ideas or requirements dropped before anyone agreed them

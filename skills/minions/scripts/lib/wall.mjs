@@ -7,13 +7,14 @@ import { clockMs } from './clock.mjs';
 import { PERIODS } from './tree.mjs';
 import { criterionText } from './input.mjs';
 import { linesText } from './sources.mjs';
+import { countsAt } from './outside.mjs';
 
 const OPEN = new Set(['ideas', 'ready', 'doing', 'checking']);
 const HISTORY = 30;
 
 // What the wall of the board page reads beside the branches' counts: for each branch of the requirement tree (a top branch, a branch under it,
 // and 'none' for cards with no place) the cards it lists, and one line for every card it names. Read only: nothing here is recorded.
-export function wallJson(b, { waiting = [] } = {}) {
+export function wallJson(b, { waiting = [], outside = null } = {}) {
   const { tops, subs, at } = treeIndex(b);
   const keysOf = (card) => {
     const h = homeOf(b, card);
@@ -140,7 +141,8 @@ export function wallJson(b, { waiting = [] } = {}) {
       Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })), ordered: orderedJson(b, c), notMet: notMet(b, c), way: textsOnTheWay(b, c, way, builds) });
     }
   }
-  return { places, cards, grew, kin: kinOf(b) };
+  if (outside) for (const k of Object.keys(places)) places[k].outside = countsAt(outside, k);
+  return { places, cards, grew, kin: kinOf(b), surface: outside ? { measured: outside.surface.measured, configured: !!outside.surface.cmd, why: outside.surface.why } : null };
 }
 
 // a change on its way: how many of its cards landed out of how many, since when, and who builds what is not landed yet
