@@ -1025,6 +1025,7 @@ export function showTag(ctx, tag) {
   if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, ...(offered.length ? { proposed: offered.map((c) => c.no) } : {}), by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
   ctx.out(`${tag}${facts.title ? ` (${facts.title})` : ''} ${p.done}/${p.total} · ${facts.state}${listed ? " · in the engine's tags" : ''}`);
   if (ancestors.length) ctx.out(`under: ${[...ancestors].reverse().join(' › ')} › ${tag}`);
+  if (s?.window) ctx.out(`window ${s.window}`);
   if (children.length) ctx.out('tags under it:');
   for (const l of treeLines(children)) ctx.out(l);
   if (facts.criteria.length) ctx.out('criteria of its own:');

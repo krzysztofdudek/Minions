@@ -21,7 +21,7 @@ const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';
 
-const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]';
+const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--window <from>-<to>|none] [--words "…"]';
 const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark', 'unparent'];
 
 export const COMMANDS = {
@@ -30,7 +30,7 @@ export const COMMANDS = {
   mode: { purpose: 'Sets the review policy for all three classes of work at once: fast, balanced or strict.', usage: 'mode <fast|balanced|strict>', run: lazy(B, 'cmdMode') },
   config: { purpose: 'Prints the settings in force with their values, and where a value comes from when the environment sets it.', usage: 'config', read: true, run: lazy(B, 'cmdConfig') },
   goal: { purpose: 'Changes the goal of the board: the sentence that briefs and session starts carry and that the cards serve.', usage: 'goal "<goal>" --words "…"', run: lazy(B, 'cmdGoal') },
-  tag: { purpose: 'Gives a tag a title, criteria and a parent, closes, reopens or parks it, and lists the tags when run alone.', usage: TAG_USAGE, booleans: TAG_BOOLEANS, run: lazy(B, 'cmdTag') },
+  tag: { purpose: 'Gives a tag a title, criteria, a parent and a window, closes, reopens or parks it, and lists the tags when run alone.', usage: TAG_USAGE, booleans: TAG_BOOLEANS, run: lazy(B, 'cmdTag') },
   repo: { purpose: 'Names another repository that cards may work in, with its folder on this machine, or lists the repositories named.', usage: 'repo [list] | repo add <name> <path>', run: lazy(B, 'cmdRepo') },
   reach: { purpose: 'Says what this machine reaches, such as a test environment, for the cards that need it. The setting stays on this machine.', usage: 'reach [<name>…] [--drop <name>]', run: lazy(B, 'cmdReach') },
   engine: { purpose: 'Turns the engine on or off. On, the engine starts agents for ready cards by itself. Off, it starts nothing new, and running agents finish.', usage: 'engine on|off', run: lazy(B, 'cmdEngine') },
