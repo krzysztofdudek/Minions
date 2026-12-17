@@ -201,6 +201,19 @@ test('doctor and close', withEnv({}, (e) => {
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions')));
 }));
 
+test('close is refused while a batch is open, with his words or without them, and records nothing', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'x', '--c', 'y', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const before = e.events().length;
+  const open = e.run(['close', '--summary', 'done', '--words', 'done']);
+  assert.equal(open.code, 1);
+  assert.match(open.all, /B1 is open/);
+  assert.equal(e.run(['close']).code, 1);
+  assert.equal(e.events().length, before);
+  assert.ok(fs.existsSync(path.join(e.dir, '.minions')));
+}));
+
 test('three systems: no shell in the code, a root with a space, placeholders, runner prompts, the cmd shim', withEnv({ name: 'my repo' }, (e) => {
   const libDir = path.resolve(BIN, '..', 'skills', 'minions', 'scripts');
   for (const f of [...fs.readdirSync(path.join(libDir, 'lib')).map((x) => path.join(libDir, 'lib', x)), path.join(libDir, 'minions.mjs')]) {
