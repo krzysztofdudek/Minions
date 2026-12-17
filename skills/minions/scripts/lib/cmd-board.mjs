@@ -11,7 +11,7 @@ import { keyAct } from './owneracts.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -861,6 +861,11 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     if (probe && namesProbeFolder(ctx.root, probe)) {
       if (!inp.probeOpts) throw probeFolderRefusal(ctx.root);
       probeNote = `${probeFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
+      probe = null;
+    }
+    if (probe && namesBoardFolder(ctx.root, probe)) {
+      if (!inp.probeOpts) throw boardFolderRefusal(ctx.root);
+      probeNote = `${boardFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
       probe = null;
     }
     if (probe && namesMainCheckout(ctx.root, probe)) {
