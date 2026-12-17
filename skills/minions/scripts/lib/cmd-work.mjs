@@ -128,6 +128,14 @@ export function cmdTidy(ctx) {
   tidyFinished(ctx, { dry: ctx.args.has('dry') }).forEach((l) => ctx.out(l));
 }
 
+// The checkouts a board works in: each repository it names (repo add), and its record's folder when it names none, or when an open card names no repository and so is worked in that folder
+function boardCheckouts(ctx, b) {
+  const named = Object.values(readJson(ctx.local('repos.json'), {}));
+  const record = ctx.repoDir(null, { quiet: true });
+  const worked = [...b.cards.values()].some((c) => !c.repo && c.kind !== 'idea' && c.kind !== 'requirement' && c.mark !== 'dropped' && !c.landed && !c.done);
+  return [...named, ...(record && (!named.length || worked) ? [record] : [])];
+}
+
 export function cmdRun(ctx) {
   const a = ctx.args;
   const name = a.pos[0];
@@ -142,6 +150,12 @@ export function cmdRun(ctx) {
   if (chk?.ci && !ctx.isSession) return ciResult(ctx, b, name);
   const cmd = only.length ? chk.only : a.get('cmd') ?? chk?.cmd;
   if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or name in what you hand in, as waiting on the lead, that the lead configures ${name}`);
+  const here = topLevel(ctx.cwd);
+  const common = here && commonDir(here);
+  const own = boardCheckouts(ctx, b);
+  if (common && own.length && !own.some((dir) => fs.existsSync(dir) && commonDir(dir) === common)) {
+    throw new Refusal(`${name} is started from ${here}, which is no repository the board works in: a run there would record that repository's commit as the board's state`, `do: run ${name} from a checkout of ${own.join(' or ')}: ${ctx.cmd(`run ${name}`)}`);
+  }
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
   const w = whereOf(ctx, cwd);
   const r = runCommand(ctx, {
