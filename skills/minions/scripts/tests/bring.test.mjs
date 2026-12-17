@@ -326,6 +326,54 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   assert.equal(git(e.dir, 'branch', '--list', ad.branch), '');
 }));
 
+const DIES_AFTER_BRIEF = (record, platform) => `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const [repo, ref, title, prompt] = process.argv.slice(2);
+const label = prompt.match(/brief ([BVL]\\d+)/)[1];
+const went = prompt.match(/Go to (\\S+) and run/)?.[1];
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ cwd: process.cwd(), repo, ref, title, prompt }) + '\\n');
+const m = (cwd, ...a) => spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, ...a], { cwd, encoding: 'utf8' });
+const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+const dir = went ?? path.join(${JSON.stringify(platform)}, label + '-' + process.pid);
+if (!went) git(repo, 'worktree', 'add', '-q', '-b', 'platform-' + label + '-' + process.pid, dir, ref);
+const brief = m(dir, 'brief', label);
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ label, brief: brief.stdout + brief.stderr }) + '\\n');
+if (!went) process.exit(1);
+fs.writeFileSync(path.join(dir, 'work-' + label + '.txt'), 'x\\n');
+git(dir, 'add', '-A');
+git(dir, 'commit', '-q', '-m', 'work ' + label);
+const r = m(dir, 'report', label, '--done', 'all', '--note', 'see the file');
+process.stdout.write(r.stdout + r.stderr);
+`;
+
+test('bring: a batch that already has its checkout gets its next worker in that checkout, and its prompt sends the worker there, not to a checkout of its own', withEnv({}, async (e) => {
+  setup(e);
+  const record = path.join(e.base, 'calls.jsonl');
+  const platform = path.join(path.dirname(e.dir), 'platform');
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', DIES_AFTER_BRIEF(record, platform))} {repo} {ref} {title} {prompt}`, '--words', 'a stand-in platform']);
+  e.ok(['set', 'dispatch.bring', 'true', '--words', 'the platform makes the checkouts']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const deadline = Date.now() + PATIENCE;
+  while (e.json(['show', '1']).column !== 'done') {
+    if (Date.now() > deadline) throw new Error(`not landed: ${e.ok(['next'])}\n${fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : ''}`);
+    e.ok(['_engine', '--once']);
+    await settle(e);
+  }
+  const [first, second] = fs.readFileSync(record, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.prompt);
+  const wt = of(e, 'batch.adopt')[0].worktree;
+  assert.equal(first.cwd, e.dir);
+  assert.match(first.prompt, /^You are a Minions worker\. In your own checkout of /);
+  assert.equal(second.cwd, wt);
+  assert.ok(second.prompt.startsWith(`You are a Minions worker. Go to ${wt} and run: `), second.prompt);
+  assert.doesNotMatch(second.prompt, /own checkout/);
+  assert.equal(of(e, 'batch.land').length, 1);
+  assert.ok(!fs.existsSync(wt));
+}));
+
 test('a worker the engine raises runs the tool the engine runs, also when an older minions is first on its PATH', withEnv({}, async (e) => {
   setup(e);
   const record = path.join(e.base, 'calls.jsonl');
