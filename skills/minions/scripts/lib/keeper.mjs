@@ -163,7 +163,9 @@ export function beatAtKeeper({ env, name, id, me, keeper, say }) {
   let lost = false;
   let asking = false;
   const timer = setInterval(async () => {
-    mirror(env, name, id, me, { keeper, using: true });
+    try {
+      mirror(env, name, id, me, { keeper, using: true });
+    } catch {}
     if (lost || asking) return;
     asking = true;
     try {
