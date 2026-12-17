@@ -149,7 +149,7 @@ test('the release note lists the changes that came into force since the last rel
   assert.match(note, new RegExp(`^  C2 \\(the criteria of requirement ${dates} change\\): invoices show the date\\.\\n    ${day} · no line$`, 'm'));
   assert.doesNotMatch(note, /^  C3 /m, 'a change partly landed is not in the note');
   const json = e.json(['release', '0.1.0']).note;
-  assert.deepEqual(json.changes.map((x) => [x.change, x.cards.map((y) => [y.no, y.line])]), [['C1', [[rate, 'Added: every invoice shows the tax rate']]], ['C2', [[day, null]]]]);
+  assert.deepEqual(json.changes.map((x) => [x.change, x.cards.map((y) => [y.no, y.lines])]), [['C1', [[rate, ['Added: every invoice shows the tax rate']]]], ['C2', [[day, null]]]]);
 
   const gate = e.run(['gate']).all;
   assert.match(gate, new RegExp(`^release note: 1 card line with no change in force behind it: ${one} \\(Added: totals in euro\\); `, 'm'));
