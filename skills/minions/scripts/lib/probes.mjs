@@ -103,9 +103,11 @@ export function probeMissingText(missing) {
   return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
 }
 
-// {root} is the board's folder. Where a command starts a path with it ({root}/skills/…), that names the same folder as the path does; as a bare argument a probe reads the record through it and names no checkout, so it stays as written
+// {root} names the main checkout wherever a command reads through it (cd {root}, git -C {root} show, cat "{root}"/file, {root}/skills/…). As a bare argument to a script (node {probes}/x.mjs {root}) it stays as written: the probe reads the record through it and names no checkout
+const ROOT_TOKEN = /((?<=\.(?:mjs|cjs|js)\b[^;&|\n()`]*[\s"'=])\{root\}(?=["']?(?:[\s;&|)]|$)))|\{root\}/g;
+
 function plainCommand(root, cmd) {
-  const text = String(cmd).replace(/\{root\}(?=[\\/])/g, () => root).split('{probes}').join('').split('\\').join('/');
+  const text = String(cmd).replace(ROOT_TOKEN, (all, bare) => (bare ? all : root)).split('{probes}').join('').split('\\').join('/');
   return text.split(/(\s+)/).map((t) => (t.includes('/') ? path.posix.normalize(t) : t)).join('');
 }
 
