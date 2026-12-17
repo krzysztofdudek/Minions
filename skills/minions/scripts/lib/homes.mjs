@@ -92,7 +92,7 @@ function homeAll(ctx) {
   if (!siftOn(b)) throw offText(ctx);
   if (!treeIndex(b).tops.length) throw noTree(ctx);
   const again = a.bool('again');
-  const placeless = [...b.cards.values()].filter((c) => !homeOf(b, c)).sort((x, y) => Number(x.no) - Number(y.no));
+  const placeless = [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !homeOf(b, c)).sort((x, y) => Number(x.no) - Number(y.no));
   const readBefore = placeless.filter((c) => c.home && !c.home.req);
   const todo = again ? placeless : placeless.filter((c) => !readBefore.includes(c));
   if (!todo.length) {

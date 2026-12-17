@@ -741,7 +741,8 @@ export function cmdShow(ctx) {
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       if (treeIndex(b).tops.length) {
         const home = homeOf(b, c);
-        out.push(`place in the tree: ${home ? homeText(b, home) : `none yet (${ctx.m} home ${c.no} <requirement>)`}`);
+        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : `none yet (${ctx.m} home ${c.no} <requirement>)`;
+        out.push(`place in the tree: ${home ? homeText(b, home) : none}`);
       }
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);
       if (situations.length) out.push(`a situation is pruned in its branch: ${situations.map((p) => `X${p.no} (${cut(p.what, 60)})`).join(' · ')}`);

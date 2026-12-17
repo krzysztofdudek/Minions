@@ -352,3 +352,35 @@ test('a call names every branch in 200 characters at most, so 20 cards on a tree
   assert.ok(Math.max(...Object.values(criteria).map((t) => t.length)) <= 200, 'a branch is named in 200 characters at most');
   assert.ok(JSON.stringify(call).length <= 800000, 'under 200,000 tokens, at four characters to a token');
 }));
+
+// a record an older tool wrote, appended to the record of older boards as the suite's other helpers append one
+const older = (e, fields) => {
+  const last = e.events().reduce((a, x) => (x.n > a.n ? x : a));
+  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${last.n + 1}`, n: last.n + 1, at: last.at, by: 'lead', ...fields })}\n`);
+};
+const idOf = (e, no) => e.events().find((x) => x.do === 'card.add' && x.no === no).id;
+
+test('a requirement a hand placed under the tree in a record an older tool wrote hangs under that requirement: a card goes under it, and requirements lists it in the branch where it was placed', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['add', 'payments clear', '--kind', 'requirement', '--plain', 'Payments clear.', '--c', '[see] a payment clears', ...words]);
+  e.ok(['add', 'a card', '--plain', 'A card.', '--c', '[see] ok']);
+  older(e, { do: 'card.home', card: idOf(e, 6), home: idOf(e, 1), hand: true });
+  assert.match(e.ok(['show', '6']), /^place in the tree: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · a requirement of the tree$/m);
+  assert.match(e.ok(['home', '7', '6']), /^card 7: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · put under it by lead/m);
+  assert.match(e.ok(['requirements']), /^ {2}6 · payments clear · requirement, agreed$/m);
+  assert.deepEqual(e.json(['board']).branches.tops.find((x) => x.no === 1).under, [2, 3, 6]);
+}));
+
+test('a requirement outside the tree has no place in show, the decision model is not asked where it goes, and home refuses it as outside the tree, whichever record names a place for it', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  e.ok(['add', 'payments clear', '--kind', 'requirement', '--plain', 'Payments clear.', '--c', '[see] a payment clears', ...words]);
+  assert.equal(asked(e).some((r) => 'c6' in r.questions), false, 'the decision model is not asked where a requirement goes');
+  older(e, { do: 'card.home', card: idOf(e, 6), home: idOf(e, 2), p: 0.8 });
+  assert.match(e.ok(['show', '6']), /^place in the tree: none, it is outside the tree \(minions edit 6 --from <requirement> hangs it under one\)$/m);
+  e.ok(['add', 'a card', '--plain', 'A card.', '--c', '[see] ok']);
+  const was = e.events().length;
+  assert.match(e.run(['home', '7', '6']).all, /requirement 6 is outside the tree: no branch holds it: a card stands only under an agreed requirement of the tree with criteria of its own, not proposed, pruned, stale or retired; nothing is recorded/);
+  assert.equal(e.events().length, was, 'a refused home records nothing');
+  assert.equal(home(e, 7), null);
+}));

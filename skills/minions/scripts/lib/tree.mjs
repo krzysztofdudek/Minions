@@ -67,6 +67,8 @@ export function homeOf(b, card) {
     const link = card.linked?.[r.id] ?? null;
     return where(r, 'came', { who: link?.by ?? card.by, confirmed: !!link?.home, card });
   }
+  // a requirement outside the tree has no place in it, whatever the decision model or a hand wrote in its place record
+  if (card.kind === 'requirement') return null;
   const h = card.home;
   const req = h?.req ? b.cards.get(h.req) : null;
   if (req && at.has(req.id)) return where(req, h.hand ? 'hand' : 'sifted', { p: h.p ?? null, who: h.by });

@@ -411,7 +411,8 @@ export function siftHomes(ctx, cards, who) {
   const b = ctx.board();
   if (!siftOn(b)) return { asked: 0, events: [] };
   const { subs } = treeIndex(b);
-  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && !homeOf(b, c) && !c.home?.hand);
+  // a requirement hangs in the tree by what it came from, so the decision model is not asked where it goes
+  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && c.kind !== 'requirement' && !homeOf(b, c) && !c.home?.hand);
   if (!subs.length || !todo.length) return { asked: 0, events: [] };
   const options = subs.slice(0, HOME_BRANCHES);
   const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
