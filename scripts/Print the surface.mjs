@@ -9,10 +9,10 @@ const LIB = path.join(ROOT, 'skills', 'minions', 'scripts', 'lib');
 const SERVERS = { page: 'server.mjs', hub: 'hub.mjs' };
 
 export function commandItems() {
-  const out = [...ALWAYS_FLAGS].map((f) => `minions --${f}`);
+  const out = [...ALWAYS_FLAGS].map((f) => `--${f}`);
   for (const name of Object.keys(COMMANDS)) {
-    out.push(`minions ${name}`);
-    for (const f of flagsOf(name)) if (!ALWAYS_FLAGS.has(f)) out.push(`minions ${name} --${f}`);
+    out.push(name);
+    for (const f of flagsOf(name)) if (!ALWAYS_FLAGS.has(f)) out.push(`${name} --${f}`);
   }
   return out;
 }
@@ -30,7 +30,7 @@ function patternKeys(re) {
 }
 
 export function settingItems() {
-  return [...Object.keys(FIXED), ...PATTERNS.flatMap(([re]) => patternKeys(re))].map((k) => `minions set ${k}`);
+  return [...Object.keys(FIXED), ...PATTERNS.flatMap(([re]) => patternKeys(re))];
 }
 
 // the routes each server answers, read from the paths its request handler compares
