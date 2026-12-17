@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeJson, samePath, pidAlive } from './util.mjs';
+import { readJson, writeJson, samePath, pidAlive, lockHolder } from './util.mjs';
 import { REC } from './root.mjs';
 import { realMs } from './clock.mjs';
 
@@ -83,12 +83,7 @@ export function lastWriter(root) {
 // the copy an engine alive on this machine runs, as it wrote it when it took its lock
 export function engineCopy(root) {
   const dir = path.join(root, REC, 'local', 'engine.lock');
-  let pid;
-  try {
-    pid = Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]);
-  } catch {
-    return null;
-  }
+  const pid = lockHolder(dir);
   if (!pid || !pidAlive(pid)) return null;
   const h = readJson(path.join(dir, 'holder.json'), null);
   if (beatLost(dir, pid, h)) return null;

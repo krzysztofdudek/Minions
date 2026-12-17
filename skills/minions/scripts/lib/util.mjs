@@ -363,6 +363,19 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
   }
 }
 
+// a holder that could not take its folder away marks it released beside the owner file, which still names it: the number may belong to another process by now, so nobody holds the lock
+export function lockHolder(dir) {
+  let owner;
+  try {
+    owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n');
+  } catch {
+    return null;
+  }
+  const pid = Number(owner[0]) || null;
+  if (!pid || (owner[2] && fs.existsSync(path.join(dir, `released.${owner[2]}`)))) return null;
+  return pid;
+}
+
 // the lock passes to this process while it is still held, so it outlives the process that took it
 export function adoptLock(dir, token) {
   const owner = path.join(dir, 'owner');
