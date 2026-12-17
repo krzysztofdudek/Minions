@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
 
 function landCardOne(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
@@ -55,6 +55,22 @@ test('a batch that also rests on a card the debt does not hold keeps the debt re
   restCardTwo(e, '1,3');
   assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
   assert.doesNotMatch(e.ok(['next']), /nothing else moves and the debt holds/);
+}));
+
+test('an area whose review debt is over twice the threshold gets no batch proposed and refuses a dispatch, and a card of another area still goes', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
+  for (let no = 1; no <= 3; no++) {
+    e.ok(['add', `page ${no}`, '--c', '[see] reads well', '--area', 'pages', '--words', 'w']);
+    const start = git(e.dir, 'rev-parse', 'HEAD');
+    commitFile(e.dir, `page ${no}.txt`, 'x\n', `page ${no}: work`);
+    e.ok(['land', '--here', String(no), '--since', start]);
+  }
+  e.ok(['add', 'page 4', '--c', '[see] reads well', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'footer', '--c', '[see] reads well', '--area', 'footer', '--words', 'w']);
+  assert.match(e.run(['dispatch', '4']).all, /the review debt of area pages is over twice the threshold/);
+  assert.doesNotMatch(e.ok(['next']), /dispatch 4\b/);
+  assert.match(e.ok(['dispatch', '5']), /^B\d+ open: /m);
 }));
 
 test("When no Ready card in the engine's tags can start and at least one of them waits behind a card in checking, the engine opens a debt review of what is landed, whatever the thresholds", withEnv({}, (e) => {
