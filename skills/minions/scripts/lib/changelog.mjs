@@ -35,6 +35,10 @@ export function changelogText(entry) {
   return entry ? `${groupTitle(entry.group)}: ${entry.line}` : null;
 }
 
+export function changelogTexts(entries) {
+  return (entries ?? []).map(changelogText);
+}
+
 // a line that means a tag in angle brackets writes it in backticks, which this never reads
 function placeholderIn(text) {
   const prose = text.replace(/`[^`]*`/g, '');
@@ -62,6 +66,27 @@ export function parseChangelog(value) {
   const hole = placeholderIn(text);
   if (hole) return { error: `the changelog line still holds the placeholder ${hole} from an example: write the line itself, who meets the change and what changed for them` };
   return { entry: { group: key, line: text } };
+}
+
+// one line, or a list of them: a card carries one line in each group its change needs; null, "none" or an empty list is no line
+export function parseChangelogs(value) {
+  if (!Array.isArray(value)) {
+    const r = parseChangelog(value);
+    return r.error ? { error: r.error } : { entries: r.entry ? [r.entry] : null };
+  }
+  const entries = [];
+  for (const [i, v] of value.entries()) {
+    const r = parseChangelog(v);
+    if (r.error || !r.entry) return { error: value.length > 1 ? `line ${i + 1} of ${value.length}: ${r.error ?? 'a list holds lines, not none'}` : r.error ?? 'a list holds lines, not none' };
+    entries.push(r.entry);
+  }
+  return { entries: entries.length ? entries : null };
+}
+
+// the words after the card: one quoted "<group>: <line>" each, or one line the shell split into words as it always was
+export function lineArgs(words) {
+  if (words.length > 1 && parseChangelog(words[0]).entry) return parseChangelogs(words);
+  return parseChangelogs(words.join(' '));
 }
 
 export function today() {
@@ -156,17 +181,19 @@ export function cmdChangelog(ctx) {
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
   const b = ctx.board();
   const none = a.bool('none');
-  const given = a.pos.slice(1).join(' ');
+  const words = a.pos.slice(1);
   const usage = ctx.cmd(`changelog ${card.no} "<group>: <who meets the change and what changed for them>"`);
-  if (none && given) throw new UsageError('--none takes the line away: give it alone', ctx.cmd(`changelog ${card.no} --none`));
-  if (!none && !given) throw new UsageError(`changelog needs the line, its group one of ${GROUPS_TEXT}, or --none`, usage);
-  const r = none ? { entry: null } : parseChangelog(given);
+  if (none && words.length) throw new UsageError('--none takes the line away: give it alone', ctx.cmd(`changelog ${card.no} --none`));
+  if (!none && !words.length) throw new UsageError(`changelog needs the line, its group one of ${GROUPS_TEXT}, or --none`, usage);
+  const r = none ? { entries: null } : lineArgs(words);
   if (r.error) throw new Refusal(`${r.error}; nothing is recorded`, usage);
   if (card.released) throw new Refusal(`card ${card.no}'s line went out with version ${card.released.version}, and a released section is not changed`, `do: say what is wrong in the next version's section, on the card that changes it`);
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
-  if (ob && ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker gives the line in the report`, `do: put "changelog": {"group": "…", "line": "…"} under card ${card.no} in the report of B${ob.no}`);
-  ctx.append([{ do: 'card.changelog', card: card.id, entry: r.entry }]);
-  ctx.out(r.entry ? `${card.no} changelog: ${changelogText(r.entry)}` : `${card.no} carries no changelog line`);
+  if (ob && ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker gives the line in the report`, `do: put "changelog": {"group": "…", "line": "…"} under card ${card.no} in the report of B${ob.no}, or a list of such lines`);
+  ctx.append([{ do: 'card.changelog', card: card.id, entries: r.entries }]);
+  const texts = changelogTexts(r.entries);
+  if (!texts.length) ctx.out(`${card.no} carries no changelog line`);
+  for (const text of texts) ctx.out(`${card.no} changelog: ${text}`);
 }
 
 function carried(b, version, repo) {
@@ -190,7 +217,7 @@ function findingLines(ctx, findings) {
 }
 
 function waitJson(w) {
-  return { no: w.card.no, mend: w.card.changelog ? changelogText(w.card.changelog) : null, probes: w.probes.map((p) => p.no) };
+  return { no: w.card.no, mend: w.card.changelog ? changelogTexts(w.card.changelog) : null, probes: w.probes.map((p) => p.no) };
 }
 
 function ranJson(x) {
@@ -201,7 +228,7 @@ function waitLines(ctx, waits) {
   if (!waits.length) return [];
   return [
     `${plural(waits.length, 'card')} wait${waits.length === 1 ? 's' : ''} for the release (a probe reads ${CHANGELOG}): ${waits.map((w) => w.card.no).join(' ')}`,
-    ...waits.map((w) => `  ${w.card.no} · ${w.probes.map((p) => `P${p.no}`).join(' ')} · written by hand, not by the release · ${w.card.changelog ? `to mend: ${changelogText(w.card.changelog)}` : `no line yet: ${ctx.cmd(`changelog ${w.card.no} "<group>: <line>"`)}`}`),
+    ...waits.map((w) => `  ${w.card.no} · ${w.probes.map((p) => `P${p.no}`).join(' ')} · written by hand, not by the release · ${w.card.changelog ? `to mend: ${changelogTexts(w.card.changelog).join(' · ')}` : `no line yet: ${ctx.cmd(`changelog ${w.card.no} "<group>: <line>"`)}`}`),
   ];
 }
 
@@ -222,12 +249,12 @@ export function cmdRelease(ctx) {
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const cards = carried(b, version, repo);
-  const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
+  const res = writeRelease(text, version, date, cards.flatMap((c) => c.changelog));
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
   const note = releaseNote(b, { version, repo });
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note) };
+  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, lines: c.changelog.map((x) => ({ group: x.group, line: x.line })) })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note) };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);

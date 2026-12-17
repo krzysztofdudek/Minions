@@ -17,7 +17,7 @@ import { cut, cutTail, short, plural, Refusal, quote, samePath } from './util.mj
 import { copyIn, thisCopy, shown } from './copies.mjs';
 import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
-import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
+import { CHANGELOG, GROUPS_TEXT, changelogTexts, hasChangelog, releasedIn } from './changelog.mjs';
 import { guardedDescription } from './description.mjs';
 import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
 import { flagLines } from './flags.mjs';
@@ -399,7 +399,7 @@ export function workerBrief(ctx, batch) {
     cl.push(...exhibitLines(ctx, c));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
     cl.push(...addedLines(b, c));
-    if (c.changelog) cl.push(`   changelog line now: ${changelogText(c.changelog)} (a report that leaves "changelog" out of this card keeps it)`);
+    if (c.changelog) cl.push(`   changelog ${c.changelog.length > 1 ? 'lines' : 'line'} now: ${changelogTexts(c.changelog).join(' · ')} (a report that leaves "changelog" out of this card keeps it)`);
     const items = c.criteria.map((x) => critText(b, x));
     const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const pid of c.probes) {
@@ -489,7 +489,7 @@ export function workerBrief(ctx, batch) {
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
-    ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
+    ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules; a card whose change needs more lines gives a list of such objects, one per line (an existing card's lines are mended, not repeated). A card nobody using the product notices carries none.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
     `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. Each needs a [run] or [see] criterion.`,
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
@@ -599,7 +599,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
     lines.push('   done when:');
     items.forEach((t, i) => lines.push(`   ${i + 1}. ${t}`));
   }
-  if (c.changelog) lines.push(`   changelog line: ${changelogText(c.changelog)}`);
+  if (c.changelog) lines.push(`   changelog ${c.changelog.length > 1 ? 'lines' : 'line'}: ${changelogTexts(c.changelog).join(' · ')}`);
   return lines;
 }
 
@@ -754,7 +754,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
-      `2. Look first at what was only said: the proof lines and the [see] criteria.${lined ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A line you would word otherwise, a change a user meets with no line, or a line for one nobody notices is never a finding: write the line as it should read under "changelog" in the verdict ({"<card>": "<group>: <line>"}, or null for none), and the verdict puts it on the card.` : ''}`,
+      `2. Look first at what was only said: the proof lines and the [see] criteria.${lined ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A line you would word otherwise, a change a user meets with no line, or a line for one nobody notices is never a finding: write the line as it should read under "changelog" in the verdict ({"<card>": "<group>: <line>"}, a list of such lines for a card that carries several, or null for none), and the verdict puts it on the card.` : ''}`,
       `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,

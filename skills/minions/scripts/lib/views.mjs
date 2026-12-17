@@ -582,7 +582,7 @@ export function evidence(ctx, card) {
 }
 
 export function changelogJson(card) {
-  return card.changelog ? { group: card.changelog.group, title: groupTitle(card.changelog.group), line: card.changelog.line, by: card.changelog.by, released: card.released?.version ?? null } : null;
+  return card.changelog ? card.changelog.map((x) => ({ group: x.group, title: groupTitle(x.group), line: x.line, by: x.by, released: card.released?.version ?? null })) : null;
 }
 
 export function carriedJson(card) {
@@ -772,7 +772,7 @@ export function cmdShow(ctx) {
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       if (c.proof) out.push(`proof: ${c.proof}`);
-      if (c.changelog) out.push(`changelog: ${changelogText(c.changelog)}${c.released ? ` (released in ${c.released.version})` : ` (${ctx.m} changelog ${c.no} "<group>: <line>" mends it before the release)`}`);
+      if (c.changelog) for (const x of c.changelog) out.push(`changelog: ${changelogText(x)}${c.released ? ` (released in ${c.released.version})` : ` (${ctx.m} changelog ${c.no} "<group>: <line>" mends it before the release)`}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
       if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
       if (c.caused_by.length) out.push(`caused by: ${b.cardsOf(c.caused_by).map((x) => x.no).join(' ')}`);
@@ -2144,7 +2144,11 @@ export function feedLine(b, e) {
     case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;
     case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
     case 'card.consider': text = e.back ? `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;
-    case 'card.changelog': text = e.entry ? `${L(e.card)} changelog line by ${who(e.by)}: ${cut(e.entry.line, 60)}` : `${L(e.card)} carries no changelog line, said ${who(e.by)}`; break;
+    case 'card.changelog': {
+      const lines = [].concat(e.entries ?? e.entry ?? []);
+      text = lines.length ? `${L(e.card)} changelog ${lines.length > 1 ? 'lines' : 'line'} by ${who(e.by)}: ${cut(lines.map((x) => x.line).join(' · '), 60)}` : `${L(e.card)} carries no changelog line, said ${who(e.by)}`;
+      break;
+    }
     case 'release': text = `version ${e.version} written into the changelog by ${who(e.by)}: ${plural((e.cards ?? []).length, 'card')}`; level = 'ok'; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;
     case 'card.home': text = `card ${L(e.card)} ${e.home ? `placed under requirement ${L(e.home)}` : 'read as fitting no branch'} ${e.hand ? `by ${who(e.by)}` : `by the decision model${Number.isFinite(e.p) ? ` (${e.p.toFixed(2)})` : ''}`}`; break;

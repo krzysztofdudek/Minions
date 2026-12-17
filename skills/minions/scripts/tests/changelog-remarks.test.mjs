@@ -20,7 +20,7 @@ function reviewed(e) {
   return codeOf(e.ok(['review', 'B1']));
 }
 
-const line = (e, no) => e.json(['show', String(no)]).changelog;
+const line = (e, no) => e.json(['show', String(no)]).changelog?.[0] ?? null;
 
 test('a verdict with a line remark records card.changelog and no finding; changelog <card> works for the reviewer and the lead; nothing waits for the release because of it', withEnv({}, (e) => {
   const code = reviewed(e);
@@ -99,4 +99,13 @@ test("after a verdict that rewrites a card's changelog line and sends the batch 
   commitFile(wt, 'totals.txt', 'right to the cent\n', 'totals to the cent');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } }) });
   assert.equal(line(e, 1).line, mine);
+}));
+
+test('a verdict gives a card with several lines as a list, and the card carries each line in its group', withEnv({}, (e) => {
+  const code = reviewed(e);
+  inbox(e, 'V1', { changelog: { 1: ['fixed: A total on an invoice adds up to the cent.', 'added: An invoice shows the cent of its total.'] }, findings: [], covered: 'totals.txt' });
+  const out = e.ok(['verdict', 'V1', '--code', code]);
+  assert.match(out, /^1 changelog: Fixed: A total on an invoice adds up to the cent\.$/m);
+  assert.match(out, /^1 changelog: Added: An invoice shows the cent of its total\.$/m);
+  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => [x.group, x.line]), [['fixed', 'A total on an invoice adds up to the cent.'], ['added', 'An invoice shows the cent of its total.']]);
 }));
