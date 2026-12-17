@@ -224,3 +224,23 @@ test('asking for the repositories of a board lists each one with its path, and a
   fs.rmSync(other, { recursive: true, force: true });
   assert.match(e.ok(['repo', 'list']), /^other at .* \(folder gone\)$/m);
 }));
+
+test('land.join for a repository decides how its batches join its target, and the board\'s land.join decides for the others', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['set', 'land.join', 'squash', '--words', 'one commit per change']);
+  e.ok(['set', 'land.join.other', 'merge', '--words', 'the other repository keeps its merges']);
+  e.ok(['add', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
+  const wtOther = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wtOther, 'page.txt', 'page\n', '1: page');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wtOther }), /^B1 landed at [0-9a-f]{7}/m);
+  assert.equal(git(other, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 3, 'merged: the landing commit has two parents');
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'hello.txt', 'hello\n', '2: greeting');
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, landing_message: 'Greet the visitor' }) }), /^B2 landed at [0-9a-f]{7}/m);
+  assert.equal(git(e.dir, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 2, 'squashed: the landing commit has one parent');
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), 'Greet the visitor');
+}));
