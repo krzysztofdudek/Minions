@@ -168,8 +168,8 @@ test('a worker\'s brief names the files and lines that serve each requirement it
   board(e);
   land(e, 'build the tax', 2, { 'src/money.mjs': TAX });
   land(e, 'the tax in four files', 2, { 'src/a.mjs': 'export const a = 1;\n', 'src/b.mjs': 'export const b = 2;\n', 'src/c.mjs': 'export const c = 3;\n', 'src/d.mjs': 'export const d = 4;\n' });
-  const rate = numberOf(e.ok(['add', 'the rate', '--from', '2', '--c', '[see] the rate shows', '--words', 'w']));
-  const fee = numberOf(e.ok(['add', 'the fee has a file of its own', '--from', '4', '--c', '[see] the fee has a file of its own', '--words', 'w']));
+  const rate = numberOf(e.older(['add', 'the rate', '--from', '2', '--c', '[see] the rate shows', '--words', 'w']));
+  const fee = numberOf(e.older(['add', 'the fee has a file of its own', '--from', '4', '--c', '[see] the fee has a file of its own', '--words', 'w']));
   const briefOf = (no) => {
     e.ok(['dispatch', String(no)]);
     return e.ok(['brief', batchOf(e, no)]);
@@ -183,7 +183,7 @@ test('a requirement withdrawn with nothing in its place lists the code that serv
   land(e, 'build the tax', 2, { 'src/money.mjs': TAX });
   land(e, 'build the fee', 3, { 'src/money.mjs': (was) => was + FEE });
   const idea = numberOf(e.ok(['add', 'an idea nobody built', '--kind', 'requirement', '--c', '[see] ok', '--words', 'agreed']));
-  const carrier = numberOf(e.ok(['add', 'the rate', '--from', '3', '--c', '[see] ok', '--words', 'w']));
+  const carrier = numberOf(e.older(['add', 'the rate', '--from', '3', '--c', '[see] ok', '--words', 'w']));
   e.ok(['edit', '3', '--add-c', '[see] the fee shows the rate', '--with', String(carrier)]);
   e.ok(['retire', '2', '--in', 'C1']);
   e.ok(['retire', String(idea), '--in', 'C1']);
@@ -202,7 +202,7 @@ test('a requirement withdrawn with nothing in its place lists the code that serv
 test('a brief the map cannot answer in time names the command for the lines, and does not wait for git', { skip: process.platform === 'win32' }, withEnv({}, (e) => {
   board(e);
   land(e, 'build the tax', 2, { 'src/money.mjs': TAX });
-  const rate = numberOf(e.ok(['add', 'the rate', '--from', '2', '--c', '[see] the rate shows', '--words', 'w']));
+  const rate = numberOf(e.older(['add', 'the rate', '--from', '2', '--c', '[see] the rate shows', '--words', 'w']));
   e.ok(['dispatch', String(rate)]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slow-git-'));
   fs.writeFileSync(path.join(dir, 'git'), '#!/bin/sh\ncase " $* " in\n  *" rev-list "*) sleep 120 ;;\nesac\nexport PATH="$MINIONS_TEST_GIT_PATH"\nexec git "$@"\n');
