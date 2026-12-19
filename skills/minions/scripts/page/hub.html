@@ -1873,13 +1873,19 @@ async function answerItem(id, read, body) {
   loadState();
 }
 const COLS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
+// the lead has run no command since its last message: the hub shows since when, and how many things wait for it
+function silenceLine(s) {
+  const t = ms(s.since), n = s.waiting;
+  const waits = n === 0 ? 'nothing waits' : n === 1 ? '1 thing waits' : n + ' things wait';
+  return '<p class="lead" data-k="lead-silence"><span>Silent since ' + (sameDay(t, now()) ? clock(t) : dayLabel(t) + ' ' + clock(t)) + ' · ' + waits + ' for the lead</span></p>';
+}
 function boardCard(b) {
   if (b.error) return '<li class="board bad"><div class="h"><b>' + esc(b.name) + '</b></div><p class="why">Cannot be read: ' + esc(b.error) + '</p><p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></li>';
   const cols = COLS.map((c) => '<span>' + c + ' <b>' + (b.columns[c] || 0) + '</b></span>').join('');
   const on = b.stands ? '<p class="on" title="What the work stands on now"><i>Stands on</i> ' + esc(b.stands.line) + '</p>' : '';
   const lead = b.lead ? '<p class="lead"><span class="lamp ' + (b.lead.who === 'engine' ? 'on' : 'idle') + '"></span><span>Led by ' + esc(b.lead.line) + (b.lead.at ? ' · ' + ago(ms(b.lead.at)) : '') + '</span></p>' : '';
   return '<li><a class="board" href="#/b/' + encodeURIComponent(b.key) + '" data-key="' + esc(b.key) + '"><div class="h"><b>' + esc(b.name) + '</b>' + (b.waiting ? '<span class="w" title="Waits on you">' + b.waiting + '</span>' : '') + '</div>' +
-    (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + on + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
+    (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + on + lead + (b.silence ? silenceLine(b.silence) : '') + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
 }
 function resourcesHtml(list) {
   return (list || []).map((r) => '<p class="res" title="' + esc(r.what) + '">' + esc(r.line) + '</p>').join('');
