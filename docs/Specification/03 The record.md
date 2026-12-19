@@ -20,6 +20,7 @@
     sync.json           { "at", "since", "why", "file" }: the last sync of a shared record; "since" while it stands unsynced (7.11)
     shared/events/      the other clones' event files, as sync took them from the record's line (7.11)
     engine.round.json   { "at", "busy", "gap" }: when the engine last made a round and the last gap in its rounds (11.4)
+    pages/<key>.json    the session start's page of a long record, kept with what it was made from (12)
 ```
 
 `init` creates the directory in **shared** mode when `--shared` is given, or when its folder lies below the top of a git repository that has a remote and `--local` is not given; otherwise in **local** mode (out of git). A board at the top of a repository works on that repository, and a board never becomes shared inside a code repository: there `init` makes a local record, writes nothing the repository tracks, and says that a shared board lies in the Workspace topic of its product; `init --shared` there is refused when the repository has a remote, and `sync` never carries a record that sits at the top of a repository.
