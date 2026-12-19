@@ -1,6 +1,6 @@
 ---
 name: minions
-description: Runs a board of cards that the owner and agents shape together, and a crew of agents that works it for days without drifting from what he asked. Work moves in batches, the tool observes every proof and lands the work itself, probes stay on guard, review follows risk. Use when the owner invokes /minions with a goal, when a .minions/ directory exists in the checkout or above it (the session start shows its state), when work splits into more cards than one agent can hold, or when the owner asks to see or steer the board. An agent raised with a worker, reviewer or visit brief follows only that brief and does not read this skill.
+description: Runs a board of cards that the owner and agents shape together, and a crew of agents that works it for days without drifting from what he asked. Work moves in batches, the tool observes every proof and lands the work itself, probes stay on guard, review follows risk. Use when the owner invokes /minions with a goal, when a .minions/ directory exists in the checkout or above it (the session start shows its state), when work splits into more cards than one agent can hold, or when the owner asks to see or steer the board. An agent raised with a worker, reviewer or visit brief follows only that brief and does not read this skill. After a summary of your context, take the page before your next action: a summary is not the state of the board.
 ---
 
 # Minions
@@ -69,7 +69,7 @@ Find yourself here before you act.
 ## First moves
 
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command.
-- **After a compaction**, before anything else: run `minions next` again (the record is the state, your summary is not), start `minions watch` again, open again the part of what you were doing (The parts of this skill), and see which helpers were at work (`minions list agents`, `minions health stalled`): leave a running one alone, pass what one that ended silently printed last (its thread's last message, or `minions log A<n>`) to `ended` (The commands says what follows), and while the engine is off take a stalled batch over (`takeover`, in Driving by hand).
+- **After a compaction**, before anything else: take the page with `minions next` again (the record is the state, your summary is not), start `minions watch` again, open again the part of what you were doing (The parts of this skill), and see which helpers were at work (`minions list agents`, `minions health stalled`): leave a running one alone, pass what one that ended silently printed last (its thread's last message, or `minions log A<n>`) to `ended` (The commands says what follows), and while the engine is off take a stalled batch over (`takeover`, in Driving by hand).
 - **No board yet:** open Starting a board in [Shaping the board](<references/Shaping the board.md>).
 
 In Claude Code the tool is `minions`. Elsewhere the session start printed its full command; without one it is `node <this skill's folder>/scripts/minions.mjs`.

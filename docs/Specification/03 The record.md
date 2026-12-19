@@ -20,6 +20,7 @@
     sync.json           { "at", "since", "why", "file" }: the last sync of a shared record; "since" while it stands unsynced (7.11)
     shared/events/      the other clones' event files, as sync took them from the record's line (7.11)
     engine.round.json   { "at", "busy", "gap" }: when the engine last made a round and the last gap in its rounds (11.4)
+    push-tries.json     { "tried", "said" }: when a push was last tried and which waits were said, kept between the hub's passes with the engine off (11, step 2)
     pages/<key>.json    the session start's page of a long record, kept with what it was made from (12)
 ```
 

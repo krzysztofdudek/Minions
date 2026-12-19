@@ -4,7 +4,8 @@ import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, openTestCard, testBackers } from './backing.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { cut, short, plural, processCache } from './util.mjs';
+import { eventsMark, writerId } from './store.mjs';
+import { cut, short, plural, processCache, dirLock, readJson, writeJson, LockHeld } from './util.mjs';
 import { compareNos } from './ids.mjs';
 import { expandTemplates, readySettings } from './ready.mjs';
 
@@ -47,6 +48,42 @@ function remoteSha(b, dir, remote, branch) {
 // a non-fast-forward is refused by the remote itself: the push is never forced
 function refusedPush(r) {
   return /^!\s.*\[(?:rejected|remote rejected)\].*\((?:non-fast-forward|fetch first|stale info)\)/m.test(r.out) || /\[rejected\]/.test(r.err);
+}
+
+const triesFile = (ctx) => ctx.local('push-tries.json');
+const KEPT_MS = 24 * 60 * 60 * 1000;
+
+// a pass of a board whose engine is off is a process of its own: what it must remember between two passes, when a push was last tried and what was said to wait, is kept beside the record
+export function recallTries(ctx) {
+  const kept = readJson(triesFile(ctx), {});
+  for (const [name, m] of [['tried', triedAt], ['said', saidHeld]]) for (const [k, at] of Object.entries(kept[name] ?? {})) if (!m.has(k)) m.set(k, at);
+}
+
+export function keepTries(ctx) {
+  const of = (m) => Object.fromEntries([...m].filter(([k, at]) => k.startsWith(`${ctx.root}\0`) && realMs() - at < KEPT_MS));
+  const now = { tried: of(triedAt), said: of(saidHeld) };
+  if (JSON.stringify(now) !== JSON.stringify(readJson(triesFile(ctx), { tried: {}, said: {} }))) writeJson(triesFile(ctx), now);
+}
+
+// With the engine off the record names no machine that drives a shared board, and a clone that has not seen the newest landing holds an older tip:
+// the machine that recorded the newest landing or push of the repository carries it.
+export function pushesHere(ctx, repo) {
+  const b = ctx.board();
+  if (b.mode !== 'shared') return true;
+  const last = b.events.findLast((e) => (e.do === 'push' && e.state === 'pushed' && keyOf(e.repo) === keyOf(repo)) || (e.do === 'batch.land' && e.commit && keyOf(b.batches.get(e.batch)?.repo) === keyOf(repo)));
+  return !!last && String(last.id).startsWith(`${writerId(ctx.root)}.`);
+}
+
+// work that a later pass may find without a new event in the record: a tip not pushed yet, or a pushed commit whose CI can still answer
+export function pushesWait(ctx, repo) {
+  const b = ctx.board();
+  const branch = pushBranch(b, repo);
+  const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
+  if (!dir) return false;
+  if (unpushed(b, repo, revParse(dir, `refs/heads/${b.branchOf(repo)}`))) return true;
+  const last = lastPushed(b, repo, branch);
+  if (!last || !ciCommand(b, dir)) return false;
+  return !endedCommits(b, repo, branch).has(last.commit) || fullRunWaitsOn(b, repo, last.commit);
 }
 
 export function pushTarget(ctx, repo, { pause }) {
@@ -434,11 +471,29 @@ function askedWithin(root, repo) {
   return asked;
 }
 
+// Two processes that read one red run at the same time would file its defect twice: the engine, the hub's pass with the engine off, and next each
+// read under one lock, and on a board folded after the last of them wrote. A lock another holds is not waited for: that one reads the CI now.
 export function followCi(ctx, repo) {
-  const b = ctx.board();
-  const branch = pushBranch(b, repo);
+  const branch = pushBranch(ctx.board(), repo);
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
-  if (!dir || !ciCommand(b, dir)) return null;
+  if (!dir || !ciCommand(ctx.board(), dir)) return null;
+  let release;
+  try {
+    release = dirLock(ctx.local('ci.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+  } catch (e) {
+    if (e instanceof LockHeld) return null;
+    throw e;
+  }
+  try {
+    if (ctx.boardMark !== eventsMark(ctx.root)) ctx.invalidate();
+    return readCi(ctx, repo, branch, dir);
+  } finally {
+    release();
+  }
+}
+
+function readCi(ctx, repo, branch, dir) {
+  const b = ctx.board();
   const ended = endedCommits(b, repo, branch);
   const record = (push, ev) => {
     const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
@@ -520,20 +575,22 @@ export function followCi(ctx, repo) {
   return null;
 }
 
-// with the engine off no round reads the CI, so the session that leads the board reads it with next; each call reads what followCi answers until it has nothing more
+// each call reads what followCi answers until it has nothing more
+export function followCiThrough(ctx, repo) {
+  const lines = [];
+  for (let i = 0; i < MOST_FOLLOWED; i++) {
+    const line = followCi(ctx, repo);
+    if (!line) break;
+    lines.push(line);
+  }
+  return lines;
+}
+
+// with the engine off, next reads the CI too, so the session that leads the board sees a new answer at once, also where no hub or server runs
 export function followCiByHand(ctx) {
   const b = ctx.board();
   if (b.engine.on) return [];
-  const lines = [];
-  for (const repo of new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)])) {
-    if (!pushBranch(b, repo) || ctx.noCheckout(repo)) continue;
-    for (let i = 0; i < MOST_FOLLOWED; i++) {
-      const line = followCi(ctx, repo);
-      if (!line) break;
-      lines.push(line);
-    }
-  }
-  return lines;
+  return [...new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)])].filter((repo) => pushBranch(b, repo) && !ctx.noCheckout(repo)).flatMap((repo) => followCiThrough(ctx, repo));
 }
 
 export function pushHealth(b, m, dir) {
