@@ -26,6 +26,11 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
    - On a board that traces its work, every way in above also needs an agreed requirement behind the card: Behind work, in [Keeping the requirements](<Keeping the requirements.md>).
 9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A finding about one card goes into that card, not into a rule. A question to him is filed with `ask` ([The commands](<The commands.md>)), each part written the way you write `--plain`.
 10. **Show him the board** when he wants to look: `minions serve` prints its address. When `minions hub` runs on the machine, `serve` prints the board's address on the hub instead, and the hub's link is the one to give him. With the engine off, start `serve` in the background; it ends with your session. With the engine on, `serve` also drives the board: [Leaving it to the engine](<Leaving it to the engine.md>) says how it is kept running.
+11. **Read back what was filed.** After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him. An example of that message:
+
+   > Filed: card 14 "Orders fail on an empty basket" → tag epic:endpoint-migration · area orders · a defect with a probe. A rule for epic:endpoint-migration: "every endpoint has a contract test". Idea 15 "Export to CSV" → Ideas, no tag.
+   >
+   > One question: "admin panel" looks like a new line of work. A tag of its own, epic:admin-panel, or under epic:clean-up? I put it under epic:clean-up unless you say otherwise.
 
 ## Shaping a plan with him
 
