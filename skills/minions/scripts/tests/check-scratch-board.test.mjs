@@ -11,8 +11,8 @@ test('a check that builds a board of its own writes into that board and not into
   const build = script(e, 'build.mjs', `import { execFileSync } from 'node:child_process';
 const m = (cwd, ...args) => execFileSync(process.execPath, [${JSON.stringify(SCRIPT)}, ...args], { cwd, encoding: 'utf8' });
 m(${JSON.stringify(scratch)}, 'init', 'scratch goal', '--words', 'go');
-m(${JSON.stringify(scratch)}, 'add', 'scratch card', '--c', 'it is there', '--plain', 'Something goes wrong for you.');
-m(${JSON.stringify(bare)}, 'add', 'from a folder with no board', '--c', 'it is there', '--plain', 'Something goes wrong for you.');
+m(${JSON.stringify(scratch)}, 'add', 'scratch card', '--for', 'owner', '--plain', 'Something goes wrong for you.', '--why', 'a check');
+m(${JSON.stringify(bare)}, 'add', 'from a folder with no board', '--for', 'owner', '--plain', 'Something goes wrong for you.', '--why', 'a check');
 `);
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['run', 'build', '--cmd', build]);
