@@ -60,7 +60,7 @@ function built(e, top, title, ...more) {
   return req;
 }
 
-test('a batch lands without touching CHANGELOG.md, and the release prints its section and the requirements it holds without writing, writes it only with the owner\'s yes, and writes the same text again', withEnv({}, (e) => {
+test("a batch lands without touching CHANGELOG.md, and the release prints its section and the requirements it holds without writing, writes it only with the owner's yes, and writes the same text again", withEnv({}, (e) => {
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const req = leaf(e, top, 'The list exports as CSV');
@@ -110,7 +110,7 @@ What changed between versions.
   assert.match(e.ok(['release', '0.4.0', '--date', '2026-12-08']), /^0 requirements give a line: none$/m);
 }));
 
-test('the release section holds one line for each requirement the version\'s work added, changed, fixed or retired, under its group and with no card or board number', withEnv({}, (e) => {
+test("the release section holds one line for each requirement the version's work added, changed, fixed or retired, under its group and with no card or board number", withEnv({}, (e) => {
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const tax = built(e, top, 'An invoice shows the tax');
@@ -334,7 +334,7 @@ test('a card whose checks read the release notes is declared done by a release w
   assert.ok(events.slice(declared + 1).some((x) => x.do === 'run' && x.exit === 0), 'a check ran green after card 1 was declared done');
 }));
 
-test('release with --repo writes the version into that repository\'s CHANGELOG.md, with only the lines of the requirements that repository\'s cards brought', withEnv({}, (e) => {
+test("release with --repo writes the version into that repository's CHANGELOG.md, with only the lines of the requirements that repository's cards brought", withEnv({}, (e) => {
   board(e);
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['repo', 'add', 'other', other]);
