@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { userDir, readSettings, settingsFile, machineName } from './machine.mjs';
-import { RESOURCE_RE, resourcesOf, keeperOf } from './resources.mjs';
-import { locked, makeWatch, standIn, beatMs, useView, resourcesFile, entryText } from './use.mjs';
+import { RESOURCE_RE, SUITES, resourcesOf, keeperOf } from './resources.mjs';
+import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, entryText } from './use.mjs';
 import { realMs } from './clock.mjs';
 import { writeJson, VERSION, cut, UsageError } from './util.mjs';
 
@@ -166,7 +166,7 @@ function take(env, name, entry, holds, watch) {
       if (t[name]) t[name].waiting = t[name].waiting.filter((e) => e.id !== entry.id);
       return { state: 'lost' };
     }
-    const r = standIn(t, name, entry.id, entry);
+    const r = standIn(t, name, entry.id, entry, placesOf(env, name));
     return r.took ? { state: 'granted' } : { state: 'waiting', ahead: r.ahead, using: r.using.map(shown) };
   });
 }
@@ -186,7 +186,7 @@ function free(env, name, id) {
 export function makeDoor({ env = process.env, clock = realMs } = {}) {
   const watch = makeWatch(env, clock);
   const sweep = setInterval(() => {
-    if (!fs.existsSync(resourcesFile(env))) return;
+    if (!fs.existsSync(resourcesFile(env)) && !fs.existsSync(suitesFile(env))) return;
     try {
       locked(env, (t) => watch(t));
     } catch {}
@@ -224,7 +224,7 @@ export function makeDoor({ env = process.env, clock = realMs } = {}) {
     } catch {
       name = '';
     }
-    if (!RESOURCE_RE.test(name) || !Object.hasOwn(resourcesOf(env), name)) return refuse(res, 404, 'unknown', `${machineName(env)} names no resource ${cut(name, 60)}`);
+    if (name !== SUITES && (!RESOURCE_RE.test(name) || !Object.hasOwn(resourcesOf(env), name))) return refuse(res, 404, 'unknown', `${machineName(env)} names no resource ${cut(name, 60)}`);
     if (keeperOf(env, name)) return refuse(res, 409, 'kept-elsewhere', `${machineName(env)} hands the queue of ${name} on to a keeper of its own, and keeps none for other machines`);
     const body = await bodyOf(req);
     if (body.tooLarge) return refuse(res, 413, 'body', 'the request is too large');

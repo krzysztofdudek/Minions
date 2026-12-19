@@ -22,8 +22,8 @@ import {
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
-import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
-import { RESOURCE_RE, resourcesOf, setResource, keeperOf, unreachableOf, UNREACHABLE } from './resources.mjs';
+import { suitesView, suitesSetting, holderText } from './suites.mjs';
+import { RESOURCE_RE, SUITES, SUITES_DEFAULT, SUITES_WHAT, resourcesOf, setResource, keeperOf, unreachableOf, UNREACHABLE } from './resources.mjs';
 import { keeperAddress, lookAtKeeper } from './keeper.mjs';
 import { useView, entryText, resourcesFile } from './use.mjs';
 import { keyCmd, makeDoor, DOOR_PORT, resourceLines, hubKey } from './peers.mjs';
@@ -820,10 +820,14 @@ function suitesCmd(ctx) {
   }
   const v = suitesView(env);
   ctx.out(v.text);
-  for (const h of v.running) ctx.out(`- runs: ${holderText(h)}`);
-  for (const w of v.waiting) ctx.out(`- waits${w.first ? ' (a landing goes first)' : ''}: ${holderText(w)}`);
+  const said = (h) => holderText(h, v);
+  const goesFirst = (w) => (w.first ? ' (a landing goes first)' : '');
+  for (const h of v.running) ctx.out(`- runs: ${said(h)}`);
+  for (const w of v.waiting) ctx.out(`- waits${goesFirst(w)}: ${said(w)}`);
+  for (const h of v.there.running) ctx.out(`- runs, with a place at the keeper: ${said(h)}`);
+  for (const w of v.there.waiting) ctx.out(`- waits at the keeper${goesFirst(w)}: ${said(w)}`);
   ctx.out(`settings: ${settingsFile(env)}`);
-  return { cap: v.cap, running: v.running.map(holderText), waiting: v.waiting.map(holderText) };
+  return { cap: v.cap, running: v.running.map(said), waiting: v.waiting.map(said), ...(v.keeper ? { keeper: { address: v.keeper, running: v.there.running.map(said), waiting: v.there.waiting.map(said) } } : {}) };
 }
 
 function keeperLine(env, name) {
@@ -874,6 +878,10 @@ async function resourceCmd(ctx) {
     ctx.out(`settings: ${settingsFile(env)}`);
     return { resources: out };
   }
+  if (name === SUITES) {
+    if (a.has('what') || a.bool('drop')) throw new UsageError(`every machine has the resource ${SUITES} by itself (${SUITES_WHAT}): it takes no sentence and is not removed; hub suites sets how many run at once`, `${ctx.m} hub suites`);
+    all[SUITES] = SUITES_WHAT;
+  }
   if (!RESOURCE_RE.test(name)) throw new UsageError(`a resource is one word of letters, digits, . - and _, got ${name}`, eg);
   if (a.bool('drop')) {
     if (setting.length) throw new UsageError(`--drop removes a resource and ${setting.map((k) => `--${k}`).join(' and ')} set${setting.length > 1 ? '' : 's'} it: give one of them`, eg);
@@ -905,7 +913,7 @@ async function resourceCmd(ctx) {
     }
     if (!Object.hasOwn(all, name) && !fields.what && !fields.keeper) throw new Refusal(`${name} is no resource of this machine yet: name it with the sentence that says what loads it, or with the keeper that keeps its queue`, `${ctx.m} hub resource ${name} --what "<what loads it>"`);
     setResource(env, name, fields);
-    const what = resourcesOf(env)[name];
+    const what = name === SUITES ? SUITES_WHAT : resourcesOf(env)[name];
     ctx.out(`${name} · ${what || '(no sentence: --what gives one)'}`);
     ctx.out(keeperLine(env, name));
     ctx.out(`every board on ${machineName(env)} reaches ${name} · settings: ${settingsFile(env)}`);

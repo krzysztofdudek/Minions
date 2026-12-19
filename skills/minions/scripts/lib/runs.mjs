@@ -13,7 +13,7 @@ import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
-import { takeSuite, IN_SUITE } from './suites.mjs';
+import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 import { readerOf, readOutcomes, fillTests } from './outcomes.mjs';
 
@@ -354,7 +354,7 @@ export async function execMain(arg, parent = null) {
     release = takeExclusive(spec.lock, spec.check);
   }
   let suiteFree = null;
-  if (spec.suite && !process.env[IN_SUITE]) {
+  if (spec.suite && !inSuite(process.env)) {
     const say = (text) => {
       process.stderr.write(`${text}\n`);
       try { fs.appendFileSync(spec.log, `${text}\n`); } catch {}
@@ -366,10 +366,11 @@ export async function execMain(arg, parent = null) {
       return 0;
     }
   }
-  const free = () => {
-    if (suiteFree) suiteFree();
+  const free = async () => {
+    const leaving = suiteFree;
     suiteFree = null;
     if (release) release();
+    if (leaving) await leaving();
   };
   const started = realMs();
   // a report file's time is the system's, not the tool's clock, which tests move
@@ -387,7 +388,7 @@ export async function execMain(arg, parent = null) {
     } catch (e) {
       fs.writeSync(fd, `minions: could not make the folder the check runs in: ${e.message}\n`);
       fs.closeSync(fd);
-      free();
+      await free();
       writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
       return 0;
     }
@@ -417,7 +418,7 @@ export async function execMain(arg, parent = null) {
     try {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
-      const own = withAgentEnv(withoutCode(process.env), spec.suite ? { ...spec.set, [IN_SUITE]: '1' } : spec.set, spec.bin);
+      const own = withAgentEnv(withoutCode(process.env), spec.suite ? { ...spec.set, ...suiteEnv(process.env) } : spec.set, spec.bin);
       if (parent && spec.set?.MINIONS_ROOT) own[STARTER] = `${parent}@${spec.set.MINIONS_ROOT}`;
       const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
       const marked = mark ? { ...scoped, [RUN_MARK]: mark } : scoped;
@@ -500,7 +501,7 @@ export async function execMain(arg, parent = null) {
     const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
     result.commit = g.status === 0 ? g.stdout.trim() : null;
   }
-  free();
+  await free();
   if (orphaned || (parent && parentGone(parent))) {
     removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
     return 0;

@@ -466,6 +466,7 @@ export class Env {
     delete base.MINIONS_AGENT;
     delete base.MINIONS_REVIEW_CODE;
     delete base.MINIONS_SUITE;
+    delete base.MINIONS_RESOURCE;
     delete base.MINIONS_HUB_KEY;
     // init takes the T3 thread of the session that runs it as the board's lead thread: a board of a test has none unless the test gives one
     delete base.T3CODE_THREAD_ID;
