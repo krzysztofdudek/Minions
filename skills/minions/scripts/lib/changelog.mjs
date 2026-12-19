@@ -211,7 +211,7 @@ export function cmdRelease(ctx) {
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
-    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, { version, repo }).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }]);
+    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, { version, repo }).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }, { do: 'tag', tag: `release:${version}`, state: 'closed' }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
   const passed = (x) => x.run.exit === 0 && !x.run.tampered;
