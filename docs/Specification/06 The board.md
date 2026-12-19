@@ -236,7 +236,7 @@ A card in an open batch becomes a requirement or the owner's own task, changes w
 `land --here` refuses a card whose needs this machine lacks, as `dispatch` does.
 An agent does not file the owner's own task as done (`add --done`): only his words close it.
 
-A `found` entry of a report (7.5), and a finding of a verdict (7.6), carries `kind`, `for`, `needs`, `result` and `on` as a card does (a confirmed blocker of a debt review stays a defect); a value a card would refuse refuses the report, and nothing is recorded.
+A `found` entry of a report (7.5) on a board with no requirement tree, and a finding of a verdict (7.6), carries `kind`, `for`, `needs`, `result` and `on` as a card does (a confirmed blocker of a debt review stays a defect); a value a card would refuse refuses the report, and nothing is recorded.
 An owner's task found this way comes from the batch, which says what it is about, and is proposed.
 
 A card says where its **result** goes (`--result`): `merge` (the default: the work lands on the target, 7.7), `show` (the work is kept on a branch for someone to look at, and nothing is merged) or `record` (only what the report hands in is recorded: a document, an exhibit, a found card).
@@ -317,7 +317,7 @@ A finding that breaks nothing written (`beyond`), or that says what is written i
 It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from.
 When a pruning in force reaches that branch, it is not filed: it is closed under the pruning and counted there (7.6).
 Filed as a task or a defect, it arrives ready to decide: it carries the `[run]` or `[see]` criteria its filer wrote (a finding without one is refused, 7.6), and `accept` with the owner's words takes it into Ready with no further command, one that argues with a text included.
-An agent files no requirement: a finding whose filer names the kind `requirement` is filed as a task, as one that is `beyond` or `argues` is, and `add --kind requirement` from a worker or a reviewer is refused. A proposed requirement filed before that rule, or by the session that leads the board, is what the rest of this paragraph is about.
+An agent files no requirement with `add`: `--kind requirement` from a worker or a reviewer is refused. What a worker finds that no requirement says is filed from its report as a proposed requirement (7.5), which waits on the list of findings; a finding of a verdict that is `beyond` or `argues`, or names the kind `requirement`, is filed as a task. Such a proposed requirement, or one filed by the session that leads the board, is what the rest of this paragraph is about.
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
 A finding with the same title as an open proposal, or as a task or defect filed from such a finding and not accepted yet, compared without case and punctuation, or one that names it in `adds_to`, comes back to it instead of filing another.
