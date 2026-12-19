@@ -127,7 +127,7 @@ test('engine: a takeover with --hand keeps the batch with the session that took 
   const plain = e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
   fs.rmSync(path.join(e.dir, '.minions', 'local', 'server.json'));
   assert.match(plain, /^B1 taken over by w1-3 · cards 1 · /m);
-  assert.match(plain, /^the engine starts its worker w1-3 on its next round: raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
+  assert.match(plain, /^the engine starts its worker w1-3 on its next round: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead$/m);
   assert.doesNotMatch(plain, /Raise a fresh agent/);
   assert.match(tick(e), /A2 worker w1-3 started on B1/);
   await settle(e);
@@ -194,7 +194,7 @@ test('engine: a takeover with the engine on and nothing driving it says so and n
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   const out = e.ok(['takeover', 'B1', '--why', 'the server stopped']);
-  assert.match(out, /^the engine is on, but no server or hub drives it now: its worker w1-2 starts only once one does \(.+ serve, or .+ hub\): raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
+  assert.match(out, /^the engine is on, but no server or hub drives it now: its worker w1-2 starts only once one does \(.+ serve, or .+ hub\): raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead$/m);
   assert.doesNotMatch(out, /on its next round/);
 }));
 
