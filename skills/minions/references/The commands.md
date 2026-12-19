@@ -901,7 +901,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
@@ -1173,23 +1173,33 @@ minions owed <system> <moment> --off --words "…"
 
 #### `duties`
 
-Anyone. Lists the duties the board owes outside systems, the oldest first, one line each, such as `O3 jira:ABC-12: "Move ABC-12 to In Progress" · the first card entered doing · since <time> · cards 12 14`. A reference holds at most one open duty: a new one replaces the open one. Duties never wait on the owner.
+Anyone. Lists the duties the board owes outside systems and the items that are to go out from its matters, the oldest first, one line each, such as `O3 jira:ABC-12: "Move ABC-12 to In Progress" · the first card entered doing · since <time> · cards 12 14`. A reference holds at most one open duty: a new one replaces the open one. Those duties never wait on the owner; an item waits for his yes first, and its line says so.
 
 `minions duties [--all]`
 
-- `--all`: adds the closed duties, with who closed them.
+- `--all`: adds the closed duties, with who closed them, and the items that are out or turned down.
 
 #### `duty`
 
-Whoever has access to the outside system, with no words. Closes one duty after the work outside is done or given up. The tool closes a duty by itself only to replace or withdraw it.
+Whoever has access to the outside system, with no words; `agree`, and `skip` of an item he agreed, his words. Closes one duty after the work outside is done or given up. The tool closes a duty by itself only to replace or withdraw it.
+
+It also keeps the items of a matter: each thing that goes out from it to people or to another system, with its exact text, the place and whom it goes to. An item waits for his yes, is agreed and not out, or is out. The tool sends nothing. A matter with items closes by itself once all of them are out, and never before.
 
 ```
 minions duty done <n> --note "<what was done outside>"
 minions duty skip <n> --why "…"
+minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>"
+minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]
+minions duty agree <n> --read <mark> --words "…"
+minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 ```
 
 - `done <n>`: marks duty `O<n>` done, given by its number (`minions duty done 3` for `O3`); `--note "…"` records what was done outside.
-- `skip <n>`: marks it skipped; `--why "…"` records why.
+- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out.
+- `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
+- `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
+- `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
+- `done <n>` on an item: records an agreed one as out. `--where "…"` is its link or place, and `--at "…"` when it went out; without it, now.
 
 ### Run the board
 
