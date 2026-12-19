@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from './spawns.mjs';
 import { userDir, machineName } from './machine.mjs';
-import { RESOURCE_RE, resourcesOf, keeperOf, unreachableOf } from './resources.mjs';
+import { RESOURCE_RE, SUITES, suitesCap, resourcesOf, keeperOf, unreachableOf } from './resources.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { locateRoot } from './root.mjs';
 import { topLevel } from './git.mjs';
@@ -14,15 +14,19 @@ import { commandHelp } from './commands.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 import { dirLock, pidAlive, groupAlive, readJson, writeJson, randomBase36, plural, secs, samePath, cut } from './util.mjs';
 
-// what the command under a use inherits: a use of the same resource inside it is part of that use, and a use of another one is refused,
-// since two commands that take two resources in opposite order would wait for each other for good
+// what the command under a use inherits, the resources it holds joined by commas: a use of one of them inside it is part of that use, and a
+// use of another one is refused, since two commands that take two resources in opposite order would wait for each other for good
 export const IN_USE = 'MINIONS_RESOURCE';
+export const heldIn = (env) => String(env[IN_USE] ?? '').split(',').filter(Boolean);
+export const holding = (env, name) => [...new Set([...heldIn(env), name])].join(',');
 // seconds between two beats of an entry; a test shortens it so that the limit runs out in seconds
 const BEAT_SECS = 'MINIONS_RESOURCE_BEAT';
 const BEATS_TO_LIMIT = 6;
 const STOP_GRACE_MS = 10000;
 
 export const resourcesFile = (env) => path.join(userDir(env), 'resources.json');
+// the line of the full suites keeps the file and the form it had before it joined the table, running for using
+export const suitesFile = (env) => path.join(userDir(env), 'suites.json');
 const lockDir = (env) => path.join(userDir(env), 'resources.lock');
 
 export function beatMs(env) {
@@ -30,17 +34,18 @@ export function beatMs(env) {
   return Number.isFinite(s) && s > 0 ? s * 1000 : 10000;
 }
 
-const lookMs = (env) => Math.min(500, beatMs(env) / 2);
+export const lookMs = (env) => Math.min(500, beatMs(env) / 2);
 
-// a resource has one place; the table carries the number so that a resource with several can join it
-export const placesOf = () => 1;
+// a named resource has one place; the suites have as many as the machine sets, and with no limit, as many as come
+export const placesOf = (env, name) => (name === SUITES ? (suitesCap(env) ?? Infinity) : 1);
 
 export function readTable(env) {
   const t = readJson(resourcesFile(env), null);
   const out = {};
-  if (!t || typeof t !== 'object' || Array.isArray(t)) return out;
   const list = (x) => (Array.isArray(x) ? x.filter((e) => e && typeof e.id === 'string') : []);
-  for (const [name, r] of Object.entries(t)) if (RESOURCE_RE.test(name) && r && typeof r === 'object') out[name] = { using: list(r.using), waiting: list(r.waiting) };
+  if (t && typeof t === 'object' && !Array.isArray(t)) for (const [name, r] of Object.entries(t)) if (RESOURCE_RE.test(name) && name !== SUITES && r && typeof r === 'object') out[name] = { using: list(r.using), waiting: list(r.waiting) };
+  const s = readJson(suitesFile(env), null);
+  if (s && typeof s === 'object' && !Array.isArray(s)) out[SUITES] = { using: list(s.running), waiting: list(s.waiting) };
   return out;
 }
 
@@ -50,8 +55,11 @@ export function locked(env, fn) {
     const t = readTable(env);
     const r = fn(t);
     for (const [name, x] of Object.entries(t)) if (!x.using.length && !x.waiting.length) delete t[name];
-    if (Object.keys(t).length) writeJson(resourcesFile(env), t);
+    const { [SUITES]: suites, ...named } = t;
+    if (Object.keys(named).length) writeJson(resourcesFile(env), named);
     else fs.rmSync(resourcesFile(env), { force: true });
+    if (suites) writeJson(suitesFile(env), { running: suites.using, waiting: suites.waiting });
+    else fs.rmSync(suitesFile(env), { force: true });
     return r;
   } finally {
     release();
@@ -134,7 +142,7 @@ function placeOf(cwd, env) {
 
 // puts the entry in the line, or finds it there by its id; each call is also the entry's beat. The hub's door stands another machine's entries in the same line.
 // An entry that stands at a keeper is this machine's note of where its command is, and takes no place here
-export function standIn(t, name, id, me) {
+export function standIn(t, name, id, me, places = 1) {
   const r = (t[name] ??= { using: [], waiting: [] });
   const now = realMs();
   const held = r.using.find((e) => e.id === id);
@@ -149,7 +157,7 @@ export function standIn(t, name, id, me) {
   const here = (e) => !e.keeper;
   const users = r.using.filter(here);
   const at = r.waiting.filter(here).indexOf(mine);
-  if (at < placesOf(name) - users.length) {
+  if (at < places - users.length) {
     r.waiting.splice(r.waiting.indexOf(mine), 1);
     r.using.push({ ...mine, since: now });
     return { took: true };
@@ -170,15 +178,15 @@ export function mirror(env, name, id, me, { keeper, using, users, ahead }) {
   });
 }
 
-function take(env, name, id, me, watch) {
+export function take(env, name, id, me, watch) {
   return locked(env, (t) => {
     watch(t, id);
-    return standIn(t, name, id, me);
+    return standIn(t, name, id, me, placesOf(env, name));
   });
 }
 
 // false once the entry is gone from the table: another looker took the place over
-function beat(env, name, id) {
+export function beat(env, name, id) {
   return locked(env, (t) => {
     const e = t[name]?.using.find((x) => x.id === id);
     if (e) e.beat = realMs();
@@ -380,12 +388,16 @@ export async function useMain(rest, { cwd, env }) {
   if (head.length !== 1 || !argv.length) return refuse(`use takes one resource, then --, then the command that loads it${head.length > 1 ? `, got ${head.join(' ')} before --` : ''}: nothing ran`, eg);
   const [name] = head;
   const all = resourcesOf(env);
-  if (!RESOURCE_RE.test(name) || !Object.hasOwn(all, name)) {
+  if (name !== SUITES && (!RESOURCE_RE.test(name) || !Object.hasOwn(all, name))) {
     const names = Object.keys(all);
     return refuse(`${name} is no resource of this machine${names.length ? ` (it names ${names.join(', ')})` : ''}: nothing ran`, names.length ? `${m} hub resource` : `${m} hub resource ${RESOURCE_RE.test(name) ? name : 'gpu'} --what "<what loads it>"`);
   }
-  const inside = env[IN_USE];
-  if (inside && inside !== name) return refuse(`this command runs under a use of ${inside}, and a use of ${name} inside it is refused: two commands that take two resources in opposite order would wait for each other for good. Nothing ran; put the whole work under one use, of the scarcer of the two`, `${m} use ${inside} -- <command>`);
+  const held = heldIn(env);
+  const inside = held.includes(name);
+  if (held.length && !inside) {
+    const under = held.map((n) => (n === SUITES ? 'a full test suite' : `a use of ${n}`)).join(' and ');
+    return refuse(`this command runs under ${under}, and a use of ${name} inside it is refused: two commands that take two resources in opposite order would wait for each other for good. Nothing ran; put the whole work under one use, of the scarcer of the two`, held.includes(SUITES) ? `${m} use ${name} -- <the command that runs the whole suite>` : `${m} use ${held[0]} -- <command>`);
+  }
 
   const say = (text) => process.stderr.write(`${text}\n`);
   let stopped = null;
@@ -466,7 +478,7 @@ export async function useMain(rest, { cwd, env }) {
   const code = await new Promise((done) => {
     let child;
     try {
-      child = spawn(file, args, { cwd, env: { ...env, [IN_USE]: name, [RUN_MARK]: mark }, stdio: 'inherit', detached: grouped, windowsHide: true, ...extra });
+      child = spawn(file, args, { cwd, env: { ...env, [IN_USE]: holding(env, name), [RUN_MARK]: mark }, stdio: 'inherit', detached: grouped, windowsHide: true, ...extra });
     } catch (e) {
       say(`minions: could not start ${argv[0]}: ${e.message}`);
       done(127);

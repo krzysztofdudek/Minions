@@ -4,6 +4,19 @@ import { writeJson } from './util.mjs';
 
 export const RESOURCE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+// the resource every machine has without naming it: the full runs of its boards' configured checks take its places, and hub suites sets how
+// many it has. It stands among the named ones only while a keeper is recorded for it
+export const SUITES = 'suites';
+export const SUITES_WHAT = 'a full run of a check a board is configured with';
+export const SUITES_DEFAULT = 1;
+
+// null when there is no limit
+export function suitesCap(env) {
+  const n = readSettings(env).hub?.suites;
+  if (n === 0) return null;
+  return Number.isInteger(n) && n > 0 ? n : SUITES_DEFAULT;
+}
+
 function declared(env) {
   const r = readSettings(env).hub?.resources;
   return r && typeof r === 'object' && !Array.isArray(r) ? r : {};
@@ -17,7 +30,7 @@ export function resourceNames(env) {
 // name → the sentence that says what loads it
 export function resourcesOf(env) {
   const r = declared(env);
-  return Object.fromEntries(resourceNames(env).map((n) => [n, typeof r[n]?.what === 'string' ? r[n].what : '']));
+  return Object.fromEntries(resourceNames(env).map((n) => [n, n === SUITES ? SUITES_WHAT : typeof r[n]?.what === 'string' ? r[n].what : '']));
 }
 
 // the hub of another machine that keeps the resource's queue; null when this machine keeps it
@@ -44,7 +57,8 @@ export function setResource(env, name, fields) {
       if (v == null) delete r[k];
       else r[k] = v;
     }
-    resources[name] = r;
+    if (name === SUITES && !Object.keys(r).length) delete resources[name];
+    else resources[name] = r;
   }
   s.hub = { ...(s.hub ?? {}), resources };
   fs.mkdirSync(userDir(env), { recursive: true });
