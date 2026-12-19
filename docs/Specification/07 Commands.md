@@ -448,12 +448,14 @@ boundaries and rules for you:
   `stats`: the numbers (9).
 - `release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`: the release step that writes `CHANGELOG.md` once for a version, at the top of the checkout it runs in.
   Its lines come from the leaves of the requirement tree (the requirements that hold no others), and no card has a line of its own. It holds one line for each leaf whose text is in force and which a card of that repository that landed, or was declared done, after the repository's last version stands under:
-  - in `Added` when the leaf was not delivered at that version and one of those cards built it;
-  - in `Changed` when it was delivered then under an earlier agreed text;
-  - in `Fixed` when it was delivered then and one of those cards is a defect.
+  - in `Added` when the leaf was not in the product at that version and one of those cards built it;
+  - in `Changed` when it was in the product then under an earlier agreed text;
+  - in `Fixed` when it was in the product then and one of those cards is a defect.
 
-  A leaf retired, dropped or pruned since gives one line in `Removed` when it was delivered at that version. A delivered leaf with the same text and no defect under it gives none.
-  What was delivered at the last version is read from the record as it stood at that `release`. A leaf whose cutting finished before any of these cards came under it was in the product already: it was written down after the product did what it says, so a defect under it stands in `Fixed`, not in `Added`.
+  A leaf retired, dropped or pruned since gives one line in `Removed` when it was in the product at that version, in the repository whose cards built it (its own, when no card built it). A leaf in the product with the same text and no defect under it gives none.
+  What was in the product at the last version is read from the record as it stood at that `release`: a leaf delivered, or once built whole (cutting finished and every card cut by then landed). A defect open under it, a later edit of its text or cutting opened again takes nothing out of the product.
+  A leaf whose cutting finished before any card was cut from it, dropped ones counted, was in the product already: it was written down after the product did what it says, so a defect under it stands in `Fixed`, not in `Added`. When a card cut before that was dropped, the later card that builds the leaf puts it in `Added`.
+  An edit of only a built leaf's title or its line for the owner keeps its line, with the title as it reads now, though cutting is open again; a card cut from it since, other than a defect, takes the line away until it lands.
   With no earlier version in the record, every leaf it holds stands in `Added`.
   Each line is the leaf's title, written without a card number or a label of the board.
   A card whose probe reads `CHANGELOG.md` waits for the release. `dispatch` refuses it (`card 1 waits for the release: a probe reads CHANGELOG.md, and a batch may not edit that file`); `show` gives `blocked by: the release (a probe reads CHANGELOG.md)`; `board` marks it `(waits for the release)`; `next` does not offer it; and no batch is opened for it.

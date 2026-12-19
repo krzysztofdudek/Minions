@@ -174,7 +174,6 @@ export function noteJson(b, note) {
 // A version's section of the changelog is made from the leaves of the requirement tree, never from cards.
 const isLeaf = (b, r) => r.kind === 'requirement' && !b.holdsOthers(r);
 const retired = (b, r) => r.mark === 'dropped' || b.prunedBy(r).length > 0;
-const deliveredOn = (b, r) => !!r && !!r.accepted && isLeaf(b, r) && !retired(b, r) && b.requirementState(r).delivered;
 
 function boardAt(b, events, n) {
   const past = fold(events.filter((e) => e.n <= n));
@@ -192,14 +191,61 @@ function leavesOf(b, card) {
   return [...new Set([...nearestRequirements(b, card), ...changed])].filter((r) => isLeaf(b, r));
 }
 
+// every card that serves a leaf, the dropped ones too
+function servedBy(b) {
+  const out = new Map();
+  for (const c of b.cards.values()) if (c.kind !== 'requirement') for (const r of leavesOf(b, c)) out.set(r.id, [...(out.get(r.id) ?? []), c]);
+  return (r) => out.get(r.id) ?? [];
+}
+
+// the moment cutting a leaf finished, whatever edits of its wording alone came after
+function cutFinished(b, r) {
+  let n = ownCut(b, r)?.n ?? null;
+  for (const s of [...(r.cuts ?? [])].reverse()) {
+    if (n != null && s.n >= n) continue;
+    if (!s.worded) break;
+    n = s.n;
+  }
+  return n;
+}
+
 // A requirement written down after the product already did what it says has its cutting finished before any card comes under it, so a card that
-// comes later repairs it and never makes it new.
-function buildsFirst(b, r, card) {
+// comes later repairs it and never makes it new. A card cut before that moment and dropped for another way leaves the building to the later one.
+function buildsFirst(b, r, card, served) {
   if (editsInForce(b, r).some((ch) => ch.cards.includes(card.id))) return false;
   const at = linkN(card, r);
   if (r.tickedDelivered && r.tickedDelivered.n < at) return false;
-  const finished = ownCut(b, r);
-  return !finished || at <= finished.n;
+  const finished = cutFinished(b, r);
+  return finished == null || served(r).some((c) => linkN(c, r) <= finished);
+}
+
+// a moment in a stretch of finished cutting when every card cut from the leaf by then was in the product
+function wholeIn(b, r, { n, until }) {
+  const cards = b.requirementState(r).cut.filter((c) => c.kind !== 'requirement');
+  return [n, ...cards.filter(workIn).map(workN)].some((m) => {
+    const cut = cards.filter((c) => linkN(c, r) <= m);
+    return m >= n && m < until && cut.length > 0 && cut.every((c) => workIn(c) && workN(c) <= m);
+  });
+}
+
+// An edit of a leaf's title or line for the owner alone changes the line and not what the product does. Work cut since the edit counts as more to build.
+function standsReworded(b, r) {
+  const last = r.cutDone ? null : r.cuts?.at(-1);
+  if (!last?.worded || !r.accepted || r.mark) return false;
+  const s = b.requirementState(r);
+  if (s.changed || b.requirementStage(r) !== 'agreed' || b.onItsWay(r).some((w) => w.part?.what === 'new')) return false;
+  return wholeIn(b, r, { n: last.n, until: Infinity }) && s.cut.every((c) => c.kind === 'defect' || linkN(c, r) <= last.until || workIn(c));
+}
+
+// The text of a leaf the product did at one moment of the record, null when the leaf was not in it. An open defect, a later edit or cutting opened
+// again takes nothing out of the product; a leaf whose cards were all dropped never came into it.
+function productText(b, r, inForce, served) {
+  if (!r?.accepted || !isLeaf(b, r) || retired(b, r)) return null;
+  const now = r.agreed?.text ?? '';
+  if (b.requirementState(r).delivered || standsReworded(b, r)) return now;
+  if (inForce(r) && (served(r).some(workIn) || !served(r).some((c) => c.mark === 'dropped'))) return now;
+  const stretches = [...(r.cuts ?? []), ...(r.cutDone ? [{ n: r.cutDone.n, until: Infinity, text: now }] : [])];
+  return stretches.reverse().find((s) => wholeIn(b, r, s))?.text ?? null;
 }
 
 // a title that names a card or a label of the board is written without it; a bare number at its end may count something, so it goes only when a card
@@ -218,20 +264,34 @@ export function leafEntries(b, events, { version = null, repo = null } = {}) {
   const past = since ? boardAt(b, events, since) : null;
   const here = (c) => (c.repo ?? null) === (repo ?? null);
   const inForce = inForceTest(b);
-  const brought = new Map();
-  for (const c of b.cards.values()) {
-    if (c.kind === 'requirement' || c.mark === 'dropped' || !workIn(c) || workN(c) <= since || !here(c)) continue;
-    for (const r of leavesOf(b, c)) if (!retired(b, r) && inForce(r)) brought.set(r, [...(brought.get(r) ?? []), c]);
-  }
+  const served = servedBy(b);
+  const pastInForce = past && inForceTest(past);
+  const pastServed = past && servedBy(past);
+  const had = (r) => (past ? productText(past, past.cards.get(r.id), pastInForce, pastServed) : null);
   const groupOf = (r, cards) => {
-    const was = past?.cards.get(r.id);
-    if (!past || (!deliveredOn(past, was) && cards.some((c) => buildsFirst(b, r, c)))) return 'added';
-    const earlier = was?.agreed ? was.agreed.text !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
+    const did = had(r);
+    if (!past || (did == null && cards.some((c) => buildsFirst(b, r, c, served)))) return 'added';
+    const was = did ?? past.cards.get(r.id)?.agreed?.text ?? null;
+    const earlier = was != null ? was !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
     if (earlier) return 'changed';
     return cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
   };
-  const out = [...brought].map(([leaf, cards]) => ({ group: groupOf(leaf, cards), leaf, cards: cards.sort(byNo) })).filter((x) => x.group);
-  for (const r of b.cards.values()) if (retired(b, r) && here(r) && deliveredOn(past, past?.cards.get(r.id))) out.push({ group: 'removed', leaf: r, cards: [] });
+  // a retired leaf goes out of the repositories whose cards built it; one that no card built, out of its own
+  const leftHere = (r) => {
+    const built = pastServed(r).filter((c) => c.mark !== 'dropped' && workIn(c));
+    return built.length ? built.some(here) : here(r);
+  };
+  const out = [];
+  for (const r of b.cards.values()) {
+    if (retired(b, r)) {
+      if (had(r) != null && leftHere(r)) out.push({ group: 'removed', leaf: r, cards: [] });
+      continue;
+    }
+    if (!isLeaf(b, r)) continue;
+    const cards = served(r).filter((c) => c.mark !== 'dropped' && workIn(c) && workN(c) > since && here(c)).sort(byNo);
+    const group = cards.length && (inForce(r) || standsReworded(b, r)) ? groupOf(r, cards) : null;
+    if (group) out.push({ group, leaf: r, cards });
+  }
   return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
 }
 

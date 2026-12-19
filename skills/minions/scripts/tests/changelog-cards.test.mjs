@@ -168,6 +168,101 @@ test("the release section holds one line for each requirement the version's work
   assert.deepEqual(out.leaves.map((x) => x.no), [tax, total, old, gone, export_, told, named]);
 }));
 
+const group = (text, name) => text.split('### ').find((x) => x.startsWith(`${name}\n`)) ?? '';
+const release = (e, version, ...more) => e.ok(['release', version, '--date', '2026-12-07', '--write', ...words, ...more]);
+
+test("a title mended after the requirement was built gives its line as mended under the group it had, until new work is cut from it", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const told = leaf(e, top, 'A refund is paid');
+  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today']);
+  release(e, '0.3.0');
+  const total = built(e, top, 'A total adds up');
+  const late = leaf(e, top, 'A voucher works');
+  e.ok(['cut', String(late), '--finished', '--note', 'the product does it today']);
+  finish(e, add(e, 'a voucher fails', '--kind', 'defect', '--from', String(late), '--c', '[see] ok'));
+  for (const title of ['A total adds up to a cent', 'A total adds up to the cent']) e.ok(['edit', String(total), '--title', title, ...words]);
+  e.ok(['edit', String(late), '--title', 'A voucher works in every shop', ...words]);
+  const mended = section(e, '0.4.0');
+  assert.match(group(mended, 'Added'), /^Added\n\n- A total adds up to the cent\n/);
+  assert.match(group(mended, 'Fixed'), /- A voucher works in every shop\n/);
+  assert.doesNotMatch(group(mended, 'Added'), /voucher/);
+  e.ok(['cut', String(late), '--finished', '--note', 'nothing more']);
+  assert.equal(section(e, '0.4.0'), mended);
+
+  add(e, 'a cent is lost', '--kind', 'defect', '--from', String(total), '--c', '[see] ok');
+  assert.match(section(e, '0.4.0'), /- A total adds up to the cent\n/);
+  add(e, 'totals in two currencies', '--from', String(total), '--c', '[see] ok');
+  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+}));
+
+test("a requirement whose criteria change after it was built gives no line until the new text is built, and then stands in Changed", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const total = built(e, top, 'A total adds up');
+  release(e, '0.3.0');
+  finish(e, add(e, 'off by a cent', '--kind', 'defect', '--from', String(total), '--c', '[see] ok'));
+  e.ok(['edit', String(total), '--title', 'A total adds up with tax', '--replace-c', '[see] the tax is in the total', ...words]);
+  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+  release(e, '0.4.0');
+  finish(e, add(e, 'tax in the total', '--from', String(total), '--c', '[see] ok'));
+  cutDone(e, total);
+  assert.match(group(section(e, '0.5.0'), 'Changed'), /- A total adds up with tax\n/);
+}));
+
+test("a requirement first built by a card filed after cutting finished, in place of a dropped one, stands in Added", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const csv = leaf(e, top, 'The list exports as CSV');
+  const first = add(e, 'export', '--from', String(csv), '--c', '[see] ok');
+  e.ok(['cut', String(csv), '--finished', '--note', 'all of it']);
+  e.ok(['drop', String(first), '--why', 'built another way', ...words]);
+  release(e, '0.3.0');
+  finish(e, add(e, 'export, built another way', '--from', String(csv), '--c', '[see] ok'));
+  assert.match(group(section(e, '0.4.0'), 'Added'), /- The list exports as CSV\n/);
+}));
+
+test("a requirement in the product at the last version with a defect open under it then is not new: retired it stands in Removed, repaired in Fixed", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const fax = built(e, top, 'The fax number is printed');
+  const total = built(e, top, 'A total adds up');
+  const never = leaf(e, top, 'A telex is sent');
+  const telex = add(e, 'telex', '--from', String(never), '--c', '[see] ok');
+  e.ok(['cut', String(never), '--finished', '--note', 'all of it']);
+  release(e, '0.3.0');
+  const cut = add(e, 'the fax number is cut off', '--kind', 'defect', '--from', String(fax), '--c', '[see] ok');
+  const cent = add(e, 'off by a cent', '--kind', 'defect', '--from', String(total), '--c', '[see] ok');
+  release(e, '0.4.0');
+  for (const no of [cut, telex, fax, never]) e.ok(['drop', String(no), '--why', 'nobody uses it', ...words]);
+  finish(e, cent);
+  assert.equal(section(e, '0.5.0', '--date', '2026-12-08').trimEnd(), `## 0.5.0 (2026-12-08)
+
+### Fixed
+
+- A total adds up
+
+### Removed
+
+- The fax number is printed`);
+}));
+
+test("a retired requirement gives its Removed line in the repository whose cards built it, and in no other", withEnv({}, (e) => {
+  board(e);
+  e.ok(['repo', 'add', 'other', makeRepo(path.join(e.base, 'other'))]);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const page = leaf(e, top, 'The other page opens');
+  finish(e, add(e, 'the page', '--from', String(page), '--c', '[see] ok', '--repo', 'other'));
+  cutDone(e, page);
+  const told = leaf(e, top, 'A receipt is printed');
+  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today']);
+  release(e, '0.3.0', '--repo', 'other');
+  release(e, '0.3.0');
+  for (const no of [page, told]) e.ok(['drop', String(no), '--why', 'it goes', ...words]);
+  assert.match(group(section(e, '0.4.0', '--repo', 'other'), 'Removed'), /^Removed\n\n- The other page opens\n*$/);
+  assert.match(group(section(e, '0.4.0'), 'Removed'), /^Removed\n\n- A receipt is printed\n*$/);
+}));
+
 test('a batch that edits CHANGELOG.md is refused at its report, and lands once the change is taken out; a release written in its checkout lands', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);

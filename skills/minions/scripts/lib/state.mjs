@@ -2792,6 +2792,16 @@ function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   card.agreed = { text, parts, by: e.by, n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
 }
 
+// what the product does under a requirement: its agreed text without the title and the line for the owner
+const actText = (c) => agreedText({ title: '', criteria: c.criteria, doc: c.doc });
+
+// keeps the stretch in which cutting stood finished, which the release note reads; worded says that only the title or the line for the owner ended it
+function endCut(c, e, worded = false) {
+  if (c.cutDone) (c.cuts ??= []).push({ n: c.cutDone.n, until: e.n, worded, text: c.agreed?.text ?? null });
+  else if (!worded && c.cuts) c.cuts.at(-1).worded = false;
+  c.cutDone = null;
+}
+
 function markBuiltToEarlier(b, req, was, e) {
   for (const c of b.cards.values()) {
     if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id) continue;
@@ -3084,6 +3094,7 @@ function turnIn(b, ch, live, e) {
     const req = REQUIREMENT_PARTS.has(p.what) ? b.cards.get(p.on) : null;
     if (!req || p.what === 'retire') continue;
     keep(req);
+    endCut(req, e);
     if (p.what === 'edit' && p.set) {
       const old = textOf(req);
       turnText(b, req, p.set, own, agreed, e);
@@ -3349,6 +3360,7 @@ const HANDLERS = {
     if (countsAsEdit(e)) c.editN = e.n;
     if (e.follows) return followTitle(b, c, e);
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
+    const act = was != null ? actText(c) : null;
     const old = c.kind === 'requirement' && b.travelling.size ? textOf(c) : null;
     const had = c.refs;
     const owned = c.for === 'owner';
@@ -3377,7 +3389,7 @@ const HANDLERS = {
         return;
       }
       if (!e.carriedBelow) markBuiltToEarlier(b, c, was, e);
-      c.cutDone = null;
+      endCut(c, e, actText(c) === act);
       if (e.by === 'owner' || e.filing) {
         const before = c.agreed.text;
         pinAgreed(c, e, true, keys);
@@ -3418,7 +3430,9 @@ const HANDLERS = {
   },
   'card.cut'(b, e) {
     const c = b.cards.get(e.card);
-    if (c?.kind === 'requirement') c.cutDone = e.open ? null : { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+    if (c?.kind !== 'requirement') return;
+    if (e.open) endCut(c, e);
+    else c.cutDone = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
   },
   'card.source'(b, e) {
     const c = b.cards.get(e.card);
@@ -3570,7 +3584,7 @@ const HANDLERS = {
     c.builtTo = null;
     c.tickedDelivered = null;
     c.deliveryTicks = [];
-    if (c.kind === 'requirement') c.cutDone = null;
+    if (c.kind === 'requirement') endCut(c, e);
   },
   prune(b, e) {
     b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, group: typeof e.group === 'string' ? e.group : null, lifted: null, knocks: [], proposed: e.proposed === true || !!e.change, proposal: e.proposed === true || e.change ? { by: e.by, at: e.at } : null, accepted: null, dropped: null, change: e.change ?? null, ...(Array.isArray(e.outside) && e.outside.length ? { outside: [...new Set(e.outside.map(String))] } : {}) });
