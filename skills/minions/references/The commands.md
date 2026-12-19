@@ -475,6 +475,13 @@ Anyone. Answers what served a thing and what a change would touch, from the reco
 - On its way: each change on its way, with what it alters, its cards and how far each went, what its account names, and the files its landed parts touched.
 - `--repo <name>`: the repository a commit or a file belongs to.
 
+`minions impact <requirement | file> --lines [--repo <name>]`, or `minions impact <file>:<line>[-<line>]`: which lines of the target's code, as it stands now, serve which requirement.
+
+- `--lines`: gives this answer in place of the record's. It is read from git when it is asked for, and it only shows: nothing is refused or changed because of it. A file with a line after it (`<file>:<line>`) gives it without the flag.
+- A file, or some of its lines: the requirements each line comes from, through the landing that brought it and the cards of that landing. A line with none says why: written before the board, brought by a card that named no requirement, or brought by a commit that came with no landing.
+- A requirement: the files and the lines that serve it or a requirement under it, also where later work moved them. One with many cards takes longer, as every file that may hold a line of them is read.
+- A line that a card about the form of the code (`form`) touched or moved still belongs to the requirement it served; the requirement of the rewrite stands beside it.
+
 #### `goal`
 
 His words. Changes the board's goal, the sentence every brief and the session start carry and that the cards serve. Run it when he says the board now aims at something else, not to add work (that is a card), with `--words "<his exact words>"`; the cards stay as they are.
