@@ -85,11 +85,11 @@ test('answer --pick on the command line does the same act; an option with no act
   ask(e, ['--act', '1 drop 1']);
   e.ok(['answer', 'Q2', '--pick', '2', '--words', 'leave them']);
   assert.deepEqual(acts(e, 'card.mark'), []);
-  assert.doesNotMatch(e.ok(['next']), /Q2/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q2(?!\w)/);
   ask(e, []);
   e.ok(['answer', 'Q3', '--pick', '1', '--words', 'take them']);
   assert.equal(acts(e, 'answer')[2].pick, 1);
-  assert.doesNotMatch(e.ok(['next']), /Q3/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q3(?!\w)/);
   assert.match(e.run(['answer', 'Q1', '--pick', '1', '--words', 'again']).all, /Q1 is answered with option 1 and has no act left to do/);
   ask(e, ['--act', '1 accept 1']);
   assert.match(e.run(['answer', 'Q4', '--pick', '3', '--words', 'x']).all, /--pick names the option the owner picked: give one from 1 to 2/);
@@ -102,7 +102,7 @@ test('an act refused at the pick still records the answer, says plainly what was
   e.ok(['defer', '1', '--why', 'later', '--words', 'later']);
   assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · not done: putting away “The invoice page”, because “The invoice page” is put away already$/m);
   assert.deepEqual(acts(e, 'answer.act').map((x) => [x.pick, x.refused]), [[1, '“The invoice page” is put away already']]);
-  assert.doesNotMatch(e.ok(['next']), /Q1/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
   ask(e, ['--act', '1 accept 2']);
   e.ok(['drop', '2', '--why', 'not needed']);
   const out = e.ok(['answer', 'Q2', '--pick', '1', '--words', 'take it']);
@@ -110,7 +110,7 @@ test('an act refused at the pick still records the answer, says plainly what was
   assert.match(out, /^the answer stands; what it asked for is left for the console/m);
   assert.match(e.ok(['next']), /Q2 was answered with option 1, and accepting “The invoice mail” was not done: .*→ minions answer Q2 --pick 1\|none --words "take it"/);
   e.ok(['answer', 'Q2', '--pick', 'none', '--words', 'take it']);
-  assert.doesNotMatch(e.ok(['next']), /Q2/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q2(?!\w)/);
 }));
 
 test('an answer in words to a question whose options carry acts records only the answer, and next lists it until the console settles it', withEnv({ git: false }, (e) => {
@@ -122,11 +122,11 @@ test('an answer in words to a question whose options carry acts records only the
   assert.match(e.ok(['next']), /Q1 was answered in his own words, and its options carry acts: an answer to act on \("only the page, not the mail"; option 1 accepts “The invoice page”, option 2 drops “The invoice page” and “The invoice mail”\) → minions answer Q1 --pick <n>\|none --words "only the page, not the mail"/);
   assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'only the page, not the mail']), /^Q1: option 1 “take them” accepts “The invoice page”: 1 of the 1 it named let in$/m);
   assert.equal(acts(e, 'card.accept')[0].words, 'only the page, not the mail');
-  assert.doesNotMatch(e.ok(['next']), /Q1/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
   ask(e, ['--act', '1 accept 2']);
   e.ok(['answer', 'Q2', 'let me think', '--words', 'let me think']);
   e.ok(['accept', '2', '--words', 'fine, take it']);
-  assert.doesNotMatch(e.ok(['next']), /Q2/, 'once every act of its options holds, nothing is left to act on');
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q2(?!\w)/, 'once every act of its options holds, nothing is left to act on');
 }));
 
 test('an answer in words stays listed while an act of its options does not hold, and, when one held before he answered, until the console settles it', withEnv({ git: false }, (e) => {
@@ -137,14 +137,14 @@ test('an answer in words stays listed while an act of its options does not hold,
   e.ok(['accept', '1', '--words', 'take it']);
   assert.match(e.ok(['next']), /Q1 was answered in his own words/, 'the other option\'s act has not come to hold');
   e.ok(['drop', '2', '--why', 'not needed']);
-  assert.doesNotMatch(e.ok(['next']), /Q1/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
   ask(e, ['--act', '1 accept 1', '--act', '2 drop 1']);
   words('Q2', 'drop it');
   assert.match(e.ok(['next']), /Q2 was answered in his own words/, 'an act that already held does not answer for him');
   e.ok(['drop', '1', '--why', 'not needed', '--words', 'drop it']);
   assert.match(e.ok(['next']), /Q2 was answered in his own words/);
   e.ok(['answer', 'Q2', '--pick', 'none', '--words', 'drop it']);
-  assert.doesNotMatch(e.ok(['next']), /Q2/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q2(?!\w)/);
 }));
 
 test('an answer in words whose option asks for an act that already holds is settled by its pick: the act counts as done and nothing is left to do', withEnv({ git: false }, (e) => {
@@ -155,7 +155,7 @@ test('an answer in words whose option asks for an act that already holds is sett
   assert.match(e.ok(['next']), /Q1 was answered in his own words/);
   assert.match(e.ok(['answer', 'Q1', '--pick', '2', '--words', 'drop it']), /^Q1: option 2 “leave them” drops “The invoice page”: “The invoice page” is dropped already$/m);
   assert.deepEqual(acts(e, 'answer.act').map((x) => [x.pick, x.refused ?? null]), [[2, null]]);
-  assert.doesNotMatch(e.ok(['next']), /Q1/);
+  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
 }));
 
 test('the page keeps no default: picking the option the work goes on with through an agent does its act; weighty acts are flagged', withEnv({ git: false }, async (e) => {

@@ -146,10 +146,13 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
   const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
   const inForce = all.filter((x) => x.inForce != null && x.inForce > since).sort((x, y) => x.inForce - y.inForce);
   const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
+  // a requirement about the form of the code gives the note no line, and a release names it among those it left out
+  const unmarked = (list) => list.filter((x) => !x.req?.form);
   return {
     since: last?.version ?? null,
-    changes: inForce.map((x) => ({ x, cards: x.live.filter(workIn) })),
-    partly: over.map((x) => ({ x, cards: x.landed })),
+    changes: unmarked(inForce).map((x) => ({ x, cards: x.live.filter(workIn) })),
+    partly: unmarked(over).map((x) => ({ x, cards: x.landed })),
+    left: [...inForce, ...over].filter((x) => x.req?.form).map((x) => x.req),
   };
 }
 
@@ -260,7 +263,19 @@ export function leafLine(b, r) {
   return words.join(' ').replace(/\(\s*\)/g, '').replace(/\s+([,;:.)])/g, '$1').replace(/[\s,;:·]+$/, '').trim();
 }
 
-export function leafEntries(b, events, { version = null, repo = null } = {}) {
+// the lines of a version's section: a leaf about the form of the code gives none, whichever way it changed
+export function leafEntries(b, events, opts = {}) {
+  return allLeafEntries(b, events, opts).filter((x) => !x.leaf.form);
+}
+
+// the leaves about the form of the code that the section or the note would have given a line: the release names them as left out
+export function formLeftOut(b, events, { version = null, repo = null } = {}) {
+  const sections = allLeafEntries(b, events, { version, repo }).filter((x) => x.leaf.form).map((x) => x.leaf);
+  const notes = releaseNote(b, { version, repo }).left;
+  return [...new Map([...sections, ...notes].map((r) => [r.id, r])).values()].sort(byNo);
+}
+
+function allLeafEntries(b, events, { version = null, repo = null } = {}) {
   const since = lastRelease(b, repo, version)?.n ?? 0;
   const past = since ? boardAt(b, events, since) : null;
   const here = (c) => (c.repo ?? null) === (repo ?? null);
