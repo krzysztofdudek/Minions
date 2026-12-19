@@ -2029,6 +2029,20 @@ export function cmdCut(ctx) {
   ctx.out(`${card.no} ${open ? 'open for cutting again' : 'cut: nothing more comes from it'} · ${cardLine(ctx, nb.cards.get(card.id))}`);
 }
 
+// the owner's mark of a requirement about the form of the code: a release gives it no line while it stands, and only his words set or take it off
+export function cmdForm(ctx) {
+  const a = ctx.args;
+  const req = parseCards(ctx, [a.pos[0] ?? ''], { what: 'requirement' })[0];
+  if (req.kind !== 'requirement') throw new Refusal(`card ${req.no} is no requirement: only a requirement is marked as about the form of the code`, ctx.cmd(`show ${req.no}`));
+  ctx.requireOwner('form');
+  const off = a.bool('off');
+  if (!!req.form === !off) throw new Refusal(`requirement ${req.no} ${off ? 'is not marked as about the form of the code' : 'is marked as about the form of the code already'}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  ctx.append([{ do: 'card.form', card: req.id, form: !off }]);
+  ctx.out(off
+    ? `requirement ${req.no} is no longer marked as about the form of the code: a release gives it its line again`
+    : `requirement ${req.no} is marked as about the form of the code: a release gives it no line, and names it among the requirements it left out`);
+}
+
 export function cmdMark(ctx, forced) {
   const a = ctx.args;
   const pos = [...a.pos];

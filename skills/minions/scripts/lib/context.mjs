@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
-import { topLevel, isAncestor, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
+import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
@@ -89,6 +89,7 @@ export class Ctx {
 
   board() {
     if (!this._board) {
+      this.boardMark = eventsMark(this.root);
       const events = readEvents(this.root);
       const kept = this.keepsBoard ? keptBoards.get(this.root) : null;
       if (kept && sameEvents(kept.events, events)) return this.take(kept.board.reused());
@@ -105,7 +106,7 @@ export class Ctx {
   take(b) {
     b.oracle = (repo, a, c) => {
       const dir = this.repoDir(repo, { quiet: true });
-      return dir ? isAncestor(dir, a, c) : false;
+      return dir ? holdsCommit(dir, a, c, b.branchOf(repo)) : false;
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;
     b.landing = landingIds(this.root);

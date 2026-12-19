@@ -20,6 +20,7 @@
     sync.json           { "at", "since", "why", "file" }: the last sync of a shared record; "since" while it stands unsynced (7.11)
     shared/events/      the other clones' event files, as sync took them from the record's line (7.11)
     engine.round.json   { "at", "busy", "gap" }: when the engine last made a round and the last gap in its rounds (11.4)
+    push-tries.json     { "tried", "said" }: when a push was last tried and which waits were said, kept between the hub's passes with the engine off (11, step 2)
     pages/<key>.json    the session start's page of a long record, kept with what it was made from (12)
 ```
 
@@ -111,6 +112,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `card.priority` | `card`, `priority` (a whole number from 1, or `null` when cleared), `rank` (the card's place, at the back of the cards that share the number) |
 | `card.done` | `cards[]`, `note` (declared done, for work with no commits); it also ends a card's carrying |
 | `card.home` | `card`, `home` (the requirement of the tree it is placed under, or `null` when the decision model read it as fitting no branch), `hand` (`true` when someone set it by hand), `p` (the decision model's probability), `sift` (the `sift` event of that answer) (6.1, 4.2) |
+| `card.form` | `card` (a requirement), `form` (`true` when the owner marks it as about the form of the code, `false` when he takes the mark off; owner only, 6.1) |
 | `card.carry` | `card`, `carrier` (the thread or agent that carries it outside a batch), `progress` (the absolute path of its progress file), `off` (`true` ends the carrying), `why` (with `off`) (7.8) |
 | `card.changelog` | `card`, `entries` (a list of `{group, line}`, or null). Only an earlier version wrote it: it changes nothing on the card and shows in the feed |
 | `release` | `version`, `date`, `cards[]` (those that landed or were declared done since the version before), `leaves[]` (the requirements whose lines it wrote), `batch` (the batch whose checkout it was written in), `repo`, `description` (the path of the product's description it wrote, when it wrote one) (7.2) |
