@@ -1473,6 +1473,42 @@ function branchSet(repoDir) {
   return r.ok ? new Set(r.out.split('\n').filter(Boolean)) : null;
 }
 
+// A folder whose git link still leads to an existing record is a live checkout of some repository, not a leftover of this one.
+function orphanFolder(wt) {
+  try {
+    const link = path.join(wt, '.git');
+    if (!fs.existsSync(link)) return true;
+    if (fs.statSync(link).isDirectory()) return false;
+    const gitdir = /^gitdir: (.+)$/m.exec(fs.readFileSync(link, 'utf8'))?.[1]?.trim();
+    return !!gitdir && !fs.existsSync(path.resolve(wt, gitdir));
+  } catch {
+    return false;
+  }
+}
+
+// Git drops a checkout's record even when it cannot delete the folder: a folder a landing could not delete (a process still works in it, as on
+// Windows) is then left with nothing to find it by. Its files are the landed commit's, minus those git already deleted; any other file is work nobody committed.
+function leftChanges(repoDir, wt, commit) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-left-'));
+  try {
+    const env = { GIT_WORK_TREE: wt, GIT_INDEX_FILE: path.join(scratch, 'index') };
+    if (!git(repoDir, ['read-tree', commit], { allowFail: true, env }).ok) return null;
+    const r = git(repoDir, ['status', '--porcelain', '--untracked-files=all'], { allowFail: true, env });
+    if (!r.ok) return null;
+    return r.out.split('\n').filter((l) => l && !/^ ?D /.test(l)).map((l) => l.slice(3));
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function removeLeftFolder(ctx, repoDir, wt) {
+  let err = null;
+  try { if (ctx.inside(wt)) process.chdir(repoDir); } catch {}
+  try { fs.rmSync(wt, { recursive: true, force: true }); } catch (e) { err = e; }
+  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+  return fs.existsSync(wt) ? `the checkout ${wt} stays on the disk: ${cut(String(err?.message ?? 'it could not be removed').split('\n')[0], 200)}` : null;
+}
+
 // The checkouts and branches finished batches left on this machine. In a sweep (the engine's), a copy whose commits are found in no
 // other branch stays while one of its cancelled batch's cards is still open. A batch that landed by merge gives its copy up at once;
 // the commits made after its report are kept under a reference of the record. Otherwise the copy is removed as tidy removes it.
@@ -1504,14 +1540,16 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
     const listed = worktreesOf(repoDir);
     const dir = x.worktree ? listed.find((w) => samePath(w.path, x.worktree))?.path ?? null : null;
     if (dir && samePath(dir, listed[0]?.path ?? '')) continue;
+    const left = !dir && x.state === 'landed' && (x.result ?? 'merge') === 'merge' && x.landed?.commit && x.worktree && fs.existsSync(x.worktree) && orphanFolder(x.worktree) ? x.worktree : null;
+    const folder = dir ?? left;
     const branch = x.branch && x.branch !== b.branchOf(x.repo ?? null) && x.branch !== x.landed?.kept && branchHere(repoDir, x.branch) ? x.branch : null;
-    if (!dir && !branch) continue;
-    const user = openUserOf(b, dir, branch);
+    if (!folder && !branch) continue;
+    const user = openUserOf(b, folder, branch);
     if (user) {
-      stay(`B${x.no} ${x.state}: kept ${goneText(dir, branch)}, which B${user.no} works in now`);
+      stay(`B${x.no} ${x.state}: kept ${goneText(folder, branch)}, which B${user.no} works in now`);
       continue;
     }
-    const what = goneText(dir, branch);
+    const what = goneText(folder, branch);
     const landed = x.state === 'landed';
     const working = landed ? null : [...b.agents.values()].find((a) => a.ref === x.id && a.state === 'running' && pidAlive(a.pid));
     if (working) {
@@ -1525,10 +1563,14 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
         continue;
       }
     }
-    const dirty = dir ? dirtyFiles(dir, [ctx.rec]) : [];
+    const dirty = dir ? dirtyFiles(dir, [ctx.rec]) : left ? leftChanges(repoDir, left, x.landed.commit) : [];
+    if (dirty === null) {
+      stay(`B${x.no} ${x.state}: its checkout ${left} stays: git could not compare what it holds with the commit that landed`);
+      continue;
+    }
     if (dirty.length) {
       if (sweep && !dry) releaseBatchEnvironment(ctx, x);
-      stay(`B${x.no} ${x.state}: its checkout ${dir} stays: it holds uncommitted changes in ${filesShown(dirty)}`);
+      stay(`B${x.no} ${x.state}: its checkout ${folder} stays: it holds uncommitted changes in ${filesShown(dirty)}`);
       continue;
     }
     if (dry || sweep) {
@@ -1545,11 +1587,24 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
       }
       if (dry) {
         out.cleared += 1;
-        if (dir) out.checkouts += 1;
+        if (folder) out.checkouts += 1;
         if (branch) out.branches += 1;
         out.lines.push(`B${x.no} ${x.state}: would remove ${what}${work ? `; ${keptNote(work, { landed, branch, dry: true })}` : ''}`);
         continue;
       }
+    }
+    if (left) {
+      const stays = removeLeftFolder(ctx, repoDir, left);
+      if (stays) {
+        stay(`B${x.no} ${x.state}: ${stays}`);
+        continue;
+      }
+      if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
+      out.cleared += 1;
+      out.checkouts += 1;
+      if (branch) out.branches += 1;
+      out.lines.push(`B${x.no} ${x.state}: removed ${what}`);
+      continue;
     }
     const res = retireCheckout(ctx, x, repoDir, dir, { landed, branch });
     if (res.warn) {
