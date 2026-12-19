@@ -18,6 +18,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import { makeLeadSender } from './leadthread.mjs';
+import { leadSilence } from './watch.mjs';
 import {
   PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
 } from './server.mjs';
@@ -148,7 +149,7 @@ export function boardSummary(root, hubPid = process.pid, held = null) {
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
-      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
+      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), silence: leadSilence(ctx), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
       engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, answered, intake: intakeOf(ctx, b), error: null,
     };
   } catch (e) {
