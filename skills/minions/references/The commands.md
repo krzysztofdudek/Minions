@@ -1198,7 +1198,7 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 - `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
 - `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
 - `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
-- `done <n> --where "…"`: records an agreed item as out, with its link or place. `--at "…"` is when it went out; without it, now.
+- `done <n>` on an item: records an agreed one as out. `--where "…"` is its link or place, and `--at "…"` when it went out; without it, now.
 
 ### Run the board
 
