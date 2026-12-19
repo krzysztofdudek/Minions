@@ -98,7 +98,7 @@ test('all parts turn in the one write that lands the last card, a retired requir
   assert.equal(retired.mark, 'dropped');
   assert.equal(retired.retired.change, fold(e.events()).find('change', 1).id);
   assert.match(e.ok(['show', '3']), /^retired by C1 on \d{4}-\d{2}-\d{2}, replaced by requirement 6: it promises nothing, nobody judges work against it, and it stays in the record with that change/m);
-  assert.ok(!ruleHolds(e, 1) && !ruleHolds(e, 2) && ruleHolds(e, 4) && ruleHolds(e, 5));
+  assert.ok(!ruleHolds(e, 1) && !ruleHolds(e, 2) && ruleHolds(e, 4) && !ruleHolds(e, 5), 'D5 ends D2 with nothing in its place, so it holds no rule');
   assert.deepEqual(rule(e, 3).scope, ['worker']);
   assert.equal(pruneHolds(e, 1), true);
   assert.equal(e.json(['show', 'C1']).state, 'in force');
