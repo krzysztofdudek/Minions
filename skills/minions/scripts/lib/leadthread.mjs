@@ -4,7 +4,7 @@ import { spawn } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { eventsMark } from './store.mjs';
 import { realMs } from './clock.mjs';
-import { watchEvents, leadThread, reactionLine, lookOf, SENT_FILE } from './watch.mjs';
+import { watchEvents, leadThread, reactionLine, lookOf, silentSince, SENT_FILE } from './watch.mjs';
 import { ownerItemLines } from './views.mjs';
 import { readJson, writeJson, nowIso, cut } from './util.mjs';
 
@@ -54,7 +54,7 @@ function boardCtx(root, env) {
 
 // Sends the events of a board's watch to its lead's thread, each once, and one message at a time: the board keeps the keys it sent in its own folder, so a restart
 // of the hub sends none of them again, and forgets a key that is gone from the watch. The events that come while the lead has run no command since the last
-// message wait and join the next one, which goes once the lead has run a command.
+// message wait and join the next one, which goes once the lead has run a command, or once it has run none for lead.silent minutes after that message.
 export function makeLeadSender({ env = process.env, send = sendToThread, say = () => {}, now = realMs } = {}) {
   const looks = new Map();
   const busy = new Set();
@@ -82,8 +82,9 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
     const keys = new Set(items.map((it) => it.key));
     const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
     const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
-    const held = same && state.last != null && state.last.look === look;
-    if (!fresh.length || held) {
+    const silent = silentSince(state, thread, look);
+    const quiet = silent != null && at - Date.parse(silent) >= b.config.get('lead.silent') * 60000;
+    if (!fresh.length || (silent != null && !quiet)) {
       if (Object.keys(sent).length !== Object.keys(before).length) writeJson(file, { thread, sent, last: same ? state.last ?? null : null });
       return 0;
     }
@@ -93,7 +94,7 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
       say(root, `the watch's events could not be sent to the T3 thread ${thread}: ${cut(r.said.split('\n')[0] ?? '', 200)}`);
       return 0;
     }
-    const stamp = nowIso();
+    const stamp = nowIso(new Date(now()));
     for (const it of fresh) sent[it.key] = stamp;
     writeJson(file, { thread, sent, last: { look, at: stamp } });
     return fresh.length;

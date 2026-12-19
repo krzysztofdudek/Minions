@@ -39,6 +39,7 @@ import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, write
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
+import { refuseUnsent, itemStageText } from './owed.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
 import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd } from './bring.mjs';
@@ -741,6 +742,7 @@ export function missingText(ctx, card) {
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
   if (!st.reviewOk) parts.push('a review the policy requires');
+  for (const d of b.itemsToGo(card)) parts.push(`${b.label(d)} ${itemStageText(d)}`);
   return parts.join(', ') || 'nothing';
 }
 
@@ -1331,7 +1333,11 @@ function editNeedsOwner(b, card, set) {
 function refuseIntoMatter(ctx, card, set) {
   const b = ctx.board();
   const next = { ...card, ...set };
-  if (!isMatter(next)) return;
+  if (!isMatter(next)) {
+    const items = b.itemsOf(card);
+    if (items.length) throw new Refusal(`card ${card.no} holds what goes out (${items.map((d) => b.label(d)).join(' ')}), and only a matter, work that does not change the product, holds it; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+    return;
+  }
   const was = isMatter(card);
   const held = was ? [...card.from_cards, ...card.related] : [];
   const reqs = requirementsNamed(b, [...next.from_cards, ...next.related].filter((id) => !held.includes(id)));
@@ -3156,6 +3162,7 @@ export function cmdDone(ctx) {
     if (b.inOpenBatch(c) && workGone(ctx, b.batchOf(c))) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, which can no longer report it: ${workGoneText(b.batchOf(c))}; cancel the batch, and its cards go back to Ready, where this one can be done`, workGoneMove(ctx, b.batchOf(c)));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);
+    refuseUnsent(ctx, c);
     if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
@@ -3272,6 +3279,7 @@ export function cmdTick(ctx) {
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
       if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped`, ctx.cmd(`reopen ${card.no} --why "…" --words "…"`));
+      refuseUnsent(ctx, card);
       ctx.append([...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
       ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
       return;

@@ -218,6 +218,9 @@ export class Holders {
       return none('a criterion nobody checks');
     });
     if (!st.reviewOk) waits.push(this.look(card));
+    // with items the last one out closes the matter, whatever else waits
+    const items = b.itemsToGo(card);
+    if (items.length) return held(items.some((d) => !d.agreed) ? `the owner, whose yes ${items.filter((d) => !d.agreed).map((d) => b.label(d)).join(' ')} waits for before it goes out` : `a caller with access to the place, or the owner, who sends ${items.map((d) => b.label(d)).join(' ')}`);
     return this.all(waits);
   }
 

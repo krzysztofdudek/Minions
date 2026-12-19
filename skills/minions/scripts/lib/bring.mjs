@@ -15,7 +15,7 @@ const listed = (keys) => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 };
 
-const given = (v) => (Array.isArray(v) ? v.some((x) => given(x)) : v != null && (typeof v === 'object' || String(v).trim() !== ''));
+export const given = (v) => (Array.isArray(v) ? v.some((x) => given(x)) : v != null && (typeof v === 'object' || String(v).trim() !== ''));
 const textOfInput = (inp) => Object.keys(TEXT_NAMES).filter((k) => given(inp[k]));
 export const textFlags = (args) => Object.keys(TEXT_FLAGS).filter((f) => args.has(f)).map((f) => TEXT_FLAGS[f]);
 
@@ -74,15 +74,24 @@ export function failingTest(ctx, name, brings, { repo = null, where = '' } = {})
   return { test, check };
 }
 
-// what a defect names is what it breaks; his agreement of that criterion lets in the one the session that leads the board files
-function brokenBy(ctx, brings) {
-  const b = ctx.board();
+export function brokenAt(b, brings) {
   const at = brings.find((x) => x.criteria.length) ?? brings[0];
   const req = b.cards.get(at.ref);
   const n = at.criteria[0] ?? null;
-  const breaks = { ref: req.id, ...(n ? { criterion: n } : {}), quote: n ? req.criteria[n - 1].text : req.title };
-  if (!n) return { breaks, under: null };
-  const why = unprovable(b, req) ?? (b.onItsWay(req).some((w) => w.part.what === 'new') ? 'is on its way, with no text in force yet' : null);
+  return { ref: req.id, ...(n ? { criterion: n } : {}), quote: n ? req.criteria[n - 1].text : req.title };
+}
+
+// why nothing in force is agreed on a requirement, or null
+export const notAgreed = (b, req) => unprovable(b, req) ?? (b.onItsWay(req).some((w) => w.part.what === 'new') ? 'is on its way, with no text in force yet' : null);
+
+// what a defect names is what it breaks; his agreement of that criterion lets in the one the session that leads the board files
+function brokenBy(ctx, brings) {
+  const b = ctx.board();
+  const breaks = brokenAt(b, brings);
+  if (!breaks.criterion) return { breaks, under: null };
+  const req = b.cards.get(breaks.ref);
+  const n = breaks.criterion;
+  const why = notAgreed(b, req);
   const agent = ctx.agentHere();
   return { breaks, under: { req, n, agreed: !why && !agent && ctx.isSession, why: why ? `requirement ${req.no} ${why}` : agent ? `${agent}, an agent of this board, filed it` : !ctx.isSession ? 'it was not filed by the session that leads the board' : null } };
 }

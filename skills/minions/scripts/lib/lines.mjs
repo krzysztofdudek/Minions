@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { git, holdsCommit, revParse } from './git.mjs';
+import { git, holdsCommit, revParse, deadlineOf, underDeadline } from './git.mjs';
 import { spawn } from './spawns.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, plural, cut, short } from './util.mjs';
@@ -16,6 +16,7 @@ const RANGE = /^(.+):(\d+)(?:-(\d+))?$/;
 const COMMON = 8;
 const MOVED_SCORE = 20;
 const ALIKE = 0.6;
+export const LINES_WAIT_MS = 20000;
 
 // the parents of every commit the target holds
 function historyOf(dir, tip) {
@@ -365,32 +366,102 @@ function rangesOf(nos) {
   return out;
 }
 
-async function ofRequirement(ctx, r, only) {
+function planOf(ctx, r, only) {
   const b = ctx.board();
   const under = (q) => q.id === r.id || b.lineage(q).has(r.id);
   const landed = [...b.batches.values()].filter((x) => x.landed?.commit && !x.reverted && (x.active ?? x.cards).some((id) => b.cards.get(id) && b.lineage(b.cards.get(id)).has(r.id) || (x.landed.served?.[id]?.requirements ?? []).some((q) => b.cards.get(q.requirement) && under(b.cards.get(q.requirement)))));
   const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? null))];
   const targets = [];
-  const files = [];
+  const maps = [];
   for (const repo of repos) {
     const map = new LineMap(ctx, repo);
     targets.push({ ...(repo ? { repo } : {}), target: map.branch, at: map.tip });
     const serves = (sha) => map.about(sha).reqs.some(under);
     const shas = [...map.parents.keys()].filter(serves);
-    if (!shas.length) continue;
-    const may = map.candidates(shas);
-    map.ready = await blameMany(map.dir, map.tip, may);
+    maps.push({ repo, map, serves, may: shas.length ? map.candidates(shas) : [] });
+  }
+  return { card: r, what: { kind: 'requirement', no: r.no, title: r.title }, targets, landed: landed.length, maps };
+}
+
+function linesOfPlan(plan) {
+  const files = [];
+  const alone = (map, sha) => {
+    const reqs = map.about(sha).reqs;
+    return reqs.length > 0 && reqs.every((q) => q.id === plan.card.id);
+  };
+  for (const { repo, map, serves, may } of plan.maps) {
     for (const file of may) {
       const own = [];
       const rewritten = [];
+      const left = [];
       (map.trace(map.tip, file) ?? []).forEach((l, i) => {
-        if (serves(l.sha)) own.push(i + 1);
-        else if (l.rewritten && serves(l.rewritten)) rewritten.push(i + 1);
+        if (serves(l.sha)) {
+          own.push(i + 1);
+          if (alone(map, l.sha)) left.push(i + 1);
+        } else if (l.rewritten && serves(l.rewritten)) rewritten.push(i + 1);
       });
-      if (own.length || rewritten.length) files.push({ ...(repo ? { repo } : {}), file, count: own.length, lines: rangesOf(own), rewritten: rangesOf(rewritten) });
+      if (own.length || rewritten.length) files.push({ ...(repo ? { repo } : {}), file, count: own.length, lines: rangesOf(own), rewritten: rangesOf(rewritten), left: rangesOf(left) });
     }
   }
-  return { what: { kind: 'requirement', no: r.no, title: r.title }, targets, landed: landed.length, files };
+  return files;
+}
+
+async function ofRequirement(ctx, r, only) {
+  const plan = planOf(ctx, r, only);
+  for (const { map, may } of plan.maps) if (may.length) map.ready = await blameMany(map.dir, map.tip, may);
+  const files = linesOfPlan(plan).map(({ left, ...f }) => f);
+  return { what: plan.what, targets: plan.targets, landed: plan.landed, files };
+}
+
+function readNow(ctx, r, dl, only = null) {
+  const before = dl.missed;
+  let x = null;
+  try {
+    x = underDeadline(dl, () => {
+      const plan = planOf(ctx, r, only);
+      return { plan, files: linesOfPlan(plan) };
+    });
+  } catch (e) {
+    if (!e.git && !(e instanceof Refusal)) throw e;
+    dl.missed += 1;
+  }
+  return dl.missed === before ? x : null;
+}
+
+const CUT_FILES = 3;
+const whereOf = (plan) => plan.targets.map((t) => `${t.repo ? `${t.repo} ` : ''}${t.target} at ${short(t.at)}`).join(', ');
+const fileRow = (f, ranges) => `  ${f.repo ? `${f.repo}: ` : ''}${f.file}: ${rangesText(ranges, 6)}`;
+const countOf = (ranges) => ranges.reduce((n, [x, y]) => n + y - x + 1, 0);
+
+export function briefCodeLines(ctx, r, dl, reads = true) {
+  const head = `requirement ${r.no} · ${cut(r.title, 80)}`;
+  const cmd = ctx.cmd(`impact ${r.no} --lines`);
+  if (!reads) return [`${head}: its lines: ${cmd}`];
+  const x = readNow(ctx, r, dl);
+  if (!x) return [`${head}: the map gave no answer here: ${cmd}`];
+  if (!x.plan.landed) return [`${head}: no line comes from it: no card under it has landed`];
+  const own = x.files.filter((f) => f.count);
+  if (!own.length) return [`${head}: no line on ${whereOf(x.plan)} comes from it: none of what its cards brought is there today`];
+  const rest = own.length - CUT_FILES;
+  return [
+    `${head}: serves it on ${whereOf(x.plan)}: ${plural(own.reduce((n, f) => n + f.count, 0), 'line')} in ${plural(own.length, 'file')}`,
+    ...own.slice(0, CUT_FILES).map((f) => fileRow(f, f.lines)),
+    ...(rest > 0 ? [`  … ${plural(rest, 'more file')}: ${cmd}`] : []),
+  ];
+}
+
+export function leftCodeLines(ctx, r) {
+  const cmd = ctx.cmd(`impact ${r.no} --lines`);
+  const x = readNow(ctx, r, deadlineOf(LINES_WAIT_MS));
+  if (!x) return [`the code it left: the map gave no answer here: ${cmd}`];
+  const left = x.files.filter((f) => f.left.length);
+  if (!left.length) return ['no line is left by it: none of the code that served only it is on the target today'];
+  const rest = left.length - CUT_FILES;
+  return [
+    `the code that served only it, as a proposal to look through; the board removes nothing: ${plural(left.reduce((n, f) => n + countOf(f.left), 0), 'line')} in ${plural(left.length, 'file')} on ${whereOf(x.plan)}`,
+    ...left.slice(0, CUT_FILES).map((f) => fileRow(f, f.left)),
+    ...(rest > 0 ? [`  … ${plural(rest, 'more file')}: ${cmd}`] : []),
+  ];
 }
 
 const ASK = 'impact <requirement | file | file:<line>> --lines';

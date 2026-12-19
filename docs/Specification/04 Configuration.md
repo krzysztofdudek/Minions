@@ -54,6 +54,7 @@ Configuration is the fold of `config` events over these defaults.
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `wait.limit` | `30` | minutes a wait nobody holds (9) may last before it goes to the lead to decide (11.1, step 7a; 11.5) |
 | `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout, a change in its T3 thread) before it counts as a wait nobody holds (9); a T3 thread that changed in the last ten minutes is never silent, whatever this is set to |
+| `lead.silent` | `60` | minutes the lead's T3 thread may run no command after the hub's last message to it before all that waits for it goes to it in one message (the board's page and the hub show the silence meanwhile) |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `branches` | `{name}` | pattern for the names of the branches the tool makes (a batch's, a shown result's, a revert's), with `{name}` where the name of the work goes, such as `feature/{name}`; `branches.<name>` says it for the repository `repo add` named so; a pattern without `{name}`, or one that makes no valid branch name, is refused; no name carries the tool's name, a label or the loop (7.4) |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
@@ -98,6 +99,7 @@ One table holds his acts, and these always need his words:
 - agreeing what a requirement promises or a change to it, and the setting of a branch; on an accepted requirement, an edit that changes its agreed text;
 - putting a pruning in force, and lifting one;
 - moving another board's requirements and cards onto this one, rewriting commits, and the table of what is owed outside (6.8);
+- agreeing what goes out from a matter, for exactly its text, and taking back an item he agreed (6.8);
 - his tick, sending back what he did not tick, and removing or changing an `[owner]` criterion of an accepted card;
 - his answer to a question or another item on his list (`later`, not yet and now, among them), the board's first question on tracing its work (`trace`), and what the lead does with an event of the watch (`watch react`).
 
