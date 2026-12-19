@@ -1396,7 +1396,7 @@ function takeBackLinks(ctx, card, set) {
       throw new Refusal(`card ${card.no} did not come from card ${t.no}`, ctx.cmd(`show ${card.no}`));
     }
     set.from_cards = from.filter((id) => !fromTargets.some((t) => t.id === id));
-    lastBacking(ctx, { ...card, ...set }, set.from_cards, fromTargets);
+    lastBacking(ctx, { ...card, ...set, from_cards: card.from_cards }, set.from_cards, fromTargets);
   }
   if (relatedTargets.length) {
     const related = set.related ?? card.related;
