@@ -1,9 +1,8 @@
-import { changeCards } from './state.mjs';
+import { changeCards, changeParts, fold } from './state.mjs';
 import { doorOn, exempt, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
-import { changelogText, changelogTexts } from './changelog.mjs';
 import { cut, plural } from './util.mjs';
 
 // What a release would ship that no text in force describes, read from the record at the gate and at the release. A change is either one that
@@ -138,34 +137,25 @@ export function olderTrend(b, count) {
   return parts.join(' · ');
 }
 
-// The note: the changes that came into force since the last release, each with its cards' lines under it, and the parts of a change partly landed
-// that his words released over. Beside it what does not pair up: a card's line with no change in force behind it, a change in force with no line.
+// The note: the changes that came into force since the last release, each with the cards that brought it, and the parts of a change partly
+// landed that his words released over.
 export function releaseNote(b, { version = null, repo = null } = {}) {
   const last = lastRelease(b, repo, version);
   const since = last?.n ?? 0;
   const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
-  const lineOf = (c) => (c.changelog && (!c.released || c.released.version === version) ? c.changelog : null);
-  const lined = (x, cards) => cards.map((c) => ({ card: c, line: lineOf(c), out: !lineOf(c) && c.changelog && c.released ? c.released.version : null }));
   const inForce = all.filter((x) => x.inForce != null && x.inForce > since).sort((x, y) => x.inForce - y.inForce);
   const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
-  const note = {
+  return {
     since: last?.version ?? null,
-    changes: inForce.map((x) => ({ x, cards: lined(x, x.live.filter(workIn)) })),
-    partly: over.map((x) => ({ x, cards: lined(x, x.landed) })),
+    changes: inForce.map((x) => ({ x, cards: x.live.filter(workIn) })),
+    partly: over.map((x) => ({ x, cards: x.landed })),
   };
-  const traced = !!b.doorStart && doorOn(b);
-  const behind = new Set([...inForce, ...over].flatMap((x) => x.live.map((c) => c.id)));
-  const restores = (c) => !unbacked(b, c, { light: true }) && nearestRequirements(b, c).some((r) => tenseOf(b, c, r) === 'restores');
-  note.lineAlone = traced ? [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && lineOf(c) && workIn(c) && workN(c) > b.doorStart.n && !behind.has(c.id) && !restores(c)).sort(byNo) : [];
-  const allNone = (x) => x.live.length > 0 && x.live.every((c) => c.changelogNone);
-  note.changeAlone = traced ? inForce.filter((x) => x.inForce > b.doorStart.n && !x.live.some((c) => c.changelog) && !allNone(x)) : [];
-  return note;
 }
 
 export function noteLines(b, note) {
   const out = [];
   const label = (x) => changeTitle(b, x);
-  const cards = (list) => list.flatMap(({ card, line, out: v }) => (line ? line.map((x) => `    ${card.no} · ${changelogText(x)}`) : [`    ${card.no} · ${v ? `${changelogTexts(card.changelog).join(' · ')} (went out with ${v})` : 'no line'}`]));
+  const cards = (list) => list.map((card) => `    ${card.no} · ${cut(card.title, 70)}`);
   out.push(`came into force since ${note.since ?? 'the start'}: ${note.changes.length ? plural(note.changes.length, 'change') : 'nothing'}`);
   for (const y of note.changes) out.push(`  ${label(y.x)}${y.x.req?.plain ? `: ${y.x.req.plain}` : ''}`, ...cards(y.cards));
   if (note.partly.length) {
@@ -176,15 +166,77 @@ export function noteLines(b, note) {
 }
 
 export function noteJson(b, note) {
-  const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.x.landed.length, of: y.x.live.length, cards: y.cards.map(({ card, line, out: v }) => ({ no: card.no, lines: line ? changelogTexts(line) : null, ...(v ? { went_out: v } : {}) })) });
-  return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change), line_alone: note.lineAlone.map((c) => c.no), change_alone: note.changeAlone.map((x) => (x.ch ? `C${x.ch.no}` : `requirement ${x.req.no}`)) };
+  const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.x.landed.length, of: y.x.live.length, cards: y.cards.map((card) => card.no) });
+  return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change) };
 }
 
-// what does not pair up in the note, as the gate names it
-export function unpairedLines(ctx, note) {
-  const b = ctx.board();
+// A version's section of the changelog is made from the leaves of the requirement tree, never from cards: each leaf that a card landed since the
+// last version brought gives one line, in Added when it was not delivered at that version, in Changed when it was delivered under an earlier agreed
+// text, in Fixed when it was delivered and a defect brought it; each leaf retired since gives one in Removed. The board as it stood at the last
+// version is folded again from the record up to that release.
+const isLeaf = (b, r) => r.kind === 'requirement' && !b.holdsOthers(r);
+const retired = (b, r) => r.mark === 'dropped' || b.prunedBy(r).length > 0;
+const deliveredOn = (b, r) => !!r && isLeaf(b, r) && !!r.accepted && !retired(b, r) && b.requirementState(r).delivered;
+
+function boardAt(b, events, n) {
+  if (!n) return null;
+  const past = fold(events.filter((e) => e.n <= n));
+  past.oracle = b.oracle;
+  past.landing = b.landing;
+  return past;
+}
+
+// the leaves a card serves: those it came from, and those a change it travels with adds or changes
+function leavesOf(b, card) {
+  const out = new Map();
+  for (const r of nearestRequirements(b, card)) out.set(r.id, r);
+  for (const ch of b.changes.values()) {
+    if (!ch.travels || ch.dropped || !ch.cards.includes(card.id)) continue;
+    for (const p of changeParts(ch)) {
+      const r = (p.what === 'new' || p.what === 'edit') && b.cards.get(p.on);
+      if (r) out.set(r.id, r);
+    }
+  }
+  return [...out.values()].filter((r) => isLeaf(b, r));
+}
+
+// a line of the changelog names no card and no board label: a title that ends in the numbers of cards, or holds a label, is written without them
+export function leafLine(b, r) {
+  const nos = new Set([...b.cards.values()].map((c) => String(c.no)));
+  const words = r.title.replace(/\b[BCDPV]\d+\b/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+  while (words.length > 1 && nos.has(words.at(-1))) words.pop();
+  return words.join(' ');
+}
+
+export function leafEntries(b, events, { version = null, repo = null } = {}) {
+  const last = lastRelease(b, repo, version);
+  const since = last?.n ?? 0;
+  const past = boardAt(b, events, since);
+  const inForce = inForceTest(b);
+  const brought = new Map();
+  for (const c of b.cards.values()) {
+    if (c.kind === 'requirement' || c.mark === 'dropped' || !workIn(c) || workN(c) <= since || (c.repo ?? null) !== (repo ?? null)) continue;
+    for (const r of leavesOf(b, c)) {
+      if (!r.accepted || retired(b, r) || !inForce(r)) continue;
+      if (!brought.has(r.id)) brought.set(r.id, { leaf: r, cards: [] });
+      brought.get(r.id).cards.push(c);
+    }
+  }
   const out = [];
-  if (note.lineAlone.length) out.push(`release note: ${plural(note.lineAlone.length, 'card line')} with no change in force behind ${note.lineAlone.length === 1 ? 'it' : 'them'}: ${note.lineAlone.map((c) => `${c.no} (${changelogTexts(c.changelog).join(' · ')})`.slice(0, 120)).join(' · ')}; the line goes out once its change is in force, or it moves to the card that brings one (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
-  if (note.changeAlone.length) out.push(`release note: ${plural(note.changeAlone.length, 'change')} in force with no line: ${note.changeAlone.map((x) => changeTitle(b, x)).join(' · ')}; one of its cards carries it (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
-  return out;
+  for (const { leaf, cards } of brought.values()) {
+    const was = past?.cards.get(leaf.id) ?? null;
+    const group = !deliveredOn(past, was) ? 'added' : was.agreed?.text !== leaf.agreed?.text ? 'changed' : cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
+    if (group) out.push({ group, line: leafLine(b, leaf), leaf, cards: cards.sort(byNo) });
+  }
+  if (past) {
+    for (const r of b.cards.values()) {
+      if (r.kind !== 'requirement' || !retired(b, r) || (r.repo ?? null) !== (repo ?? null)) continue;
+      if (deliveredOn(past, past.cards.get(r.id))) out.push({ group: 'removed', line: leafLine(b, r), leaf: r, cards: [] });
+    }
+  }
+  return out.sort((x, y) => byNo(x.leaf, y.leaf));
+}
+
+export function entryText(x) {
+  return `${x.leaf.no} · ${x.group} · ${x.line}${x.cards.length ? ` · by ${x.cards.map((c) => c.no).join(' ')}` : ''}`;
 }
