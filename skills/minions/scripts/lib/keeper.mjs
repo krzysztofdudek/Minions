@@ -95,7 +95,7 @@ export async function lookAtKeeper(env, name, keeper) {
   return { answers: false, cause: c.cause, text: causeText(env, name, keeper, c) };
 }
 
-const hold = (me, id, holds) => ({ id, machine: me.machine, cmd: me.cmd, ...(me.board ? { board: me.board } : {}), ...(me.batch ? { batch: me.batch } : {}), ...(me.folder ? { folder: me.folder } : {}), ...(holds ? { holds: true } : {}) });
+const hold = (me, id, holds) => ({ id, machine: me.machine, cmd: me.cmd, ...(me.board ? { board: me.board } : {}), ...(me.batch ? { batch: me.batch } : {}), ...(me.folder ? { folder: me.folder } : {}), ...(me.first ? { first: true } : {}), ...(holds ? { holds: true } : {}) });
 const sinceMs = (e) => {
   const t = Date.parse(e?.since);
   return Number.isFinite(t) ? t : realMs();
@@ -106,7 +106,9 @@ const usersOf = (json) => (Array.isArray(json?.using) ? json.using.filter((e) =>
 // the resource's setting decides: run gives { local } at once, and the command takes its place in this machine's own queue; wait goes on
 // asking, saying so every so often. A keeper that answered and then went quiet gets a while before the setting applies. This machine keeps
 // its own entry in its table the whole time, so that it knows the command waits or holds there.
-export async function waitAtKeeper({ env, name, id, me, keeper, setting, say, nap, stopped }) {
+export async function waitAtKeeper({ env, name, id, me, keeper, setting, say, nap, stopped, texts = {} }) {
+  const waiting = texts.waiting ?? ((w) => waitText(name, w, keeper));
+  const waited = texts.waited ?? ((s) => `minions: waited ${secs(s)} for ${name}, and runs now`);
   const started = realMs();
   let lastAnswer = null;
   let told = null;
@@ -125,7 +127,7 @@ export async function waitAtKeeper({ env, name, id, me, keeper, setting, say, na
       const json = c.answer;
       if (json.state === 'granted') {
         mirror(env, name, id, me, { keeper, using: true });
-        if (toldWaiting || told) say(`minions: waited ${secs((realMs() - started) / 1000)} for ${name}, and runs now`);
+        if (toldWaiting || told) say(waited((realMs() - started) / 1000));
         return { granted: true };
       }
       const users = usersOf(json);
@@ -133,7 +135,7 @@ export async function waitAtKeeper({ env, name, id, me, keeper, setting, say, na
       mirror(env, name, id, me, { keeper, using: false, users, ahead });
       if (!toldWaiting) {
         toldWaiting = true;
-        say(waitText(name, { using: users, ahead }, keeper));
+        say(waiting({ using: users, ahead }));
       }
     } else {
       const quiet = c.cause === 'silent' && lastAnswer != null && now - lastAnswer < quietMs(env);
