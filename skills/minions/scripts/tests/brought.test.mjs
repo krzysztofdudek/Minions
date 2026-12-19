@@ -217,7 +217,7 @@ test('a test a report names on a card stands on the criterion of the requirement
   const open = e.ok(['dispatch', '3', '--by', 'lead']);
   const wt = wtOf(open);
   assert.match(open, /^B1 open/m);
-  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'invoices-add-up-criterion-1', 'the branch is named by the requirement and holds no number of the board');
+  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'invoices-add-up', 'the branch is named by the work of the card, not by the criterion it brings, and holds no number of the board');
   results(e, ['totals passed', 'rounding passed'], wt);
   const r = report(e, 'B1', wt, { 3: { state: 'done', proof: 'the totals test passes', tests: { '3.1': ['totals'] } } });
   assert.equal(r.code, 0, r.all);

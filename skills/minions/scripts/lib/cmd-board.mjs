@@ -21,6 +21,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily, sortTags } from './tags.mjs';
+import { findingWorkTags } from './proposals.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
@@ -1969,8 +1970,11 @@ export function cmdAccept(ctx) {
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
   }
-  const under = underArg(ctx, cards);
   const fresh = cards.filter((c) => !c.accepted);
+  const agreed = fresh.filter((c) => c.kind === 'requirement');
+  // a requirement this act agrees counts as agreed while the act's other cards are judged: one yes takes both in
+  if (agreed.length && agreed.length < fresh.length) ctx.judgeAfter([{ do: 'card.accept', cards: agreed.map((c) => c.id), tests: OWN_TESTS }]);
+  const under = underArg(ctx, cards);
   const { ok, held } = sortAtDoor(ctx, fresh, { under, words: ctx.isOwner });
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
   if (held.length && !ok.length && !again.length) throw doorRefusal(ctx, held);
@@ -1978,14 +1982,21 @@ export function cmdAccept(ctx) {
   refuseOpenNew(ctx, brought.reqs);
   brought.changes.forEach((ch) => readyToAgree(ctx, ch));
   const todo = [...ok, ...brought.reqs];
+  const workTags = todo.flatMap((c) => {
+    const tags = findingWorkTags(b, c);
+    return tags.length ? [{ do: 'card.edit', card: c.id, set: { tags: sortTags([...c.tags, ...tags]) } }] : [];
+  });
   if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
+  // the act records what it judged, so the board reads the record from here on
+  ctx.ahead = null;
   ctx.append([
     ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...workTags,
     ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];

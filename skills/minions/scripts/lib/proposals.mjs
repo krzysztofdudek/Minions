@@ -20,6 +20,14 @@ export function sameProposal(b, title) {
   return t ? [...b.cards.values()].find((c) => open(c) && !c.mark && loose(c.title) === t) ?? null : null;
 }
 
+// the tags a finding that is no proposal takes in with the owner's yes: the series and engine tags of the work it was found in, which a rule that lets it in gives it at once
+export function findingWorkTags(b, card) {
+  const src = card.finding && !card.beyond && !card.argues && card.from ? b.entity(card.from) : null;
+  const work = src?.kind_ === 'review' ? b.cardsOf(b.reviewScope(src)) : src?.kind_ === 'batch' ? b.cardsOf(src.cards) : [];
+  const have = b.seriesTags();
+  return b.inheritedTagsOf(work).filter((t) => have.includes(t) && !b.tagInClosedBranch(t) && !card.tags.includes(t));
+}
+
 export function proposalTarget(b, card) {
   return isProposal(card) && !card.mark;
 }
