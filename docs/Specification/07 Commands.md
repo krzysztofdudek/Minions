@@ -337,6 +337,7 @@ boundaries and rules for you:
 - D2 (owner: "do not wait for me"): …
 ```
 
+  Moves that differ only in the card, batch or question they name print as one line: the number reads `…`, and the line ends with the count and the command that lists exactly those items, as in `B… came back: landing check red (R31) · 3 batches → minions list batches 12 13 14`. A line is one move or one such group, and the JSON of `next` still lists each move.
   The `on the owner` line is the one line about him: how many questions to him are written and how many things wait to be written up for him, both given when either is above zero (the entries of `to be written up for you` in `owner`: a question asked without its five parts and each thing that waits for whoever leads the board, the ideas without a plain line and those about work he commissioned among them), then how many ideas with a plain line wait for his word to accept or put away, then his own tasks and the pull requests to merge when there are any, and `minions owner`.
   With none of these there is no line.
   With `deliver pr` the `on the owner` line counts the batches whose pull request is recorded and that the owner merges (`merge.by`, 7.7.1 item 11), and the areas they hold (`2 pull requests to merge, holding 1 area`); `owner` lists them under that line, one each with its cards, area, address, the branch it goes into when that is not the target, and the batch it stands on, and under it whether it can be merged now or is still in care, with its last look (`can be merged now: said by w3 12 minutes ago: gates green · no remark · can be merged`; `seen by the tool (pr.status) …` when the tool ran the owner's command), and `owner --json` and `board --json` carry them as `merges` (10.2), each with `can`, `look` and `joined`.
@@ -400,6 +401,7 @@ boundaries and rules for you:
   `--json` gives `{ ref, system, key, stand, columns, cards: [{ no, title, column, kind, class, refs }] }`.
   A card's own `show` prints its references as `refs: …`.
 - `list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`: one line each.
+  With `cards`, `batches` or `questions`, the numbers that follow print only those items: `list cards 3 4`, or `list batches B12` with the letter. Numbers after another kind, or a word that is no number, are refused.
   `list findings` lists the findings agents filed that wait in `ideas` for the owner (6.2), in the board's order, each with its plain line; `--json` gives `findings`, each card with its `column`.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
   `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.

@@ -5,7 +5,7 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
 import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
-import { computeMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
@@ -371,11 +371,16 @@ export function untaggedNote(ctx, card, agent = !!ctx.agentHere()) {
   return `${head} To tag it: ${ctx.cmd(`edit ${card.no} --tag ${list[0] ?? '<tag>'} --words "<the owner's exact words>"`)}`;
 }
 
-export function movesText(moves) {
+export function movesText(ctx, moves) {
   if (!moves.length) return ['moves: none: nothing needs a move'];
-  const shown = moves.slice(0, 9);
+  return movesEntryLines(groupMoves(ctx, moves).slice(0, 9), moves.length);
+}
+
+// the lines of grouped moves already cut to the entries shown; the rest counts the moves none of them holds
+export function movesEntryLines(shown, total) {
   const width = Math.min(56, Math.max(...shown.map((x, i) => `${i + 1}. ${x.text}`.length)));
-  return ['moves:', ...shown.map((x, i) => `${`${i + 1}. ${x.text}`.padEnd(width)} → ${x.cmd}`), ...(moves.length > shown.length ? [`… ${moves.length - shown.length} more`] : [])];
+  const rest = total - shown.reduce((n, x) => n + x.count, 0);
+  return ['moves:', ...shown.map((x, i) => `${`${i + 1}. ${x.text}`.padEnd(width)} → ${x.cmd}`), ...(rest > 0 ? [`… ${rest} more`] : [])];
 }
 
 export function digest(ctx, { withRules = true } = {}) {
@@ -455,7 +460,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (b.engine.on) {
     engineOnLines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no server or hub drives it now: it makes the other moves only once one does (${ctx.m} serve, or ${ctx.m} hub)`);
   }
-  const movesLines = movesText(moves);
+  const movesLines = movesText(ctx, moves);
   const lines = [
     ...head, ...engineLines, ...cards, ...trace, ...engineTags, ...tagsLine, ...workLines, ...ownerLines, ...holds, ...stopLines, ...healthLine, '', ...engineOnLines, ...movesLines,
   ];
@@ -1104,13 +1109,24 @@ function areaRows(b) {
   });
 }
 
+// `list cards 3 4` prints only those cards; batches and questions take their numbers the same way, with or without their letter
+function listedNumbers(ctx, what, words) {
+  if (!words.length) return null;
+  if (!['cards', 'batches', 'questions'].includes(what)) throw new Refusal(`list ${what} takes no numbers`, ctx.cmd(`list ${what}`));
+  const nos = words.map((w) => String(w).replace(/^[BQ]/, ''));
+  if (nos.some((n) => !/^\d+$/.test(n))) throw new Refusal(`list ${what} takes numbers, such as ${ctx.cmd(`list ${what} 3 4`)}`, ctx.cmd(`list ${what}`));
+  return new Set(nos.map(Number));
+}
+
 export function cmdList(ctx) {
   const a = ctx.args;
   const what = a.pos[0] ?? 'cards';
   const b = ctx.board();
   const rows = [];
+  const picked = listedNumbers(ctx, what, a.pos.slice(1));
   if (what === 'cards') {
     let cards = [...b.cards.values()].sort(byRank);
+    if (picked) cards = cards.filter((c) => picked.has(Number(c.no)));
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) {
@@ -1125,7 +1141,7 @@ export function cmdList(ctx) {
   } else if (what === 'findings') {
     for (const c of b.findingsWaiting()) rows.push({ line: `${cardShort(b, c, { everyClass: true })}${c.plain ? ` · ${c.plain}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
-    for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
+    for (const x of b.batches.values()) if (!picked || picked.has(x.no)) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
   } else if (what === 'runs') {
     for (const r of b.runs.values()) rows.push({ line: runLine(b, r), json: { label: `R${r.no}`, check: r.check, exit: r.exit, state: r.state, commit: r.commit } });
   } else if (what === 'probes') {
@@ -1139,7 +1155,7 @@ export function cmdList(ctx) {
   } else if (what === 'changes') {
     for (const ch of a.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : [...new Set([...b.pendingChanges(), ...[...b.travelling].map((id) => b.changes.get(id)).filter((x) => x && !x.dropped && !x.inForce)])].sort((x, y) => x.no - y.no)) rows.push(changeRow(b, ch));
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, parts: partsJson(b, q) } });
+    for (const q of b.questions.values()) if (!picked || picked.has(q.no)) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, parts: partsJson(b, q) } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });

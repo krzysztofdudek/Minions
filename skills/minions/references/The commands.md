@@ -52,7 +52,7 @@ minions show source <system>:<key>
 
 Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 
-`minions list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`
+`minions list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [<number> …] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`
 
 - `cards`: each card with its number, its priority when it has one, class, title and column, `(blocked)` when it waits on another, and for a requirement its stage (`proposed`, `agreed`, `stale`, `delivered` or `pruned`). Use it to find a card's number or what stands in a column.
 - `findings`: the findings agents filed that wait in Ideas for the owner, in the board's order, each with its plain line. Use it at the release, to put them before him. One enters work by his `accept --words`, by a rule of his whose `--accepts` selects it, or by the console's `accept` when it came from a remark on a pull request or a named test of it fails at the tip of the target.
@@ -69,6 +69,7 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 - `areas`: every area a card names, with its cards by column and its open batch.
 - `refs`: every outside reference a card carries, with where the whole stands.
 - `sources`: each source the record keeps, with the day of its newest copy and how many of its lines are quoted, pruned, proposed, context or not decomposed yet.
+- `<number> …`: with `cards`, `batches` or `questions`, prints only the items with those numbers, such as `minions list cards 3 4`; a batch or a question may carry its letter (`list batches B12`). After another kind a number is refused.
 - `--column <c>`: keeps the cards in that column: `ideas`, `ready`, `owner`, `doing`, `checking`, `done`, `agreed`, `delivered`, `parked` (put away) or `dropped`. Narrows `list cards` only.
 - `--area <a>`: keeps the cards of that area. Narrows `list cards` only.
 - `--tag <t>`: keeps the cards that carry that tag. Narrows `list cards` only.
