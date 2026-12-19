@@ -193,7 +193,7 @@ function parseCi(text) {
     const failed = (Array.isArray(o.failed) ? o.failed : []).filter((f) => f && typeof f === 'object').map((f) => ({ name: String(f.name ?? ''), url: f.url ? String(f.url) : null, jobs: strings(f.jobs), tests: strings(f.tests), files: strings(f.files) }));
     return failed.length ? { state: 'red', failed, runs } : null;
   }
-  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), asked: strings(o.asked) };
+  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), asked: strings(o.asked), refused: strings(o.refused) };
   return null;
 }
 
@@ -555,6 +555,12 @@ function readCi(ctx, repo, branch, dir) {
         const said = `${cut(ans.asked.join(', '), 160)} did not run: GitHub asked to run again (${n} of ${MOST_ASKS})`;
         record(push, { state: 'going', said, asks: n });
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs again: ${said}`;
+      }
+      if (ans.refused.length) {
+        const n = asks + 1;
+        const said = `${cut(ans.refused.join(', '), 160)} did not run: GitHub refused to run again (${n} of ${MOST_ASKS})`;
+        record(push, { state: 'ended', runs: ans.runs, said, asks: n });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result: ${said}`;
       }
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
       if (!ans.ended) {

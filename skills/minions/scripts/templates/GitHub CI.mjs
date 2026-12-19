@@ -4,7 +4,7 @@ import { launchSpec } from '../lib/runners.mjs';
 // The CI result of one pushed commit, read from GitHub with gh in the checkout. It prints one JSON object:
 // {"state":"passed"}, {"state":"red","failed":[{name,url,jobs,tests,files}]}, or {"state":"not answering","ended":true|false,"said":"…"};
 // a job that never ran (it has no step, and it was cancelled, timed out, failed or failed to start) is not red: an ended answer lists it in "notRun".
-// With MINIONS_PUSH_RERUN set to 1 the script asks GitHub to run such jobs again and answers {"state":"not answering","ended":false,"asked":[…]}.
+// With MINIONS_PUSH_RERUN set to 1 the script asks GitHub once for each run that holds such jobs, to run its failed jobs again, and answers {"state":"not answering","ended":false,"asked":[…]}; when GitHub refuses, it answers {"state":"not answering","ended":true,"refused":[…]}.
 // it exits 1 with one line on stderr when it cannot answer, and 127 when gh is not installed on this machine.
 
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
@@ -144,11 +144,16 @@ function main() {
   if (red.length) return answer({ state: 'red', failed: red.map(({ name, url, jobs, tests, files }) => ({ name, url, jobs, tests, files })), runs: shown });
   const notRun = failed.flatMap((f) => f.notRun);
   if (notRun.length && process.env.MINIONS_PUSH_RERUN === '1' && !newerPush(branch, commit, pushedAt)) {
-    for (const j of notRun) {
-      const r = gh(['run', 'rerun', String(j.run), '--job', String(j.job)]);
-      if (!r.ok) throw new Stop(`gh run rerun ended with an error: ${cut(r.err.split('\n')[0] ?? '', 160)}`);
+    // GitHub refuses to run a job again while its run goes, so each run is asked once, for all of its jobs that never ran
+    const asked = [];
+    const refused = [];
+    for (const run of new Set(notRun.map((j) => j.run))) {
+      const jobs = notRun.filter((j) => j.run === run);
+      if (gh(['run', 'rerun', String(run), '--failed']).ok) asked.push(...jobs);
+      else refused.push(...jobs);
     }
-    return answer({ state: 'not answering', ended: false, said: `GitHub is asked to run again: ${cut(notRun.map((j) => j.name).join(', '), 160)}`, asked: notRun.map((j) => j.name), runs: shown });
+    if (asked.length) return answer({ state: 'not answering', ended: false, said: `GitHub is asked to run again: ${cut(asked.map((j) => j.name).join(', '), 160)}`, asked: asked.map((j) => j.name), runs: shown });
+    return answer({ state: 'not answering', ended: true, refused: refused.map((j) => j.name), runs: shown });
   }
   return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed), ...(notRun.length ? { notRun: notRun.map((j) => j.name) } : {}), runs: shown });
 }

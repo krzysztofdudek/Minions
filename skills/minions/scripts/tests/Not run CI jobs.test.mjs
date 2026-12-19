@@ -55,3 +55,49 @@ test('Not run CI jobs: a run that also has a red job files its defect for that j
   assert.equal(ci.reruns(), 0);
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => c.title === 'CI fails on next: test (ubuntu-latest)').length, 1);
 }));
+
+test('Not run CI jobs: several jobs of one run that never ran are asked for in one call a round, three asks in all, and the wait for a runner names them all', withEnv({}, async (e) => {
+  const ci = board(e);
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const at = tip.slice(0, 7);
+  const finished = () => ci.run(tip, 11, 'failure', [NOT_RUN('test (macos, 1)'), NOT_RUN('test (macos, 2)'), PASSED_JOB('test (ubuntu)')]);
+  const pass = () => e.ok(['_engine', '--once'], { env: ci.env });
+  finished();
+  assert.match(pass(), new RegExp(`CI of ${at} on origin/next runs again: test \\(macos, 1\\), test \\(macos, 2\\) did not run: GitHub asked to run again \\(1 of 3\\)`));
+  assert.equal(ci.reruns(), 1);
+  finished();
+  assert.match(pass(), /did not run: GitHub asked to run again \(2 of 3\)/);
+  finished();
+  assert.match(pass(), /did not run: GitHub asked to run again \(3 of 3\)/);
+  finished();
+  assert.match(pass(), new RegExp(`CI of ${at} on origin/next ended without a result: waiting for a runner: test \\(macos, 1\\), test \\(macos, 2\\) \\(asked 3 times\\)`));
+  assert.equal(ci.reruns(), 3, 'one call a round, and no fourth');
+  assert.equal(defectCards(e), 0, 'no defect is filed');
+  git(e.dir, 'commit', '--allow-empty', '-q', '-m', 'the next landing');
+  const next = git(e.dir, 'rev-parse', 'HEAD');
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.ok(of(e, 'push').some((x) => x.commit === next && x.state === 'pushed'), 'the next landing is pushed');
+}));
+
+test('Not run CI jobs: when GitHub refuses the ask, each refusal is one of the three asks, the run is shown as ended with its jobs not run, and the next landing is pushed', withEnv({}, async (e) => {
+  const ci = board(e);
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const at = tip.slice(0, 7);
+  ci.refuseReruns(true);
+  ci.run(tip, 11, 'failure', [NOT_RUN('deploy (linux)'), PASSED_JOB('test (ubuntu-latest)')]);
+  const pass = () => e.ok(['_engine', '--once'], { env: ci.env });
+  assert.match(pass(), new RegExp(`CI of ${at} on origin/next ended without a result: deploy \\(linux\\) did not run: GitHub refused to run again \\(1 of 3\\)`));
+  assert.equal(ci.reruns(), 1);
+  assert.match(pass(), /deploy \(linux\) did not run: GitHub refused to run again \(2 of 3\)/);
+  assert.match(pass(), /deploy \(linux\) did not run: GitHub refused to run again \(3 of 3\)/);
+  assert.match(pass(), new RegExp(`CI of ${at} on origin/next ended without a result: waiting for a runner: deploy \\(linux\\) \\(asked 3 times\\)`));
+  assert.equal(ci.reruns(), 3, 'a refusal is one of the three asks, and there is no fourth');
+  assert.deepEqual(of(e, 'ci').map((c) => [c.state, c.asks ?? null]).slice(0, 3), [['ended', 1], ['ended', 2], ['ended', 3]]);
+  assert.equal(defectCards(e), 0, 'no defect is filed');
+  git(e.dir, 'commit', '--allow-empty', '-q', '-m', 'the next landing');
+  const next = git(e.dir, 'rev-parse', 'HEAD');
+  pass();
+  assert.ok(of(e, 'push').some((x) => x.commit === next && x.state === 'pushed'), 'the next landing is pushed');
+}));

@@ -284,7 +284,7 @@ test('push: a red CI run whose only failed jobs GitHub never started files no de
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), NEVER_STARTED('test (macos-latest, 20, 1/2)'), PASSED_JOB('test (ubuntu-latest)')]);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next runs again: test \\(macos-latest, 22, 2/2\\), test \\(macos-latest, 20, 1/2\\) did not run: GitHub asked to run again \\(1 of 3\\)`));
-  assert.equal(ci.reruns(), 2, 'each job that never ran is asked for once');
+  assert.equal(ci.reruns(), 1, 'the run is asked once, for all its jobs that never ran');
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0, 'no defect is filed');
   assert.deepEqual(of(e, 'ci').map((c) => [c.state, c.asks]), [['going', 1]]);
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI running again/);

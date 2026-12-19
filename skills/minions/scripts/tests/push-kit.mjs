@@ -52,7 +52,12 @@ if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stringify
 else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
 else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
 else if (args[0] === 'run' && args[1] === 'rerun') {
-  for (const runs of Object.values(ci.runs)) for (const r of runs) if (String(r.databaseId) === args[2]) { r.status = 'in_progress'; r.conclusion = ''; }
+  const mine = Object.values(ci.runs).flat().filter((r) => String(r.databaseId) === args[2]);
+  if (fs.existsSync(path.join(here, 'refuse-reruns')) || mine.some((r) => r.status !== 'completed')) {
+    process.stderr.write('HTTP 403: This workflow is already running\\n');
+    process.exit(1);
+  }
+  for (const r of mine) { r.status = 'in_progress'; r.conclusion = ''; }
   fs.writeFileSync(path.join(here, 'ci.json'), JSON.stringify(ci));
 } else process.exit(1);
 `;
@@ -86,6 +91,10 @@ export function fakeCi(e) {
       } catch {
         return 0;
       }
+    },
+    refuseReruns(on) {
+      if (on) fs.writeFileSync(path.join(dir, 'refuse-reruns'), '');
+      else fs.rmSync(path.join(dir, 'refuse-reruns'), { force: true });
     },
     reruns: () => {
       try {
