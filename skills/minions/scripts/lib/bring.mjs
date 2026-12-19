@@ -3,6 +3,7 @@ import { unprovable } from './homes.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { cut, hasWords, plural, Refusal, UsageError } from './util.mjs';
+import { checkMissing } from './input.mjs';
 
 // What a card that changes the product is filed and edited with: the criteria of requirements it brings the code to, and for a defect what shows it broken.
 
@@ -96,6 +97,19 @@ function brokenBy(ctx, brings) {
   return { breaks, under: { req, n, agreed: !why && !agent && ctx.isSession, why: why ? `requirement ${req.no} ${why}` : agent ? `${agent}, an agent of this board, filed it` : !ctx.isSession ? 'it was not filed by the session that leads the board' : null } };
 }
 
+function remarkForm(ctx, inp, where, list) {
+  const fix = list ? `do: give that card another form, then ${ctx.retry()}` : ctx.retry();
+  if (inp.kind === 'requirement') {
+    const missing = checkMissing(inp.criteria, ctx.board().config.landCheck(), { probeCounts: false, field: 'criteria' });
+    if (missing) throw new Refusal(`${where}a proposed requirement ${missing}; ${NONE}`, fix);
+    inp.beyond = true;
+    return;
+  }
+  if (isMatter(inp) || !given(inp.under)) throw new Refusal(`${where}a remark on this board files a defect on the criterion it shows unmet, a proposed requirement or a question, and this card names no criterion of a requirement; ${NONE}`, fix);
+  if (inp.kind == null) inp.kind = 'defect';
+  else if (inp.kind !== 'defect') throw new Refusal(`${where}a remark that shows a criterion unmet is a defect, so its kind is defect or left out, got ${inp.kind}; ${NONE}`, fix);
+}
+
 // Every card of an add that changes the product names what it brings the code to, and holds no text. A board that traces no work has no requirement to name,
 // so a card there keeps its own words; what does not change the product keeps them on every board.
 export function takeBrings(ctx, inputs, { list = false } = {}) {
@@ -104,6 +118,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     const where = list ? `card ${i + 1} of the list: ` : '';
     const names = given(inp.under);
     const inList = (what) => () => `do: give that card ${what}, then ${ctx.retry()}`;
+    if (inp.remark && doorOn(b)) remarkForm(ctx, inp, where, list);
     if (inp.kind === 'requirement' || isMatter(inp)) {
       if (inp.kind !== 'requirement' && names) throw new Refusal(`${matterNames(list ? `card ${i + 1} of the list` : 'this card', leavesNamed(ctx, inp.under, { where }).map((x) => b.cards.get(x.ref)))}; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
       if (names) throw new Refusal(`${where}a requirement hangs under another by --from: --under names what a card brings the code to; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
