@@ -251,16 +251,11 @@ export function setLeadThread(ctx, thread) {
 // the commands the machine runs for itself, which are no look of the lead
 const NOT_LOOKS = new Set(['serve', 'hub', 'hook', 'sync', '_engine']);
 
-// every command of the console writes a new token, so the hub knows that the lead has run a command since its last message to the lead's thread
+// a command of the lead's own T3 thread writes a new token, so the hub knows that the lead has run a command since its last message; the thread decides it, not who.by: an act with the owner's words records as the owner's, and a reviewer's command in its own thread records as the lead's
 export function noteLook(ctx, command) {
-  if (NOT_LOOKS.has(command) || !leadThread(ctx)) return;
-  let lead;
-  try {
-    lead = ctx.isSession;
-  } catch {
-    return;
-  }
-  if (lead) writeJson(ctx.local(LOOK_FILE), { look: randomBase36(12), at: nowIso() });
+  const thread = leadThread(ctx);
+  if (NOT_LOOKS.has(command) || !thread || ctx.env.T3CODE_THREAD_ID !== thread) return;
+  writeJson(ctx.local(LOOK_FILE), { look: randomBase36(12), at: nowIso() });
 }
 
 export const lookOf = (ctx) => readJson(ctx.local(LOOK_FILE), null)?.look ?? null;

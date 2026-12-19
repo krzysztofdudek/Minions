@@ -18,7 +18,8 @@ export function eventMessage(b, it) {
 
 // several things in one message: one line each, with the command that settles it, and no line about the default reaction
 export function batchMessage(items) {
-  const lines = items.map((it) => `${it.event} · ${it.owned ? ownerItemLines(it)[0] : `${it.line}   → ${it.cmd}`}`);
+  const one = (s) => s.replace(/\s*\n\s*/g, ' ');
+  const lines = items.map((it) => `${it.event} · ${one(it.owned ? ownerItemLines(it)[0] : `${it.line}   → ${it.cmd}`)}`);
   return [`Minions here, from the board's watch: ${items.length} new things`, ...lines].join('\n');
 }
 
