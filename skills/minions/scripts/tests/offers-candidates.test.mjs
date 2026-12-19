@@ -100,7 +100,7 @@ test('a change lists its candidates with no model: the requirements under the ch
   assert.match(proposed, /^ {2}naming the same commands, settings or screens: 4 \(refund\.currency\)$/m);
   assert.match(proposed, /^ {2}changes on their way to the same criterion: none$/m);
   assert.match(proposed, /^ {2}rules of the owner that reach its cards or branch: D1 \(refunds go back the way they came\)$/m);
-  assert.doesNotMatch(proposed, /D2/, 'a rule on another branch does not reach it');
+  assert.doesNotMatch(proposed, /(?<![\w-])D2(?!\w)/, 'a rule on another branch does not reach it');
 
   e.ok(['edit', '3', '--add-c', '[run] a refund names its bank']);
   e.ok(['edit', '3', '--plain', 'Credit notes cancel invoices in full.']);
