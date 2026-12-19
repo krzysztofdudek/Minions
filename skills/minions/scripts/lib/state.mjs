@@ -1460,7 +1460,7 @@ export class Board {
     if (this.isRedTargetFix(card)) return true;
     const list = this.engineTags();
     if (!list?.length) return false;
-    return card.tags.some((t) => list.some((v) => t === v || this.tagAncestors(t).includes(v)));
+    return card.tags.some((t) => !this.tagInClosedBranch(t) && list.some((v) => t === v || this.tagAncestors(t).includes(v)));
   }
 
   // taken whatever the list says: a board must not lock itself on a check that is red on its target
