@@ -215,7 +215,8 @@ function hangOf(b, d) {
 function endedWhy(b, d) {
   if (d.ended) {
     const by = b.decisions.get(d.ended.by);
-    return { why: `${by && b.decisionReach(by).once ? 'ended' : 'replaced'} by ${b.label(d.ended.by)}`, work: false, kind: by && b.decisionReach(by).once ? 'ended' : 'replaced', n: d.ended.n };
+    const ends = !!by && (b.decisionReach(by).once || b.endsWithNothing(by));
+    return { why: `${ends ? 'ended' : 'replaced'} by ${b.label(d.ended.by)}`, work: false, kind: ends ? 'ended' : 'replaced', n: d.ended.n };
   }
   const closed = ((d.given ?? d).scope ?? []).filter((f) => f.startsWith('tag:')).map((f) => b.closedAbove(f.slice(4))).find(Boolean);
   if (closed) return { why: `${closed} closed`, work: true };
@@ -273,7 +274,7 @@ export function rulesView(b) {
   }
   const ended = [];
   for (const d of b.decisions.values()) {
-    if (among.has(d.id) || b.decisionReach(d).once) continue;
+    if (among.has(d.id) || b.decisionReach(d).once || b.endsWithNothing(d)) continue;
     const end = endedWhy(b, d);
     if (!end) continue;
     const f = facts(d, end);
