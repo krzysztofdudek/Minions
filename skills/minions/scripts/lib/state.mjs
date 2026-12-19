@@ -16,6 +16,8 @@ import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+// what the owner agrees of an item that goes out: the exact text, the place and whom it goes to
+export const ITEM_PARTS = ['text', 'place', 'to'];
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 // an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
@@ -933,9 +935,19 @@ export class Board {
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
       const finished = !!(card.landed || card.done);
-      const satisfied = finished && items.every((x) => x.ok) && reviewOk;
+      // the items of a matter decide when it closes: never while one is still to go out, and by itself with the last one out
+      const satisfied = !this.itemsToGo(card).length && (!!card.done?.out || (finished && items.every((x) => x.ok) && reviewOk));
       return { items, reviewOk, finished, satisfied };
     });
+  }
+
+  // what goes out from a matter, without what was turned down
+  itemsOf(card) {
+    return isMatter(card) ? card.items.map((id) => this.duties.get(id)).filter((d) => d.state !== 'skipped') : [];
+  }
+
+  itemsToGo(card) {
+    return this.itemsOf(card).filter((d) => d.state === 'open');
   }
 
   column(card) {
@@ -946,6 +958,7 @@ export class Board {
         if (!card.accepted) return 'ideas';
         return this.requirementState(card).delivered ? 'delivered' : 'agreed';
       }
+      if (card.done?.out && this.cardStatus(card).satisfied) return 'done';
       if (this.inOpenBatch(card)) return 'doing';
       if (card.landed || card.done) {
         if (this.cardStatus(card).satisfied) return 'done';
@@ -2323,6 +2336,7 @@ export class Board {
     for (const c of this.cards.values()) {
       if (!(c.landed || c.done) || c.mark === 'dropped') continue;
       const st = this.cardStatus(c);
+      if (c.done?.out && st.satisfied) continue;
       const pending = st.items.filter((x) => x.type === 'criterion' && x.c.by === 'owner' && !x.ok);
       if (pending.length) out.push({ card: c, pending });
     }
@@ -3513,7 +3527,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(b, card, e);
@@ -4741,13 +4755,33 @@ const HANDLERS = {
     b.refStates.set(e.ref, { columns: Array.isArray(e.columns) ? e.columns : [], done: !!e.done, n: e.n });
   },
   duty(b, e) {
-    b.create('duty', e, { system: e.system ?? null, moment: e.moment ?? null, ref: e.ref ?? null, text: e.text ?? '', line: e.line ?? null, cards: e.cards ?? [], state: 'open', closed: null });
+    const d = b.create('duty', e, { system: e.system ?? null, moment: e.moment ?? null, ref: e.ref ?? null, text: e.text ?? '', line: e.line ?? null, cards: e.cards ?? [], state: 'open', closed: null });
+    if (e.card) Object.assign(d, { card: e.card, place: e.place ?? '', to: e.to ?? '', agreed: null, out: null });
+    if (e.card) b.cards.get(e.card)?.items.push(d.id);
+  },
+  // his yes holds for what he read: a change of the text, the place or whom it goes to takes it back
+  'duty.edit'(b, e) {
+    const d = b.duties.get(e.duty);
+    if (!d?.card || d.state !== 'open') return;
+    const was = ITEM_PARTS.map((k) => d[k]);
+    for (const k of ITEM_PARTS) if (typeof e[k] === 'string') d[k] = e[k];
+    if (ITEM_PARTS.some((k, i) => d[k] !== was[i])) d.agreed = null;
+  },
+  'duty.agree'(b, e) {
+    const d = b.duties.get(e.duty);
+    if (!d?.card || d.state !== 'open' || e.by !== 'owner' || ITEM_PARTS.some((k) => d[k] !== e[k])) return;
+    d.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
   },
   'duty.done'(b, e) {
+    const d = b.duties.get(e.duty);
+    if (d?.card && !d.agreed) return;
+    if (d?.card && d.state === 'open') d.out = { at: e.when ?? e.at, where: e.where ?? '' };
     closeDuty(b, e, 'done', e.note);
+    closeByItems(b, d, e);
   },
   'duty.skip'(b, e) {
     closeDuty(b, e, 'skipped', e.why);
+    closeByItems(b, b.duties.get(e.duty), e);
   },
   close(b, e) {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
@@ -4761,6 +4795,15 @@ function closeDuty(b, e, state, note) {
   if (!d || d.state !== 'open') return;
   d.state = state;
   d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+}
+
+// a matter closes in the write that leaves every item of it out; with each one turned down nothing went out, and it closes as any other matter
+function closeByItems(b, d, e) {
+  const c = d?.card ? b.cards.get(d.card) : null;
+  const items = c ? b.itemsOf(c) : [];
+  if (!items.length || items.some((x) => x.state !== 'done')) return;
+  c.done = { by: e.by, note: `out: ${items.map((x) => b.label(x)).join(' ')}`, n: e.n, at: e.at, out: true };
+  c.carried = null;
 }
 
 function remarkOf(e) {

@@ -1,7 +1,11 @@
-import { fold } from './state.mjs';
+import { createHash } from 'node:crypto';
+import { fold, ITEM_PARTS } from './state.mjs';
 import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
-import { Refusal, UsageError, cut, plural } from './util.mjs';
+import { Refusal, UsageError, cut, plural, nowIso } from './util.mjs';
 import { parseLabel } from './ids.mjs';
+import { NEXT } from './store.mjs';
+import { isMatter } from './door.mjs';
+import { clockMs } from './clock.mjs';
 
 export const OWED_COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 const BY = { by: 'minions' };
@@ -210,6 +214,7 @@ export function cmdOwed(ctx) {
 }
 
 export function dutyJson(b, d) {
+  if (d.card) return itemJson(b, d);
   const system = d.system ?? refSystem(d.ref);
   return {
     label: `O${d.no}`, no: d.no, ref: d.ref, system, key: String(d.ref).slice(system.length + 1), moment: d.moment, when: momentText(d.moment, { past: true }), text: d.text,
@@ -217,45 +222,203 @@ export function dutyJson(b, d) {
   };
 }
 
+const standing = (b) => [...b.duties.values()].filter((d) => !d.dup).sort((x, y) => x.n - y.n);
+
 export function openDuties(b) {
-  return [...b.duties.values()].filter((d) => d.state === 'open' && !d.dup).sort((x, y) => x.n - y.n);
+  return standing(b).filter((d) => d.state === 'open' && !d.card);
+}
+
+// the items still to go out, on every matter that is not dropped
+export function openItems(b) {
+  return standing(b).filter((d) => d.state === 'open' && d.card && b.cards.get(d.card)?.mark !== 'dropped');
+}
+
+// waits: for the owner's yes; agreed: and not out; out; dropped: turned down or given up, so no item any more
+export function itemStage(d) {
+  if (d.state === 'done') return 'out';
+  if (d.state === 'skipped') return 'dropped';
+  return d.agreed ? 'agreed' : 'waits';
+}
+
+export function itemStageText(d) {
+  const stage = itemStage(d);
+  if (stage === 'out') return `out on ${d.out.at} at ${d.out.where}`;
+  if (stage === 'dropped') return `does not go out, by ${d.closed.by}: ${d.closed.note}`;
+  return stage === 'agreed' ? `agreed by the owner on ${d.agreed.at} and not out` : "waits for the owner's yes";
+}
+
+// names the text, the place and whom it goes to as they stand, so that his yes names what he read
+export function itemMark(d) {
+  return createHash('sha256').update(JSON.stringify(ITEM_PARTS.map((k) => d[k]))).digest('hex').slice(0, 8);
+}
+
+export function itemMove(ctx, d) {
+  const stage = itemStage(d);
+  if (stage === 'waits') return ctx.cmd(`duty agree O${d.no} --read ${itemMark(d)} --words "…"`);
+  return stage === 'agreed' ? ctx.cmd(`duty done O${d.no} --where "<its link or place>"`) : null;
+}
+
+export function itemJson(b, d) {
+  return {
+    label: `O${d.no}`, no: d.no, card: b.cards.get(d.card)?.no ?? null, text: d.text, place: d.place, to: d.to, stage: itemStage(d), read: itemMark(d), since: d.at, by: d.by,
+    agreed: d.agreed ? { words: d.agreed.words, at: d.agreed.at } : null, out: d.out ? { at: d.out.at, where: d.out.where, by: d.closed.by } : null,
+    dropped: d.state === 'skipped' ? { by: d.closed.by, why: d.closed.note, at: d.closed.at } : null,
+  };
+}
+
+export const onOneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+
+export function itemLine(b, d) {
+  return `O${d.no} of card ${b.cards.get(d.card)?.no}, to ${cut(onOneLine(d.to), 60)}, ${cut(onOneLine(d.place), 60)}: "${cut(onOneLine(d.text), 90)}" · ${itemStageText(d)}`;
 }
 
 export function dutyLine(b, d) {
+  if (d.card) return itemLine(b, d);
   const cards = b.cardsOf(d.cards).map((c) => c.no);
   return `O${d.no} ${d.ref}: "${cut(d.text, 90)}" · ${momentText(d.moment, { past: true })} · since ${d.at}${cards.length ? ` · cards ${cards.join(' ')}` : ''}`;
 }
 
 export function owedLines(ctx, { max = 5 } = {}) {
   const b = ctx.board();
+  const lines = [];
+  const block = (head, list) => {
+    if (!list.length) return;
+    lines.push(`${head}     → ${ctx.m} duties`, ...list.slice(0, max).map((d) => `- ${dutyLine(b, d)}`));
+    if (list.length > max) lines.push(`… ${list.length - max} more: ${ctx.m} duties`);
+  };
   const open = openDuties(b);
-  if (!open.length) return [];
-  const lines = [`owed outside: ${plural(open.length, 'duty', 'duties')}, for a caller with access to that system     → ${ctx.m} duties`];
-  for (const d of open.slice(0, max)) lines.push(`- ${dutyLine(b, d)}`);
-  if (open.length > max) lines.push(`… ${open.length - max} more: ${ctx.m} duties`);
+  block(`owed outside: ${plural(open.length, 'duty', 'duties')}, for a caller with access to that system`, open);
+  const items = openItems(b);
+  const waits = items.filter((d) => !d.agreed).length;
+  const agreed = items.length - waits;
+  block(`to go out: ${[waits ? `${plural(waits, 'item')} for the owner's yes` : null, agreed ? `${agreed} agreed, for a caller with access to the place` : null].filter(Boolean).join(', ')}`, items);
   return lines;
 }
 
 export function cmdDuties(ctx) {
   const b = ctx.board();
   const all = ctx.args.bool('all');
-  const list = all ? [...b.duties.values()].filter((d) => !d.dup).sort((x, y) => x.n - y.n) : openDuties(b);
+  const list = all ? standing(b) : [...openDuties(b), ...openItems(b)].sort((x, y) => x.n - y.n);
   if (ctx.json) return { duties: list.map((d) => dutyJson(b, d)) };
   if (!list.length) {
     ctx.out(all ? 'nothing was ever owed outside' : 'nothing is owed outside');
     return;
   }
   for (const d of list) {
-    if (d.state === 'open') ctx.out(`${dutyLine(b, d)}   → ${ctx.m} duty done O${d.no} --note "…"`);
+    if (d.card) ctx.out(`${dutyLine(b, d)}${itemMove(ctx, d) ? `   → ${itemMove(ctx, d)}` : ''}`);
+    else if (d.state === 'open') ctx.out(`${dutyLine(b, d)}   → ${ctx.m} duty done O${d.no} --note "…"`);
     else ctx.out(`${dutyLine(b, d)} · ${d.state} by ${d.closed.by} at ${d.closed.at}${d.closed.note ? `: ${cut(d.closed.note, 80)}` : ''}`);
   }
 }
 
-export function cmdDuty(ctx) {
-  const a = ctx.args;
-  const [how, raw] = a.pos;
-  const usage = 'duty done <n> --note "…"   or   duty skip <n> --why "…"';
-  if (how !== 'done' && how !== 'skip') throw new UsageError('duty takes done or skip', ctx.cmd(usage));
+export function itemLines(ctx, d) {
+  const b = ctx.board();
+  const c = b.cards.get(d.card);
+  return [
+    `O${d.no} · goes out from card ${c?.no}: ${c?.title} · ${itemStageText(d)}`,
+    `place: ${d.place}`,
+    `to: ${d.to}`,
+    'exact text:', ...d.text.split('\n').map((l) => `  ${l}`),
+    ...(d.agreed ? [`agreed by the owner: "${d.agreed.words}"`] : []),
+    ...(itemMove(ctx, d) ? [`next: ${itemMove(ctx, d)}`] : []),
+  ];
+}
+
+// a product card, a closed matter and a dropped one hold nothing that goes out
+function matterOf(ctx, raw) {
+  const card = ctx.resolve(raw, ['card']);
+  const b = ctx.board();
+  if (!isMatter(card)) {
+    throw new Refusal(`card ${card.no} ${card.kind === 'requirement' ? 'is a requirement' : 'changes the product'}: only a matter, work that does not change the product (the owner's own task, or a result that is shown or recorded), holds what goes out; nothing is recorded`,
+      ctx.cmd('add "<what the matter is about>" --result record --plain "…"'));
+  }
+  const col = b.column(card);
+  if (col === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing goes out from it; nothing is recorded`, ctx.cmd(`reopen ${card.no}`));
+  if (col === 'done') throw new Refusal(`card ${card.no} is done: a closed matter takes no more items; nothing is recorded`, ctx.cmd(`return ${card.no} --words "…"`));
+  return card;
+}
+
+const DUTY_USAGE = 'duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>"   or   duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]   or   duty agree <n> --read <mark> --words "…"   or   duty done <n> --where "<its link or place>" [--at "<when>"]   or   duty done <n> --note "…"   or   duty skip <n> --why "…"';
+
+// the text as it was given, every space and line of it; - reads it from standard input
+function givenText(ctx, rest) {
+  if (rest.length > 1) throw new UsageError('the exact text is one argument: quote it whole, or give - and write it to standard input', ctx.cmd(DUTY_USAGE));
+  const text = rest[0] === '-' ? ctx.stdin() : rest[0];
+  if (text != null && !String(text).trim()) throw new UsageError('the exact text is empty', ctx.cmd(DUTY_USAGE));
+  return text == null ? null : String(text);
+}
+
+function givenPart(ctx, flag) {
+  if (!ctx.args.has(flag)) return null;
+  const v = ctx.args.get(flag);
+  if (typeof v !== 'string' || !v.trim()) throw new UsageError(`--${flag} is empty`, ctx.cmd(DUTY_USAGE));
+  return v.trim();
+}
+
+function addItem(ctx, [raw, ...rest]) {
+  if (raw == null) throw new UsageError('duty add needs the matter it goes out from', ctx.cmd(DUTY_USAGE));
+  const card = matterOf(ctx, raw);
+  const set = { text: givenText(ctx, rest), place: givenPart(ctx, 'place'), to: givenPart(ctx, 'to') };
+  const lacks = [set.text == null ? 'its exact text' : null, set.place == null ? '--place, where it goes' : null, set.to == null ? '--to, whom it goes to' : null].filter(Boolean);
+  if (lacks.length) throw new UsageError(`an item that goes out needs ${lacks.join(' and ')}`, ctx.cmd(DUTY_USAGE));
+  const [e] = ctx.append([{ do: 'duty', no: NEXT, card: card.id, ...set }]);
+  return e.id;
+}
+
+// what another process wrote about the item since it was read refuses the act: his yes and what went out stand for the text that was read
+function write(ctx, d, item) {
+  const { n } = ctx.board();
+  ctx.append([item], undefined, {
+    check: (events) => {
+      if (events.some((e) => e.n > n && e.duty === d.id)) throw new Refusal(`O${d.no} changed while this was being recorded; nothing is recorded`, ctx.cmd(`show O${d.no}`));
+    },
+  });
+}
+
+function editItem(ctx, d, rest) {
+  const given = { text: givenText(ctx, rest), place: givenPart(ctx, 'place'), to: givenPart(ctx, 'to') };
+  const set = Object.fromEntries(Object.entries(given).filter(([, v]) => v != null));
+  if (!Object.keys(set).length) throw new UsageError(`duty edit O${d.no} changes nothing: give the new text, --place or --to`, ctx.cmd(DUTY_USAGE));
+  if (Object.entries(set).every(([k, v]) => d[k] === v)) {
+    ctx.out(`O${d.no} reads so already; nothing is recorded`);
+    return;
+  }
+  write(ctx, d, { do: 'duty.edit', duty: d.id, ...set });
+  if (d.agreed) ctx.out(`O${d.no} changed: his yes was to what it read before, so it waits for his yes again`);
+}
+
+function agreeItem(ctx, d) {
+  ctx.requireOwner('out', `agreeing what goes out in O${d.no}`);
+  matterOf(ctx, String(ctx.board().cards.get(d.card).no));
+  const read = ctx.args.get('read');
+  const now = `it reads now, to ${d.to}, ${d.place}:\n${d.text}\nnothing is recorded`;
+  const how = `do: show him this text, and record his yes to it: ${itemMove(ctx, { ...d, agreed: null })}`;
+  if (read == null) throw new Refusal(`his yes to O${d.no} names the text he read, by its mark: ${now}`, how);
+  if (String(read).trim() !== itemMark(d)) throw new Refusal(`O${d.no} does not read as he read it: ${now}`, how);
+  if (d.agreed) {
+    ctx.out(`O${d.no} is agreed already; nothing is recorded`);
+    return;
+  }
+  write(ctx, d, { do: 'duty.agree', duty: d.id, ...Object.fromEntries(ITEM_PARTS.map((k) => [k, d[k]])) });
+}
+
+function outAt(ctx) {
+  const raw = givenPart(ctx, 'at');
+  if (raw == null) return undefined;
+  const ms = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw) ? Date.parse(raw.replace(' ', 'T')) : NaN;
+  if (Number.isNaN(ms)) throw new Refusal(`--at "${cut(raw, 40)}" is no moment: write it as 2026-12-19 14:05; nothing is recorded`, ctx.retry('--at "<yyyy-mm-dd hh:mm>"', { drop: ['at'] }));
+  if (ms > clockMs()) throw new Refusal(`--at "${raw}" is still to come: an item is recorded as out once it is; nothing is recorded`, ctx.retry('', { drop: ['at'] }));
+  return nowIso(new Date(ms));
+}
+
+function itemOut(ctx, d) {
+  if (!d.agreed) throw new Refusal(`O${d.no} waits for the owner's yes to its text: nothing goes out before it, and nothing is recorded`, itemMove(ctx, d));
+  const where = givenPart(ctx, 'where');
+  if (where == null) throw new UsageError(`duty done O${d.no} needs --where: its link, or the place it went out at`, ctx.cmd(`duty done O${d.no} --where "…"`));
+  write(ctx, d, { do: 'duty.done', duty: d.id, where, when: outAt(ctx) });
+}
+
+function dutyNamed(ctx, how, raw) {
   if (raw == null) throw new UsageError(`duty ${how} needs the number of a duty`, ctx.cmd('duties'));
   const given = String(raw).trim();
   const p = parseLabel(/^\d+$/.test(given) ? `O${given}` : given);
@@ -263,11 +426,64 @@ export function cmdDuty(ctx) {
   const b = ctx.board();
   const d = b.findLabel(p);
   if (!d) throw new Refusal(`there is no duty ${b.label({ kind_: 'duty', no: p.no })}`, ctx.cmd('duties'));
-  const flag = how === 'done' ? 'note' : 'why';
-  const said = a.get(flag);
+  return d;
+}
+
+function refuseClosed(ctx, d) {
+  if (d.state !== 'open') throw new Refusal(`O${d.no} is ${d.card ? itemStage(d) : d.state} already, by ${d.closed.by} at ${d.closed.at}`, ctx.cmd('duties'));
+}
+
+function saidFor(ctx, d, how, flag) {
+  const said = ctx.args.get(flag);
   if (said == null || !String(said).trim()) throw new UsageError(`duty ${how} needs --${flag}: ${how === 'done' ? 'what was done outside' : 'why it is not done'}`, ctx.cmd(`duty ${how} O${d.no} --${flag} "…"`));
-  if (d.state !== 'open') throw new Refusal(`O${d.no} is ${d.state} already, by ${d.closed.by} at ${d.closed.at}`, ctx.cmd('duties'));
-  ctx.append([how === 'done' ? { do: 'duty.done', duty: d.id, note: String(said) } : { do: 'duty.skip', duty: d.id, why: String(said) }]);
-  ctx.out(`O${d.no} ${d.ref}: ${how === 'done' ? 'done' : 'skipped'}: ${cut(String(said), 100)}`);
+  return String(said);
+}
+
+const VERBS = ['add', 'edit', 'agree', 'done', 'skip'];
+
+export function cmdDuty(ctx) {
+  const [how, ...pos] = ctx.args.pos;
+  if (!VERBS.includes(how)) throw new UsageError(`duty takes ${VERBS.slice(0, -1).join(', ')} or ${VERBS.at(-1)}`, ctx.cmd(DUTY_USAGE));
+  if (how === 'add') return told(ctx, addItem(ctx, pos));
+  const [raw, ...rest] = pos;
+  const d = dutyNamed(ctx, how, raw);
+  if (d.card) {
+    refuseClosed(ctx, d);
+    if (how === 'edit') editItem(ctx, d, rest);
+    else if (how === 'agree') agreeItem(ctx, d);
+    else if (how === 'done') itemOut(ctx, d);
+    else {
+      const why = saidFor(ctx, d, how, 'why');
+      if (d.agreed) ctx.requireOwner('out', `taking back O${d.no}, which the owner agreed`);
+      write(ctx, d, { do: 'duty.skip', duty: d.id, why });
+    }
+    return told(ctx, d.id);
+  }
+  if (how === 'edit' || how === 'agree') throw new Refusal(`O${d.no} is what ${d.ref} is owed when its cards move: its text comes from the owner's table, and only an item of a matter takes ${how}; nothing is recorded`, ctx.cmd('owed'));
+  const said = saidFor(ctx, d, how, how === 'done' ? 'note' : 'why');
+  refuseClosed(ctx, d);
+  ctx.append([how === 'done' ? { do: 'duty.done', duty: d.id, note: said } : { do: 'duty.skip', duty: d.id, why: said }]);
+  ctx.out(`O${d.no} ${d.ref}: ${how === 'done' ? 'done' : 'skipped'}: ${cut(said, 100)}`);
   if (ctx.json) return { label: `O${d.no}`, state: how === 'done' ? 'done' : 'skipped' };
+}
+
+// the item as it stands after the act, and its matter when that act closed it
+function told(ctx, id) {
+  const b = ctx.board();
+  const d = b.duties.get(id);
+  const card = b.cards.get(d.card);
+  ctx.out(itemLine(b, d));
+  const left = b.itemsToGo(card).length;
+  if (card.done?.out && !left) ctx.out(`card ${card.no} is done: everything that was to go out from it is out`);
+  else if (d.state !== 'open' && left) ctx.out(`card ${card.no} stays open: ${plural(left, 'item')} still to go out`);
+  if (itemMove(ctx, d)) ctx.next(itemMove(ctx, d));
+  return { ...itemJson(b, d), matter: { no: card.no, column: b.column(card) } };
+}
+
+// nobody closes a matter by hand while an item of it is still to go out
+export function refuseUnsent(ctx, card) {
+  const left = ctx.board().itemsToGo(card);
+  if (!left.length) return;
+  throw new Refusal(`card ${card.no} holds ${plural(left.length, 'item')} still to go out (${left.map((d) => `O${d.no}, which ${itemStageText(d)}`).join('; ')}): it closes by itself once all of them are out; nothing is recorded`,
+    `${itemMove(ctx, left[0])}   or   ${ctx.cmd(`duty skip O${left[0].no} --why "…"`)}`);
 }

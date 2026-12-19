@@ -42,6 +42,8 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
+**Send what he agreed**, when you have access to the place: `minions duties` lists it, `minions show O<n>` prints the exact text. Send that text and nothing else, then `minions duty done <n> --where "<its link or place>"`. An item that waits for his yes is never sent.
+
 **Never without the owner's words:** every act What never bends in the core lists, which is every command [The commands](<The commands.md>) marks his words. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
 **Also yours:** looking at a card's result when you worked none of it (`see`, `confirm`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; applying a change you filed to a rule that alters nothing he gets (`change apply <C> --note`), and dropping a change you filed (`change drop`). Agreeing a requirement or a change to one is his alone.

@@ -15,6 +15,7 @@ export const OWNER_ACTS = Object.freeze({
   move: "moving another board's requirements and cards onto this one",
   rewrite: 'rewriting commits of a branch',
   owed: 'the table of what is owed outside',
+  out: 'agreeing what goes out from a matter, for exactly its text',
   tick: 'his tick, or sending back what he did not tick',
   answer: 'his answer to a question or another item on his list (not yet and now among them), and the act his pick does',
   trace: "his answer to the board's first question: tracing its work from its goal, or taking it out",
