@@ -1186,7 +1186,7 @@ It also keeps the items of a matter: each thing that goes out from it to people 
 
 ```
 minions duty done <n> --note "<what was done outside>"
-minions duty skip <n> --why "…"
+minions duty skip <n> --why "…" [--read <mark>]
 minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>"
 minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]
 minions duty agree <n> --read <mark> --words "…"
@@ -1194,7 +1194,7 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 ```
 
 - `done <n>`: marks duty `O<n>` done, given by its number (`minions duty done 3` for `O3`); `--note "…"` records what was done outside.
-- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out.
+- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out. `--read <mark>` refuses it when the item reads otherwise than the mark says.
 - `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
 - `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
 - `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
@@ -1229,7 +1229,7 @@ minions serve --stop | --status
 
 #### `hub`
 
-Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its screen To release lists what goes out from every board, and he agrees or turns down each item there.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]
