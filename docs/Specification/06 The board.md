@@ -400,6 +400,8 @@ A criterion whose test is a command, or that names none, works as before.
 An edit that changes the criteria, the title or the why of a card whose batch is open (one that has not landed) sends that batch back to its worker (`edit`, 7.2): the batch's brief lists each change under `What came back` (8.1), with the criteria, the title and the why as they read now.
 The report must answer each change: `"criteria"` for the criteria and `"wording"` for the title and the why, each saying how the work meets it now, and a report that leaves one out is refused with nothing recorded.
 An edit that leaves the criteria, the title and the why as they were sends nothing back.
+A card that names requirement criteria reads other criteria when an edit changes what it names (`edit 30 --under 12.4`), when the text of the requirement changes, and when it comes to build a change on its way or that change is written again or dropped. Each of these sends its open batch back the same way, for the criteria alone; a new title, plain line or document of the requirement sends nothing back.
+When a change comes into force with the landing of its last card, a card in work outside the change keeps its batch and is built to the earlier text (6.1).
 
 ### 6.4 Probes
 

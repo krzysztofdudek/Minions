@@ -41,7 +41,7 @@ import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
-import { takeBrings, refuseCardText, bringsEdit, namesToo, unnamedLine, shapeCmd } from './bring.mjs';
+import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd } from './bring.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -947,7 +947,9 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
     }
     if (inp.namedTest && ev.criteria?.[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
+    const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
     const added = ctx.append(items);
+    const told = reading ? tellReadAgain(ctx, reading) : [];
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
     if (deferred) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
     if (waiting) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: ${CONTAINER_WAITS}; its first run, in its dev container, happens after the start, at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
@@ -968,6 +970,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       } else ctx.out(cardLine(ctx, card));
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
+      told.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
       testAsks(ctx, card).forEach((l) => ctx.out(l));
       if (probeNote) ctx.out(probeNote);
@@ -1554,7 +1557,8 @@ function editCard(ctx, card) {
     notes.forEach((n) => ctx.out(n));
     return;
   }
-  const criteria = set.brings ? b.readsAs({ ...card, redTest: set.red_test ?? card.redTest }, set.brings).criteria : set.criteria;
+  const reads = readsAfter(b, card, set);
+  const criteria = reads ? reads.criteria : set.criteria;
   const hisTick = owners && criteria && card.criteria.some((c) => c.by === 'owner' && !criteria.some((x) => sameCriterion(c, x)));
   if (owners && textChanges) ctx.requireOwner('promise', `on requirement ${card.no}, ${owners}`);
   else if (hisTick) ctx.requireOwner('tick', `on an accepted card, removing or changing a criterion of card ${card.no} that waits for his tick`);
@@ -1568,9 +1572,10 @@ function editCard(ctx, card) {
     if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
-  const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
+  const asked = criteriaBack(ctx, card, criteria);
+  const backs = [asked, wordingBack(ctx, card, reads ? (asked ? {} : { title: reads.title, why: reads.why }) : set)].filter(Boolean);
   const carriedBelow = b.dropsCarriedCriteria(card, set);
-  const reading = textChanges ? readingAgainKeys(b) : null;
+  const reading = card.kind === 'requirement' ? readingAgainKeys(b) : null;
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
@@ -1642,10 +1647,12 @@ function editWith(ctx, card, set) {
     if (!way.length) throw new Refusal(`no change is on its way to requirement ${card.no}: give the text it changes to, and the cards travel with that change; nothing is recorded`, ctx.cmd(`edit ${card.no} --add-c "<criterion>" --with ${cards.map((c) => c.no).join(' ')}`));
     if (way.length > 1) throw new Refusal(`${way.length} changes are on their way to requirement ${card.no} (${way.map((w) => `C${w.ch.no}`).join(' ')}): a card joins one of them; nothing is recorded`, ctx.cmd(`show ${card.no}`));
     const ch = way[0].ch;
+    const reading = readingAgainKeys(b);
     ctx.append([{ do: 'change.join', change: ch.id, cards: cards.map((c) => c.id) }, ...linkUnder(b, card, cards)]);
     const nb = ctx.board();
     const now = nb.changes.get(ch.id);
     ctx.out(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} join${cards.length > 1 ? '' : 's'} C${now.no}, ${travelsWith(nb, now)}: cutting it is open again, since a card came in after it was cut; ${travelState(nb, now)}`);
+    tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
     ctx.next(ctx.cmd(`cut C${now.no} --finished --note "<why nothing more is cut for it>"`));
     return;
   }
@@ -1654,8 +1661,10 @@ function editWith(ctx, card, set) {
   const onto = ontoSet(ctx, set, base);
   if (sameText(leaves(base, onto), base)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}${after ? ` that C${after.no} leaves` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   refuseMeeting(ctx, card, base, onto, after);
+  const reading = readingAgainKeys(b);
   proposeChange(ctx, { what: 'edit', on: card.id, set: onto, base: agreedText(base), baseParts: base, after: after?.id, owner: true, cards: cards.map((c) => c.id), also: linkUnder(b, card, cards), summary: `the ${partsText(Object.keys(onto))} of requirement ${card.no} (${cut(card.title, 60)})` });
   if (after) ctx.out(`it is written onto the text C${after.no} leaves, and comes into force after it; if C${after.no} is dropped or taken out of force, it is rewritten on the text in force when that is clean, and otherwise it is to be read again`);
+  tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
 }
 
 // edit <requirement> … --in C<n> adds a changed or narrowed text of the requirement to a change on its way, as one of its parts
@@ -1680,7 +1689,9 @@ function editIn(ctx, card, set) {
   const onto = ontoSet(ctx, set, base);
   if (sameText(leaves(base, onto), base)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}${after ? ` that C${after.no} leaves` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   refuseMeeting(ctx, card, base, onto, after, ch);
+  const reading = readingAgainKeys(b);
   addPart(ctx, ch, { what: 'edit', on: card.id, set: onto, base: agreedText(base), baseParts: base, ...(after ? { after: after.id } : {}) });
+  tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
 }
 
 // the cards that name a renamed requirement by its title follow it at once: no change waits on them
@@ -1703,17 +1714,24 @@ function aboveLines(ctx, card, staleBefore) {
   if (stale.length) ctx.out(staleLine(ctx, now, stale));
 }
 
+// how a card that names requirements reads once an edit of what it names, of its failing test or of its kind is in, or null when the edit is none of these
+function readsAfter(b, card, set) {
+  const brings = set.brings ?? (card.brings ? asNamed(card.brings) : null);
+  if (!brings || !['brings', 'red_test', 'kind'].some((k) => k in set)) return null;
+  return b.readsAs({ ...card, kind: set.kind ?? card.kind, redTest: set.red_test ?? card.redTest }, brings);
+}
+
 // its worker was sent with the criteria as they read then, and only a batch sent back reaches it
-function criteriaBack(ctx, card, set) {
+export function criteriaBack(ctx, card, criteria, { named = false } = {}) {
   const b = ctx.board();
-  if (!('criteria' in set) || !b.inOpenBatch(card)) return null;
+  if (!criteria || !b.inOpenBatch(card)) return null;
   const listed = (list) => JSON.stringify((list ?? []).map((c) => [c.text, c.by ?? null, c.check ?? null]));
-  if (listed(set.criteria) === listed(card.criteria)) return null;
+  if (listed(criteria) === listed(card.criteria)) return null;
   const x = b.batchOf(card);
   const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
   const who = ctx.isOwner ? 'the owner' : ctx.who.by;
   return {
-    event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
+    event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed ${named ? `the text of a requirement card ${card.no} names, and with it ` : ''}the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
     line: `B${x.no} carries card ${card.no}: back to its worker, whose next report answers the criteria as they read now`,
   };
 }
