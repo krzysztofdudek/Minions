@@ -66,6 +66,7 @@ export class Ctx {
     this.m = ownName(env);
     this.endsAgents = false;
     this._board = null;
+    this.ahead = null;
     this._root = null;
     this._who = null;
   }
@@ -91,12 +92,13 @@ export class Ctx {
     if (!this._board) {
       this.boardMark = eventsMark(this.root);
       const events = readEvents(this.root);
-      const kept = this.keepsBoard ? keptBoards.get(this.root) : null;
+      const ahead = this.ahead ?? [];
+      const kept = this.keepsBoard && !ahead.length ? keptBoards.get(this.root) : null;
       if (kept && sameEvents(kept.events, events)) return this.take(kept.board.reused());
       keptBoards.delete(this.root);
       this.beforeFold?.();
-      const b = fold(events);
-      if (this.keepsBoard) keptBoards.set(this.root, { events, board: b });
+      const b = fold(ahead.length ? [...events, ...ahead] : events);
+      if (this.keepsBoard && !ahead.length) keptBoards.set(this.root, { events, board: b });
       this.take(b);
     }
     return this._board;
@@ -227,6 +229,13 @@ export class Ctx {
     this.invalidate();
     if (evs.length) this.wrote = true;
     return evs;
+  }
+
+  // the board reads what this act would record until the act records it, so its judgement sees what the act agrees
+  judgeAfter(items) {
+    const list = Array.isArray(items) ? items : [items];
+    this.ahead = appendWith(this.root, this.who, () => list, this.env, { dry: true });
+    this.invalidate();
   }
 
   appendBuilt(build, who) {
