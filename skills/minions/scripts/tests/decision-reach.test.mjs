@@ -116,7 +116,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
   e.ok(['overturn', 'D4', '--words', 'not that']);
   const d5 = e.events().filter((x) => x.do === 'decision').at(-1);
-  assert.deepEqual([d5.no, d5.text, d5.words, d5.scope], [5, 'D4 no longer holds: one per line', 'not that', ['area:d']]);
+  assert.deepEqual([d5.no, d5.text, d5.words, d5.scope], [5, 'D4 no longer holds', 'not that', ['area:d']]);
   e.ok(['decide', 'two per line', '--scope', 'area:d']);
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));

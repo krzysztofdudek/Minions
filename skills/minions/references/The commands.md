@@ -556,7 +556,7 @@ minions narrow <D> --back
 
 #### `overturn`
 
-Console. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the new text is `D<n> no longer holds: <its text>`.
+Console. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the ruling only says `D<n> no longer holds`: nothing takes the rule's place, so no rule is in force from it.
 
 ```
 minions overturn <D> ["<what holds instead>"]

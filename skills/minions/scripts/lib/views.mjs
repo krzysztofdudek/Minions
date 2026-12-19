@@ -863,6 +863,8 @@ export function cmdShow(ctx) {
       out.push(decisionLine(b, ent));
       out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
+      const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
+      if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
       if (ent.overturns) out.push(`overturns the earlier decision "${cut(b.decisions.get(ent.overturns)?.text ?? '', 200)}"`);
       for (const x of ent.narrowed ?? []) out.push(`${x.back ? 'narrowing taken back' : 'narrowed'} by ${x.by} on ${x.at}, where before it ${reachText(b, { ...ent, scope: x.from, meets: x.meetsFrom }).replace(/^reaches /, 'reached ')}`);
       if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
