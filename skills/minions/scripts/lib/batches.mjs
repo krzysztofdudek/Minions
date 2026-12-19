@@ -103,9 +103,10 @@ export function bringPrompt(ctx, batch, { runner = false, agent = null } = {}) {
   return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints.${runner ? workerNotes(agent) : ''} End with the one line the tool gives you.`;
 }
 
-export function placedPrompt(ctx, batch, { agent = null } = {}) {
+export function placedPrompt(ctx, batch, { agent = null, made = false } = {}) {
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-  return `You are a Minions worker. Go to ${batch.worktree} and run: ${engineTool()} brief B${batch.no}${rootArg(ctx, repoDir, { runner: true })}. Do what it prints.${workerNotes(agent)} End with the one line the tool gives you.`;
+  const remade = made ? ' Its worktree was gone when this worker started: the tool made it again from its branch.' : '';
+  return `You are a Minions worker. Go to ${batch.worktree} and run: ${engineTool()} brief B${batch.no}${rootArg(ctx, repoDir, { runner: true })}. Do what it prints.${remade}${workerNotes(agent)} End with the one line the tool gives you.`;
 }
 
 export function agentTitle(lbl, role, name) {
@@ -2062,6 +2063,12 @@ function remakeWorktree(ctx, batch, repoDir, { not = 'not landed', again = null 
   if (!r.ok) throw new Refusal(`B${batch.no} ${not}: git could not make its worktree again at ${wt}: ${cut(r.err.split('\n')[0], 200)}`, `do: look at ${repoDir} (git worktree list), then ${again ?? ctx.cmd(`land B${batch.no}`)}`);
   writeRootPointer(wt, ctx.root);
   return `the worktree of B${batch.no} was gone: made it again at ${wt}`;
+}
+
+export function remadeCopy(ctx, batch, opts = {}) {
+  if ((batch.state !== 'open' && batch.state !== 'back') || batch.here || batch.own || !batch.worktree || !batch.branch || ctx.awayBatch(batch)) return null;
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  return repoDir ? remakeWorktree(ctx, batch, repoDir, opts) : null;
 }
 
 function filesShown(files) {

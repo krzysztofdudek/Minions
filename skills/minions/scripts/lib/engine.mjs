@@ -8,9 +8,9 @@ import { eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
-import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
+import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { needsReading } from './within.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -264,12 +264,15 @@ export class Tick {
     const b = this.b;
     if (remoteDown(b, batch.repo)) return null;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
-    const placed = !!batch.bring && !!batch.worktree && fs.existsSync(batch.worktree);
+    // a refusal to make the copy again would stop the round, so a batch with nothing left to start on is passed over: only cancel moves it
+    if (workGone(this.ctx, batch) || (!seat && !this.canStart())) return null;
+    const made = remadeCopy(this.ctx, batch, { not: 'cannot start', again: this.ctx.cmd('next') });
+    const placed = !!made || (!!batch.bring && !!batch.worktree && fs.existsSync(batch.worktree));
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: !!batch.bring && !placed, here: batch.here,
-      prompt: placed ? (repoDir, agent) => placedPrompt(this.ctx, batch, { agent }) : batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
+      prompt: placed ? (repoDir, agent) => placedPrompt(this.ctx, batch, { agent, made: !!made }) : batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
 
