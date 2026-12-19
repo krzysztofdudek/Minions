@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
+import { COMMANDS } from '../lib/commands.mjs';
+import { addCards } from '../lib/cmd-board.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
@@ -97,7 +99,9 @@ export function runInside(args, { cwd, env, input }) {
 }
 
 export function startsProcess(args) {
-  return PROCESSES || KEEPS_RUNNING.has(findCommand(args).name);
+  const { name } = findCommand(args);
+  // the lines of a requirement are read by several git processes at once, and their answer is waited for
+  return PROCESSES || KEEPS_RUNNING.has(name) || (name === 'impact' && args.includes('--lines'));
 }
 
 export async function until(what, cond, ms = PATIENCE) {
@@ -512,6 +516,21 @@ export class Env {
   }
   ok(args, opts) {
     const r = this.run(args, opts);
+    if (r.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r.code}\n${r.all}`);
+    return r.out;
+  }
+  // no command gives a card that changes the product words of its own on a board that traces its work, but the records of older boards hold such cards
+  // and the tool files some itself: add as it was, always inside this process
+  older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
+    const run = COMMANDS.add.run;
+    let r;
+    COMMANDS.add.run = (ctx) => addCards(ctx);
+    try {
+      r = runInside(args, { cwd, env: this.env(env), input });
+    } finally {
+      COMMANDS.add.run = run;
+    }
+    if (fails) return r;
     if (r.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r.code}\n${r.all}`);
     return r.out;
   }

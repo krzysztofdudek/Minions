@@ -21,8 +21,8 @@ function reviewed(e) {
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up', ...words]);
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints for each sale', ...words]);
-  e.ok(['add', 'invoice totals', '--from', '2', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--class', 'critical', '--plain', 'Totals add up.', ...words]);
-  e.ok(['add', 'refund totals', '--from', '2', '--c', '[see] a refund lowers the total', '--area', 'b', '--plain', 'Refunds.', ...words]);
+  e.older(['add', 'invoice totals', '--from', '2', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--class', 'critical', '--plain', 'Totals add up.', ...words]);
+  e.older(['add', 'refund totals', '--from', '2', '--c', '[see] a refund lowers the total', '--area', 'b', '--plain', 'Refunds.', ...words]);
   e.ok(['decide', 'a customer never pays more than the lines say', '--scope', 'all', '--words', 'nikt nie płaci więcej niż wynika z pozycji']);
   e.ok(['decide', 'nothing in the repository names the board', '--scope', 'all', '--boundary', '--words', 'w repozytorium zero śladów']);
   commitFile(e.dir, 'tests/invoice.test.mjs', "test('an invoice of twelve lines adds up', () => {});\n", 'Invoice test');
@@ -102,32 +102,32 @@ test('a defect filed by the console under a criterion of an agreed requirement e
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up', ...words]);
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints for each sale']);
-  const filed = e.ok(['add', 'totals off by a cent', '--kind', 'defect', '--under', '2.1', '--c', '[see] totals right', '--plain', 'Sumy nie zgadzają się o grosz.']);
+  const filed = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to the cent']);
   assert.match(filed, /^4 breaks criterion 1 of requirement 2, which the owner agreed: it goes into Ready with no words of his$/m);
   assert.equal(column(e, 4), 'ready');
   const shown = e.ok(['show', '4']);
   assert.match(shown, /^breaks criterion 1 of requirement 2: "every invoice total adds up"$/m);
   assert.equal(e.events().find((x) => x.do === 'card.add' && x.no === 4).words, undefined);
 
-  const unagreed = e.ok(['add', 'a receipt is missing', '--kind', 'defect', '--under', '3.1', '--c', '[see] it prints', '--plain', 'Paragon nie drukuje się.']);
+  const unagreed = e.ok(['add', '--kind', 'defect', '--under', '3.1', '--test', 'a receipt comes out']);
   assert.match(unagreed, /^5 breaks criterion 1 of requirement 3, and waits in Ideas: requirement 3 is proposed, not agreed$/m);
   assert.equal(column(e, 5), 'ideas');
-  e.ok(['add', 'a cent lost on refunds', '--kind', 'defect', '--c', '[see] refunds exact', '--plain', 'Grosz ginie.']);
+  e.older(['add', 'a cent lost on refunds', '--kind', 'defect', '--c', '[see] refunds exact', '--plain', 'Grosz ginie.']);
   assert.equal(column(e, 6), 'ideas', 'a defect under nothing agreed waits');
 
-  e.ok(['add', 'invoice totals', '--from', '2', '--c', '[see] lines add up', '--area', 'a', '--plain', 'Totals.', ...words]);
+  e.ok(['add', '--under', '2.1', '--area', 'a', ...words]);
   const wt = wtOf(e.ok(['dispatch', '7']));
-  const agent = e.ok(['add', 'two cents lost', '--kind', 'defect', '--under', '2.1', '--c', '[see] exact', '--plain', 'Dwa grosze giną.'], { cwd: wt });
+  const agent = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to two cents'], { cwd: wt });
   assert.match(agent, /^8 breaks criterion 1 of requirement 2, and waits in Ideas: w1, an agent of this board, filed it$/m);
   assert.equal(column(e, 8), 'ideas');
 
-  const his = e.ok(['add', 'three cents lost', '--kind', 'defect', '--under', '2.1', '--c', '[see] exact', '--plain', 'Trzy grosze giną.', ...words]);
+  const his = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to three cents', ...words]);
   assert.match(his, /^9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in$/m);
   assert.doesNotMatch(his, /waits in Ideas/);
   assert.equal(column(e, 9), 'ready');
 
-  assert.match(e.run(['add', 'a task', '--under', '2.1', '--c', '[see] x', '--plain', 'x']).all, /--under names the criterion a defect breaks: give --kind defect/);
-  assert.match(e.run(['add', 'a defect', '--kind', 'defect', '--under', '2.4', '--c', '[see] x', '--plain', 'x']).all, /requirement 2 has criteria 1 to 1, got 4; nothing is recorded/);
+  assert.match(e.run(['add', 'a task', '--under', '2.1', '--c', '[see] x', '--plain', 'x']).all, /a card that changes the product holds no text of its own: .*; this one gives a title, a plain line and criteria beside what it names; nothing is recorded/);
+  assert.match(e.run(['add', '--kind', 'defect', '--under', '2.4', '--test', 'x']).all, /requirement 2 has criteria 1 to 1, got 4; nothing is recorded/);
 }));
 
 test('a decision of the owner with scope reviewer that names an aspect reaches the reviewer brief, and a decision of his whose --accepts selects the reviewer\'s remarks lets them into Ready by themselves', withEnv({}, (e) => {

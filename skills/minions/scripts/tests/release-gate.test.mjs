@@ -23,7 +23,7 @@ function landHere(e, card, file) {
 }
 
 const task = (e, title, from) => {
-  owner(e, ['add', title, '--from', String(from), '--plain', `${title}.`, '--c', '[see] ok']);
+  e.older(['add', title, '--from', String(from), '--plain', `${title}.`, '--c', '[see] ok', ...words]);
   return lastNo(e);
 };
 
@@ -32,7 +32,7 @@ function delivered(e, title) {
   const top = fold(e.events()).cards.size ? 1 : (owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']), lastNo(e));
   owner(e, ['add', title, '--kind', 'requirement', '--from', String(top), '--plain', `${title}.`, '--c', `[see] ${title}`]);
   const req = lastNo(e);
-  owner(e, ['add', `build ${title}`, '--from', String(req), '--plain', 'Built.', '--c', '[see] ok']);
+  e.older(['add', `build ${title}`, '--from', String(req), '--plain', 'Built.', '--c', '[see] ok', ...words]);
   const card = lastNo(e);
   e.ok(['done', String(card), '--note', 'built']);
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
@@ -49,7 +49,7 @@ test('the gate holds on a change partly landed and commits not integrated, and n
   const req = lastNo(e);
   commitFile(e.dir, 'old.txt', 'old\n', 'made before the rule');
   ruleOn(e);
-  owner(e, ['add', 'the menu', '--from', String(req), '--c', '[see] a menu', '--plain', 'A menu.']);
+  e.older(['add', 'the menu', '--from', String(req), '--c', '[see] a menu', '--plain', 'A menu.', ...words]);
   const menu = lastNo(e);
   landHere(e, menu, 'menu.txt');
   let gate = e.run(['gate']).all;
@@ -59,9 +59,9 @@ test('the gate holds on a change partly landed and commits not integrated, and n
   assert.match(gate, new RegExp(`^  requirement ${req} \\(invoices add up\\) · being changed, 1 of 1 card landed, cutting not finished · in the product: ${menu} \\(the menu\\)$`, 'm'));
 
   commitFile(e.dir, 'hand.txt', 'by hand\n', 'made by hand');
-  owner(e, ['add', 'the till', '--from', String(req), '--c', '[see] a till', '--plain', 'A till.']);
+  e.older(['add', 'the till', '--from', String(req), '--c', '[see] a till', '--plain', 'A till.', ...words]);
   landHere(e, lastNo(e), 'till.txt');
-  owner(e, ['add', 'the receipt', '--from', String(req), '--c', '[see] a receipt', '--plain', 'A receipt.']);
+  e.older(['add', 'the receipt', '--from', String(req), '--c', '[see] a receipt', '--plain', 'A receipt.', ...words]);
   commitFile(e.dir, 'broken', 'x\n', 'break it');
   const receipt = e.ok(['dispatch', String(lastNo(e))]);
   commitFile(wtOf(receipt), 'receipt.txt', 'receipt\n', 'receipt');

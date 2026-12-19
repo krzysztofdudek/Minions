@@ -61,6 +61,7 @@ import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
+import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
 import { withinLines, readAtGate, gateLines } from './within.mjs';
 import { ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
@@ -616,6 +617,7 @@ export function cardJson(ctx, card) {
     ...(twoCarriers(b, card) ? { carriers: [`B${twoCarriers(b, card).batch.no}`, card.carried.carrier] } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
     ...breaksJson(b, card),
+    ...(card.brings ? { brings: bringsJson(b, card) } : {}),
     ...(isProposal(card) ? { proposal: { times: 1 + (card.findings ?? []).length, asks: b.proposalAsks(card).map((x) => x.text) } } : {}),
     ...(b.proposalsUnder(card).length ? { proposed: b.proposalsUnder(card).map((x) => x.no) } : {}),
     ...(b.siftsOn(card.id).length ? { sifted: siftedJson(b, card.id) } : {}),
@@ -734,6 +736,7 @@ export function cmdShow(ctx) {
       else if (c.refs.length) out.push(`goes out under: not chosen (${ctx.m} edit ${c.no} --out <one of its references>)`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
+      if (c.brings) out.push(bringsText(b, c));
       if (breaksText(b, c)) out.push(breaksText(b, c));
       if (isProposal(c)) out.push(proposalText(b, c));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
@@ -2187,7 +2190,7 @@ export function feedLine(b, e) {
     case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
     case 'batch.stand': text = `${L(e.agent)} stood down on ${L(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`; break;
     case 'push.held': text = e.said ? `${short(e.commit)} held back from the branch: ${cut(e.said, 60)}` : `${short(e.commit)} no longer held back`; level = e.said ? 'warn' : 'plain'; break;
-    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' && e.none ? `CI of ${short(e.commit)} on ${e.branch}: no CI run came` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : e.state === 'going' ? `CI of ${short(e.commit)} on ${e.branch} ${e.first ? 'runs' : 'runs again'}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' || e.state === 'going' || e.none ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
+    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' && e.none ? `CI of ${short(e.commit)} on ${e.branch}: no CI run came` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : e.state === 'going' ? `CI of ${short(e.commit)} on ${e.branch} ${e.first ? 'runs' : 'runs again'}${e.asks && e.said ? `: ${cut(e.said, 120)}` : ''}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' || e.state === 'going' || e.none ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'pause': text = e.on === false ? `the board started again by ${who(e.by)}` : `the board ${e.soft ? 'stopping, its agents asked to end,' : 'stopped at once'} by ${who(e.by)}`; level = 'warn'; break;

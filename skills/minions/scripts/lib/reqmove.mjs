@@ -3,6 +3,7 @@ import { NEXT } from './store.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { parseCriterion } from './input.mjs';
+import { checkOfTest } from './bring.mjs';
 import { OWN_TESTS } from './state.mjs';
 import { Refusal, plural } from './util.mjs';
 
@@ -57,6 +58,12 @@ function check(ctx, b, all, old, here) {
       const to = known(p);
       if (!to) errors.push(`${f.name}: parent ${p} is in no file of the folder and was not moved here before: export the board it comes from again`);
       else if (!f.card && !isRequirement(to)) errors.push(`${f.name}: parent ${p} is an open card, and a requirement hangs only under requirements`);
+    }
+    for (const { no, n } of f.brings) {
+      const to = known(no);
+      if (!to) errors.push(`${f.name}: brings ${no} is in no file of the folder and was not moved here before: export the board it comes from again`);
+      else if (!isRequirement(to)) errors.push(`${f.name}: brings ${no} is an open card, and a card brings the code to a requirement`);
+      else if (n != null && (n < 1 || n > to.criteria.length)) errors.push(`${f.name}: brings ${no}.${n} is no criterion of the requirement: it has ${to.criteria.length ? `criteria 1 to ${to.criteria.length}` : 'none'}`);
     }
     if (f.home) {
       const to = known(f.home.no);
@@ -128,10 +135,21 @@ export function cmdMove(ctx, dir, read, from) {
   const actor = ctx.who.caller ?? 'lead';
   const idOf = (written, no) => written.find((e) => e.do === 'card.add' && e.imported === key(no))?.id ?? here.get(key(no))?.id ?? null;
   const base = b.maxRank();
-  const items = plan.map(({ f, owner }, i) => ({
-    do: 'card.add', no: NEXT, by: actor, imported: key(f.no), title: f.title, why: f.why ?? undefined, plain: f.plain ?? undefined,
-    criteria: f.criteria.map((t) => parseCriterion(t, land).c), kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
-    tags: f.tags, refs: f.refs.length ? f.refs : undefined, doc: f.doc ? normDoc(f.doc) : undefined, rank: base + i + 1,
+  const wordsOf = (f) => ({ title: f.title, why: f.why ?? undefined, plain: f.plain ?? undefined, criteria: f.criteria.map((t) => parseCriterion(t, land).c), doc: f.doc ? normDoc(f.doc) : undefined });
+  const fileOf = new Map(all.map((f) => [f.no, f]));
+  const criterionAt = ({ no, n }) => {
+    const c = n == null ? null : (fileOf.get(no) ?? here.get(key(no))).criteria[n - 1];
+    return typeof c === 'string' ? parseCriterion(c, land).c : c;
+  };
+  const namesOf = (f, written) => {
+    const refs = [...new Set(f.brings.map((x) => x.no))];
+    const brings = refs.map((no) => ({ ref: idOf(written, no), criteria: f.brings.filter((x) => x.no === no && x.n != null).map((x) => x.n) }));
+    return { brings, ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
+  };
+  const items = plan.map(({ f, owner }, i) => (written) => ({
+    do: 'card.add', no: NEXT, by: actor, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
+    kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
+    tags: f.tags, refs: f.refs.length ? f.refs : undefined, rank: base + i + 1,
     ...(owner ? { for: 'owner' } : {}), ...(f.card ? {} : { tests: OWN_TESTS }),
   }));
   const links = { parents: 'from_cards', after: 'after', related: 'related', cause: 'caused_by' };

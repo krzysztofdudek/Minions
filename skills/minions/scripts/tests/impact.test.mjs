@@ -14,7 +14,7 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s"><testcase classname="s" n
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax test passes', '--words', 'agreed']);
-  e.ok(['add', 'build the tax line', '--from', '2', '--c', '[see] the tax line shows', '--words', 'w']);
+  e.older(['add', 'build the tax line', '--from', '2', '--c', '[see] the tax line shows', '--words', 'w']);
   e.ok(['cut', '2', '--finished', '--note', 'all of it']);
 }
 
@@ -41,7 +41,7 @@ function landTax(e) {
 test('impact answers for a requirement, a card, a commit, a change and a file, in two halves: as it is, and on its way', withEnv({}, (e) => {
   board(e);
   const sha = landTax(e);
-  e.ok(['add', 'the tax line rounds', '--from', '2', '--c', '[see] it rounds', '--words', 'w']);
+  e.older(['add', 'the tax line rounds', '--from', '2', '--c', '[see] it rounds', '--words', 'w']);
   e.ok(['edit', '2', '--add-c', '[see] a half cent rounds up', '--with', '4', '--words', 'rounding too']);
   const ch = e.events().filter((x) => x.do === 'change').at(-1);
 
@@ -103,7 +103,7 @@ test('a commit gives its card and requirement from the record, never from its su
   assert.deepEqual(e.json(['impact', 'file:src/other.mjs']).served, [], 'a file no requirement has among its places');
   assert.match(e.ok(['impact', 'src/other.mjs']), /^requirements that have it among their places: none$/m);
 
-  e.ok(['add', 'the credit note tax line', '--from', '2', '--c', '[see] it shows', '--words', 'w']);
+  e.older(['add', 'the credit note tax line', '--from', '2', '--c', '[see] it shows', '--words', 'w']);
   e.ok(['edit', '2', '--add-c', '[see] a credit note shows the tax it takes back', '--with', '4']);
   const ch = e.events().filter((x) => x.do === 'change').at(-1);
   const x = e.json(['impact', `C${ch.no}`]);

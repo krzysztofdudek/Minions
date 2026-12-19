@@ -35,12 +35,12 @@ function tree(e, cmd = null) {
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'Credit notes cancel invoices.', '--c', '[run] a credit note cancels an invoice', '--c', '[run] refunds follow the `refund.currency` setting', '--words', 'credit notes as the client asked']);
   e.ok(['add', 'e-mail delivery', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices go by e-mail.', '--c', '[run] the e-mail names the `refund.currency` of a refund', '--words', 'e-mail it to the customers']);
   e.ok(['add', 'partial refunds', '--kind', 'requirement', '--from', '3', '--plain', 'A credit note can cancel part of an invoice.', '--c', '[run] a partial refund cancels some lines', '--words', 'partial refunds too please']);
-  e.ok(['add', 'credit note screen', '--from', '3', '--c', '[see] shown', '--words', 'w']);
+  e.older(['add', 'credit note screen', '--from', '3', '--c', '[see] shown', '--words', 'w']);
   e.ok(['decide', 'refunds go back the way they came', '--scope', 'card:3', '--words', 'zwrot tą samą drogą']);
   e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'zaokrąglaj fakturę']);
 }
 
-const task = (e, title) => e.ok(['add', title, '--plain', `The ${title} works.`, '--c', '[see] ok']);
+const task = (e, title) => e.older(['add', title, '--plain', `The ${title} works.`, '--c', '[see] ok']);
 const account = (e, label) => e.json(['show', label]).account;
 const open = (e, label) => account(e, label).filter((x) => !x.answer).map((x) => x.candidate);
 const stage = (e, no) => e.ok(['show', String(no)]).match(/^requirement: (\S+)/m)[1];

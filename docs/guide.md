@@ -53,21 +53,24 @@ A finding about one card goes into that card: into its document (`minions edit <
 | one card, and the cards that came from it | `card:1` |
 | everything, when you say so | `all` |
 
-This example files a release with two features and three rules, one for each kind of scope. Run it as written in an empty folder. The last three lines show where each rule holds.
+This example files a release with two features and three rules, one for each kind of scope. The shop's requirements come first, because a card that changes the product holds no text: it names the criterion it brings the code to. Run it as written in an empty folder. The last three lines show where each rule holds.
 
 ```
 minions init "Run the shop" --check "fast=npm test" --words "Run the shop and ship the next release."
 minions tag release:0.5.0 --title "Release 0.5.0" --c "[owner] The release is good to ship" --words "Release 0.5.0 is the next version."
 minions tag feature:search --parent release:0.5.0 --words "Search is in the release."
 minions tag feature:cart --parent release:0.5.0 --words "The cart is in the release."
-minions add "Search by product code" --plain "A customer finds a product by typing its code." --c "[see] a product code finds its product" --tag feature:search --area search --words "Search by product code is in the release."
-minions add "Cart keeps the price" --plain "A customer sees the price they were shown." --c "[see] the cart price matches the product page" --tag feature:cart --area cart --words "The cart keeps the price."
+minions add "The shop sells" --kind requirement --plain "A customer finds a product and buys it." --words "The shop sells."
+minions add "A product is found by its code" --kind requirement --from 1 --plain "A customer finds a product by typing its code." --c "[see] a product code finds its product" --words "Search by product code is in the release."
+minions add "The cart keeps the price" --kind requirement --from 1 --plain "A customer sees the price they were shown." --c "[see] the cart price matches the product page" --words "The cart keeps the price."
+minions add --under 2.1 --tag feature:search --area search --words "Search by product code is in the release."
+minions add --under 3.1 --tag feature:cart --area cart --words "The cart keeps the price."
 minions decide "Every release names each feature in its notes" --scope tag:release:0.5.0 --words "Name every feature in the notes."
 minions decide "Prices in the cart include tax" --scope area:cart --words "Show the tax in the cart price."
-minions decide "The old search box stays until the new one is confirmed" --scope card:1 --words "Keep the old search box until I confirm the new one."
+minions decide "The old search box stays until the new one is confirmed" --scope card:4 --words "Keep the old search box until I confirm the new one."
 minions rules tag:release:0.5.0
 minions rules area:cart
-minions rules 1
+minions rules 4
 ```
 
 To move an existing board into this shape, make three changes, one at a time:
@@ -80,11 +83,13 @@ The example below starts from an empty folder. It files the search work under a 
 
 ```
 minions init "Run the shop" --words "Run the shop."
-minions add "Search by product code" --plain "A customer finds a product by typing its code." --c "[see] a product code finds its product" --tag search --words "Search by product code is wanted."
+minions add "The shop sells" --kind requirement --plain "A customer finds a product and buys it." --words "The shop sells."
+minions add "A product is found by its code" --kind requirement --from 1 --plain "A customer finds a product by typing its code." --c "[see] a product code finds its product" --words "Search by product code is wanted."
+minions add --under 2.1 --tag search --words "Search by product code is wanted."
 minions decide "Search results link to the product page" --scope tag:search --words "Search results link to the product page."
 minions tag release:0.4.0 --title "Release 0.4.0" --c "[owner] The release is good to ship" --words "Release 0.4.0 is the version before."
 minions tag feature:search --parent release:0.4.0 --words "Search is in the release."
-minions edit 1 --area search --tag feature:search --words "Search is the area, and the release holds it."
+minions edit 3 --area search --tag feature:search --words "Search is the area, and the release holds it."
 minions decide "Search results link to the product page" --scope area:search --replaces D1 --words "Search results link to the product page."
 minions rules area:search
 ```
@@ -170,7 +175,8 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 ## Kinds of card and their risk
 
 - A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion, which waits in Ideas until it is accepted.
-- A defect is best filed with a probe, a command that exits 1 while the defect exists: `minions add "…" --kind defect --probe "<command>"`. The tool runs the probe at once and refuses one that passes. In a checkout with a dev container, the first run waits for dispatch or for `minions probe <card>`, so filing starts no container. `minions set probes.container off --words "…"` runs the probes on the machine instead. Any other failure, an error the probe does not catch included, says the probe could not look (its setup broke, the code lacks an option it uses), so it shows nothing: such a probe is refused, and a defect whose probe fails that way on the target is not given to a worker. A probe written as a script exits 2 when its setup fails.
+- A card that changes the product names what it brings the code to, `--under <requirement>.<n>`, and has no title or text of its own: it reads as those criteria do, and follows them when you change them. Your agent proposes the requirement first when none says it yet. Your own tasks, and work whose result is only shown or recorded, keep their own words.
+- A defect names the criterion it breaks and what shows it: the test that fails (`--test "<test name>"`) or a probe, a command that exits 1 while the defect exists: `minions add --kind defect --under <requirement>.<n> --probe "<command>"`. The tool runs the probe at once and refuses one that passes. In a checkout with a dev container, the first run waits for dispatch or for `minions probe <card>`, so filing starts no container. `minions set probes.container off --words "…"` runs the probes on the machine instead. Any other failure, an error the probe does not catch included, says the probe could not look (its setup broke, the code lacks an option it uses), so it shows nothing: such a probe is refused, and a defect whose probe fails that way on the target is not given to a worker. A probe written as a script exits 2 when its setup fails.
 - A probe can itself be faulty, so that finished work never passes it. The card's worker may then replace it with one that guards the same thing. The new probe has to fail on a commit from before the fix and pass on the finished work, and a reviewer judges it before the batch lands. A probe that would guard less, or no probe in its place, needs your words.
 - A card an agent files carries a plain line for you, `--plain "…"`: one to three sentences in your language on what goes wrong, when you would meet it and what you lose without it. You read it first, in `minions show`, on the page, and in the question the lead writes up for you from it; the title and the why stay for the agents. The tool refuses an agent's card without one. Your own cards need none.
 - The risk of a card is its class: `--class routine`, `standard` (the default) or `critical`. [review.md](review.md) says what each means and how much review it gets.
@@ -203,7 +209,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 **What it does:**
 
 - **Sees what is there**: `minions filed --ref jira:ABC-12`, `minions show ref jira:ABC-12`, `minions list cards` (also `tags`, `areas`, `decisions`, `questions`, `refs`), `minions show <card>`.
-- **Files with where the thing came from**: `minions add "…" --plain "…" --c "[see] …" --ref jira:ABC-12 --once`, with `--from <cards>`, `--related <cards>` and `--doc <file>` where they apply. The card waits in Ideas unless a rule of yours lets it in, or it is a defect that a failing command shows in work you asked for.
+- **Files with where the thing came from**: `minions add --under <requirement>.<n> --ref jira:ABC-12 --once`, or a proposed requirement when none says it yet, with `--from <cards>`, `--related <cards>` and `--doc <file>` where they apply. The card waits in Ideas unless a rule of yours lets it in, or it is a defect that a failing command shows in work you asked for.
 - **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>` (a card of another board the hub finds is written `<board>#<number>`), `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` adds to what the card has, `--unref` takes one reference away, `--replace-ref` replaces the whole list, and `--doc` replaces the card's document.
 - **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. A ruling without a scope is refused. A ruling that changes what you see or get is not recorded this way: it is a question to you that already runs on the lead's choice, and you answer it when you want something else. The other rulings stand on the board page where they hang (in their branch, or in the board sheet when they hang on no branch) and in `minions list decisions`. A ruling that reaches nobody (`--scope once`) stands under the card, question, batch or review it is about. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and puts your ruling in its place. An overturn sends unlanded work built under the ruling back. Ending or replacing a rule keeps that work. An agent may narrow whom one of your rules reaches with `minions narrow D<n> --scope …`, without asking you. Its text, its number and your words stay. The agent cannot widen a rule, change its text or touch a boundary. Each narrowing shows in your daily line, and `minions narrow D<n> --back` gives the rule the reach you gave it.
 - **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --context "…" --option "…" --recommend <n> --because "…"` and one of `--meanwhile <n>`, `--blocks <cards or references>` or `--nothing-waits`. With `--blocks <cards or references>` the question holds those cards: nobody starts them and nothing of theirs is merged until it is answered.
@@ -223,8 +229,8 @@ D1 recorded: reaches the lead
 The next card the pass files about a Jira ticket goes straight to Ready:
 
 ```
-minions add "Totals round wrong" --plain "A total can be off by one cent." --c "[see] totals add up" --ref jira:ABC-13 --once --by jira-pass
-2 ready (rule D1)
+minions add --kind defect --under 2.1 --test "a total adds up to the cent" --ref jira:ABC-13 --once --by jira-pass
+4 ready (rule D1)
 ```
 
 To take it back, say: "Stop letting the Jira pass into work by itself." The decision is ended with a note that reaches nobody, and what the pass files next waits in Ideas. A rule that replaced it with a reach of its own would keep letting the same cards in.
@@ -243,7 +249,7 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 | To | Run |
 |---|---|
 | start a board | `minions init "<goal>" --check "fast=<your test command>" --words "…"` |
-| file a card, accept an agent's | `minions add "<title>" --c "[run] …" --words "…"` · `minions accept <cards> --words "…"` |
+| say what the product promises, file a card for it, accept an agent's | `minions add "<title>" --kind requirement --c "[run] …" --words "…"` · `minions add --under <requirement>.<n> --words "…"` · `minions accept <cards> --words "…"` |
 | see the board and the next move | `minions next` · `minions show <card>` · `minions serve` |
 | see what waits on you | `minions owner` |
 | hand cards to another board and back | `minions send <cards> --to <file>` · `minions take <file>` · `minions send --results all --to <file>` |
@@ -287,7 +293,7 @@ With `push.branch` set (`minions set push.branch next --words "…"`), the tool 
 
 This goes on with the engine off. The hub looks once a minute at each board that has `push.branch` set: it pushes what landed and reads the finished CI run onto the board. It starts no batch, no review and no agent. `minions serve` does the same for its board. Without either, a landing waits for the push until one of them runs, and `minions next` reads the CI of what was pushed before. `minions stop` stops the pushes too.
 
-A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there. A board made before this version with `push.branch` set has no `push.ci` either. On GitHub it still reads the CI with the same script: its pushes wait for the CI, and a red run files a defect. Nothing needs setting there. A `push.ci` set by hand replaces the script.
+A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there. A board made before this version with `push.branch` set has no `push.ci` either. On GitHub it still reads the CI with the same script: its pushes wait for the CI, and a red run files a defect. A job that never ran is not a red run: the tool asks GitHub to run it again, up to three times for a commit, and then shows it as waiting for a runner. Nothing needs setting there. A `push.ci` set by hand replaces the script.
 
 For another host, the agent that sets up the board writes the command. It is a program that runs in the checkout and answers about one pushed commit. It is kept outside the repository it checks, for example beside the board, and never committed into that repository. The tool gives it these variables: `MINIONS_PUSH_COMMIT` (the commit pushed), `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` (the time of the push). The program prints one JSON object and exits 0, in one of three forms:
 

@@ -19,7 +19,7 @@ function tree(e, init = []) {
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up']);
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints']);
-  owner(e, ['add', 'print the footer', '--from', '3', '--plain', 'A footer.', '--c', '[see] the footer prints']);
+  e.older(['add', 'print the footer', '--from', '3', '--plain', 'A footer.', '--c', '[see] the footer prints', ...words]);
 }
 
 const refused = (e, args, what) => {
@@ -47,7 +47,7 @@ for (const git of [true, false]) {
       refused(e, ['add', 'another matter', ...kind, '--related', '3', ...words], OUTSIDE);
     }
     refused(e, ['add', 'a wrong footer', '--kind', 'defect', '--under', '3.1', ...NOTE], OUTSIDE);
-    fs.writeFileSync(path.join(e.base, 'list.json'), JSON.stringify([{ title: 'first', plain: PLAIN }, { title: 'second', plain: PLAIN, result: 'record', from: [3] }]));
+    fs.writeFileSync(path.join(e.base, 'list.json'), JSON.stringify([{ title: 'first', plain: PLAIN, result: 'record' }, { title: 'second', plain: PLAIN, result: 'record', from: [3] }]));
     refused(e, ['add', '--file', path.join(e.base, 'list.json')], /card 2 of the list is a matter.* names requirement 3/);
     refused(e, ['home', '6', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--from', '3'], OUTSIDE);
@@ -108,7 +108,7 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
 
 test('a card that becomes a matter gives no requirement a line in the release note', withEnv({}, (e) => {
   tree(e);
-  owner(e, ['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print']);
+  e.older(['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print', ...words]);
   e.ok(['done', '4', '5', '--note', 'printed']);
   e.ok(['cut', '3', '--finished', '--note', 'all of it']);
   const cards = () => e.json(['release', '0.1.0']).leaves.map((x) => [x.no, x.cards]);

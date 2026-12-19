@@ -14,8 +14,8 @@ function tree(e) {
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--words', 'agreed']);
   e.ok(['add', 'the totals group', '--kind', 'requirement', '--from', '1', '--plain', 'Totals hold together.', '--doc', '-', '--words', 'agreed'], { input: groups('the total adds the lines') });
   e.ok(['add', 'the receipt total', '--kind', 'requirement', '--from', '3', '--plain', 'The receipt shows the total.', '--words', 'agreed']);
-  e.ok(['add', 'invoice totals', '--from', '2', '--plain', 'Invoices add up.']);
-  e.ok(['add', 'receipt layout', '--plain', 'Receipts read well.', '--why', 'it sits beside 2 the total adds the lines']);
+  e.older(['add', 'invoice totals', '--from', '2', '--plain', 'Invoices add up.']);
+  e.older(['add', 'receipt layout', '--plain', 'Receipts read well.', '--why', 'it sits beside 2 the total adds the lines']);
 }
 
 test('renaming a requirement makes every place that names it by its title name it by the new one, with no change waiting and nothing turned stale', withEnv({ git: false }, (e) => {

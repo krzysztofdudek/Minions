@@ -1,0 +1,187 @@
+import { doorOn, isMatter, matterNames } from './door.mjs';
+import { unprovable } from './homes.mjs';
+import { leafText } from './state.mjs';
+import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
+import { cut, hasWords, plural, Refusal, UsageError } from './util.mjs';
+
+// What a card that changes the product is filed and edited with: the criteria of requirements it brings the code to, and for a defect what shows it broken.
+
+const NONE = 'nothing is recorded';
+const TEXT_NAMES = { title: 'a title', why: 'a why', plain: 'a plain line', criteria: 'criteria', doc: 'a document' };
+const TEXT_FLAGS = { title: 'title', why: 'why', plain: 'plain', c: 'criteria', 'add-c': 'criteria', 'replace-c': 'criteria', doc: 'doc' };
+
+const listed = (keys) => {
+  const names = [...new Set(keys)].map((k) => TEXT_NAMES[k]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+};
+
+const given = (v) => (Array.isArray(v) ? v.some((x) => given(x)) : v != null && (typeof v === 'object' || String(v).trim() !== ''));
+const textOfInput = (inp) => Object.keys(TEXT_NAMES).filter((k) => given(inp[k]));
+export const textFlags = (args) => Object.keys(TEXT_FLAGS).filter((f) => args.has(f)).map((f) => TEXT_FLAGS[f]);
+
+const HOLDS_NONE = 'a card that changes the product holds no text of its own: it names the criteria of a requirement it brings the code to, and reads as they do';
+
+function waysToName(ctx) {
+  return [
+    `name what it brings the code to in place of the text: ${ctx.cmd('add --under <requirement>.<n>')}`,
+    `for a defect also the failing test, or a command that shows it: ${ctx.cmd('add --kind defect --under <requirement>.<n> --test "<test name>"')}`,
+    `when no requirement says it yet, propose one: ${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…"')}`,
+    'what does not change the product is a matter and keeps its own words: --for owner, or --result show|record',
+  ].join('; ');
+}
+
+// --under <requirement>.<n>, one or more; a requirement alone waits for the criteria a change the card travels with brings to it
+export function leavesNamed(ctx, value, { card = null, where = '', fix = () => ctx.retry('--under <requirement>.<n>', { drop: ['under'] }) } = {}) {
+  const b = ctx.board();
+  const tokens = [value].flat().flatMap((t) => String(t ?? '').split(/[\s,]+/)).filter(Boolean);
+  if (!tokens.length) throw new UsageError(`${where}--under names the criteria of a requirement the card brings the code to: <requirement>.<n>, such as 12.3`, fix());
+  const out = new Map();
+  for (const t of tokens) {
+    const m = /^#?(\d+)(?:\.(\d+))?$/.exec(t);
+    if (!m) throw new UsageError(`${where}--under names the criteria of a requirement the card brings the code to: <requirement>.<n>, such as 12.3, got ${t}`, fix());
+    const req = b.find('card', Number(m[1]));
+    if (!req || req.kind !== 'requirement') throw new Refusal(`${where}there is no requirement ${m[1]}: --under names a requirement and its criteria; ${NONE}`, ctx.cmd('requirements'));
+    if (req.mark === 'dropped') throw new Refusal(`${where}requirement ${req.no} is ${req.retired ? 'retired' : 'dropped'}: it promises nothing to bring the code to; ${NONE}`, ctx.cmd(`show ${req.no}`));
+    const ns = out.get(req.id) ?? [];
+    out.set(req.id, ns);
+    if (m[2] == null) continue;
+    const n = Number(m[2]);
+    const { criteria } = leafText(b, card ?? { id: null }, req).text;
+    if (n < 1 || n > criteria.length) {
+      const coming = b.onItsWay(req).find((w) => (w.part.set?.criteria ?? []).length >= n);
+      throw new Refusal(`${where}requirement ${req.no} has ${criteria.length ? `criteria 1 to ${criteria.length}` : 'no criterion of its own'}, got ${n}${coming ? `: C${coming.ch.no}, on its way, brings one of that number, and a card names it once it travels with C${coming.ch.no}` : ''}; ${NONE}`,
+        coming ? `do: ${card ? '' : `file the card with --under ${req.no}, then `}put the card into that change: ${ctx.cmd(`edit ${req.no} --with ${card ? card.no : '<card>'}`)}` : ctx.cmd(`show ${req.no}`));
+    }
+    if (!ns.includes(n)) ns.push(n);
+  }
+  return [...out].map(([ref, criteria]) => ({ ref, criteria: criteria.sort((x, y) => x - y) }));
+}
+
+// the check whose runs say how the test went: the one the criterion asks for, else the landing check, else the first that reads each test's outcome
+export function checkOfTest(b, criteria) {
+  const reads = (name) => (name && b.config.check(name)?.outcomes ? name : null);
+  const asked = criteria.map((c) => reads(c?.check)).find(Boolean);
+  return asked ?? reads(b.config.landCheck()) ?? b.config.checks().find((c) => c.outcomes)?.name ?? null;
+}
+
+export function failingTest(ctx, name, brings, { repo = null, where = '' } = {}) {
+  const b = ctx.board();
+  const test = typeof name === 'string' ? name.trim() : '';
+  if (!hasWords(test)) throw new UsageError(`${where}--test names one failing test, as the run of its check lists it`, ctx.retry('--test "<test name>"', { drop: ['test'] }));
+  const check = checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
+  const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && (r.repo ?? null) === (repo ?? null)).pop() : null;
+  if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (R${run.no}): it shows nothing broken; ${NONE}`, ctx.cmd(`show R${run.no}`));
+  return { test, check };
+}
+
+// what a defect names is what it breaks; his agreement of that criterion lets in the one the session that leads the board files
+function brokenBy(ctx, brings) {
+  const b = ctx.board();
+  const at = brings.find((x) => x.criteria.length) ?? brings[0];
+  const req = b.cards.get(at.ref);
+  const n = at.criteria[0] ?? null;
+  const breaks = { ref: req.id, ...(n ? { criterion: n } : {}), quote: n ? req.criteria[n - 1].text : req.title };
+  if (!n) return { breaks, under: null };
+  const why = unprovable(b, req) ?? (b.onItsWay(req).some((w) => w.part.what === 'new') ? 'is on its way, with no text in force yet' : null);
+  const agent = ctx.agentHere();
+  return { breaks, under: { req, n, agreed: !why && !agent && ctx.isSession, why: why ? `requirement ${req.no} ${why}` : agent ? `${agent}, an agent of this board, filed it` : !ctx.isSession ? 'it was not filed by the session that leads the board' : null } };
+}
+
+// Every card of an add that changes the product names what it brings the code to, and holds no text. A board that traces no work has no requirement to name,
+// so a card there keeps its own words; what does not change the product keeps them on every board.
+export function takeBrings(ctx, inputs, { list = false } = {}) {
+  const b = ctx.board();
+  inputs.forEach((inp, i) => {
+    const where = list ? `card ${i + 1} of the list: ` : '';
+    const names = given(inp.under);
+    const inList = (what) => () => `do: give that card ${what}, then ${ctx.retry()}`;
+    if (inp.kind === 'requirement' || isMatter(inp)) {
+      if (inp.kind !== 'requirement' && names) throw new Refusal(`${matterNames(list ? `card ${i + 1} of the list` : 'this card', leavesNamed(ctx, inp.under, { where }).map((x) => b.cards.get(x.ref)))}; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
+      if (names) throw new Refusal(`${where}a requirement hangs under another by --from: --under names what a card brings the code to; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
+      if (given(inp.test)) throw new Refusal(`${where}--test names the failing test of a defect; ${NONE}`, list ? `do: leave "test" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['test'] }));
+      return;
+    }
+    const text = textOfInput(inp);
+    if (!names) {
+      if (!doorOn(b)) {
+        if (given(inp.test)) throw new Refusal(`${where}--test goes with --under, the criterion the failing test shows broken; ${NONE}`, list ? inList('"under": ["<requirement>.<n>"]')() : ctx.retry('--under <requirement>.<n>'));
+        return;
+      }
+      throw new Refusal(`${where}${HOLDS_NONE}${text.length ? `; this one gives ${listed(text)} and names none` : '; this one names none'}; ${NONE}`, `do: ${waysToName(ctx)}`);
+    }
+    if (text.length) throw new Refusal(`${where}${HOLDS_NONE}; this one gives ${listed(text)} beside what it names; ${NONE}`, `do: leave the text out; ${waysToName(ctx)}`);
+    inp.brings = leavesNamed(ctx, inp.under, { where, ...(list ? { fix: inList('"under": ["<requirement>.<n>"]') } : {}) });
+    const defect = inp.kind === 'defect';
+    if (defect && !given(inp.test) && !given(inp.probe)) throw new Refusal(`${where}a defect names the requirement it breaks and what shows it broken: the failing test, or a command that exits 1 while the fault is there; ${NONE}`, list ? inList('"test": "<test name>" or "probe": "<command>"')() : ctx.retry('--test "<test name>"'));
+    if (!defect && given(inp.test)) throw new Refusal(`${where}--test names the failing test of a defect: give --kind defect, or leave it out; ${NONE}`, list ? inList('"kind": "defect"')() : ctx.retry('--kind defect', { drop: ['kind'] }));
+    if (defect) {
+      if (given(inp.test)) inp.redTest = failingTest(ctx, inp.test, inp.brings, { repo: inp.repo, where });
+      Object.assign(inp, brokenBy(ctx, inp.brings));
+    } else inp.under = null;
+    inp.title = b.readsAs({ kind: inp.kind ?? 'task', redTest: inp.redTest ?? null }, inp.brings).title;
+  });
+}
+
+// what an edit takes: a card that names requirements gets no text, and naming them takes the text of an older card off it
+export function refuseCardText(ctx, card) {
+  const text = textFlags(ctx.args);
+  if (!text.length || (!card.brings && !ctx.args.has('under'))) return;
+  const no = (card.brings ?? []).map((x) => ctx.board().cards.get(x.ref)?.no).find(Boolean) ?? '<requirement>';
+  throw new Refusal(`card ${card.no} ${card.brings ? 'holds' : 'would hold'} no text of its own: it reads as the criteria it names, so it takes no ${[...new Set(text)].map((k) => TEXT_NAMES[k].replace(/^an? /, '')).join(', ')}; ${NONE}`,
+    `do: name other criteria (${ctx.cmd(`edit ${card.no} --under <requirement>.<n>`)}), or change what the requirement says (${ctx.cmd(`edit ${no} --replace-c "<each criterion as it should read>" --with ${card.no}`)})`);
+}
+
+export function bringsEdit(ctx, card, set) {
+  const b = ctx.board();
+  const a = ctx.args;
+  const kind = set.kind ?? card.kind;
+  const no = `card ${card.no}`;
+  if (a.has('under')) {
+    if (card.kind === 'requirement' || isMatter({ ...card, ...set })) throw new Refusal(`${no} is ${card.kind === 'requirement' ? 'a requirement' : 'a matter, which does not change the product'}: only a card that changes it names what it brings the code to; ${NONE}`, ctx.cmd(`show ${card.no}`));
+    if (card.landed || card.done) throw new Refusal(`${no} ${card.landed ? 'has landed' : 'is done'}: what it brought the code to stands; ${NONE}`, ctx.cmd(`show ${card.no}`));
+    set.brings = leavesNamed(ctx, a.all('under'), { card });
+    const refs = set.brings.map((x) => x.ref);
+    const was = (card.brings ?? []).map((x) => x.ref);
+    set.from_cards = [...new Set([...(set.from_cards ?? card.from_cards).filter((id) => !was.includes(id) || refs.includes(id)), ...refs])];
+  }
+  const names = set.brings ?? (card.brings ? asNamed(card.brings) : null);
+  if (names && (kind === 'requirement' || isMatter({ ...card, ...set }))) throw new Refusal(`${no} brings the code to a requirement and holds no text: ${kind === 'requirement' ? 'a requirement' : 'a matter'} has words of its own, so file it as one and drop this card; ${NONE}`, ctx.cmd(kind === 'requirement' ? 'add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…"' : 'add "<title>" --result show --plain "…"'));
+  if (a.has('test')) {
+    if (!names || kind !== 'defect') throw new Refusal(`--test names the failing test of a defect that names the criterion it breaks, and ${no} is none; ${NONE}`, ctx.cmd(`edit ${card.no} --kind defect --under <requirement>.<n> --test "<test name>"`));
+    set.red_test = failingTest(ctx, a.get('test'), names, { repo: card.repo });
+  }
+  if (!names || kind !== 'defect') return;
+  if (!set.red_test && !card.redTest && !a.has('probe') && !card.probes.some((id) => !b.probes.get(id)?.retired)) throw new Refusal(`a defect names the requirement it breaks and what shows it broken, and ${no} has neither a failing test nor a command; ${NONE}`, ctx.retry('--test "<test name>"'));
+}
+
+// what a card names, as a record writes it
+export const asNamed = (brings) => brings.map((x) => ({ ref: x.ref, criteria: x.whole ? [] : x.points.filter((p) => p.n != null).map((p) => p.n) }));
+
+// what a card that comes to travel with a change of the requirement names too
+export const namesToo = (card, ref) => (card.brings && !card.brings.some((x) => x.ref === ref) ? { brings: [...asNamed(card.brings), { ref, criteria: [] }] } : {});
+
+export function bringsJson(b, card) {
+  return asNamed(card.brings).map((x) => ({ requirement: b.cards.get(x.ref)?.no ?? null, criteria: x.criteria })).filter((x) => x.requirement != null);
+}
+
+export function bringsText(b, card) {
+  const at = asNamed(card.brings).map((x, i) => {
+    const ns = x.criteria.length ? x.criteria : card.brings[i].points.map((p) => p.n);
+    return `${ns.length ? `${ns.length > 1 ? 'criteria' : 'criterion'} ${ns.join(', ')} of ` : ''}requirement ${b.cards.get(x.ref)?.no ?? '?'}${ns.length ? '' : ', with no criterion named'}`;
+  });
+  return `brings the code to ${at.join('; ')}${card.redTest ? ` · shown broken by the test "${cut(card.redTest.test, 200)}"` : ''}`;
+}
+
+// what a card that names no criterion in force yet waits for
+export function unnamedLine(ctx, card) {
+  const b = ctx.board();
+  if (!card.brings || card.criteria.length) return null;
+  const req = card.brings.map((x) => b.cards.get(x.ref)).find(Boolean);
+  if (!req) return null;
+  return `card ${card.no} names no criterion of ${plural(card.brings.length, 'requirement') === '1 requirement' ? `requirement ${req.no}` : 'its requirements'} yet: name one (${ctx.cmd(`edit ${card.no} --under ${req.no}.<n>`)}), or bring the one it builds with it (${ctx.cmd(`edit ${req.no} --add-c "<criterion>" --with ${card.no}`)})`;
+}
+
+// the add that files work for a requirement, in the form this board takes
+export const cutForm = (b, no = '<requirement>', title = '<title>') => (doorOn(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
+
+export const shapeCmd = (ctx, card) => ctx.cmd(card.brings ? `edit ${card.no} --under <requirement>.<n>` : `edit ${card.no} --c "<criterion>"`);

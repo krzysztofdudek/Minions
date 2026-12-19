@@ -17,7 +17,7 @@ const KEPT_LIFE = 2000;
 // reads that name refs, checkouts or ancestry: their answers are kept
 const KEPT_READS = new Set(['rev-parse', 'merge-base', 'for-each-ref', 'show-ref', 'rev-list']);
 // reads of the files of a checkout or of objects: they move no ref, HEAD or checkout
-const READS = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'cat-file', 'merge-tree', 'check-ignore', 'version', 'cherry']);
+const READS = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'cat-file', 'merge-tree', 'check-ignore', 'version', 'cherry', 'blame', 'grep']);
 
 // opening /dev/tty works only for a process with a controlling terminal
 function hasTerminal() {

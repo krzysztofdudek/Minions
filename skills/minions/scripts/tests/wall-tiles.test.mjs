@@ -152,10 +152,10 @@ function ordered(e) {
   e.ok(['quote', '4', 'jira:SHOP-7#4']);
   e.ok(['accept', '4', '--words', 'tak']);
   e.ok(['add', 'the menu opens', '--kind', 'requirement', '--from', '1', '--plain', 'The menu opens.', '--c', '[run] the menu opens', ...words]);
-  e.ok(['add', 'the tax line', '--from', '2', '--c', '[see] ok', '--plain', 'The invoice shows the tax.', ...words]);
-  e.ok(['add', 'the cancel line', '--from', '3', '--c', '[see] ok', '--plain', 'The credit note cancels.', ...words]);
-  e.ok(['add', 'the receipt line', '--from', '4', '--c', '[see] ok', '--plain', 'The receipt shows its line.', ...words]);
-  e.ok(['add', 'the menu line', '--from', '5', '--c', '[see] ok', '--plain', 'The menu shows its line.', ...words]);
+  e.older(['add', 'the tax line', '--from', '2', '--c', '[see] ok', '--plain', 'The invoice shows the tax.', ...words]);
+  e.older(['add', 'the cancel line', '--from', '3', '--c', '[see] ok', '--plain', 'The credit note cancels.', ...words]);
+  e.older(['add', 'the receipt line', '--from', '4', '--c', '[see] ok', '--plain', 'The receipt shows its line.', ...words]);
+  e.older(['add', 'the menu line', '--from', '5', '--c', '[see] ok', '--plain', 'The menu shows its line.', ...words]);
   e.ok(['edit', '2', '--plain', 'Every invoice shows its tax in euro.', '--with', '6', ...words]);
   e.ok(['edit', '3', '--plain', 'Credit notes cancel an invoice in full.', '--with', '7', ...words]);
   const cutSource = /^(C\d+) proposed/m.exec(e.ok(['edit', '4', '--plain', 'Receipts come out in full.']))[1];

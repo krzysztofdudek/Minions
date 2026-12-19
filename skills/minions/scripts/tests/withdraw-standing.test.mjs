@@ -33,7 +33,7 @@ function shop(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'tak']);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up', '--words', 'tak']);
-  e.ok(['add', 'invoice totals round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
+  e.older(['add', 'invoice totals round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
   e.ok(['ask', 'Should each line round?', ...parts({ blocks: '3' })]);
 }
 
@@ -92,7 +92,7 @@ function agreedCard(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'tak']);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up', '--words', 'tak']);
-  e.ok(['add', 'pick a db', '--c', '[see] the app has a database', '--plain', 'A database is picked.']);
+  e.older(['add', 'pick a db', '--c', '[see] the app has a database', '--plain', 'A database is picked.']);
   e.ok(['home', '3', '2']);
   e.ok(['accept', '3', '--words', 'tak']);
 }

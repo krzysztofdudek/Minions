@@ -95,13 +95,13 @@ test('a pruning, a dropped change and a dropped idea show their reason and the o
   assert.match(show, /^why: every customer has e-mail$/m);
   assert.match(show, new RegExp(`^by owner \\("tylko mail"\\) on ${DAY}$`, 'm'));
 
-  e.ok(['add', 'the done card', '--from', '2', '--c', '[see] ok', '--words', 'w']);
+  e.older(['add', 'the done card', '--from', '2', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '6', '--note', 'built']);
   e.ok(['edit', '2', '--plain', 'Every invoice shows its tax per line.']);
   e.ok(['change', 'drop', 'C1', '--why', 'the total is enough after all', '--words', 'nie, zostaje suma']);
   assert.match(e.ok(['show', 'C1']), new RegExp(`dropped by owner \\("nie, zostaje suma"\\) on ${DAY}: the total is enough after all`));
 
-  e.ok(['add', 'invoices as PDF', '--kind', 'idea', '--plain', 'Invoices come as PDF files.']);
+  e.older(['add', 'invoices as PDF', '--kind', 'idea', '--plain', 'Invoices come as PDF files.']);
   e.ok(['drop', '7', '--why', 'customers read them in the browser', '--words', 'nie, wystarczy przeglądarka']);
   show = e.ok(['show', '7']);
   assert.match(show, new RegExp(`^dropped: customers read them in the browser · by owner \\("nie, wystarczy przeglądarka"\\) on ${DAY}$`, 'm'));
