@@ -5,6 +5,7 @@ import { Ctx } from './context.mjs';
 import { parseCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
 import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
+import { isMatter } from './door.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
 import { linesText } from './sources.mjs';
 import { fileStem } from './relink.mjs';
@@ -129,7 +130,7 @@ function heldAbove(b, card, held) {
 
 // the cards still to do that hang under a requirement, or that the tree gives a place by hand or by the decision model
 export function openCards(b) {
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && live(c) && !c.done && !c.landed && (!b.boundaryOf(c).own || homeOf(b, c))).sort(byRank);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && live(c) && !c.done && !c.landed && (!b.boundaryOf(c).own || homeOf(b, c))).sort(byRank);
 }
 
 function treeCards(b) {

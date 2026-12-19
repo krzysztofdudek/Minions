@@ -8,6 +8,7 @@ import { oneRef } from './refs.mjs';
 import { candidatesOf, candidateCriteria } from './candidates.mjs';
 import { placesOf } from './requirements.mjs';
 import { changedSinceAgreed } from './state.mjs';
+import { isMatter } from './door.mjs';
 import { treeIndex, homeOf, fixedHome } from './tree.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
@@ -412,7 +413,7 @@ export function siftHomes(ctx, cards, who) {
   if (!siftOn(b)) return { asked: 0, events: [] };
   const { subs } = treeIndex(b);
   // a requirement hangs in the tree by what it came from, so the decision model is not asked where it goes
-  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && c.kind !== 'requirement' && !homeOf(b, c) && !c.home?.hand);
+  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && c.kind !== 'requirement' && !isMatter(c) && !homeOf(b, c) && !c.home?.hand);
   if (!subs.length || !todo.length) return { asked: 0, events: [] };
   const options = subs.slice(0, HOME_BRANCHES);
   const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };

@@ -24,6 +24,22 @@ export const doorOn = (b) => traceState(b).state === 'on';
 // his own task and work whose result is shown or recorded land nothing in the product
 export const exempt = (card) => card.for === 'owner' || EXEMPT_RESULTS.has(card.result);
 
+// A matter: work that does not change the product, for the owner or for an agent. It has words of its own, names no requirement and stands outside the tree and the release note.
+export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
+
+// the requirements among the cards a matter would name
+export const requirementsNamed = (b, ids) => b.cardsOf([...new Set(ids)]).filter((c) => c.kind === 'requirement');
+
+export function matterNames(what, reqs) {
+  return `${what} is a matter, work that does not change the product (the owner's own task, or a result that is shown or recorded), and names requirement ${reqs.map((r) => r.no).join(' ')}: a matter names no requirement and stands outside the tree`;
+}
+
+// the rule of the owner's own words that lets a matter filed by an agent into work
+export function matterRule(b, card) {
+  if (card.kind === 'idea' || card.beyond || card.argues || b.config.get('intake') === 'closed') return null;
+  return b.findingRule(card, card.by);
+}
+
 // the requirements a card stands under: the nearest one on each line it came from, through the cards between
 export function nearestRequirements(b, card) {
   const out = [];
