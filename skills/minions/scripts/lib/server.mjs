@@ -665,7 +665,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
           throw e;
         }
         ctx.shortName();
-        const text = brief(ctx, ent, { code: null });
+        const text = brief(ctx, ent, { code: null, reads: false });
         return send(res, 200, [...ctx.lines, text].join('\n') + '\n');
       }
       if (req.method === 'GET' && p.startsWith('/exhibit/')) {
