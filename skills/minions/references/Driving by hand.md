@@ -49,6 +49,8 @@ Nothing the tool or an agent writes into a repository the board works on names M
 
 **Before you dispatch, check the pick's day.** `dispatch`, `takeover` and `review` print the pick and where it came from (`from card 12, picked from the model data of 2026-12-04 …`). When the guidance you read now gives a later day for its data, pick again with `minions pick` before you dispatch; the board records the change. A card with no pick falls back to the table below, and the line says so.
 
+A reviewer's model set below what the table gives for its difficulty is a change of the table, not a pick: it is his to make (`minions set agents.reviewer.<difficulty>` with his words), and until then the table's model stands.
+
 The table `agents.<role>.<difficulty>` says which model, provider and options an agent gets for a card with no pick. When the owner has guidance of his own on models (his rules, a skill, a note), fill the table from it: `minions set agents.worker.hard "<model> effort=<level>" --words "<his words>"`. The table is his, so show him the lines you propose and use his words. Without such guidance leave what `runner preset` wrote: dated defaults.
 
 ## One record on several machines
