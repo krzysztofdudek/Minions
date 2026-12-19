@@ -1,5 +1,5 @@
 import { changeCards } from './state.mjs';
-import { doorOn, exempt, unbacked, nearestRequirements } from './door.mjs';
+import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
@@ -145,7 +145,7 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
   const since = last?.n ?? 0;
   const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
   const lineOf = (c) => (c.changelog && (!c.released || c.released.version === version) ? c.changelog : null);
-  const lined = (x, cards) => cards.map((c) => ({ card: c, line: lineOf(c), out: !lineOf(c) && c.changelog && c.released ? c.released.version : null }));
+  const lined = (x, cards) => cards.filter((c) => !isMatter(c)).map((c) => ({ card: c, line: lineOf(c), out: !lineOf(c) && c.changelog && c.released ? c.released.version : null }));
   const inForce = all.filter((x) => x.inForce != null && x.inForce > since).sort((x, y) => x.inForce - y.inForce);
   const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
   const note = {

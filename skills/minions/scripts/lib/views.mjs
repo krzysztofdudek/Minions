@@ -55,7 +55,8 @@ import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, traceJson, doorOn, unbacked, firstDayText } from './door.mjs';
+import { traceAsked, traceLine, traceJson, doorOn, unbacked, firstDayText, isMatter } from './door.mjs';
+import { MATTER_PLACE } from './homes.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -741,7 +742,7 @@ export function cmdShow(ctx) {
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       if (treeIndex(b).tops.length) {
         const home = homeOf(b, c);
-        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : `none yet (${ctx.m} home ${c.no} <requirement>)`;
+        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : isMatter(c) ? MATTER_PLACE : `none yet (${ctx.m} home ${c.no} <requirement>)`;
         out.push(`place in the tree: ${home ? homeText(b, home) : none}`);
       }
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);

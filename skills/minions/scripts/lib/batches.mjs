@@ -32,12 +32,12 @@ import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
-import { CHANGELOG, parseChangelogs, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
+import { CHANGELOG, MATTER_LINE, parseChangelogs, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
-import { unbackedText, mendLines } from './door.mjs';
+import { unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
@@ -452,6 +452,7 @@ function normReport(ctx, batch, data, docs = {}) {
     if (val.state === 'done' && 'changelog' in val) {
       const cl = parseChangelogs(val.changelog);
       if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
+      if (cl.entries && isMatter(card)) throw reportRefusal(ctx, `card ${card.no} ${MATTER_LINE}`);
       if (card.released) throw reportRefusal(ctx, `card ${card.no}: its changelog line went out with version ${card.released.version}, and a released section is not changed`);
       out[card.id].changelog = cl.entries;
     }
@@ -655,7 +656,7 @@ function foundEntries(ctx, found, batch) {
     if (f.result != null && !RESULTS.includes(f.result)) refuse(`${at}: result is merge, show or record`);
     if (f.on != null && (f.result !== 'record' || typeof f.on !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(f.on))) refuse(`${at}: on is a branch name, and goes with result record`);
     const linkFix = listLinkFix(ctx, at);
-    linkRefs(ctx, f.from, f.related, { fix: linkFix });
+    const links = linkRefs(ctx, f.from, f.related, { fix: linkFix });
     const refs = refsOf(f.refs ?? f.ref, (problem) => refuse(`${at}: ${problem}`));
     let requirement = null;
     if (f.requirement != null) {
@@ -676,6 +677,8 @@ function foundEntries(ctx, found, batch) {
     // a test taken out because it is about nothing the batch's cards serve is filed as an idea, and names nothing it breaks
     const named = f.test && f.breaks == null && f.argues == null && f.beyond == null ? {} : breaksOf(ctx.board(), f);
     if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
+    const reqs = isMatter({ ...f, kind: f.kind === 'requirement' ? 'task' : f.kind }) ? requirementsNamed(ctx.board(), [...links.cards, ...links.related, requirement?.id, named.breaks?.ref]) : [];
+    if (reqs.length) refuse(`${at} ("${cut(f.title, 50)}"): ${matterNames('it', reqs)}`);
     const under = prunedOf(ctx.board(), f);
     if (under.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${under.problem}`);
     if (under.pruning && addsTo && !isProposal(addsTo)) refuse(`${at}: an entry under X${under.pruning.no} is closed there and adds to no card: leave adds_to out`);
@@ -1882,7 +1885,7 @@ function checksLine(v) {
 }
 
 function changelogAsks(ctx, batch) {
-  return ctx.board().cardsOf(batch.active).filter((c) => !c.changelog && !c.changelogNone).map((c) => `card ${c.no} has no changelog line, so the release notes will leave it out: ${ctx.cmd(`changelog ${c.no} "<group>: <line>"`)}, or ${ctx.cmd(`changelog ${c.no} --none`)} if nobody using the product notices`);
+  return ctx.board().cardsOf(batch.active).filter((c) => !c.changelog && !c.changelogNone && !isMatter(c)).map((c) => `card ${c.no} has no changelog line, so the release notes will leave it out: ${ctx.cmd(`changelog ${c.no} "<group>: <line>"`)}, or ${ctx.cmd(`changelog ${c.no} --none`)} if nobody using the product notices`);
 }
 
 function targetRef(b, repo = null) {

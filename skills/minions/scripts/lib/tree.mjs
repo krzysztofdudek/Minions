@@ -3,6 +3,7 @@ import { cut, localDay } from './util.mjs';
 import { ownTested } from './state.mjs';
 import { notMetJson } from './outcomes.mjs';
 import { originCounts, orderedOf } from './ordered.mjs';
+import { isMatter } from './door.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
@@ -58,7 +59,9 @@ export function requirementsCameFrom(b, card) {
 
 // Where a card hangs in the tree: a requirement in the tree is its own place; a card that came from one belongs to the nearest, which is behind it;
 // any other card where a hand put it before home made that link, else where the decision model read it, with no requirement behind it.
+// A matter has no place in the tree, whatever it came from.
 export function homeOf(b, card) {
+  if (isMatter(card)) return null;
   const { at } = treeIndex(b);
   const where = (req, by, extra = {}) => ({ req, by, ...at.get(req.id), ...extra });
   if (at.has(card.id)) return where(card, 'requirement');

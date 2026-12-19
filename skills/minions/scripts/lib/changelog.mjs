@@ -6,6 +6,7 @@ import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
+import { isMatter } from './door.mjs';
 import { releaseNote, noteLines, noteJson, unpairedLines } from './shipping.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 
@@ -176,6 +177,8 @@ export function changelogUndo(batch, target) {
   return `take the change to ${CHANGELOG} out of ${batch.branch ?? 'the branch'} (git checkout ${target} -- ${CHANGELOG}, then commit), put the line on the card in the report, report again`;
 }
 
+export const MATTER_LINE = 'is a matter, work that does not change the product, so it has no line in the release note';
+
 export function cmdChangelog(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
@@ -187,6 +190,7 @@ export function cmdChangelog(ctx) {
   if (!none && !words.length) throw new UsageError(`changelog needs the line, its group one of ${GROUPS_TEXT}, or --none`, usage);
   const r = none ? { entries: null } : lineArgs(words);
   if (r.error) throw new Refusal(`${r.error}; nothing is recorded`, usage);
+  if (r.entries && isMatter(card)) throw new Refusal(`card ${card.no} ${MATTER_LINE}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   if (card.released) throw new Refusal(`card ${card.no}'s line went out with version ${card.released.version}, and a released section is not changed`, `do: say what is wrong in the next version's section, on the card that changes it`);
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
   if (ob && ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker gives the line in the report`, `do: put "changelog": {"group": "…", "line": "…"} under card ${card.no} in the report of B${ob.no}, or a list of such lines`);
@@ -198,7 +202,7 @@ export function cmdChangelog(ctx) {
 
 function carried(b, version, repo) {
   return [...b.cards.values()]
-    .filter((c) => c.changelog && (c.landed || c.done) && !c.mark && (c.repo ?? null) === (repo ?? null) && (!c.released || c.released.version === version))
+    .filter((c) => c.changelog && !isMatter(c) && (c.landed || c.done) && !c.mark && (c.repo ?? null) === (repo ?? null) && (!c.released || c.released.version === version))
     .sort((x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x.no - y.no : String(x.no).localeCompare(String(y.no))));
 }
 
