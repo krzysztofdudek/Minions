@@ -101,6 +101,15 @@ export function engineApplies(state, e) {
 
 const SHARED = new Set(['run', 'run.end']);
 
+// an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
+function ownCopy(v) {
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map(ownCopy);
+  const out = {};
+  for (const k of Object.keys(v)) out[k] = ownCopy(v[k]);
+  return out;
+}
+
 export function fold(events) {
   return drained(folding(events));
 }
@@ -176,6 +185,7 @@ export class Board {
     this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
+    this.tree = null;
     this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
     this.travelling = new Set();
     this.outsideOpen = new Map();
@@ -211,7 +221,7 @@ export class Board {
   // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
   // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
   apply(e) {
-    if (Object.isFrozen(e) && !SHARED.has(e.do)) e = structuredClone(e);
+    if (Object.isFrozen(e) && !SHARED.has(e.do)) e = ownCopy(e);
     this.events.push(e);
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
@@ -313,6 +323,20 @@ export class Board {
     return this.memo.get(key);
   }
 
+  // what hangs under what, worked out at most once after each event that moves a card or a tag: thousands of decisions ask for it while the record is read
+  treeNow() {
+    this.tree ??= this.growTree();
+    return this.tree;
+  }
+
+  growTree() {
+    return { lines: new Map(), above: new Map() };
+  }
+
+  treeMoved() {
+    this.tree = null;
+  }
+
   contains(repo, ancestor, commit) {
     if (!ancestor || !commit) return false;
     if (ancestor === commit) return true;
@@ -360,8 +384,13 @@ export class Board {
   twinBatches() {
     return this.m('twinBatches', () => {
       const out = [];
+      const having = new Map();
+      for (const x of this.batches.values()) {
+        if (!this.liveBatch(x)) continue;
+        for (const id of new Set(x.active)) (having.get(id) ?? having.set(id, []).get(id)).push(x);
+      }
       for (const c of this.cards.values()) {
-        const live = [...this.batches.values()].filter((x) => this.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n);
+        const live = (having.get(c.id) ?? []).sort((x, y) => x.n - y.n);
         if (live.length < 2) continue;
         const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
         if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
@@ -1574,19 +1603,9 @@ export class Board {
     return [...this.decisions.values()].filter((d) => this.decisionInForce(d, at));
   }
 
+  // read for every rule against every batch in work at each new decision, so a rule's reach is split once for each scope it has had
   decisionReach(d) {
-    const roles = [];
-    const filters = [];
-    let once = false;
-    for (const s of d.scope ?? []) {
-      if (s === 'once') once = true;
-      else if (['lead', 'all', 'worker', 'reviewer'].includes(s)) roles.push(s);
-      else filters.push(s);
-    }
-    if (once) return { once: true, roles: [], filters };
-    if (!roles.length) roles.push(filters.length || d.boundary ? 'all' : 'lead');
-    if (d.boundary) return { roles: ['all'], filters };
-    return { roles, filters };
+    return reachOf(d).reach;
   }
 
   reaches(d, role, cards) {
@@ -1599,14 +1618,23 @@ export class Board {
 
   // A rule recorded before rules met on one card keeps its meaning: each ground on its own, all of them together.
   clauses(d) {
-    const { filters } = this.decisionReach(d);
-    if (!d.meets) return filters.map((f) => [f]);
-    const kinds = new Map();
-    for (const f of filters) {
-      const k = f.slice(0, f.indexOf(':'));
-      kinds.set(k, [...(kinds.get(k) ?? []), f]);
-    }
-    return [...kinds.values()];
+    return reachOf(d).clauses;
+  }
+
+  // the rules that may reach one of these cards: each ground is asked once of all of them together, so a rule left out reaches none of them
+  rulesNear(role, cards) {
+    const lines = new Set(cards.flatMap((c) => [...this.lineage(c)]));
+    const asked = new Map();
+    const near = (f) => {
+      let hit = asked.get(f);
+      if (hit === undefined) asked.set(f, hit = f.startsWith('card:') ? f.slice(5).split(',').some((id) => lines.has(id)) : cards.some((c) => this.filterMatches(f, c)));
+      return hit;
+    };
+    return [...this.decisions.values()].filter((d) => {
+      if (d.ended || d.pending) return false;
+      const { reach, clauses } = reachOf(d);
+      return !reach.once && (reach.roles.includes('all') || reach.roles.includes(role)) && clauses.every((cl) => cl.some(near));
+    });
   }
 
   cardMeets(d, card) {
@@ -1924,18 +1952,24 @@ export class Board {
   }
 
   lineage(card) {
-    return this.m(`lineage:${card.id}`, () => {
-      const seen = new Set([card.id]);
-      const next = [card];
-      while (next.length) {
-        for (const p of this.cameFrom(next.pop())) {
-          if (seen.has(p.id)) continue;
-          seen.add(p.id);
-          next.push(p);
-        }
+    if (!this.folding) return this.m(`lineage:${card.id}`, () => this.lineOf(card));
+    const { lines } = this.treeNow();
+    let line = lines.get(card.id);
+    if (!line) lines.set(card.id, line = this.lineOf(card));
+    return line;
+  }
+
+  lineOf(card) {
+    const seen = new Set([card.id]);
+    const next = [card];
+    while (next.length) {
+      for (const p of this.cameFrom(next.pop())) {
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        next.push(p);
       }
-      return seen;
-    });
+    }
+    return seen;
   }
 
   decisionsAbout(card) {
@@ -2288,7 +2322,11 @@ export class Board {
   }
 
   tagAncestors(tag) {
-    return tagAncestors(this.series, tag);
+    if (!this.folding) return this.m(`above:${tag}`, () => tagAncestors(this.series, tag));
+    const { above } = this.treeNow();
+    let list = above.get(tag);
+    if (!list) above.set(tag, list = tagAncestors(this.series, tag));
+    return list;
   }
 
   // the windows that reach a card: its own, and those of its tags and of the tags above them
@@ -2702,16 +2740,70 @@ export function agreedRequirement(card) {
   return card.kind === 'requirement' && !!card.accepted && !changedSinceAgreed(card);
 }
 
-function buildsUnder(b, batch, at) {
+const reaches = new WeakMap();
+function reachOf(d) {
+  let known = reaches.get(d);
+  if (!known || known.scope !== d.scope || known.meets !== d.meets || known.boundary !== d.boundary) {
+    const reach = splitReach(d);
+    reaches.set(d, known = { scope: d.scope, meets: d.meets, boundary: d.boundary, reach, clauses: splitClauses(d, reach.filters) });
+  }
+  return known;
+}
+
+function splitClauses(d, filters) {
+  if (!d.meets) return filters.map((f) => [f]);
+  const kinds = new Map();
+  for (const f of filters) {
+    const k = f.slice(0, f.indexOf(':'));
+    kinds.set(k, [...(kinds.get(k) ?? []), f]);
+  }
+  return [...kinds.values()];
+}
+
+function splitReach(d) {
+  const roles = [];
+  const filters = [];
+  let once = false;
+  for (const s of d.scope ?? []) {
+    if (s === 'once') once = true;
+    else if (['lead', 'all', 'worker', 'reviewer'].includes(s)) roles.push(s);
+    else filters.push(s);
+  }
+  if (once) return { once: true, roles: [], filters };
+  if (!roles.length) roles.push(filters.length || d.boundary ? 'all' : 'lead');
+  if (d.boundary) return { roles: ['all'], filters };
+  return { roles, filters };
+}
+
+const builtSets = new WeakMap();
+function builtSet(list) {
+  let set = builtSets.get(list);
+  if (set?.size !== list.length) builtSets.set(list, set = new Set(list));
+  return set;
+}
+
+function buildsUnder(b, batch, at, near = null) {
   if (!batch?.built) return;
   const cards = b.cardsOf(batch.active);
-  const rules = b.decisionsFor('worker', cards, at);
-  for (const d of [...rules.boundaries, ...rules.rules]) if (!batch.built.decisions.includes(d.id)) batch.built.decisions.push(d.id);
+  const { decisions } = batch.built;
+  const had = builtSet(decisions);
+  const more = (near ?? b.rulesNear('worker', cards)).filter((d) => !had.has(d.id) && b.reaches(d, 'worker', cards) && b.decisionInForce(d, at));
+  // the order of two new rules may hang on a rule the batch has already, so two or more are placed among all that reach it
+  const rules = more.length > 1 ? b.decisionsFor('worker', cards, at) : { boundaries: [], rules: more };
+  for (const d of [...rules.boundaries, ...rules.rules]) {
+    if (had.has(d.id)) continue;
+    decisions.push(d.id);
+    had.add(d.id);
+  }
   for (const q of b.defaultsFor(cards)) if (!batch.built.defaults.includes(q.id)) batch.built.defaults.push(q.id);
 }
 
-function inWork(b) {
-  return [...b.batches.values()].filter((x) => x.state === 'open' || x.state === 'back');
+// most rules reach no batch in work, so they are left out once for all the batches and not once for each
+function workBuildsUnder(b, at) {
+  const work = [...b.batches.values()].filter((x) => x.built && (x.state === 'open' || x.state === 'back'));
+  if (!work.length) return;
+  const near = b.rulesNear('worker', work.flatMap((x) => b.cardsOf(x.active)));
+  for (const x of work) buildsUnder(b, x, at, near);
 }
 
 const KEEP_WORDS = /(?<!\p{L})(?:(?:do not|don'?t|should not|must not|not|never|no) (?:change|touch)\p{L}*|(?:not|un)changed|without changes?|leave\p{L}*|keep\p{L}*|stay\p{L}*|let it be|as (?:it is|they are|is))(?!\p{L})/giu;
@@ -2836,7 +2928,7 @@ function accept(b, card, e) {
 function followTitle(b, c, e) {
   const swap = (t) => relinkText(t, e.follows);
   const before = agreedText(c);
-  setCard(c, e.set);
+  setCard(b, c, e.set);
   if (c.agreed?.parts) {
     const parts = { ...c.agreed.parts };
     for (const k of AGREED_RELINKED) if (parts[k]) parts[k] = swap(parts[k]);
@@ -2866,7 +2958,7 @@ function relink(card, e) {
   card.linked = Object.fromEntries(now.map((id) => [id, was[id] ?? { by: e.by, n: e.n, at: e.at, ...(e.home ? { home: true } : {}) }]));
 }
 
-function setCard(card, set) {
+function setCard(b, card, set) {
   for (const k of CARD_FIELDS) {
     if (!(k in set)) continue;
     let v = set[k];
@@ -2881,6 +2973,7 @@ function setCard(card, set) {
   card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
   if ('repo' in set) card.repoGiven = set.repo ?? null;
+  if ('from_cards' in set) b.treeMoved();
 }
 
 function holdFor(from, to) {
@@ -3116,6 +3209,7 @@ function turnIn(b, ch, live, e) {
       if (!c || c.mark === 'dropped' || workIn(c) || !c.from_cards.includes(req.id)) continue;
       ch.was.places.push({ card: c.id, from: c.from_cards });
       c.from_cards = [...new Set(c.from_cards.map((x) => (x === req.id ? to : x)))];
+      b.treeMoved();
     }
     req.mark = 'dropped';
     req.markWhy = `retired by C${ch.no}${p.into?.length ? `, replaced by requirement ${p.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}`;
@@ -3147,13 +3241,13 @@ function turnIn(b, ch, live, e) {
       x.accepted = { by: agreed?.by ?? e.by, words: agreed?.words ?? null, group: null, change: ch.id, n: e.n, at: e.at };
     }
   }
-  if (ch.was.rules.length) for (const x of inWork(b)) buildsUnder(b, x, e.at);
+  if (ch.was.rules.length) workBuildsUnder(b, e.at);
 }
 
 function turnText(b, req, set, own, agreed, e) {
   const was = agreedText(req);
   const keys = AGREED_PARTS.filter((k) => k in set);
-  setCard(req, set);
+  setCard(b, req, set);
   req.reread = null;
   if ('doc' in set) req.docN = e.n;
   for (const c of b.cards.values()) {
@@ -3231,6 +3325,7 @@ function turnBack(b, batch, e) {
       for (const pl of was.places) {
         const c = b.cards.get(pl.card);
         if (c) c.from_cards = pl.from;
+        b.treeMoved();
       }
       for (const [reqId, w] of was.reqs) {
         const req = b.cards.get(reqId);
@@ -3241,14 +3336,14 @@ function turnBack(b, batch, e) {
           // a change that came into force on the same requirement since stays: only what this one brought is taken out
           const r = rebase(w.left, now, w.parts);
           if (r.clean) {
-            setCard(req, r.set);
+            setCard(b, req, r.set);
             pinAgreed(req, { by: e.by, n: e.n, at: e.at, tests: OWN_TESTS }, true);
             req.textN = e.n;
           } else req.reread = { change: ch.id, changeNo: ch.no, n: e.n, at: e.at };
           Object.assign(req, { mark: w.mark, markWhy: w.markWhy, markBy: w.markBy, markWords: w.markWords, markAt: w.markAt, markN: w.markN, retired: w.retired });
           continue;
         }
-        if (agreedText(req) !== agreedText(w.parts)) setCard(req, w.parts);
+        if (agreedText(req) !== agreedText(w.parts)) setCard(b, req, w.parts);
         req.agreed = w.agreed;
         req.textN = w.textN;
         req.docN = w.docN;
@@ -3327,6 +3422,7 @@ const HANDLERS = {
       // Two copies of the record can each set one half of a loop; the half that comes later in the merged order is not taken.
       if (parent && (parent === e.tag || tagAncestors(b.series, parent).includes(e.tag))) b.loopedParents.add(e.id);
       else s.parent = parent;
+      b.treeMoved();
     }
   },
   'card.add'(b, e) {
@@ -3336,7 +3432,7 @@ const HANDLERS = {
       doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
-    setCard(card, e);
+    setCard(b, card, e);
     card.linked = Object.fromEntries(card.from_cards.map((id) => [id, { by: e.by, n: e.n, at: e.at }]));
     card.docN = card.doc ? e.n : null;
     card.remark = remarkOf(e);
@@ -3352,6 +3448,7 @@ const HANDLERS = {
     card.finding = e.finding === true;
     card.selfNamed = e.self_named === true;
     b.create('card', e, card);
+    b.treeMoved();
     accept(b, card, e);
   },
   'card.edit'(b, e) {
@@ -3365,7 +3462,7 @@ const HANDLERS = {
     const had = c.refs;
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
-    setCard(c, e.set);
+    setCard(b, c, e.set);
     if (old && !sameText(old, textOf(c))) {
       c.reread = null;
       settleWay(b, c.id, e, { cause: e.change ? 'apply' : 'edit', by: e.change ?? null }, old);
@@ -3522,7 +3619,7 @@ const HANDLERS = {
         ch.set = { ...ch.set, ...set };
         settleWay(b, ch.on, e, { cause: 'rewrite', by: ch.id });
       } else if (set && ch.what === 'new' && req) {
-        setCard(req, set);
+        setCard(b, req, set);
         pinAgreed(req, e, true, AGREED_PARTS.filter((k) => k in set));
       }
     }
@@ -3558,6 +3655,7 @@ const HANDLERS = {
     const to = e.hand && e.home ? b.cards.get(e.home) : null;
     if (c.kind === 'requirement' && to?.kind === 'requirement' && to.id !== c.id && !c.from_cards.includes(to.id)) {
       c.from_cards = [...c.from_cards, to.id];
+      b.treeMoved();
       c.linked = { ...(c.linked ?? {}), [to.id]: { by: e.by, n: e.n, at: e.at, home: true } };
     }
   },
@@ -4272,7 +4370,7 @@ const HANDLERS = {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
     }
-    for (const x of inWork(b)) buildsUnder(b, x, e.at);
+    workBuildsUnder(b, e.at);
   },
   'decision.narrow'(b, e) {
     const d = b.decisions.get(e.decision);
@@ -4282,14 +4380,14 @@ const HANDLERS = {
     d.scope = e.scope;
     d.meets = e.meets === 'card' ? 'card' : null;
     if (e.back || e.by === 'owner') d.given = { scope: d.scope, meets: d.meets };
-    if (e.back) for (const x of inWork(b)) buildsUnder(b, x, e.at);
+    if (e.back) workBuildsUnder(b, e.at);
   },
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
     const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
-    if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
+    if (e.default) workBuildsUnder(b, e.at);
   },
   later(b, e) {
     for (const key of e.items ?? []) {
@@ -4361,6 +4459,7 @@ const HANDLERS = {
     const ent = b.entity(e.target);
     if (!ent) return;
     const nos = b.nos[ent.kind_];
+    if (ent.kind_ === 'card') b.treeMoved();
     if (!ent.dup && nos.get(ent.no) === ent.id) nos.delete(ent.no);
     ent.no = e.no;
     if (!nos.has(e.no)) {
@@ -4375,6 +4474,7 @@ const HANDLERS = {
     const ent = b.entity(e.target);
     if (!ent || typeof ent.no === 'number' || typeof e.no !== 'number') return;
     const nos = b.nos[ent.kind_];
+    if (ent.kind_ === 'card') b.treeMoved();
     ent.no = e.no;
     ent.numbered = { n: e.n, at: e.at };
     if (nos.has(e.no)) {

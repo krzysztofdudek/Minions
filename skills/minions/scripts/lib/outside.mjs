@@ -107,7 +107,8 @@ function testFiles(dir, rev, names) {
   const out = new Map();
   if (!dir || !names.length) return out;
   const own = [...new Set(names.map(ownName))];
-  const r = git(dir, ['grep', '-F', '-o', '-f', '-', ...(rev ? [rev] : []), '--'], { allowFail: true, input: `${own.join('\n')}\n` });
+  // every path isTestFile takes holds one of these words, so git need not search the files that cannot count
+  const r = git(dir, ['grep', '-F', '-o', '-f', '-', ...(rev ? [rev] : []), '--', ':(icase)*test*', ':(icase)*spec*', ':(icase)*e2e*'], { allowFail: true, input: `${own.join('\n')}\n` });
   for (const line of r.out.split('\n')) {
     if (!line) continue;
     const rest = rev && line.startsWith(`${rev}:`) ? line.slice(rev.length + 1) : line;
