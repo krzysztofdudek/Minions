@@ -830,7 +830,7 @@ Console. Opens a batch of ready cards and prints the prompt that raises its work
 - `<cards>`: the cards of the batch. All must be ready, shaped (with at least one criterion or probe), not blocked and of one repository. Blocked means waiting: on an `--after` card not done, on an open question that holds it (`--blocks`), on a requirement it came from that changed or is stale, on a pruning that covers it, on the release (a probe reads `CHANGELOG.md`), on an agreed requirement behind it on a board that traces its work (`no agreed requirement behind it`, whoever accepted it), or, with the decision model on, on that model's reading of it as promising beyond or against its requirement. A card in Ready that has no reading for its texts as they stand is read at dispatch, one call; the engine's hand-out reads it the same way and passes over a card it holds. A card outside the engine's tags is dispatched all the same, and the answer says so.
 - `--worker <name>`: the worker's name. Default `w<no>`.
 - `--model "<text>"`: the model to record for the worker. Without it the output says which table line gives it, or that the choice is yours.
-- `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD.
+- `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD. The prompt raises a separate agent, as without it: the console carries no card itself.
 - `--bring`: no branch and no worktree of the tool's. The worker works in a checkout its platform made (such as a T3 thread) and the first `minions brief` there adopts it.
 - `--carrier <thread id or label>`: who carries the batch by hand. The engine leaves the batch to that carrier.
 - `--force`: opens the batch although an open batch already holds the area, and past `wip`, `pr.depth` and the review debt limit (an area's debt over twice `checkpoint.cards` or `checkpoint.lines`). Use it only when you know the two batches touch different files; never only to get past a limit: wait, or raise `wip` yourself (a free setting), or ask him to change `pr.depth` or the checkpoint settings.
@@ -891,7 +891,7 @@ Anyone, from any folder: a worker or a reviewer whose card needs a resource, the
 
 #### `report`
 
-Worker, or the visit of a batch under a pull request after it fixed a red gate, or the console for a batch it opened with `dispatch --here`. Hands the batch in. A refusal records nothing and names its cause and the fix (uncommitted changes, a field missing or malformed, a test not accounted for, a `[run]` criterion whose tests are not named): fix the report or the checkout and report again. Then it runs the probes of the batch's cards and answers one of three ways (After a worker's report, in Driving by hand). A `stuck` card turns into a question to the lead, and the batch waits for the answer (Driving by hand).
+Worker, or the visit of a batch under a pull request after it fixed a red gate. Hands the batch in. A refusal records nothing and names its cause and the fix (uncommitted changes, a field missing or malformed, a test not accounted for, a `[run]` criterion whose tests are not named): fix the report or the checkout and report again. Then it runs the probes of the batch's cards and answers one of three ways (After a worker's report, in Driving by hand). A `stuck` card turns into a question to the lead, and the batch waits for the answer (Driving by hand).
 
 `minions report <B> [-|--file <path>]`
 `minions report <B> --done all [--note "…"]`
@@ -946,7 +946,7 @@ Console. Hands a batch to a fresh worker, who continues in the same worktree. Us
 - `<B>`: the batch.
 - `--worker <name>`: the new worker's name.
 - `--model "<text>"`: the model to record for the new worker.
-- `--hand`: the session carries the batch itself and gets the prompt, even with the engine on.
+- `--hand`: a helper this session raises carries the batch, and the tool prints its prompt, even with the engine on; the engine starts no worker on it.
 - `--carrier <thread id or label>`: with `--hand`, who carries it.
 - `--why "…"`: the reason. Required.
 
@@ -1147,7 +1147,7 @@ Console; `--write` his words. Prints the version's changelog section, with what 
 - `<version>`: the version named in the section heading.
 - `--date <yyyy-mm-dd>`: the date in the heading. Default today.
 - `--repo <name>`: only the requirements that cards of that repository brought go into the section, and that repository's `CHANGELOG.md` is the one written.
-- `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the board's main checkout, where the console works, never from a batch's checkout.
+- `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the board's main checkout, never from a batch's checkout.
 - `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section. With the setting `description`, it also writes the product's description from the texts in force of the requirement tree (each requirement's title, document and criteria, in the tree's order), once that file's hand-written text is decomposed; until then, or while a text in force holds a number of the board, it says why, names each line or text to mend, and leaves the file as it is.
 - `--words "…"`: his yes, needed with `--write`.
 
