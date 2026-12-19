@@ -21,8 +21,9 @@ export function tellsOfBoard(name, batch, cards) {
   return words.has('minions') || words.has(`b${batch.no}`) || cards.some((c) => words.has(String(c.no)));
 }
 
+// The part of a card's title before the criteria it names: a card that brings the code to criteria carries '(criterion <n>)' in its title, and a branch says what the work is, not which criterion it brings.
 export function workName(card, prefix = '') {
-  return `${prefix}${slug(card?.title ?? '', 40)}`;
+  return `${prefix}${slug(String(card?.title ?? '').replace(/\s*\(criterion\b.*$/is, ''), 40)}`;
 }
 
 // Which cards each commit serves, as the batch's record keeps it: each report says it again for the commits it names, and a squashed or rebased landing for the commits it made.
