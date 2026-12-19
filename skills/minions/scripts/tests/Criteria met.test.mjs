@@ -129,3 +129,27 @@ test('a new requirement on its way is not delivered by its tests while its chang
   e.ok(['run', 'fast']);
   assert.equal(column(e, 4), 'delivered');
 }));
+
+test('a proposed requirement with no test of its own shows its criterion not met however green the whole suite is, and agreeing it changes nothing in that', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'refunds are paid', '--kind', 'requirement', '--from', '1', '--plain', 'A refund is paid back.', '--c', '[run] a refund is paid back']);
+  results(e, ['totals passed']);
+  e.ok(['run', 'fast']);
+  for (const stage of ['ideas', 'agreed']) {
+    if (stage === 'agreed') owner(e, ['accept', '3']);
+    assert.equal(column(e, 3), stage);
+    assert.equal(met(e, 3), 'met on the target: 0 of 1 · 1 not met', stage);
+    assert.equal(e.json(['show', '3']).evidence[0].met, false, stage);
+    assert.match(e.ok(['show', '3']), /^ {2}1\. pending: \[run\] a refund is paid back: no test of its own: /m, stage);
+  }
+}));
+
+test('a card that names a criterion of a proposed requirement is not proven by a green run of the whole suite', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'refunds are paid', '--kind', 'requirement', '--from', '1', '--plain', 'A refund is paid back.', '--c', '[run] a refund is paid back']);
+  e.ok(['add', '--under', '3.1']);
+  results(e, ['totals passed']);
+  e.ok(['run', 'fast']);
+  const b = read(e);
+  assert.deepEqual(b.cardStatus(b.find('card', 4)).items.map((x) => [x.ok, !!x.detail?.untested]), [[false, true]]);
+}));

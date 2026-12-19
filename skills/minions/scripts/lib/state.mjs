@@ -39,6 +39,9 @@ const REMOVED_TEST_LINES = /^(deleted test lines: .+) \(-(\d+) \+\d+\)$/;
 // a [run] criterion of a requirement has a test of its own when a probe stands for it or it names tests of a check
 export const ownTested = (x) => !!(x.tests?.length || x.named);
 
+// only a requirement agreed before tests of its own has a [run] criterion with no test proven by a green run of its check; one nobody agreed has no such proof
+const suiteProves = (req) => !!req.agreed && !req.agreed.ownTests;
+
 export function openRepairs(p) {
   const newest = new Map();
   for (const r of p.repairs ?? []) {
@@ -1217,7 +1220,7 @@ export class Board {
           const named = this.namedTests(card, i);
           if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts) };
           if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, counts) };
-          if (card.agreed?.ownTests) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true };
+          if (!suiteProves(card)) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true };
         }
         let run = null;
         let first = null;
@@ -1278,7 +1281,7 @@ export class Board {
   // the requirement whose [run] criterion a card names while no test stands on it: no run of a whole check proves it, as it does not prove the requirement
   leafUntested(card, index) {
     const at = this.leafAt(card, index);
-    if (at) return at.req.agreed?.ownTests ? at : null;
+    if (at) return suiteProves(at.req) ? null : at;
     const req = card.whence?.[index]?.ref ? this.cards.get(card.whence[index].ref) : null;
     return req && this.onItsWay(req).some((w) => w.ch.cards.includes(card.id)) ? { req, index: null } : null;
   }
