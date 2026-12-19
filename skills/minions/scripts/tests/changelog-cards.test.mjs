@@ -356,3 +356,26 @@ test("release with --repo writes the version into that repository's CHANGELOG.md
   assert.match(text, /^- A total adds up to the cent$/m);
   assert.doesNotMatch(text, /The other page opens/);
 }));
+
+test("several release-note lines for a card are refused as one is, with nothing recorded: quoted or split words of a command, a list in a report and a list in a verdict", withEnv({}, (e) => {
+  board(e);
+  e.ok(['set', 'review.standard', 'before', '--words', 'review all']);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  const lines = ['fixed: A total adds up to the cent.', 'added: An invoice shows the cent.'];
+  const refusedWhole = (args, opts) => {
+    const before = e.events().length;
+    const r = e.run(args, opts);
+    assert.notEqual(r.code, 0, r.all);
+    assert.equal(e.events().length, before);
+    return r.err;
+  };
+  assert.match(refusedWhole(['changelog', '1', ...lines]), /unknown command changelog/);
+  assert.match(refusedWhole(['changelog', '1', 'fixed:', 'A', 'total', 'adds', 'up.']), /unknown command changelog/);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
+  const report = (more) => ({ cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', ...more } } }) });
+  assert.match(refusedWhole(['report', 'B1', '-'], report({ changelog: lines })), /no card carries a line for CHANGELOG\.md/);
+  e.ok(['report', 'B1', '-'], report({}));
+  const code = codeOf(e.ok(['review', 'B1']));
+  assert.match(refusedWhole(['verdict', 'V1', '-', '--code', code], { input: JSON.stringify({ findings: [], covered: 'all', changelog: { 1: lines } }) }), /no card carries a line for CHANGELOG\.md/);
+}));
