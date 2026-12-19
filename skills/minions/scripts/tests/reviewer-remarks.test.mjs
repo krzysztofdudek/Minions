@@ -7,6 +7,10 @@ import { withEnv, commitFile, codeOf, wtOf, probeScript } from './helpers.mjs';
 const PLAIN = 'A customer would pay the wrong amount.';
 const words = ['--words', 'tak'];
 const column = (e, no) => e.json(['show', String(no)]).column;
+const titled = (e, title) => {
+  const c = e.json(['list', 'cards', '--all']).cards.find((x) => x.title === title);
+  return c && e.json(['show', String(c.no)]);
+};
 
 function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
@@ -35,7 +39,7 @@ function reviewed(e) {
 
 const blocking = (e, breaks, more = {}) => ({ title: 'the last line is dropped', plain: PLAIN, why: 'twelve lines or more', blocks: true, about: 4, kind: 'defect', done: ['[see] every line is counted'], probe: probeScript(e, 'red.mjs', 'process.exit(1)\n'), breaks, ...more });
 
-test('a verdict of changes is refused unless each change it asks names an unmet criterion of a card in the batch or of an agreed requirement the batch touches, or a test the change broke; any other remark files an idea in Ideas marked as the reviewer\'s, and does not send the batch back', withEnv({}, (e) => {
+test('a verdict of changes is refused unless each change it asks names an unmet criterion of a card in the batch or of an agreed requirement the batch touches, or a test the change broke; a remark that blocks nothing waits in Ideas as the reviewer\'s, as a defect on a criterion of an agreed requirement with its failing test or as a proposed requirement, and does not send the batch back', withEnv({}, (e) => {
   const { code } = reviewed(e);
   const refused = (breaks, what) => {
     inbox(e, 'V1', { findings: [blocking(e, breaks)], covered: 'all' });
@@ -51,12 +55,21 @@ test('a verdict of changes is refused unless each change it asks names an unmet 
   refused({ requirement: 3, quote: 'a receipt prints for each sale' }, 'requirement 3');
   refused({ requirement: 2, quote: 'Every invoice adds up.' }, 'requirement 2');
 
+  inbox(e, 'V1', { covered: 'all', findings: [{ title: 'a refund remark', plain: PLAIN, why: 'a refund shows the wrong total', blocks: false, breaks: { card: 5, quote: 'a refund lowers the total' } }] });
+  const before = e.events().length;
+  const notLeaf = e.run(['verdict', 'V1', '--code', code]);
+  assert.equal(notLeaf.code, 1);
+  assert.match(notLeaf.all, /finding 1 \("a refund remark"\) names what it breaks, and that is no criterion of a requirement: a finding that blocks nothing takes one of three forms/);
+  assert.equal(e.events().length, before, 'a refusal records nothing');
+
   inbox(e, 'V1', { covered: 'all', findings: [
-    blocking(e, { owner: 'D1', quote: 'nikt nie płaci więcej niż wynika z pozycji' }, { blocks: false, title: 'a rounding remark' }),
-    blocking(e, { card: 5, quote: 'a refund lowers the total' }, { blocks: false, title: 'a refund remark', about: undefined }),
+    { title: 'a rounding remark', plain: PLAIN, why: 'a total rounds per line', beyond: true, done: ['[see] a total rounds to the cent'] },
+    { title: 'a refund remark', plain: PLAIN, why: 'a refund shows the wrong total', blocks: false, breaks: { requirement: 2, quote: 'every invoice total adds up' }, test: 'a refund total adds up' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', code]);
   assert.match(v, /^V1 approve: B1 · 2 cards filed \(6 7\)$/m, 'remarks do not send the batch back');
+  assert.equal(titled(e, 'a rounding remark').kind, 'requirement', 'a proposed requirement waits in Ideas for his yes');
+  assert.equal(titled(e, 'invoices add up (criterion 1): the test "a refund total adds up" fails').kind, 'defect');
   for (const no of [6, 7]) {
     assert.equal(column(e, no), 'ideas');
     assert.match(e.ok(['show', String(no)]), /^ideas · .* · by r1\n[\s\S]*^from: V1$/m, 'marked as the reviewer\'s: by its reviewer, from its review');
