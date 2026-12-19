@@ -52,9 +52,9 @@ function callerLine(ctx, b) {
   return `You are not this board's console: this session is ${name}. Before you touch the board, read the part "${OUTSIDE_PART}" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. ${BRIEF_ONLY}`;
 }
 
-// The tool's full command is named once, in the first line; the lines after it say the short name.
+// The first line holds the tool's full command and the board's line; the caller's line comes second, and the lines after it say the short name.
 function toolLine(ctx) {
-  return `The tool: ${ctx.m}`;
+  return ctx.m === 'minions' ? 'The tool: minions.' : `The tool: ${ctx.m}. \`minions\` in the lines below stands for it.`;
 }
 
 function shortNamed(ctx, make) {
@@ -118,7 +118,7 @@ function bodyLimit(ctx) {
 
 export function sessionContext(ctx) {
   const limit = bodyLimit(ctx);
-  return `${toolLine(ctx)}\n${shortNamed(ctx, () => sessionBody(ctx, limit))}`;
+  return `${toolLine(ctx)} ${shortNamed(ctx, () => sessionBody(ctx, limit))}`;
 }
 
 // the platform waits for the session start; the page is printed by two seconds after the process began
@@ -149,7 +149,7 @@ function startBuild(root, cwd, env, key) {
 
 async function startPage(root, cwd, env) {
   const hctx = hookCtx(root, cwd, env);
-  const head = `${toolLine(hctx)}\n`;
+  const head = `${toolLine(hctx)} `;
   const key = pageKey(env, cwd);
   const code = codeStamp();
   const mark = recordMark(root);
@@ -166,7 +166,7 @@ async function startPage(root, cwd, env) {
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
   const last = readPage(root, key) ?? kept;
-  if (last) return `${head}${staleNote(root, last, code, 'minions')}\n${last.text}`;
+  if (last) return `${head}${last.text}\n${staleNote(root, last, code, 'minions')}`;
   return `${head}Minions board at ${root}. Its page was not ready in time and is being made for the next start: minions next prints the board as it stands now.`;
 }
 

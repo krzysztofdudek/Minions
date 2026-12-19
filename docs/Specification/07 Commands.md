@@ -433,7 +433,7 @@ boundaries and rules for you:
   It counts from the start of today on the machine's clock (4.1), does not take `--by` or `--done`, and records nothing.
   `plan --json` gives `{ plan, titles }`, as the board state carries them (10.2).
   `help plan` prints the usage, then what the command is for.
-  `help kinds` prints one table: each kind and state, whether the engine works it, and the command that moves a card between work and analysis. The session start of a console prints the same table.
+  `help kinds` prints one table: each kind and state, whether the engine works it, and the command that moves a card between work and analysis.
 - `filed --ref <system>:<key>…`: for a pass that feeds the board (6.7), for each reference given: `jira:ABC-12: filed as 12 (ready) "<title>", 14 (dropped) "<title>"`, or `jira:ABC-12: none filed`.
   `--json` gives `{ refs: [{ ref, cards: [{ no, title, column }] }] }`.
   It records nothing.
