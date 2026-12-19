@@ -9,19 +9,20 @@ import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
-import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
+import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
+import { leavesNamed, failingTest, brokenAt, notAgreed } from './bring.mjs';
 import { liveAgent } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems, entryLabel } from './flags.mjs';
 import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
-import { breaksOf, criterionOf } from './breaks.mjs';
+import { breaksOf, criterionOf, LEAF_HOW } from './breaks.mjs';
 import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
-import { isMatter, matterNames, requirementsNamed } from './door.mjs';
+import { isMatter, matterNames, requirementsNamed, doorOn } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
@@ -354,8 +355,24 @@ function sentBackFor(b, named) {
   return c.kind === 'requirement' ? `requirement ${c.no}` : `card ${c.no}`;
 }
 
+// on a board with a requirement tree, a finding that blocks nothing and proposes nothing names the criterion of an agreed requirement it breaks and the failing test that shows it
+function leafOf(ctx, review, raw, named, at, fix) {
+  const b = ctx.board();
+  const x = named.breaks;
+  const req = x && x.ref != null && x.test == null ? b.cards.get(x.ref) : null;
+  if (!req || req.kind !== 'requirement') throw new Refusal(`${at} names what it breaks, and that is no criterion of a requirement: ${LEAF_HOW}; nothing is recorded`, fix);
+  const k = criterionOf(req, x);
+  if (k == null) throw new Refusal(`${at} quotes the title or the line of requirement ${req.no}, not one of its criteria: quote the criterion it breaks; ${LEAF_HOW}; nothing is recorded`, fix);
+  const brings = leavesNamed(ctx, `${req.no}.${k}`, { where: `${at}: `, fix: () => fix });
+  const why = notAgreed(b, req);
+  if (why) throw new Refusal(`${at}: requirement ${req.no} ${why}, so the code breaks nothing agreed there; nothing is recorded`, fix);
+  if (typeof raw.test !== 'string' || !hasWords(raw.test)) throw new Refusal(`${at} names no failing test: give "test": "<the failing test that shows it, by its exact name>", as one string; nothing is recorded`, fix);
+  return { brings, redTest: failingTest(ctx, raw.test, brings, { repo: review.repo ?? null, where: `${at}: ` }), breaks: brokenAt(b, brings) };
+}
+
 export function verdict(ctx, review, data, code) {
   let b = ctx.board();
+  const tree = doorOn(b);
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
   checkCode(ctx, review, code);
   const by = review.reviewer;
@@ -369,6 +386,7 @@ export function verdict(ctx, review, data, code) {
   const findings = [];
   const addsTo = new Map();
   const breaks = new Map();
+  const leaves = new Map();
   (Array.isArray(data.findings) ? data.findings : []).forEach((raw, i) => {
     if (!raw || !raw.title) return;
     const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
@@ -384,6 +402,11 @@ export function verdict(ctx, review, data, code) {
     if (under.pruning && raw.blocks) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and blocks nothing: give it "blocks": false, or leave "pruned" out; nothing is recorded`, fix);
     if (under.pruning && raw.adds_to != null) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and adds to no card: leave adds_to out; nothing is recorded`, fix);
     breaks.set(raw, { ...named, pruned: under.pruning?.id ?? null });
+    if (tree && proposes(named) && raw.kind != null && raw.kind !== 'requirement') throw new Refusal(`${at} is beyond what is written or argues with it, so it is a proposed requirement: its kind is requirement or left out; nothing is recorded`, fix);
+    if (tree && !raw.blocks && !proposes(named) && raw.adds_to == null && !under.pruning) {
+      if (raw.kind != null && raw.kind !== 'defect') throw new Refusal(`${at} breaks a criterion of a requirement, so it is a defect: its kind is defect or left out; nothing is recorded`, fix);
+      leaves.set(raw, leafOf(ctx, review, raw, named, at, `do: write it in one of the forms that block nothing (${LEAF_HOW}), then ${ctx.retry()}`));
+    }
     if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, raw, named.breaks.test, at);
     if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
     if (raw.kind != null && !KINDS.includes(raw.kind)) throw new Refusal(`${at}: kind is ${KINDS_TEXT}, got ${raw.kind}; nothing is recorded`, fix);
@@ -408,7 +431,7 @@ export function verdict(ctx, review, data, code) {
       if (raw.blocks) refuse(`a finding that adds to card ${card.no} does not block this batch: give it "blocks": false, or leave adds_to out`);
       addsTo.set(raw, card);
     }
-    if (raw.adds_to == null && !under.pruning) {
+    if (raw.adds_to == null && !under.pruning && !leaves.has(raw)) {
       const missing = checkMissing([raw.done ?? []].flat(), b.config.landCheck(), { probe: raw.probe, probeCounts: !proposes(named), field: 'done' });
       if (missing) throw new Refusal(`${at} ${missing}; nothing is recorded`, fix);
     }
@@ -424,7 +447,7 @@ export function verdict(ctx, review, data, code) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? 'task' : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: breaks.get(raw).breaks ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
+    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
     const missing = raw.probe && !f.pruned ? missingProbeFiles(ctx.root, raw.probe) : [];
     const named = raw.probe && !missing.length && namesProbeFolder(ctx.root, raw.probe);
     const outside = raw.probe && !missing.length && !named ? fileOutside(ctx.root, raw.probe, [dir]) : null;
@@ -482,10 +505,11 @@ export function verdict(ctx, review, data, code) {
     const guarded = !offered && f.failed && !!f.cmd;
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
-      title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
+      title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.brings ? [] : f.done, fallback: !guarded && !f.brings, probe: null,
       class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
-      after: [], caused_by: offered ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
+      after: [], caused_by: offered || f.brings ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
+      brings: f.brings ?? undefined, redTest: f.redTest ?? undefined,
     }], { silent: true });
     f.card = res[0].card.id;
     if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who, lines);

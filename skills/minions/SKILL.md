@@ -66,6 +66,16 @@ Find yourself here before you act.
 - **engine**: no agent, the process that raises them.
 - **someone outside**: a person asked what is not the owner's (`ask --to outside`); his reply is never the owner's words.
 
+The console never carries a card itself, not even with `dispatch --here`: a worker does.
+
+| Duty | Engine on | Engine off |
+|---|---|---|
+| Hands out work | the engine | the console |
+| Carries a card | a worker, raised by the engine | a worker, raised by the console |
+| Judges a batch | a reviewer, raised by the engine | a reviewer, raised by the console |
+| Sends landed work to CI | the tool | the tool |
+| Shapes the work with the owner, settles | the console | the console |
+
 ## First moves
 
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command.
@@ -121,15 +131,11 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape under one tag, with the rule scoped to that tag.
 6. A thing on the board is not filed twice: add to the card that holds it.
 
-**Read back.** Do not question him item by item. Say your choices, go on, and let him correct the exceptions. After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him:
-
-> Filed: card 14 "Orders fail on an empty basket" → tag epic:endpoint-migration · area orders · a defect with a probe. A rule for epic:endpoint-migration: "every endpoint has a contract test". Idea 15 "Export to CSV" → Ideas, no tag.
->
-> One question: "admin panel" looks like a new line of work. A tag of its own, epic:admin-panel, or under epic:clean-up? I put it under epic:clean-up unless you say otherwise.
+**Read back.** Do not question him item by item. Say your choices, go on, and let him correct the exceptions. After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him; [Shaping the board](<references/Shaping the board.md>) shows the form, with an example.
 
 ## Asking the owner
 
-- **Watch.** Keep `minions watch` running in the background, do what it prints for each thing, and start it again (The commands, under `watch`). The hub sends the same events to your lead thread; each `decide` names what to decide and the command that settles it.
+- **Watch.** Keep `minions watch` running in the background, do what it prints for each thing, and start it again (The commands, under `watch`). Each `decide` names what to decide and the command that settles it.
 - **One decision at a time.** A message to him holds at most one open question. Each comes with its options and the one you would take. A question never stops work that does not depend on it, and never asks what the board already says.
 - **Relay a recorded question whole**, in its five parts as `minions owner` prints them, with what there is to look at; never a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`.
