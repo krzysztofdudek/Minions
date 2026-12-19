@@ -152,7 +152,8 @@ function settle(v, texts) {
   }
   if (v && typeof v === 'object' && !Object.isFrozen(v)) {
     if (Array.isArray(v)) for (let i = 0; i < v.length; i++) v[i] = settle(v[i], texts);
-    else for (const k of Object.keys(v)) v[k] = settle(v[k], texts);
+    // an event's own id and time are in no other event's own, so looking them up among a hundred thousand texts finds nothing
+    else for (const k of Object.keys(v)) if (k !== 'id' && k !== 'at') v[k] = settle(v[k], texts);
     Object.freeze(v);
   }
   return v;

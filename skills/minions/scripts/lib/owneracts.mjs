@@ -19,6 +19,7 @@ export const OWNER_ACTS = Object.freeze({
   answer: 'his answer to a question or another item on his list (not yet and now among them), and the act his pick does',
   trace: "his answer to the board's first question: tracing its work from its goal, or taking it out",
   react: 'what the lead does with an event of the watch, which he agrees per board',
+  form: 'marking a requirement as being about the form of the code, or taking the mark off',
 });
 
 const OWNER_KEYS = [/^sync\.push$/, /^engine\.tags$/, /^push\./, /^deliver(\.|$)/, /^merge\.by(\.|$)/];

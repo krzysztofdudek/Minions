@@ -17,7 +17,7 @@ const KEPT_LIFE = 2000;
 // reads that name refs, checkouts or ancestry: their answers are kept
 const KEPT_READS = new Set(['rev-parse', 'merge-base', 'for-each-ref', 'show-ref', 'rev-list']);
 // reads of the files of a checkout or of objects: they move no ref, HEAD or checkout
-const READS = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'cat-file', 'merge-tree', 'check-ignore', 'version']);
+const READS = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'cat-file', 'merge-tree', 'check-ignore', 'version', 'cherry']);
 
 // opening /dev/tty works only for a process with a controlling terminal
 function hasTerminal() {
@@ -77,6 +77,7 @@ function callKind(args) {
   const sub = args[i];
   const rest = args.slice(i + 1);
   if (sub === 'worktree') return rest[0] === 'list' ? 'keep' : 'write';
+  if (sub === 'remote') return rest[0] === 'get-url' ? 'keep' : 'write';
   if (sub === 'symbolic-ref') return rest.filter((a) => !a.startsWith('-')).length === 1 ? 'keep' : 'write';
   if (KEPT_READS.has(sub)) return 'keep';
   return READS.has(sub) ? 'read' : 'write';
@@ -182,6 +183,70 @@ export function isAncestor(dir, a, b) {
   const r = git(dir, ['merge-base', '--is-ancestor', a, b], { allowFail: true });
   if (key && (r.code === 0 || r.code === 1)) ancestry.set(key, r.code === 0);
   return r.code === 0;
+}
+
+// A board asks of hundreds of pairs of commits whether one holds the other, and a git process for each took seconds. The history behind
+// a commit never changes, so it is read once, in one call, with what the branch given holds; a history longer than LONG_HISTORY is left to git.
+const histories = processCache();
+const LONG_HISTORY = 50000;
+let step = 0;
+
+function commitAt(dir, hash, branch) {
+  if (!FULL_HASH.test(hash ?? '')) return null;
+  let h = histories.get(dir);
+  if (!h) histories.set(dir, h = { commits: new Map(), last: null, long: false });
+  if (h.commits.has(hash) || h.long) return h.commits.get(hash) ?? null;
+  const r = git(dir, ['rev-list', '--parents', `--max-count=${LONG_HISTORY + 1}`, hash, ...(branch ? [`--branches=${branch}`] : []), ...(h.last ? [`^${h.last}`] : [])], { allowFail: true });
+  if (!r.ok) {
+    h.last = null;
+    return null;
+  }
+  const lines = r.out.split('\n').filter(Boolean);
+  if (lines.length > LONG_HISTORY) {
+    h.long = true;
+    return null;
+  }
+  const at = (x) => h.commits.get(x) ?? h.commits.set(x, { hash: x, parents: [], seen: 0 }).get(x);
+  for (const line of lines) {
+    const [own, ...parents] = line.split(' ');
+    at(own).parents = parents.map(at);
+  }
+  h.last = hash;
+  return h.commits.get(hash) ?? null;
+}
+
+// goes through a commit and everything behind it that this step has not seen yet, until `stop` says so
+function walkBack(from, mark, stop) {
+  const next = [from];
+  while (next.length) {
+    const c = next.pop();
+    if (c.seen === mark) continue;
+    c.seen = mark;
+    if (stop(c)) return true;
+    next.push(...c.parents);
+  }
+  return false;
+}
+
+export function holdsCommit(dir, a, b, branch = null) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const key = `${dir}\0${a}\0${b}`;
+  if (ancestry.has(key)) return ancestry.get(key);
+  const from = FULL_HASH.test(a) ? commitAt(dir, b, branch) : null;
+  if (!from) return isAncestor(dir, a, b);
+  const holds = walkBack(from, ++step, (c) => c.hash === a);
+  ancestry.set(key, holds);
+  return holds;
+}
+
+// whether one of these commits is in `to` and not in `from`; null when only git can say
+export function anyBetween(dir, from, to, hashes, branch = null) {
+  const top = commitAt(dir, to, branch);
+  const base = top && commitAt(dir, from, branch);
+  if (!base) return null;
+  walkBack(base, ++step, () => false);
+  return walkBack(top, step, (c) => hashes.has(c.hash));
 }
 
 const commits = processCache();

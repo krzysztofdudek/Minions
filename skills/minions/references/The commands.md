@@ -690,6 +690,17 @@ minions change drop <C> --why "…"
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.
 - A worker or a reviewer proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
 
+#### `form`
+
+His words. Marks a requirement as being about the form of the code, so that it gives no line in the release note, or takes the mark off. A release names the requirements it left out, so he sees what the mark holds back.
+
+```
+minions form <requirement> [--off] --words "…"
+```
+
+- `--off`: takes the mark off, so the requirement gives its line again.
+- An agent of the board and the console are refused it: nothing is recorded without his words.
+
 #### `retire`
 
 Console, or anyone who files a change; the yes on the change agrees it. Retires an agreed requirement as a part of a change that travels with cards. When the change comes into force the requirement promises nothing, nobody judges work against it, and it stays in the record pointing at the change that retired it and at the requirements that replace it.

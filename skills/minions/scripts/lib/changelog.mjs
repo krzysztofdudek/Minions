@@ -4,8 +4,8 @@ import { topLevel } from './git.mjs';
 import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
-import { Refusal, UsageError, plural } from './util.mjs';
-import { releaseNote, noteLines, noteJson, leafEntries, shippedCards, entryText, lastRelease } from './shipping.mjs';
+import { Refusal, UsageError, cut, plural } from './util.mjs';
+import { releaseNote, noteLines, noteJson, leafEntries, formLeftOut, shippedCards, entryText, lastRelease } from './shipping.mjs';
 import { readEvents } from './store.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 import { surfaceAtTag, surfaceItems } from './outside.mjs';
@@ -201,17 +201,18 @@ export function cmdRelease(ctx) {
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const entries = leafEntries(b, readEvents(ctx.root), { version, repo });
+  const left = formLeftOut(b, readEvents(ctx.root), { version, repo });
   const upgrade = upgradeOf(b, { version, repo, dir: top });
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
   const note = releaseNote(b, { version, repo });
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
+  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
-    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, { version, repo }).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }]);
+    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, { version, repo }).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }, { do: 'tag', tag: `release:${version}`, state: 'closed' }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
   const passed = (x) => x.run.exit === 0 && !x.run.tampered;
@@ -228,6 +229,8 @@ export function cmdRelease(ctx) {
   if (upgrade.from) ctx.out(upgrade.measured ? `before you upgrade: ${upgrade.lines.length ? `${plural(upgrade.lines.length, 'surface item')} gone or renamed` : 'no surface item gone or renamed'} since ${upgrade.from}` : `before you upgrade: not measured, ${upgrade.why}`);
   ctx.out(`${plural(entries.length, 'requirement')} give${entries.length === 1 ? 's' : ''} a line: ${entries.map((x) => x.leaf.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const x of entries) ctx.out(`  ${entryText(x)}`);
+  if (left.length) ctx.out(`${plural(left.length, 'requirement')} about the form of the code ${left.length === 1 ? 'is' : 'are'} left out, with no line: ${left.map((r) => r.no).join(' ')}; only his words take the mark off: ${ctx.cmd('form <requirement> --off --words "…"')}`);
+  for (const r of left) ctx.out(`  ${r.no} · ${cut(r.title, 70)}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
   for (const line of findingLines(ctx, findings)) ctx.out(line);
   for (const line of descriptionLines(ctx, described, { write })) ctx.out(line);
