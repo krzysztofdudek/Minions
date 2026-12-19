@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript, markRunnable } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
+import { Ctx, longName } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { leadMatters } from '../lib/matters.mjs';
 import { runnerPrompt } from '../lib/batches.mjs';
@@ -125,24 +125,45 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
     assert.equal(r.code, 0);
     const j = JSON.parse(r.out);
     const text = keys.reduce((o, k) => o[k], j);
-    assert.match(text, /^Minions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
-    assert.match(text, /\nGoal: the goal of the board\nTags: rel 0\/0\nBoundaries:\n- D1 \(owner: "nie"\): never push\ncards: /);
-    assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.\nThe tool: minions$/);
+    assert.match(text, /^The tool: minions\nMinions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
+    assert.match(text, /\nGoal: the goal of the board\nTags: rel 0\/0\n(?:.+\n)*Boundaries:\n- D1 \(owner: "nie"\): never push\n(?:.+\n)*cards: /);
+    assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.$/);
     assert.ok(text.length <= 6000);
   }
 }));
 
-test('hook session-start: with no minions on PATH, every line names the tool by its full command and none by the short name', withEnv({}, (e) => {
+test('hook session-start: with no minions on PATH, the first line names the tool by its full command and no line after it does', withEnv({}, (e) => {
   setup(e);
   const long = `node "${SCRIPT}"`;
   const r = e.run(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base, env: { PATH: process.env.PATH } });
   assert.equal(r.code, 0);
-  const text = JSON.parse(r.out).hookSpecificOutput.additionalContext;
-  assert.doesNotMatch(text, /minions below is/);
-  assert.match(text, new RegExp(`\\nThe tool: ${long.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-  for (const line of text.split('\n')) {
-    if (/\bminions \w/.test(line)) assert.ok(line.includes(long) || line.includes('minions skill'), line);
-  }
+  const [first, ...rest] = JSON.parse(r.out).hookSpecificOutput.additionalContext.split('\n');
+  assert.equal(first, `The tool: ${long}`);
+  assert.ok(!rest.some((line) => line.includes(long)), rest.find((line) => line.includes(long)));
+  assert.ok(rest.some((line) => /\bminions \w/.test(line)));
+}));
+
+test('the tool\'s full command single-quotes a path with a space and double-quotes one without', () => {
+  assert.equal(longName('/work/My Repo/skills/minions/scripts/minions.mjs'), "node '/work/My Repo/skills/minions/scripts/minions.mjs'");
+  assert.equal(longName('/work/Minions/skills/minions/scripts/minions.mjs'), 'node "/work/Minions/skills/minions/scripts/minions.mjs"');
+});
+
+test('hook session-start: the console\'s page holds the loop, the boundaries, the rules, what waits on the owner, the work and the moves in that order, with no kinds table and no health line', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie']);
+  e.ok(['decide', 'a lead rule', '--scope', 'lead']);
+  e.ok(['ask', 'a question?', ...parts({ meanwhile: 'yes' })]);
+  const text = JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
+  const at = (re) => {
+    const m = re.exec(text);
+    assert.ok(m, `the page has no line for ${re}`);
+    return m.index;
+  };
+  const order = [at(/^You are this board's console/m), at(/ · engine (?:on|off)$/m), at(/^Boundaries:$/m), at(/^rules for you:$/m), at(/^on the owner: /m), at(/^cards: /m), at(/^moves:/m)];
+  assert.deepEqual([...order].sort((x, y) => x - y), order);
+  assert.doesNotMatch(text, /Kinds and states/);
+  assert.doesNotMatch(text, /^health: /m);
+  assert.equal(text.split('\n').filter((line) => line.startsWith('The tool: ')).length, 1);
 }));
 
 test('gate: not ready with blockers, debt or a red checkpoint check; a probe of a done card red at the tip holds nothing; ready without', withEnv({}, async (e) => {

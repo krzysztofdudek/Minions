@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, commitFile, wtOf, makeRepo } from './helpers.mjs';
-import { writeRelease, parseChangelog } from '../lib/changelog.mjs';
+import { withEnv, git, commitFile, wtOf, makeRepo, codeOf } from './helpers.mjs';
+import { writeRelease } from '../lib/changelog.mjs';
 
 const OLD = `# Changelog
 
@@ -22,43 +22,65 @@ What changed between versions.
 - Something old.
 `;
 
+const words = ['--words', 'tak'];
+const section = (e, version, ...more) => e.json(['release', version, ...more]).section;
+const lastNo = (e) => e.events().filter((x) => x.do === 'card.add').sort((x, y) => x.n - y.n).at(-1).no;
+
 function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
   commitFile(e.dir, 'CHANGELOG.md', OLD, 'changelog');
 }
 
-test('a batch that reports a card with a changelog line lands without touching CHANGELOG.md, and the release writes the version from the cards it carries', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--area', 'b', '--words', 'w']);
-  e.ok(['add', 'tidy', '--plain', 'Nothing you see changes.', '--c', '[see] tidy', '--area', 'c', '--words', 'w']);
-  const brief = e.ok(['dispatch', '1']);
-  const wt = wtOf(brief);
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /Never edit CHANGELOG\.md: the landing refuses a batch that does/);
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /"changelog": \{"group": "fixed", "line": "…"\}/);
-  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
-  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: { group: 'Fixed', line: 'A total on an invoice is no longer off by one cent.' } } } }) });
-  assert.match(out, /B1 landed at/);
-  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
-  assert.match(e.ok(['show', '1']), /^changelog: Fixed: A total on an invoice is no longer off by one cent\. \(/m);
-  const [{ by, ...shown }] = e.json(['show', '1']).changelog;
-  assert.deepEqual(shown, { group: 'fixed', title: 'Fixed', line: 'A total on an invoice is no longer off by one cent.', released: null });
-  assert.ok(by);
+function add(e, title, ...more) {
+  e.ok(['add', title, '--plain', 'What you get.', ...more, ...words]);
+  return lastNo(e);
+}
 
-  const wt2 = wtOf(e.ok(['dispatch', '2']));
-  commitFile(wt2, 'export.txt', 'csv\n', '2: export');
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'export.txt', changelog: 'added: You can export the list as CSV.' } } }) });
-  const wt3 = wtOf(e.ok(['dispatch', '3']));
-  commitFile(wt3, 'tidy.txt', 't\n', '3: tidy');
-  e.ok(['report', 'B3', '-'], { cwd: wt3, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'tidy.txt' } } }) });
-  e.ok(['changelog', '1', 'fixed: A total on an invoice adds up to the cent.']);
+function finish(e, no) {
+  e.ok(['done', String(no), '--note', 'built']);
+  e.ok(['see', String(no), '--note', 'looked', '--by', 'tester']);
+}
+
+// a requirement under the one top branch, agreed, with nothing built yet
+function leaf(e, top, title, ...more) {
+  return add(e, title, '--kind', 'requirement', '--from', String(top), '--c', `[see] ${title} works`, ...more);
+}
+
+function cutDone(e, req) {
+  e.ok(['cut', String(req), '--finished', '--note', 'all of it']);
+  e.ok(['see', String(req), '--note', 'looked', '--by', 'tester']);
+}
+
+// a requirement and the card that builds it, in the product
+function built(e, top, title, ...more) {
+  const req = leaf(e, top, title, ...more);
+  const card = add(e, `build: ${title}`, '--from', String(req), '--c', '[see] ok', ...more);
+  finish(e, card);
+  cutDone(e, req);
+  return req;
+}
+
+test("a batch lands without touching CHANGELOG.md, and the release prints its section and the requirements it holds without writing, writes it only with the owner's yes, and writes the same text again", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const req = leaf(e, top, 'The list exports as CSV');
+  const card = add(e, 'export', '--from', String(req), '--c', '[see] it exports');
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /Never edit CHANGELOG\.md: the landing refuses a batch that does/);
+  commitFile(wt, 'export.txt', 'csv\n', 'export');
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'export.txt' } } }) }), /B1 landed at/);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
+  cutDone(e, req);
 
   const preview = e.ok(['release', '0.3.0', '--date', '2026-12-07']);
   assert.match(preview, /^## 0\.3\.0 \(2026-12-07\)$/m);
-  assert.match(preview, /^2 cards carry a line: 1 2; the section starts from what CHANGELOG\.md holds under Unreleased$/m);
+  assert.match(preview, new RegExp(`^1 requirement gives a line: ${req}; the section starts from what CHANGELOG\\.md holds under Unreleased$`, 'm'));
+  assert.match(preview, new RegExp(`^  ${req} · added · The list exports as CSV · by ${card}$`, 'm'));
   assert.match(preview, /nothing is written/);
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
+  const before = e.events().length;
   assert.equal(e.run(['release', '0.3.0', '--write']).code, 1);
+  assert.equal(e.events().length, before);
 
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
   const text = fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8');
@@ -70,12 +92,11 @@ What changed between versions.
 
 ### Added
 
-- You can export the list as CSV.
+- The list exports as CSV
 
 ### Fixed
 
 - A fix written before cards carried their lines.
-- A total on an invoice adds up to the cent.
 
 ## 0.2.0 (2026-12-05)
 
@@ -83,13 +104,163 @@ What changed between versions.
 
 - Something old.
 `);
-  assert.match(e.ok(['show', '1']), /^changelog: Fixed: A total on an invoice adds up to the cent\. \(released in 0\.3\.0\)$/m);
-  const mend = e.run(['changelog', '1', 'fixed: something else']);
-  assert.equal(mend.code, 1);
-  assert.match(mend.err, /card 1's line went out with version 0\.3\.0/);
+  assert.equal(e.events().filter((x) => x.do === 'release').length, 1);
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'again']);
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), text);
-  assert.match(e.ok(['release', '0.4.0', '--date', '2026-12-08']), /^0 cards carry a line: none$/m);
+  assert.match(e.ok(['release', '0.4.0', '--date', '2026-12-08']), /^0 requirements give a line: none$/m);
+}));
+
+test("the release section holds one line for each requirement the version's work added, changed, fixed or retired, under its group and with no card or board number", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const tax = built(e, top, 'An invoice shows the tax');
+  const total = built(e, top, 'A total adds up to the cent');
+  const quiet = built(e, top, 'A receipt shows the date');
+  const old = built(e, top, 'The old totals screen sums the invoices');
+  const gone = built(e, top, 'The fax number is printed');
+  const unbuilt = leaf(e, top, 'An idea nobody built');
+  built(e, top, 'A price shows its currency');
+  assert.match(section(e, '0.3.0'), /### Added\n\n- An invoice shows the tax\n- A total adds up to the cent\n- A receipt shows the date\n- The old totals screen sums the invoices\n- The fax number is printed\n- A price shows its currency\n/);
+  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', ...words]);
+
+  const export_ = built(e, top, 'The list exports as CSV');
+  const partly = leaf(e, top, 'The list exports as a sheet');
+  finish(e, add(e, 'half of the sheet', '--from', String(partly), '--c', '[see] ok'));
+  add(e, 'the other half', '--from', String(partly), '--c', '[see] ok');
+  const rate = add(e, 'the rate', '--from', String(tax), '--c', '[see] ok');
+  e.ok(['edit', String(tax), '--title', 'An invoice shows the tax and its rate', '--with', String(rate), ...words]);
+  e.ok(['retire', String(old), '--in', 'C1', '--into', String(total), ...words]);
+  finish(e, rate);
+  for (const t of ['off by a cent', 'off by two cents']) finish(e, add(e, t, '--kind', 'defect', '--from', String(total), '--c', '[see] ok'));
+  finish(e, add(e, 'tidy the receipt', '--from', String(quiet), '--c', '[see] ok'));
+  e.ok(['drop', String(gone), '--why', 'nobody faxes', ...words]);
+  e.ok(['drop', String(unbuilt), '--why', 'nobody wants it', ...words]);
+  const told = leaf(e, top, 'A refund is paid the same day');
+  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today: no card is cut from it']);
+  finish(e, add(e, 'a refund came late', '--kind', 'defect', '--from', String(told), '--c', '[see] ok'));
+  const named = leaf(e, top, 'A voucher works in every shop');
+  const voucher = add(e, 'vouchers', '--from', String(named), '--c', '[see] ok');
+  e.ok(['edit', String(named), '--title', `A voucher works in all 2 shops, see card ${top}, ${voucher}`, ...words]);
+  finish(e, voucher);
+  cutDone(e, named);
+
+  const out = e.json(['release', '0.4.0', '--date', '2026-12-08']);
+  assert.equal(out.section.trimEnd(), `## 0.4.0 (2026-12-08)
+
+### Added
+
+- The list exports as CSV
+- A voucher works in all 2 shops, see
+
+### Changed
+
+- An invoice shows the tax and its rate
+
+### Fixed
+
+- A total adds up to the cent
+- A refund is paid the same day
+
+### Removed
+
+- The old totals screen sums the invoices
+- The fax number is printed`);
+  assert.deepEqual(out.leaves.map((x) => x.no), [tax, total, old, gone, export_, told, named]);
+}));
+
+const group = (text, name) => text.split('### ').find((x) => x.startsWith(`${name}\n`)) ?? '';
+const release = (e, version, ...more) => e.ok(['release', version, '--date', '2026-12-07', '--write', ...words, ...more]);
+
+test("a title mended after the requirement was built gives its line as mended under the group it had, until new work is cut from it", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const told = leaf(e, top, 'A refund is paid');
+  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today']);
+  release(e, '0.3.0');
+  const total = built(e, top, 'A total adds up');
+  const late = leaf(e, top, 'A voucher works');
+  e.ok(['cut', String(late), '--finished', '--note', 'the product does it today']);
+  finish(e, add(e, 'a voucher fails', '--kind', 'defect', '--from', String(late), '--c', '[see] ok'));
+  for (const title of ['A total adds up to a cent', 'A total adds up to the cent']) e.ok(['edit', String(total), '--title', title, ...words]);
+  e.ok(['edit', String(late), '--title', 'A voucher works in every shop', ...words]);
+  const mended = section(e, '0.4.0');
+  assert.match(group(mended, 'Added'), /^Added\n\n- A total adds up to the cent\n/);
+  assert.match(group(mended, 'Fixed'), /- A voucher works in every shop\n/);
+  assert.doesNotMatch(group(mended, 'Added'), /voucher/);
+  e.ok(['cut', String(late), '--finished', '--note', 'nothing more']);
+  assert.equal(section(e, '0.4.0'), mended);
+
+  add(e, 'a cent is lost', '--kind', 'defect', '--from', String(total), '--c', '[see] ok');
+  assert.match(section(e, '0.4.0'), /- A total adds up to the cent\n/);
+  add(e, 'totals in two currencies', '--from', String(total), '--c', '[see] ok');
+  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+}));
+
+test("a requirement whose criteria change after it was built gives no line until the new text is built, and then stands in Changed", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const total = built(e, top, 'A total adds up');
+  release(e, '0.3.0');
+  finish(e, add(e, 'off by a cent', '--kind', 'defect', '--from', String(total), '--c', '[see] ok'));
+  e.ok(['edit', String(total), '--title', 'A total adds up with tax', '--replace-c', '[see] the tax is in the total', ...words]);
+  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+  release(e, '0.4.0');
+  finish(e, add(e, 'tax in the total', '--from', String(total), '--c', '[see] ok'));
+  cutDone(e, total);
+  assert.match(group(section(e, '0.5.0'), 'Changed'), /- A total adds up with tax\n/);
+}));
+
+test("a requirement first built by a card filed after cutting finished, in place of a dropped one, stands in Added", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const csv = leaf(e, top, 'The list exports as CSV');
+  const first = add(e, 'export', '--from', String(csv), '--c', '[see] ok');
+  e.ok(['cut', String(csv), '--finished', '--note', 'all of it']);
+  e.ok(['drop', String(first), '--why', 'built another way', ...words]);
+  release(e, '0.3.0');
+  finish(e, add(e, 'export, built another way', '--from', String(csv), '--c', '[see] ok'));
+  assert.match(group(section(e, '0.4.0'), 'Added'), /- The list exports as CSV\n/);
+}));
+
+test("a requirement in the product at the last version with a defect open under it then is not new: retired it stands in Removed, repaired in Fixed", withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const fax = built(e, top, 'The fax number is printed');
+  const total = built(e, top, 'A total adds up');
+  const never = leaf(e, top, 'A telex is sent');
+  const telex = add(e, 'telex', '--from', String(never), '--c', '[see] ok');
+  e.ok(['cut', String(never), '--finished', '--note', 'all of it']);
+  release(e, '0.3.0');
+  const cut = add(e, 'the fax number is cut off', '--kind', 'defect', '--from', String(fax), '--c', '[see] ok');
+  const cent = add(e, 'off by a cent', '--kind', 'defect', '--from', String(total), '--c', '[see] ok');
+  release(e, '0.4.0');
+  for (const no of [cut, telex, fax, never]) e.ok(['drop', String(no), '--why', 'nobody uses it', ...words]);
+  finish(e, cent);
+  assert.equal(section(e, '0.5.0', '--date', '2026-12-08').trimEnd(), `## 0.5.0 (2026-12-08)
+
+### Fixed
+
+- A total adds up
+
+### Removed
+
+- The fax number is printed`);
+}));
+
+test("a retired requirement gives its Removed line in the repository whose cards built it, and in no other", withEnv({}, (e) => {
+  board(e);
+  e.ok(['repo', 'add', 'other', makeRepo(path.join(e.base, 'other'))]);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  const page = leaf(e, top, 'The other page opens');
+  finish(e, add(e, 'the page', '--from', String(page), '--c', '[see] ok', '--repo', 'other'));
+  cutDone(e, page);
+  const told = leaf(e, top, 'A receipt is printed');
+  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today']);
+  release(e, '0.3.0', '--repo', 'other');
+  release(e, '0.3.0');
+  for (const no of [page, told]) e.ok(['drop', String(no), '--why', 'it goes', ...words]);
+  assert.match(group(section(e, '0.4.0', '--repo', 'other'), 'Removed'), /^Removed\n\n- The other page opens\n*$/);
+  assert.match(group(section(e, '0.4.0'), 'Removed'), /^Removed\n\n- A receipt is printed\n*$/);
 }));
 
 test('a batch that edits CHANGELOG.md is refused at its report, and lands once the change is taken out; a release written in its checkout lands', withEnv({}, (e) => {
@@ -99,10 +270,10 @@ test('a batch that edits CHANGELOG.md is refused at its report, and lands once t
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'totals.txt', 'right\n', '1: totals');
   commitFile(wt, 'CHANGELOG.md', `${OLD}\n- one more\n`, '1: changelog');
-  const input = JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: { group: 'fixed', line: 'Totals add up.' } } } });
+  const input = JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } });
   const r = e.run(['report', 'B1', '-'], { cwd: wt, input });
   assert.equal(r.code, 1, r.all);
-  assert.match(r.err, /^minions: B1 edits CHANGELOG\.md, and a batch does not: a card's line for the changelog goes on the card, in the report .*; nothing is recorded$/m);
+  assert.match(r.err, /^minions: B1 edits CHANGELOG\.md, and a batch does not: the release writes CHANGELOG\.md once, from the requirements the version's work added, changed, fixed or retired; nothing is recorded$/m);
   assert.match(r.err, /^do: take the change to CHANGELOG\.md out of .* \(git checkout main -- CHANGELOG\.md, then commit\)/m);
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
   git(wt, 'checkout', 'main', '--', 'CHANGELOG.md');
@@ -113,7 +284,7 @@ test('a batch that edits CHANGELOG.md is refused at its report, and lands once t
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--batch', 'B2', '--write', '--words', 'yes']);
   git(wt2, 'commit', '-q', '-am', '2: version 0.3.0');
   assert.match(e.ok(['report', 'B2', '--done', 'all', '--note', 'released'], { cwd: wt2 }), /B2 landed at/);
-  assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /## 0\.3\.0 \(2026-12-07\)\n\n### Fixed\n\n- A fix written before cards carried their lines\.\n- Totals add up\.\n/);
+  assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /## 0\.3\.0 \(2026-12-07\)\n\n### Fixed\n\n- A fix written before cards carried their lines\.\n/);
 }));
 
 test('a landing sends back a batch whose merge changes CHANGELOG.md against the target\'s tip, and the target stays where it was', withEnv({}, (e) => {
@@ -136,15 +307,24 @@ test('a landing sends back a batch whose merge changes CHANGELOG.md against the 
   assert.equal(e.events().find((x) => x.do === 'batch.fail').kind, 'changelog');
 }));
 
-test('a changelog line in a report is refused with nothing recorded when its group is not one of the changelog groups', withEnv({}, (e) => {
+test('a release-note line given for a card in a report, whatever it holds, is refused with nothing recorded, and no command records one', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'totals.txt', 'right\n', '1: totals');
-  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', changelog: { group: 'improved', line: 'Better.' } } } }) });
-  assert.equal(r.code, 1);
-  assert.match(r.err, /card 1: the changelog group is one of upgrade, added, changed, fixed, removed, deprecated, security, got "improved"; nothing is recorded/);
-  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
+  assert.doesNotMatch(e.ok(['brief', 'B1'], { cwd: wt }), /"changelog"/);
+  const before = e.events().length;
+  for (const changelog of [{ group: 'fixed', line: 'Totals add up.' }, 'fixed: Totals add up.', ['fixed: Totals add up.', 'added: Cents.'], 'none', []]) {
+    for (const state of ['done', 'stuck']) {
+      const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state, note: 'which total do they mean', changelog } } }) });
+      assert.equal(r.code, 1, r.all);
+      assert.match(r.err, /card 1: no card carries a line for CHANGELOG\.md: the release writes each line from a requirement .*; take "changelog" out of the report; nothing is recorded/);
+    }
+  }
+  assert.notEqual(e.run(['changelog', '1', 'fixed: Totals add up.']).code, 0);
+  assert.equal(e.events().length, before);
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } }) }), /B1 landed at/);
+  assert.doesNotMatch(e.ok(['show', '1']), /^changelog/m);
 }));
 
 test('the release section keeps what the file held, puts the groups in the order of the changelog rules and adds a line once', () => {
@@ -153,22 +333,25 @@ test('the release section keeps what the file held, puts the groups in the order
   assert.equal(first.text, '# Changelog\n\n## 1.0.0 (2026-01-02)\n\nA word first.\n\n### Before you upgrade\n\n- Run the new command.\n\n### Fixed\n\n- A fixed.\n- B fixed.\n\n### Notes\n\n- kept\n');
   assert.equal(writeRelease(first.text, '1.0.0', '2026-01-02', entries).text, first.text);
   assert.equal(writeRelease('', '0.1.0', '2026-01-02', [{ group: 'added', line: 'All of it.' }]).text, '# Changelog\n\n## 0.1.0 (2026-01-02)\n\n### Added\n\n- All of it.\n');
-  assert.deepEqual(parseChangelog('Before you upgrade: - Run it.'), { entry: { group: 'upgrade', line: 'Run it.' } });
-  assert.deepEqual(parseChangelog(null), { entry: null });
-  assert.match(parseChangelog('fixed:   ').error, /holds no words/);
 });
 
-test("the reviewer's brief shows each card's changelog line and asks to judge it", withEnv({}, (e) => {
+test("the reviewer's brief asks nothing about a release-note line, and a verdict that gives one is refused with nothing recorded", withEnv({}, (e) => {
   board(e);
   e.ok(['set', 'review.standard', 'before', '--words', 'review all']);
   e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'totals.txt', 'right\n', '1: totals');
-  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: { group: 'fixed', line: 'Totals add up.' } } } }) }), /waits for a review/);
-  e.ok(['review', 'B1']);
-  const rb = e.ok(['brief', 'V1']);
-  assert.match(rb, /^   changelog line: Fixed: Totals add up\.$/m);
-  assert.match(rb, /Judge each card's changelog line by the changelog rules/);
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } }) }), /waits for a review/);
+  const code = codeOf(e.ok(['review', 'B1']));
+  assert.doesNotMatch(e.ok(['brief', 'V1']), /changelog|release note/i);
+  const before = e.events().length;
+  for (const changelog of [{ 1: 'fixed: Totals add up.' }, { 1: null }]) {
+    const r = e.run(['verdict', 'V1', '-', '--code', code], { input: JSON.stringify({ findings: [], covered: 'totals.txt', changelog }) });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, /"changelog" in the verdict: no card carries a line for CHANGELOG\.md: .*; nothing is recorded/);
+  }
+  assert.equal(e.events().length, before);
+  assert.match(e.ok(['verdict', 'V1', '-', '--code', code], { input: JSON.stringify({ findings: [], covered: 'totals.txt' }) }), /^V1 approve: B1/m);
 }));
 
 test('a batch that edited CHANGELOG.md lands once it takes the file back as the target holds it now, even when the target changed it after the batch parted', withEnv({}, (e) => {
@@ -186,23 +369,6 @@ test('a batch that edited CHANGELOG.md lands once it takes the file back as the 
   git(wt, 'merge', '-q', '-m', '1: catch up with main', 'main');
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /B1 landed at/);
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /Something old, said better\./);
-}));
-
-test('a card landed by hand is asked for its line for the release notes when it lands, and the release carries the line once it is given', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--area', 'b', '--words', 'w']);
-  e.ok(['changelog', '2', 'added: You can export the list as CSV.']);
-  const start = git(e.dir, 'rev-parse', 'HEAD');
-  commitFile(e.dir, 'totals.txt', 'right\n', 'totals by hand');
-  commitFile(e.dir, 'export.txt', 'csv\n', 'export by hand');
-  const landed = e.ok(['land', '--here', '1', '2', '--since', start]);
-  assert.match(landed, /^B1 landed at [0-9a-f]{7} · /m);
-  assert.match(landed, /^card 1 has no changelog line, so the release notes will leave it out: minions changelog 1 "<group>: <line>", or minions changelog 1 --none if nobody using the product notices$/m);
-  assert.doesNotMatch(landed, /^card 2 has no changelog line/m);
-  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^1 card carries a line: 2/m);
-  e.ok(['changelog', '1', 'fixed: A total on an invoice adds up to the cent.']);
-  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^2 cards carry a line: 1 2/m);
 }));
 
 test('a card whose probe reads CHANGELOG.md is not dispatched: it is shown as waiting for the release, and no lead is raised for it', withEnv({}, (e) => {
@@ -224,17 +390,16 @@ test('a card whose probe reads CHANGELOG.md is not dispatched: it is shown as wa
   assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
 }));
 
-test('the release step lists the cards that wait for it with what to mend, and runs their probes on the section it wrote', withEnv({}, (e) => {
+test('the release step lists the cards that wait for it, and runs their probes on the section it wrote', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas.', '--c', '[see] ideas are out', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'headers', '--plain', 'Exports have no headers.', '--c', '[see] headers come with exports', '--area', 'b', '--words', 'w']);
   e.ok(['probe', '1', 'grep -q "The owner command no longer lists ideas" CHANGELOG.md']);
   e.ok(['probe', '2', 'grep -q "Exports come with headers" CHANGELOG.md']);
-  e.ok(['changelog', '1', 'fixed: The owner command no longer lists ideas.']);
   const preview = e.ok(['release', '0.3.0', '--date', '2026-12-07']);
   assert.match(preview, /^2 cards wait for the release \(a probe reads CHANGELOG\.md\): 1 2$/m);
-  assert.match(preview, /^  1 · P1 · written by hand, not by the release · to mend: Fixed: The owner command no longer lists ideas\.$/m);
-  assert.match(preview, /^  2 · P2 · written by hand, not by the release · no line yet: minions changelog 2 "<group>: <line>"$/m);
+  assert.match(preview, /^  1 · P1 · written by hand, not by the release$/m);
+  assert.match(preview, /^  2 · P2 · written by hand, not by the release$/m);
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
   commitFile(e.dir, 'CHANGELOG.md', OLD.replace('- A fix written before cards carried their lines.', '- A fix written before cards carried their lines.\n- The owner command no longer lists ideas.'), 'mend the line');
   const written = e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
@@ -250,7 +415,6 @@ test('a card whose checks read the release notes is declared done by a release w
   e.ok(['add', 'headers', '--plain', 'Exports have no headers.', '--c', '[see] headers come with exports', '--area', 'b', '--tag', 'feature:work', '--words', 'w']);
   e.ok(['probe', '1', 'grep -q "The owner command no longer lists ideas" CHANGELOG.md']);
   e.ok(['probe', '2', 'grep -q "Exports come with headers" CHANGELOG.md']);
-  e.ok(['changelog', '1', 'fixed: The owner command no longer lists ideas.']);
   commitFile(e.dir, 'CHANGELOG.md', OLD.replace('- A fix written before cards carried their lines.', '- A fix written before cards carried their lines.\n- The owner command no longer lists ideas.'), 'mend the line');
   const written = e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
   assert.match(written, /^P1 of card 1: green \(R\d+\)$/m);
@@ -265,104 +429,48 @@ test('a card whose checks read the release notes is declared done by a release w
   assert.ok(events.slice(declared + 1).some((x) => x.do === 'run' && x.exit === 0), 'a check ran green after card 1 was declared done');
 }));
 
-test('a card carries several changelog lines: changelog takes each as its own quoted line, a report gives them as a list, and the release writes each under its group', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--area', 'b', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: [{ group: 'fixed', line: 'A total on an invoice is no longer off by one cent.' }, { group: 'added', line: 'An invoice shows the cent of its total.' }] } } }) });
-  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => [x.group, x.line]), [['fixed', 'A total on an invoice is no longer off by one cent.'], ['added', 'An invoice shows the cent of its total.']]);
-  assert.match(e.ok(['show', '1']), /^changelog: Fixed: A total on an invoice is no longer off by one cent\. \(/m);
-  assert.match(e.ok(['show', '1']), /^changelog: Added: An invoice shows the cent of its total\. \(/m);
-
-  const wt2 = wtOf(e.ok(['dispatch', '2']));
-  commitFile(wt2, 'export.txt', 'csv\n', '2: export');
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'export.txt' } } }) });
-  const set = e.ok(['changelog', '2', 'added: You can export the list as CSV.', 'upgrade: Run the export once to create its folder.']);
-  assert.match(set, /^2 changelog: Added: You can export the list as CSV\.$/m);
-  assert.match(set, /^2 changelog: Before you upgrade: Run the export once to create its folder\.$/m);
-  assert.deepEqual(e.json(['show', '2']).changelog.map((x) => x.group), ['added', 'upgrade']);
-
-  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^2 cards carry a line: 1 2; the section starts from what CHANGELOG\.md holds under Unreleased$/m);
-  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
-  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), `# Changelog
-
-What changed between versions.
-
-## 0.3.0 (2026-12-07)
-
-### Before you upgrade
-
-- Run the export once to create its folder.
-
-### Added
-
-- An invoice shows the cent of its total.
-- You can export the list as CSV.
-
-### Fixed
-
-- A fix written before cards carried their lines.
-- A total on an invoice is no longer off by one cent.
-
-## 0.2.0 (2026-12-05)
-
-### Added
-
-- Something old.
-`);
-  assert.match(e.ok(['show', '1']), /^changelog: Added: An invoice shows the cent of its total\. \(released in 0\.3\.0\)$/m);
-}));
-
-test('changelog keeps its single-line forms: words the shell split are one line again, and a malformed line among several is refused with nothing recorded', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
-  e.ok(['changelog', '1', 'fixed:', 'A', 'total', 'on', 'an', 'invoice', 'adds', 'up', 'to', 'the', 'cent.']);
-  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => [x.group, x.line]), [['fixed', 'A total on an invoice adds up to the cent.']]);
-  const before = e.events().length;
-  const bad = e.run(['changelog', '1', 'fixed: A total on an invoice adds up.', 'improved: Better.']);
-  assert.equal(bad.code, 1, bad.all);
-  assert.match(bad.err, /^minions: line 2 of 2: the changelog group is one of upgrade, added, changed, fixed, removed, deprecated, security, got "improved"; nothing is recorded$/m);
-  assert.equal(e.events().length, before);
-  assert.deepEqual(e.json(['show', '1']).changelog.map((x) => x.line), ['A total on an invoice adds up to the cent.']);
-}));
-
-test('release with --repo writes the version into that repository\'s CHANGELOG.md, with only the lines of that repository\'s cards', withEnv({}, (e) => {
+test("release with --repo writes the version into that repository's CHANGELOG.md, with only the lines of the requirements that repository's cards brought", withEnv({}, (e) => {
   board(e);
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['repo', 'add', 'other', other]);
-  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'other page', '--plain', 'The other page cannot be opened.', '--c', '[see] the page opens', '--area', 'b', '--repo', 'other', '--words', 'w']);
-  const wt1 = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt1, 'totals.txt', 'right\n', '1: totals');
-  e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: { group: 'fixed', line: 'A total on an invoice is no longer off by one cent.' } } } }) });
-  const wt2 = wtOf(e.ok(['dispatch', '2']));
-  commitFile(wt2, 'page.txt', 'open\n', '2: other page');
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'page.txt', changelog: { group: 'fixed', line: 'The other page opens again.' } } } }) });
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  built(e, top, 'A total adds up to the cent');
+  const page = leaf(e, top, 'The other page opens');
+  finish(e, add(e, 'other page', '--from', String(page), '--c', '[see] ok', '--repo', 'other'));
+  cutDone(e, page);
   const before = fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8');
 
-  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07', '--repo', 'other']), /^1 card carries a line: 2/m);
+  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07', '--repo', 'other']), new RegExp(`^1 requirement gives a line: ${page}$`, 'm'));
   assert.equal(fs.existsSync(path.join(other, 'CHANGELOG.md')), false);
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--repo', 'other', '--write', '--words', 'yes, release it']);
-  assert.equal(fs.readFileSync(path.join(other, 'CHANGELOG.md'), 'utf8'), '# Changelog\n\n## 0.3.0 (2026-12-07)\n\n### Fixed\n\n- The other page opens again.\n');
+  assert.equal(fs.readFileSync(path.join(other, 'CHANGELOG.md'), 'utf8'), '# Changelog\n\n## 0.3.0 (2026-12-07)\n\n### Added\n\n- The other page opens\n');
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), before);
 
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
   const text = fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8');
-  assert.match(text, /^- A total on an invoice is no longer off by one cent\.$/m);
-  assert.doesNotMatch(text, /The other page opens again/);
+  assert.match(text, /^- A total adds up to the cent$/m);
+  assert.doesNotMatch(text, /The other page opens/);
 }));
 
-test('changelog --none marks a card as having no line on purpose, so a card landed by hand is not asked for one', withEnv({}, (e) => {
+test("several release-note lines for a card are refused as one is, with nothing recorded: quoted or split words of a command, a list in a report and a list in a verdict", withEnv({}, (e) => {
   board(e);
+  e.ok(['set', 'review.standard', 'before', '--words', 'review all']);
   e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'tidy', '--plain', 'Nothing you see changes.', '--c', '[see] tidy', '--area', 'b', '--words', 'w']);
-  assert.match(e.ok(['changelog', '2', '--none']), /^2 carries no changelog line$/m);
-  const start = git(e.dir, 'rev-parse', 'HEAD');
-  commitFile(e.dir, 'totals.txt', 'right\n', 'totals by hand');
-  commitFile(e.dir, 'tidy.txt', 'tidy\n', 'tidy by hand');
-  const landed = e.ok(['land', '--here', '1', '2', '--since', start]);
-  assert.match(landed, /^card 1 has no changelog line, so the release notes will leave it out: /m);
-  assert.doesNotMatch(landed, /^card 2 has no changelog line/m);
+  const lines = ['fixed: A total adds up to the cent.', 'added: An invoice shows the cent.'];
+  const refusedWhole = (args, opts) => {
+    const before = e.events().length;
+    const r = e.run(args, opts);
+    assert.notEqual(r.code, 0, r.all);
+    assert.equal(e.events().length, before);
+    return r.err;
+  };
+  assert.match(refusedWhole(['changelog', '1', ...lines]), /unknown command changelog/);
+  assert.match(refusedWhole(['changelog', '1', 'fixed:', 'A', 'total', 'adds', 'up.']), /unknown command changelog/);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
+  const report = (more) => ({ cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', ...more } } }) });
+  assert.match(refusedWhole(['report', 'B1', '-'], report({ changelog: lines })), /no card carries a line for CHANGELOG\.md/);
+  e.ok(['report', 'B1', '-'], report({}));
+  const code = codeOf(e.ok(['review', 'B1']));
+  assert.match(refusedWhole(['verdict', 'V1', '-', '--code', code], { input: JSON.stringify({ findings: [], covered: 'all', changelog: { 1: lines } }) }), /no card carries a line for CHANGELOG\.md/);
 }));

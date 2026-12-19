@@ -25,11 +25,12 @@ test('on a generated board of 100,000 events the session start prints its page w
   lengthenRecord(e.dir);
   const first = start(e);
   assert.ok(first.ms < 2000, `the first start took ${first.ms} ms`);
-  assert.match(first.text, /^Minions board at /);
+  assert.match(first.text, /^The tool: .+\nMinions board at /);
   await made(e);
   const kept = start(e);
   assert.ok(kept.ms < 2000, `a start with the page kept took ${kept.ms} ms`);
-  assert.match(kept.text.split('\n')[0], PAGE);
+  assert.match(kept.text.split('\n')[0], /^The tool: /);
+  assert.match(kept.text.split('\n')[1], PAGE);
   assert.match(kept.text, /^cards: /m);
 }));
 
@@ -39,7 +40,7 @@ test('When the page cannot be brought up to date in that time, the start prints 
   start(e);
   const key = await made(e);
   const before = start(e).text;
-  assert.match(before.split('\n')[0], PAGE);
+  assert.match(before.split('\n')[1], PAGE);
   e.ok(['add', 'a dark theme', '--kind', 'idea', '--plain', 'The screen would be easier on the eyes.']);
   // a process that still makes the page holds it: this one stays alive past the start
   const holder = path.join(pages(e), `${key}.building`);
@@ -47,13 +48,14 @@ test('When the page cannot be brought up to date in that time, the start prints 
   const late = start(e);
   fs.rmSync(holder);
   assert.ok(late.ms < 2000, `the start took ${late.ms} ms`);
-  const [note, ...page] = late.text.split('\n');
+  const [tool, note, ...page] = late.text.split('\n');
+  assert.match(tool, /^The tool: /);
   assert.match(note, /^This is the page kept (just now|\d+ minutes? ago) \(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\), not the board as it stands: 1 event came after it\. /);
   assert.match(note, / next prints the board as it stands now\.$/);
-  assert.equal(page.join('\n'), before);
+  assert.equal(page.join('\n'), before.split('\n').slice(1).join('\n'));
   start(e);
   await made(e);
   const now = start(e).text;
-  assert.match(now.split('\n')[0], PAGE);
+  assert.match(now.split('\n')[1], PAGE);
   assert.match(now, /^cards: 1 ideas /m);
 }));

@@ -5,7 +5,6 @@ import { digest, consoleRules, openTagRules } from './views.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
-import { kindsTable } from './kinds.mjs';
 import { stopIntents } from './live.mjs';
 import { realMs } from './clock.mjs';
 import { pageKey, recordMark, codeStamp, readPage, upToDate, keepPage, staleNote, building, takeBuild } from './startpage.mjs';
@@ -49,14 +48,28 @@ function callerLine(ctx, b) {
   return `You are not this board's console: this session is ${name}. Before you touch the board, read the part "${OUTSIDE_PART}" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. ${BRIEF_ONLY}`;
 }
 
-export function sessionContext(ctx) {
+// The tool's full command is named once, in the first line; the lines after it say the short name.
+function toolLine(ctx) {
+  return `The tool: ${ctx.m}`;
+}
+
+function shortNamed(ctx, make) {
+  const long = ctx.m;
+  ctx.m = 'minions';
+  try {
+    return make();
+  } finally {
+    ctx.m = long;
+  }
+}
+
+function sessionBody(ctx, limit) {
   const b = ctx.board();
-  const lines = [];
-  lines.push(
+  const lines = [
     `Minions board at ${ctx.root}. This is the state from the record, not a summary: act on it.`,
     callerLine(ctx, b),
     `Goal: ${b.goal ?? ''}`,
-  );
+  ];
   const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
   if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
@@ -67,25 +80,34 @@ export function sessionContext(ctx) {
     const left = list.length - kept;
     return [title, ...list.slice(0, kept), ...(left ? [`… ${left} more: ${more}`] : [])];
   };
-  const kinds = isConsole(ctx) ? kindsTable() : [];
   const text = (kept) => [
     ...lines,
+    ...d.parts.loop,
+    ...(isConsole(ctx) ? [`Stopping the board's agents: ${stopIntents()}.`] : []),
     ...section('Boundaries:', boundaries, kept.boundaries),
-    ...d.lines.slice(d.lines.findIndex((l) => l.startsWith('cards:'))),
     ...section('rules for you:', rules, kept.rules),
     ...section('rules on open tags:', tags, kept.tags, `${ctx.m} list tags`),
-    ...kinds,
-    ...(isConsole(ctx) ? [`Stopping the board's agents: ${stopIntents()}.`] : []),
+    ...d.parts.owner,
+    ...d.parts.work,
+    ...d.parts.moves,
     'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.',
-    `The tool: ${ctx.m}`,
   ].join('\n');
   const kept = { boundaries: boundaries.length, rules: rules.length, tags: tags.length };
-  const fits = () => text(kept).length <= LIMIT;
+  const fits = () => text(kept).length <= limit;
   while (!fits() && kept.tags) kept.tags--;
   while (!fits() && kept.rules) kept.rules--;
   while (!fits() && kept.boundaries) kept.boundaries--;
   const out = text(kept);
-  return out.length > LIMIT ? out.slice(0, LIMIT - 1) + '…' : out;
+  return out.length > limit ? out.slice(0, limit - 1) + '…' : out;
+}
+
+function bodyLimit(ctx) {
+  return LIMIT - toolLine(ctx).length - 1;
+}
+
+export function sessionContext(ctx) {
+  const limit = bodyLimit(ctx);
+  return `${toolLine(ctx)}\n${shortNamed(ctx, () => sessionBody(ctx, limit))}`;
 }
 
 // the platform waits for the session start; the page is printed by two seconds after the process began
@@ -100,8 +122,9 @@ function hookCtx(root, cwd, env) {
   return hctx;
 }
 
-function pageText(hctx) {
-  return awaitsFirstSync(hctx.root) ? `Minions board at ${hctx.root}. This clone has not synced its record yet: run ${hctx.m} sync, then ${hctx.m} next.` : sessionContext(hctx);
+function pageBody(hctx) {
+  const limit = bodyLimit(hctx);
+  return shortNamed(hctx, () => (awaitsFirstSync(hctx.root) ? `Minions board at ${hctx.root}. This clone has not synced its record yet: run ${hctx.m} sync, then ${hctx.m} next.` : sessionBody(hctx, limit)));
 }
 
 function startBuild(root, cwd, env, key) {
@@ -114,25 +137,26 @@ function startBuild(root, cwd, env, key) {
 }
 
 async function startPage(root, cwd, env) {
+  const hctx = hookCtx(root, cwd, env);
+  const head = `${toolLine(hctx)}\n`;
   const key = pageKey(env, cwd);
   const code = codeStamp();
   const mark = recordMark(root);
-  if (mark.reduce((sum, m) => sum + m.size, 0) < INLINE_BYTES) return pageText(hookCtx(root, cwd, env));
+  if (mark.reduce((sum, m) => sum + m.size, 0) < INLINE_BYTES) return head + pageBody(hctx);
   const kept = readPage(root, key);
-  if (upToDate(kept, mark, code)) return kept.text;
+  if (upToDate(kept, mark, code)) return head + kept.text;
   const own = building(root, key) ? null : startBuild(root, cwd, env, key);
   const end = realMs() + READY_BY_MS - process.uptime() * 1000;
   for (;;) {
     const ended = own?.done;
     const page = readPage(root, key);
-    if (upToDate(page, mark, code)) return page.text;
+    if (upToDate(page, mark, code)) return head + page.text;
     if (ended || realMs() >= end) break;
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
   const last = readPage(root, key) ?? kept;
-  const tool = hookCtx(root, cwd, env).m;
-  if (last) return `${staleNote(root, last, code, tool)}\n${last.text}`;
-  return `Minions board at ${root}. Its page was not ready in time and is being made for the next start: ${tool} next prints the board as it stands now.`;
+  if (last) return `${head}${staleNote(root, last, code, 'minions')}\n${last.text}`;
+  return `${head}Minions board at ${root}. Its page was not ready in time and is being made for the next start: minions next prints the board as it stands now.`;
 }
 
 // the process the session start leaves behind to make the page: it ends once the page is kept
@@ -143,7 +167,7 @@ export async function startPageMain([key, root]) {
   try {
     const mark = recordMark(root);
     const code = codeStamp();
-    keepPage(root, key, { text: pageText(hookCtx(root, process.cwd(), process.env)), mark, code });
+    keepPage(root, key, { text: pageBody(hookCtx(root, process.cwd(), process.env)), mark, code });
   } catch {
   } finally {
     release();

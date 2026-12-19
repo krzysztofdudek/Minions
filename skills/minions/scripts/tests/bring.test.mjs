@@ -343,7 +343,14 @@ if (!went) process.exit(1);
 fs.writeFileSync(path.join(dir, 'work-' + label + '.txt'), 'x\\n');
 git(dir, 'add', '-A');
 git(dir, 'commit', '-q', '-m', 'work ' + label);
-const r = m(dir, 'report', label, '--done', 'all', '--note', 'see the file');
+const held = went ? path.dirname(dir) : null;
+if (held) fs.chmodSync(held, 0o555);
+let r;
+try {
+  r = m(dir, 'report', label, '--done', 'all', '--note', 'see the file');
+} finally {
+  if (held) fs.chmodSync(held, 0o755);
+}
 process.stdout.write(r.stdout + r.stderr);
 `;
 
@@ -363,8 +370,20 @@ test('bring: a batch that already has its checkout gets its next worker in that 
     e.ok(['_engine', '--once']);
     await settle(e);
   }
-  const [first, second] = fs.readFileSync(record, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.prompt);
   const wt = of(e, 'batch.adopt')[0].worktree;
+  assert.ok(fs.existsSync(wt), 'the report removed the checkout while its worker still held it');
+  fs.writeFileSync(path.join(wt, 'left-over.txt'), 'x\n');
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  assert.ok(fs.existsSync(path.join(wt, 'left-over.txt')), 'a checkout that holds a file no commit has is kept');
+  fs.rmSync(path.join(wt, 'left-over.txt'));
+  const gone = Date.now() + PATIENCE;
+  while (fs.existsSync(wt)) {
+    if (Date.now() > gone) throw new Error(`the checkout is still there: ${fs.readdirSync(wt).join(' ')}`);
+    e.ok(['_engine', '--once']);
+    await settle(e);
+  }
+  const [first, second] = fs.readFileSync(record, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.prompt);
   assert.equal(first.cwd, e.dir);
   assert.match(first.prompt, /^You are a Minions worker\. In your own checkout of /);
   assert.equal(second.cwd, wt);

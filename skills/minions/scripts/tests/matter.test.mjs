@@ -88,28 +88,34 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   assert.equal(tops[0].cards, 4);
   assert.equal(subs.reduce((n, x) => n + x.cards, 0), 3);
 
-  refused(e, ['changelog', '5', 'added: A note of prices.'], /card 5 is a matter, work that does not change the product, so it has no line in the release note/);
-  e.ok(['changelog', '4', 'added: A receipt has a footer.']);
   const wt = wtOf(e.ok(['dispatch', '5']));
-  const report = (entry) => ['report', 'B1', '-', JSON.stringify({ cards: { 5: { state: 'done', proof: 'the note', doc: '# Prices', ...entry } } })];
-  const [, , , lined] = report({ changelog: { group: 'added', line: 'A note of prices.' } });
-  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: lined });
-  assert.equal(r.code, 1);
-  assert.match(r.err, /card 5 is a matter, work that does not change the product, so it has no line in the release note/);
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: report({})[3] });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'the note', doc: '# Prices' } } }) });
   e.ok(['done', '4', '--note', 'printed']);
   owner(e, ['tick', '6']);
+  e.ok(['cut', '3', '--finished', '--note', 'all of it']);
+  const lines = (version) => e.json(['release', version]).leaves.map((x) => [x.no, x.group, x.cards]);
+  assert.deepEqual(lines('0.1.0'), [[3, 'added', [4]]]);
   const note = e.ok(['release', '0.1.0', '--date', '2026-12-19']);
-  assert.match(note, /A receipt has a footer\./);
+  assert.match(note, /print the footer/);
   assert.doesNotMatch(note, /prices|supplier/i);
+
+  owner(e, ['release', '0.1.0', '--write']);
+  assert.deepEqual(e.events().findLast((x) => x.do === 'release').cards, [e.events().find((x) => x.do === 'card.add' && x.no === 4).id]);
+  owner(e, ['add', 'tell the printer shop', '--for', 'owner', '--kind', 'defect', '--from', '4', '--plain', 'The paper is wrong.']);
+  owner(e, ['tick', '7']);
+  assert.deepEqual(lines('0.2.0'), [], 'a matter that came from the work of a requirement gives that requirement no line');
 }));
 
-test('a card that becomes a matter keeps no line in the release note', withEnv({}, (e) => {
+test('a card that becomes a matter gives no requirement a line in the release note', withEnv({}, (e) => {
   tree(e);
-  e.ok(['changelog', '4', 'added: A receipt has a footer.']);
-  owner(e, ['edit', '4', '--result', 'record', '--unfrom', '3']);
-  e.ok(['done', '4', '--note', 'written down']);
-  assert.doesNotMatch(e.ok(['release', '0.1.0', '--date', '2026-12-19']), /footer/);
+  owner(e, ['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print']);
+  e.ok(['done', '4', '5', '--note', 'printed']);
+  e.ok(['cut', '3', '--finished', '--note', 'all of it']);
+  const cards = () => e.json(['release', '0.1.0']).leaves.map((x) => [x.no, x.cards]);
+  assert.deepEqual(cards(), [[3, [4, 5]]]);
+  owner(e, ['edit', '5', '--result', 'record']);
+  assert.deepEqual(cards(), [[3, [4]]]);
+  assert.doesNotMatch(e.ok(['release', '0.1.0']), /print the totals/);
 }));
 
 test('a matter an agent filed waits for the owner\'s yes under any intake and any rule of the lead, and an accept without his words is refused', withEnv({}, (e) => {

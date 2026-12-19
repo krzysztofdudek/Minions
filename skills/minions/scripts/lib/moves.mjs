@@ -105,7 +105,7 @@ export function backReason(b, batch) {
     if (c) return `card ${c.card.no} waits for card ${c.on.no} to be done`;
     return `${f.detail}, and it is answered`;
   }
-  if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
+  if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the release writes the file from the requirements`;
   if (f.kind === 'description') return `it edits ${f.detail ?? 'the description'}: the release writes the product's description from the requirement tree`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
   return f.kind;
