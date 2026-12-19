@@ -4,6 +4,7 @@ import { sortTags } from './tags.mjs';
 import { byRank, isProposal, guardCards } from './state.mjs';
 import { placesOf, pruningJson } from './requirements.mjs';
 import { breaksJson } from './breaks.mjs';
+import { isMatter } from './door.mjs';
 import { ownerItems } from './views.mjs';
 import { siftedJson } from './sift.mjs';
 
@@ -21,7 +22,7 @@ export function requirementsScreen(ctx, raw) {
     const out = new Set();
     for (const id of b.lineage(c)) {
       const x = b.cards.get(id);
-      if (!x || (x !== c && x.kind !== 'requirement')) continue;
+      if (!x || (x !== c && (x.kind !== 'requirement' || isMatter(c)))) continue;
       if (x.kind === 'requirement') out.add(x.id);
       for (const t of x.tags) {
         out.add(tagKey(t));

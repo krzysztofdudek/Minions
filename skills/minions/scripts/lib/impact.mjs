@@ -3,7 +3,7 @@ import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
 import { changeParts, changeCards, changeAgreed } from './state.mjs';
 import { servesOf } from './traces.mjs';
-import { nearestRequirements } from './door.mjs';
+import { nearestRequirements, isMatter } from './door.mjs';
 import { placesOf, placesByFile } from './requirements.mjs';
 import { partText, touchOf } from './changes.mjs';
 
@@ -109,7 +109,7 @@ function asItIs(ctx, cards, { named = [], places = null, repo = null } = {}) {
 }
 
 function deliverers(b, r) {
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && b.isDone(c) && c.id !== r.id && b.lineage(c).has(r.id));
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && c.mark !== 'dropped' && b.isDone(c) && c.id !== r.id && b.lineage(c).has(r.id));
 }
 
 function ofRequirement(ctx, r) {

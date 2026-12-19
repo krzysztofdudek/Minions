@@ -8,6 +8,7 @@ import { parseCards } from './input.mjs';
 import { CLASSES, KINDS, DOC_MAX, normDoc, docProblem, cardLine, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { refsOf } from './refs.mjs';
+import { isMatter } from './door.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
 import { exhibitFile } from './carried.mjs';
@@ -356,7 +357,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
     items.push({
       do: 'card.add', no: NEXT, title: x.title, why: x.why ?? undefined, plain: x.plain ?? undefined, criteria: x.criteria, class: x.class ?? undefined, difficulty: x.difficulty ?? undefined, kind: x.kind ?? 'task',
       area: x.area ?? undefined, hop: x.hop ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}), ...(x.out ? { out: x.out } : {}),
-      for: x.for ?? undefined, needs: x.needs.length ? x.needs : undefined, result: x.result ?? undefined, on: x.on ?? undefined,
+      for: x.for ?? undefined, needs: x.needs.length ? x.needs : undefined, result: x.result ?? undefined, on: x.on ?? undefined, ...(isMatter(x) ? { matter: true } : {}),
       origin: {
         ...from, card: x.id, no: x.no,
         ...(outside.length ? { linked: outside.map((id) => ({ no: x.linked[id]?.no ?? null, title: x.linked[id]?.title ?? '' })) } : {}),
