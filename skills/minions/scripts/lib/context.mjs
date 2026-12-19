@@ -15,6 +15,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+export function longName(script) {
+  if (/\s/.test(script)) return `node '${script.replace(/'/g, "'\\''")}'`;
+  return `node "${script}"`;
+}
+
 export function ownName(env = process.env) {
   const names = process.platform === 'win32' ? ['minions.cmd', 'minions.exe', 'minions'] : ['minions'];
   const mine = [path.join(BIN, 'minions'), path.join(BIN, 'minions.cmd')].filter((f) => fs.existsSync(f));
@@ -24,10 +29,10 @@ export function ownName(env = process.env) {
       const f = path.join(dir, n);
       if (!fs.existsSync(f)) continue;
       if (mine.some((m) => samePath(m, f)) || samePath(f, SCRIPT)) return 'minions';
-      return `node "${SCRIPT}"`;
+      return longName(SCRIPT);
     }
   }
-  return `node "${SCRIPT}"`;
+  return longName(SCRIPT);
 }
 
 // A board of 80,000 events takes a second to fold, and the engine asks for its board several times a round, every round, while

@@ -25,11 +25,11 @@ test('help kinds prints one table: each kind and state, whether the engine works
   assert.doesNotMatch(out, /consider/);
 }));
 
-test('the session start of a console prints the same table; the session start of a worker does not', withEnv({}, (e) => {
+test('the session start of a console and of a worker holds no kinds table', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const lead = sessionStart(e);
-  assert.match(lead, /\nKinds and states \(the commands follow the tool's name; <card> is a card's number\):\n/);
-  assert.match(lead, /\ntask\s+ready\s+yes\s+a batch takes it\n/);
+  assert.doesNotMatch(lead, /Kinds and states/);
+  assert.doesNotMatch(lead, /\ntask\s+ready\s+yes\s+a batch takes it\n/);
   assert.ok(lead.length <= 6000);
   const worker = sessionStart(e, { MINIONS_BY: 'worker-x' });
   assert.doesNotMatch(worker, /Kinds and states/);

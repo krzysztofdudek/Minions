@@ -18,20 +18,27 @@ Each open tag that has rules in force gets one line under `rules on open tags:`,
 When the context is too long, tag lines are left out first, then rule lines, the oldest first, then the boundaries; a line says how many more `list tags` or `list decisions` prints.
 
 ```
+The tool: <the tool's own name, as in section 5>
 Minions board at <root>. This is the state from the record, not a summary: act on it.
 You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker or reviewer brief, follow only that brief.
 Goal: <goal, whole>
 Tags: <tag> <done>/<total> · …
+<the digest of `next` on how the loop runs: its mode and engine line, the engine's tags, its stop and record lines, the line on the engine's moves>
+Stopping the board's agents: <…>. (the console only)
 Boundaries:
 - D1 (owner: "<words>"): <text>
-<the digest of `next` from the line "cards:" on, without its rules>
 rules for you:
 - D2 (lead): <text>
 rules on open tags:
 - tag <tag>: <n> rules (<tool> rules tag:<tag>)
+<the digest of `next` on what waits on the owner>
+<the digest of `next` on the work: cards, carried cards, reviews, known red, running>
+moves:
+1. <move> → <command>
 Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
-The tool: <the tool's own name, as in section 5>
 ```
+
+The first line names the tool by its full command once, when the short name is not on the PATH; every line after it says the short name. The start has no kinds table and no health line: `next` prints the health line, and `help kinds` prints the table.
 
 The digest carries the one line about the owner (7.3): how many questions to him are written and how many things wait to be written up, with `minions owner`.
 Under it, when anything waits on him, one line names each thing by the name he answers with, at most 12: `what waits on the owner, by the name he answers with (<name>: <answer>): Q1 question "…" · 4 idea "…" · 5 own task "…"`. A pull request to merge is named with who said it can be merged and when: `B1 pull request to merge "…" (said by w1 just now)`. `next` prints the same line.
