@@ -85,6 +85,9 @@ Each line an engine prints goes to the hub's output after the board's folder nam
 When a board's engine is turned off, its record is no longer found, or it is driven on another machine, the hub stops that board's engine.
 While an agent or a run that this record started is still open, a board turned off or moved keeps its engine, or gets one, until their ends are recorded; such an engine starts no work.
 An engine that ends before 30 seconds is started again after a pause that doubles from 2 seconds up to a minute.
+A board whose engine is off and that has `push.branch` set gets a pass of its own instead, at most once a minute and while no engine process holds it (`_engine --carry --root <board>`): it pushes what landed and reads the CI run of what it pushed (11, step 2), then ends.
+A pass that left a push or a CI run to wait for exits 3, and the next one comes a minute later. After one that exits 0 the next comes once the record has changed, or after five minutes, for a target moved outside the board.
+One pass runs on a board at a time (`local/carry.lock`), and a paused hub starts none.
 
 **One driver per board.**
 An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub` or `serve`, `url`, `parent`, `machine`, `started`).
