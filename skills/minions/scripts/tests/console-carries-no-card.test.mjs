@@ -38,7 +38,8 @@ const CARRY = [
   /work and commit there/,
   /or the console for a batch it opened/,
   /where the console works/,
-  /\b(?:you|the console|whoever leads the board) (?:carry|carries|work|works|do|does) (?:the|a|this|its own) (?:card|cards|work)\b/,
+  /\b(?:you|the console|the session|whoever leads the board) (?:carry|carries|work|works|do|does) (?:the|a|this|its own|it|them) (?:card|cards|batch|batches|work)\b/,
+  /\b(?:carry|carries|work|works|do|does) (?:the|this|its) (?:card|cards|batch|batches|work) itself\b/,
 ];
 
 test('no part of the skill, the guide, the specification or the tool tells whoever leads the board to carry a card', () => {

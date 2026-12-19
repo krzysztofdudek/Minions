@@ -935,7 +935,7 @@ Console. Hands a batch to a fresh worker, who continues in the same worktree. Us
 - `<B>`: the batch.
 - `--worker <name>`: the new worker's name.
 - `--model "<text>"`: the model to record for the new worker.
-- `--hand`: the session carries the batch itself and gets the prompt, even with the engine on.
+- `--hand`: a helper this session raises carries the batch, and the tool prints its prompt, even with the engine on; the engine starts no worker on it.
 - `--carrier <thread id or label>`: with `--hand`, who carries it.
 - `--why "…"`: the reason. Required.
 
