@@ -664,7 +664,7 @@ function undelivered(ctx) {
   for (const { r, st, cut: cards } of rows) {
     const above = b.staleAbove(r);
     const stage = b.requirementStage(r) !== 'stale' ? '' : b.staleQuotes(r).length ? ' · stale: its source changed' : ` · stale: agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}`;
-    const cutText = !cards.length ? 'no card cut from it yet' : `${plural(cards.length, 'card')} cut, ${st.done.length} done${st.cutFinished ? '' : ', cutting not finished'}: ${cards.map((c) => `${c.card} (${c.column})`).join(' ')}`;
+    const cutText = !cards.length ? 'no card cut from it yet' : `${plural(cards.length, 'card')} cut, ${st.done.length} done: ${cards.map((c) => `${c.card} (${c.column})`).join(' ')}`;
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
   ctx.out(`the session proposes the cards for what is missing (${ctx.m} ${cutForm(b)} …), and a card starts on the owner's word`);
@@ -687,7 +687,7 @@ function firstDayList(ctx) {
   ctx.out(`${first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 60)})` : 'outside the tree'}: ${plural(first.rows.length, 'requirement')}`);
   for (const y of first.rows) ctx.out(`${y.r.no} · ${cut(y.r.title, 80)} · ${y.why.join('; ')}`);
   if (rest.length) ctx.out(`then: ${rest.slice(0, 12).map((x) => `${x.branch ? x.branch.no : 'outside the tree'} (${x.rows.length})`).join(' · ')}${rest.length > 12 ? ' …' : ''}`);
-  ctx.out(`for each, the product does it (name its tests: ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>; finish cutting: ${ctx.m} cut <requirement> --finished --note "…"), or the work is cut (${ctx.m} ${cutForm(b)} …)`);
+  ctx.out(`for each, the product does it (name its tests: ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>), or the work is cut (${ctx.m} ${cutForm(b)} …)`);
 }
 
 // Agreed with nothing behind the yes in the record: no source line, no sentence of his and no question he answered. The lead writes each reason from the record of

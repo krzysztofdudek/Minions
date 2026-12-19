@@ -7,7 +7,7 @@ import { HEAD, SLOW, setup, tick, of, settle, runner, go, openQuestions } from '
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { allWaits, cardWaits, holderLine } from '../lib/waits.mjs';
-import { HELD_COLUMNS } from '../lib/holders.mjs';
+import { HELD_COLUMNS, Holders } from '../lib/holders.mjs';
 import { clockMs } from '../lib/clock.mjs';
 import { leadMatters } from '../lib/matters.mjs';
 import { watchEvents } from '../lib/watch.mjs';
@@ -307,14 +307,17 @@ test('the session that leads the board, sent a batch that waits for a question i
   assert.deepEqual(waitMatters(e), []);
 }));
 
-test("the lead's matter on a requirement waiting for its cutting names the cut that finishes it, and once cutting is finished it names the proof its criteria still wait for", withEnv({}, async (e) => {
+test("the lead's matter on a requirement no card brings the code to names the proof its criteria wait for, and the card to file when it has none of its own", withEnv({}, async (e) => {
   setup(e);
   atOnce(e);
   const req = e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--area', 'billing', '--plain', 'Invoices show the tax.', '--c', '[run] the tax shows on every invoice', '--words', 'agreed']).match(/^(\d+)/m)[1];
   add(e, 'tax on each line', '--after', req, '--c', '[run] each line shows its tax');
   const cmdOf = () => waitMatters(e).find((m) => m.cards.some((c) => String(c.no) === req))?.cmd ?? '';
-  assert.match(cmdOf(), /cut 1 --finished --note/);
-  e.ok(['cut', req, '--finished', '--note', 'nothing more is cut from it']);
   assert.match(cmdOf(), /probe 1 --test /);
   assert.doesNotMatch(cmdOf(), /\b(show|cut) /);
+  const bare = e.ok(['add', 'receipts show the tax', '--kind', 'requirement', '--area', 'billing', '--plain', 'Receipts show the tax.', '--words', 'agreed']).match(/^(\d+)/m)[1];
+  const r = [...libCtx(e).board().cards.values()].find((c) => String(c.no) === bare);
+  const wait = new Holders(libCtx(e)).of(r);
+  assert.match(wait.text, /a card that brings the code to it/);
+  assert.match(wait.move, new RegExp(`add .*${bare}`));
 }));

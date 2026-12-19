@@ -30,21 +30,21 @@ function buildingCards(b, r, inChanges) {
   const s = b.requirementState(r);
   if (s.delivered && s.by === 'tick') return null;
   const cards = s.cut.filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(byNo);
-  return cards.length ? { cards, finished: ownCut(b, r) } : null;
+  return cards.length ? { cards, finished: ownCut(b, r) ?? b.provenWith(r, s.cut.filter((c) => c.kind === 'requirement' || cards.includes(c))) } : null;
 }
 
 const travellingCards = (b) => new Set([...b.changes.values()].filter((ch) => ch.travels && !ch.dropped && !ch.applied).flatMap((ch) => ch.cards));
 
 // A requirement's own text is in force once the product does what it says: agreed, not pruned or stale, not a new requirement still on its way,
-// and delivered, a holder of others, or cut with cutting finished and each card that builds it landed.
+// and delivered, a holder of others, proven before a card came under it to restore it, or cut with cutting finished and each card that builds it landed.
 export function textInForce(b, r, inChanges = travellingCards(b)) {
   if (r.kind !== 'requirement' || !r.accepted || r.mark) return false;
   const stage = b.requirementStage(r);
   if (['pruned', 'proposed', 'stale'].includes(stage)) return false;
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return false;
   if (stage === 'delivered' || b.holdsOthers(r)) return true;
-  if (!ownCut(b, r)) return false;
   const x = buildingCards(b, r, inChanges);
+  if (!ownCut(b, r) && !b.requirementState(r).cut.some((c) => c.kind !== 'requirement' && tenseOf(b, c, r) === 'restores')) return false;
   return !x || x.cards.every(workIn);
 }
 
@@ -220,6 +220,7 @@ function buildsFirst(b, r, card, served) {
   const at = linkN(card, r);
   if (r.tickedDelivered && r.tickedDelivered.n < at) return false;
   const finished = cutFinished(b, r);
+  if (finished == null && tenseOf(b, card, r) === 'restores') return false;
   return finished == null || served(r).some((c) => linkN(c, r) <= finished);
 }
 

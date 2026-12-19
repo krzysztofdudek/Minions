@@ -64,7 +64,7 @@ test('agreeing a requirement pins its document; an agent\'s change to it with ca
   assert.doesNotMatch(e.ok(['next']), /requirement 4|card 2 was built/);
 }));
 
-test('a requirement is delivered only when cutting it is finished, its cards are done and its own criteria are proven on the target, or by the owner\'s tick; a change undoes either', withEnv({}, (e) => {
+test('a requirement is delivered once its cards are done and its own criteria are proven on the target after them, with no mark that cutting is finished, or by the owner\'s tick; a change undoes either', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['probe', '1', 'node -e "process.exit(0)"', '--criterion', '1']);
@@ -73,21 +73,19 @@ test('a requirement is delivered only when cutting it is finished, its cards are
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
   e.ok(['run', 'fast']);
   e.ok(['see', '1', '--note', 'an invoice shows 23%', '--by', 'tester']);
-  assert.equal(e.json(['show', '1']).column, 'agreed', 'its cards done and its criteria proven, with cutting not finished');
-  assert.match(e.ok(['show', '1']), /^requirement: agreed · 1 card came from it, all done · cutting not finished · its own criteria not proven on the target$/m, 'a green run of the whole suite proves no [run] criterion of a requirement');
+  assert.equal(e.json(['show', '1']).column, 'agreed', 'its cards done and one of its two criteria not proven');
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · 1 card came from it, all done · its own criteria not proven on the target: 2 of 2 met \(met, to be proven after its last card landed: 1\)$/m, 'a green run of the whole suite proves no [run] criterion of a requirement');
 
   const early = e.run(['cut', '1', '--note', 'x']);
   assert.equal(early.code, 2, early.all);
-  assert.match(e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']), /^1 cut: nothing more comes from it · 1 agreed/m);
   let show = e.ok(['show', '1']);
-  assert.match(show, /^requirement: agreed · 1 card came from it, all done · its own criteria not proven on the target$/m);
-  assert.match(show, /^cutting finished: lead: the line is all of it$/m);
-  assert.match(show, /^ {2}1\. pending: \[run\] the tax tests pass: its test P1 green on the target, after its cards are done and cutting it is finished$/m);
+  assert.match(show, /^ {2}1\. pending: \[run\] the tax tests pass: its test P1 green on the target, after its cards are done$/m);
   e.run(['gate']);
-  assert.equal(e.json(['show', '1']).column, 'agreed', 'the [see] criterion was seen before cutting finished');
-  e.ok(['see', '1', '--note', 'an invoice shows 23% on the target', '--by', 'tester']);
   show = e.ok(['show', '1']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
+  assert.match(e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']), /^1 cut: nothing more comes from it · 1 delivered/m);
+  assert.equal(e.json(['show', '1']).column, 'delivered', 'the mark takes no proof back');
+  assert.match(e.ok(['show', '1']), /^cutting finished: lead: the line is all of it$/m);
   assert.match(show, /^requirement: delivered · its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 1 card came from it, all done$/m);
   assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: its test P1 green on the target at [0-9a-f]{7} \(R\d+\)$/m);
   assert.equal(e.json(['board']).requirements[0].delivered_by, 'proof');
@@ -147,7 +145,8 @@ test('the agreed text is the title, the plain line, the criteria and the documen
   assert.doesNotMatch(e.ok(['show', '2']), /built to the earlier text/);
   e.ok(['change', 'apply', 'C1', '--words', 'Poland only']);
   show = e.ok(['show', '1']);
-  assert.match(show, /^requirement: agreed · .* · cutting not finished/m);
+  assert.match(show, /^requirement: agreed · /m);
+  assert.doesNotMatch(show, /cutting finished/, 'the cut mark is taken away');
   assert.match(show, /^1 · invoices show the tax in Poland$/m);
   assert.match(e.ok(['show', '2']), /^built to the earlier text of requirement 1/m);
 
