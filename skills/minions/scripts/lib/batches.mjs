@@ -32,7 +32,7 @@ import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
-import { CHANGELOG, parseChangelogs, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
+import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
@@ -449,12 +449,7 @@ function normReport(ctx, batch, data, docs = {}) {
       throw reportRefusal(ctx, `${reworded.get(card.id).detail}, and this report answers the title and why as they read now: read ${ctx.cmd(`brief B${batch.no}`)}, build what they ask and commit; then report card ${card.no} in the JSON report with "wording": how the work meets them now`);
     }
     out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined, wording: hasWords(val.wording ?? '') ? val.wording.trim() : undefined };
-    if (val.state === 'done' && 'changelog' in val) {
-      const cl = parseChangelogs(val.changelog);
-      if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
-      if (card.released) throw reportRefusal(ctx, `card ${card.no}: its changelog line went out with version ${card.released.version}, and a released section is not changed`);
-      out[card.id].changelog = cl.entries;
-    }
+    if (val.changelog != null) throw reportRefusal(ctx, `card ${card.no}: ${noCardLine}; take "changelog" out of the report`);
     if (val.doc != null) {
       if ((batch.result ?? 'merge') !== 'record') throw reportRefusal(ctx, `card ${card.no}: a document comes in the report only from a batch whose result is record; B${batch.no}'s is ${batch.result ?? 'merge'}`);
       const bad = docProblem(val.doc);
@@ -1846,7 +1841,6 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   if (loose) lines.push(loose);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
-  if (batch.here) lines.push(...changelogAsks(ctx, nb));
   if (repoDir && commit) lines.push(...waitingConflicts(ctx, nb, repoDir));
   return { lines, batch: nb, landed: true };
 }
@@ -1934,10 +1928,6 @@ function waitingConflicts(ctx, landed, repoDir) {
 function checksLine(v) {
   const runs = v.checks?.length ? v.checks : v.check ? [v.check] : [];
   return runs.length ? runs.map((r) => (r.exit !== 0 ? `${r.check} red, known (R${r.no})` : `${r.check} green in ${secs(r.secs)} (R${r.no})`)).join(' · ') : 'no landing check';
-}
-
-function changelogAsks(ctx, batch) {
-  return ctx.board().cardsOf(batch.active).filter((c) => !c.changelog && !c.changelogNone).map((c) => `card ${c.no} has no changelog line, so the release notes will leave it out: ${ctx.cmd(`changelog ${c.no} "<group>: <line>"`)}, or ${ctx.cmd(`changelog ${c.no} --none`)} if nobody using the product notices`);
 }
 
 function targetRef(b, repo = null) {

@@ -92,7 +92,6 @@ test('a change partly landed holds the release until the owner\'s words release 
   const b = task(e, 'the rate in pounds', req);
   const c = task(e, 'the rate in dollars', req);
   owner(e, ['edit', String(req), '--add-c', '[see] an invoice shows the rate', '--with', String(a), '--with', String(b), '--with', String(c)]);
-  e.ok(['changelog', String(a), 'added: an invoice shows the rate in euro']);
   landHere(e, a, 'euro.txt');
 
   let gate = e.run(['gate']).all;
@@ -116,7 +115,7 @@ test('a change partly landed holds the release until the owner\'s words release 
 
   const note = e.ok(['release', '0.1.0']);
   assert.match(note, /^partly landed, released over by the owner's words: 1 change; the earlier text stays in force, and only these parts are in the product$/m);
-  assert.match(note, new RegExp(`^  C1 \\(.*\\) · 1 of 3 landed\\n    ${a} · Added: an invoice shows the rate in euro$`, 'm'));
+  assert.match(note, new RegExp(`^  C1 \\(.*\\) · 1 of 3 landed\\n    ${a} · the rate in euro$`, 'm'));
 
   landHere(e, b, 'pounds.txt');
   gate = e.run(['gate']).all;
@@ -124,7 +123,7 @@ test('a change partly landed holds the release until the owner\'s words release 
   assert.match(gate, new RegExp(`in the product: ${a} \\(the rate in euro\\), ${b} \\(the rate in pounds\\)`));
 }));
 
-test('the release note lists the changes that came into force since the last release with their cards\' lines, and the gate names a line with no change in force and a change in force with no line', withEnv({}, (e) => {
+test('the release note lists the changes that came into force since the last release with the cards that brought them, and the gate asks for no line', withEnv({}, (e) => {
   owner(e, ['init', 'g', '--check', 'fast=node -e 0']);
   const tax = delivered(e, 'invoices show the tax');
   const dates = delivered(e, 'invoices show the date');
@@ -132,7 +131,6 @@ test('the release note lists the changes that came into force since the last rel
   ruleOn(e);
   const rate = task(e, 'the rate', tax);
   owner(e, ['edit', String(tax), '--add-c', '[see] an invoice shows the rate', '--with', String(rate)]);
-  e.ok(['changelog', String(rate), 'added: every invoice shows the tax rate']);
   landHere(e, rate, 'rate.txt');
   const day = task(e, 'the weekday', dates);
   owner(e, ['edit', String(dates), '--add-c', '[see] an invoice shows the weekday', '--with', String(day)]);
@@ -140,46 +138,25 @@ test('the release note lists the changes that came into force since the last rel
   const one = task(e, 'totals in euro', tax);
   const two = task(e, 'totals in pounds', tax);
   owner(e, ['edit', String(tax), '--add-c', '[see] an invoice shows the totals', '--with', String(one), '--with', String(two)]);
-  e.ok(['changelog', String(one), 'added: totals in euro']);
   landHere(e, one, 'totals.txt');
 
   const note = e.ok(['release', '0.1.0']);
   assert.match(note, /^came into force since 0\.0\.1: 2 changes$/m);
-  assert.match(note, new RegExp(`^  C1 \\(the criteria of requirement ${tax} change\\): invoices show the tax\\.\\n    ${rate} · Added: every invoice shows the tax rate$`, 'm'));
-  assert.match(note, new RegExp(`^  C2 \\(the criteria of requirement ${dates} change\\): invoices show the date\\.\\n    ${day} · no line$`, 'm'));
+  assert.match(note, new RegExp(`^  C1 \\(the criteria of requirement ${tax} change\\): invoices show the tax\\.\\n    ${rate} · the rate$`, 'm'));
+  assert.match(note, new RegExp(`^  C2 \\(the criteria of requirement ${dates} change\\): invoices show the date\\.\\n    ${day} · the weekday$`, 'm'));
   assert.doesNotMatch(note, /^  C3 /m, 'a change partly landed is not in the note');
   const json = e.json(['release', '0.1.0']).note;
-  assert.deepEqual(json.changes.map((x) => [x.change, x.cards.map((y) => [y.no, y.lines])]), [['C1', [[rate, ['Added: every invoice shows the tax rate']]]], ['C2', [[day, null]]]]);
+  assert.deepEqual(json.changes.map((x) => [x.change, x.cards]), [['C1', [rate]], ['C2', [day]]]);
 
-  const gate = e.run(['gate']).all;
-  assert.match(gate, new RegExp(`^release note: 1 card line with no change in force behind it: ${one} \\(Added: totals in euro\\); `, 'm'));
-  assert.match(gate, new RegExp(`^release note: 1 change in force with no line: C2 \\(the criteria of requirement ${dates} change\\); one of its cards carries it `, 'm'));
+  assert.doesNotMatch(e.run(['gate']).all, /^release note: /m);
 
-  e.ok(['changelog', String(day), 'added: every invoice shows the weekday']);
   owner(e, ['release', '0.1.0', '--write']);
   const later = task(e, 'the rate in words', tax);
   owner(e, ['edit', String(tax), '--add-c', '[see] the rate in words', '--with', String(later), '--onto', 'C3']);
-  e.ok(['changelog', String(later), 'added: the rate reads in words']);
   landHere(e, two, 'pounds.txt');
   landHere(e, later, 'words.txt');
   const next = e.ok(['release', '0.2.0']);
   assert.match(next, /^came into force since 0\.1\.0: 2 changes$/m);
   assert.doesNotMatch(next, /^  C1 /m, 'what came into force before the last release is not listed again');
-  assert.match(next, new RegExp(`^  C3 \\(.*\\): invoices show the tax\\.\\n    ${one} · Added: totals in euro \\(went out with 0\\.1\\.0\\)\\n    ${two} · no line$`, 'm'));
-  assert.doesNotMatch(e.run(['gate']).all, /^release note: /m, 'every line has its change and every change its line');
-}));
-
-test('a card marked as having no line on purpose does not make its change one in force with no line for the release gate', withEnv({}, (e) => {
-  owner(e, ['init', 'g', '--check', 'fast=node -e 0']);
-  const dates = delivered(e, 'invoices show the date');
-  owner(e, ['release', '0.0.1', '--write']);
-  ruleOn(e);
-  const day = task(e, 'the weekday', dates);
-  owner(e, ['edit', String(dates), '--add-c', '[see] an invoice shows the weekday', '--with', String(day)]);
-  landHere(e, day, 'weekday.txt');
-  assert.match(e.run(['gate']).all, new RegExp(`^release note: 1 change in force with no line: C\\d+ \\(the criteria of requirement ${dates} change\\); `, 'm'));
-
-  assert.match(e.ok(['changelog', String(day), '--none']), new RegExp(`^${day} carries no changelog line$`, 'm'));
-  assert.doesNotMatch(e.run(['gate']).all, /^release note: /m, 'a card marked as having no line on purpose is not a missing line');
-  assert.match(e.ok(['release', '0.1.0']), /^came into force since 0\.0\.1: 1 change$/m);
+  assert.match(next, new RegExp(`^  C3 \\(.*\\): invoices show the tax\\.\\n    ${one} · totals in euro\\n    ${two} · totals in pounds$`, 'm'));
 }));
