@@ -1314,6 +1314,16 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
 .item .def { margin-top: 6px; font-size: 12.5px; color: var(--gray); }
 .item .def b { color: var(--gold-dim); font-weight: 500; }
 .item .acts { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+.item .ltext { margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--lit); border-radius: 10px; background: var(--ink); font: 14px/1.55 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.item .ltext:focus-visible { outline-offset: 0; }
+.item .changed { margin-top: 10px; font-size: 13px; color: var(--amber); }
+.item .def { overflow-wrap: anywhere; }
+.chip.rel-st { color: var(--bone); }
+.chip.rel-st.waits { color: var(--gold); border-color: var(--gold-dim); }
+.page.narrow { max-width: 800px; padding-top: 6px; }
+.rel { margin-bottom: 30px; }
+.relnote { margin: 0 auto 12px; max-width: 760px; width: 100%; font-size: 13.5px; }
+.dlg .ltext { margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--lit); border-radius: 10px; background: var(--ink); font: 14px/1.55 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .none { border: 1px dashed var(--lit); border-radius: 14px; padding: 18px 16px; color: var(--gray); font-size: 13px; }
 .boards { margin-top: 28px; }
 .blist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 10px; }
@@ -1344,12 +1354,18 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
 
 @media (max-width: 900px) {
   .page { padding: 16px 14px 40px; }
+  .page.narrow { padding-top: 6px; }
   .top { padding: 0 14px; gap: 10px; }
   .brand span, .top .conn span.t { display: none; }
   #app .body { padding: 0 10px 40px; }
 }
 @media (max-width: 480px) {
   .crumb .muted, .top .brand b { display: none; }
+}
+@media (max-width: 370px) {
+  .top { padding: 0 10px; gap: 6px; }
+  .screens { gap: 2px; }
+  .screens a { padding: 0 5px; gap: 4px; font-size: 12.5px; }
 }
 @media (pointer: coarse) {
   :root { --t-min: 12px; }
@@ -1753,6 +1769,7 @@ function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
   if (p[0] === 'b' && p[1]) return { screen: 'board', board: decodeURIComponent(p[1]), rest: p.slice(2).join('/') };
   if (p[0] === 'boards') return { screen: 'boards' };
+  if (p[0] === 'release') return { screen: 'release' };
   return { screen: 'turn', id: p[0] === 'turn' && p[1] ? decodeURIComponent(p[1]) : null };
 }
 function renderTop() {
@@ -1765,7 +1782,7 @@ function renderTop() {
   }
   const n = S.data ? S.data.boards.length : 0;
   const tab = (screen, href, label, count) => '<a href="' + href + '" data-k="tab-' + screen + '"' + (r.screen === screen ? ' aria-current="page"' : '') + '>' + label + (count ? ' <span class="badge">' + count + '</span>' : '') + '</a>';
-  $('#top').innerHTML = '<a class="brand" href="#/"><i></i><b>MINIONS</b><span>' + esc(location.hostname) + ' · ' + plural(n, 'board') + '</span></a><nav class="screens" aria-label="Screens">' + tab('turn', '#/', 'For you', S.total) + tab('boards', '#/boards', 'Boards', 0) + '</nav><span class="grow"></span>' + conn;
+  $('#top').innerHTML = '<a class="brand" href="#/"><i></i><b>MINIONS</b><span>' + esc(location.hostname) + ' · ' + plural(n, 'board') + '</span></a><nav class="screens" aria-label="Screens">' + tab('turn', '#/', 'For you', S.total) + tab('release', '#/release', 'To release', toAgree().length) + tab('boards', '#/boards', 'Boards', 0) + '</nav><span class="grow"></span>' + conn;
 }
 function header(kicker, title, sub) {
   $('#hdr').innerHTML = '<div class="ht"><div class="kicker">' + kicker + '</div><h1 id="h1" tabindex="-1">' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
@@ -1774,10 +1791,11 @@ function turnHtml() {
   const d = S.data;
   if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   const it = curItem();
-  const day = dayBoards(d.boards);
+  const n = toAgree().length;
+  const day = dayBoards(d.boards) + (n ? '<p class="relnote"><a class="lnk" href="#/release" data-k="to-release">' + plural(n, 'text') + (n === 1 ? ' waits' : ' wait') + ' for your yes before ' + (n === 1 ? 'it goes' : 'they go') + ' out</a></p>' : '');
   const under = putOffHtml(d.later || []) + todayHtml(d.answered || []);
   const rest = under ? '<div class="flist under">' + under + '</div>' : '';
-  if (!it) return day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="lnk" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>' + rest;
+  if (!it) return day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (n ? 'Nothing else needs you.' : 'Nothing needs you.') + '</h2><a class="lnk" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>' + rest;
   const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + stageHtml(w) + '</li>' : waitRow(w))).join('');
   return day + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol>' + rest + '</div>';
 }
@@ -1801,6 +1819,58 @@ function putOffItem(it) {
     '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board"><span class="ct">' + esc(it.boardName) + '</span></a><span class="chip kind">' + esc(OFF_KIND[it.kind] || it.kind) + '</span><span>' + esc(it.text) + '</span></div>' +
     '<h3>' + esc(head) + '</h3>' + (it.words && it.words !== 'Not yet' ? '<p class="def"><b>Your words:</b> ' + esc(it.words) + '</p>' : '') +
     '<p class="say-to" data-k="off-say-' + esc(key) + '">To bring it back now, tell an agent: <code>' + esc(it.item) + ': now</code></p></li>';
+}
+const STAGE = { waits: 'waits for your yes', agreed: 'agreed, not out yet', out: 'out' };
+const REL = { read: new Map(), busy: new Set() };
+const relId = (x) => x.board + '/' + x.label;
+function releaseOf(stage) { return ((S.data && S.data.release) || []).filter((x) => x.stage === stage); }
+function toAgree() { return releaseOf('waits'); }
+// the mark he read is the one of the text this page first showed him: a text that changed since is shown anew, and takes an answer only once he has read it again
+function changedSince(x) {
+  const id = relId(x);
+  if (!REL.read.has(id)) REL.read.set(id, x.read);
+  return x.stage !== 'out' && REL.read.get(id) !== x.read;
+}
+function releaseItem(x) {
+  const id = relId(x), k = esc(id), off = REL.busy.has(id) ? ' disabled' : '';
+  const btn = (act, label, cls) => '<button type="button" class="btn' + cls + '" data-act="' + act + '" data-arg="' + k + '" data-read="' + esc(x.read) + '" data-k="' + act + '-' + k + '"' + off + '>' + label + '</button>';
+  const changed = changedSince(x);
+  const where = x.out ? (webUrl(x.out.where) ? '<a class="lnk" href="' + esc(x.out.where) + '" target="_blank" rel="noopener">' + esc(x.out.where) + '</a>' : esc(x.out.where)) : '';
+  const acts = x.stage === 'out' ? '' : changed ? btn('relread', 'I have read it as it is now', '') : (x.stage === 'waits' ? btn('relagree', ic('check') + 'Agree', ' primary') : '') + btn('reldown', 'Turn down', '');
+  return '<li class="item" data-item="' + k + '" data-stage="' + x.stage + '">' +
+    '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(x.board) + '" title="Open the board"><span class="ct">' + esc(x.boardName) + '</span></a><span class="chip rel-st ' + x.stage + '">' + STAGE[x.stage] + '</span><span>' + esc(x.label) + ' · written ' + tm(x.since) + '</span></div>' +
+    '<h3>To ' + esc(x.to) + ' · ' + esc(x.place) + '</h3>' +
+    '<p class="def"><b>From the matter:</b> <a class="lnk" href="#/b/' + encodeURIComponent(x.board) + '/wall?open=card:' + encodeURIComponent(x.card) + '">card ' + esc(x.card) + ' · ' + esc(x.title) + '</a></p>' +
+    (changed ? '<p class="changed" role="status" data-k="changed-' + k + '">It changed since you read it on this page. This is how it reads now.</p>' : '') +
+    '<div class="ltext" data-text="' + k + '">' + esc(x.text) + '</div>' +
+    (x.agreed ? '<p class="def"><b>Your yes:</b> “' + esc(x.agreed.words) + '” · ' + tm(x.agreed.at) + '</p>' : '') +
+    (x.out ? '<p class="def"><b>Out:</b> ' + tm(x.out.at) + ' · ' + where + '</p>' : '') +
+    (acts ? '<div class="acts">' + acts + '</div>' : '') + '</li>';
+}
+function releaseHtml() {
+  const d = S.data;
+  if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
+  const bad = d.boards.filter((b) => b.error).map((b) => b.name);
+  const lost = bad.length ? '<p class="none" style="margin-bottom:18px">' + esc(bad.join(', ')) + ' cannot be read, so what goes out from there is not on this list.</p>' : '';
+  const part = (stage, title, sub, list) => (list.length ? '<section class="rel" aria-labelledby="h-rel-' + stage + '"><div class="shead"><h2 class="sec-h" id="h-rel-' + stage + '">' + title + '</h2><p>' + sub + '</p></div><ol class="items">' + list.map(releaseItem).join('') + '</ol></section>' : '');
+  const out = releaseOf('out').sort((x, y) => ms(y.out.at) - ms(x.out.at)), open = S.folds.has('released');
+  const rows = part('waits', 'Waits for your yes', 'Nothing goes out before it', toAgree()) + part('agreed', 'Agreed, not out yet', 'An agent with access to the place sends it, or you do and tell an agent', releaseOf('agreed')) +
+    (out.length ? '<section class="rel" aria-label="Out"><button type="button" class="ffold" aria-expanded="' + open + '" data-act="ffold" data-arg="released" data-k="fold-released"><span class="ch" aria-hidden="true">›</span>' + plural(out.length, 'text') + (out.length === 1 ? ' is' : ' are') + ' out</button>' + (open ? '<ol class="items">' + out.map(releaseItem).join('') + '</ol>' : '') + '</section>' : '');
+  return lost + (rows || '<p class="none">Nothing is to go out.</p>');
+}
+async function answerItem(id, read, body) {
+  const at = id.lastIndexOf('/');
+  REL.busy.add(id);
+  render();
+  let r;
+  try {
+    const res = await fetch('/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': $('meta[name="minions-token"]').content }, body: JSON.stringify(Object.assign({ board: id.slice(0, at), item: id.slice(at + 1), read }, body)) });
+    r = await res.json();
+  } catch (e) { r = { ok: false, said: 'the server cannot be reached' }; }
+  REL.busy.delete(id);
+  if (r.ok) note(body.do === 'agree' ? 'Agreed, for exactly this text' : 'Turned down: it does not go out');
+  else note(r.changed ? 'Not recorded: the text changed since you read it. It is shown as it reads now' : 'Not recorded: ' + whyNot(r.said), true);
+  loadState();
 }
 const COLS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
 // the lead has run no command since its last message: the hub shows since when, and how many things wait for it
@@ -1857,12 +1927,13 @@ function render() {
   const caret = held && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
   const y = window.scrollY;
   const days = new Map([...document.querySelectorAll('#body .dl-list')].map((el) => [el.getAttribute('data-dl'), el.scrollTop]));
-  const turn = r.screen === 'turn';
+  const turn = r.screen === 'turn', release = r.screen === 'release';
   const total = S.queue.length;
-  $('#hdr').hidden = !turn;
-  if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you', 'Read here. Answer to an agent in the chat, by the name on each one.');
-  $('#body').className = turn ? 'body turn one' : 'page';
-  $('#body').innerHTML = turn ? turnHtml() : boardsHtml();
+  $('#hdr').hidden = !turn && !release;
+  if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : toAgree().length ? 'No decision waits' : 'Nothing needs you', 'Read here. Answer to an agent in the chat, by the name on each one.');
+  if (release) header('To release', !S.data ? 'Loading the boards…' : toAgree().length ? plural(toAgree().length, 'text') + ' wait' + (toAgree().length === 1 ? 's' : '') + ' for your yes' : 'No text waits for your yes', 'What goes out from every board on this machine. Your yes is for exactly the text you read here.');
+  $('#body').className = turn ? 'body turn one' : release ? 'page narrow' : 'page';
+  $('#body').innerHTML = turn ? turnHtml() : release ? releaseHtml() : boardsHtml();
   for (const el of document.querySelectorAll('#body .dl-list')) if (days.has(el.getAttribute('data-dl'))) el.scrollTop = days.get(el.getAttribute('data-dl'));
   renderTop();
   window.scrollTo(0, y);
@@ -1878,6 +1949,18 @@ function render() {
 
 const ACT = {
   ffold: (key) => { if (S.folds.has(key)) S.folds.delete(key); else S.folds.add(key); render(); },
+  relread: (id, el) => { REL.read.set(id, el.getAttribute('data-read')); render(); },
+  relagree: (id, el) => {
+    const x = toAgree().find((i) => relId(i) === id), read = el.getAttribute('data-read');
+    if (x) confirmAct({ title: 'Agree this text?', sub: 'To ' + x.to + ' · ' + x.place + '. It goes out after your yes.', body: '<div class="ltext">' + esc(x.text) + '</div>', yes: 'Agree', icon: 'check', run: () => answerItem(id, read, { do: 'agree' }) });
+  },
+  reldown: (id, el) => {
+    const x = ((S.data && S.data.release) || []).find((i) => relId(i) === id), read = el.getAttribute('data-read');
+    if (!x) return;
+    let why = '';
+    confirmAct({ title: 'Turn this text down?', sub: 'To ' + x.to + ' · ' + x.place + '. It does not go out and leaves this list.', body: '<div class="ltext">' + esc(x.text) + '</div><label class="lbl" for="rel-why" style="display:block;margin:14px 0 6px">Why, if you want to say</label><textarea class="field" id="rel-why" rows="2"></textarea>', yes: 'Turn down', run: () => answerItem(id, read, { do: 'turn-down', why }) });
+    $('#rel-why').addEventListener('input', (e) => { why = e.target.value; });
+  },
 };
 
 $('#layer').addEventListener('mousedown', (e) => { if (e.target.id === 'layer') closeLayer(); });

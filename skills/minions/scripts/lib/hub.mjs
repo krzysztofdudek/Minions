@@ -9,6 +9,7 @@ import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
 import { sessionName } from './moves.mjs';
+import { releaseItems } from './owed.mjs';
 import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
 import { LANE_REST_MS } from './lander.mjs';
 import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
@@ -21,6 +22,7 @@ import { makeLeadSender } from './leadthread.mjs';
 import { leadSilence } from './watch.mjs';
 import {
   PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
+  actAllowed, readBody, isItemAct, itemAct,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
@@ -144,16 +146,17 @@ export function boardSummary(root, hubPid = process.pid, held = null) {
     const items = boardItems(ctx, b, key, name);
     const turn = turnOf(ctx, b);
     const later = laterRows(b, key, name);
+    const release = releaseItems(b).map((x) => ({ board: key, boardName: name, ...x }));
     const answered = saidToday(b).map((x) => ({ board: key, boardName: name, ...x }));
     const tags = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
       ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), silence: leadSilence(ctx), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
-      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, answered, intake: intakeOf(ctx, b), error: null,
+      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, release, answered, intake: intakeOf(ctx, b), error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], answered: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], release: [], answered: [], error: e.message || String(e) };
   }
 }
 
@@ -199,8 +202,9 @@ function shapeHub(boards, patterns, processes, env) {
   return {
     at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)), resources: resourceLines(env),
     later: boards.flatMap((b) => b.later),
+    release: boards.flatMap((b) => b.release).sort((x, y) => Date.parse(x.since) - Date.parse(y.since)),
     answered: boards.flatMap((b) => b.answered).sort((x, y) => Date.parse(y.at) - Date.parse(x.at)),
-    boards: boards.map(({ items: _i, later: _l, answered: _a, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
+    boards: boards.map(({ items: _i, later: _l, release: _r, answered: _a, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     items: boards.flatMap((b) => b.items).sort(order),
   };
 }
@@ -496,6 +500,28 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     return s;
   };
 
+  const actOnItem = async (req, res) => {
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)) || '{}');
+    } catch {
+      body = null;
+    }
+    if (!isItemAct(body)) return send(res, 404, 'not found');
+    const why = actAllowed(req, token);
+    if (why) return sendJson(res, 403, { ok: false, said: why });
+    if (!byKey.has(body.board)) scan();
+    const root = byKey.get(body.board);
+    if (!root) return sendJson(res, 422, { ok: false, said: 'the hub holds no such board' });
+    const r = await itemAct(root, body);
+    // the page reads the list again right after the answer, before the poll has seen the change
+    cache.delete(root);
+    const s = served.get(body.board);
+    s?.state.drop();
+    s?.changes.soon();
+    return sendJson(res, r.ok ? 200 : 422, r);
+  };
+
   const server = http.createServer((req, res) => {
     try {
       if (!hostAllowed(req.headers.host, allowHosts)) return send(res, 403, 'this server answers only on the loopback address');
@@ -523,6 +549,10 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
           return writeHead.call(this, status, ...rest);
         };
         s.server.emit('request', req, res);
+        return;
+      }
+      if (req.method === 'POST' && p === '/act') {
+        actOnItem(req, res).catch((e) => sendJson(res, 500, { ok: false, said: `internal error: ${e.message}` }));
         return;
       }
       if (req.method !== 'GET') return send(res, 404, 'not found');

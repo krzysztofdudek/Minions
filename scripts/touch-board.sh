@@ -95,6 +95,7 @@ while [ $i -le 14 ]; do
   i=$((i + 1))
 done
 node "$cli" add "Send the invoice of the other board yourself" --for owner --plain "The invoice only goes out when you send it." --words "mine" --root "$tmp/boards/other-1" >/dev/null
+node "$cli" duty add 2 "$long" --place "e-mail" --to "the customer of the other board" --root "$tmp/boards/other-1" >/dev/null
 
 node "$cli" hub find add "$tmp/boards/*" >/dev/null
 # the board's server starts before the hub: a server that starts while a hub already runs yields the board to that hub
