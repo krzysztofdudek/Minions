@@ -233,6 +233,17 @@ export function openItems(b) {
   return standing(b).filter((d) => d.state === 'open' && d.card && b.cards.get(d.card)?.mark !== 'dropped');
 }
 
+// the items of every matter that is not dropped, in all three stages, each with its matter, as the hub's list To release shows them
+export function releaseItems(b) {
+  const out = [];
+  for (const d of standing(b)) {
+    const c = d.card ? b.cards.get(d.card) : null;
+    if (!c || !isMatter(c) || c.mark === 'dropped' || itemStage(d) === 'dropped') continue;
+    out.push({ ...itemJson(b, d), title: c.title });
+  }
+  return out;
+}
+
 // waits: for the owner's yes; agreed: and not out; out; dropped: turned down or given up, so no item any more
 export function itemStage(d) {
   if (d.state === 'done') return 'out';
@@ -338,7 +349,7 @@ function matterOf(ctx, raw) {
   return card;
 }
 
-const DUTY_USAGE = 'duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>"   or   duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]   or   duty agree <n> --read <mark> --words "…"   or   duty done <n> --where "<its link or place>" [--at "<when>"]   or   duty done <n> --note "…"   or   duty skip <n> --why "…"';
+const DUTY_USAGE = 'duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>"   or   duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]   or   duty agree <n> --read <mark> --words "…"   or   duty done <n> --where "<its link or place>" [--at "<when>"]   or   duty done <n> --note "…"   or   duty skip <n> --why "…" [--read <mark>]';
 
 // the text as it was given, every space and line of it; - reads it from standard input
 function givenText(ctx, rest) {
@@ -387,14 +398,18 @@ function editItem(ctx, d, rest) {
   if (d.agreed) ctx.out(`O${d.no} changed: his yes was to what it read before, so it waits for his yes again`);
 }
 
+const readsNow = (d) => `it reads now, to ${d.to}, ${d.place}:\n${d.text}\nnothing is recorded`;
+
+const readAsNow = (ctx, d) => String(ctx.args.get('read')).trim() === itemMark(d);
+
 function agreeItem(ctx, d) {
   ctx.requireOwner('out', `agreeing what goes out in O${d.no}`);
   matterOf(ctx, String(ctx.board().cards.get(d.card).no));
   const read = ctx.args.get('read');
-  const now = `it reads now, to ${d.to}, ${d.place}:\n${d.text}\nnothing is recorded`;
+  const now = readsNow(d);
   const how = `do: show him this text, and record his yes to it: ${itemMove(ctx, { ...d, agreed: null })}`;
   if (read == null) throw new Refusal(`his yes to O${d.no} names the text he read, by its mark: ${now}`, how);
-  if (String(read).trim() !== itemMark(d)) throw new Refusal(`O${d.no} does not read as he read it: ${now}`, how);
+  if (!readAsNow(ctx, d)) throw new Refusal(`O${d.no} does not read as he read it: ${now}`, how);
   if (d.agreed) {
     ctx.out(`O${d.no} is agreed already; nothing is recorded`);
     return;
@@ -455,6 +470,7 @@ export function cmdDuty(ctx) {
     else {
       const why = saidFor(ctx, d, how, 'why');
       if (d.agreed) ctx.requireOwner('out', `taking back O${d.no}, which the owner agreed`);
+      if (ctx.args.has('read') && !readAsNow(ctx, d)) throw new Refusal(`O${d.no} does not read as it was read: ${readsNow(d)}`, ctx.cmd(`duty skip O${d.no} --read ${itemMark(d)} --why "…"`));
       write(ctx, d, { do: 'duty.skip', duty: d.id, why });
     }
     return told(ctx, d.id);

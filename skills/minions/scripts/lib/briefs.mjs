@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, dirtyFiles, revParse, isAncestor, topLevel } from './git.mjs';
+import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
@@ -27,6 +27,7 @@ import { BREAKS_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
 import { doorOn } from './door.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
+import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
 
 export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
 // an agent the board starts runs without a person at its side, so a skill written for a chat with one would stop it at a question nobody reads
@@ -372,7 +373,25 @@ function waitingItems(b, batch, cards) {
   });
 }
 
-export function workerBrief(ctx, batch) {
+const CODE_LINES_CHARS = 1784;
+
+function codeLines(ctx, b, cards, reads) {
+  const reqs = [...new Map(cards.flatMap((c) => b.requirementsOf(c)).map((r) => [r.id, r])).values()].sort((x, y) => x.no - y.no);
+  const dl = deadlineOf(LINES_WAIT_MS);
+  const budget = { left: CODE_LINES_CHARS };
+  const out = [];
+  for (const r of reqs) {
+    const lines = briefCodeLines(ctx, r, dl, reads);
+    const size = lines.reduce((n, l) => n + l.length + 1, 0);
+    if (size <= budget.left) {
+      budget.left -= size;
+      out.push(...lines);
+    } else out.push(`requirement ${r.no} · ${cut(r.title, 80)}: its lines: ${ctx.cmd(`impact ${r.no} --lines`)}`);
+  }
+  return out;
+}
+
+export function workerBrief(ctx, batch, { reads = true } = {}) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
@@ -456,6 +475,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Rules as your change will make them', comingRules(b, cards));
   section(out, 'Texts of the requirements your change changes', changeTexts(b, cards));
+  section(out, 'Where the code of your requirements is today', codeLines(ctx, b, cards, reads));
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
@@ -798,7 +818,7 @@ function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<o
 }
 
 export function brief(ctx, ent, opts = {}) {
-  if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
+  if (ent.kind_ === 'batch') return workerBrief(ctx, ent, opts);
   if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);
   throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches and reviews`, ctx.cmd('list batches'));
 }

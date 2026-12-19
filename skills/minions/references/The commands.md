@@ -482,6 +482,7 @@ Anyone. Answers what served a thing and what a change would touch, from the reco
 - `--lines`: gives this answer in place of the record's. It is read from git when it is asked for, and it only shows: nothing is refused or changed because of it. A file with a line after it (`<file>:<line>`) gives it without the flag.
 - A file, or some of its lines: the requirements each line comes from, through the landing that brought it and the cards of that landing. A line with none says why: written before the board, brought by a card that named no requirement, or brought by a commit that came with no landing.
 - A requirement: the files and the lines that serve it or a requirement under it, also where later work moved them. One with many cards takes longer, as every file that may hold a line of them is read.
+- A requirement retired with nothing in its place: `show` of it lists the files and the lines that served only it, as a proposal to look through. Nothing is removed, and showing it records nothing.
 - A line that a card about the form of the code (`form`) touched or moved still belongs to the requirement it served; the requirement of the rewrite stands beside it.
 
 #### `goal`
@@ -1186,7 +1187,7 @@ It also keeps the items of a matter: each thing that goes out from it to people 
 
 ```
 minions duty done <n> --note "<what was done outside>"
-minions duty skip <n> --why "…"
+minions duty skip <n> --why "…" [--read <mark>]
 minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>"
 minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]
 minions duty agree <n> --read <mark> --words "…"
@@ -1194,7 +1195,7 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 ```
 
 - `done <n>`: marks duty `O<n>` done, given by its number (`minions duty done 3` for `O3`); `--note "…"` records what was done outside.
-- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out.
+- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out. `--read <mark>` refuses it when the item reads otherwise than the mark says.
 - `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
 - `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
 - `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
@@ -1229,7 +1230,7 @@ minions serve --stop | --status
 
 #### `hub`
 
-Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its screen To release lists what goes out from every board, and he agrees or turns down each item there.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]

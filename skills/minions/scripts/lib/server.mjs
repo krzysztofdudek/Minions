@@ -10,7 +10,7 @@ import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { newestEventN, keepEventsElsewhere } from './store.mjs';
-import { sweepOwed } from './owed.mjs';
+import { sweepOwed, itemMark, cmdDuty } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
 import { brief } from './briefs.mjs';
 import { exhibitFile, runLogFile } from './carried.mjs';
@@ -118,7 +118,7 @@ export function hostAllowed(header, allow = []) {
   return !!h && (LOOPBACK.has(h) || allow.some((a) => hostOf(a) === h));
 }
 
-function actAllowed(req, token) {
+export function actAllowed(req, token) {
   if (req.headers['x-minions-token'] !== token) return 'the request does not carry the token of this server';
   const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') return 'the request is not JSON';
@@ -157,9 +157,36 @@ async function runAct(root, act) {
   return ctx;
 }
 
-export async function act(root, body) {
+// The hub's one act: the owner's yes or no to an item that goes out, pressed on its list. The press, and the reason he typed with a no, are his
+// words for the text whose mark the page showed him; the command refuses them when the item reads otherwise by now.
+const ITEM_WORDS = { agree: 'Agree', 'turn-down': 'Turn down' };
+
+export const isItemAct = (body) => Object.hasOwn(ITEM_WORDS, body?.do ?? '');
+
+async function runItemAct(root, body) {
+  const item = String(body.item ?? '');
+  const read = String(body.read ?? '');
+  if (parseLabel(item)?.kind !== 'duty' || !/^[0-9a-f]{8}$/.test(read)) throw new Refusal('the answer names no item and the text that was read', '{"do": "agree"|"turn-down", "board": "<key>", "item": "O3", "read": "<mark>"}');
+  const typed = body.do === 'turn-down' && typeof body.why === 'string' ? body.why.trim() : '';
+  const words = typed || ITEM_WORDS[body.do];
+  const ctx = rootCtx(root, 'duty', [body.do === 'agree' ? 'agree' : 'skip', item, '--read', read, '--words', words, '--by', 'board', ...(body.do === 'agree' ? [] : ['--why', typed || 'turned down on the list To release'])]);
+  if (!ctx.board().findLabel(parseLabel(item))?.card) throw new Refusal(`${item} is no item that goes out from a matter`, ctx.cmd('duties'));
+  cmdDuty(ctx);
+  return ctx;
+}
+
+// with changed: the item reads otherwise than he read it, so the page shows it to him anew
+export async function itemAct(root, body) {
+  const r = await act(root, body, runItemAct);
+  if (r.ok) return r;
+  const p = parseLabel(String(body.item ?? ''));
+  const d = p?.kind === 'duty' ? rootCtx(root).board().findLabel(p) : null;
+  return { ...r, changed: !!d?.card && itemMark(d) !== body.read };
+}
+
+export async function act(root, body, run = runAct) {
   try {
-    const ctx = await runAct(root, body ?? {});
+    const ctx = await run(root, body ?? {});
     sweepOwed(rootCtx(root));
     sweepShown(rootCtx(root));
     const said = ctx.lines.find((l) => !l.startsWith('read as:')) ?? ctx.lines[0] ?? 'done';
@@ -573,7 +600,7 @@ export class Changes {
   }
 }
 
-function readBody(req) {
+export function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -665,7 +692,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
           throw e;
         }
         ctx.shortName();
-        const text = brief(ctx, ent, { code: null });
+        const text = brief(ctx, ent, { code: null, reads: false });
         return send(res, 200, [...ctx.lines, text].join('\n') + '\n');
       }
       if (req.method === 'GET' && p.startsWith('/exhibit/')) {
