@@ -184,8 +184,10 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `runner.fail` | `role`, `ref` (the batch or review it was to start on), `said` (what the system said): the runner of that role could not start; once for each cause, and the wait it names ends at the next `agent.start` of that role or a change of a `runner.<role>` setting (11.4) |
 | `owed.line` | `system`, `moment` (`enter:<column>`, `leave:<column>`, `done`, `back`), `text` (`null` takes the line off) (owner only, 6.8) |
 | `ref.state` | `ref`, `columns[]` (the columns its cards stood in), `done` (where a reference stood when the tool last compared, 6.8; the tool writes it) |
-| `duty` | `no`, `system`, `moment`, `ref`, `text` (with the reference filled in), `line` (the `owed.line` it comes from), `cards[]` (the cards that carried the reference) |
-| `duty.done` | `duty`, `note` (what was done outside) |
+| `duty` | `no`, `system`, `moment`, `ref`, `text` (with the reference filled in), `line` (the `owed.line` it comes from), `cards[]` (the cards that carried the reference). An item that goes out from a matter (6.8) holds `no`, `card` (the matter), `text` (the exact text), `place` and `to` instead |
+| `duty.edit` | `duty`, `text`, `place`, `to` (those that change): a change of an item; the owner's yes to it ends with it |
+| `duty.agree` | `duty`, `text`, `place`, `to` (what he agreed, whole; a yes to anything but the item as it stands agrees nothing) (owner only, 6.8) |
+| `duty.done` | `duty`, `note` (what was done outside); on an item `where` and `when` (absent: the moment of the event) instead. The last item of a matter out also closes the matter, with no `card.done` |
 | `duty.skip` | `duty`, `why` |
 | `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `branch` (true when the whole branch is out; without it only the situation `what` names is out), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown), `proposed` (true when it was filed without his words: it prunes nothing until a `prune.accept` puts it in force, or a `prune.drop` drops it), `change` (the change it is a part of: it prunes nothing until that change comes into force, and no `prune.accept` puts it in force, 6.1; absent on older records) |
 | `prune.lift` | `pruning`, `why` (owner only) |
