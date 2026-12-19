@@ -31,8 +31,7 @@ const refused = (e, args, what) => {
   return r.err;
 };
 
-for (const git of [true, false]) {
-  test(`on a board ${git ? 'with' : 'without'} a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused`, withEnv({ git }, (e) => {
+const matterOnBoard = (e) => {
     tree(e);
     owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Only you have the number.', '--c', '[owner] the price is agreed']);
     owner(e, ['add', 'a note of prices', ...NOTE]);
@@ -56,8 +55,10 @@ for (const git of [true, false]) {
     assert.match(refused(e, ['edit', '4', '--result', 'record', ...words], /card 4 is a matter.* names requirement 3/), /^try: .*--unfrom 3/m);
     e.ok(['edit', '6', '--title', 'a note of all prices']);
     assert.equal(card(e, 6).title, 'a note of all prices', 'its words are its own to change');
-  }));
-}
+};
+
+test('on a board with a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({ git: true }, matterOnBoard));
+test('on a board without a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({ git: false }, matterOnBoard));
 
 test('a matter appears neither in the requirement tree, whatever it came from, nor in a release note', withEnv({}, (e) => {
   tree(e);
