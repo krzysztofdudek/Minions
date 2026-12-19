@@ -5,9 +5,10 @@ import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, plural } from './util.mjs';
-import { releaseNote, noteLines, noteJson, leafEntries, shippedCards, entryText } from './shipping.mjs';
+import { releaseNote, noteLines, noteJson, leafEntries, shippedCards, entryText, lastRelease } from './shipping.mjs';
 import { readEvents } from './store.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
+import { surfaceAtTag, surfaceItems } from './outside.mjs';
 
 export const CHANGELOG = 'CHANGELOG.md';
 
@@ -98,6 +99,45 @@ export function writeRelease(text, version, date, entries) {
   return { text: `${parts.map((p) => p.join('\n')).join('\n\n')}\n`, section, from: open >= 0 ? versionOf(sections[open].heading) : null };
 }
 
+const wordsOf = (item) => item.split(/\s+/).filter(Boolean);
+const oneWordOff = (a, c) => {
+  const x = wordsOf(a);
+  const y = wordsOf(c);
+  return x.length === y.length && x.filter((w, i) => w !== y[i]).length === 1;
+};
+
+// A rename is inferred, never recorded: a gone item is renamed to the new item one word off it, when no other gone item is one word off that
+// new item. Pairing by position would join unrelated items.
+function surfaceGone(before, now) {
+  const added = now.filter((i) => !before.includes(i));
+  const gone = before.filter((i) => !now.includes(i));
+  return gone.map((item) => {
+    const near = added.filter((n) => oneWordOff(item, n));
+    if (near.length === 1 && gone.filter((g) => oneWordOff(g, near[0])).length === 1) return { item, renamed: near[0], maybe: [] };
+    return { item, renamed: null, maybe: near };
+  });
+}
+
+function upgradeLines(gone) {
+  const code = (s) => `\`${s}\``;
+  return gone.map(({ item, renamed, maybe }) => {
+    if (renamed) return `${code(item)} is now ${code(renamed)}: anything that uses the old name breaks; use ${code(renamed)} instead.`;
+    if (maybe.length) return `${code(item)} is gone: anything that uses it breaks; the new items it may have become are ${maybe.map((m) => code(m)).join(', ')}.`;
+    return `${code(item)} is gone: anything that uses it breaks, and this version prints no item that takes its place, so stop using it.`;
+  });
+}
+
+// The surface items the last release printed, read from its tag, against the surface of this checkout
+function upgradeOf(b, { version, repo, dir }) {
+  const last = lastRelease(b, repo, version);
+  if (!last) return { from: null, tag: null, measured: false, why: 'the first release: nothing came before it', lines: [] };
+  const before = surfaceAtTag(b, dir, last.version);
+  if (!before.measured) return { from: last.version, tag: before.tag ?? null, measured: false, why: before.why, lines: [] };
+  const now = surfaceItems(b, dir);
+  if (!now.measured) return { from: last.version, tag: before.tag, measured: false, why: now.why, lines: [] };
+  return { from: last.version, tag: before.tag, measured: true, why: null, lines: upgradeLines(surfaceGone(before.items, now.items)) };
+}
+
 export const changelogTouched = (dir, from, to) => fileTouched(dir, from, to, CHANGELOG);
 
 export const changelogMerged = (dir, tip, commit) => fileMerged(dir, tip, commit, CHANGELOG);
@@ -161,12 +201,13 @@ export function cmdRelease(ctx) {
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const entries = leafEntries(b, readEvents(ctx.root), { version, repo });
-  const res = writeRelease(text, version, date, entries);
+  const upgrade = upgradeOf(b, { version, repo, dir: top });
+  const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
   const note = releaseNote(b, { version, repo });
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note) };
+  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
@@ -184,6 +225,7 @@ export function cmdRelease(ctx) {
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
   for (const line of noteLines(b, note)) ctx.out(line);
+  if (upgrade.from) ctx.out(upgrade.measured ? `before you upgrade: ${upgrade.lines.length ? `${plural(upgrade.lines.length, 'surface item')} gone or renamed` : 'no surface item gone or renamed'} since ${upgrade.from}` : `before you upgrade: not measured, ${upgrade.why}`);
   ctx.out(`${plural(entries.length, 'requirement')} give${entries.length === 1 ? 's' : ''} a line: ${entries.map((x) => x.leaf.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const x of entries) ctx.out(`  ${entryText(x)}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);

@@ -20,7 +20,7 @@ function tree(e) {
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'ecom under x']);
 }
 
-test('the session start has the general rules and one line per open tag with its number of rules, within its size limit', withEnv({}, (e) => {
+test('the session start has the general rules and one line per open tag with its number of rules, and keeps every tag line when the tag lines alone pass its size limit', withEnv({}, (e) => {
   setup(e);
   e.ok(['decide', 'general rule for the lead', '--scope', 'lead']);
   e.ok(['decide', 'release rule one', '--scope', 'tag:release:2.2.0']);
@@ -39,11 +39,10 @@ test('the session start has the general rules and one line per open tag with its
   assert.ok(text.length <= 6000, String(text.length));
   for (let i = 1; i <= 60; i++) e.ok(['decide', `rule on epic ${i}`, '--scope', `tag:epic:${String(i).padStart(2, '0')}-${'w'.repeat(40)}`]);
   const long = context(e);
-  assert.ok(long.length <= 6000, String(long.length));
   assert.deepEqual(ruleNos(long), [1]);
-  const shown = (long.match(/^- tag /gm) ?? []).length;
-  const more = Number((long.match(/^… (\d+) more: .*list tags$/m) ?? [0, 0])[1]);
-  assert.equal(shown + more, 63);
+  assert.equal((long.match(/^- tag /gm) ?? []).length, 63);
+  assert.doesNotMatch(long, /^… \d+ more/m);
+  assert.match(long, /^Nothing else is left to drop: /m);
   assert.match(long, /^The tool: /m);
 }));
 
