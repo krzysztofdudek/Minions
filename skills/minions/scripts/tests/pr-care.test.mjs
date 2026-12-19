@@ -680,12 +680,59 @@ test('on a board that traces its work the brief of a visit files a remark under 
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
   const r1 = 'https://forge.example/pull/1#discussion_r1';
-  assert.match(e.ok(['visit', 'B1']), /add --under <requirement>\.<n> --from B1 --remark <address>/);
+  const visit = e.ok(['visit', 'B1']);
+  assert.match(visit, /add --kind defect --under <requirement>\.<n> --test "<failing test>" --from B1 --remark <address>/);
+  assert.match(visit, /add "<title>" --kind requirement --plain "…" --c "<criterion>" --from B1 --remark <address>/);
+  assert.match(visit, /waits on the list of findings/);
   const worker = { env: { MINIONS_BY: 'w1' } };
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--remark', r1, '--mergeable', 'no'], worker);
-  const file = ['add', '--under', '2.2', '--from', 'B1', '--remark', r1];
+  const file = ['add', '--kind', 'defect', '--under', '2.2', '--test', 'the heading says page', '--from', 'B1', '--remark', r1];
   assert.match(e.ok(file, worker), /^4 ideas/m);
   const filed = e.json(['show', '4']);
-  assert.deepEqual([filed.remark, filed.brings], [r1, [{ requirement: 2, criteria: [2] }]]);
+  assert.deepEqual([filed.kind, filed.remark, filed.brings], ['defect', r1, [{ requirement: 2, criteria: [2] }]]);
   assert.match(e.run([...file, '--again'], worker).all, /is filed already, as card 4/);
+}));
+
+test('on a board that traces its work a remark files a defect on the criterion it shows unmet, a proposed requirement or a question, an agent files no requirement, and the owner\'s yes lets a defect join the pull request', withEnv({ traces: true }, (e) => {
+  prBoard(e);
+  e.ok(['add', 'the pages', '--kind', 'requirement', '--plain', 'Pages read well.', '--words', 'w']);
+  e.ok(['add', 'a page has a heading', '--kind', 'requirement', '--from', '1', '--plain', 'A page has a heading.', '--c', '[run] the heading says page', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--tag', 'feature:work', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 3, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const [r1, r2, r3, r4] = ['1', '2', '3', '4'].map((n) => `https://forge.example/pull/1#discussion_r${n}`);
+  const worker = { env: { MINIONS_BY: 'w1' } };
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--remark', r1, '--remark', r2, '--remark', r3, '--remark', r4, '--mergeable', 'no'], worker);
+  const card = (no) => fold(e.events().sort((x, y) => x.n - y.n)).find('card', no);
+  const refused = (args, said) => {
+    const before = e.events().length;
+    const r = e.run(args, worker);
+    assert.notEqual(r.code, 0, args.join(' '));
+    assert.match(r.err, said);
+    assert.equal(e.events().length, before, `${args.join(' ')} records nothing`);
+  };
+
+  refused(['add', 'a page shows its author', '--kind', 'requirement', '--plain', 'A reader sees who wrote a page.', '--c', '[see] the author shows under the title'], /a requirement is filed by the session that leads the board or by the owner/);
+  refused(['add', '--kind', 'task', '--under', '2.1', '--from', 'B1', '--remark', r1], /a remark that shows a criterion unmet is a defect, so its kind is defect or left out, got task/);
+  refused(['add', '--under', '2.1', '--from', 'B1', '--remark', r1], /the failing test, or a command that exits 1 while the fault is there/);
+  refused(['add', 'the title says page', '--plain', 'The heading reads wrong.', '--c', '[run] the heading says page', '--from', 'B1', '--remark', r1], /files a defect on the criterion it shows unmet, a proposed requirement or a question/);
+  refused(['add', 'a page shows its author', '--kind', 'requirement', '--plain', 'A reader sees who wrote a page.', '--from', 'B1', '--remark', r1], /a proposed requirement has no \[run\] or \[see\] criterion/);
+
+  e.ok(['add', 'a page shows its author', '--kind', 'requirement', '--plain', 'A reader sees who wrote a page.', '--c', '[see] the author shows under the title', '--from', 'B1', '--remark', r1], worker);
+  const proposal = card(4);
+  assert.deepEqual([proposal.kind, proposal.beyond, proposal.finding, proposal.remark?.url, proposal.accepted ?? null], ['requirement', true, true, r1, null]);
+  assert.equal(fold(e.events().sort((x, y) => x.n - y.n)).column(proposal), 'ideas');
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [4], 'the proposed requirement waits on the list of findings');
+
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2], worker);
+  const defect = card(5);
+  assert.deepEqual([defect.kind, defect.remark?.url, defect.finding], ['defect', r2, true]);
+  refused(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2, '--again'], /is filed already, as card 5/);
+  e.ok(['ask', 'The reviewer asks for a darker heading: may I make it darker?', ...parts({ options: ['make it darker', 'keep it'] }), '--from', 'B1', '--remark', r3], worker);
+  assert.equal(fold(e.events().sort((x, y) => x.n - y.n)).column(defect), 'ideas', 'no remark enters work by itself');
+
+  assert.match(e.ok(['accept', '5', '--words', 'yes, fix it there']), new RegExp(`^card 5 joins B1, in its pull request https://forge\\.example/pull/1: it came from the remark ${r2}; its worker commits the fix and reports again$`, 'm'));
+  assert.equal(e.json(['show', '5']).column, 'doing');
+  assert.equal(e.json(['show', '4']).column, 'ideas', 'the proposal waits for his yes');
 }));

@@ -1200,7 +1200,7 @@ export function addCards(ctx, shape = () => {}) {
       note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'),
     }, {}), linkFix: linkFix(ctx) }];
   }
-  const filer = inputs.some((inp) => inp.kind === 'requirement') ? ctx.agentHere() : null;
+  const filer = inputs.some((inp) => inp.kind === 'requirement' && !(inp.remark && doorOn(ctx.board()))) ? ctx.agentHere() : null;
   if (filer) {
     const listed = a.has('file') || a.pos[0] === '-';
     throw new Refusal(`a requirement is filed by the session that leads the board or by the owner: this call comes from ${filer}, an agent of this board, which files what the product should promise as a finding; nothing is recorded`, listed ? `do: leave "kind": "requirement" out of the list, then ${ctx.retry()}` : ctx.retry('', { drop: ['kind'] }));
