@@ -27,6 +27,10 @@ async function main(argv) {
     const { waiterMain } = await import('./lib/t3flow.mjs');
     return waiterMain(argv.slice(index + 1));
   }
+  if (name === '_start-page') {
+    const { startPageMain } = await import('./lib/hook.mjs');
+    return startPageMain(argv.slice(index + 1));
+  }
   await prepare(argv);
   return cli(argv, { cwd: process.cwd(), env: process.env, stdin: () => fs.readFileSync(0, 'utf8') });
 }
