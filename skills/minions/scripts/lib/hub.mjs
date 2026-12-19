@@ -9,7 +9,8 @@ import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
 import { sessionName } from './moves.mjs';
-import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
+import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
+import { LANE_REST_MS } from './lander.mjs';
 import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { compareEvents } from './ids.mjs';
 import { asset, sendAsset } from './wire.mjs';
@@ -39,6 +40,7 @@ export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
 export const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
 
 const SCAN_EVERY = 5000;
+const CARRY_EVERY = 60 * 1000;
 export const SYNC_EVERY = 60;
 export const SYNC_LIMIT = 300;
 
@@ -277,8 +279,13 @@ function engineWanted(root, cache, env) {
   const seen = new Set();
   const started = new Set();
   const ended = new Set();
+  const branches = [];
   try {
     eachEvent(root, (e) => {
+      if (e.do === 'config' && /^push\.branch(\.|$)/.test(e.key)) {
+        branches.push(e);
+        return;
+      }
       if (e.do === 'init' || e.do === 'share' || e.do === 'engine') {
         if (!seen.has(e.id)) {
           seen.add(e.id);
@@ -302,9 +309,11 @@ function engineWanted(root, cache, env) {
     }
   } catch {
     on = false;
+    branches.length = 0;
   }
   const running = [...started].filter((id) => !ended.has(id));
-  const v = { sig, on, elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env), own: running.length };
+  const pushes = new Map(branches.sort(compareEvents).map((e) => [e.key, e.value]));
+  const v = { sig, on, pushes: [...pushes.values()].some(Boolean), elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env), own: running.length };
   cache.set(root, v);
   return v;
 }
@@ -317,8 +326,9 @@ export function endEngine(child) {
   } catch {}
 }
 
-export function makeDriver({ env = process.env, log = () => {} } = {}) {
+export function makeDriver({ env = process.env, log = () => {}, carryEvery = CARRY_EVERY } = {}) {
   const engines = new Map();
+  const carriers = new Map();
   const wanted = new Map();
   let url = null;
   let paused = false;
@@ -352,6 +362,26 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     });
   };
 
+  // With the engine off, what landed is still pushed and its CI run still read, in a process of its own, at most once a minute. A pass that left nothing
+  // to wait for is made again once the record changes, or after a longer rest, for a target moved outside the board.
+  const carry = (root, sig) => {
+    const c = carriers.get(root) ?? { child: null, at: 0, quiet: null };
+    const since = realMs() - c.at;
+    if (c.child || since < carryEvery || (c.quiet === sig && since < LANE_REST_MS) || engineDriver(root)) return;
+    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--carry', '--root', root, '--parent', String(process.pid)], {
+      cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
+    });
+    Object.assign(c, { child, at: realMs(), quiet: null });
+    carriers.set(root, c);
+    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
+    child.once('error', () => { c.child = null; });
+    child.once('exit', (code) => {
+      c.child = null;
+      c.quiet = code === 0 ? sig : null;
+      if (code !== 0 && code !== CARRY_WAITS) say(root, `the pass that pushes landed work ended with exit ${code}`);
+    });
+  };
+
   const pass = (roots) => {
     if (!url) return;
     for (const root of [...engines.keys()]) if (!roots.includes(root)) stop(root);
@@ -361,13 +391,14 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
       const live = !!mine?.child;
       if (!w.own && (!w.on || w.elsewhere)) {
         if (live) stop(root);
+        else if (!w.on && w.pushes && !paused) carry(root, w.sig);
         continue;
       }
       if (live || paused || realMs() < (mine?.next ?? 0)) continue;
       if (engineDriver(root)) continue;
       start(root);
     }
-    for (const k of wanted.keys()) if (!roots.includes(k)) wanted.delete(k);
+    for (const m of [wanted, carriers]) for (const k of m.keys()) if (!roots.includes(k) && !m.get(k).child) m.delete(k);
   };
 
   // each engine ends the step and the landing it is in and begins no other; only a restart of the hub follows a pause
@@ -379,7 +410,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   const close = () => {
     const kids = [...engines.values()].map((e) => e.child).filter(Boolean);
     for (const c of kids) endEngine(c);
-    return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
+    return Promise.all([...kids, ...[...carriers.values()].map((c) => c.child).filter(Boolean)].map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
   const processes = () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid]));

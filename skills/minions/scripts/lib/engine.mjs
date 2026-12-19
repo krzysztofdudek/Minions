@@ -20,7 +20,7 @@ import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue, budgetUse, budgetReached } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
-import { pushBranch, pushTarget, followCi, unpushed } from './pushes.mjs';
+import { pushBranch, pushTarget, followCi, followCiThrough, unpushed, pushesHere, pushesWait, recallTries, keepTries } from './pushes.mjs';
 import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciChecksOwed, runCiCheck } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
@@ -36,6 +36,8 @@ import { dirLock, lockHolder, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, r
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
+// how the hub's pass over a board whose engine is off ends while a later pass may find more to do
+export const CARRY_WAITS = 3;
 
 export { budgetUse, budgetReached };
 
@@ -506,6 +508,25 @@ export class Tick {
     }
   }
 
+  carriedRepos() {
+    return [...repoKeys(this.b)].filter((repo) => pushBranch(this.b, repo) && !this.ctx.noCheckout(repo) && pushesHere(this.ctx, repo));
+  }
+
+  // All that goes on by itself while the engine is off: what landed goes to the push branch, and its CI run is read, also into the checks that read it.
+  // The run is read before the push: the push that waited for it goes in the same pass. It opens, lands and starts nothing.
+  *carries() {
+    for (const repo of this.carriedRepos()) {
+      yield;
+      followCiThrough(this.ctx, repo).forEach((l) => this.say(l));
+      yield;
+      runCiCheck(this.ctx, repo).forEach((l) => this.say(l));
+      yield;
+      if (this.b.engine.on) return;
+      const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
+      if (r?.line) this.say(r.line);
+    }
+  }
+
   *looks() {
     const b = this.b;
     if (!b.config.get('pr.status')) return;
@@ -847,7 +868,10 @@ export class Tick {
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();
-    if (!this.b.engine.on) return this.result('off');
+    if (!this.b.engine.on) {
+      if (!this.b.paused) yield* this.carries();
+      return this.result('off');
+    }
     if (this.b.paused) return this.result('paused');
     const day = markDoorStart(this.ctx);
     if (day) this.say(day);
@@ -884,6 +908,38 @@ export function engineTick(ctx) {
   for (;;) {
     const s = steps.next();
     if (s.done) return s.value;
+  }
+}
+
+// The hub's pass over a board whose engine is off and that no engine process holds: one process, which ends once what it found is carried.
+// True while a later pass may find more to do with nothing new in the record.
+export function carryPass(root, { parent = null, log = () => {} } = {}) {
+  if (engineDriver(root)) return false;
+  let release;
+  try {
+    release = dirLock(path.join(root, '.minions', 'local', 'carry.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+  } catch (e) {
+    if (e instanceof LockHeld) return true;
+    throw e;
+  }
+  try {
+    const ctx = engineCtx(root);
+    const t = new Tick(ctx);
+    if (t.b.engine.on || t.b.paused) return false;
+    recallTries(ctx);
+    try {
+      for (const _ of t.carries()) {
+        t.done.splice(0).forEach((l) => log(l));
+        if (parent && !pidAlive(parent)) break;
+      }
+    } finally {
+      t.done.splice(0).forEach((l) => log(l));
+      keepTries(ctx);
+    }
+    sweepOwed(ctx);
+    return t.carriedRepos().some((repo) => pushesWait(ctx, repo) || ciChecksOwed(t.b, repo).length > 0);
+  } finally {
+    release();
   }
 }
 
@@ -1123,6 +1179,11 @@ export async function cmdEngineLoop(ctx) {
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
+  if (ctx.args.bool('carry')) {
+    ctx.quiet = true;
+    if (carryPass(root, { parent, log: (l) => process.stdout.write(`${l}\n`) })) ctx.exitCode = CARRY_WAITS;
+    return null;
+  }
   const r = await engineLoop(root, { once, parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
   ctx.quiet = true;
   return r;

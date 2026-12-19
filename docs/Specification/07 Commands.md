@@ -302,7 +302,7 @@
 
 ### 7.3 Views
 
-- `next` (also the bare `minions`): the digest, at most about 30 lines before the rules. With the engine off it first reads the CI of the pushed branch, as an engine round would (11, step 2b), and prints a line for each answer it recorded, before the digest; `--check` reads nothing:
+- `next` (also the bare `minions`): the digest, at most about 30 lines before the rules. With the engine off it first reads the CI of the pushed branch, as an engine round would (11, step 2b), and prints a line for each answer it recorded, before the digest; an answer the hub's pass read before it (10.1.1) is on the record already and gets no line; `--check` reads nothing:
 
 ```
 Minions · <goal, cut to 90 characters>
