@@ -59,6 +59,7 @@ export const FIXED = {
   stale: { def: 30, type: 'int' },
   'wait.limit': { def: 30, type: 'int' },
   'agent.silent': { def: 60, type: 'int' },
+  'lead.silent': { def: 60, type: 'int', min: 1 },
   worktrees: { def: '{repo}.minions/{name}' },
   'dispatch.bring': { def: false, type: 'bool' },
   shell: { def: null },

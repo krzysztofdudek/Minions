@@ -5,6 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { makeLeadSender, sendToThread, LEAD_SEND } from '../lib/leadthread.mjs';
+import { boardSummary } from '../lib/hub.mjs';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const readPage = (name) => fs.readFileSync(path.join(REPO, 'skills', 'minions', 'scripts', 'page', name), 'utf8');
 
 function ask(e, text, env) {
   e.ok(['ask', text, '--context', 'The invoice page is plain grey today.',
@@ -154,4 +159,85 @@ test('a note of several lines takes one line in a message of several things', wi
   assert.equal(head, 'Minions here, from the board\'s watch: 2 new things');
   assert.equal(lines.length, 2, 'one line for each event');
   assert.match(lines[0], /"the second note with a second line and a third"/);
+}));
+
+test('a lead that has run no command for an hour since its last message gets all that waits in one message, at most once an hour', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  ask(e, 'Which colour should the invoice use?');
+  const sends = [];
+  let moved = 0;
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => Date.now() + moved });
+  const later = (ms) => {
+    moved += ms;
+  };
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'the first event goes at once');
+  ask(e, 'Which font should the invoice use?');
+  ask(e, 'Which border should the invoice use?');
+  later(LEAD_SEND.lookMs + 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'the lead has run no command since its message, so the next events wait');
+  later(59 * 60 * 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'less than an hour of silence sends nothing');
+  later(2 * 60 * 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 2, 'an hour of silence sends all that waits in one message');
+  const [head, ...lines] = sends[1].split('\n');
+  assert.equal(head, 'Minions here, from the board\'s watch: 2 new things');
+  assert.equal(lines.length, 2, 'one line for each event');
+  assert.match(sends[1], /Which font/);
+  assert.match(sends[1], /Which border/);
+  ask(e, 'Which logo should the invoice use?');
+  later(10 * 60 * 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 2, 'the next message comes an hour after the last one, so the new event waits');
+  later(51 * 60 * 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 3, 'an hour after the last message, the event that waits goes');
+  assert.match(sends[2], /Which logo/);
+}));
+
+test('the lead.silent setting of the board sets the hour: ten minutes of silence send what waits', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  e.ok(['set', 'lead.silent', '10', '--words', 'ten minutes is enough']);
+  ask(e, 'Which colour should the invoice use?');
+  const sends = [];
+  let moved = 0;
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => Date.now() + moved });
+  const later = (ms) => {
+    moved += ms;
+  };
+  await sender.pass([e.dir]);
+  ask(e, 'Which font should the invoice use?');
+  later(LEAD_SEND.lookMs + 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'the lead has run no command since its message');
+  later(9 * 60 * 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'nine minutes of silence is not ten');
+  later(2 * 60 * 1000);
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 2, 'ten minutes of silence send what waits');
+  assert.match(sends[1], /Which font/);
+}));
+
+test('the page of the board and the hub show since when the lead is silent and how many things wait for it, and show nothing once the lead runs a command', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  ask(e, 'Which colour should the invoice use?');
+  await makeLeadSender({ env: e.env(), send: async () => ({ ok: true, said: '' }), now: () => 0 }).pass([e.dir]);
+  const quiet = e.json(['board']).board.silence;
+  assert.match(quiet.since, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  assert.equal(quiet.waiting, 0, 'the message went, so nothing waits');
+  ask(e, 'Which font should the invoice use?');
+  assert.equal(e.json(['board']).board.silence.waiting, 1, 'one thing waits for the lead');
+  assert.deepEqual(boardSummary(e.dir).silence, { since: quiet.since, waiting: 1 });
+  assert.match(readPage('index.html'), /data-k="lead-silence"/);
+  assert.match(readPage('hub.html'), /data-k="lead-silence"/);
+  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  assert.equal(e.json(['board']).board.silence, null, 'a command of the lead ends the silence');
+  assert.equal(boardSummary(e.dir).silence, null);
 }));
