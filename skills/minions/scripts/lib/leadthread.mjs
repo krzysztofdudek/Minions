@@ -4,11 +4,9 @@ import { spawn } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { eventsMark } from './store.mjs';
 import { realMs } from './clock.mjs';
-import { watchEvents, leadThread, reactionLine } from './watch.mjs';
+import { watchEvents, leadThread, reactionLine, lookOf, SENT_FILE } from './watch.mjs';
 import { ownerItemLines } from './views.mjs';
 import { readJson, writeJson, nowIso, cut } from './util.mjs';
-
-const SENT_FILE = 'lead-thread-sent.json';
 
 // the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time; a failed send is tried again after retryMs
 export const LEAD_SEND = { lookMs: 15000, idleLookMs: 60000, retryMs: 60000, timeoutMs: 60000 };
@@ -17,6 +15,15 @@ export function eventMessage(b, it) {
   const body = it.owned ? ownerItemLines(it).join('\n') : `${it.line}   → ${it.cmd}`;
   return `Minions here, from the board's watch: ${it.event}\n${body}\n${reactionLine(b, it.event)}`;
 }
+
+// several things in one message: one line each, with the command that settles it, and no line about the default reaction
+export function batchMessage(items) {
+  const one = (s) => s.replace(/\s*\n\s*/g, ' ');
+  const lines = items.map((it) => `${it.event} · ${one(it.owned ? ownerItemLines(it)[0] : `${it.line}   → ${it.cmd}`)}`);
+  return [`Minions here, from the board's watch: ${items.length} new things`, ...lines].join('\n');
+}
+
+export const messageOf = (b, items) => (items.length === 1 ? eventMessage(b, items[0]) : batchMessage(items));
 
 // T3 takes a message to a busy thread as its next turn: nothing is interrupted
 export function sendToThread(env, thread, message) {
@@ -45,8 +52,9 @@ function boardCtx(root, env) {
   return ctx;
 }
 
-// Sends each event of a board's watch to the lead's thread once: the board keeps the keys it sent in its own folder, so a restart of the hub sends none of them again,
-// and forgets a key that is gone from the watch
+// Sends the events of a board's watch to its lead's thread, each once, and one message at a time: the board keeps the keys it sent in its own folder, so a restart
+// of the hub sends none of them again, and forgets a key that is gone from the watch. The events that come while the lead has run no command since the last
+// message wait and join the next one, which goes once the lead has run a command.
 export function makeLeadSender({ env = process.env, send = sendToThread, say = () => {}, now = realMs } = {}) {
   const looks = new Map();
   const busy = new Set();
@@ -59,7 +67,8 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
       return 0;
     }
     const at = now();
-    const mark = eventsMark(root);
+    const look = lookOf(ctx);
+    const mark = `${eventsMark(root)}\n${look ?? ''}`;
     const last = looks.get(root);
     if (last && at < last.retry) return 0;
     if (last && last.thread === thread && at - last.at < (mark !== last.mark ? LEAD_SEND.lookMs : LEAD_SEND.idleLookMs)) return 0;
@@ -67,28 +76,27 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
     const items = watchEvents(ctx);
     const b = ctx.board();
     const file = ctx.local(SENT_FILE);
-    const before = readJson(file, {}).sent ?? {};
+    const state = readJson(file, {});
+    const same = state.thread === thread;
+    const before = state.sent ?? {};
     const keys = new Set(items.map((it) => it.key));
     const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
-    let count = 0;
-    let failed = null;
-    for (const it of items) {
-      if (Object.hasOwn(sent, it.key)) continue;
-      const r = await send(env, thread, eventMessage(b, it));
-      if (!r.ok) {
-        failed = r.said;
-        break;
-      }
-      sent[it.key] = nowIso();
-      count++;
-      writeJson(file, { thread, sent });
+    const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
+    const held = same && state.last != null && state.last.look === look;
+    if (!fresh.length || held) {
+      if (Object.keys(sent).length !== Object.keys(before).length) writeJson(file, { thread, sent, last: same ? state.last ?? null : null });
+      return 0;
     }
-    if (Object.keys(sent).length !== Object.keys(before).length && !count) writeJson(file, { thread, sent });
-    if (failed != null) {
+    const r = await send(env, thread, messageOf(b, fresh));
+    if (!r.ok) {
       looks.set(root, { ...looks.get(root), retry: now() + LEAD_SEND.retryMs });
-      say(root, `the watch's events could not be sent to the T3 thread ${thread}: ${cut(failed.split('\n')[0] ?? '', 200)}`);
+      say(root, `the watch's events could not be sent to the T3 thread ${thread}: ${cut(r.said.split('\n')[0] ?? '', 200)}`);
+      return 0;
     }
-    return count;
+    const stamp = nowIso();
+    for (const it of fresh) sent[it.key] = stamp;
+    writeJson(file, { thread, sent, last: { look, at: stamp } });
+    return fresh.length;
   };
 
   return {

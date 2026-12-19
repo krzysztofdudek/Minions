@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, wtOf } from './helpers.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { makeLeadSender, sendToThread, LEAD_SEND } from '../lib/leadthread.mjs';
 
-function ask(e, text) {
+function ask(e, text, env) {
   e.ok(['ask', text, '--context', 'The invoice page is plain grey today.',
     '--option', 'gold => the page matches the logo', '--option', 'bone => the page is easy to print',
-    '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits']);
+    '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits'], env && { env });
 }
 
 function fakeRunner() {
@@ -39,7 +39,7 @@ test('the hub sends one event of the watch once to the thread the console set, a
   const restarted = makeLeadSender({ env: e.env(), send: runner.send, now });
   await restarted.pass([e.dir]);
   assert.equal(runner.sends.length, 1, 'a restarted hub sends it not again');
-  ask(e, 'Which font should the invoice use?');
+  ask(e, 'Which font should the invoice use?', { T3CODE_THREAD_ID: 'thread-lead' });
   at += LEAD_SEND.lookMs + 1000;
   await restarted.pass([e.dir]);
   assert.equal(runner.sends.length, 2, 'a new event is sent once');
@@ -82,3 +82,76 @@ test('the send hands the message to T3 on its input, for the thread named', { sk
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('naming a lead thread sends it no message for anything that waited before, and the answer says how many things wait and names the page', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  ask(e, 'Which colour should the invoice use?');
+  const said = e.ok(['watch', 'thread', 'thread-lead']);
+  assert.match(said, /^the hub sends each event of the watch to the T3 thread thread-lead, once, also across its restarts; 1 thing waits for the lead and is not sent to it: the board's page is not served now/m);
+  const sends = [];
+  let at = 0;
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at });
+  await sender.pass([e.dir]);
+  assert.deepEqual(sends, [], 'what waited before is sent to no thread');
+  ask(e, 'Which font should the invoice use?');
+  at += LEAD_SEND.lookMs + 1000;
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1);
+  assert.match(sends[0], /Which font should the invoice use\?/);
+  assert.doesNotMatch(sends[0], /Which colour/);
+}));
+
+test('while the lead has run no command since the last message to its thread, new events join the next message, one line each, with no line about the default reaction', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  for (const n of [1, 2, 3]) e.ok(['add', `card ${n}`, '--c', '[see] it is done', '--area', `a${n}`, '--words', 'w']);
+  const wt = [1, 2, 3].map((n) => wtOf(e.ok(['dispatch', String(n)])));
+  const stuck = (i, note) => e.ok(['report', `B${i + 1}`, '-'], { cwd: wt[i], input: JSON.stringify({ cards: { [i + 1]: { state: 'stuck', note } } }) });
+  stuck(0, 'the first note');
+  const sends = [];
+  let at = 0;
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push({ thread, message }), { ok: true, said: '' }), now: () => at });
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'the first event goes at once');
+  assert.match(sends[0].message, /the first note/);
+  assert.match(sends[0].message, /no reaction agreed with the owner yet/, 'one event gives its reaction, as before');
+
+  stuck(1, 'the second note');
+  stuck(2, 'the third note');
+  at += LEAD_SEND.lookMs + 1000;
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1, 'the lead has run no command since its last message, so the next events wait');
+
+  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  at += LEAD_SEND.lookMs + 1000;
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 2, 'once the lead has run a command, the waiting events go in one message');
+  assert.equal(sends[1].thread, 'thread-lead');
+  const [head, ...lines] = sends[1].message.split('\n');
+  assert.equal(head, 'Minions here, from the board\'s watch: 2 new things');
+  assert.equal(lines.length, 2, 'one line for each event');
+  assert.match(lines[0], /^decide · stuck · Q2 to the lead, from worker w2 of B2 stopped on card 2: "the second note" {3}→ minions answer Q2 "<your answer>"$/);
+  assert.match(lines[1], /^decide · stuck · Q3 to the lead, from worker w3 of B3 stopped on card 3: "the third note" {3}→ minions answer Q3 "<your answer>"$/);
+  assert.doesNotMatch(sends[1].message, /reaction|agreed/);
+}));
+
+test('a note of several lines takes one line in a message of several things', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  for (const n of [1, 2, 3]) e.ok(['add', `card ${n}`, '--c', '[see] it is done', '--area', `a${n}`, '--words', 'w']);
+  const wt = [1, 2, 3].map((n) => wtOf(e.ok(['dispatch', String(n)])));
+  const stuck = (i, note) => e.ok(['report', `B${i + 1}`, '-'], { cwd: wt[i], input: JSON.stringify({ cards: { [i + 1]: { state: 'stuck', note } } }) });
+  stuck(0, 'the first note');
+  const sends = [];
+  let at = 0;
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at });
+  await sender.pass([e.dir]);
+  stuck(1, 'the second note\nwith a second line\nand a third');
+  stuck(2, 'the third note');
+  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  at += LEAD_SEND.lookMs + 1000;
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 2);
+  const [head, ...lines] = sends[1].split('\n');
+  assert.equal(head, 'Minions here, from the board\'s watch: 2 new things');
+  assert.equal(lines.length, 2, 'one line for each event');
+  assert.match(lines[0], /"the second note with a second line and a third"/);
+}));

@@ -114,17 +114,18 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   let at = 0;
   const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push({ thread, message }), { ok: true, said: '' }), now: () => at });
   await sender.pass([e.dir]);
-  const decide = sends.filter((x) => /from the board's watch: decide\n/.test(x.message));
-  assert.ok(decide.every((x) => x.thread === 'thread-lead'));
-  const sent = (kind) => decide.filter((x) => new RegExp(`\\n${kind} · `).test(x.message));
+  assert.equal(sends.length, 1, 'the matters that wait reach the lead in one message');
+  assert.equal(sends[0].thread, 'thread-lead');
+  const decide = sends[0].message.split('\n').filter((l) => l.startsWith('decide · '));
+  const sent = (kind) => decide.filter((l) => l.startsWith(`decide · ${kind} · `));
   for (const kind of ['stuck', 'escalated', 'tick', 'wait', 'drift']) assert.equal(sent(kind).length, 1, `${kind} is sent once`);
-  for (const x of decide) assert.match(x.message, / {3}→ minions \S+/, 'each names the command that settles it');
-  assert.match(sent('stuck')[0].message, /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"\n/);
-  assert.match(sent('escalated')[0].message, /\nescalated · B2 \(cards 5\) gets no worker until you decide: it was handed out by hand to t3-thread-7.* {3}→ minions takeover B2 --why "…" {3}or {3}minions cancel B2 --why "…"\n/);
-  assert.match(sent('drift')[0].message, /\ndrift · V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" {3}→ minions drift V1 1 --left\|--card <n> --note/);
+  for (const l of decide) assert.match(l, / {3}→ minions \S+/, 'each names the command that settles it');
+  assert.match(sent('stuck')[0], /^decide · stuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"$/);
+  assert.match(sent('escalated')[0], /^decide · escalated · B2 \(cards 5\) gets no worker until you decide: it was handed out by hand to t3-thread-7.* {3}→ minions takeover B2 --why "…" {3}or {3}minions cancel B2 --why "…"$/);
+  assert.match(sent('drift')[0], /^decide · drift · V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" {3}→ minions drift V1 1 --left\|--card <n> --note/);
   at += LEAD_SEND.idleLookMs + 1000;
   await sender.pass([e.dir]);
-  assert.equal(sends.filter((x) => /from the board's watch: decide\n/.test(x.message)).length, decide.length, 'nothing is sent twice');
+  assert.equal(sends.length, 1, 'nothing is sent twice');
 
   // each is settled from the lead's session with the command it named
   const before = leadMatters(libCtx(e)).filter((m) => m.kind !== 'wait').map((m) => m.key);
