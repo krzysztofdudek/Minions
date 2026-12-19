@@ -97,7 +97,9 @@ export function runInside(args, { cwd, env, input }) {
 }
 
 export function startsProcess(args) {
-  return PROCESSES || KEEPS_RUNNING.has(findCommand(args).name);
+  const { name } = findCommand(args);
+  // the lines of a requirement are read by several git processes at once, and their answer is waited for
+  return PROCESSES || KEEPS_RUNNING.has(name) || (name === 'impact' && args.includes('--lines'));
 }
 
 export async function until(what, cond, ms = PATIENCE) {
