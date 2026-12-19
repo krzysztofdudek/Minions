@@ -12,6 +12,7 @@ import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcome
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
+import { isMatter } from './door.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -950,8 +951,9 @@ export class Board {
     return out;
   }
 
+  // a matter waits for the owner's own yes, whatever work it came from
   aboutCommissioned(card) {
-    if (card.kind === 'idea' || card.kind === 'requirement') return false;
+    if (card.kind === 'idea' || card.kind === 'requirement' || isMatter(card)) return false;
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
     if (src?.kind_ === 'batch') return true;
@@ -1690,6 +1692,7 @@ export class Board {
   // a card cut from no requirement is its own requirement, and its criteria are its boundary
   boundaryOf(card) {
     if (card.kind === 'requirement') return { own: false, requirements: [card] };
+    if (isMatter(card)) return { own: true, requirements: [card], criteria: card.criteria };
     const reqs = [];
     const seen = new Set([card.id]);
     for (let level = this.cameFrom(card); level.length;) {
@@ -2595,7 +2598,7 @@ function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
   // the mark is written when the card is filed, so a record from before it replays with its cards accepted as they were
-  if (card.finding) return findingLetIn(b, card, e);
+  if (card.finding || (e.matter && e.by !== 'owner')) return findingLetIn(b, card, e);
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
   // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
@@ -3466,6 +3469,8 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (c && !c.accepted && c.shelved) c.accepted = c.shelved;
       if (c) c.shelved = null;
+      const rule = e.by === 'owner' ? null : e.let_in?.[id];
+      if (c && !c.accepted && rule) c.accepted = { rule: 'decision', decision: rule, by: e.by, n: e.n };
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };

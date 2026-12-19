@@ -1,5 +1,5 @@
 import { changeCards, changeParts, fold, partOn } from './state.mjs';
-import { doorOn, exempt, unbacked, nearestRequirements } from './door.mjs';
+import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf, linkN } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
@@ -29,7 +29,7 @@ function buildingCards(b, r, inChanges) {
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return null;
   const s = b.requirementState(r);
   if (s.delivered && s.by === 'tick') return null;
-  const cards = s.cut.filter((c) => c.kind !== 'requirement' && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(byNo);
+  const cards = s.cut.filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(byNo);
   return cards.length ? { cards, finished: ownCut(b, r) } : null;
 }
 
@@ -184,8 +184,9 @@ function boardAt(b, events, n) {
 
 const editsInForce = (b, r) => b.travellingOn(r).filter((ch) => ch.inForce && partOn(ch, r).what === 'edit');
 
-// the leaves a card serves: those it came from, and those a change it travels with brings or edits
+// the leaves a card serves: those it came from, and those a change it travels with brings or edits; a matter serves none, whatever it came from
 function leavesOf(b, card) {
+  if (isMatter(card)) return [];
   const changed = [...b.changes.values()].filter((ch) => ch.travels && !ch.dropped && ch.cards.includes(card.id))
     .flatMap((ch) => changeParts(ch)).filter((p) => p.what === 'new' || p.what === 'edit').map((p) => b.cards.get(p.on)).filter(Boolean);
   return [...new Set([...nearestRequirements(b, card), ...changed])].filter((r) => isLeaf(b, r));
@@ -295,10 +296,10 @@ export function leafEntries(b, events, { version = null, repo = null } = {}) {
   return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
 }
 
-// the cards a version takes with it: those of its repository that came into the product after the version before
+// the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null } = {}) {
   const since = lastRelease(b, repo, version)?.n ?? 0;
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(byNo);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(byNo);
 }
 
 export function entryText(x) {

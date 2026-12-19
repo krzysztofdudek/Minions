@@ -21,6 +21,7 @@ import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
+import { isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
@@ -391,6 +392,8 @@ export function verdict(ctx, review, data, code) {
     if (!needs.every((n) => typeof n === 'string' && NEED_RE.test(n))) throw new Refusal(`${at}: needs is a list of names, each one word of letters, digits, . - and _; nothing is recorded`, fix);
     if (raw.result != null && !RESULTS.includes(raw.result)) throw new Refusal(`${at}: result is merge, show or record; nothing is recorded`, fix);
     if (raw.on != null && (raw.result !== 'record' || typeof raw.on !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(raw.on))) throw new Refusal(`${at}: on is a branch name, and goes with result record; nothing is recorded`, fix);
+    const reqs = isMatter(raw) ? requirementsNamed(b, [named.breaks?.ref]) : [];
+    if (reqs.length) throw new Refusal(`${at}: ${matterNames('it', reqs)}; nothing is recorded`, fix);
     if (raw.adds_to != null) {
       const refuse = (what) => {
         throw new Refusal(`${at}: ${what}; nothing is recorded`, fix);

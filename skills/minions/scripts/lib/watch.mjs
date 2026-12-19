@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
 import { eventsMark, NEXT } from './store.mjs';
@@ -5,7 +6,9 @@ import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
+import { findBoards, patternsOf, boardKey } from './boards.mjs';
+import { userDir } from './machine.mjs';
+import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, pidAlive } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
 // Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
@@ -235,12 +238,42 @@ function cmdEvents(ctx) {
 }
 
 const THREAD_FILE = 'lead-thread.json';
+export const SENT_FILE = 'lead-thread-sent.json';
+const LOOK_FILE = 'lead-look.json';
 
 export const leadThread = (ctx) => readJson(ctx.local(THREAD_FILE), null)?.thread ?? null;
 
 // the session that starts a board leads it: its T3 thread is the board's lead thread on this machine, where the hub sends the watch's events
 export function setLeadThread(ctx, thread) {
   writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+}
+
+// the commands the machine runs for itself, which are no look of the lead
+const NOT_LOOKS = new Set(['serve', 'hub', 'hook', 'sync', '_engine']);
+
+// a command of the lead's own T3 thread writes a new token, so the hub knows that the lead has run a command since its last message; the thread decides it, not who.by: an act with the owner's words records as the owner's, and a reviewer's command in its own thread records as the lead's
+export function noteLook(ctx, command) {
+  const thread = leadThread(ctx);
+  if (NOT_LOOKS.has(command) || !thread || ctx.env.T3CODE_THREAD_ID !== thread) return;
+  writeJson(ctx.local(LOOK_FILE), { look: randomBase36(12), at: nowIso() });
+}
+
+export const lookOf = (ctx) => readJson(ctx.local(LOOK_FILE), null)?.look ?? null;
+
+// naming a thread sends it nothing for what waits already: those events count as sent, and the thread gets only the ones that come after
+function silenceWaiting(ctx, thread) {
+  const at = nowIso();
+  const sent = Object.fromEntries(watchEvents(ctx).map((it) => [it.key, at]));
+  writeJson(ctx.local(SENT_FILE), { thread, sent, last: null });
+  return Object.keys(sent).length;
+}
+
+// the board's page as the hub that holds the board, or else the server of its record, shows it: the address of a process that runs, or null
+function pageOf(ctx) {
+  const hub = readJson(path.join(userDir(ctx.env), 'hub.json'), null);
+  if (hub?.url && pidAlive(hub.pid) && findBoards(patternsOf(ctx.env), ctx.env).includes(ctx.root)) return `${hub.url}b/${boardKey(ctx.root)}/`;
+  const server = readJson(ctx.local('server.json'), null);
+  return server?.url && pidAlive(server.pid) ? server.url : null;
 }
 
 function cmdLeadThread(ctx) {
@@ -263,8 +296,11 @@ function cmdLeadThread(ctx) {
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
   setLeadThread(ctx, thread);
-  if (ctx.json) return { thread };
-  ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts`);
+  const waiting = silenceWaiting(ctx, thread);
+  const page = pageOf(ctx);
+  if (ctx.json) return { thread, waiting, page };
+  const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it`;
+  ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts; ${count}: ${page ? `the board's page is ${page}` : 'the board\'s page is not served now, since no hub or server holds this board'}`);
 }
 
 export function cmdWatch(ctx) {

@@ -140,7 +140,7 @@ minions watch thread here|<thread>|--off
 - `--for <minutes>`: with nothing new for that long it ends and says how to start it again; the next run prints what came meanwhile. Default 25, below the half hour after which agent hosts stop a command left in the background.
 - `events`: lists each event, what it covers and the reaction agreed for it on this board, with the command that agrees one.
 - `react <event> act|tell`: his choice of what the lead does when the watch sees that event, act on it alone or tell him. It is recorded as a decision of the board for the lead and replaces the reaction agreed before.
-- `thread here|<thread>`: the board's lead thread on this machine, the T3 thread the hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `init` sets it to the thread of the session that runs it; a board with none set (one started outside T3, or before `init` set it) shows setting it as the first move of `next` and on its page. Set by the console. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. `--off` stops it; no argument says which thread is set.
+- `thread here|<thread>`: the board's lead thread on this machine, the T3 thread the hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `init` sets it to the thread of the session that runs it; a board with none set (one started outside T3, or before `init` set it) shows setting it as the first move of `next` and on its page. Set by the console. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. Naming it sends nothing for what waited before: its answer says how many things wait and where the board's page is. While the lead has run no command since the last message, new events wait for the next one, which goes once the lead has run a command. `--off` stops it; no argument says which thread is set.
 
 #### `owner`
 
@@ -246,9 +246,9 @@ minions add -
 - `--ref <system>:<key>`: an outside thing the card is about, such as `jira:ABC-12`; once for each.
 - `--out <system>:<key>`: of several references, the one the card goes out under.
 - `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
-- `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference).
+- `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference). It is a matter (see `--result`).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
-- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` keeps the work on a branch to look at and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards).
+- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` keeps the work on a branch to look at and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards). A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in.
 - `--on <branch>`: with `record` only, the branch the record starts from instead of the target.
 - `--once`: refuses the card when another card in any column has the same title and shares a reference with it; a pass that files from outside uses it.
 - `--top`: files the card first in the whole order, which the engine works from the top.
@@ -293,6 +293,8 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
 - `--under <requirement>.<n>`: `<n>` is the criterion's number as `show <requirement>` prints it. Takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
+
+**A matter waits for him.** `accept` without his words of his own task or of a card with `--result show` or `record` is refused, unless a rule of his words selects it.
 
 **No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, his words included, records nothing, and prints what the decision model (`sift`, below) offers; once a requirement or change is filed with it, his one yes takes both in. With the decision model on, a card with a requirement behind it is read against that requirement first: one read as promising beyond or against it at `sift.beyond` or more is refused with each such part named and the two ways to mend it, and one the model gives no answer on waits with why; only that reading is recorded. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
@@ -438,7 +440,7 @@ minions home <card> [<requirement>]
 minions home --all [--again]
 ```
 
-- `home <card>`: says where the card hangs, or that it has no place yet.
+- `home <card>`: says where the card hangs, or that it has no place yet. A matter (`add --result`) has none and takes none.
 - `home <card> <requirement>`: puts the card under that requirement. Only an agreed requirement of the tree with criteria of its own takes a card: one proposed, pruned, stale, put away, dropped, outside the tree or only holding others is refused, and the refusal names up to three near it that would take the card. A requirement is refused as the card (one hangs under another by `edit <card> --from <requirement>`), and so is a card that came from a requirement already (take that link back with `edit <card> --unfrom <requirement>` first).
 - `home --all`: asks the decision model to place every card with no place yet, up to 100 cards a call. Refused when the model is off or the tree has no branch.
 - `--again`: with `--all`, asks also about cards the model read as fitting no branch before.

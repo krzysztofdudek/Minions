@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
+import { isMatter } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -414,8 +415,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   // no call takes a card in: what waits in Ideas for a word that is not the owner's waits for the session that leads the board
   // an idea is taken in only by his words, so one without a plain line waits for the line that lets him read it; a card from a remark on a pull request the session may take in
-  const unsaid = b.cardsIn('ideas').filter((c) => (c.finding ? !!c.remark : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
-  const his = unsaid.filter((c) => c.kind === 'idea' || isProposal(c));
+  const unsaid = b.cardsIn('ideas').filter((c) => (c.finding ? !!c.remark && !isMatter(c) : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
+  const his = unsaid.filter((c) => c.kind === 'idea' || isProposal(c) || isMatter(c));
   const ideas = unsaid.filter((c) => !his.includes(c));
   if (ideas.length) add(`${plural(ideas.length, 'card')} in Ideas wait${ideas.length > 1 ? '' : 's'} for the word of the session that leads the board or the owner's: ${ideas.slice(0, 6).map((c) => c.no).join(' ')}${ideas.length > 6 ? ' …' : ''}`, `${m} accept ${ideas[0].no} --note "…"`, { engine: false });
   if (his.length) add(`${plural(his.length, 'idea')} in Ideas ${his.length > 1 ? 'have' : 'has'} no plain line, and only the owner's words take ${his.length > 1 ? 'them' : 'it'} in: give ${his.length > 1 ? 'each' : 'it'} one so that he can read ${his.length > 1 ? 'them' : 'it'}: ${his.slice(0, 6).map((c) => c.no).join(' ')}${his.length > 6 ? ' …' : ''}`, `${m} edit ${his[0].no} --plain "…"`, { engine: false });

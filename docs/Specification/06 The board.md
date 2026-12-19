@@ -219,7 +219,7 @@ The **owner's own task** (`--for owner`) is work only he can do (only he reaches
 It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.
 Filed with his words it is his at once.
 An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`) or drops it (`drop … --words`; dropping or putting away an owner's task is his, accepted or not).
-No rule of 6.2 but his words or `accept` lets it in.
+It is a matter (below): only his words, or a rule of his own words that selects it, let it in.
 The agent that filed a proposed task hands it back with `edit <card> --for agents` while nobody has taken it: the card leaves the column `owner`, waits as an idea until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents (10.2).
 Only that agent may do it; another agent is refused and the refusal names who filed the task.
 A task he ticked stays his, and once he has accepted it only his own words give it back (`edit <card> --for agents --words "…"`).
@@ -243,6 +243,13 @@ A card says where its **result** goes (`--result`): `merge` (the default: the wo
 A batch never mixes them: `dispatch` refuses cards whose results differ, and proposals keep them apart.
 A record is made from a copy of the target as it stands, or of the branch `--on <branch>` names (`--on` goes only with `record`; all cards of one batch name the same).
 Changing where an accepted card's result goes, what it needs, or whether it is the owner's own task is the owner's, as changing its kind is.
+
+A **matter** is work that does not change the product: the owner's own task, or work for an agent whose result is shown or recorded. A board with a product repository and a board without one file it the same way.
+It has its own title, plain line, criteria and document, and names no requirement. `add`, `edit`, `home`, `accept --under`, a `found` entry and a finding of a verdict refuse one that does, in `from`, `related` or what it breaks (`card 6 is a matter, work that does not change the product (…), and names requirement 3: a matter names no requirement and stands outside the tree; nothing is recorded`). `--with` refuses a matter, since a change of a requirement travels only with cards that build it.
+It has no place in the requirement tree, whatever card it came from: `requirements`, its export and the branches of the page leave it out, the decision model is not asked where it hangs, and `show` says `place in the tree: none, it is a matter: work that does not change the product stands outside the tree`.
+It gives no requirement a line in a version's section of the changelog, also when it came from a card that builds one, and `release` names it neither in the release note nor among the cards that went out with the version.
+Product work becomes a matter once its links to requirements are taken back in the same edit (`edit 7 --result record --unfrom 3`). When it went into Ready without the owner's words, that edit needs his words, or a rule of his that selects the matter.
+6.2 says who lets a matter into work.
 Neither `show` nor `record` is worked in place (`--here`) or attached with `land --here`.
 
 - **show.**
@@ -264,7 +271,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. Any other card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. A matter (6.1) is accepted only by rule 1, or by rule 3 with a decision of the owner's own words: an open intake, a decision of the lead and the work it came from let none in. Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
@@ -308,6 +315,10 @@ It waits on the list of findings like any other; his `accept` agrees it as a req
 An idea with a plain line that is no finding is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned that is no finding (the session that leads the board filed it from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the session's to decide, never a call's: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away; no agent is raised on it, and `next` names it while it waits (`1 card in Ideas waits for the word of the session that leads the board or the owner's: 12`). An idea with no plain line is never offered to the session, since only his words take an idea in: `next` asks for its plain line (`1 idea in Ideas has no plain line, and only the owner's words take it in: give it one so that he can read it: 12 → edit 12 --plain "…"`), after which his list holds it.
 Under `closed` intake rules 2 and 3 do not apply either.
 
+A matter the session that leads the board filed stands on the owner's list, with `accept` and `drop` in his words. The lead's `accept` of it is refused and records nothing (`card 5 is a matter, work that does not change the product, filed by an agent: only the owner's yes, or a rule of his own words that selects it, takes it in`).
+A rule of his recorded after the matter was filed does not take it in by itself. It lets the lead accept it, and the record names that rule.
+A matter another agent filed is a finding too and waits on that list.
+
 Acceptance is decided when the card is filed.
 A later `edit` of its kind, `from` or `caused_by` does not accept it.
 
@@ -322,7 +333,7 @@ A card filed for a check red on the target is the one exception: it goes to work
 A defect is backed when it also names what it breaks (a criterion, a red test, or a probe), or when `accept --under <requirement>.<n>` names the criterion of a text in force it breaks.
 When nothing written covers a fault, only the session leading the board brings the missing criterion or requirement, with the defect for the owner's one yes, and only when a person using the product would plausibly meet the fault (7.2, `accept`); otherwise the finding stays a proposal: no work and no question.
 A defect that says a text is wrong is a proposed change to that text, never work.
-Exempt are the owner's own task (`--for owner`) and a card whose result is shown or recorded (`--result show` or `record`); setting either on an accepted card takes his words.
+Exempt is a matter (6.1): the owner's own task (`--for owner`) and a card whose result is shown or recorded (`--result show` or `record`).
 
 Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
 `dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.

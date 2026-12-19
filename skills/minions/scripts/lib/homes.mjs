@@ -1,9 +1,11 @@
 import { parseCards } from './input.mjs';
 import { siftOn, siftHomes, offText, NOT_PROOF } from './sift.mjs';
 import { treeIndex, homeOf, fixedHome, homeText, homeJson, requirementsCameFrom } from './tree.mjs';
+import { isMatter, matterNames } from './door.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
 
 const NONE = 'nothing is recorded';
+export const MATTER_PLACE = 'none, it is a matter: work that does not change the product stands outside the tree';
 
 function noTree(ctx) {
   return new Refusal(`the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; ${NONE}`, ctx.cmd('requirements'));
@@ -21,11 +23,12 @@ export function cmdHome(ctx) {
   if (!a.pos[1]) {
     const h = homeOf(b, card);
     if (ctx.json) return { card: card.no, home: homeJson(b, h) };
-    ctx.out(h ? `card ${card.no}: ${homeText(b, h)}` : `card ${card.no} has no place in the tree yet: ${ctx.m} home ${card.no} <requirement>`);
+    ctx.out(h ? `card ${card.no}: ${homeText(b, h)}` : isMatter(card) ? `card ${card.no}: ${MATTER_PLACE}` : `card ${card.no} has no place in the tree yet: ${ctx.m} home ${card.no} <requirement>`);
     return;
   }
   const req = parseCards(ctx, [a.pos[1]], { what: 'requirement' })[0];
   if (req.kind !== 'requirement') throw new Refusal(`card ${req.no} is no requirement: a card is put under a requirement of the tree; ${NONE}`, ctx.cmd('requirements'));
+  if (isMatter(card)) throw new Refusal(`${matterNames(`card ${card.no}`, [req])}; ${NONE}`, ctx.cmd(`show ${card.no}`));
   const fixed = fixedHome(b, card);
   if (fixed?.by === 'requirement') throw new Refusal(`card ${card.no} is a requirement of the tree: it is its own place; ${NONE}`, ctx.cmd(`show ${card.no}`));
   if (card.kind === 'requirement') throw new Refusal(`card ${card.no} is a requirement: one hangs under another by what it came from; ${NONE}`, ctx.cmd(`edit ${card.no} --from ${req.no}`));
@@ -92,7 +95,7 @@ function homeAll(ctx) {
   if (!siftOn(b)) throw offText(ctx);
   if (!treeIndex(b).tops.length) throw noTree(ctx);
   const again = a.bool('again');
-  const placeless = [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !homeOf(b, c)).sort((x, y) => Number(x.no) - Number(y.no));
+  const placeless = [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !homeOf(b, c)).sort((x, y) => Number(x.no) - Number(y.no));
   const readBefore = placeless.filter((c) => c.home && !c.home.req);
   const todo = again ? placeless : placeless.filter((c) => !readBefore.includes(c));
   if (!todo.length) {
