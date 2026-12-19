@@ -369,6 +369,13 @@ export function untaggedNote(ctx, card, agent = !!ctx.agentHere()) {
   return `${head} To tag it: ${ctx.cmd(`edit ${card.no} --tag ${list[0] ?? '<tag>'} --words "<the owner's exact words>"`)}`;
 }
 
+export function movesText(moves) {
+  if (!moves.length) return ['moves: none: nothing needs a move'];
+  const shown = moves.slice(0, 9);
+  const width = Math.min(56, Math.max(...shown.map((x, i) => `${i + 1}. ${x.text}`.length)));
+  return ['moves:', ...shown.map((x, i) => `${`${i + 1}. ${x.text}`.padEnd(width)} → ${x.cmd}`), ...(moves.length > shown.length ? [`… ${moves.length - shown.length} more`] : [])];
+}
+
 export function digest(ctx, { withRules = true } = {}) {
   const b = ctx.board();
   const cfg = b.config;
@@ -446,17 +453,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (b.engine.on) {
     engineOnLines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no server or hub drives it now: it makes the other moves only once one does (${ctx.m} serve, or ${ctx.m} hub)`);
   }
-  const movesLines = [];
-  if (moves.length) {
-    movesLines.push('moves:');
-    const shown = moves.slice(0, 9);
-    const width = Math.min(56, Math.max(...shown.map((x, i) => `${i + 1}. ${x.text}`.length)));
-    shown.forEach((x, i) => {
-      const left = `${i + 1}. ${x.text}`;
-      movesLines.push(`${left.padEnd(width)} → ${x.cmd}`);
-    });
-    if (moves.length > shown.length) movesLines.push(`… ${moves.length - shown.length} more`);
-  } else movesLines.push('moves: none: nothing needs a move');
+  const movesLines = movesText(moves);
   const lines = [
     ...head, ...engineLines, ...cards, ...trace, ...engineTags, ...tagsLine, ...workLines, ...ownerLines, ...holds, ...stopLines, ...healthLine, '', ...engineOnLines, ...movesLines,
   ];
