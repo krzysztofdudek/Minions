@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { NEXT } from './store.mjs';
-import { fold } from './state.mjs';
+import { fold, leafText } from './state.mjs';
 import { parseCards } from './input.mjs';
 import { CLASSES, KINDS, DOC_MAX, normDoc, docProblem, cardLine, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -12,7 +12,7 @@ import { isMatter } from './door.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
 import { exhibitFile } from './carried.mjs';
-import { asNamed } from './bring.mjs';
+import { sameCriterion } from './rebase.mjs';
 
 const FORMAT = 'handover';
 const VERSION = 1;
@@ -62,7 +62,7 @@ function cardEntry(ctx, b, card, keep, missing) {
     linked[c.id] = { no: c.no, title: c.title, ...(c.origin ? { origin: { board: c.origin.board, card: c.origin.card } } : {}) };
   }
   // a card that changes the product holds no text: it names the requirements it brings the code to, and reads as they do
-  const names = card.brings?.length ? asNamed(card.brings).map((x) => ({ leaf: x.ref, criteria: x.criteria })) : null;
+  const names = card.brings?.length ? namesOf(card) : null;
   return {
     id: card.id, no: card.no, title: card.title, why: card.why ?? null, plain: names ? null : card.plain ?? null,
     criteria: names ? [] : card.criteria.map((c) => ({ text: c.text, by: c.by, ...(c.check ? { check: c.check } : {}) })),
@@ -75,18 +75,33 @@ function cardEntry(ctx, b, card, keep, missing) {
   };
 }
 
-// the requirements the cards name, by what they bring the code to or hang under, and those they hang under in turn; a card the file sends is not one of them
-function leavesOf(b, cards, skip) {
+// the requirements a file carries: those among its cards, those its cards name by what they bring the code to or hang under, and those those hang under in turn
+function leavesOf(b, cards) {
   const out = new Map();
-  const queue = cards.flatMap((c) => [...(c.brings ?? []).map((x) => x.ref), ...c.from_cards]);
+  const queue = cards.flatMap((c) => (c.kind === 'requirement' ? [c.id] : [...(c.brings ?? []).map((x) => x.ref), ...c.from_cards]));
   while (queue.length) {
     const id = queue.shift();
     const req = b.cards.get(id);
-    if (!req || req.kind !== 'requirement' || skip.has(id) || out.has(id)) continue;
+    if (!req || req.kind !== 'requirement' || out.has(id)) continue;
     out.set(id, req);
     queue.push(...req.from_cards);
   }
   return [...out.values()].sort(byNo);
+}
+
+// the criteria a card reads, by their numbers in the words it reads them in: a card that names a whole requirement carries the numbers its change brings
+const namesOf = (card) => card.brings.map((x) => ({ leaf: x.ref, criteria: [...new Set(x.points.filter((p) => p.n != null).map((p) => p.n))].sort((p, q) => p - q) }));
+
+const reading = (t) => JSON.stringify([t.title, t.plain, t.doc, t.criteria.map((c) => [c.text, c.by ?? null, c.check ?? null])]);
+
+// a requirement goes in the words the cards of the file read it in, since they number its criteria by those words; cards that read it in other words are not sent together
+function leafView(b, cards, req) {
+  const named = cards.filter((c) => c.brings?.some((x) => x.ref === req.id));
+  const reads = named.map((c) => leafText(b, c, req).text);
+  const text = reads[0] ?? leafText(b, { id: null }, req).text;
+  const apart = named.find((c, i) => reading(reads[i]) !== reading(text));
+  if (apart) throw new Refusal(`card ${apart.no} reads requirement ${req.no} in other words than card ${named[0].no}, and a file holds one text for a requirement; nothing is recorded`, 'do: send those cards in files of their own');
+  return { ...req, title: text.title, plain: text.plain, criteria: text.criteria, doc: text.doc };
 }
 
 function stateEntry(ctx, b, card) {
@@ -182,18 +197,22 @@ export function cmdSend(ctx) {
   if (results) {
     const strange = cards.filter((c) => !c.origin);
     if (strange.length) throw new Refusal(`card${strange.length > 1 ? 's' : ''} ${strange.map((c) => c.no).join(' ')} did not come from another board: there is nobody to send results to`, ctx.cmd('send --results all --to <file>'));
+    const unworked = cards.filter((c) => c.kind === 'requirement');
+    if (unworked.length) throw new Refusal(`${unworked.map((c) => c.no).join(' ')} ${unworked.length > 1 ? 'are requirements' : 'is a requirement'}: no work is done on a requirement, so there are no results to send; nothing is recorded`, ctx.cmd('send --results <cards> --to <file>'));
     const boards = [...new Map(cards.map((c) => [c.origin.board, c.origin])).values()];
     if (boards.length > 1) throw new Refusal(`these cards came from ${boards.length} boards, and a file of results answers one: ${boards.map((o) => `${boardName(o)}: ${cards.filter((c) => c.origin.board === o.board).map((c) => c.no).join(' ')}`).join(' · ')}`, 'do: send the results of each board with its own cards, into a file of its own');
     const target = boards[0].board;
     const keep = (x) => x.board !== target;
     const found = foundWhileWorking(b, cards, target);
     const originOf = (id) => b.cards.get(id).origin.card;
-    const leaves = leavesOf(b, found.map((f) => f.card), new Set([...cards, ...found.map((f) => f.card)].map((c) => c.id)));
+    const foundOf = new Map(found.map((f) => [f.card.id, f.of.map(originOf)]));
+    const named = found.filter((f) => f.card.kind !== 'requirement').map((f) => f.card);
+    const leaves = leavesOf(b, found.map((f) => f.card));
     value = {
       minions: FORMAT, version: VERSION, kind: 'results', from: myself(b), to: { board: target }, n: b.n,
       cards: cards.map((c) => ({ for: c.origin.card, id: c.id, no: c.no, title: c.title, ...stateEntry(ctx, b, c), exhibits: exhibitData(ctx, c, keep, missing) })),
-      found: found.map(({ card, of }) => ({ ...cardEntry(ctx, b, card, keep, missing), of: of.map(originOf), said: stateEntry(ctx, b, card) })),
-      leaves: leaves.map((req) => cardEntry(ctx, b, req, () => false, missing)),
+      found: found.filter((f) => f.card.kind !== 'requirement').map(({ card, of }) => ({ ...cardEntry(ctx, b, card, keep, missing), of: of.map(originOf), said: stateEntry(ctx, b, card) })),
+      leaves: leaves.map((req) => ({ ...cardEntry(ctx, b, leafView(b, named, req), () => false, missing), ...(foundOf.has(req.id) ? { of: foundOf.get(req.id) } : {}) })),
     };
     count = [...value.cards, ...value.found].reduce((s, c) => s + c.exhibits.length, 0);
     lines.push(`results of card${cards.length > 1 ? 's' : ''} ${nos} for ${boardName(boards[0])}${found.length ? ` · ${plural(found.length, 'card')} found while working them: ${found.map((f) => f.card.no).join(' ')}` : ''} · ${plural(count, 'exhibit')}`);
@@ -201,19 +220,21 @@ export function cmdSend(ctx) {
     if (!b.loop) throw new Refusal('this board has no id of its own, so nothing could come back to it', ctx.cmd('doctor'));
     const hop = (c) => (c.sent ? c.sent.hop : startable(c) ? c.hop + 1 : null);
     const sent = new Set(cards.map((c) => c.id));
-    const leaves = leavesOf(b, cards, sent);
+    const worked = cards.filter((c) => c.kind !== 'requirement');
+    const leaves = leavesOf(b, cards);
     value = {
       minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b),
-      cards: cards.map((c) => ({ ...cardEntry(ctx, b, c, () => true, missing), ...(hop(c) ? { hop: hop(c) } : {}) })),
-      leaves: leaves.map((req) => cardEntry(ctx, b, req, () => false, missing)),
+      cards: worked.map((c) => ({ ...cardEntry(ctx, b, c, () => true, missing), ...(hop(c) ? { hop: hop(c) } : {}) })),
+      leaves: leaves.map((req) => cardEntry(ctx, b, leafView(b, worked, req), () => false, missing)),
     };
     count = value.cards.reduce((s, c) => s + c.exhibits.length, 0);
-    lines.push(`card${cards.length > 1 ? 's' : ''} ${nos} · ${plural(count, 'exhibit')}`);
-    if (leaves.length) lines.push(`${plural(leaves.length, 'requirement')} they name ${leaves.length > 1 ? 'go' : 'goes'} with them: ${leaves.map((req) => req.no).join(' ')}`);
+    const named = leaves.map((req) => req.no).join(' ');
+    if (worked.length) lines.push(`card${worked.length > 1 ? 's' : ''} ${worked.map((c) => c.no).join(' ')} · ${plural(count, 'exhibit')}`);
+    if (leaves.length) lines.push(worked.length ? `${plural(leaves.length, 'requirement')} they name ${leaves.length > 1 ? 'go' : 'goes'} with them: ${named}` : `${plural(leaves.length, 'requirement')} sent: ${named}`);
     const carried = new Set([...sent, ...leaves.map((req) => req.id)]);
     const outside = b.cardsOf([...new Set(value.cards.flatMap((c) => LINKS.flatMap((k) => c[k])))].filter((id) => !carried.has(id))).sort(byNo);
     if (outside.length) lines.push(`linked, not sent: ${outside.map((c) => c.no).join(' ')} (the file names them only)`);
-    const probed = cards.filter((c) => c.probes.some((id) => !b.probes.get(id)?.retired));
+    const probed = worked.filter((c) => c.probes.some((id) => !b.probes.get(id)?.retired));
     if (probed.length) lines.push(`probes stay here: card${probed.length > 1 ? 's' : ''} ${probed.map((c) => c.no).join(' ')} arrive${probed.length > 1 ? '' : 's'} without`);
   }
   const wrote = writeHandover(ctx, file, value);
@@ -330,9 +351,10 @@ function readHandover(ctx, file) {
   };
   const leaves = new Map();
   list(data.leaves, 'the file', 'leaves').forEach((c, i) => {
-    const req = card(c, `leaf ${i + 1} of the file`, true);
-    if (req.kind !== 'requirement') bad(`leaf ${i + 1} of the file is not a requirement`);
-    leaves.set(req.id, req);
+    const at = `leaf ${i + 1} of the file`;
+    const req = card(c, at, true);
+    if (req.kind !== 'requirement') bad(`${at} is not a requirement`);
+    leaves.set(req.id, { ...req, of: list(c.of, at, 'of').map((v) => id(v, at, 'of')) });
   });
   const cards = list(data.cards, 'the file', 'cards');
   if (data.kind === 'cards') return { kind: 'cards', from, leaves: [...leaves.values()], cards: cards.map((c, i) => card(c, `card ${i + 1} of the file`)) };
@@ -488,34 +510,45 @@ function filedLine(ctx, x, card, from, dropped) {
   return `${cardLine(ctx, card)} · from ${originText({ ...from, no: x.no })}${lost ? ` · without ${lost.join(' and ')}` : ''}`;
 }
 
-// the requirements a file names are filed before the cards that name them: one this board lacks comes in as a proposal under its origin,
-// and a card brings the code to a criterion only where this board holds that criterion
-function takeLeaves(ctx, from, leaves, cards) {
-  if (!leaves.length) return { known: new Map(), changed: 0 };
+// the requirements a file names are filed before the cards that name them: one this board lacks comes in as a proposal under its origin.
+// A copy this board holds is read by the words of its criteria: a card brings the criterion it was sent with, or nothing is recorded
+function takeLeaves(ctx, from, leaves, cards, known = new Map()) {
+  if (!leaves.length) return { known: new Map(), changed: 0, brings: (list = []) => list };
   const here = finder(ctx.board(), from.board);
-  const have = new Map(leaves.map((x) => [x.id, here(x.id, x.origin)]));
+  const copy = new Map(leaves.map((x) => [x.id, here(x.id, x.origin)]));
+  const numbers = new Map();
+  for (const x of leaves) {
+    const local = copy.get(x.id);
+    numbers.set(x.id, local ? x.criteria.map((c) => { const at = local.criteria.findIndex((d) => sameCriterion(d, c)); return at < 0 ? null : at + 1; }) : x.criteria.map((_, i) => i + 1));
+  }
   for (const c of cards) {
     for (const g of c.brings ?? []) {
-      const req = have.get(g.leaf);
-      const over = req ? g.criteria.find((n) => n > req.criteria.length) : undefined;
-      if (over != null) throw new Refusal(`card "${cut(c.title, 60)}" names criterion ${over} of requirement "${cut(req.title, 60)}", which this board holds with ${req.criteria.length}; nothing is recorded`, 'do: have the other board write the file again with minions send');
+      const k = g.criteria.find((n) => numbers.get(g.leaf)[n - 1] == null);
+      if (k === undefined) continue;
+      const x = leaves.find((y) => y.id === g.leaf);
+      throw new Refusal(`card "${cut(c.title, 60)}" names criterion "${cut(x.criteria[k - 1].text, 60)}" of requirement "${cut(x.title, 60)}", which this board holds with ${copy.get(g.leaf).criteria.length}, none of them in those words; nothing is recorded`, 'do: bring the copy of the requirement on this board to those words, then take the file again');
     }
   }
-  const r = fileFrom(ctx, from, leaves, {});
+  const r = fileFrom(ctx, from, leaves, { known });
   const b = ctx.board();
   for (const x of leaves) {
     if (r.fresh.has(x.id)) ctx.out(`proposed as a requirement: ${filedLine(ctx, x, b.cards.get(r.cardOf.get(x.id).id), from, r.dropped)}`);
   }
-  return { known: new Map(leaves.map((x) => [x.id, r.cardOf.get(x.id)?.id ?? null])), changed: r.fresh.size + r.reclaimed.size };
+  return {
+    known: new Map(leaves.map((x) => [x.id, r.cardOf.get(x.id)?.id ?? null])),
+    changed: r.fresh.size + r.reclaimed.size,
+    brings: (list = []) => list.map((g) => ({ leaf: g.leaf, criteria: [...new Set(g.criteria.map((n) => numbers.get(g.leaf)[n - 1]))].sort((p, q) => p - q) })),
+  };
 }
 
 function takeCards(ctx, data) {
   const { from } = data;
   const leaves = takeLeaves(ctx, from, data.leaves, data.cards);
-  const r = fileFrom(ctx, from, data.cards, { known: leaves.known });
+  const cards = data.cards.map((x) => ({ ...x, brings: leaves.brings(x.brings) }));
+  const r = fileFrom(ctx, from, cards, { known: leaves.known });
   const out = [];
   let exhibits = 0;
-  for (const x of data.cards) {
+  for (const x of cards) {
     const card = r.cardOf.get(x.id);
     const added = takeExhibits(ctx, card, from, x.exhibits);
     exhibits += added;
@@ -550,9 +583,10 @@ function takeResults(ctx, data) {
     } else unknown.push(x);
   }
   for (const x of data.found) for (const id of x.of) if (b.cards.has(id)) known.set(id, id);
-  const leaves = takeLeaves(ctx, from, data.leaves, data.found);
+  const leaves = takeLeaves(ctx, from, data.leaves, data.found, known);
   for (const [id, at] of leaves.known) known.set(id, at);
-  const r = fileFrom(ctx, from, data.found, { known });
+  const found = data.found.map((x) => ({ ...x, brings: leaves.brings(x.brings) }));
+  const r = fileFrom(ctx, from, found, { known });
   let changed = r.fresh.size + r.reclaimed.size + leaves.changed;
   const out = { kind: 'results', cards: [], found: [] };
   const take = (card, x) => {
@@ -573,7 +607,7 @@ function takeResults(ctx, data) {
     if (now.sent && startable(now)) ctx.out(`${card.no} is still held here: ${backCmd(ctx, [now])} lets this board start it`);
     out.cards.push({ no: card.no, state: x.said.state, recorded: res.said, exhibits: res.added });
   }
-  for (const x of data.found) {
+  for (const x of found) {
     const card = r.cardOf.get(x.id);
     if (!card) continue;
     const res = take(card, x);

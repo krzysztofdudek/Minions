@@ -356,3 +356,90 @@ test('a card found while working one that names a requirement names it back on t
   const found = a.events().filter((x) => x.do === 'card.add' && x.brings).pop();
   assert.deepEqual(found.brings, [{ ref: requirementsAdded(a)[0].id, criteria: [1] }]);
 }));
+
+const readsAs = (e, no) => e.ok(['show', String(no)]).split('\n').filter((l) => /^ {2}\d+\. /.test(l)).map((l) => l.replace(/^ {2}\d+\. (\w+: )?/, ''));
+const lastCard = (e) => e.json(['list', 'cards']).cards.filter((c) => /\(/.test(c.title)).pop();
+
+test('a requirement sent beside the card that names it is taken, and so is one found while working on it', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['send', '1', '2', '--to', file('both.json')]);
+  assert.equal(b.run(['take', file('both.json')]).code, 0);
+  a.ok(['send', '2', '--to', file('one.json')]);
+  b.ok(['take', file('one.json'), '--words', 'work it']);
+  const work = b.json(['list', 'cards']).cards.find((c) => c.title.startsWith('the login is safe (criterion 2)')).no;
+  b.ok(['add', 'the reset mail arrives', '--kind', 'requirement', '--from', String(work), '--plain', 'The mail comes.', '--c', '[see] a mail arrives', '--words', 'w']);
+  const found = b.json(['list', 'cards']).cards.find((c) => c.title === 'the reset mail arrives').no;
+  b.ok(['add', '--under', `${found}.1`, '--from', String(work), '--words', 'w']);
+  b.ok(['send', '--results', String(work), '--to', file('r.json')]);
+  assert.equal(a.run(['take', file('r.json')]).code, 0);
+  const proposal = requirementsAdded(a).find((x) => x.title === 'the reset mail arrives');
+  assert.ok(proposal);
+  assert.deepEqual(a.events().filter((x) => x.do === 'card.add' && x.brings).pop().brings, [{ ref: proposal.id, criteria: [1] }]);
+}));
+
+test('a card that travels with a change of its requirement arrives reading the words it was sent with', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['edit', '1', '--replace-c', '[see] the login asks for a password', '--replace-c', '[see] three wrong passwords lock the login', '--with', '2', '--words', 'w']);
+  a.ok(['add', 'the basket', '--kind', 'requirement', '--plain', 'The basket works.', '--c', '[see] the basket opens', '--words', 'w']);
+  a.ok(['add', '--under', '3.1', '--words', 'w']);
+  a.ok(['edit', '3', '--add-c', '[see] the basket keeps its goods', '--with', '4', '--words', 'w']);
+  a.ok(['edit', '4', '--under', '3.2']);
+  for (const [no, words] of [[2, ['[see] three wrong passwords lock the login']], [4, ['[see] the basket keeps its goods']]]) {
+    assert.deepEqual(readsAs(a, no), words);
+    a.ok(['send', String(no), '--to', file(`${no}.json`)]);
+    assert.equal(b.run(['take', file(`${no}.json`)]).code, 0);
+    assert.deepEqual(readsAs(b, lastCard(b).no), words);
+  }
+}));
+
+test('a card that names a requirement as a whole sends the criteria its change brings', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1', '--words', 'w']);
+  a.ok(['edit', '1', '--add-c', '[see] a reset link is sent', '--with', '2', '--words', 'w']);
+  const words = ['[see] a reset link is sent'];
+  assert.deepEqual(readsAs(a, 2), words);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  assert.equal(b.run(['take', file('c.json')]).code, 0);
+  assert.deepEqual(readsAs(b, lastCard(b).no), words);
+}));
+
+test('cards that read one requirement in two ways are not sent in one file', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['edit', '1', '--replace-c', '[see] the login asks for a password', '--replace-c', '[see] three wrong passwords lock the login', '--with', '2', '--words', 'w']);
+  a.ok(['add', '--under', '1.1', '--words', 'w']);
+  const refused = a.run(['send', '2', '3', '--to', file('both.json')]);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.err, /card 3 reads requirement 1 in other words than card 2/);
+  assert.equal(fs.existsSync(file('both.json')), false);
+}));
+
+test('a card that names a criterion of a held copy is read by its words, not by its number', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  b.ok(['take', file('c.json')]);
+  const copy = b.json(['list', 'cards']).cards.find((c) => c.title === 'the login is safe').no;
+  b.ok(['edit', String(copy), '--replace-c', '[see] a wrong password is refused', '--replace-c', '[see] the login asks for a password', '--words', 'w']);
+  a.ok(['add', '--under', '1.1', '--words', 'w']);
+  a.ok(['send', '3', '--to', file('d.json')]);
+  assert.equal(b.run(['take', file('d.json')]).code, 0);
+  assert.deepEqual(readsAs(b, lastCard(b).no), ['[see] the login asks for a password']);
+}));
+
+test('a card that names a criterion this board holds in no words is refused, and records nothing', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  b.ok(['take', file('c.json')]);
+  a.ok(['edit', '1', '--replace-c', '[see] a reset link is sent', '--replace-c', '[see] a wrong password is refused', '--words', 'w']);
+  a.ok(['add', '--under', '1.1', '--words', 'w']);
+  a.ok(['send', '3', '--to', file('d.json')]);
+  const n = b.events().length;
+  const r = b.run(['take', file('d.json')]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /names criterion "a reset link is sent" of requirement "the login is safe", which this board holds with 2, none of them in those words/);
+  assert.equal(b.events().length, n);
+}));
