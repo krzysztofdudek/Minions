@@ -3534,6 +3534,11 @@ const HANDLERS = {
     if (e.open) endCut(c, e);
     else c.cutDone = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
   },
+  // the owner's mark of a requirement about the form of the code: a release gives it no line while it stands
+  'card.form'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c?.kind === 'requirement') c.form = !!e.form;
+  },
   'card.source'(b, e) {
     const c = b.cards.get(e.card);
     if (c && e.source) c.source = e.source;

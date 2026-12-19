@@ -112,6 +112,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `card.priority` | `card`, `priority` (a whole number from 1, or `null` when cleared), `rank` (the card's place, at the back of the cards that share the number) |
 | `card.done` | `cards[]`, `note` (declared done, for work with no commits); it also ends a card's carrying |
 | `card.home` | `card`, `home` (the requirement of the tree it is placed under, or `null` when the decision model read it as fitting no branch), `hand` (`true` when someone set it by hand), `p` (the decision model's probability), `sift` (the `sift` event of that answer) (6.1, 4.2) |
+| `card.form` | `card` (a requirement), `form` (`true` when the owner marks it as about the form of the code, `false` when he takes the mark off; owner only, 6.1) |
 | `card.carry` | `card`, `carrier` (the thread or agent that carries it outside a batch), `progress` (the absolute path of its progress file), `off` (`true` ends the carrying), `why` (with `off`) (7.8) |
 | `card.changelog` | `card`, `entries` (a list of `{group, line}`, or null). Only an earlier version wrote it: it changes nothing on the card and shows in the feed |
 | `release` | `version`, `date`, `cards[]` (those that landed or were declared done since the version before), `leaves[]` (the requirements whose lines it wrote), `batch` (the batch whose checkout it was written in), `repo`, `description` (the path of the product's description it wrote, when it wrote one) (7.2) |
