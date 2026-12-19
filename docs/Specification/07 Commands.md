@@ -78,6 +78,8 @@
   `edit <requirement> [--title, --plain, --c, --add-c, --replace-c or --doc] --with <cards>` files a change of the requirement's agreed text that travels with those cards (6.1): the earlier text holds until it comes into force, and it carries the text only, so another field or a probe beside it is refused. Without a text it puts the cards into the change on its way to the requirement and opens its cutting again; with none on its way it is refused.
 - `owed`; `owed <system> enter:<column>|leave:<column>|done|back "<text>" --words "…"`; `owed <system> <moment> --off --words "…"`: the table of what is owed outside (6.8).
 - `duties [--all]`; `duty done <n> --note "…"`; `duty skip <n> --why "…"` (6.8).
+- What goes out from a matter (6.8): `duty add <matter> "<the exact text>"|- --place "…" --to "…"`; `duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]`; `duty agree <n> --read <mark> --words "…"`; `duty done <n> --where "…" [--at "…"]`; `duty skip <n> --why "…"`.
+  `duties --json` and `show <matter> --json` (`items`) give each item as `label`, `no`, `card`, `text`, `place`, `to`, `stage` (`waits`, `agreed`, `out`, `dropped`), `read` (the mark), `since`, `by`, `agreed`, `out` and `dropped`.
 - `pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>`: writes who works the cards (11.2): for the worker, the reviewer or both, a model, an effort, a provider when the host has more than one, one line of why, and `--data`, the day of the model data the pick was taken from.
   A pick without a model, an effort or a why, or without the day, is refused and nothing is recorded.
   A pick for one role keeps the other.
@@ -360,7 +362,7 @@ boundaries and rules for you:
   `gate`, with or without `--tag`, also counts the commits not integrated since the rule took hold (6.2.1) as a reason (`<k> commits not integrated`), with a line that names them and the `land --here <card> --since <commit>` that adopts them; a landing prints the same line after it lands.
   The questions to someone outside come after the owner's line, in a block of their own: `waiting outside: <n> questions, meanwhile the work runs on its default`, then one line each with who it waits on, its default and since when, and the command that records the answer.
   They are never in `on the owner`, and no move is offered for them.
-  The open duties owed outside (6.8) follow, in a block of their own: `owed outside: <n> duties, for a caller with access to that system → minions duties`, then one line each as `duties` prints it, at most five, and `… <n> more` after them.
+  The open duties owed outside (6.8) follow, in a block of their own: `owed outside: <n> duties, for a caller with access to that system → minions duties`, then one line each as `duties` prints it, at most five, and `… <n> more` after them. The items still to go out from matters (6.8) follow the same way: `to go out: 1 item for the owner's yes, 1 agreed, for a caller with access to the place → minions duties`.
   They are never in `on the owner`, and no move is offered for them.
   Every open review (no verdict yet, and its batch, if it has one, still open) has a `review open:` line that says what it covers: the batch or the debt's batches, and the cards.
   A card with a document, in Ideas, in Ready or in the owner's column, whose decisions in force are newer than the document has the move `card 12 has 2 decisions since its document last changed: rewrite the card on its current state, or turn it into a requirement → minions show 12`.

@@ -171,6 +171,8 @@ export function cmdSend(ctx) {
   // a requirement another board carried here is named by the cards that name it, and is no card that was sent
   const taken = () => [...b.cards.values()].filter((c) => c.origin && c.kind !== 'requirement').sort(byNo);
   const cards = parseCards(ctx, a.pos, results ? { all: taken } : {}).sort(byNo);
+  const unsent = results ? [] : cards.filter((c) => b.itemsToGo(c).length);
+  if (unsent.length) throw new Refusal(`card${unsent.length > 1 ? 's' : ''} ${unsent.map((c) => c.no).join(' ')} hold${unsent.length > 1 ? '' : 's'} what is still to go out (${unsent.flatMap((c) => b.itemsToGo(c)).map((d) => b.label(d)).join(' ')}), which stays on this board with the owner's yes to it; nothing is recorded`, ctx.cmd('duties'));
   const file = path.resolve(ctx.cwd, to);
   const missing = [];
   const lines = [];
