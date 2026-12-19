@@ -100,7 +100,7 @@ test('for each role on a fixture board, and for each matter the watch sends the 
   check('the lead on a stop', decide(), {});
 
   commitFile(wt, 'totals.txt', 'right\n', 'totals');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt', changelog: 'fixed: Totals are right now.' } } }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } }) });
   const review = e.ok(['review', 'B1']);
   const rwt = review.match(/^V1 open: .* · (\S+)$/m)?.[1];
   assert.ok(rwt, review);

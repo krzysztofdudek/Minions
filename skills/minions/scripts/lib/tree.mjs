@@ -81,7 +81,7 @@ export function fixedHome(b, card) {
   return h && (h.by === 'requirement' || h.by === 'came') ? h : null;
 }
 
-const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
+export const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
 
 // A card under a requirement restores its text in force when the requirement was built before the card was put under it:
 // ticked delivered before, or cutting finished before and every card cut before that done; otherwise the card builds it, a change on its way.
