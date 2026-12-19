@@ -125,7 +125,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
     assert.equal(r.code, 0);
     const j = JSON.parse(r.out);
     const text = keys.reduce((o, k) => o[k], j);
-    assert.match(text, /^The tool: minions\nMinions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
+    assert.match(text, /^The tool: minions\. Minions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
     assert.match(text, /\nGoal: the goal of the board\nTags: rel 0\/0\n(?:.+\n)*Boundaries:\n- D1 \(owner: "nie"\): never push\n(?:.+\n)*cards: /);
     assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.$/);
     assert.ok(text.length <= 6000);
@@ -138,7 +138,8 @@ test('hook session-start: with no minions on PATH, the first line names the tool
   const r = e.run(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base, env: { PATH: process.env.PATH } });
   assert.equal(r.code, 0);
   const [first, ...rest] = JSON.parse(r.out).hookSpecificOutput.additionalContext.split('\n');
-  assert.equal(first, `The tool: ${long}`);
+  assert.ok(first.startsWith(`The tool: ${long}. `), first);
+  assert.ok(first.includes('Minions board at '), first);
   assert.ok(!rest.some((line) => line.includes(long)), rest.find((line) => line.includes(long)));
   assert.ok(rest.some((line) => /\bminions \w/.test(line)));
 }));
