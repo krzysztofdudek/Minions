@@ -55,7 +55,7 @@ test('the release writes the description from the titles, criteria and documents
   e.ok(['add', 'Invoices', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: '# Invoices\n\nWhat an invoice holds.\n\n## Where it goes\n\nIt goes out by e-mail.\n\n```\n# not a heading\n```\n' });
   e.ok(['add', 'Every invoice shows the tax', '--kind', 'requirement', '--from', '1', '--plain', 'Faktura pokazuje podatek.', '--c', '[run] the tax line shows the rate', '--c', '[see] the total adds the tax', '--doc', '-', '--words', 'agreed'], { input: 'Every invoice shows the tax.\n' });
   e.ok(['add', 'Credit notes show the tax', '--kind', 'requirement', '--from', '1', '--c', '[see] a credit note shows the tax', '--words', 'agreed']);
-  e.ok(['add', 'credit notes', '--from', '3', '--plain', 'Credit notes lack the tax.', '--c', '[see] the tax shows', '--words', 'w']);
+  e.older(['add', 'credit notes', '--from', '3', '--plain', 'Credit notes lack the tax.', '--c', '[see] the tax shows', '--words', 'w']);
   e.ok(['add', 'Prices are in euro', '--kind', 'requirement', '--plain', 'Prices show in euro.', '--c', '[see] a price shows euro']);
   e.ok(['add', 'Orders', '--kind', 'requirement', '--c', '[see] an order lists its lines', '--words', 'agreed']);
   for (const r of ['2', '3', '6']) e.ok(['cut', r, '--finished', '--note', 'cut']);

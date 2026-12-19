@@ -670,3 +670,22 @@ test('a checkout a platform made without a branch goes when the visit ends, and 
   assert.ok(fs.existsSync(second), 'a detached checkout whose HEAD holds a commit that is nowhere else stays');
   assert.equal(git(second, 'log', '-1', '--format=%s'), 'stray');
 }));
+
+test('on a board that traces its work the brief of a visit files a remark under the criterion it asks for, and that form files it once with its address', withEnv({ traces: true }, (e) => {
+  prBoard(e);
+  e.ok(['add', 'the pages', '--kind', 'requirement', '--plain', 'Pages read well.', '--words', 'w']);
+  e.ok(['add', 'a page has a heading', '--kind', 'requirement', '--from', '1', '--plain', 'A page has a heading.', '--c', '[run] a page has text', '--c', '[run] the heading says page', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--tag', 'feature:work', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 3, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const r1 = 'https://forge.example/pull/1#discussion_r1';
+  assert.match(e.ok(['visit', 'B1']), /add --under <requirement>\.<n> --from B1 --remark <address>/);
+  const worker = { env: { MINIONS_BY: 'w1' } };
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--remark', r1, '--mergeable', 'no'], worker);
+  const file = ['add', '--under', '2.2', '--from', 'B1', '--remark', r1];
+  assert.match(e.ok(file, worker), /^4 ideas/m);
+  const filed = e.json(['show', '4']);
+  assert.deepEqual([filed.remark, filed.brings], [r1, [{ requirement: 2, criteria: [2] }]]);
+  assert.match(e.run([...file, '--again'], worker).all, /is filed already, as card 4/);
+}));

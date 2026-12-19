@@ -52,9 +52,11 @@ test('the worked example of the part runs as it is written', withEnv({}, (e) => 
   assert.equal(steps.length, 3);
   assert.deepEqual(blocks(guide), steps);
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'Orders fail', '--plain', 'An order fails and the buyer sees an error page.', '--c', '[see] ok', '--ref', 'jira:ABC-12', '--by', 'jira-pass']);
+  e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop sells.', '--words', 'go']);
+  e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--plain', 'A total adds up.', '--c', '[see] totals add up', '--words', 'go']);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'an order goes through', '--ref', 'jira:ABC-12', '--by', 'jira-pass']);
   for (const s of steps) assert.equal(e.ok(argv(s.cmd)).split('\n')[0], s.says);
-  assert.match(e.ok(['add', 'Coupons stack', '--plain', 'A coupon can be used twice.', '--c', '[see] once', '--ref', 'jira:ABC-14', '--by', 'jira-pass']), /^3 ideas /);
-  assert.match(e.ok(['show', '2']), /^ready /m);
-  assert.match(e.ok(['show', '1']), /^ideas /m);
+  assert.match(e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a coupon is used once', '--ref', 'jira:ABC-14', '--by', 'jira-pass']), /^5 ideas /);
+  assert.match(e.ok(['show', '4']), /^ready /m);
+  assert.match(e.ok(['show', '3']), /^ideas /m);
 }));

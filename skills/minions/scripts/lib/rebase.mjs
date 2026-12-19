@@ -2,7 +2,7 @@
 const SCALARS = ['title', 'plain', 'doc'];
 export const TEXT_KEYS = [...SCALARS, 'criteria'];
 
-const sameCriterion = (x, y) => x.text === y.text && (x.by ?? null) === (y.by ?? null) && (x.check ?? null) === (y.check ?? null);
+export const sameCriterion = (x, y) => x.text === y.text && (x.by ?? null) === (y.by ?? null) && (x.check ?? null) === (y.check ?? null);
 const criterionKey = (x) => `${x.by ?? ''}|${x.check ?? ''}|${x.text}`;
 
 export function textOf(card) {

@@ -13,11 +13,11 @@ function tree(e) {
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'Receipts print.', '--c', '[see] a receipt prints', '--words', 'agreed']);
   e.ok(['add', 'the shop opens', '--kind', 'requirement', '--plain', 'The shop opens.', '--words', 'agreed']);
   e.ok(['add', 'doors open', '--kind', 'requirement', '--from', '4', '--plain', 'The doors open.', '--c', '[see] the doors open', '--words', 'agreed']);
-  e.ok(['add', 'the door handle', '--from', '5', '--plain', 'The handle is there.', '--c', '[see] ok', '--words', 'w']);
+  e.older(['add', 'the door handle', '--from', '5', '--plain', 'The handle is there.', '--c', '[see] ok', '--words', 'w']);
 }
 
-const idea = (e, title) => e.ok(['add', title, '--plain', `${title}.`, '--c', '[see] ok']);
-const task = (e, title) => e.ok(['add', title, '--plain', `${title}.`, '--c', '[see] ok']);
+const idea = (e, title) => e.older(['add', title, '--plain', `${title}.`, '--c', '[see] ok']);
+const task = (e, title) => e.older(['add', title, '--plain', `${title}.`, '--c', '[see] ok']);
 const changeItems = (o) => o.waiting.filter((it) => it.kind === 'change');
 
 test('the owner\'s list holds one item per change; stale requirements are one line with the count of requirements and of the cards behind them; changes agreed with no work are one line with a count; two changes that meet carry one line, and are a question only when they cannot both hold', withEnv({}, (e) => {
@@ -55,8 +55,8 @@ test('the owner\'s list holds one item per change; stale requirements are one li
   assert.equal(text.split('\n').filter((l) => /no work: nobody builds/.test(l)).length, 1, 'the changes agreed with no work are one line');
 
   e.ok(['add', 'more stale', '--kind', 'requirement', '--from', '4', '--plain', 'The windows open.', '--c', '[see] the windows open', '--words', 'agreed']);
-  e.ok(['add', 'the window latch', '--from', '10', '--plain', 'The latch is there.', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['add', 'the window glass', '--from', '10', '--plain', 'The glass is there.', '--c', '[see] ok', '--words', 'w']);
+  e.older(['add', 'the window latch', '--from', '10', '--plain', 'The latch is there.', '--c', '[see] ok', '--words', 'w']);
+  e.older(['add', 'the window glass', '--from', '10', '--plain', 'The glass is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '4', '--plain', 'The shop opens every day of the year.', '--words', 'cały rok']);
   const many = e.json(['owner']).stale;
   assert.deepEqual([many.requirements, many.cards], [[5, 10], [6, 11, 12]]);

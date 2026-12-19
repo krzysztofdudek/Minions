@@ -55,7 +55,7 @@ export function followEdits(b, req, was) {
   for (const c of b.cards.values()) {
     if (c.mark === 'dropped') continue;
     const set = {};
-    for (const k of RELINKED) if (c[k] && swap(c[k]) !== c[k]) set[k] = swap(c[k]);
+    if (!c.brings) for (const k of RELINKED) if (c[k] && swap(c[k]) !== c[k]) set[k] = swap(c[k]);
     const agreed = !!c.agreed?.parts && AGREED_RELINKED.some((k) => c.agreed.parts[k] && swap(c.agreed.parts[k]) !== c.agreed.parts[k]);
     const waiting = b.pendingChanges(c.id).some((ch) => ch.set && RELINKED.some((k) => typeof ch.set[k] === 'string' && swap(ch.set[k]) !== ch.set[k]));
     if (Object.keys(set).length || agreed || waiting) out.push({ do: 'card.edit', card: c.id, set, follows });

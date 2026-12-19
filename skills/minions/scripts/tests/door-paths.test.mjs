@@ -59,7 +59,7 @@ test('a card with no agreed requirement behind it is held at the hand-out, whoev
   refused(e, ['dispatch', String(held)], new RegExp(`card ${held} has no agreed requirement behind it: .*the owner's words alone take no card there: it stays in Ready; nothing is recorded`));
   assert.doesNotMatch(e.ok(['owner']), /waits for a requirement before anyone works it/);
   assert.equal(e.json(['owner']).unbacked, undefined);
-  refused(e, ['add', 'a thing already done', '--done', '--note', 'made', ...words], /taken in by nobody, the owner's words included/);
+  refused(e, ['add', 'a thing already done', '--done', '--note', 'made', ...words], /a card that changes the product holds no text of its own/);
 
   const wt = wtOf(out);
   commitFile(wt, 'working.txt', 'working\n', 'working');
@@ -137,7 +137,7 @@ test('every way back brings a card to Ready, where it meets the blocker of a car
   const moved = e.json(['list', 'cards']).cards.find((c) => c.title === 'moved card');
   wall(moved.no, 'requirements import');
 
-  e.ok(['add', 'print the footer', '--from', String(req), '--c', '[see] the footer prints', '--plain', 'A footer.']);
+  e.older(['add', 'print the footer', '--from', String(req), '--c', '[see] the footer prints', '--plain', 'A footer.']);
   const backed = lastNo(e);
   if (column(e, backed) !== 'ready') e.ok(['accept', String(backed), '--note', 'it builds the invoices', '--line', 'Stopka.']);
   assert.equal(column(e, backed), 'ready');
@@ -151,7 +151,7 @@ test('a fix for a check red on the target is handed out at once with nothing beh
   const { req } = tree(e);
   owner(e, ['engine', 'on']);
   owner(e, ['engine', 'off']);
-  owner(e, ['add', 'the menu', '--from', String(req), '--c', '[run] green', '--plain', 'A menu.', '--area', 'menu']);
+  e.older(['add', 'the menu', '--from', String(req), '--c', '[run] green', '--plain', 'A menu.', '--area', 'menu', ...words]);
   const menu = lastNo(e);
   commitFile(e.dir, 'broken', 'x\n', 'break it');
   const first = e.ok(['dispatch', String(menu)]);
@@ -211,7 +211,7 @@ test('at the first start under the rule, a requirement agreed before with every 
   owner(e, ['add', 'receipts', '--kind', 'requirement', '--from', String(top), '--plain', 'Receipts.']);
   const receipts = lastNo(e);
   const busy = named(e, 'receipts carry a footer', receipts, ['footer']);
-  owner(e, ['add', 'print the footer bold', '--from', String(busy), '--c', '[see] bold', '--plain', 'Bold.']);
+  e.older(['add', 'print the footer bold', '--from', String(busy), '--c', '[see] bold', '--plain', 'Bold.', ...words]);
   e.run(['run', 'fast']);
   assert.equal(e.events().filter((x) => x.do === 'door.start').length, 0, 'nothing marks the rule before the first start');
 
@@ -257,14 +257,14 @@ test('commits on the target that no card brought, and a pull request merged outs
   assert.match(gate, /2 commits not integrated/);
   assert.match(gate, /^not integrated: 2 commits on main that no card brought, since the rule that work stands under a requirement took hold \([0-9a-f]{7} [0-9a-f]{7}\); a card that stands under a requirement adopts them: .*land --here <card> --since [0-9a-f]{12}$/m);
 
-  owner(e, ['add', 'the menu', '--from', String(req), '--c', '[see] a menu', '--plain', 'A menu.', '--area', 'menu']);
+  e.older(['add', 'the menu', '--from', String(req), '--c', '[see] a menu', '--plain', 'A menu.', '--area', 'menu', ...words]);
   const out = e.ok(['dispatch', String(lastNo(e))]);
   commitFile(wtOf(out), 'menu.txt', 'menu\n', 'menu');
   const landed = e.run(['report', out.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wtOf(out) }).all;
   assert.match(landed, /^not integrated: 2 commits on main that no card brought/m, 'the next landing names them');
 
   const since = gate.match(/--since ([0-9a-f]{12})$/m)[1];
-  owner(e, ['add', 'adopt the hand work', '--from', String(req), '--c', '[see] adopted', '--plain', 'Adopted.']);
+  e.older(['add', 'adopt the hand work', '--from', String(req), '--c', '[see] adopted', '--plain', 'Adopted.', ...words]);
   const adopt = lastNo(e);
   e.ok(['land', '--here', String(adopt), '--since', since]);
   assert.doesNotMatch(e.run(['gate']).all, /not integrated/, 'once a backed card adopts them, nothing is left outside');

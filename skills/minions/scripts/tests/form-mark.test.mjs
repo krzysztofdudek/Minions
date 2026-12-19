@@ -12,7 +12,7 @@ function board(e) {
 }
 
 function add(e, title, ...more) {
-  e.ok(['add', title, '--plain', 'What you get.', ...more, ...words]);
+  e.older(['add', title, '--plain', 'What you get.', ...more, ...words]);
   return lastNo(e);
 }
 
