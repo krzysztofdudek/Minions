@@ -274,7 +274,7 @@ const NEVER_STARTED = (name) => ({ name, conclusion: 'cancelled', steps: [] });
 const PASSED_JOB = (name) => ({ name, conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] });
 const FAILED_JOB = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] });
 
-test('push: a red CI run whose only failed jobs GitHub never started files no defect: it is shown as ended without a result, said once, and a run that passes later replaces it', withEnv({}, async (e) => {
+test('push: a red CI run whose only failed jobs GitHub never started files no defect: GitHub is asked to run them again, and a run that passes later replaces it', withEnv({}, async (e) => {
   setup(e);
   bareRemote(e);
   const ci = fakeCi(e);
@@ -283,10 +283,11 @@ test('push: a red CI run whose only failed jobs GitHub never started files no de
   await landCard(e, 'make it', ci.env);
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), NEVER_STARTED('test (macos-latest, 20, 1/2)'), PASSED_JOB('test (ubuntu-latest)')]);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: GitHub could not start 2 jobs: test \\(macos-latest, 22, 2/2\\), test \\(macos-latest, 20, 1/2\\)`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next runs again: test \\(macos-latest, 22, 2/2\\), test \\(macos-latest, 20, 1/2\\) did not run: GitHub asked to run again \\(1 of 3\\)`));
+  assert.equal(ci.reruns(), 1, 'the run is asked once, for all its jobs that never ran');
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0, 'no defect is filed');
-  assert.deepEqual(of(e, 'ci').map((c) => [c.state, c.said]), [['ended', 'GitHub could not start 2 jobs: test (macos-latest, 22, 2/2), test (macos-latest, 20, 1/2)']]);
-  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: GitHub could not start 2 jobs: test \(macos-latest, 22, 2\/2\), test \(macos-latest, 20, 1\/2\)/);
+  assert.deepEqual(of(e, 'ci').map((c) => [c.state, c.asks]), [['going', 1]]);
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI running again/);
   assert.doesNotMatch(e.ok(['_engine', '--once'], { env: ci.env }), /CI of/, 'said once');
   assert.equal(of(e, 'ci').length, 1);
   ci.run(tip, 12, 'success', [PASSED_JOB('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)')]);
