@@ -50,6 +50,14 @@ B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch
 - D9 (lead) [card 21] holds over D6: <text>
 A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.
 
+## Where the code of your requirements is today   (only when a card comes from a requirement)
+requirement 12 · <title>: serves it on main at <commit>: 8 lines in 3 files
+  src/money.mjs: 1-4 9
+  src/fee.mjs: 1-6
+  … 1 more file: <command> impact 12 --lines
+requirement 13 · <title>: no line comes from it: no card under it has landed
+The lines are read from git as the target stands, for the requirements the cards come from (`impact <n> --lines` reads them the same way). Three files are named per requirement, and the command that prints the rest. The reads of the section share twenty seconds: a requirement that gets no answer in that time names the command instead (`the map gave no answer here: <command> impact 12 --lines`), and so does the hub's copy of a brief, which reads no lines. The section holds 1784 characters; a requirement past that names only its command.
+
 ## Pruned in reach of your cards        (only when a pruning in force reaches a card of the batch)
 - X1 on requirement 12 (<title>): <what is out> is out, the rest of the branch stays at work · why: <why> · knocked on 3 times
 - X2 on tag feature:x: the whole branch is out (<what is out>) · why: <why>

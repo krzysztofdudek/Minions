@@ -29,11 +29,48 @@ function hasTerminal() {
   }
 }
 
-export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout } = {}) {
+// a count, not a flag: a caller compares it before and after a read to tell whether the answer it built is whole
+let deadline = null;
+
+export function deadlineOf(ms) {
+  return { end: realMs() + ms, missed: 0 };
+}
+
+export function underDeadline(dl, fn) {
+  const outer = deadline;
+  deadline = dl;
+  try {
+    return fn();
+  } finally {
+    deadline = outer;
+  }
+}
+
+function limitOf(asked) {
+  if (!deadline) return asked;
+  const left = deadline.end - realMs();
+  if (left <= 0) return 0;
+  return asked ? Math.min(asked, left) : left;
+}
+
+function failureOf(cwd, args, res) {
+  const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);
+  e.git = res;
+  return e;
+}
+
+export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout: asked } = {}) {
   const kind = callKind(args);
+  const timeout = limitOf(asked);
   const key = kind === 'keep' && !input && !env && !timeout && !raw ? `${cwd}\0${args.join('\0')}` : null;
   const hit = key ? kept.get(key) : undefined;
   if (hit && realMs() - hit.at < KEPT_LIFE) return hit.res;
+  if (timeout === 0) {
+    deadline.missed += 1;
+    const none = { ok: false, code: null, out: '', err: 'no answer in time', timedOut: true };
+    if (!allowFail) throw failureOf(cwd, args, none);
+    return none;
+  }
   if (kind === 'write') forgetAnswers();
   let full;
   if (env) {
@@ -54,15 +91,12 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
     ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...argv], opts)
     : spawnSync('git', argv, { ...opts, timeout, detached: group });
   const timedOut = wrapped ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
+  if (timedOut && deadline) deadline.missed += 1;
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
   if (timedOut && group && r.pid) stopGroup(r.pid);
   const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: timedOut ? `no answer within ${Math.round(timeout / 1000)} s` : (r.stderr ?? '').trim(), timedOut };
   if (key && res.code !== null && !timedOut && (res.ok || allowFail)) kept.set(key, { at: realMs(), res });
-  if (!res.ok && !allowFail) {
-    const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);
-    e.git = res;
-    throw e;
-  }
+  if (!res.ok && !allowFail) throw failureOf(cwd, args, res);
   return res;
 }
 

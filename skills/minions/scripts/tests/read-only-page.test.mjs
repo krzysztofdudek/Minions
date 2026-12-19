@@ -44,6 +44,7 @@ function world(e, dir) {
   e.ok(['decide', 'keep it small', '--scope', 'worker', '--words', 'small'], at);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--tag', 'release:1', '--words', 'we promise this'], at);
   e.ok(['add', 'invoice totals', '--from', '6', '--c', '[see] ok', '--words', 'w'], at);
+  e.ok(['duty', 'add', '5', 'The contract is signed.', '--place', 'e-mail', '--to', 'the landlord'], at);
   e.ok(['prune', '--branch', '6', 'invoices on paper', '--why', 'all go by e-mail', '--words', 'bez papieru'], at);
 }
 
@@ -150,7 +151,7 @@ test('the board page and the hub change nothing when every control on the wall, 
       context.on('request', (r) => { if (r.method() !== 'GET') sent.push({ url: r.url(), body: r.postData() }); });
       const page = await context.newPage();
       const before = count();
-      for (const at of ['#/', '#/boards']) assert.ok((await pressAll(page, hub.url, at)).size >= 2, at);
+      for (const at of ['#/', '#/release', '#/boards']) assert.ok((await pressAll(page, hub.url, at)).size >= 2, at);
       assert.deepEqual(sent, [], 'the hub sends nothing');
       assert.equal(count(), before);
       await page.goto(hub.url + '#/boards');
