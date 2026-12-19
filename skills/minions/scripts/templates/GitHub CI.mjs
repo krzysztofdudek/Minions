@@ -3,6 +3,8 @@ import { launchSpec } from '../lib/runners.mjs';
 
 // The CI result of one pushed commit, read from GitHub with gh in the checkout. It prints one JSON object:
 // {"state":"passed"}, {"state":"red","failed":[{name,url,jobs,tests,files}]}, or {"state":"not answering","ended":true|false,"said":"…"};
+// a job that never ran (it has no step, and it was cancelled, timed out, failed or failed to start) is not red: an ended answer lists it in "notRun".
+// With MINIONS_PUSH_RERUN set to 1 the script asks GitHub to run such jobs again and answers {"state":"not answering","ended":false,"asked":[…]}.
 // it exits 1 with one line on stderr when it cannot answer, and 127 when gh is not installed on this machine.
 
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
@@ -41,7 +43,8 @@ const parse = (text) => {
     return null;
   }
 };
-const unstartedJob = (j) => j.conclusion === 'cancelled' && !(j.steps ?? []).length;
+const NOT_STARTED = new Set(['cancelled', 'timed_out', 'failure', 'startup_failure']);
+const notRunJob = (j) => NOT_STARTED.has(j.conclusion) && !(j.steps ?? []).length;
 
 function gh(args) {
   const launch = launchSpec(['gh', ...args], process.env);
@@ -92,20 +95,22 @@ function failedTestFiles(log) {
 function readFailed(r) {
   const view = gh(['run', 'view', String(r.databaseId), '--json', 'jobs']);
   const all = parse(view.out)?.jobs ?? [];
-  const jobs = all.filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
-  const unstarted = all.filter(unstartedJob).map((j) => String(j.name));
+  const jobs = all.filter((j) => FAILED.has(j.conclusion) && !notRunJob(j)).map((j) => String(j.name));
+  const notRun = all.filter(notRunJob).map((j) => ({ run: r.databaseId, job: j.databaseId, name: String(j.name) }));
   const log = gh(['run', 'view', String(r.databaseId), '--log-failed']);
   const tests = failedTests(log.out);
-  return { name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, files: failedTestFiles(log.out), unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0, id: r.databaseId };
+  return { name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, files: failedTestFiles(log.out), notRun, onlyNotRun: !jobs.length && !tests.length && notRun.length > 0, id: r.databaseId };
 }
 
 function endedAs(runs, failed) {
-  const named = (r) => {
-    const f = failed.find((x) => x.id === r.databaseId);
-    if (f?.onlyUnstarted) return `GitHub could not start ${plural(f.unstarted.length, 'job')}: ${cut(f.unstarted.join(', '), 160)}`;
-    return ENDED_AS.get(r.conclusion) ?? r.conclusion;
-  };
-  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map(named).filter(Boolean))].join(', ') || null;
+  const notRun = failed.filter((f) => f.onlyNotRun).flatMap((f) => f.notRun.map((j) => j.name));
+  const others = runs.filter((r) => !PASSED.has(r.conclusion) && !failed.some((f) => f.id === r.databaseId && f.onlyNotRun)).map((r) => ENDED_AS.get(r.conclusion) ?? r.conclusion);
+  return [...new Set([notRun.length ? `not run: ${cut(notRun.join(', '), 160)}` : null, ...others].filter(Boolean))].join(', ') || null;
+}
+
+function newerPush(branch, commit, pushedAt) {
+  const listed = ghList(['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status,createdAt', '--limit', '20'], 'gh run list');
+  return listed.some((r) => r.headSha !== commit && Date.parse(r.createdAt) > pushedAt);
 }
 
 function answer(o) {
@@ -135,9 +140,17 @@ function main() {
   const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
   if (runs.every((r) => PASSED.has(r.conclusion))) return answer({ state: 'passed', runs: shown });
   const failed = runs.filter((r) => FAILED.has(r.conclusion)).map(readFailed);
-  const red = failed.filter((f) => !f.onlyUnstarted);
-  if (!red.length) return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed), runs: shown });
-  return answer({ state: 'red', failed: red.map(({ name, url, jobs, tests, files }) => ({ name, url, jobs, tests, files })), runs: shown });
+  const red = failed.filter((f) => !f.onlyNotRun);
+  if (red.length) return answer({ state: 'red', failed: red.map(({ name, url, jobs, tests, files }) => ({ name, url, jobs, tests, files })), runs: shown });
+  const notRun = failed.flatMap((f) => f.notRun);
+  if (notRun.length && process.env.MINIONS_PUSH_RERUN === '1' && !newerPush(branch, commit, pushedAt)) {
+    for (const j of notRun) {
+      const r = gh(['run', 'rerun', String(j.run), '--job', String(j.job)]);
+      if (!r.ok) throw new Stop(`gh run rerun ended with an error: ${cut(r.err.split('\n')[0] ?? '', 160)}`);
+    }
+    return answer({ state: 'not answering', ended: false, said: `GitHub is asked to run again: ${cut(notRun.map((j) => j.name).join(', '), 160)}`, asked: notRun.map((j) => j.name), runs: shown });
+  }
+  return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed), ...(notRun.length ? { notRun: notRun.map((j) => j.name) } : {}), runs: shown });
 }
 
 try {

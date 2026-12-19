@@ -18,7 +18,7 @@ else if (args[0] === 'run' && args[1] === 'list') {
   const runs = state === 'none' ? [] : [{ databaseId: 7, name: 'ci', workflowName: 'CI', status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state === 'pending' ? '' : state, url: 'https://github.com/o/r/actions/runs/7' }];
   process.stdout.write(JSON.stringify(runs));
 } else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) {
-  process.stdout.write(JSON.stringify({ jobs: [{ name: 'test (windows-latest)', conclusion: 'failure' }, { name: 'test (ubuntu-latest)', conclusion: 'success' }] }));
+  process.stdout.write(JSON.stringify({ jobs: [{ name: 'test (windows-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }, { name: 'test (ubuntu-latest)', conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] }] }));
 } else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) {
   process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:00.1234567Z ✖ landing keeps the tip (12.3ms)\\n');
   process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:01.1234567Z not ok 3 - hub restarts on a new plugin\\n');
@@ -51,7 +51,10 @@ const ci = JSON.parse(fs.readFileSync(path.join(here, 'ci.json'), 'utf8'));
 if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stringify(args.includes('--commit') ? ci.runs[args[args.indexOf('--commit') + 1]] ?? [] : Object.values(ci.runs).flat().filter((r) => r.status !== 'completed')));
 else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
 else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
-else process.exit(1);
+else if (args[0] === 'run' && args[1] === 'rerun') {
+  for (const runs of Object.values(ci.runs)) for (const r of runs) if (String(r.databaseId) === args[2]) { r.status = 'in_progress'; r.conclusion = ''; }
+  fs.writeFileSync(path.join(here, 'ci.json'), JSON.stringify(ci));
+} else process.exit(1);
 `;
 
 export function fakeCi(e) {
@@ -66,7 +69,7 @@ export function fakeCi(e) {
   write();
   const run = (commit, id, conclusion, jobs, tests = []) => {
     answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'completed', conclusion, url: `https://github.com/o/r/actions/runs/${id}` }];
-    answers.jobs[id] = jobs;
+    answers.jobs[id] = jobs.map((j, i) => ({ databaseId: id * 100 + i, ...j }));
     answers.logs[id] = tests.map((t) => `not ok 1 - ${t}\n`).join('');
     write();
   };
@@ -84,8 +87,15 @@ export function fakeCi(e) {
         return 0;
       }
     },
+    reruns: () => {
+      try {
+        return fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter((l) => l.startsWith('run rerun')).length;
+      } catch {
+        return 0;
+      }
+    },
     red(commit, id, jobs, tests) {
-      run(commit, id, 'failure', jobs.map((name) => ({ name, conclusion: 'failure' })), tests);
+      run(commit, id, 'failure', jobs.map((name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] })), tests);
     },
   };
 }

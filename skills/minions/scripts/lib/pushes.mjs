@@ -15,6 +15,7 @@ const heldAt = processCache();
 const saidHeld = processCache();
 const POLL_MS = 60 * 1000;
 const MOST_FOLLOWED = 5;
+const MOST_ASKS = 3;
 // GitHub may take this long to list the run of a new push: a commit with no CI answer yet is not said to have no run before this has passed
 const NONE_AFTER_MS = 2 * 60 * 1000;
 
@@ -169,8 +170,10 @@ function heldBy(ctx, repo, dir, branch) {
 // The documented form of the answer (docs/Specification/11 The engine.md, step 2b): the command prints one JSON object
 // and exits 0. Exit 127 means the check cannot run on this machine: nothing waits. Any other exit, or output this reads
 // as nothing, means the CI is not followed and the push waits, and the command's first line says why.
-function askCi(ctx, b, dir, push) {
+function askCi(ctx, b, dir, push, rerun = false) {
   const env = { ...process.env, ...ctx.env, MINIONS_PUSH_COMMIT: push.commit, MINIONS_PUSH_BRANCH: push.branch, MINIONS_PUSH_REMOTE: push.remote, MINIONS_PUSH_AT: push.at ?? '' };
+  if (rerun) env.MINIONS_PUSH_RERUN = '1';
+  else delete env.MINIONS_PUSH_RERUN;
   const r = spawnSync(expandTemplates(ciCommand(b, dir)), { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.error || r.status !== 0) {
     const said = cut(String(r.stderr || '').trim().split('\n')[0] ?? '', 200) || r.error?.message || `ended with ${r.status ?? 'no exit code'}`;
@@ -190,7 +193,7 @@ function parseCi(text) {
     const failed = (Array.isArray(o.failed) ? o.failed : []).filter((f) => f && typeof f === 'object').map((f) => ({ name: String(f.name ?? ''), url: f.url ? String(f.url) : null, jobs: strings(f.jobs), tests: strings(f.tests), files: strings(f.files) }));
     return failed.length ? { state: 'red', failed, runs } : null;
   }
-  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs };
+  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), asked: strings(o.asked) };
   return null;
 }
 
@@ -492,6 +495,11 @@ export function followCi(ctx, repo) {
   }
 }
 
+// the count lives in the record, so a restart does not ask GitHub again past the limit
+function asksOf(b, repo, branch, commit) {
+  return b.events.reduce((n, e) => (e.do === 'ci' && e.commit === commit && e.branch === branch && (e.repo ?? null) === (repo ?? null) ? Math.max(n, e.asks ?? 0) : n), 0);
+}
+
 function readCi(ctx, repo, branch, dir) {
   const b = ctx.board();
   const ended = endedCommits(b, repo, branch);
@@ -538,9 +546,16 @@ function readCi(ctx, repo, branch, dir) {
   for (const push of unread) {
     if (!chosen.has(push)) continue;
     polledAt.set(pollKeyOf(push), realMs());
-    const ans = askCi(ctx, b, dir, push);
+    const asks = asksOf(b, repo, branch, push.commit);
+    const ans = askCi(ctx, b, dir, push, asks < MOST_ASKS);
     if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said, ans.state === 'absent');
     if (ans.state === 'not answering') {
+      if (ans.asked.length) {
+        const n = asks + 1;
+        const said = `${cut(ans.asked.join(', '), 160)} did not run: GitHub asked to run again (${n} of ${MOST_ASKS})`;
+        record(push, { state: 'going', said, asks: n });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs again: ${said}`;
+      }
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
       if (!ans.ended) {
         if (last?.state === 'blind' && !last.absent) {
@@ -557,9 +572,10 @@ function readCi(ctx, repo, branch, dir) {
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch}: no CI run came`;
       }
       if (!ans.said && last?.state !== 'blind' && last?.state !== 'going' && !last?.none) continue;
-      if (last?.state === 'ended' && !last.none && last.said === ans.said) continue;
-      record(push, { state: 'ended', runs: ans.runs, said: ans.said });
-      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${ans.said ? `: ${ans.said}` : ''}`;
+      const said = ans.notRun.length && asks >= MOST_ASKS ? `waiting for a runner: ${cut(ans.notRun.join(', '), 160)} (asked ${MOST_ASKS} times)` : ans.said;
+      if (last?.state === 'ended' && !last.none && last.said === said) continue;
+      record(push, { state: 'ended', runs: ans.runs, said });
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${said ? `: ${said}` : ''}`;
     }
     if (ans.state === 'passed') {
       record(push, { state: 'green', runs: ans.runs });
