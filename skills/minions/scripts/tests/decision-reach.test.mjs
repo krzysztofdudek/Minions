@@ -324,7 +324,7 @@ test('a default that names no card is built under by no batch: an answer against
   assert.doesNotMatch(e.ok(['show', 'B1']), /^built under:.*Q1/m);
   const out = e.ok(['answer', 'Q1', 'no, put it back', '--words', 'no, put it back']);
   assert.match(out, /the default was in force since/);
-  assert.doesNotMatch(out, /B1/);
+  assert.doesNotMatch(out, /(?<![\w-])B1(?!\w)/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
 }));
 
@@ -356,7 +356,7 @@ test('a ruling or a default that comes while a batch is in work is recorded as b
   e.ok(['decide', 'workers write short commit messages', '--scope', 'worker', '--by', 'lead']);
   const over = e.ok(['overturn', 'D1', 'the bundle shows the discount', '--words', 'the discount']);
   assert.match(over, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
-  assert.doesNotMatch(over, /B2/);
+  assert.doesNotMatch(over, /(?<![\w-])B2(?!\w)/);
   assert.match(e.ok(['show', 'B1']), /^built under: D1 D3 D4 Q1$/m);
 }));
 

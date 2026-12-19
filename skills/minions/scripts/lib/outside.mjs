@@ -106,11 +106,12 @@ export function surfaceAtTag(b, dir, version) {
   if (!tag) return { measured: false, why: `no tag v${version} or ${version} marks version ${version} in this repository` };
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-surface-'));
   try {
-    const archive = path.join(folder, 'version.tar');
-    if (!git(dir, ['archive', '--format=tar', '-o', archive, tag], { allowFail: true }).ok) return { measured: false, why: `git could not read the tag ${tag}`, tag };
     const copy = path.join(folder, 'copy');
     fs.mkdirSync(copy);
-    if (spawnSync('tar', ['-xf', archive, '-C', copy], { encoding: 'utf8', windowsHide: true }).status !== 0) return { measured: false, why: `tar could not unpack the tag ${tag}`, tag };
+    // no tar: GNU tar, which Windows often has first on its path, reads a drive letter as a host name; the tag's files go through a temporary index, so the repository's own index stays as it is
+    const env = { GIT_INDEX_FILE: path.join(folder, 'index') };
+    if (!git(dir, ['read-tree', `refs/tags/${tag}`], { allowFail: true, env }).ok) return { measured: false, why: `git could not read the tag ${tag}`, tag };
+    if (!git(dir, ['checkout-index', '--all', `--prefix=${copy.split(path.sep).join('/')}/`], { allowFail: true, env }).ok) return { measured: false, why: `git could not unpack the tag ${tag}`, tag };
     return { ...surfaceItems(b, copy), tag };
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });

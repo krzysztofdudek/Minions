@@ -60,8 +60,8 @@ A thread's agent runs the version of the plugin that was installed when its sess
 Every agent gets the same parts from the plugin:
 
 - **The skill** `skills/minions/SKILL.md`, which turns the session into the board's console.
-- **The session-start hook.** It runs `minions hook session-start --platform <name>` through `node`. When the folder holds a Minions record, the agent's first context is the board's state, beginning with `Minions board at <path>`. Without a record it prints nothing. When the tool fails, it prints nothing and exits 0. If the script itself is missing, `node` exits with an error. Claude Code and Cursor document that a failed session-start hook does not stop the session; the Copilot and Codex documentation does not say.
-- **The tool.** The last line of the session-start context gives its full command, `node "<plugin folder>/skills/minions/scripts/minions.mjs"`. In Claude Code you can also run it as plain `minions`.
+- **The session-start hook.** It runs `minions hook session-start --platform <name>` through `node`. When the folder holds a Minions record, the agent's first context is the board's state, whose first line holds the tool's full command and `Minions board at <path>`. Without a record it prints nothing. When the tool fails, it prints nothing and exits 0. If the script itself is missing, `node` exits with an error. Claude Code and Cursor document that a failed session-start hook does not stop the session; the Copilot and Codex documentation does not say.
+- **The tool.** The first line of the session-start context gives its full command, `node "<plugin folder>/skills/minions/scripts/minions.mjs"`. In Claude Code you can also run it as plain `minions`.
 - **Two agents**, `worker` and `reviewer`, for the agents that take them from a plugin. Each one tells the agent to run the brief command named in its prompt and follow only the brief. They name no model: whoever raises the agent picks it.
 
 The checks below were made on 4 December 2026, on Linux, unless a line says otherwise.

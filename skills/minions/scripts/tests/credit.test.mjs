@@ -127,7 +127,7 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
   const t3 = tick(e);
   assert.match(t3, /A3 worker w\d started on B\d/);
-  assert.doesNotMatch(t3, /A4/);
+  assert.doesNotMatch(t3, /(?<![\w-])A4(?!\w)/);
   assert.equal(of(e, 'agent.start')[2].attempt, 1);
   await settle(e);
   e.ok(['set', 'credit.pause', '30', '--words', 'wait again']);
@@ -139,7 +139,7 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
   const t5 = tick(e);
   assert.match(t5, /A4 worker w\d started/);
-  assert.doesNotMatch(t5, /A5/);
+  assert.doesNotMatch(t5, /(?<![\w-])A5(?!\w)/);
   assert.match(e.ok(['next']), /; A4 tries now$/m);
   fs.writeFileSync(path.join(e.dir, '..', 'go'), '');
   await settle(e);

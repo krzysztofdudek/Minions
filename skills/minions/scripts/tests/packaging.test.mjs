@@ -190,8 +190,8 @@ test('packaging: each hook command, run as written, prints nothing without a rec
         const some = run(board);
         assert.equal(some.status, 0, `${file} with a record`);
         const text = ENVELOPE[platform](JSON.parse(some.stdout));
-        assert.match(text, /^The tool: .+\nMinions board at /, file);
-        const tool = /^The tool: (.+)$/m.exec(text)?.[1];
+        assert.match(text, /^The tool: .+ Minions board at /, file);
+        const tool = /^The tool: (.+?)\.(?: |$)/m.exec(text)?.[1];
         assert.match(tool ?? '', /^(minions|node ".*minions\.mjs")$/, file);
         for (const long of text.match(/node "[^"]*minions\.mjs"/g) ?? []) assert.equal(long, tool, `${file}: a command names another tool than its first line`);
         assert.match(text, /Goal: packaging goal/, file);
@@ -283,7 +283,7 @@ test('packaging: the Antigravity session start injects the board from the sessio
       assert.equal(out.injectSteps.length, 1);
       assert.deepEqual(Object.keys(out.injectSteps[0]), ['systemMessage']);
       const text = out.injectSteps[0].systemMessage.systemMessage;
-      assert.ok(text.includes(`\nMinions board at ${board}.`), text.slice(0, 200));
+      assert.ok(text.includes(`Minions board at ${board}.`), text.slice(0, 200));
       assert.match(text, /Goal: antigravity goal/);
       assert.match(text, /^cards: /m);
     }

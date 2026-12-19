@@ -193,3 +193,51 @@ test('a record written before matters waited replays with its matters accepted a
   assert.equal(fold(events).find('card', 1).accepted, null);
   assert.equal(fold(events.map(({ matter, ...x }) => x)).find('card', 1).accepted.rule, 'open');
 }));
+
+test('only the owner\'s tick or his words close a matter for him, and an agent\'s matter closes by its report when every criterion it carries is met, and stays open when one is not', withEnv({}, (e) => {
+  tree(e);
+  owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Only you have the number.', '--c', '[owner] the price is agreed']);
+  owner(e, ['add', 'call the bank', '--for', 'owner', '--plain', 'Only you have the number.']);
+  owner(e, ['add', 'a note of prices', ...NOTE]);
+  owner(e, ['add', 'a note of rents', '--result', 'record', '--plain', PLAIN, '--c', '[owner] the rent is agreed']);
+  owner(e, ['add', 'a note of fees', '--result', 'record', '--plain', PLAIN, '--c', '[see] fees are listed', '--c', '[owner] the fee is agreed']);
+  owner(e, ['add', 'a mock of the till', '--result', 'show', '--plain', PLAIN, '--c', '[see] the till shows the total']);
+
+  refused(e, ['done', '5', '--note', 'called'], /closing card 5, the owner's own task is the owner's: it needs his exact words/);
+  refused(e, ['tick', '5', '1'], /a tick is the owner's: it needs his exact words/);
+  refused(e, ['dispatch', '5'], /card 5 is the owner's own task: he does it himself, and nobody is sent to it/);
+  e.ok(['see', '5']);
+  assert.equal(card(e, 5).column, 'owner', 'a look at his own task does not close it');
+  owner(e, ['tick', '5']);
+  assert.equal(card(e, 5).column, 'done', 'his tick closes it');
+  refused(e, ['done', '6', '--note', 'called'], /closing card 6, the owner's own task is the owner's: it needs his exact words/);
+  owner(e, ['done', '6', '--note', 'the rate is agreed']);
+  assert.equal(card(e, 6).column, 'done', 'his words close it');
+
+  const wt7 = wtOf(e.ok(['dispatch', '7']));
+  refused(e, ['done', '7', '--note', 'printed'], /card 7 is in B1: it is done by its report/);
+  e.ok(['report', 'B1', '-'], { cwd: wt7, input: JSON.stringify({ cards: { 7: { state: 'done', proof: 'the prices', doc: '# Prices' } } }) });
+  assert.equal(card(e, 7).column, 'checking', 'its [see] criterion waits for someone else to look');
+  owner(e, ['see', '7']);
+  assert.equal(card(e, 7).column, 'done', 'the look meets it');
+
+  owner(e, ['tick', '8', '1']);
+  const wt8 = wtOf(e.ok(['dispatch', '8']));
+  e.ok(['report', 'B2', '-'], { cwd: wt8, input: JSON.stringify({ cards: { 8: { state: 'done', proof: 'the rent', doc: '# Rents' } } }) });
+  assert.equal(card(e, 8).column, 'done', 'its criterion met before the report, the report closes it');
+
+  const wt9 = wtOf(e.ok(['dispatch', '9']));
+  e.ok(['report', 'B3', '-'], { cwd: wt9, input: JSON.stringify({ cards: { 9: { state: 'done', proof: 'the fees', doc: '# Fees' } } }) });
+  assert.equal(card(e, 9).column, 'checking', 'its [owner] criterion waits for his tick');
+  owner(e, ['see', '9']);
+  assert.equal(card(e, 9).column, 'checking', 'the look alone does not meet its [owner] criterion');
+  owner(e, ['tick', '9', '2']);
+  assert.equal(card(e, 9).column, 'done', 'with every criterion met it closes');
+
+  const wt10 = wtOf(e.ok(['dispatch', '10']));
+  commitFile(wt10, 'till.txt', 'till\n', 'till');
+  e.ok(['report', 'B4', '-'], { cwd: wt10, input: JSON.stringify({ cards: { 10: { state: 'done', proof: 'the till' } }, links: ['http://example.invalid/till'] }) });
+  assert.equal(card(e, 10).column, 'checking', 'a shown result waits for a look');
+  owner(e, ['see', '10']);
+  assert.equal(card(e, 10).column, 'done', 'the look closes it');
+}));
