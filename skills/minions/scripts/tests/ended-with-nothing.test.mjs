@@ -41,6 +41,7 @@ test("a rule ended with nothing in its place leaves no rule in force: no brief, 
   assert.doesNotMatch(e.ok(['list', 'decisions']), /one invoice per mail|no longer holds/);
   const state = e.json(['board']);
   assert.deepEqual(state.rules, []);
+  assert.deepEqual(state.rulesEnded.map((r) => [r.label, r.ended]), [['D1', 'ended by D2']]);
   assert.deepEqual(e.json(['list', 'decisions']).decisions, []);
   assert.match(e.ok(['show', 'D1']), /^ended with the owner's words "no rule, drop it"$/m);
   assert.match(e.ok(['show', 'D2']), /^ended · /m);
