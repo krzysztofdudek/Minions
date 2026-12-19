@@ -22,13 +22,19 @@ if (mode === 'down') {
   process.stderr.write('HTTP 502: Bad Gateway\\n');
   process.exit(1);
 } else if (a[0] === 'run' && a[1] === 'list' && a.includes('--commit')) {
-  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [], behind: [run('failure')], replaced: [run('', 'queued')], superseded: [] }[mode] ?? []);
+  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [], behind: [run('failure')], replaced: [run('', 'queued')], superseded: [], unstarted: [run('failure')], 'unstarted-refused': [run('failure')], 'unstarted-newer': [run('failure')], lagging: [run('', 'in_progress')], raced: [run('', 'in_progress')] }[mode] ?? []);
 } else if (a[0] === 'run' && a[1] === 'list') {
-  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : mode === 'behind' ? [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }] : mode === 'replaced' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'queued', createdAt: '2020-01-01T00:00:00Z' }, { databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : mode === 'superseded' ? [{ databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
+  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : mode === 'behind' ? [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }] : mode === 'replaced' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'queued', createdAt: '2020-01-01T00:00:00Z' }, { databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : mode === 'superseded' || mode === 'unstarted-newer' ? [{ databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : mode === 'raced' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'completed', createdAt: '2020-01-01T00:00:00Z' }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
 } else if (a[0] === 'run' && a[1] === 'view' && a.includes('--json')) {
-  out({ jobs: [{ name: 'test (ubuntu)', conclusion: 'failure', steps: [{}] }, { name: 'lint', conclusion: 'cancelled', steps: [] }] });
+  out({ jobs: String(mode).startsWith('unstarted') ? [{ databaseId: 21, name: 'lint', conclusion: 'cancelled', steps: [] }, { databaseId: 22, name: 'build', conclusion: 'timed_out', steps: [] }, { databaseId: 23, name: 'deploy', conclusion: 'failure', steps: [] }, { databaseId: 24, name: 'test (ubuntu)', conclusion: 'success', steps: [{}] }] : [{ databaseId: 1, name: 'test (ubuntu)', conclusion: 'failure', steps: [{}] }, { databaseId: 2, name: 'lint', conclusion: 'cancelled', steps: [] }] });
 } else if (a[0] === 'run' && a[1] === 'view') {
-  process.stdout.write('test (ubuntu)\\tRun\\t2026-12-13T10:00:00.1Z not ok 2 - hub restarts\\n');
+  if (!String(mode).startsWith('unstarted')) process.stdout.write('test (ubuntu)\\tRun\\t2026-12-13T10:00:00.1Z not ok 2 - hub restarts\\n');
+} else if (a[0] === 'run' && a[1] === 'rerun') {
+  fs.appendFileSync(process.env.GH_LOG, a.join(' ') + '\\n');
+  if (mode === 'unstarted-refused') {
+    process.stderr.write('HTTP 403: This workflow is already running\\n');
+    process.exit(1);
+  }
 } else if (a[0] === 'pr' && a[1] === 'view') {
   out({ state: 'OPEN', mergeStateStatus: 'CLEAN', statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }] });
 } else if (a[0] === 'api') {
@@ -109,6 +115,43 @@ test('GitHub CI: a push that a newer push took its place before GitHub started i
   assert.deepEqual(ci('superseded'), taken, 'a commit GitHub never listed');
   assert.deepEqual(ci('replaced'), taken, 'a queued run of a commit that a newer run replaced');
   assert.equal(ci('red', 'd00d').state, 'red', 'the newer push is answered as before');
+}));
+
+test('GitHub CI: a job that never ran is not red and is named as not run; asked to run again, the script asks once for its run, and not when a newer push took its commit\'s place', withEnv({}, (e) => {
+  const gh = fakeGh(e);
+  const log = path.join(e.base, 'gh-calls.txt');
+  const ci = (mode, rerun = false) => JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: mode, GH_LOG: log, ...(rerun ? { MINIONS_PUSH_RERUN: '1' } : {}), MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() }).out);
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  const ended = ci('unstarted');
+  assert.deepEqual([ended.state, ended.ended, ended.said, ended.notRun], ['not answering', true, 'not run: lint, build, deploy', ['lint', 'build', 'deploy']]);
+  assert.deepEqual(calls(), [], 'without the rerun the script asks GitHub for nothing');
+  const asked = ci('unstarted', true);
+  assert.deepEqual([asked.state, asked.ended, asked.asked], ['not answering', false, ['lint', 'build', 'deploy']]);
+  assert.deepEqual(calls(), ['run rerun 7 --failed'], 'the run is asked once, for all of its jobs');
+  const taken = ci('unstarted-newer', true);
+  assert.deepEqual([taken.state, taken.ended, taken.notRun], ['not answering', true, ['lint', 'build', 'deploy']]);
+  assert.equal(calls().length, 1, 'a commit that a newer push took its place is not asked again');
+  const red = ci('red', true);
+  assert.deepEqual([red.state, red.failed.map((f) => f.jobs)], ['red', [['test (ubuntu)']]]);
+  assert.equal(calls().length, 1, 'a red run asks for nothing again');
+}));
+
+test('GitHub CI: when GitHub refuses the ask, the script answers ended with its jobs under refused, and does not fail', withEnv({}, (e) => {
+  const gh = fakeGh(e);
+  const log = path.join(e.base, 'gh-calls.txt');
+  const r = ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: 'unstarted-refused', GH_LOG: log, MINIONS_PUSH_RERUN: '1', MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() });
+  assert.equal(r.code, 0, r.err);
+  const answered = JSON.parse(r.out);
+  assert.deepEqual([answered.state, answered.ended, answered.refused], ['not answering', true, ['lint', 'build', 'deploy']]);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), ['run rerun 7 --failed'], 'the refused ask is the one call');
+}));
+
+test('GitHub CI: a run of the commit that its own list shows going, which the branch list does not show going, is answered ended with the run it read, so no CI run is said to have come', withEnv({}, (e) => {
+  const gh = fakeGh(e);
+  const ci = (mode) => JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: mode, MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: '2020-01-01T00:00:00.000Z' }).out);
+  const read = { state: 'not answering', ended: true, runs: [{ id: 7, name: 'CI', conclusion: '', url: 'https://github.com/o/r/actions/runs/7' }] };
+  assert.deepEqual(ci('lagging'), read, 'the branch list shows no run of the commit');
+  assert.deepEqual(ci('raced'), read, 'the run ended between the two lists');
 }));
 
 test('GitHub pull request: the ready script reads the gates, the review threads not resolved and whether the forge lets the pull request be merged', withEnv({}, (e) => {
