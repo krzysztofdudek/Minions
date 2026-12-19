@@ -6,7 +6,7 @@ It must never fail a session: on any error it prints nothing and exits 0. For an
 It finds the record from the folder in the hook input: the `cwd`, and for antigravity the `cwd` else the first of `workspacePaths`.
 
 No record: prints nothing (antigravity: `{}`).
-A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor, `injectSteps[0].systemMessage.systemMessage` for antigravity).
+A record: prints the context below, cut to 6000 characters (what the cut leaves out is set out in the paragraph that starts `When the context is too long`), in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor, `injectSteps[0].systemMessage.systemMessage` for antigravity).
 A record whose event files hold 1 MB or more is not folded in the session start, which must print within 2 seconds whatever the length of the record.
 Its page is kept in `local/pages/<key>.json`, the key made from the caller's `MINIONS_BY` and the folder, with the copy of the tool that made it, when, and the length of each event file it was made from.
 A page this copy of the tool made from every event the record holds is printed as it is.
@@ -15,7 +15,7 @@ A page not ready by then: the start prints the last page kept, under a first lin
 The process goes on after the start ends, so the next start finds the page made. At most 16 pages are kept, the oldest removed first.
 Each group of rules is the newest first.
 Each open tag that has rules in force gets one line under `rules on open tags:`, with how many rules name it and the command that prints them. A tag in a closed branch gets none.
-When the context is too long, tag lines are left out first, then rule lines, the oldest first, then the boundaries; a line says how many more `list tags` or `list decisions` prints.
+When the context is too long, the moves are left out first, from the last up, then the lines of work in progress, from the last up. The boundaries, the rules and the tag lines are never left out: when they alone pass the limit, a line says that nothing else is left to drop. A cut context says how many moves and lines of work it left out, and its closing line names `next`, which prints the page whole.
 
 ```
 The tool: <the tool's own name, as in section 5>

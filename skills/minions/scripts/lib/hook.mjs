@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { spawn } from './spawns.mjs';
 import { locateRoot, isRecord } from './root.mjs';
-import { digest, consoleRules, openTagRules } from './views.mjs';
+import { digest, consoleRules, openTagRules, movesText } from './views.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
@@ -25,6 +25,10 @@ function workspaceOf(platform, input, cwd) {
 }
 
 const LIMIT = 6000;
+
+const CLOSING = 'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.';
+const NOTHING_LEFT = `Nothing else is left to drop: the lines that stay pass ${LIMIT} characters.`;
+const amount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export const OUTSIDE_PART = 'A session that is not the console';
 
@@ -75,30 +79,37 @@ function sessionBody(ctx, limit) {
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);
   const tags = openTagRules(b).map(({ tag, count }) => `- tag ${tag}: ${count === 1 ? '1 rule' : `${count} rules`} (${ctx.m} rules tag:${tag})`);
-  const section = (title, list, kept, more = `${ctx.m} list decisions`) => {
-    if (!list.length) return [];
-    const left = list.length - kept;
-    return [title, ...list.slice(0, kept), ...(left ? [`… ${left} more: ${more}`] : [])];
-  };
-  const text = (kept) => [
+  const section = (title, list) => (list.length ? [title, ...list] : []);
+  const page = (moves, work, before, closing) => [
     ...lines,
     ...d.parts.loop,
     ...(isConsole(ctx) ? [`Stopping the board's agents: ${stopIntents()}.`] : []),
-    ...section('Boundaries:', boundaries, kept.boundaries),
-    ...section('rules for you:', rules, kept.rules),
-    ...section('rules on open tags:', tags, kept.tags, `${ctx.m} list tags`),
+    ...section('Boundaries:', boundaries),
+    ...section('rules for you:', rules),
+    ...section('rules on open tags:', tags),
     ...d.parts.owner,
-    ...d.parts.work,
-    ...d.parts.moves,
-    'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.',
+    ...work,
+    ...moves,
+    ...before,
+    closing,
   ].join('\n');
-  const kept = { boundaries: boundaries.length, rules: rules.length, tags: tags.length };
-  const fits = () => text(kept).length <= limit;
-  while (!fits() && kept.tags) kept.tags--;
-  while (!fits() && kept.rules) kept.rules--;
-  while (!fits() && kept.boundaries) kept.boundaries--;
-  const out = text(kept);
-  return out.length > limit ? out.slice(0, limit - 1) + '…' : out;
+  const whole = page(d.parts.moves, d.parts.work, [], CLOSING);
+  if (whole.length <= limit) return whole;
+  // the moves go first, from the last up, then the lines of work in progress; no boundary, rule or tag line is ever left out
+  const shownMoves = (k) => (d.moves.length && !k ? [] : movesText(d.moves.slice(0, k)));
+  const cut = (k, j, nothingLeft) => {
+    const movesOut = d.moves.length - k;
+    const workOut = d.parts.work.length - j;
+    const leftOut = movesOut || workOut
+      ? [`Left out to fit ${LIMIT} characters: ${[movesOut && amount(movesOut, 'move', 'moves'), workOut && amount(workOut, 'line of work in progress', 'lines of work in progress')].filter(Boolean).join(' and ')}.`]
+      : [];
+    return page(shownMoves(k), d.parts.work.slice(0, j), nothingLeft ? [...leftOut, NOTHING_LEFT] : leftOut, `${CLOSING} ${ctx.m} next prints the page whole.`);
+  };
+  let k = Math.min(9, d.moves.length);
+  let j = d.parts.work.length;
+  while (cut(k, j, false).length > limit && k > 0) k--;
+  while (cut(k, j, false).length > limit && j > 0) j--;
+  return cut(k, j, cut(k, j, false).length > limit);
 }
 
 function bodyLimit(ctx) {

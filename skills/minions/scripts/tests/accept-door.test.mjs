@@ -196,7 +196,10 @@ test('his own task and work that is shown or recorded pass the door, and making 
   owner(e, ['add', 'print the footer', '--from', '3', '--c', '[see] the footer prints', '--plain', 'A footer.']);
   assert.match(e.run(['edit', '7', '--result', 'show', '--by', 'agentA']).all, /changing where the result of card 7 goes is the console's: this call comes from agentA/);
   assert.match(e.run(['edit', '7', '--for', 'owner', '--by', 'agentA']).all, /making card 7 the owner's own task is the console's: this call comes from agentA/);
-  assert.match(e.ok(['edit', '7', '--result', 'show']), /^7 edited: result, on/m);
+  const held = e.run(['edit', '7', '--result', 'show']);
+  assert.match(held.all, /card 7 is a matter, work that does not change the product .*, and names requirement 3: a matter names no requirement and stands outside the tree; nothing is recorded/);
+  assert.match(held.all, /^try: .*edit 7 --result show --unfrom 3$/m);
+  assert.match(e.ok(['edit', '7', '--result', 'show', '--unfrom', '3']), /^7 edited: result, on, from_cards/m);
   assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined]);
 }));
 

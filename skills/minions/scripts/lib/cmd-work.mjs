@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, remadeCopy, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
 import { leftovers } from './leftovers.mjs';
 import { gatesAfter } from './gates.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
@@ -74,12 +74,14 @@ export function cmdBrief(ctx) {
     ent = r.batch;
     adopted = r.lines.length ? { worktree: ent.worktree, branch: ent.branch } : null;
   }
+  const remade = ent.kind_ === 'batch' ? remadeCopy(ctx, ent, { not: 'cannot be briefed', again: ctx.retry() }) : null;
+  if (remade) ctx.out(remade);
   if (ent.kind_ === 'batch' && ent.bring && ent.worktree && !adopted) {
     const top = topLevel(ctx.cwd);
     if (top && !samePath(top, ent.worktree) && samePath(commonDir(top), commonDir(ent.worktree))) ctx.out(`B${ent.no} lives in ${ent.worktree}, on branch ${ent.branch}: this checkout is not taken; work there`);
   }
   const text = brief(ctx, ent, { code: ctx.args.get('code') ?? null, fromEnv: code != null && !ctx.args.has('code') });
-  if (ctx.json) return { label: ctx.board().label(ent), brief: text, adopted };
+  if (ctx.json) return { label: ctx.board().label(ent), brief: text, adopted, remade };
   ctx.out(text);
 }
 
