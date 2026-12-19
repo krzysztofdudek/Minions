@@ -48,7 +48,7 @@ const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
 const ci = JSON.parse(fs.readFileSync(path.join(here, 'ci.json'), 'utf8'));
-if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stringify(ci.runs[args[args.indexOf('--commit') + 1]] ?? []));
+if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stringify(args.includes('--commit') ? ci.runs[args[args.indexOf('--commit') + 1]] ?? [] : Object.values(ci.runs).flat().filter((r) => r.status !== 'completed')));
 else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
 else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
 else process.exit(1);
@@ -73,6 +73,17 @@ export function fakeCi(e) {
   return {
     env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
     run,
+    going(commit, id) {
+      answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'in_progress', conclusion: '', url: `https://github.com/o/r/actions/runs/${id}` }];
+      write();
+    },
+    calls: () => {
+      try {
+        return fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter(Boolean).length;
+      } catch {
+        return 0;
+      }
+    },
     red(commit, id, jobs, tests) {
       run(commit, id, 'failure', jobs.map((name) => ({ name, conclusion: 'failure' })), tests);
     },
