@@ -260,6 +260,7 @@ A card filed before this rule keeps its own text. So does a card on a board that
 A requirement marked as being about the form of the code (`form`; his words alone set the mark and take it off) gives no line in a version's section or in the release note, whether it was added, changed, fixed or retired. Its cards go out with the version as any other card does, and `release` names the requirements it left out, so he sees what the mark holds back.
 Product work becomes a matter once its links to requirements are taken back in the same edit (`edit 7 --result record --unfrom 3`). When it went into Ready without the owner's words, that edit needs his words, or a rule of his that selects the matter.
 6.2 says who lets a matter into work.
+A matter from which something goes out to people or to another system holds that as its items, and they decide when it closes (6.8).
 Neither `show` nor `record` is worked in place (`--here`) or attached with `land --here`.
 
 - **show.**
@@ -609,4 +610,21 @@ The owner's table says when such a change is owed and in what words; the board r
   `duty done <n> --note "<what was done outside>"` and `duty skip <n> --why "…"` close one; anybody may, with no words, since the one who has access does it.
   The tool closes a duty by itself only to replace or withdraw it, as above, and never contacts the system.
   An open duty stays open when its line is taken off.
-- An open duty never waits on the owner: `next`, `owner`, the session start, `board --json` and the page show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+- An open duty of the table never waits on the owner: `next`, `owner`, the session start, `board --json` and the page show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+
+**What goes out from a matter.** A matter (6.1) from which something goes out, such as a message, a comment or a post, holds one item for each thing. An item is a duty too, with a number of the same kind (`O3`), and the tool sends none of them.
+
+- `duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>"` files one, and anybody may, when they find one is needed. The text is kept as given, with every line and space of it; `-` reads it from standard input.
+  An item on a card that changes the product, or on a requirement, is refused with nothing recorded, and so is one on a matter that is done or dropped. An edit that would turn a matter with items into product work is refused.
+- An item is in one stage: it waits for the owner's yes; it is agreed and not out; or it is out, with when and where.
+- `duty agree <n> --read <mark> --words "…"` records his yes, and nothing else does: an item filed or changed with his words waits all the same.
+  The mark stands for the text, the place and whom it goes to, as `show O<n>` and `duties` give it. A missing mark, and one of an earlier text, is refused, and the refusal prints the item as it reads now.
+- `duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]` changes an item that is not out. Any change takes his yes back. An edit that changes nothing records nothing.
+- `duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]` records an agreed item as out, by whoever sent it, or by an agent the owner told that he sent it himself. Without `--at` it went out now. An item that waits for his yes is refused.
+- `duty skip <n> --why "…"` turns an item down or gives it up, and it is no item of the matter any more. Once he agreed it, that takes his words.
+- An act on an item that another process changed since it was read is refused.
+- A matter with items closes by itself in the write that leaves all of them out, one or more, whatever its criteria and its batch still wait for. That is the write that records the last one as out, or that turns down the last one left beside those out.
+  It never closes before: its report and its criteria leave it in `checking`, and `done` and the tick that closes the owner's own task are refused while an item is still to go out.
+  When every item was turned down nothing went out, and the matter closes as any other does. One he sent back (`return`) is open again; what went out before does not close it.
+- The items of a dropped matter are listed nowhere and cannot be agreed. `send` refuses a matter with an item still to go out, since his yes stays on this board.
+- `duties` lists the items still to go out beside the duties, each with its stage and the command that moves it. `next` and `owner` print them in a block of their own (`to go out: 1 item for the owner's yes, 1 agreed, for a caller with access to the place`), and `show <matter>` prints all of them.
