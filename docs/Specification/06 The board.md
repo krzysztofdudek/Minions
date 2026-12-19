@@ -622,7 +622,8 @@ The owner's table says when such a change is owed and in what words; the board r
   The mark stands for the text, the place and whom it goes to, as `show O<n>` and `duties` give it. A missing mark, and one of an earlier text, is refused, and the refusal prints the item as it reads now.
 - `duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]` changes an item that is not out. Any change takes his yes back. An edit that changes nothing records nothing.
 - `duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]` records an agreed item as out, by whoever sent it, or by an agent the owner told that he sent it himself. Without `--at` it went out now. An item that waits for his yes is refused.
-- `duty skip <n> --why "…"` turns an item down or gives it up, and it is no item of the matter any more. Once he agreed it, that takes his words.
+- `duty skip <n> --why "…" [--read <mark>]` turns an item down or gives it up, and it is no item of the matter any more. Once he agreed it, that takes his words. With `--read` it is refused when the item reads otherwise than the mark says.
+- The hub lists the items of every board of the machine on one screen, `To release`, where he agrees or turns down each one himself (10.1.1).
 - An act on an item that another process changed since it was read is refused.
 - A matter with items closes by itself in the write that leaves all of them out, one or more, whatever its criteria and its batch still wait for. That is the write that records the last one as out, or that turns down the last one left beside those out.
   It never closes before: its report and its criteria leave it in `checking`, and `done` and the tick that closes the owner's own task are refused while an item is still to go out.

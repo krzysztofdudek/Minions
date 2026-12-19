@@ -230,6 +230,16 @@ async function crowded(cdp, page) {
   await page.evaluate(() => scrollTo(0, 0));
   await sleep(300);
 
+  await click(main, '[data-k="tab-release"]');
+  await page.waitForSelector('.item .ltext');
+  await audit(cdp, page, 'hub to release');
+  await shot(page, 'hub-release');
+  await click(main, '[data-act="reldown"]');
+  await page.waitForSelector('#rel-why');
+  await audit(cdp, page, 'turning a text down');
+  await shot(page, 'hub-turn-down');
+  await click(main, '[data-k="confirm-no"]');
+
   await click(main, '[data-k="tab-boards"]');
   await sleep(400);
   await audit(cdp, page, 'hub boards');

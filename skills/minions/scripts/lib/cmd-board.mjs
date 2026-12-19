@@ -1978,8 +1978,11 @@ export function cmdAccept(ctx) {
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
   }
-  const under = underArg(ctx, cards);
   const fresh = cards.filter((c) => !c.accepted);
+  const agreed = fresh.filter((c) => c.kind === 'requirement');
+  // a requirement this act agrees counts as agreed while the act's other cards are judged: one yes takes both in
+  if (agreed.length && agreed.length < fresh.length) ctx.judgeAfter([{ do: 'card.accept', cards: agreed.map((c) => c.id), tests: OWN_TESTS }]);
+  const under = underArg(ctx, cards);
   const { ok, held } = sortAtDoor(ctx, fresh, { under, words: ctx.isOwner });
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
   if (held.length && !ok.length && !again.length) throw doorRefusal(ctx, held);
@@ -1991,6 +1994,8 @@ export function cmdAccept(ctx) {
   const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
+  // the act records what it judged, so the board reads the record from here on
+  ctx.ahead = null;
   ctx.append([
     ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),

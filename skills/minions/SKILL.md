@@ -50,7 +50,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Question.** A question to the owner in five parts: the question, what he needs to know, two to four options, the one recommended and why, what happens meanwhile. Until he answers, the work goes on with its default, or the cards it names wait.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** A card's sentences for the owner, which a card filed without his words needs (`--plain`, item 2 of Shaping the board).
-- **His views.** `minions serve` shows the board page, whose main view is the wall; the hub (`minions hub`) shows every board of the machine, and For you is its list of what waits on him. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
+- **His views.** `minions serve` shows the board page, whose main view is the wall; the hub (`minions hub`) shows every board of the machine, For you is its list of what waits on him, and on To release he agrees or turns down what goes out. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
 - **Labels.** A card is its number; `B` batch, `Q` question and the rest: The commands, under Labels.
 - **Safe point.** A moment when an agent has committed all it has; an agent asked to stop commits there and ends.
 
