@@ -158,7 +158,7 @@ test('with deliver pr a report of a batch with no checkout yet tells its worker 
   e.ok(['dispatch', '1', '--bring']);
   const r = e.run(['report', 'B1', '--done', 'all']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /on a new branch from origin\/main, work and commit there/);
+  assert.match(r.all, /on a new branch from origin\/main, then works, commits and reports there/);
 }));
 
 test('a landing that must check the batch\'s worktree is refused while it holds uncommitted changes, and keeps them', withEnv({}, (e) => {

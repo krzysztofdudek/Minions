@@ -753,7 +753,7 @@ function reportBatch(ctx, batch, data) {
     throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
   }
   if (workGone(ctx, batch)) throw new Refusal(`B${batch.no} cannot be reported: ${workGoneText(batch)}; cancel it, and its cards go back to Ready`, workGoneMove(ctx, batch));
-  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${startOf(b, batch)}, work and commit there, then report`);
+  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: its worker's first brief takes a checkout of its own: it runs ${ctx.cmd(`brief B${batch.no}`)} in a worktree on a new branch from ${startOf(b, batch)}, then works, commits and reports there`);
   const wt = batch.worktree;
   const tracked = !!topLevel(wt);
   const inGit = !batch.own && tracked;
@@ -3584,7 +3584,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   if (nb.engine.on && !hand) {
     const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
     const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no server or hub drives it now: its worker ${w} starts only once one does (${ctx.m} serve, or ${ctx.m} hub)`;
-    return told([head, `${starts}: raise no agent for it yourself; to keep it with this session, take it over with --hand instead`]);
+    return told([head, `${starts}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
   }
   return told(spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,
