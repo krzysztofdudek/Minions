@@ -211,7 +211,10 @@ test('a brief the map cannot answer in time names the command for the lines, and
   process.env.MINIONS_TEST_GIT_PATH = was;
   process.env.PATH = `${dir}${path.delimiter}${was}`;
   try {
-    assert.match(e.ok(['brief', batchOf(e, rate)]), /^requirement 2 · invoices show the tax: the map gave no answer here: .*impact 2 --lines$/m);
+    const started = Date.now();
+    const text = e.ok(['brief', batchOf(e, rate)]);
+    assert.ok(Date.now() - started < 100000, 'the brief does not wait for a git answer that never comes');
+    assert.match(text, /^requirement 2 · invoices show the tax: the map gave no answer here: .*impact 2 --lines$/m);
   } finally {
     process.env.PATH = was;
     delete process.env.MINIONS_TEST_GIT_PATH;
