@@ -746,7 +746,7 @@ function reportBatch(ctx, batch, data) {
     throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
   }
   if (workGone(ctx, batch)) throw new Refusal(`B${batch.no} cannot be reported: ${workGoneText(batch)}; cancel it, and its cards go back to Ready`, workGoneMove(ctx, batch));
-  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${startOf(b, batch)}, work and commit there, then report`);
+  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: its worker's first brief takes a checkout of its own: it runs ${ctx.cmd(`brief B${batch.no}`)} in a worktree on a new branch from ${startOf(b, batch)}, then works, commits and reports there`);
   const wt = batch.worktree;
   const tracked = !!topLevel(wt);
   const inGit = !batch.own && tracked;

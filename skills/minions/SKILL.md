@@ -66,6 +66,16 @@ Find yourself here before you act.
 - **engine**: no agent, the process that raises them.
 - **someone outside**: a person asked what is not the owner's (`ask --to outside`); his reply is never the owner's words.
 
+**Who does what, engine on or off.** The console never carries a card itself, not even with `dispatch --here`: a worker does.
+
+| Duty | Engine on | Engine off |
+|---|---|---|
+| Hands out work (`dispatch`) | the engine | the console, by hand |
+| Carries a card | a worker, raised by the engine | a worker, raised by the console from its prompt |
+| Judges a batch (`review`) | a reviewer, raised by the engine | a fresh reviewer, raised by the console |
+| Sends landed work to CI (`push.branch`) | the tool by itself | the tool by itself |
+| Shapes the work with the owner, settles | the console | the console |
+
 ## First moves
 
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command.
