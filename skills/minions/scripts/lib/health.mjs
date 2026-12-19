@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, revParse, commitInfo, firstParents, worktreeList, dirtyFiles } from './git.mjs';
+import { git, revParse, commitInfo, firstParents, anyBetween, worktreeList, dirtyFiles } from './git.mjs';
 import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
@@ -43,7 +43,7 @@ export function sideWork(ctx, { since = null } = {}) {
   if (!dir || !from || worksInOwnFolder(ctx)) return { count: 0, commits: [] };
   const tip = targetTip(ctx);
   if (!tip) return { count: 0, commits: [] };
-  const brought = batchCommits(b, dir);
+  const brought = landedCommits(b);
   const recRel = recordRel(ctx);
   const folder = boardFolder(ctx);
   const released = releasedVersions(b);
@@ -59,7 +59,9 @@ export function sideWork(ctx, { since = null } = {}) {
     if (released.length && files.includes(CHANGELOG) && addedHeadings(dir, hash).some((v) => released.includes(v))) continue;
     commits.push(hash);
   }
-  return { count: commits.length, commits };
+  const carried = carriedCommits(b, dir, commits);
+  const own = commits.filter((h) => !carried.has(h));
+  return { count: own.length, commits: own };
 }
 
 // The commits on the target since the rule that work stands under a requirement took hold, which no card brought: a commit made by hand or a pull request merged outside.
@@ -80,17 +82,34 @@ export function notIntegratedLine(ctx, side = notIntegrated(ctx)) {
   return `not integrated: ${plural(side.count, 'commit')} on ${b.branchOf(null)} that no card brought, since the rule that work stands under a requirement took hold (${side.commits.slice(0, 8).map((h) => h.slice(0, 7)).join(' ')}${side.count > 8 ? ' …' : ''}); a card that stands under a requirement adopts them: ${ctx.cmd(`land --here <card> --since ${parent ? parent.slice(0, 12) : '<the commit before them>'}`)}`;
 }
 
-function batchCommits(b, dir) {
+function landedCommits(b) {
   const out = new Set();
   for (const x of b.batches.values()) {
     if (x.reverted?.commit) out.add(x.reverted.commit);
+    if (x.landed?.commit && !b.broughtNothing(x)) out.add(x.landed.commit);
+  }
+  return out;
+}
+
+// What the batches brought below the commit each landed as. Git is asked only of a batch whose landing may hold one of the commits looked for:
+// asking it of every batch that ever landed took a process for each.
+function carriedCommits(b, dir, sought) {
+  const out = new Set();
+  const left = new Set(sought);
+  const add = (h) => {
+    out.add(h);
+    left.delete(h);
+  };
+  const branch = b.branchOf(null);
+  const near = (from, to) => anyBetween(dir, from, to, left, branch) !== false;
+  for (const x of b.batches.values()) {
     const commit = x.landed?.commit;
+    if (!left.size) break;
     if (!commit || b.broughtNothing(x)) continue;
-    out.add(commit);
-    if (x.landed.from) git(dir, ['rev-list', commit, `^${x.landed.from}`], { allowFail: true }).out.split('\n').filter(Boolean).forEach((h) => out.add(h));
-    if (!x.base) continue;
-    if (x.here || commit === x.tip) (firstParents(dir, x.base, commit) ?? []).forEach((h) => out.add(h));
-    else if (x.tip) pickedInto(dir, x.tip, commit, x.base).forEach((h) => out.add(h));
+    if (x.landed.from && near(x.landed.from, commit)) git(dir, ['rev-list', commit, `^${x.landed.from}`], { allowFail: true }).out.split('\n').filter(Boolean).forEach(add);
+    if (!x.base || !near(x.base, commit)) continue;
+    if (x.here || commit === x.tip) (firstParents(dir, x.base, commit) ?? []).forEach(add);
+    else if (x.tip) pickedInto(dir, x.tip, commit, x.base).forEach(add);
   }
   return out;
 }

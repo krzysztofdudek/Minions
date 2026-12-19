@@ -208,11 +208,26 @@ export function testsJson(r) {
 // test of that name or one whose name ends with it after " > ". A name that meets several takes the worst of them.
 export function namedOutcomes(run, names) {
   const tests = run?.tests ?? [];
-  return names.map((name) => {
-    const hits = tests.filter((t) => t.name === name || t.name.endsWith(` > ${name}`));
-    const outcome = !hits.length ? 'missing' : hits.some((t) => t.outcome === 'failed') ? 'failed' : hits.every((t) => t.outcome === 'passed') ? 'passed' : 'skipped';
-    return { name, outcome };
-  });
+  let byName = outcomesOf.get(tests);
+  if (!byName) outcomesOf.set(tests, byName = outcomesByName(tests));
+  return names.map((name) => ({ name, outcome: byName.get(name) ?? 'missing' }));
+}
+
+// a board asks thousands of names of the same few runs, so a run's list is gone through once
+const outcomesOf = new WeakMap();
+function outcomesByName(tests) {
+  const out = new Map();
+  for (const { name, outcome } of tests) {
+    const one = outcome === 'failed' || outcome === 'passed' ? outcome : 'skipped';
+    for (let at = 0; at >= 0;) {
+      const part = name.slice(at);
+      const was = out.get(part);
+      if (was !== 'failed' && was !== one) out.set(part, was === undefined || one === 'failed' ? one : 'skipped');
+      const next = name.indexOf(' > ', Math.max(0, at - 2));
+      at = next < 0 ? -1 : next + 3;
+    }
+  }
+  return out;
 }
 
 // a run of chosen tests speaks only for the tests it was asked for; a whole run speaks for every test
