@@ -4,7 +4,7 @@ import { NEXT } from './store.mjs';
 import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { folderSnapshot, changedFiles } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
-import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
+import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, namesBoardFolder, boardFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -288,7 +288,11 @@ function joinableProbe(b, repo, cmd) {
   return same.sort((x, y) => x.no - y.no)[0] ?? null;
 }
 
-function guardProbe(ctx, review, f, card, who) {
+function guardProbe(ctx, review, f, card, who, lines) {
+  if (namesBoardFolder(ctx.root, f.cmd)) {
+    lines.push(`"${cut(f.title, 60)}": ${boardFolderText(ctx.root)}: it is filed without its probe`);
+    return null;
+  }
   const b = ctx.board();
   const keep = joinableProbe(b, b.cards.get(card)?.repo ?? review.repo ?? null, f.cmd);
   if (keep) {
@@ -472,7 +476,7 @@ export function verdict(ctx, review, data, code) {
   for (const f of findings) {
     if (f.confirmed && review.kind === 'batch') {
       f.about ??= f.first;
-      if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who);
+      if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who, lines);
       continue;
     }
     const offered = proposes(f);
@@ -506,7 +510,7 @@ export function verdict(ctx, review, data, code) {
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
     }], { silent: true });
     f.card = res[0].card.id;
-    if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);
+    if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who, lines);
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';

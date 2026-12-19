@@ -90,3 +90,18 @@ test('a probe that names a script by its full path outside the board is refused 
   e.ok(['add', 'the footer jumps', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
   assert.match(e.ok(['probe', '3', `${process.execPath} -e "process.exit(1)"`]), /^P1 guards card 3: red now/m);
 }));
+
+test('a probe that changes into the board folder or reads a file through it is refused on a card not yet landed, and a bare argument to a script is registered', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'the readme lacks a title', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
+  for (const cmd of ['cd {root} && grep -q "a title" README.md', 'git -C {root} show HEAD:README.md', 'cat "{root}"/README.md']) {
+    const refused = e.run(['probe', '1', cmd]);
+    assert.equal(refused.code, 1, cmd);
+    assert.match(refused.all, /the probe names the main checkout, /, cmd);
+  }
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
+  const file = path.join(e.dir, '.minions', 'probes', 'x', 'red.mjs');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'process.exit(1)\n');
+  assert.match(e.ok(['probe', '1', 'node {probes}/x/red.mjs {root}']), /^P1 guards card 1: red now/m);
+}));
