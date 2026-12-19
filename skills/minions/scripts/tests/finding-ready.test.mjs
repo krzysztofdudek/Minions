@@ -28,7 +28,7 @@ function shop(e, { tags = ['epic:shop'] } = {}) {
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
   for (const t of tags) e.ok(['tag', t, '--title', t, ...words]);
   if (tags.length) e.ok(['set', 'engine.tags', tags.join(' '), ...words]);
-  owner(e, ['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.']);
+  e.older(['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.', ...words]);
 }
 
 function reportFound(e, found) {
@@ -104,8 +104,8 @@ test("a card an agent files carries no engine tag, whatever cards it came from; 
   e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(r.data) });
   assert.deepEqual(titled(e, 'a till opens by itself').tags, [], 'a finding carries no engine tag of the batch\'s card');
 
-  owner(e, ['add', 'untagged work', '--from', '2', '--c', '[see] done', '--plain', 'Work.']);
-  e.ok(['add', 'a follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
+  e.older(['add', 'untagged work', '--from', '2', '--c', '[see] done', '--plain', 'Work.', ...words]);
+  e.older(['add', 'a follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
   assert.deepEqual(titled(e, 'a follow-up of untagged work').tags, [], 'nor the board\'s one engine tag');
 
   const counter = path.join(e.base, 'count.txt');
@@ -117,7 +117,7 @@ test("a card an agent files carries no engine tag, whatever cards it came from; 
 
   e.ok(['tag', 'epic:post', '--title', 'Post', ...words]);
   e.ok(['set', 'engine.tags', 'epic:shop epic:post', ...words]);
-  e.ok(['add', 'another follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
+  e.older(['add', 'another follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
   assert.deepEqual(titled(e, 'another follow-up of untagged work').tags, []);
 }));
 

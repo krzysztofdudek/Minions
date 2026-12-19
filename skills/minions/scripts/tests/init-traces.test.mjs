@@ -27,7 +27,7 @@ test('a fresh board traces from init with no question asked: a card with no word
   assert.match(e.ok(['next']), /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
   assert.equal(e.json(['trace']).state, 'on');
   assert.equal(e.json(['trace']).from, 'owner');
-  e.ok(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
+  e.older(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
   assert.equal(column(e, 1), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
   assert.equal(e.json(['owner']).trace, null, 'the board asks no first question, even with work held');
   const refused = e.run(['accept', '1']);
@@ -44,7 +44,7 @@ test('a fresh board traces from init, so his trace start is refused, and his own
   e.ok(['init', 'a shop that sells', ...words]);
   assert.match(e.run(['trace', 'start', ...words]).all, /^minions: this board traces its work already, since \d{4}-\d{2}-\d{2}; nothing is recorded$/m);
   const word = e.run(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.', ...words]);
-  assert.match(word.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included/);
+  assert.match(word.all, /a card that changes the product holds no text of its own: .* names none; nothing is recorded/);
   assert.notEqual(e.run(['show', '1']).code, 0, 'nothing is recorded');
 }));
 

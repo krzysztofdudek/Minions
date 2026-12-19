@@ -34,7 +34,7 @@ const read = (dir, file) => fs.readFileSync(at(dir, file), 'utf8');
 
 // a card from the requirement named, carried and landed with the files it leaves; returns its number and batch
 function land(e, title, from, files, message = 'A change with no number in its subject') {
-  const no = Number(e.ok(['add', title, ...(from ? ['--from', String(from)] : []), '--c', '[see] it is there', '--words', 'w']).match(/^(\d+)/)[1]);
+  const no = Number(e.older(['add', title, ...(from ? ['--from', String(from)] : []), '--c', '[see] it is there', '--words', 'w']).match(/^(\d+)/)[1]);
   const out = e.ok(['dispatch', String(no)]);
   const wt = wtOf(out);
   const batch = e.events().findLast((x) => x.do === 'batch.open');

@@ -25,6 +25,7 @@ import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } fro
 import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
+import { doorOn } from './door.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 
 export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
@@ -152,7 +153,8 @@ export const BRIEF_DOCS = 8000;
 const DOC_PART = 600;
 
 function docLines(ctx, c, budget) {
-  if (!c.doc) return [];
+  // a card that names requirements has no document but theirs, which are printed with them
+  if (!c.doc || c.brings) return [];
   const ind = (t) => t.split('\n').map((l) => `   ${l}`.trimEnd());
   if (c.doc.length <= budget.left) {
     budget.left -= c.doc.length;
@@ -548,7 +550,7 @@ export function visitBrief(ctx, batch) {
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `   ${NO_TRACE}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
-    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
+    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(doorOn(b) ? `add --under <requirement>.<n> --from B${n} --remark <address>` : `add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else${doorOn(b) ? ', a change no requirement says among it,' : ''} is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
       ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`

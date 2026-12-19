@@ -19,7 +19,7 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<te
   commitFile(e.dir, '.gitignore', 'out/\nresults.txt\n', 'reports stay out of git');
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'invoices show the tax: invoice --tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax test passes', '--words', 'agreed']);
-  e.ok(['add', 'build the tax line', '--from', '2', '--c', '[see] the tax line shows', '--words', 'w']);
+  e.older(['add', 'build the tax line', '--from', '2', '--c', '[see] the tax line shows', '--words', 'w']);
   e.ok(['cut', '2', '--finished', '--note', 'all of it']);
 }
 
@@ -76,7 +76,7 @@ test('the state gives per branch, in outside and at the gate, the source lines a
   e.ok(['run', 'fast']);
 
   commitFile(e.dir, 'src/export.mjs', 'export const out = 1;\n', 'an export no card brought');
-  e.ok(['add', 'the tax line rounds', '--from', '2', '--c', '[see] it rounds', '--words', 'w']);
+  e.older(['add', 'the tax line rounds', '--from', '2', '--c', '[see] it rounds', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   write(wt, { 'src/round.mjs': 'export const round = Math.round;\n' }, 'rounding');
   const r = report(e, 'B2', wt, { cards: { 4: { state: 'done', proof: 'it rounds' } } });

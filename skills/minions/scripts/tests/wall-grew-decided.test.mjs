@@ -40,12 +40,12 @@ function tree(e) {
 
 test('the board\'s state ranks the cards the owner ordered by the agent time of what grew from them in a period, for the whole board and for each branch, with the count of those cards', withEnv({}, (e) => {
   tree(e);
-  e.ok(['add', 'invoice totals', '--from', '2', '--c', '[see] ok', '--plain', 'Invoices show their totals.', ...words]);
-  e.ok(['add', 'a cent goes missing', '--plain', 'A cent goes missing on long invoices.', '--from', '5', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
-  e.ok(['add', 'the cent again on credit notes', '--plain', 'Credit notes lose a cent too.', '--from', '6', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
-  e.ok(['add', 'door sensor', '--from', '4', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'the sensor misses a door', '--plain', 'The sensor misses a door.', '--from', '8', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
-  e.ok(['add', 'a lone card', '--c', '[see] ok', '--plain', 'A lone card.']);
+  e.older(['add', 'invoice totals', '--from', '2', '--c', '[see] ok', '--plain', 'Invoices show their totals.', ...words]);
+  e.older(['add', 'a cent goes missing', '--plain', 'A cent goes missing on long invoices.', '--from', '5', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
+  e.older(['add', 'the cent again on credit notes', '--plain', 'Credit notes lose a cent too.', '--from', '6', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
+  e.older(['add', 'door sensor', '--from', '4', '--c', '[see] ok', ...words]);
+  e.older(['add', 'the sensor misses a door', '--plain', 'The sensor misses a door.', '--from', '8', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
+  e.older(['add', 'a lone card', '--c', '[see] ok', '--plain', 'A lone card.']);
   e.ok(['accept', '6', '7', '9', ...words]);
   wtOf(e.ok(['dispatch', '6', '7']));
   wtOf(e.ok(['dispatch', '9']));
@@ -94,8 +94,8 @@ process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 1000, outp
 test('the wall\'s "decided without you", its matter rows and the sheet of what waits on the owner are built from the board\'s state and name no number outside a row\'s handle, no file and none of the agents\' own text', withEnv({}, (e) => {
   tree(e);
   e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), '--words', 'włącz model decyzyjny']);
-  e.ok(['add', 'invoice totals', '--from', '2', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'receipts print', '--from', '2', '--c', '[see] ok', ...words]);
+  e.older(['add', 'invoice totals', '--from', '2', '--c', '[see] ok', ...words]);
+  e.older(['add', 'receipts print', '--from', '2', '--c', '[see] ok', ...words]);
   e.ok(['ask', '[easy] show totals per lib/totals.mjs as in Q9 and card 6?', '--to', 'lead', '--blocks', '5']);
   e.ok(['ask', '[easy] [again] totals on receipts too, see B4 and D12?', '--to', 'lead', '--blocks', '6']);
   e.ok(['answer', 'Q1', 'yes per card 5', '--about', 'Whether the totals show on the receipt.', '--decided', 'They show, rounded to whole cents.', '--means', 'Your customers see the total on every receipt; you can turn it off later.']);
@@ -103,7 +103,7 @@ test('the wall\'s "decided without you", its matter rows and the sheet of what w
   e.ok(['ask', '[hard] publish the price list from prices.json now?', '--to', 'lead', '--default', 'publish it, V2', '--about', 'Whether the price list goes on the website.', '--decided', 'It goes up now.', '--means', 'Customers see the new prices today.']);
   e.ok(['ask', '[tech] which library for the totals, per A7?', '--to', 'lead', '--blocks', '5']);
   e.ok(['answer', 'Q4', 'the small one']);
-  e.ok(['add', 'receipts could print darker', '--plain', 'Receipts could print darker.', '--c', '[see] darker']);
+  e.older(['add', 'receipts could print darker', '--plain', 'Receipts could print darker.', '--c', '[see] darker']);
   e.ok(['ask', '[easy] should receipts show the tax line?', ...parts({ meanwhile: 'go on as planned' })]);
   e.ok(['ask', '[hard] should the price list go on the website today?', ...parts({ meanwhile: 'go on as planned' })]);
 
