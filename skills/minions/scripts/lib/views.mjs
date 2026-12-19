@@ -30,6 +30,7 @@ import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { keptBranch } from './batches.mjs';
+import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags } from './tags.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
@@ -43,7 +44,7 @@ import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { clockMs } from './clock.mjs';
-import { waitFor, leadThread } from './watch.mjs';
+import { waitFor, leadThread, leadSilence } from './watch.mjs';
 import { leadMatters } from './matters.mjs';
 import { entryLabel } from './flags.mjs';
 import { planChanges } from './planchanges.mjs';
@@ -523,6 +524,7 @@ export function requirementLines(ctx, c) {
   if (above.length && b.suspended(c)) out.push(`stale: agreed under the earlier text of ${above.map((r) => `requirement ${r.no}`).join(', ')}; suspended: no card is built toward it and no reviewer enforces it until it is agreed again (${ctx.m} accept ${c.no} --words "…"), rewritten or pruned`);
   for (const ch of b.pendingChanges(c.id)) out.push(ch.travels ? `a change waits for the owner's yes: C${ch.no}, ${ch.summary}; the agreed text holds, and it comes into force once he agrees it and its cards land (${ctx.m} show C${ch.no})` : `a change waits: C${ch.no}, ${ch.summary}; the agreed text holds until it is applied (${ctx.m} show C${ch.no})`);
   if (c.retired) out.push(`retired by C${b.changes.get(c.retired.change)?.no} on ${localDay(c.retired.at)}${c.retired.into.length ? `, replaced by requirement ${c.retired.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: it promises nothing, nobody judges work against it, and it stays in the record with that change (${ctx.m} show C${b.changes.get(c.retired.change)?.no})`);
+  if (c.retired && !c.retired.into.length) out.push(...leftCodeLines(ctx, c));
   for (const w of b.onItsWay(c).filter((x) => x.agreed && x.part.what === 'retire')) out.push(`to be retired by C${w.ch.no}${w.part.into?.length ? `, replaced by requirement ${w.part.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: its text holds, and reviewers, proofs and findings read it, until the last of cards ${w.live.map((x) => x.no).join(' ')} lands with cutting finished (${w.landed.length} landed, cutting ${w.ch.cut ? 'finished' : 'not finished'}; ${ctx.m} show C${w.ch.no})`);
   for (const w of b.onItsWay(c).filter((x) => x.agreed && x.part.what !== 'retire')) out.push(`${w.part.what === 'new' ? `on its way with C${w.ch.no}: it holds no text in force` : `${w.landed.length ? `being changed, ${w.landed.length} of ${w.live.length}` : 'a change on its way'}: C${w.ch.no}, ${w.part.primary ? w.ch.summary : partText(b, w.part)}; the earlier text holds, and reviewers, proofs and findings read it`} until the last of cards ${w.live.map((x) => x.no).join(' ')} lands with cutting finished (${w.landed.length} landed, cutting ${w.ch.cut ? 'finished' : 'not finished'}; ${ctx.m} show C${w.ch.no})`);
   for (const ch of changesOfCardIn(b, c)) out.push(`builds C${ch.no}, on its way: ${ch.summary}; it comes into force when the last of its cards lands with cutting finished (${ctx.m} show C${ch.no})`);
@@ -1996,7 +1998,7 @@ export function boardJson(ctx) {
   return {
     n: b.n, at: nowIso(),
     board: {
-      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), silence: leadSilence(ctx), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
       engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at,
       budget: budgetUse(b),
       credit: creditJson(b),

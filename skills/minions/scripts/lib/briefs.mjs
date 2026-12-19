@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, dirtyFiles, revParse, isAncestor, topLevel } from './git.mjs';
+import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
@@ -23,10 +23,11 @@ import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
 import { flagLines } from './flags.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { knownRedLines } from './gates.mjs';
-import { BREAKS_HOW } from './breaks.mjs';
+import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
 import { doorOn } from './door.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
+import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
 
 export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
 // an agent the board starts runs without a person at its side, so a skill written for a chat with one would stop it at a question nobody reads
@@ -372,7 +373,25 @@ function waitingItems(b, batch, cards) {
   });
 }
 
-export function workerBrief(ctx, batch) {
+const CODE_LINES_CHARS = 1784;
+
+function codeLines(ctx, b, cards, reads) {
+  const reqs = [...new Map(cards.flatMap((c) => b.requirementsOf(c)).map((r) => [r.id, r])).values()].sort((x, y) => x.no - y.no);
+  const dl = deadlineOf(LINES_WAIT_MS);
+  const budget = { left: CODE_LINES_CHARS };
+  const out = [];
+  for (const r of reqs) {
+    const lines = briefCodeLines(ctx, r, dl, reads);
+    const size = lines.reduce((n, l) => n + l.length + 1, 0);
+    if (size <= budget.left) {
+      budget.left -= size;
+      out.push(...lines);
+    } else out.push(`requirement ${r.no} · ${cut(r.title, 80)}: its lines: ${ctx.cmd(`impact ${r.no} --lines`)}`);
+  }
+  return out;
+}
+
+export function workerBrief(ctx, batch, { reads = true } = {}) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
@@ -456,6 +475,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Rules as your change will make them', comingRules(b, cards));
   section(out, 'Texts of the requirements your change changes', changeTexts(b, cards));
+  section(out, 'Where the code of your requirements is today', codeLines(ctx, b, cards, reads));
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
@@ -491,8 +511,11 @@ export function workerBrief(ctx, batch) {
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the requirements the version's work changed. A report gives no line for it.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
-    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. Each needs a [run] or [see] criterion.`,
-    `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. ${doorOn(b) ? 'Each entry takes one of two forms:' : 'Each needs a [run] or [see] criterion.'}`,
+    ...(doorOn(b) ? [
+      `   - the code breaks an agreed requirement: "under" names it and its criterion, "test" the failing test that shows it, by its exact name. It takes no text of its own. Give it a difficulty, ${DIFFICULTY_HOW}.`,
+      `   - no requirement says it: propose one, with a "title" (what the product should promise), a plain line and at least one [run] or [see] criterion; "requirement" names the one it concerns. ${plainHowLine(b, 'It')}`,
+    ] : [`   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`]),
     ...findingLines(b, cards, known),
     `${k++}. ${DOUBT_HOW} Report that card done and name in its proof the criterion that waits on him.` + (cards.some((c) => c.kind === 'defect') ? ' A defect no command shows: work it by its criteria, and say in the proof what you tried.' : ''),
     ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
@@ -503,7 +526,9 @@ export function workerBrief(ctx, batch) {
     ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
     ...(several ? [` "commits": {"${n1}": ["<commit>", …], "${cards[1].no}": ["<commit>", …]},`] : []),
     ' "not_covered": "what your proof does not show",',
-    ' "found": [{"title": "…", "plain": "…", "why": "…", "criteria": ["[see] …"], "kind": "defect", "difficulty": "…"}],',
+    doorOn(b)
+      ? ' "found": [{"under": "<requirement>.<n>", "test": "…", "difficulty": "…"}, {"requirement": <n>, "title": "…", "plain": "…", "criteria": ["[run] …"]}],'
+      : ' "found": [{"title": "…", "plain": "…", "why": "…", "criteria": ["[see] …"], "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3-5 lines, 600 characters max: where things are, traps, how to test"}}',
@@ -615,7 +640,8 @@ function addedLines(b, c) {
 function findingLines(b, cards, known) {
   const said = [];
   if (known.length) said.push('Do not file again what stands under Known already: to add to one of those cards that waits in ideas, give the entry "adds_to": <its number> instead; an accepted card takes nothing added.');
-  if (cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
+  if (known.length && doorOn(b)) said.push('Such an entry has a "title", a "plain" line and "beyond": true, or "breaks" with the words it breaks.');
+  if (!doorOn(b) && cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
   return said.length ? [`   ${said.join(' ')}`] : [];
 }
 
@@ -770,7 +796,9 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: debt })} "title" and "why" are for agents.${debt ? ` A drift entry may reach the owner as a question: write each of its parts the same way. ${strangerHow('him')}` : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
+  how.push(doorOn(b)
+    ? `${k++}. A finding that blocks must ${BREAKS_HOW}. A finding that blocks nothing: ${LEAF_HOW}. A proposed requirement needs a [run] or [see] line in "done"; a defect holds no text of its own and reads as the criterion and the test it names.`
+    : `${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),
@@ -792,7 +820,7 @@ function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<o
 }
 
 export function brief(ctx, ent, opts = {}) {
-  if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
+  if (ent.kind_ === 'batch') return workerBrief(ctx, ent, opts);
   if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);
   throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches and reviews`, ctx.cmd('list batches'));
 }

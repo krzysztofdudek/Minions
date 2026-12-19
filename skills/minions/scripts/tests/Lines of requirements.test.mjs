@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { withEnv, commitFile, wtOf, git } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { withEnv, commitFile, wtOf, git, markRunnable } from './helpers.mjs';
 
 const TAX = `export function taxOf(amount, rate) {
   const rounded = Math.round(amount * rate);
@@ -31,10 +33,17 @@ function board(e) {
 
 const at = (dir, file) => path.join(dir, ...file.split('/'));
 const read = (dir, file) => fs.readFileSync(at(dir, file), 'utf8');
+const numberOf = (out) => Number(out.match(/^(\d+)/)[1]);
+const batchOf = (e, no) => e.json(['show', String(no)]).batch;
 
 // a card from the requirement named, carried and landed with the files it leaves; returns its number and batch
 function land(e, title, from, files, message = 'A change with no number in its subject') {
   const no = Number(e.older(['add', title, ...(from ? ['--from', String(from)] : []), '--c', '[see] it is there', '--words', 'w']).match(/^(\d+)/)[1]);
+  return landCard(e, no, files, message);
+}
+
+// a card already on the board: dispatched, carried with the files it leaves, reported and landed
+function landCard(e, no, files, message = 'A change with no number in its subject') {
   const out = e.ok(['dispatch', String(no)]);
   const wt = wtOf(out);
   const batch = e.events().findLast((x) => x.do === 'batch.open');
@@ -153,4 +162,62 @@ test('a squashed landing names its card, and lines a revert puts back belong to 
   assert.deepEqual(spans(e.json(['impact', 'src/money.mjs', '--lines'])).flatMap((s) => s[2]).includes(3), true);
   e.ok(['revert', fee.batch, '--why', 'not wanted']);
   assert.deepEqual(spans(e.json(['impact', 'src/money.mjs', '--lines'])), [[1, 4, [2]]]);
+}));
+
+test('a worker\'s brief names the files and lines that serve each requirement its cards come from, a few files at a time, and says so when the map knows none', withEnv({}, (e) => {
+  board(e);
+  land(e, 'build the tax', 2, { 'src/money.mjs': TAX });
+  land(e, 'the tax in four files', 2, { 'src/a.mjs': 'export const a = 1;\n', 'src/b.mjs': 'export const b = 2;\n', 'src/c.mjs': 'export const c = 3;\n', 'src/d.mjs': 'export const d = 4;\n' });
+  const rate = numberOf(e.older(['add', 'the rate', '--from', '2', '--c', '[see] the rate shows', '--words', 'w']));
+  const fee = numberOf(e.older(['add', 'the fee has a file of its own', '--from', '4', '--c', '[see] the fee has a file of its own', '--words', 'w']));
+  const briefOf = (no) => {
+    e.ok(['dispatch', String(no)]);
+    return e.ok(['brief', batchOf(e, no)]);
+  };
+  assert.match(briefOf(rate), /^## Where the code of your requirements is today\nrequirement 2 · invoices show the tax: serves it on main at [0-9a-f]{7}: 8 lines in 5 files\n {2}src\/a\.mjs: 1\n {2}src\/b\.mjs: 1\n {2}src\/c\.mjs: 1\n {2}… 2 more files: .*impact 2 --lines$/m);
+  assert.match(briefOf(fee), /^requirement 4 · one file holds one thing: no line comes from it: no card under it has landed$/m);
+}));
+
+test('a requirement withdrawn with nothing in its place lists the code that served only it, as a proposal, and removes nothing', withEnv({}, (e) => {
+  board(e);
+  land(e, 'build the tax', 2, { 'src/money.mjs': TAX });
+  land(e, 'build the fee', 3, { 'src/money.mjs': (was) => was + FEE });
+  const idea = numberOf(e.ok(['add', 'an idea nobody built', '--kind', 'requirement', '--c', '[see] ok', '--words', 'agreed']));
+  const carrier = numberOf(e.older(['add', 'the rate', '--from', '3', '--c', '[see] ok', '--words', 'w']));
+  e.ok(['edit', '3', '--add-c', '[see] the fee shows the rate', '--with', String(carrier)]);
+  e.ok(['retire', '2', '--in', 'C1']);
+  e.ok(['retire', String(idea), '--in', 'C1']);
+  e.ok(['change', 'agree', 'C1', '--words', 'tak']);
+  landCard(e, carrier, { 'src/rate.mjs': 'export const rate = 0.2;\n' });
+  assert.match(e.ok(['show', '2']), /^retired by C1 on /m);
+
+  const state = () => [git(e.dir, 'rev-parse', 'main'), git(e.dir, 'status', '--porcelain'), e.events().length];
+  const before = state();
+  assert.match(e.ok(['show', '2']), /^the code that served only it, as a proposal to look through; the board removes nothing: 4 lines in 1 file on main at [0-9a-f]{7}\n {2}src\/money\.mjs: 1-4$/m);
+  assert.match(e.ok(['show', String(idea)]), /^no line is left by it: none of the code that served only it is on the target today$/m);
+  assert.deepEqual(state(), before, 'showing it records nothing and changes nothing');
+  assert.match(git(e.dir, 'show', 'main:src/money.mjs'), /taxOf/, 'the code stays where it is');
+}));
+
+test('a brief the map cannot answer in time names the command for the lines, and does not wait for git', { skip: process.platform === 'win32' }, withEnv({}, (e) => {
+  board(e);
+  land(e, 'build the tax', 2, { 'src/money.mjs': TAX });
+  const rate = numberOf(e.older(['add', 'the rate', '--from', '2', '--c', '[see] the rate shows', '--words', 'w']));
+  e.ok(['dispatch', String(rate)]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slow-git-'));
+  fs.writeFileSync(path.join(dir, 'git'), '#!/bin/sh\ncase " $* " in\n  *" rev-list "*) sleep 120 ;;\nesac\nexport PATH="$MINIONS_TEST_GIT_PATH"\nexec git "$@"\n');
+  markRunnable(path.join(dir, 'git'));
+  const was = process.env.PATH;
+  process.env.MINIONS_TEST_GIT_PATH = was;
+  process.env.PATH = `${dir}${path.delimiter}${was}`;
+  try {
+    const started = Date.now();
+    const text = e.ok(['brief', batchOf(e, rate)]);
+    assert.ok(Date.now() - started < 100000, 'the brief does not wait for a git answer that never comes');
+    assert.match(text, /^requirement 2 · invoices show the tax: the map gave no answer here: .*impact 2 --lines$/m);
+  } finally {
+    process.env.PATH = was;
+    delete process.env.MINIONS_TEST_GIT_PATH;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }));

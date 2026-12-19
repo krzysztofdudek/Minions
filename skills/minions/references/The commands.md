@@ -140,7 +140,7 @@ minions watch thread here|<thread>|--off
 - `--for <minutes>`: with nothing new for that long it ends and says how to start it again; the next run prints what came meanwhile. Default 25, below the half hour after which agent hosts stop a command left in the background.
 - `events`: lists each event, what it covers and the reaction agreed for it on this board, with the command that agrees one.
 - `react <event> act|tell`: his choice of what the lead does when the watch sees that event, act on it alone or tell him. It is recorded as a decision of the board for the lead and replaces the reaction agreed before.
-- `thread here|<thread>`: the board's lead thread on this machine, the T3 thread the hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `init` sets it to the thread of the session that runs it; a board with none set (one started outside T3, or before `init` set it) shows setting it as the first move of `next` and on its page. Set by the console. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. Naming it sends nothing for what waited before: its answer says how many things wait and where the board's page is. While the lead has run no command since the last message, new events wait for the next one, which goes once the lead has run a command. `--off` stops it; no argument says which thread is set.
+- `thread here|<thread>`: the board's lead thread on this machine, the T3 thread the hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `init` sets it to the thread of the session that runs it; a board with none set (one started outside T3, or before `init` set it) shows setting it as the first move of `next` and on its page. Set by the console. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. Naming it sends nothing for what waited before: its answer says how many things wait and where the board's page is. While the lead has run no command since the last message, new events wait for the next one, which goes once the lead has run a command, or once `lead.silent` minutes (60 by default) have passed since that message: then all that waits goes in one message. The board's page and the hub show since when the lead is silent and how many things wait for it. `--off` stops it; no argument says which thread is set.
 
 #### `owner`
 
@@ -482,6 +482,7 @@ Anyone. Answers what served a thing and what a change would touch, from the reco
 - `--lines`: gives this answer in place of the record's. It is read from git when it is asked for, and it only shows: nothing is refused or changed because of it. A file with a line after it (`<file>:<line>`) gives it without the flag.
 - A file, or some of its lines: the requirements each line comes from, through the landing that brought it and the cards of that landing. A line with none says why: written before the board, brought by a card that named no requirement, or brought by a commit that came with no landing.
 - A requirement: the files and the lines that serve it or a requirement under it, also where later work moved them. One with many cards takes longer, as every file that may hold a line of them is read.
+- A requirement retired with nothing in its place: `show` of it lists the files and the lines that served only it, as a proposal to look through. Nothing is removed, and showing it records nothing.
 - A line that a card about the form of the code (`form`) touched or moved still belongs to the requirement it served; the requirement of the rewrite stands beside it.
 
 #### `goal`
@@ -900,7 +901,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
@@ -1186,7 +1187,7 @@ It also keeps the items of a matter: each thing that goes out from it to people 
 
 ```
 minions duty done <n> --note "<what was done outside>"
-minions duty skip <n> --why "…"
+minions duty skip <n> --why "…" [--read <mark>]
 minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>"
 minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]
 minions duty agree <n> --read <mark> --words "…"
@@ -1194,7 +1195,7 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 ```
 
 - `done <n>`: marks duty `O<n>` done, given by its number (`minions duty done 3` for `O3`); `--note "…"` records what was done outside.
-- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out.
+- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out. `--read <mark>` refuses it when the item reads otherwise than the mark says.
 - `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
 - `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
 - `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
@@ -1229,7 +1230,7 @@ minions serve --stop | --status
 
 #### `hub`
 
-Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its screen To release lists what goes out from every board, and he agrees or turns down each item there.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]

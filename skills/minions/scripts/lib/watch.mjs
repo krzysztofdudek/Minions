@@ -260,6 +260,21 @@ export function noteLook(ctx, command) {
 
 export const lookOf = (ctx) => readJson(ctx.local(LOOK_FILE), null)?.look ?? null;
 
+// the lead has run no command since its last message to the thread: the time of that message, else null
+export function silentSince(state, thread, look) {
+  return state.thread === thread && state.last != null && state.last.look === look ? state.last.at : null;
+}
+
+// the page and the hub show the silence: since when the lead has run no command since its last message, and how many events of the watch wait for it
+export function leadSilence(ctx) {
+  const thread = leadThread(ctx);
+  const state = readJson(ctx.local(SENT_FILE), {});
+  const since = thread ? silentSince(state, thread, lookOf(ctx)) : null;
+  if (since == null) return null;
+  const sent = state.sent ?? {};
+  return { since, waiting: watchEvents(ctx).filter((it) => !Object.hasOwn(sent, it.key)).length };
+}
+
 // naming a thread sends it nothing for what waits already: those events count as sent, and the thread gets only the ones that come after
 function silenceWaiting(ctx, thread) {
   const at = nowIso();

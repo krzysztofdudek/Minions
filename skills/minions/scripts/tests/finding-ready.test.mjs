@@ -38,7 +38,7 @@ function reportFound(e, found) {
   return { wt, data, run: () => e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify(data) }) };
 }
 
-test('a found entry or a review finding is filed as a task or a defect unless its filer names another kind, with a run or see criterion, and one without such a criterion is refused saying what is missing; the engine files a defect with one', withEnv({}, (e) => {
+test('a found entry is filed as a defect or a proposed requirement and a review finding as a proposed requirement or a defect unless its filer names another kind, with a run or see criterion, and one without such a criterion is refused saying what is missing; the engine files a defect with one', withEnv({}, (e) => {
   shop(e);
   const r = reportFound(e, [
     { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w' },
@@ -49,27 +49,24 @@ test('a found entry or a review finding is filed as a task or a defect unless it
   assert.match(refused.all, /found entry 1 \("a receipt shows the shop name"\) has no \[run\] or \[see\] criterion; give it "criteria": \["\[run\] <what a test shows once it is fixed>"\] or \["\[see\] <what a person sees once it is fixed>"\]; nothing is recorded/);
   assert.equal(e.events().length, before, 'a refused report records nothing');
   const owned = r.data;
-  owned.found = [{ breaks: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'an owner criterion only', why: 'w', criteria: ['[owner] he likes it'] }];
+  owned.found = [{ beyond: true, plain: PLAIN, title: 'an owner criterion only', why: 'w', criteria: ['[owner] he likes it'] }];
   const onlyOwner = e.run(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(owned) });
-  assert.match(onlyOwner.all, /found entry 1 \("an owner criterion only"\) has no \[run\] or \[see\] criterion: an \[owner\] criterion is ticked by the owner alone; .*, or a "probe" that fails now; nothing is recorded/);
+  assert.match(onlyOwner.all, /found entry 1 \("an owner criterion only"\) has no \[run\] or \[see\] criterion: an \[owner\] criterion is ticked by the owner alone; .*; nothing is recorded/);
+  assert.doesNotMatch(onlyOwner.all, /or a "probe" that fails now/);
   owned.found = [
     { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w', criteria: ['[see] the receipt shows the shop name'] },
     { argues: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'a total rounds per line', why: 'w', criteria: ['[run] each line rounds'] },
-    { breaks: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'a total is a cent off', why: 'w', criteria: ['[see] the total adds up'] },
+    { under: '2.1', test: 'a total is exact' },
     { beyond: true, kind: 'requirement', plain: PLAIN, title: 'the shop keeps every receipt', why: 'w', criteria: ['[see] a receipt is kept'] },
-    { beyond: true, kind: 'defect', plain: PLAIN, title: 'a receipt prints twice', why: 'w', criteria: ['[see] one receipt prints'] },
   ];
   const out = e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(owned) });
-  assert.doesNotMatch(out, /proposed as a requirement/);
-  assert.equal(titled(e, 'a receipt shows the shop name').kind, 'task');
-  assert.equal(titled(e, 'a total rounds per line').kind, 'task');
-  assert.equal(titled(e, 'a total is a cent off').kind, 'defect');
-  assert.equal(titled(e, 'the shop keeps every receipt').kind, 'task', 'an agent files no requirement: one it names is a task that waits for a yes');
-  assert.equal(titled(e, 'a receipt prints twice').kind, 'defect');
-  for (const t of ['a receipt shows the shop name', 'a total rounds per line', 'a total is a cent off', 'the shop keeps every receipt', 'a receipt prints twice']) {
+  assert.equal(out.match(/proposed as a requirement/g).length, 3);
+  assert.equal(titled(e, 'invoices add up (criterion 1): the test "a total is exact" fails').kind, 'defect');
+  for (const t of ['a receipt shows the shop name', 'a total rounds per line', 'the shop keeps every receipt']) {
+    assert.equal(titled(e, t).kind, 'requirement', t);
     assert.ok(checksOf(e, t).some((by) => ['run', 'see'].includes(by)), `${t} carries a run or see criterion`);
   }
-  assert.equal(column(e, titled(e, 'a receipt shows the shop name').no), 'ideas', 'a finding beyond what is written waits for a yes');
+  assert.equal(column(e, titled(e, 'a receipt shows the shop name').no), 'ideas', 'a proposed requirement waits for a yes');
 
   const d = e.ok(['review', '--debt']);
   inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w' }] });
@@ -79,11 +76,11 @@ test('a found entry or a review finding is filed as a task or a defect unless it
   assert.doesNotMatch(noCriterion.all, /or a "probe" that fails now/, 'a probe does not stand for the criterion of a finding beyond what is written');
   inbox(e, 'V1', { findings: [
     { beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w', done: ['[see] a refund prints a receipt'] },
-    { breaks: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'a refund total is off', why: 'w', done: ['[run] a refund total adds up'] },
+    { breaks: { requirement: 2, quote: 'every invoice total adds up' }, test: 'a refund total adds up', plain: PLAIN, title: 'a refund total is off', why: 'w' },
   ] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  assert.equal(titled(e, 'a refund prints a receipt').kind, 'task');
-  assert.equal(titled(e, 'a refund total is off').kind, 'defect');
+  assert.equal(titled(e, 'a refund prints a receipt').kind, 'requirement', 'a proposed requirement, which only the owner takes into the tree');
+  assert.equal(titled(e, 'invoices add up (criterion 1): the test "a refund total adds up" fails').kind, 'defect');
   assert.deepEqual(checksOf(e, 'a refund prints a receipt'), ['see']);
 
   const counter = path.join(e.base, 'count.txt');
@@ -121,35 +118,37 @@ test("a card an agent files carries no engine tag, whatever cards it came from; 
   assert.deepEqual(titled(e, 'another follow-up of untagged work').tags, []);
 }));
 
-test("accepting a filed finding with the owner's words takes it into Ready with no further command, and the lead's accept of one is refused", withEnv({}, (e) => {
+test("accepting a filed finding with the owner's words takes a defect into Ready and a proposed requirement into the tree with no further command, and the lead's accept of either is refused", withEnv({}, (e) => {
   shop(e);
-  const r = reportFound(e, [
-    { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w', criteria: ['[see] the receipt shows the shop name'] },
-    { argues: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'a total rounds per line', why: 'w', criteria: ['[run] each line rounds'] },
-    { beyond: true, kind: 'defect', plain: PLAIN, title: 'a receipt prints twice', why: 'w', criteria: ['[see] one receipt prints'] },
-    { beyond: true, plain: PLAIN, title: 'a receipt names the cashier', why: 'w', criteria: ['[see] the cashier is named'] },
-  ]);
+  const r = reportFound(e, [{ under: '2.1', test: 'a total is exact' }]);
   e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(r.data) });
+  const d = e.ok(['review', '--debt']);
+  inbox(e, 'V1', { findings: [
+    { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w', done: ['[see] the receipt shows the shop name'] },
+    { argues: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'a total rounds per line', why: 'w', done: ['[run] each line rounds'] },
+    { beyond: true, plain: PLAIN, title: 'a receipt names the cashier', why: 'w', done: ['[see] the cashier is named'] },
+  ] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const beyond = titled(e, 'a receipt shows the shop name').no;
   const argues = titled(e, 'a total rounds per line').no;
-  const defect = titled(e, 'a receipt prints twice').no;
+  const defect = titled(e, 'invoices add up (criterion 1): the test "a total is exact" fails').no;
   const lead = titled(e, 'a receipt names the cashier').no;
   for (const n of [beyond, argues, defect, lead]) assert.equal(column(e, n), 'ideas');
 
-  assert.match(owner(e, ['accept', String(beyond)]), new RegExp(`^accepted ${beyond}: ready`, 'm'));
-  assert.match(owner(e, ['accept', String(argues)]), new RegExp(`^accepted ${argues}: ready`, 'm'), 'his yes on a finding that argues with a text takes it in');
-  for (const n of [defect, lead]) {
-    const refused = e.run(['accept', String(n), '--note', 'a buyer meets it', '--line', 'Wzięte.', ...(n === defect ? ['--under', '2.1'] : [])]);
+  assert.match(owner(e, ['accept', String(beyond)]), new RegExp(`^accepted ${beyond}: agreed`, 'm'));
+  assert.match(owner(e, ['accept', String(argues)]), new RegExp(`^accepted ${argues}: agreed`, 'm'), 'his yes on a proposed requirement that argues with a text takes it into the tree');
+  const refusedAccept = (n, why) => {
+    const refused = e.run(['accept', String(n), '--note', 'a buyer meets it', '--line', 'Wzięte.']);
     assert.equal(refused.code, 1);
-    assert.match(refused.all, new RegExp(`card ${n} is a finding an agent filed: .*only the owner's words take it in, or the lead when a named test of it fails at the tip of the target; nothing is recorded`));
+    assert.match(refused.all, why);
     assert.equal(column(e, n), 'ideas');
-  }
-  assert.match(owner(e, ['accept', String(defect), '--under', '2.1']), new RegExp(`^accepted ${defect}: ready`, 'm'));
-  assert.match(owner(e, ['accept', String(lead)]), new RegExp(`^accepted ${lead}: ready`, 'm'));
-  for (const n of [beyond, argues, defect, lead]) {
-    assert.equal(column(e, n), 'ready');
-    assert.deepEqual(e.json(['show', String(n)]).tags, []);
-  }
-  assert.match(e.ok(['next']), /4 ready/);
+  };
+  refusedAccept(defect, new RegExp(`card ${defect} is a finding an agent filed: .*only the owner's words take it in, or the lead when a named test of it fails at the tip of the target; nothing is recorded`));
+  refusedAccept(lead, new RegExp(`lead only proposes a requirement: agreeing requirement ${lead} takes the owner's words; nothing is recorded`));
+  assert.match(owner(e, ['accept', String(defect)]), new RegExp(`^accepted ${defect}: ready`, 'm'));
+  assert.match(owner(e, ['accept', String(lead)]), new RegExp(`^accepted ${lead}: agreed`, 'm'));
+  assert.equal(column(e, defect), 'ready');
+  for (const n of [beyond, argues, lead]) assert.equal(column(e, n), 'agreed');
+  for (const n of [beyond, argues, defect, lead]) assert.deepEqual(e.json(['show', String(n)]).tags, []);
   assert.equal(e.run(['accept', String(argues), '--note', 'x', '--line', 'y']).code, 1, 'nothing is left to take in');
 }));

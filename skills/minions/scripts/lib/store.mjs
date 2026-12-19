@@ -468,7 +468,7 @@ export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
 }
 
-export function appendWith(root, who, build, env = process.env) {
+export function appendWith(root, who, build, env = process.env, { dry = false } = {}) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
   return withRecordLock(root, () => {
@@ -526,6 +526,7 @@ export function appendWith(root, who, build, env = process.env) {
       }
       written.push(ev);
     }
+    if (dry) return written;
     ensureDir(path.dirname(file));
     if (written.length) {
       fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');
