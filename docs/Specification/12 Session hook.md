@@ -38,7 +38,7 @@ moves:
 Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
 ```
 
-The first line names the tool by its full command once, when the short name is not on the PATH; every line after it says the short name. The start has no kinds table and no health line: `next` prints the health line, and `help kinds` prints the table.
+The first line names the tool by its full command once, when the short name is not on the PATH; every line after it says the short name. The start has no kinds table and no health line: `next` prints the health line, and `help kinds` prints the table. Its moves are the ones `next` prints (7.3), grouped the same way.
 
 The digest carries the one line about the owner (7.3): how many questions to him are written and how many things wait to be written up, with `minions owner`.
 Under it, when anything waits on him, one line names each thing by the name he answers with, at most 12: `what waits on the owner, by the name he answers with (<name>: <answer>): Q1 question "…" · 4 idea "…" · 5 own task "…"`. A pull request to merge is named with who said it can be merged and when: `B1 pull request to merge "…" (said by w1 just now)`. `next` prints the same line.

@@ -5,7 +5,7 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
 import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
-import { computeMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
@@ -448,13 +448,15 @@ export function digest(ctx, { withRules = true } = {}) {
   const movesLines = [];
   if (moves.length) {
     movesLines.push('moves:');
-    const shown = moves.slice(0, 9);
+    const entries = groupMoves(ctx, moves);
+    const shown = entries.slice(0, 9);
     const width = Math.min(56, Math.max(...shown.map((x, i) => `${i + 1}. ${x.text}`.length)));
     shown.forEach((x, i) => {
       const left = `${i + 1}. ${x.text}`;
       movesLines.push(`${left.padEnd(width)} → ${x.cmd}`);
     });
-    if (moves.length > shown.length) movesLines.push(`… ${moves.length - shown.length} more`);
+    const rest = moves.length - shown.reduce((n, x) => n + x.count, 0);
+    if (rest > 0) movesLines.push(`… ${rest} more`);
   } else movesLines.push('moves: none: nothing needs a move');
   const lines = [
     ...head, ...engineLines, ...cards, ...trace, ...engineTags, ...tagsLine, ...workLines, ...ownerLines, ...holds, ...stopLines, ...healthLine, '', ...engineOnLines, ...movesLines,
