@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
@@ -89,6 +89,7 @@ export class Ctx {
 
   board() {
     if (!this._board) {
+      this.boardMark = eventsMark(this.root);
       const events = readEvents(this.root);
       const kept = this.keepsBoard ? keptBoards.get(this.root) : null;
       if (kept && sameEvents(kept.events, events)) return this.take(kept.board.reused());

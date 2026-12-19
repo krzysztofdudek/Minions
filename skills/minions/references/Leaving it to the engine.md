@@ -40,4 +40,4 @@ Run `minions serve --stop` first, so no server of yours holds the board and noth
 
 ## Taking the board back
 
-`minions engine off` starts nothing new. Running agents finish and report, and a report that is green still lands by itself while `land.auto` is on. From then on you drive by hand ([Driving by hand](<Driving by hand.md>)): a batch that comes back or stalls is yours, and `minions next` offers its move.
+`minions engine off` starts nothing new. Running agents finish and report, and a report that is green still lands by itself while `land.auto` is on. With `push.branch` set, the hub (or `serve`) still pushes what landed and reads its CI run onto the board: push nothing by hand. From then on you drive by hand ([Driving by hand](<Driving by hand.md>)): a batch that comes back or stalls is yours, and `minions next` offers its move.

@@ -86,3 +86,33 @@ test('state: the change part of a state signature is the one given, and reading 
   assert.notEqual(stateSignature(e.dir, process.env, 'the change the watchers hold'), given);
   assert.deepEqual(counted.reads, { entries: 0, listings: 0 }, 'the signature reads no agent log');
 }));
+
+test('state: a read right after a write shows the write, though no watcher has reported it', withEnv({}, explainFailure(async (e, t) => {
+  e.ok(['init', 'a board of two cards', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  // the watchers never report here, as a watcher that reports late has not yet: the reads must find the write in the record itself
+  t.mock.method(fs, 'watch', () => ({ close() {} }));
+  const made = makeServer(e.dir, { allowHosts: [] });
+  clearInterval(made.changes.poll);
+  try {
+    await new Promise((r) => made.server.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${made.server.address().port}/`;
+    // a read answered while the server is building behind the write is marked as rebuilding, and it is asked again
+    const read = (p) => boardOf(async () => {
+      const r = await fetch(new URL(p, url));
+      const body = await r.json();
+      return r.headers.get('x-minions-rebuilding') || body.building ? null : { status: r.status, body };
+    });
+    assert.equal((await read('state')).body.columns.ready.length, 1);
+    e.ok(['add', 'a later card', '--c', '[see] ok', '--words', 'w']);
+    assert.equal((await read('state')).body.columns.ready.length, 2);
+    const later = await read('state?card=2');
+    assert.equal(later.status, 200);
+    assert.equal(later.body.card.title, 'a later card');
+  } finally {
+    made.server.closeAllConnections?.();
+    made.state.close();
+    made.changes.close();
+    made.server.close();
+  }
+})));
