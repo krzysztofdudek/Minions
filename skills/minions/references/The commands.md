@@ -900,7 +900,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
