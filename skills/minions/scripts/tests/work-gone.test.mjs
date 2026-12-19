@@ -63,3 +63,22 @@ test('a takeover of a batch whose working copy is gone but whose branch stays ma
   assert.match(out, /the worktree of B1 was gone: made it again at/);
   assert.ok(fs.existsSync(path.join(work.wt, 'a.txt')), 'the working copy holds the work of its branch');
 }));
+
+test('a brief of a batch whose working copy is gone but whose branch stays makes the working copy again, and its first line says so', withEnv({}, (e) => {
+  const work = setup(e);
+  git(e.dir, 'worktree', 'remove', '--force', work.wt);
+  const out = e.ok(['brief', 'B1']);
+  assert.match(out, /^the worktree of B1 was gone: made it again at /);
+  assert.match(out, /^# Worker brief · batch B1$/m);
+  assert.ok(fs.existsSync(path.join(work.wt, 'a.txt')), 'the working copy holds the work of its branch');
+  assert.doesNotMatch(e.ok(['brief', 'B1']), /was gone/, 'a working copy that is there is not made again');
+}));
+
+test('a brief of a batch whose working copy and branch are both gone is refused, and makes no working copy', withEnv({}, (e) => {
+  const work = setup(e);
+  removeWork(e, work);
+  const r = e.run(['brief', 'B1']);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.all, new RegExp(`B1 cannot be briefed: its worktree ${work.wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} and its branch ${work.branch} are gone`));
+  assert.ok(!fs.existsSync(work.wt), 'no working copy is made from a branch that is gone');
+}));

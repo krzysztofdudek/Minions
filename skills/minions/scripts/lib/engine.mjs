@@ -8,9 +8,9 @@ import { eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
-import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
+import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { needsReading } from './within.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -20,7 +20,7 @@ import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue, budgetUse, budgetReached } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
-import { pushBranch, pushTarget, followCi, unpushed } from './pushes.mjs';
+import { pushBranch, pushTarget, followCi, followCiThrough, unpushed, pushesHere, pushesWait, recallTries, keepTries } from './pushes.mjs';
 import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciChecksOwed, runCiCheck } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
@@ -36,6 +36,8 @@ import { dirLock, lockHolder, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, r
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
+// how the hub's pass over a board whose engine is off ends while a later pass may find more to do
+export const CARRY_WAITS = 3;
 
 export { budgetUse, budgetReached };
 
@@ -264,12 +266,15 @@ export class Tick {
     const b = this.b;
     if (remoteDown(b, batch.repo)) return null;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
-    const placed = !!batch.bring && !!batch.worktree && fs.existsSync(batch.worktree);
+    // a refusal to make the copy again would stop the round, so a batch with nothing left to start on is passed over: only cancel moves it
+    if (workGone(this.ctx, batch) || (!seat && !this.canStart())) return null;
+    const made = remadeCopy(this.ctx, batch, { not: 'cannot start', again: this.ctx.cmd('next') });
+    const placed = !!made || (!!batch.bring && !!batch.worktree && fs.existsSync(batch.worktree));
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: !!batch.bring && !placed, here: batch.here,
-      prompt: placed ? (repoDir, agent) => placedPrompt(this.ctx, batch, { agent }) : batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
+      prompt: placed ? (repoDir, agent) => placedPrompt(this.ctx, batch, { agent, made: !!made }) : batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
 
@@ -500,6 +505,25 @@ export class Tick {
       yield;
       const ci = followCi(this.ctx, repo);
       if (ci) this.say(ci);
+    }
+  }
+
+  carriedRepos() {
+    return [...repoKeys(this.b)].filter((repo) => pushBranch(this.b, repo) && !this.ctx.noCheckout(repo) && pushesHere(this.ctx, repo));
+  }
+
+  // All that goes on by itself while the engine is off: what landed goes to the push branch, and its CI run is read, also into the checks that read it.
+  // The run is read before the push: the push that waited for it goes in the same pass. It opens, lands and starts nothing.
+  *carries() {
+    for (const repo of this.carriedRepos()) {
+      yield;
+      followCiThrough(this.ctx, repo).forEach((l) => this.say(l));
+      yield;
+      runCiCheck(this.ctx, repo).forEach((l) => this.say(l));
+      yield;
+      if (this.b.engine.on) return;
+      const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
+      if (r?.line) this.say(r.line);
     }
   }
 
@@ -844,7 +868,10 @@ export class Tick {
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();
-    if (!this.b.engine.on) return this.result('off');
+    if (!this.b.engine.on) {
+      if (!this.b.paused) yield* this.carries();
+      return this.result('off');
+    }
     if (this.b.paused) return this.result('paused');
     const day = markDoorStart(this.ctx);
     if (day) this.say(day);
@@ -881,6 +908,38 @@ export function engineTick(ctx) {
   for (;;) {
     const s = steps.next();
     if (s.done) return s.value;
+  }
+}
+
+// The hub's pass over a board whose engine is off and that no engine process holds: one process, which ends once what it found is carried.
+// True while a later pass may find more to do with nothing new in the record.
+export function carryPass(root, { parent = null, log = () => {} } = {}) {
+  if (engineDriver(root)) return false;
+  let release;
+  try {
+    release = dirLock(path.join(root, '.minions', 'local', 'carry.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+  } catch (e) {
+    if (e instanceof LockHeld) return true;
+    throw e;
+  }
+  try {
+    const ctx = engineCtx(root);
+    const t = new Tick(ctx);
+    if (t.b.engine.on || t.b.paused) return false;
+    recallTries(ctx);
+    try {
+      for (const _ of t.carries()) {
+        t.done.splice(0).forEach((l) => log(l));
+        if (parent && !pidAlive(parent)) break;
+      }
+    } finally {
+      t.done.splice(0).forEach((l) => log(l));
+      keepTries(ctx);
+    }
+    sweepOwed(ctx);
+    return t.carriedRepos().some((repo) => pushesWait(ctx, repo) || ciChecksOwed(t.b, repo).length > 0);
+  } finally {
+    release();
   }
 }
 
@@ -1120,6 +1179,11 @@ export async function cmdEngineLoop(ctx) {
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
+  if (ctx.args.bool('carry')) {
+    ctx.quiet = true;
+    if (carryPass(root, { parent, log: (l) => process.stdout.write(`${l}\n`) })) ctx.exitCode = CARRY_WAITS;
+    return null;
+  }
   const r = await engineLoop(root, { once, parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
   ctx.quiet = true;
   return r;

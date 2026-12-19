@@ -88,7 +88,7 @@
   `--under <requirement>.<n>` takes one defect in under the criterion of a text in force it breaks: the defect is put under that requirement and records what it breaks (`5 stands under criterion 1 of requirement 2 (…), which it breaks: "…"`; `show` reads `breaks criterion 1 of requirement 2: "…"`). It is refused for a card that is not a defect, for a requirement that cannot back work or a new one still on its way, and for a number past its criteria.
   When nothing written covers a defect and a person using the product would plausibly meet the fault, the session leading the board brings what is missing with the defect, for his one yes: a criterion with `edit <requirement> --add-c "…" --with <defect>`, or a requirement with `add … --kind requirement … --with <defect>`. Only his words bring a criterion a defect misses. Otherwise the finding stays a proposal: no work and no question. What an older record holds as brought in his place with a write-up stays listed in `owner` under what was decided without him, and counted apart in `requirements`.
   A defect that says a text is wrong is a proposed change to that text, which waits for the owner, and never work: its refusal points to `edit <requirement> --replace-c …`.
-  The owner's own task (`--for owner`) and a card whose result is shown or recorded (`--result show|record`) need no requirement; setting either on an accepted card takes his words.
+  A matter (6.1), which is the owner's own task (`--for owner`) or a card whose result is shown or recorded (`--result show|record`), needs no requirement and names none. `accept` takes it in with his words; without them only when a rule of his own words selects it (6.2).
 - `mark <cards> dropped|deferred|open --why "…" [--line "…"]` (also `drop`, `defer`, `reopen`; `--line` as on `accept`, for the lead's intake: `drop` and `defer` take it too)
   Dropping a card still open of a change partly landed is refused, for any caller, unless the owner's words choose `--narrow` with the text as it reads with what landed (`--replace-c`, `--plain`, `--title`, `--doc`) or `--revert`; the cards of one change at a time (6.1). Dropping the last card of a change none of whose cards landed drops the change in the same write.
   Dropping or putting away an accepted card without `--words` is refused: `putting away the accepted card <n> is the owner's: it needs his exact words; nothing is recorded`, and its next move, besides quoting him (left out when an agent of the board calls), is the question that keeps the card out of work until he decides: `ask … --blocks <n>`; his question holds it, and no batch takes it until he answers.
@@ -302,7 +302,7 @@
 
 ### 7.3 Views
 
-- `next` (also the bare `minions`): the digest, at most about 30 lines before the rules. With the engine off it first reads the CI of the pushed branch, as an engine round would (11, step 2b), and prints a line for each answer it recorded, before the digest; `--check` reads nothing:
+- `next` (also the bare `minions`): the digest, at most about 30 lines before the rules. With the engine off it first reads the CI of the pushed branch, as an engine round would (11, step 2b), and prints a line for each answer it recorded, before the digest; an answer the hub's pass read before it (10.1.1) is on the record already and gets no line; `--check` reads nothing:
 
 ```
 Minions · <goal, cut to 90 characters>

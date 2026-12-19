@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
-import { git } from './git.mjs';
+import { git, revParse } from './git.mjs';
 import { NEXT } from './store.mjs';
 import { parseRef, refSystem } from './refs.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
@@ -94,6 +97,24 @@ export function surfaceItems(b, dir) {
   const r = spawnSync(cmd, { cwd: dir, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: limit, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   if (r.error || r.status !== 0) return { measured: false, why: `the surface command ended with ${r.error?.code === 'ETIMEDOUT' ? `no answer within ${limit / 1000} s` : r.status ?? r.error?.message ?? 'no exit code'}`, cmd };
   return { measured: true, cmd, items: [...new Set(String(r.stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean))] };
+}
+
+// The surface command runs in a copy of the version's tag (v<version>, or the version itself), in a folder the function deletes when it ends.
+export function surfaceAtTag(b, dir, version) {
+  if (!dir) return { measured: false, why: 'the repository has no checkout here' };
+  const tag = [`v${version}`, version].find((t) => revParse(dir, `refs/tags/${t}`));
+  if (!tag) return { measured: false, why: `no tag v${version} or ${version} marks version ${version} in this repository` };
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-surface-'));
+  try {
+    const archive = path.join(folder, 'version.tar');
+    if (!git(dir, ['archive', '--format=tar', '-o', archive, tag], { allowFail: true }).ok) return { measured: false, why: `git could not read the tag ${tag}`, tag };
+    const copy = path.join(folder, 'copy');
+    fs.mkdirSync(copy);
+    if (spawnSync('tar', ['-xf', archive, '-C', copy], { encoding: 'utf8', windowsHide: true }).status !== 0) return { measured: false, why: `tar could not unpack the tag ${tag}`, tag };
+    return { ...surfaceItems(b, copy), tag };
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 function filesAt(dir, rev) {

@@ -31,7 +31,7 @@ test('on a generated board of 100,000 events the session start prints its page w
   assert.ok(kept.ms < 2000, `a start with the page kept took ${kept.ms} ms`);
   assert.match(kept.text.split('\n')[0], /^The tool: /);
   assert.match(kept.text.split('\n')[1], PAGE);
-  assert.match(kept.text, /^cards: /m);
+  assert.match(kept.text, /^Nothing else is left to drop: /m);
 }));
 
 test('When the page cannot be brought up to date in that time, the start prints the last page kept, with the time it is from and how many events came after it', withEnv({}, async (e) => {
@@ -57,5 +57,5 @@ test('When the page cannot be brought up to date in that time, the start prints 
   await made(e);
   const now = start(e).text;
   assert.match(now.split('\n')[1], PAGE);
-  assert.match(now, /^cards: 1 ideas /m);
+  assert.match(now, /^on the owner: 1 idea to accept or put away/m);
 }));

@@ -13,7 +13,7 @@ import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { firstDay, doorOn, workedUnbacked } from './door.mjs';
+import { firstDay, doorOn, workedUnbacked, isMatter } from './door.mjs';
 import { notMetText } from './outcomes.mjs';
 
 const NONE = 'nothing is recorded';
@@ -331,13 +331,15 @@ export function cmdRequirements(ctx) {
   const live = (c) => c.mark !== 'dropped';
   const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && live(c)).sort(byRank);
   const prunesOn = (on) => [...b.prunings.values()].filter((p) => p.on === on && b.pruningInForce(p));
+  // a matter stands outside the tree, and the product work that came from one hangs where the matter came from
+  const below = (c, past = new Set()) => b.ledTo(c).filter(live).flatMap((x) => (!isMatter(x) ? [x] : past.has(x.id) ? [] : below(x, past.add(x.id))));
   const seen = new Set();
   const cardNode = (c) => {
     const again = seen.has(c.id);
     seen.add(c.id);
     const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, children: [] };
     if (again) return { ...node, again: true };
-    node.children = b.ledTo(c).filter(live).map(cardNode);
+    node.children = below(c).map(cardNode);
     return node;
   };
   const directly = (tag) => reqs.filter((r) => !b.requirementsOf(r).length && r.tags.includes(tag));
@@ -527,7 +529,7 @@ export function placesByFile(ctx, repo = null, at = null, { subjects = true } = 
 function deliverersOf(b) {
   const out = new Map();
   for (const c of b.cards.values()) {
-    if (c.kind === 'requirement' || c.mark === 'dropped' || !b.isDone(c)) continue;
+    if (c.kind === 'requirement' || isMatter(c) || c.mark === 'dropped' || !b.isDone(c)) continue;
     for (const id of b.lineage(c)) {
       if (id === c.id) continue;
       if (!out.has(id)) out.set(id, []);

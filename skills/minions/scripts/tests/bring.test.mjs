@@ -393,6 +393,52 @@ test('bring: a batch that already has its checkout gets its next worker in that 
   assert.ok(!fs.existsSync(wt));
 }));
 
+test('bring: a batch whose checkout is gone while its branch stays gets its next worker in that checkout, made again, and the worker is told so', withEnv({}, async (e) => {
+  setup(e);
+  const record = path.join(e.base, 'calls.jsonl');
+  const platform = path.join(path.dirname(e.dir), 'platform');
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', DIES_AFTER_BRIEF(record, platform))} {repo} {ref} {title} {prompt}`, '--words', 'a stand-in platform']);
+  e.ok(['set', 'dispatch.bring', 'true', '--words', 'the platform makes the checkouts']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  const [adopted] = of(e, 'batch.adopt');
+  assert.ok(adopted, 'the first worker adopted a checkout of its own');
+  git(e.dir, 'worktree', 'remove', '--force', adopted.worktree);
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  const [, second] = fs.readFileSync(record, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.prompt);
+  assert.equal(second.cwd, adopted.worktree, 'the second worker starts in the checkout the tool made again');
+  assert.ok(second.prompt.startsWith(`You are a Minions worker. Go to ${adopted.worktree} and run: `), second.prompt);
+  assert.match(second.prompt, /Its worktree was gone when this worker started: the tool made it again from its branch\./);
+}));
+
+test('bring: a batch whose checkout and branch are both gone gets no worker', withEnv({}, async (e) => {
+  setup(e);
+  const record = path.join(e.base, 'calls.jsonl');
+  const platform = path.join(path.dirname(e.dir), 'platform');
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', DIES_AFTER_BRIEF(record, platform))} {repo} {ref} {title} {prompt}`, '--words', 'a stand-in platform']);
+  e.ok(['set', 'dispatch.bring', 'true', '--words', 'the platform makes the checkouts']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  const [adopted] = of(e, 'batch.adopt');
+  assert.ok(adopted, 'the first worker adopted a checkout of its own');
+  const started = of(e, 'agent.start').length;
+  git(e.dir, 'worktree', 'remove', '--force', adopted.worktree);
+  git(e.dir, 'branch', '-D', adopted.branch);
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  assert.equal(of(e, 'agent.start').length, started, 'no worker is raised for a batch with nothing left to start on');
+  assert.ok(!fs.existsSync(adopted.worktree), 'no checkout is made from a branch that is gone');
+}));
+
 test('a worker the engine raises runs the tool the engine runs, also when an older minions is first on its PATH', withEnv({}, async (e) => {
   setup(e);
   const record = path.join(e.base, 'calls.jsonl');

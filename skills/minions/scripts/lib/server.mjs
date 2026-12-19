@@ -170,7 +170,9 @@ export async function act(root, body) {
   }
 }
 
-export function changeSignature(root) {
+// The record a board is read from: its runs folder, its events and the list of its repositories. Every read checks it again
+// before it answers (Changes.refresh): the watchers may report a write late, and a read must not answer from before it.
+export function recordSignature(root) {
   const parts = [];
   // A board keeps every run's log for good, tens of thousands of them; listing them on each tick stalls the hub.
   // A run that ends writes an event, so the directory's own stamp is enough to see a run start.
@@ -178,7 +180,7 @@ export function changeSignature(root) {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'runs'));
     parts.push(`runs:${st.mtimeMs}`);
   } catch {}
-  for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'agents']]) {
+  for (const d of [['events'], ['local', 'shared', 'events']]) {
     const dir = path.join(root, '.minions', ...d);
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
@@ -195,6 +197,28 @@ export function changeSignature(root) {
     parts.push(`repos:${st.size}:${st.mtimeMs}`);
   } catch {}
   return parts.join('|');
+}
+
+// the logs of the agents are read by the poll and the watchers only: a read never lists them
+export function agentsSignature(root) {
+  const dir = path.join(root, '.minions', 'local', 'agents');
+  const parts = [];
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return ''; }
+  for (const n of names.sort()) {
+    if (!/\.(jsonl|log)$/.test(n)) continue;
+    try {
+      const st = fs.statSync(path.join(dir, n));
+      parts.push(`${n}:${st.size}:${st.mtimeMs}`);
+    } catch {}
+  }
+  return parts.join('|');
+}
+
+const joinChange = (record, agents) => `${record}|${agents}`;
+
+export function changeSignature(root) {
+  return joinChange(recordSignature(root), agentsSignature(root));
 }
 
 export const STATE_MAX_AGE = 30000;
@@ -441,6 +465,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
+      changes?.refresh();
       const enc = encodingOf(res.req.headers['accept-encoding'], STATE_ENCODINGS) ?? 'identity';
       if (enc === 'br') brotli = true;
       const a = await answer(since);
@@ -449,9 +474,18 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
     builds: () => builds,
-    state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(Buffer.from(m.packs.identity).toString('utf8'))),
-    detail: (job) => reader.ask({ ...job, drops, maxAge }).then((r) => ({ ...r, rebuilding: !!r.rebuilding || !!changes?.waiting() })),
-    summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
+    state: (since = null) => {
+      changes?.refresh();
+      return ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(Buffer.from(m.packs.identity).toString('utf8')));
+    },
+    detail: (job) => {
+      changes?.refresh();
+      return reader.ask({ ...job, drops, maxAge }).then((r) => ({ ...r, rebuilding: !!r.rebuilding || !!changes?.waiting() }));
+    },
+    summary: (hubPid) => {
+      changes?.refresh();
+      return ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json));
+    },
     close: () => {
       closed = true;
       for (const t of timers.values()) clearTimeout(t);
@@ -481,7 +515,9 @@ export class Changes {
         this.watchers.push(fs.watch(dir, () => this.soon()));
       } catch {}
     }
-    this.sig = changeSignature(root);
+    this.recordSig = recordSignature(root);
+    this.agentsSig = agentsSignature(root);
+    this.sig = joinChange(this.recordSig, this.agentsSig);
     this.poll = setInterval(() => this.check(), 2000);
     this.ping = setInterval(() => this.broadcast(': ping\n\n'), 20000);
   }
@@ -497,7 +533,18 @@ export class Changes {
     return this.timer != null;
   }
   check() {
-    const sig = changeSignature(this.root);
+    this.recordSig = recordSignature(this.root);
+    this.agentsSig = agentsSignature(this.root);
+    this.moved(joinChange(this.recordSig, this.agentsSig));
+  }
+  // a read checks the record itself: a write the watchers have not reported yet must not leave the read with the state from before it
+  refresh() {
+    const record = recordSignature(this.root);
+    if (record === this.recordSig) return;
+    this.recordSig = record;
+    this.moved(joinChange(record, this.agentsSig));
+  }
+  moved(sig) {
     if (sig === this.sig) return;
     this.sig = sig;
     this.gen += 1;
