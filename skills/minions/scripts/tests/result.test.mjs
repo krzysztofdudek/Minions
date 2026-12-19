@@ -28,7 +28,7 @@ test('--result is merge, show or record; --on goes with record; a batch never mi
   assert.match(r.err, /a batch never mixes where results go: merge for 1, show for 2, record for 3/);
   assert.match(e.run(['dispatch', '2', '--here']).err, /a batch in place cannot keep that apart from main/);
   const next = e.ok(['next']);
-  assert.match(next, /^\d+\. 1 ready card, no area: collisions are not checked · 3 cards +→ minions list cards$/m);
+  assert.match(next, /^\d+\. 1 ready card, no area: collisions are not checked · 3 cards +→ minions list cards 1 2 3$/m);
   const moves = e.json(['next']).moves.map((x) => x.cmd);
   for (const no of [1, 2, 3]) assert.ok(moves.some((c) => new RegExp(`dispatch ${no}$`).test(c)), `card ${no} is a move of its own in the JSON`);
   assert.match(e.ok(['show', '3']), /^result: record from main$/m);

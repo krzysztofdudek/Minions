@@ -70,7 +70,7 @@ test('pick: two ready cards with different worker picks are never proposed or di
   const next = e.ok(['next']);
   assert.doesNotMatch(next, /dispatch 1 2|dispatch 3 4/);
   assert.match(next, /dispatch 1$/m);
-  assert.match(next, /^\d+\. 1 ready card, no area: collisions are not checked · 2 cards +→ minions list cards$/m);
+  assert.match(next, /^\d+\. 1 ready card, no area: collisions are not checked · 2 cards +→ minions list cards 3 4$/m);
   const moves = e.json(['next']).moves.map((x) => x.cmd);
   assert.ok(moves.some((c) => /dispatch 3$/.test(c)) && moves.some((c) => /dispatch 4$/.test(c)), 'cards 3 and 4 stay two moves in the JSON');
   assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 0);

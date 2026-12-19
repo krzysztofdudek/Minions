@@ -466,39 +466,45 @@ export function computeMoves(ctx, { engineOn } = {}) {
 const NAMED_NOUNS = { B: ['batch', 'batches'], Q: ['question', 'questions'], card: ['card', 'cards'] };
 
 // the numbers that name a card, batch or question are masked, so moves that differ only in them print as one line; a count or an option stays, so moves that differ in it do not
-function namedShape(s, kinds, command) {
-  const masked = s.replace(/\b([BQ])\d+\b/g, (_, k) => {
-    kinds.add(k);
+function namedShape(s, named, command) {
+  const masked = s.replace(/\b([BQ])(\d+)\b/g, (_, k, no) => {
+    named.push({ kind: k, no: Number(no) });
     return `${k}…`;
   });
   const numbers = command ? /\b(show|edit|confirm|accept|dispatch)((?: \d+)+)/g : /\b(cards?|requirements?)((?: \d+)+)/g;
   return masked.replace(numbers, (_, word, list) => {
-    kinds.add('card');
-    return `${word}${' …'.repeat(list.trim().split(' ').length)}`;
+    const nos = list.trim().split(' ');
+    for (const no of nos) named.push({ kind: 'card', no: Number(no) });
+    return `${word}${' …'.repeat(nos.length)}`;
   });
 }
 
-// moves that differ only in the card, batch or question they name print as one line: what they say, how many, and the command that lists them
+const listedNos = (named) => [...new Set(named.map((x) => x.no))].sort((a, b) => a - b).join(' ');
+
+// moves that differ only in the card, batch or question they name print as one line: what they say, how many, and the command that lists exactly those items
 export function groupMoves(ctx, moves) {
   const entries = [];
   const byShape = new Map();
   for (const move of moves) {
-    const kinds = new Set();
-    const text = namedShape(move.text, kinds, false);
-    const cmd = namedShape(move.cmd ?? '', kinds, true);
+    const named = [];
+    const text = namedShape(move.text, named, false);
+    const cmd = namedShape(move.cmd ?? '', named, true);
+    const kinds = new Set(named.map((x) => x.kind));
     const kind = kinds.size === 1 ? [...kinds][0] : null;
     const shape = kind ? JSON.stringify([text, cmd, move.owner ?? null, move.engine ?? null, move.thread ?? null, move.settle ?? null]) : null;
     const entry = shape ? byShape.get(shape) : null;
-    if (entry) entry.count += 1;
-    else {
-      const made = { move, kind, text, count: 1 };
+    if (entry) {
+      entry.count += 1;
+      entry.named.push(...named);
+    } else {
+      const made = { move, kind, text, count: 1, named };
       entries.push(made);
       if (shape) byShape.set(shape, made);
     }
   }
-  return entries.map(({ move, kind, text, count }) => (count === 1
+  return entries.map(({ move, kind, text, count, named }) => (count === 1
     ? { ...move, count }
-    : { ...move, text: `${text} · ${plural(count, ...NAMED_NOUNS[kind])}`, cmd: ctx.cmd(`list ${NAMED_NOUNS[kind][1]}`), count }));
+    : { ...move, text: `${text} · ${plural(count, ...NAMED_NOUNS[kind])}`, cmd: ctx.cmd(`list ${NAMED_NOUNS[kind][1]} ${listedNos(named)}`), count }));
 }
 
 // a review that waits for its cards' window: none is opened and no reviewer started on it until the window opens; an agent at work on it goes on
