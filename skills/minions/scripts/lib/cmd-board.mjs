@@ -39,8 +39,10 @@ import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, write
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
+import { refuseUnsent, itemStageText } from './owed.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
+import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd } from './bring.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -400,6 +402,8 @@ function normalizeInputCard(raw, defaults) {
     remark: raw.remark ?? null,
     priority: c.priority ?? null,
     window: c.window ?? null,
+    under: c.under ?? null,
+    test: c.test ?? null,
   };
 }
 
@@ -729,6 +733,7 @@ export function missingText(ctx, card) {
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
   if (!st.reviewOk) parts.push('a review the policy requires');
+  for (const d of b.itemsToGo(card)) parts.push(`${b.label(d)} ${itemStageText(d)}`);
   return parts.join(', ') || 'nothing';
 }
 
@@ -814,7 +819,8 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
   const mended = [];
   // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
   for (const inp of inputs) {
-    if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
+    const brings = inp.brings ?? null;
+    if (!brings && (!inp.title || !String(inp.title).trim())) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
     if (inp.class && !CLASSES.includes(inp.class)) throw new Refusal(`class is routine, standard or critical, got ${inp.class}`, ctx.retry());
     if (inp.difficulty && !DIFFICULTIES.includes(inp.difficulty)) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${inp.difficulty}`, ctx.retry());
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is ${KINDS_TEXT}, got ${inp.kind}`, ctx.retry());
@@ -823,14 +829,14 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     const forWho = forValue(ctx, inp.for);
     const needs = needsList(ctx, inp.needs);
     const res = resultValue(ctx, inp.result, inp.on);
-    const links = linkRefs(ctx, [...linkTokens(inp.from), ...breaksBacking(ctx.board(), inp.breaks)], inp.related, { fix: inp.linkFix });
+    const links = linkRefs(ctx, [...linkTokens(inp.from), ...breaksBacking(ctx.board(), inp.breaks), ...(brings ?? []).map((x) => String(ctx.board().cards.get(x.ref).no))], inp.related, { fix: inp.linkFix });
     const matter = isMatter({ kind: inp.kind, for: forWho, result: res.result });
     // the branch a finding hangs under is the tool's own link, which a matter does not take
     if (matter) links.cards = links.cards.filter((id) => ctx.board().cards.get(id).kind !== 'requirement');
     const remark = inp.remark ? remarkOn(ctx, inp.remark, links.from) : null;
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
-      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : titleLine ? String(inp.title).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
+      do: 'card.add', no: NEXT, ...(brings ? { brings } : { title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : titleLine ? String(inp.title).trim() : undefined, criteria }), class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
@@ -908,6 +914,9 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
+    if (brings && inp.kind === 'defect' && !inp.redTest && outcome) {
+      throw new Refusal(`${outcome.passes ? `the probe passes already: it shows nothing broken (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`}; no card is filed`, `do: give a command that exits 1 while the fault is there (${ctx.retry('', { drop: ['probe'] })} --probe "<command>"), or the failing test (${ctx.retry('', { drop: ['probe'] })} --test "<test name>")`);
+    }
     if (inp.acceptNow && outcome && !cannotLook(outcome.run)) {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
@@ -916,17 +925,17 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     // his words on the command line accept what they file, so what accept would refuse is refused here; an idea waits in Ideas whatever the words
     if (held && inp.acceptNow && ev.kind !== 'idea' && held.kind !== 'unagreed') {
       const what = held.kind === 'argues' ? 'a defect that says a text is wrong is a proposed change to that text, not work' : `a ${ev.kind ?? 'task'} with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps`;
-      throw new Refusal(`${what}; nothing is recorded`, `do: file it under the requirement it builds or keeps (${ctx.retry('--from <requirement>')}), or file it without his words and bring the requirement it needs with it (${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with <card>')}), which his one yes agrees with the card`);
+      throw new Refusal(`${what}; nothing is recorded`, `do: ${brings ? `name a criterion of an agreed requirement (${ctx.retry('--under <requirement>.<n>', { drop: ['under'] })})` : `file it under the requirement it builds or keeps (${ctx.retry('--from <requirement>')})`}, or file it without his words and bring the requirement it needs with it (${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with <card>')}), which his one yes agrees with the card`);
     }
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
-      throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
+      throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: ${brings ? 'name a criterion of an agreed requirement (--under <requirement>.<n>)' : 'file it under the requirement it builds or keeps (--from <requirement>)'}, or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
     }
     if (held) ev.unbacked = true;
     if ((inp.finding || (matter && !ctx.isOwner)) && !held && !inp.done) letFindingIn(ctx, ev, inp);
     const items = [ev];
     // an idea waits in Ideas whatever words come with it: only an accept lets it in, so nothing here may accept it
-    for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
+    for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])], ...namesToo(c, prev[0].id) } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
@@ -939,8 +948,10 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const files = recordedFiles(ctx.root, probe);
       items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
     }
-    if (inp.namedTest && ev.criteria[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
+    if (inp.namedTest && ev.criteria?.[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
+    const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
     const added = ctx.append(items);
+    const told = reading ? tellReadAgain(ctx, reading) : [];
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
     if (deferred) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
     if (waiting) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: ${CONTAINER_WAITS}; its first run, in its dev container, happens after the start, at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
@@ -961,6 +972,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       } else ctx.out(cardLine(ctx, card));
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
+      told.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
       testAsks(ctx, card).forEach((l) => ctx.out(l));
       if (probeNote) ctx.out(probeNote);
@@ -1077,7 +1089,10 @@ function addToCard(ctx, card, inp) {
   if (inp.probe) flags.push('--probe', inp.probe);
   const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
   for (const r of refs) flags.push('--ref', r);
-  if (!criteria.length && !flags.length) criteria.push('<criterion>');
+  if (!criteria.length && !flags.length) {
+    if (inp.brings || card.brings) return ctx.cmd(`show ${card.no}`);
+    criteria.push('<criterion>');
+  }
   const critFlag = card.criteria.length ? '--add-c' : '--c';
   for (const c of criteria) flags.push(critFlag, c);
   for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
@@ -1106,7 +1121,7 @@ function refuseWithoutPlain(ctx, inputs, single) {
   inputs.forEach((inp, i) => {
     const problem = plainProblem(inp.plain);
     const notOne = inp.plain != null && typeof inp.plain !== 'string';
-    if (!problem || (ctx.isOwner && !notOne)) return;
+    if (inp.brings || !problem || (ctx.isOwner && !notOne)) return;
     if (single) throw plainRefusal('a card filed without the owner\'s words', problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     throw plainRefusal(`card ${i + 1} of the list ("${cut(String(inp.title ?? ''), 50)}")`, problem, `do: give that card "plain": "<what goes wrong for the owner, and what he loses>" in the list, then ${ctx.retry()}`);
   });
@@ -1141,25 +1156,6 @@ export function letInLine(b, c) {
   return `card ${c.no} is a finding that D${b.decisions.get(c.accepted.decision).no}, a rule of the owner's, takes into ${b.column(c)}`;
 }
 
-// add --under <requirement>.<n>: the criterion a defect breaks; filed by the session that leads the board under an agreed requirement, his agreement of it lets the defect in
-function addUnder(ctx, inputs) {
-  if (inputs.length !== 1 || ctx.args.has('file') || ctx.args.pos[0] === '-') throw new UsageError('--under files one defect under the criterion it breaks: give it on the command line', ctx.cmd('add "<title>" --kind defect --under <requirement>.<n> --plain "…"'));
-  const inp = inputs[0];
-  if (inp.kind !== 'defect') throw new Refusal(`--under names the criterion a defect breaks: give --kind defect; a task or an idea stands under the requirement it builds with --from; nothing is recorded`, ctx.retry('--kind defect'));
-  const raw = String(ctx.args.get('under') ?? '').trim();
-  const m = /^(\d+)\.(\d+)$/.exec(raw);
-  if (!m) throw new UsageError('--under names the criterion a defect breaks: <requirement>.<n>, such as 12.3', ctx.retry('--under <requirement>.<n>', { drop: ['under'] }));
-  const b = ctx.board();
-  const req = b.find('card', Number(m[1]));
-  if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}: --under names a requirement and one of its criteria; nothing is recorded`, ctx.cmd('requirements'));
-  const n = Number(m[2]);
-  if (n < 1 || n > req.criteria.length) throw new Refusal(`requirement ${req.no} has ${req.criteria.length ? `criteria 1 to ${req.criteria.length}` : 'no criterion of its own'}, got ${n}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
-  inp.breaks = { ref: req.id, criterion: n, quote: req.criteria[n - 1].text };
-  const why = unprovable(b, req) ?? (b.onItsWay(req).some((w) => w.part.what === 'new') ? 'is on its way, with no text in force yet' : null);
-  const agent = ctx.agentHere();
-  return { req, n, agreed: !why && !agent && ctx.isSession, why: why ? `requirement ${req.no} ${why}` : agent ? `${agent}, an agent of this board, filed it` : !ctx.isSession ? 'it was not filed by the session that leads the board' : null };
-}
-
 function underAddLine(b, card, under) {
   const at = `criterion ${under.n} of requirement ${under.req.no}`;
   if (card.accepted?.rule === 'under') return `${card.no} breaks ${at}, which the owner agreed: it goes into Ready with no words of his`;
@@ -1170,9 +1166,15 @@ function underAddLine(b, card, under) {
 export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no lead or engine takes it into work: only his words, or a rule of his own words that selects it';
 
 export function cmdAdd(ctx) {
+  return addCards(ctx, takeBrings);
+}
+
+// what the tool files for itself goes in here, with the words it writes for it
+export function addCards(ctx, shape = () => {}) {
   const a = ctx.args;
+  const list = a.has('file') || a.pos[0] === '-';
   let inputs;
-  if (a.has('file') || a.pos[0] === '-') {
+  if (list) {
     const { data } = readJsonInput(ctx, null);
     const list = Array.isArray(data) ? data : data.cards;
     if (!Array.isArray(list)) throw new Refusal('the input is a JSON array of cards or {"defaults": {…}, "cards": […]}', ctx.retry());
@@ -1181,11 +1183,11 @@ export function cmdAdd(ctx) {
       linkFix: listLinkFix(ctx, `card ${i + 1} of the list`),
     }));
   } else {
-    if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
+    if (!a.pos[0] && !a.has('under')) throw new UsageError(doorOn(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', doorOn(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
+      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   const filer = inputs.some((inp) => inp.kind === 'requirement') ? ctx.agentHere() : null;
@@ -1193,6 +1195,7 @@ export function cmdAdd(ctx) {
     const listed = a.has('file') || a.pos[0] === '-';
     throw new Refusal(`a requirement is filed by the session that leads the board or by the owner: this call comes from ${filer}, an agent of this board, which files what the product should promise as a finding; nothing is recorded`, listed ? `do: leave "kind": "requirement" out of the list, then ${ctx.retry()}` : ctx.retry('', { drop: ['kind'] }));
   }
+  shape(ctx, inputs, { list });
   // a requirement brought with a change on its way is agreed by the yes on the change, so its words only file it
   if (a.has('words') && !a.has('file') && a.pos[0] !== '-' && !a.has('with') && !a.has('in')) inputs[0].acceptNow = true;
   if (a.has('with')) {
@@ -1208,7 +1211,6 @@ export function cmdAdd(ctx) {
     if (a.bool('done')) throw new Refusal('a requirement is never declared done: it comes into force with the change it is a part of; nothing is recorded', ctx.retry('', { drop: ['done'] }));
     inputs[0].inChange = inChange(ctx);
   }
-  if (a.has('under')) inputs[0].under = addUnder(ctx, inputs);
   inputs.forEach((inp, i) => {
     if (inp.priority == null) return;
     const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
@@ -1232,10 +1234,10 @@ export function cmdAdd(ctx) {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
-    const reqs = isMatter(inp) ? requirementsNamed(ctx.board(), [...links.cards, ...links.related, inp.breaks?.ref]) : [];
+    const reqs = isMatter(inp) ? requirementsNamed(ctx.board(), [...links.cards, ...links.related]) : [];
     if (reqs.length) {
       const no = reqs.map((r) => String(r.no));
-      throw new Refusal(`${matterNames(inputs.length > 1 ? `card ${i + 1} of the list` : 'this card', reqs)}; nothing is recorded`, inp.breaks ? ctx.retry('', { drop: ['under'] }) : inp.linkFix(no));
+      throw new Refusal(`${matterNames(inputs.length > 1 ? `card ${i + 1} of the list` : 'this card', reqs)}; nothing is recorded`, inp.linkFix(no));
     }
     inp.finding = filesFinding(ctx, inp);
     if (inp.finding) {
@@ -1257,8 +1259,13 @@ export function cmdAdd(ctx) {
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
-  if (inputs[0].under && res.length) ctx.out(underAddLine(ctx.board(), ctx.board().cards.get(res[0].card.id), inputs[0].under));
   const filed = ctx.board();
+  res.forEach((r, i) => {
+    const c = filed.cards.get(r.card.id);
+    if (inputs[i].brings && inputs[i].under) ctx.out(underAddLine(filed, c, inputs[i].under));
+    const waits = unnamedLine(ctx, c);
+    if (waits) ctx.out(waits);
+  });
   for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
   const findings = res.filter((r) => filed.cards.get(r.card.id).finding && !filed.cards.get(r.card.id).accepted);
   for (const r of res) {
@@ -1268,7 +1275,7 @@ export function cmdAdd(ctx) {
   if (findings.length) ctx.out(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((r) => r.card.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'}: ${FINDING_WAITS} (${ctx.cmd('list findings')})`);
   engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
-    ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
+    ctx.next(shapeCmd(ctx, ctx.board().cards.get(res[0].card.id)));
   }
   return { cards: res.map((r) => r.card.no) };
 }
@@ -1295,6 +1302,7 @@ function editNeedsOwner(b, card, set) {
     const waits = b.cardsOf(set.after.filter((id) => !card.after.includes(id))).filter((c) => !c.accepted);
     if (waits.length) return `making card ${card.no} wait after card${waits.length > 1 ? 's' : ''} ${waits.map((c) => c.no).join(' ')}, which ${waits.length > 1 ? 'are' : 'is'} not accepted`;
   }
+  if (set.brings) return `changing what card ${card.no} brings the code to`;
   if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
   if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) return `changing where the result of card ${card.no} goes`;
@@ -1316,7 +1324,11 @@ function editNeedsOwner(b, card, set) {
 function refuseIntoMatter(ctx, card, set) {
   const b = ctx.board();
   const next = { ...card, ...set };
-  if (!isMatter(next)) return;
+  if (!isMatter(next)) {
+    const items = b.itemsOf(card);
+    if (items.length) throw new Refusal(`card ${card.no} holds what goes out (${items.map((d) => b.label(d)).join(' ')}), and only a matter, work that does not change the product, holds it; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+    return;
+  }
   const was = isMatter(card);
   const held = was ? [...card.from_cards, ...card.related] : [];
   const reqs = requirementsNamed(b, [...next.from_cards, ...next.related].filter((id) => !held.includes(id)));
@@ -1330,7 +1342,7 @@ function refuseIntoMatter(ctx, card, set) {
   if (card.accepted && card.accepted.rule !== 'owner' && !ctx.isOwner && !matterRule(b, next)) throw new Refusal(`card ${card.no} went into work without the owner's words, and a matter takes his yes or a rule of his own words: making it one waits for him; nothing is recorded`, ctx.retry('--words "<his exact words>"'));
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window', 'under', 'test'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -1391,6 +1403,7 @@ function takeBackLinks(ctx, card, set) {
   if (fromTargets.length) {
     const from = set.from_cards ?? card.from_cards;
     for (const t of fromTargets) {
+      if ((set.brings ?? card.brings ?? []).some((x) => x.ref === t.id)) throw new Refusal(`card ${card.no} brings the code to requirement ${t.no}, so it stands under it: name what it brings the code to instead; nothing is recorded`, ctx.cmd(`edit ${card.no} --under <requirement>.<n>`));
       if (from.includes(t.id)) continue;
       if (t.from_cards.includes(card.id)) throw new Refusal(`card ${t.no} came from card ${card.no}: take the link back on card ${t.no}`, ctx.cmd(`edit ${t.no} --unfrom ${card.no}`));
       throw new Refusal(`card ${card.no} did not come from card ${t.no}`, ctx.cmd(`show ${card.no}`));
@@ -1441,6 +1454,7 @@ function editCard(ctx, card) {
   const a = ctx.args;
   const b = ctx.board();
   const set = {};
+  refuseCardText(ctx, card);
   if (a.has('title')) set.title = a.get('title');
   if (a.has('why')) set.why = a.get('why');
   if (a.has('plain')) {
@@ -1519,6 +1533,7 @@ function editCard(ctx, card) {
     return editIn(ctx, card, set);
   }
   if (a.has('with')) return editWith(ctx, card, set);
+  bringsEdit(ctx, card, set);
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
@@ -1548,7 +1563,9 @@ function editCard(ctx, card) {
     notes.forEach((n) => ctx.out(n));
     return;
   }
-  const hisTick = owners && set.criteria && card.criteria.some((c) => c.by === 'owner' && !set.criteria.some((x) => sameCriterion(c, x)));
+  const reads = readsAfter(b, card, set);
+  const criteria = reads ? reads.criteria : set.criteria;
+  const hisTick = owners && criteria && card.criteria.some((c) => c.by === 'owner' && !criteria.some((x) => sameCriterion(c, x)));
   if (owners && textChanges) ctx.requireOwner('promise', `on requirement ${card.no}, ${owners}`);
   else if (hisTick) ctx.requireOwner('tick', `on an accepted card, removing or changing a criterion of card ${card.no} that waits for his tick`);
   else if (owners) ctx.requireConsole(`on an accepted card, ${owners}`);
@@ -1561,16 +1578,20 @@ function editCard(ctx, card) {
     if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
-  const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
+  const asked = criteriaBack(ctx, card, criteria);
+  const backs = [asked, wordingBack(ctx, card, reads ? (asked ? {} : { title: reads.title, why: reads.why }) : set)].filter(Boolean);
   const carriedBelow = b.dropsCarriedCriteria(card, set);
-  const reading = textChanges ? readingAgainKeys(b) : null;
+  const reading = card.kind === 'requirement' ? readingAgainKeys(b) : null;
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
-  ctx.out(`${card.no} edited${shown.length ? `: ${shown.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  const said = { brings: 'what it brings the code to', red_test: 'its failing test' };
+  ctx.out(`${card.no} edited${shown.length ? `: ${shown.map((k) => said[k] ?? k).join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  const waits = set.brings ? unnamedLine(ctx, ctx.board().cards.get(card.id)) : null;
+  if (waits) ctx.out(waits);
   if (priority !== undefined) waitingLines(ctx, ctx.board(), ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));
   if (a.has('window')) windowLines(ctx, ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));
   if (follow) ctx.out(follow);
@@ -1612,7 +1633,8 @@ export function withCards(ctx, req = null) {
 
 // a card a change travels with stands under the requirement it changes: the same link it came from
 export function linkUnder(b, req, cards) {
-  return cards.filter((c) => !c.from_cards.includes(req.id)).map((c) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...c.from_cards, req.id] } }));
+  return cards.map((c) => ({ card: c, set: { ...(c.from_cards.includes(req.id) ? {} : { from_cards: [...c.from_cards, req.id] }), ...namesToo(c, req.id) } }))
+    .filter((x) => Object.keys(x.set).length).map((x) => ({ do: 'card.edit', card: x.card.id, set: x.set }));
 }
 
 // edit <requirement> … --with <card> files a change of its text that travels with the card, or with no text puts the card into the change on its way
@@ -1631,10 +1653,12 @@ function editWith(ctx, card, set) {
     if (!way.length) throw new Refusal(`no change is on its way to requirement ${card.no}: give the text it changes to, and the cards travel with that change; nothing is recorded`, ctx.cmd(`edit ${card.no} --add-c "<criterion>" --with ${cards.map((c) => c.no).join(' ')}`));
     if (way.length > 1) throw new Refusal(`${way.length} changes are on their way to requirement ${card.no} (${way.map((w) => `C${w.ch.no}`).join(' ')}): a card joins one of them; nothing is recorded`, ctx.cmd(`show ${card.no}`));
     const ch = way[0].ch;
+    const reading = readingAgainKeys(b);
     ctx.append([{ do: 'change.join', change: ch.id, cards: cards.map((c) => c.id) }, ...linkUnder(b, card, cards)]);
     const nb = ctx.board();
     const now = nb.changes.get(ch.id);
     ctx.out(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} join${cards.length > 1 ? '' : 's'} C${now.no}, ${travelsWith(nb, now)}: cutting it is open again, since a card came in after it was cut; ${travelState(nb, now)}`);
+    tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
     ctx.next(ctx.cmd(`cut C${now.no} --finished --note "<why nothing more is cut for it>"`));
     return;
   }
@@ -1643,8 +1667,10 @@ function editWith(ctx, card, set) {
   const onto = ontoSet(ctx, set, base);
   if (sameText(leaves(base, onto), base)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}${after ? ` that C${after.no} leaves` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   refuseMeeting(ctx, card, base, onto, after);
+  const reading = readingAgainKeys(b);
   proposeChange(ctx, { what: 'edit', on: card.id, set: onto, base: agreedText(base), baseParts: base, after: after?.id, owner: true, cards: cards.map((c) => c.id), also: linkUnder(b, card, cards), summary: `the ${partsText(Object.keys(onto))} of requirement ${card.no} (${cut(card.title, 60)})` });
   if (after) ctx.out(`it is written onto the text C${after.no} leaves, and comes into force after it; if C${after.no} is dropped or taken out of force, it is rewritten on the text in force when that is clean, and otherwise it is to be read again`);
+  tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
 }
 
 // edit <requirement> … --in C<n> adds a changed or narrowed text of the requirement to a change on its way, as one of its parts
@@ -1669,7 +1695,9 @@ function editIn(ctx, card, set) {
   const onto = ontoSet(ctx, set, base);
   if (sameText(leaves(base, onto), base)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}${after ? ` that C${after.no} leaves` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   refuseMeeting(ctx, card, base, onto, after, ch);
+  const reading = readingAgainKeys(b);
   addPart(ctx, ch, { what: 'edit', on: card.id, set: onto, base: agreedText(base), baseParts: base, ...(after ? { after: after.id } : {}) });
+  tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
 }
 
 // the cards that name a renamed requirement by its title follow it at once: no change waits on them
@@ -1692,17 +1720,24 @@ function aboveLines(ctx, card, staleBefore) {
   if (stale.length) ctx.out(staleLine(ctx, now, stale));
 }
 
+// how a card that names requirements reads once an edit of what it names, of its failing test or of its kind is in, or null when the edit is none of these
+function readsAfter(b, card, set) {
+  const brings = set.brings ?? (card.brings ? asNamed(card.brings) : null);
+  if (!brings || !['brings', 'red_test', 'kind'].some((k) => k in set)) return null;
+  return b.readsAs({ ...card, kind: set.kind ?? card.kind, redTest: set.red_test ?? card.redTest }, brings);
+}
+
 // its worker was sent with the criteria as they read then, and only a batch sent back reaches it
-function criteriaBack(ctx, card, set) {
+export function criteriaBack(ctx, card, criteria, { named = false } = {}) {
   const b = ctx.board();
-  if (!('criteria' in set) || !b.inOpenBatch(card)) return null;
+  if (!criteria || !b.inOpenBatch(card)) return null;
   const listed = (list) => JSON.stringify((list ?? []).map((c) => [c.text, c.by ?? null, c.check ?? null]));
-  if (listed(set.criteria) === listed(card.criteria)) return null;
+  if (listed(criteria) === listed(card.criteria)) return null;
   const x = b.batchOf(card);
   const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
   const who = ctx.isOwner ? 'the owner' : ctx.who.by;
   return {
-    event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
+    event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed ${named ? `the text of a requirement card ${card.no} names, and with it ` : ''}the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
     line: `B${x.no} carries card ${card.no}: back to its worker, whose next report answers the criteria as they read now`,
   };
 }
@@ -1787,6 +1822,7 @@ function underArg(ctx, cards) {
   if (cards.length !== 1) throw new UsageError('--under puts one defect under the criterion it breaks: accept one card with it', ctx.retry('', { drop: ['under'] }));
   const card = cards[0];
   if (isMatter(card)) throw new Refusal(`card ${card.no} is a matter, work that does not change the product: it names no requirement; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  if (card.brings) throw new Refusal(`card ${card.no} names the criteria it brings the code to itself: an edit names others; nothing is recorded`, ctx.cmd(`edit ${card.no} --under ${raw}`));
   if (card.kind !== 'defect') throw new Refusal(`card ${card.no} is ${card.kind === 'idea' ? 'an idea' : `a ${card.kind}`}, and --under names the criterion a defect breaks: a task or an idea stands under the requirement it builds or keeps; nothing is recorded`, ctx.cmd(`home ${card.no} ${m[1]}`));
   const b = ctx.board();
   const req = b.find('card', Number(m[1]));
@@ -3117,6 +3153,7 @@ export function cmdDone(ctx) {
     if (b.inOpenBatch(c) && workGone(ctx, b.batchOf(c))) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, which can no longer report it: ${workGoneText(b.batchOf(c))}; cancel the batch, and its cards go back to Ready, where this one can be done`, workGoneMove(ctx, b.batchOf(c)));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);
+    refuseUnsent(ctx, c);
     if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
@@ -3233,6 +3270,7 @@ export function cmdTick(ctx) {
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
       if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped`, ctx.cmd(`reopen ${card.no} --why "…" --words "…"`));
+      refuseUnsent(ctx, card);
       ctx.append([...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
       ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
       return;

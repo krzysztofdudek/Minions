@@ -216,17 +216,19 @@ Anyone. Prints the usage of every command, or of one with what that command is f
 
 #### `add`
 
-Console, or a session beside the board. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
+Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that does not trace its work. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
-minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again] [--words "…"] [--under <requirement>.<n>]
+minions add --under <requirement>.<n>… [--kind defect --test "<failing test>"|--probe "<command>"] [the flags below but the text]
+minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again] [--words "…"]
 minions add --file <path>
 minions add -
 ```
 
 - `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks filed with his words need none.
 - `--why "…"`: the reason, for agents.
-- `--under <requirement>.<n>`: with `--kind defect`, the criterion of a requirement the defect breaks. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
+- `--under <requirement>.<n>`: a criterion of a requirement the card brings the code to; several as a list (`12.1,12.3`) or one flag for each. `--under 12` names the requirement alone, for a card that travels with a change that brings the criterion (`edit 12 --add-c "…" --with <card>`). With it the card takes no title, `--why`, `--plain`, `--c` or `--doc`, and on a board that traces its work no card that changes the product is filed without it. When no requirement says it yet, propose the requirement first.
+- `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards, each card standing under it; when it comes into force: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--in C<n>`: with `--kind requirement`, brings the new requirement into the change `C<n>` on its way, as one of its parts. It is agreed by the yes on that change, never by the words it was filed with. A change he agreed takes a part only with his words.
 - `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`.
@@ -292,7 +294,7 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 - `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request), `from:review` (a reviewer's remark, filed from its review). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`.
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
-- `--under <requirement>.<n>`: `<n>` is the criterion's number as `show <requirement>` prints it. Takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
+- `--under <requirement>.<n>`: for a defect an older version filed with its own words; a new one names its criterion as it is filed. `<n>` is the criterion's number as `show <requirement>` prints it. Takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
 
 **A matter waits for him.** `accept` without his words of his own task or of a card with `--result show` or `record` is refused, unless a rule of his words selects it.
 
@@ -765,7 +767,7 @@ minions requirements import <folder> [--dry] [--words "…"]
 - `--unreasoned`: lists, for the lead, each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`; the lead's brief says how the reason is looked for, and the owner is asked nothing. `--json` gives the list.
 - `--first-day`: lists, for the lead, the requirements of the first day that the tool did not see proven (The first day, in [Keeping the requirements](<Keeping the requirements.md>)). It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
 - `--demote`: for the console. Turns every agreed, stale or delivered requirement whose agreement carries no owner's words (one the session agreed, or brought in his place) back to proposed, and lists each with what it was and where it hangs. Each keeps its place, the requirements under it, its named tests and the cards cut from it; it waits for his yes like any proposed one. Run again, it says every agreed requirement carries his words and records nothing. `--json` gives `turned` and `waiting`.
-- `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. A file of the folder that names a requirement or card under another name is removed.
+- `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. The file of a card that names the criteria it brings the code to holds them as `brings` and no text. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a proposed requirement in Ideas. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
 - `import <folder> [--dry] --words "…"`: when the files are another board's export, moves its requirements and open cards here, under this board's numbers with the links between them, in the stage they had there: agreed stays agreed and a card in Ready or in work comes into Ready, a proposed one stays proposed, an idea stays an idea, a parked one stays parked, and his own task stays his. A requirement whose text waited for a change, or that was pruned there, arrives proposed; the pruning stays on the old board. The move needs his words; `--dry` lists what would move and needs none. Files from more than one board are refused, and files moved before are left as they are. The quotes come along, but this board tells of a changed source line only once it has its own copy (`source`).
 - `--dry`: lists what the import would file and records nothing.
@@ -899,7 +901,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
@@ -1171,23 +1173,33 @@ minions owed <system> <moment> --off --words "…"
 
 #### `duties`
 
-Anyone. Lists the duties the board owes outside systems, the oldest first, one line each, such as `O3 jira:ABC-12: "Move ABC-12 to In Progress" · the first card entered doing · since <time> · cards 12 14`. A reference holds at most one open duty: a new one replaces the open one. Duties never wait on the owner.
+Anyone. Lists the duties the board owes outside systems and the items that are to go out from its matters, the oldest first, one line each, such as `O3 jira:ABC-12: "Move ABC-12 to In Progress" · the first card entered doing · since <time> · cards 12 14`. A reference holds at most one open duty: a new one replaces the open one. Those duties never wait on the owner; an item waits for his yes first, and its line says so.
 
 `minions duties [--all]`
 
-- `--all`: adds the closed duties, with who closed them.
+- `--all`: adds the closed duties, with who closed them, and the items that are out or turned down.
 
 #### `duty`
 
-Whoever has access to the outside system, with no words. Closes one duty after the work outside is done or given up. The tool closes a duty by itself only to replace or withdraw it.
+Whoever has access to the outside system, with no words; `agree`, and `skip` of an item he agreed, his words. Closes one duty after the work outside is done or given up. The tool closes a duty by itself only to replace or withdraw it.
+
+It also keeps the items of a matter: each thing that goes out from it to people or to another system, with its exact text, the place and whom it goes to. An item waits for his yes, is agreed and not out, or is out. The tool sends nothing. A matter with items closes by itself once all of them are out, and never before.
 
 ```
 minions duty done <n> --note "<what was done outside>"
 minions duty skip <n> --why "…"
+minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>"
+minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]
+minions duty agree <n> --read <mark> --words "…"
+minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 ```
 
 - `done <n>`: marks duty `O<n>` done, given by its number (`minions duty done 3` for `O3`); `--note "…"` records what was done outside.
-- `skip <n>`: marks it skipped; `--why "…"` records why.
+- `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out.
+- `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
+- `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
+- `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
+- `done <n>` on an item: records an agreed one as out. `--where "…"` is its link or place, and `--at "…"` when it went out; without it, now.
 
 ### Run the board
 

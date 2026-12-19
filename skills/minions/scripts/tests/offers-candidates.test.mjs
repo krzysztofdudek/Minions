@@ -49,7 +49,7 @@ function tree(e, cmd) {
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'Credit notes cancel invoices.', '--c', '[run] a credit note cancels an invoice', '--c', '[run] refunds follow the `refund.currency` setting', '--words', 'credit notes as the client asked']);
   e.ok(['add', 'e-mail delivery', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices go by e-mail.', '--c', '[run] the e-mail names the `refund.currency` of a refund', '--words', 'e-mail it to the customers']);
   e.ok(['add', 'partial refunds', '--kind', 'requirement', '--from', '3', '--plain', 'A credit note can cancel part of an invoice.', '--c', '[run] a partial refund cancels some lines', '--words', 'partial refunds too please']);
-  e.ok(['add', 'credit note screen', '--from', '3', '--c', '[see] shown', '--words', 'w']);
+  e.older(['add', 'credit note screen', '--from', '3', '--c', '[see] shown', '--words', 'w']);
   e.ok(['decide', 'refunds go back the way they came', '--scope', 'card:3', '--words', 'zwrot tą samą drogą']);
   e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'zaokrąglaj fakturę']);
 }
@@ -59,7 +59,7 @@ const links = (e) => e.json(['list', 'cards']).cards.map((c) => [c.no, c.links?.
 test('a card filed with no origin shows the three likeliest criteria with their requirements, asked in two steps, the second halved when refused for its size; nothing is linked', withEnv({}, (e) => {
   tree(e, script(e, 'model.cjs', MODEL));
   const before = links(e);
-  const filed = e.ok(['add', 'the tax is missing on long invoices', '--plain', 'Long invoices lose their tax, so a business customer cannot deduct it.', '--c', '[run] a long invoice shows its tax']);
+  const filed = e.older(['add', 'the tax is missing on long invoices', '--plain', 'Long invoices lose their tax, so a business customer cannot deduct it.', '--c', '[run] a long invoice shows its tax']);
   assert.match(filed, /^sifted, card 7: the likeliest criteria: criterion 2 of requirement 2 \(0\.\d+\), criterion \d of requirement \d \(0\.\d+\), criterion \d of requirement \d \(0\.\d+\) \(\d+ tokens; not proof/m);
 
   const calls = asked(e);
@@ -87,7 +87,7 @@ test('a card filed with no origin shows the three likeliest criteria with their 
   assert.equal(e.json(['home', '7']).home.behind, false, 'the model\'s place puts no requirement behind it');
   assert.ok(!e.events().some((x) => x.do === 'card.edit' && x.card === e.json(['show', '7']).id), 'nothing edited the card');
 
-  e.ok(['add', 'the screen shows the refund', '--from', '3', '--c', '[see] shown', '--words', 'w']);
+  e.older(['add', 'the screen shows the refund', '--from', '3', '--c', '[see] shown', '--words', 'w']);
   assert.ok(!e.events().filter((x) => x.do === 'sift' && x.task === 'offer').some((x) => x.on === e.json(['show', '8']).id), 'a card that came from a requirement gets no offer');
 }));
 
@@ -108,7 +108,7 @@ test('a change lists its candidates with no model: the requirements under the ch
   assert.match(e.ok(['show', 'C1']), /^ {2}changes on their way to the same criterion: C2 \(the criteria of requirement 3 \(credit notes\)\)$/m);
   assert.deepEqual(e.json(['show', 'C3']).candidates.changes, [], 'a change to the plain line meets no change to a criterion');
 
-  const filed = e.ok(['add', 'the tax is missing on long invoices', '--plain', 'Long invoices lose their tax, so a business customer cannot deduct it.', '--c', '[run] a long invoice shows its tax']);
+  const filed = e.older(['add', 'the tax is missing on long invoices', '--plain', 'Long invoices lose their tax, so a business customer cannot deduct it.', '--c', '[run] a long invoice shows its tax']);
   assert.match(filed, /^7 ideas/m, 'with the model off, filing works');
   assert.doesNotMatch(filed + e.ok(['show', '7']) + e.ok(['show', 'C1']), /sifted|offered|decision model/);
   assert.equal(e.events().filter((x) => x.do === 'sift').length, 0, 'nothing is asked');

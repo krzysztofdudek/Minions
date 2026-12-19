@@ -19,7 +19,7 @@ function tree(e, init = []) {
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up']);
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints']);
-  owner(e, ['add', 'print the footer', '--from', '3', '--plain', 'A footer.', '--c', '[see] the footer prints']);
+  e.older(['add', 'print the footer', '--from', '3', '--plain', 'A footer.', '--c', '[see] the footer prints', ...words]);
 }
 
 const refused = (e, args, what) => {
@@ -31,8 +31,7 @@ const refused = (e, args, what) => {
   return r.err;
 };
 
-for (const git of [true, false]) {
-  test(`on a board ${git ? 'with' : 'without'} a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused`, withEnv({ git }, (e) => {
+const matterOnBoard = (e) => {
     tree(e);
     owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Only you have the number.', '--c', '[owner] the price is agreed']);
     owner(e, ['add', 'a note of prices', ...NOTE]);
@@ -47,7 +46,7 @@ for (const git of [true, false]) {
       refused(e, ['add', 'another matter', ...kind, '--related', '3', ...words], OUTSIDE);
     }
     refused(e, ['add', 'a wrong footer', '--kind', 'defect', '--under', '3.1', ...NOTE], OUTSIDE);
-    fs.writeFileSync(path.join(e.base, 'list.json'), JSON.stringify([{ title: 'first', plain: PLAIN }, { title: 'second', plain: PLAIN, result: 'record', from: [3] }]));
+    fs.writeFileSync(path.join(e.base, 'list.json'), JSON.stringify([{ title: 'first', plain: PLAIN, result: 'record' }, { title: 'second', plain: PLAIN, result: 'record', from: [3] }]));
     refused(e, ['add', '--file', path.join(e.base, 'list.json')], /card 2 of the list is a matter.* names requirement 3/);
     refused(e, ['home', '6', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--from', '3'], OUTSIDE);
@@ -56,8 +55,10 @@ for (const git of [true, false]) {
     assert.match(refused(e, ['edit', '4', '--result', 'record', ...words], /card 4 is a matter.* names requirement 3/), /^try: .*--unfrom 3/m);
     e.ok(['edit', '6', '--title', 'a note of all prices']);
     assert.equal(card(e, 6).title, 'a note of all prices', 'its words are its own to change');
-  }));
-}
+};
+
+test('on a board with a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({ git: true }, matterOnBoard));
+test('on a board without a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({ git: false }, matterOnBoard));
 
 test('a matter appears neither in the requirement tree, whatever it came from, nor in a release note', withEnv({}, (e) => {
   tree(e);
@@ -108,7 +109,7 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
 
 test('a card that becomes a matter gives no requirement a line in the release note', withEnv({}, (e) => {
   tree(e);
-  owner(e, ['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print']);
+  e.older(['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print', ...words]);
   e.ok(['done', '4', '5', '--note', 'printed']);
   e.ok(['cut', '3', '--finished', '--note', 'all of it']);
   const cards = () => e.json(['release', '0.1.0']).leaves.map((x) => [x.no, x.cards]);
@@ -161,15 +162,15 @@ test('product work that went in without the owner\'s words becomes a matter only
   assert.equal(card(e, 1).column, 'ready');
 }));
 
-test('a matter in a worker\'s report or handed over from another board waits for the owner, and a report whose matter names a requirement is refused', withEnv({}, (a) => {
+test('a matter an agent files or one handed over from another board waits for the owner, and a worker\'s report that holds a matter is refused', withEnv({}, (a) => {
   tree(a);
   const wt = wtOf(a.ok(['dispatch', '4']));
   commitFile(wt, 'footer.txt', 'f\n', '4: footer');
-  const report = (found) => a.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: { state: 'done', proof: 'footer.txt' } }, found: [{ title: 'a note of fonts', plain: PLAIN, result: 'record', criteria: ['[see] written'], ...found }] }) });
+  const report = (found) => a.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: { state: 'done', proof: 'footer.txt' } }, found: [{ title: 'a note of fonts', plain: PLAIN, criteria: ['[see] written'], ...found }] }) });
   const before = count(a);
-  for (const named of [{ breaks: { requirement: 3, quote: 'a receipt prints' } }, { beyond: true, requirement: 3 }, { beyond: true, related: [3] }]) assert.match(report(named).err, /found entry 1 .*is a matter.* names requirement 3/);
+  for (const held of [{ result: 'record' }, { for: 'owner' }, { result: 'record', requirement: 3 }]) assert.match(report(held).err, /found entry 1 gives .*: work that does not change the product is no found entry: file it on its own, with .*add .*; nothing is recorded/);
   assert.equal(count(a), before);
-  assert.equal(report({ breaks: { card: 4, quote: 'the footer prints' } }).code, 0);
+  a.ok(['add', 'a note of fonts', '--result', 'record', '--plain', PLAIN, '--c', '[see] written', '--by', 'w1']);
   assert.equal(card(a, 5).column, 'ideas');
   owner(a, ['accept', '5']);
 

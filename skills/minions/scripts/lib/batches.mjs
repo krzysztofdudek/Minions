@@ -37,10 +37,12 @@ import { descriptionFile, guardedDescription, fileTouched, fileMerged, descripti
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
-import { unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
+import { doorOn, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
+import { shapeCmd, cutForm } from './bring.mjs';
+import { foundForm } from './found.mjs';
 import { worksInOwnFolder, folderSnapshot } from './ownfolder.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
@@ -195,7 +197,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   for (const c of cards) {
     if (c.carried) throw new Refusal(`card ${c.no} is ${carriedText(c)}: no batch takes it while it is carried${twoCarriersText(b, c) ? `, and ${twoCarriersText(b, c)}` : ''}`, ctx.cmd(`carry ${c.no} --off --why "…"`));
     const col = b.column(c);
-    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(cutForm(b, c.no, '<a task cut from it>')));
     if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, acceptCmd(ctx, [c]));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
@@ -203,7 +205,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const door = bl.find((x) => x.kind === 'unbacked' || x.kind === 'beyond');
     if (door) throw heldRefusal(ctx, c, door);
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
-    if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
+    if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, shapeCmd(ctx, c));
   }
   const picks = [...new Set(cards.map((c) => pickKey(c)))];
   if (picks.length > 1) throw new Refusal(`a batch is worked by one agent, and the cards pick different workers: ${picks.map((k) => `${k || 'no pick'} for ${cardsNos(cards.filter((c) => pickKey(c) === k))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => pickKey(c) === picks[0]))}`));
@@ -622,12 +624,16 @@ function foundEntries(ctx, found, batch) {
   };
   if (found == null) return [];
   if (!Array.isArray(found)) refuse('found is a list of entries');
-  return found.map((f, i) => {
+  const forms = doorOn(ctx.board());
+  return found.map((raw, i) => {
     const at = `found entry ${i + 1}`;
-    if (!f || typeof f !== 'object' || Array.isArray(f)) refuse(`${at} is not an object`);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) refuse(`${at} is not an object`);
+    const form = foundForm(ctx, raw, at, { refuse, repo: batch.repo ?? null });
+    const f = form ? { ...raw, ...form } : raw;
+    const brings = form?.brings ?? null;
     if (typeof f.title !== 'string' || !f.title.trim()) refuse(`${at} has no title`);
     for (const key of ['why', 'plain', 'area', 'probe', 'test']) if (f[key] != null && typeof f[key] !== 'string') refuse(`${at}: ${key} is one string`);
-    const problem = plainProblem(f.plain);
+    const problem = brings ? null : plainProblem(f.plain);
     if (problem) throw plainRefusal(`${at} ("${cut(f.title, 50)}")`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then ${ctx.retry()}`);
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is ${KINDS_TEXT}`);
@@ -658,19 +664,20 @@ function foundEntries(ctx, found, batch) {
       requirement = cardOf(ctx, f.requirement);
       if (!requirement) refuse(`${at}: requirement names a card that exists, got ${JSON.stringify(f.requirement)}`);
       if (requirement.kind !== 'requirement') refuse(`${at}: card ${requirement.no} is no requirement; name the card it is about in "from" or "related"`);
+      if (form && requirement.mark === 'dropped') refuse(`${at}: requirement ${requirement.no} is dropped: it promises nothing to propose under`);
     }
     let addsTo = null;
     if (f.adds_to != null) {
       addsTo = addsToTarget(ctx, f.adds_to, {
         refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry', proposes: f.beyond === true || f.argues != null,
-        instead: () => 'file the entry as a card of its own',
-        finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
+        instead: () => (forms ? 'file the entry on its own' : 'file the entry as a card of its own'),
+        finished: (c) => `file the entry ${forms ? 'on its own' : 'as a card of its own'} (give it "from": ${c.no})`,
         ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
-        requirement: (c) => `file the entry as a card cut from it (give it "requirement": ${c.no})`,
+        requirement: (c) => (forms ? `name the criterion the code breaks ("under": "${c.no}.<n>", with "test"), or propose a requirement under it ("requirement": ${c.no})` : `file the entry as a card cut from it (give it "requirement": ${c.no})`),
       });
     }
     // a test taken out because it is about nothing the batch's cards serve is filed as an idea, and names nothing it breaks
-    const named = f.test && f.breaks == null && f.argues == null && f.beyond == null ? {} : breaksOf(ctx.board(), f);
+    const named = brings ? { breaks: form.breaks } : f.test && f.breaks == null && f.argues == null && f.beyond == null ? {} : breaksOf(ctx.board(), f);
     if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
     const reqs = isMatter({ ...f, kind: f.kind === 'requirement' ? 'task' : f.kind }) ? requirementsNamed(ctx.board(), [...links.cards, ...links.related, requirement?.id, named.breaks?.ref]) : [];
     if (reqs.length) refuse(`${at} ("${cut(f.title, 50)}"): ${matterNames('it', reqs)}`);
@@ -678,12 +685,12 @@ function foundEntries(ctx, found, batch) {
     if (under.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${under.problem}`);
     if (under.pruning && addsTo && !isProposal(addsTo)) refuse(`${at}: an entry under X${under.pruning.no} is closed there and adds to no card: leave adds_to out`);
     const proposal = named.beyond || named.argues != null;
-    if (!addsTo && !under.pruning) {
+    if (!addsTo && !brings && (form || !under.pruning)) {
       const missing = checkMissing(criteria, ctx.board().config.landCheck(), { probe: f.probe, probeCounts: !proposal });
       if (missing) refuse(`${at} ("${cut(f.title, 50)}") ${missing}`);
     }
-    // an agent files no requirement: an entry that names the kind is a task or a defect on the list of findings
-    return { ...f, kind: f.kind === 'requirement' ? undefined : f.kind, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null, pruned: under.pruning?.id ?? null };
+    // "under" in a report names a criterion; from here on it is the pruning the entry falls under, which the report's handling sets
+    return { ...f, under: null, kind: !form && f.kind === 'requirement' ? undefined : f.kind, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null, pruned: under.pruning?.id ?? null };
   });
 }
 
@@ -891,7 +898,7 @@ function reportBatch(ctx, batch, data) {
   if (filed.length) {
     // a finding beyond or against what is written is a task that waits for a yes: it hangs where a proposal would, and carries no probe, which would take it in
     const inputs = filed.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, brings: f.brings, redTest: f.redTest, fallback: !f.brings, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
       area: f.area ?? null, tags: b.findingTagsOf(f.tags), workTags: [...f.tags, ...b.inheritedTagsOf(b.cardsOf(batch.cards))], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : []), ...(proposes(f) ? branchOf(b, f, within).map((id) => String(b.cards.get(id).no)) : [])])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
@@ -899,6 +906,7 @@ function reportBatch(ctx, batch, data) {
     }));
     const res = fileCards(ctx, inputs, { silent: true });
     lines.push(`filed ${res.map((r) => cardLine(ctx, r.card)).join(' · ')}`);
+    for (const r of res) if (isProposal(r.card)) lines.push(...proposalLines(ctx.board(), r.card));
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
     sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: filed[i] })));
   }
@@ -3242,7 +3250,7 @@ export function landHere(ctx, cards, { since } = {}) {
   const b = ctx.board();
   for (const c of cards) {
     const col = b.column(c);
-    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(cutForm(b, c.no, '<a task cut from it>')));
     if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, acceptCmd(ctx, [c]));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if ((c.result ?? 'merge') !== 'merge') throw new Refusal(`card ${c.no}'s result is ${c.result}: work already on ${b.branchOf(c.repo ?? null)} is merged, so it cannot be attached to it`, ctx.cmd(`show ${c.no}`));

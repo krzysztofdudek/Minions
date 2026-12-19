@@ -13,7 +13,7 @@ function board(e) {
   e.ok(['add', 'the tax rounded per line', '--kind', 'requirement', '--from', '2', '--c', '[see] rounded', '--plain', 'The tax of each line is rounded.']);
   agreedBySession(e, 3);
   e.ok(['add', 'the tax in words', '--kind', 'requirement', '--from', '1', '--c', '[see] written out', '--plain', 'The tax is written out in words.', '--words', 'tak']);
-  e.ok(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--area', 'a', '--words', 'w']);
+  e.older(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--area', 'a', '--words', 'w']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   e.ok(['probe', '2', '--test', 'each line taxed', '--criterion', '1']);
 }

@@ -66,9 +66,9 @@ Column of a card, derived:
 | `parked` | marked deferred, or under a tag that is put away |
 | `dropped` | marked so |
 
-A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add "<task>" --from <requirement>`).
+A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add --under <requirement>.<n>`, 7.2).
 It waits in `ideas` as an idea does; accepting it, by the same means that let a card into Ready (the owner's words, or a decision whose `accepts` matches it), puts it in `agreed` instead of Ready.
-It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add "<a task cut from it>" --from 12`; `done` refuses it (`it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, with the move `cut 12 --finished --note "…"`); no proposal of `next` holds it, so the engine never takes it.
+It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add --under 12.<n>` (on a board that does not trace its work `add "<a task cut from it>" --from 12`); `done` refuses it (`it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, with the move `cut 12 --finished --note "…"`); no proposal of `next` holds it, so the engine never takes it.
 A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
 
 Agreeing a requirement **pins its text**: the record keeps what it was agreed on, which is its title, its plain line, its criteria (with the check of each `[run]` one) and its document.
@@ -236,7 +236,7 @@ A card in an open batch becomes a requirement or the owner's own task, changes w
 `land --here` refuses a card whose needs this machine lacks, as `dispatch` does.
 An agent does not file the owner's own task as done (`add --done`): only his words close it.
 
-A `found` entry of a report (7.5), and a finding of a verdict (7.6), carries `kind`, `for`, `needs`, `result` and `on` as a card does (a confirmed blocker of a debt review stays a defect); a value a card would refuse refuses the report, and nothing is recorded.
+A `found` entry of a report (7.5) on a board with no requirement tree, and a finding of a verdict (7.6), carries `kind`, `for`, `needs`, `result` and `on` as a card does (a confirmed blocker of a debt review stays a defect); a value a card would refuse refuses the report, and nothing is recorded.
 An owner's task found this way comes from the batch, which says what it is about, and is proposed.
 
 A card says where its **result** goes (`--result`): `merge` (the default: the work lands on the target, 7.7), `show` (the work is kept on a branch for someone to look at, and nothing is merged) or `record` (only what the report hands in is recorded: a document, an exhibit, a found card).
@@ -249,9 +249,18 @@ It has its own title, plain line, criteria and document, and names no requiremen
 It has no place in the requirement tree, whatever card it came from: `requirements`, its export and the branches of the page leave it out, the decision model is not asked where it hangs, and `show` says `place in the tree: none, it is a matter: work that does not change the product stands outside the tree`.
 It gives no requirement a line in a version's section of the changelog, also when it came from a card that builds one, and `release` names it neither in the release note nor among the cards that went out with the version.
 
+A **card that changes the product** is a task, a defect or an idea that is no matter.
+On a board that traces its work (6.2.1) it holds no text of its own. It names what it brings the code to: one or more criteria of requirements (`--under 12.3`, 7.2), which the card keeps as `brings`. A defect names the criterion it breaks, and the failing test (`red_test`) or the probe that shows it broken.
+Its title, plain line, criteria and document are read from those requirements. The title is the requirement's with the numbers of the criteria (`Invoices add up (criterion 3)`). The criteria are the requirement's own, with the tests named on them, so one test proves the criterion on both.
+The title of a defect ends in what shows it broken (`: the test "totals round" fails`, or `: broken` with a probe), and a failing test adds one criterion: that test passes.
+A card that travels with a change of the requirement reads as that change leaves it. A card that names the requirement and no criterion takes the criteria the change brings. Until a change brings one it has none, and its title ends in `(no criterion yet)`.
+When a requirement is edited, each criterion a card names is followed by its words, under whatever number it now stands. Once the work of a card is in (landed or declared done), the card keeps the text it was built to.
+A card filed before this rule keeps its own text. So does a card on a board that does not trace its work.
+
 A requirement marked as being about the form of the code (`form`; his words alone set the mark and take it off) gives no line in a version's section or in the release note, whether it was added, changed, fixed or retired. Its cards go out with the version as any other card does, and `release` names the requirements it left out, so he sees what the mark holds back.
 Product work becomes a matter once its links to requirements are taken back in the same edit (`edit 7 --result record --unfrom 3`). When it went into Ready without the owner's words, that edit needs his words, or a rule of his that selects the matter.
 6.2 says who lets a matter into work.
+A matter from which something goes out to people or to another system holds that as its items, and they decide when it closes (6.8).
 Neither `show` nor `record` is worked in place (`--here`) or attached with `land --here`.
 
 - **show.**
@@ -309,7 +318,7 @@ A finding that breaks nothing written (`beyond`), or that says what is written i
 It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from.
 When a pruning in force reaches that branch, it is not filed: it is closed under the pruning and counted there (7.6).
 Filed as a task or a defect, it arrives ready to decide: it carries the `[run]` or `[see]` criteria its filer wrote (a finding without one is refused, 7.6), and `accept` with the owner's words takes it into Ready with no further command, one that argues with a text included.
-An agent files no requirement: a finding whose filer names the kind `requirement` is filed as a task, as one that is `beyond` or `argues` is, and `add --kind requirement` from a worker or a reviewer is refused. A proposed requirement filed before that rule, or by the session that leads the board, is what the rest of this paragraph is about.
+An agent files no requirement with `add`: `--kind requirement` from a worker or a reviewer is refused. What a worker finds that no requirement says is filed from its report as a proposed requirement (7.5), which waits on the list of findings; a finding of a verdict that is `beyond` or `argues`, or names the kind `requirement`, is filed as a task. Such a proposed requirement, or one filed by the session that leads the board, is what the rest of this paragraph is about.
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
 A finding with the same title as an open proposal, or as a task or defect filed from such a finding and not accepted yet, compared without case and punctuation, or one that names it in `adds_to`, comes back to it instead of filing another.
@@ -392,6 +401,8 @@ A criterion whose test is a command, or that names none, works as before.
 An edit that changes the criteria, the title or the why of a card whose batch is open (one that has not landed) sends that batch back to its worker (`edit`, 7.2): the batch's brief lists each change under `What came back` (8.1), with the criteria, the title and the why as they read now.
 The report must answer each change: `"criteria"` for the criteria and `"wording"` for the title and the why, each saying how the work meets it now, and a report that leaves one out is refused with nothing recorded.
 An edit that leaves the criteria, the title and the why as they were sends nothing back.
+A card that names requirement criteria reads other criteria when an edit changes what it names (`edit 30 --under 12.4`), when the text of the requirement changes, and when it comes to build a change on its way or that change is written again or dropped. Each of these sends its open batch back the same way, for the criteria alone; a new title, plain line or document of the requirement sends nothing back.
+When a change comes into force with the landing of its last card, a card in work outside the change keeps its batch and is built to the earlier text (6.1).
 
 ### 6.4 Probes
 
@@ -466,7 +477,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
   A revert runs no probe it brings back: each guards a card that is done, and a probe stands guard over nothing once its card is done.
   A revert files no defect for a probe it brings back; a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
-- `add … --probe "<command>"` files a card and registers its probe in one call.
+- `add … --probe "<command>"` files a card and registers its probe in one call. A defect that names the criterion it breaks needs this probe or a failing test (`--test`, 7.2).
   In a checkout with a dev container the probe is filed without its run (6.4), unless `probes.container` is off.
   Finders of defects (testers, reviewers) are expected to file that way.
 
@@ -521,7 +532,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`); it reaches nobody while the tag or a tag above it is closed.
   A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag or of a tag under it.
-- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
+- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`, and on a board that traces its work `add --under <requirement>.<n> --done`.
 - `list tags [--family <f>]` shows the tags by family (7.3).
 
 ### 6.6 Review policy
@@ -599,4 +610,21 @@ The owner's table says when such a change is owed and in what words; the board r
   `duty done <n> --note "<what was done outside>"` and `duty skip <n> --why "…"` close one; anybody may, with no words, since the one who has access does it.
   The tool closes a duty by itself only to replace or withdraw it, as above, and never contacts the system.
   An open duty stays open when its line is taken off.
-- An open duty never waits on the owner: `next`, `owner`, the session start, `board --json` and the page show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+- An open duty of the table never waits on the owner: `next`, `owner`, the session start, `board --json` and the page show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+
+**What goes out from a matter.** A matter (6.1) from which something goes out, such as a message, a comment or a post, holds one item for each thing. An item is a duty too, with a number of the same kind (`O3`), and the tool sends none of them.
+
+- `duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>"` files one, and anybody may, when they find one is needed. The text is kept as given, with every line and space of it; `-` reads it from standard input.
+  An item on a card that changes the product, or on a requirement, is refused with nothing recorded, and so is one on a matter that is done or dropped. An edit that would turn a matter with items into product work is refused.
+- An item is in one stage: it waits for the owner's yes; it is agreed and not out; or it is out, with when and where.
+- `duty agree <n> --read <mark> --words "…"` records his yes, and nothing else does: an item filed or changed with his words waits all the same.
+  The mark stands for the text, the place and whom it goes to, as `show O<n>` and `duties` give it. A missing mark, and one of an earlier text, is refused, and the refusal prints the item as it reads now.
+- `duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]` changes an item that is not out. Any change takes his yes back. An edit that changes nothing records nothing.
+- `duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]` records an agreed item as out, by whoever sent it, or by an agent the owner told that he sent it himself. Without `--at` it went out now. An item that waits for his yes is refused.
+- `duty skip <n> --why "…"` turns an item down or gives it up, and it is no item of the matter any more. Once he agreed it, that takes his words.
+- An act on an item that another process changed since it was read is refused.
+- A matter with items closes by itself in the write that leaves all of them out, one or more, whatever its criteria and its batch still wait for. That is the write that records the last one as out, or that turns down the last one left beside those out.
+  It never closes before: its report and its criteria leave it in `checking`, and `done` and the tick that closes the owner's own task are refused while an item is still to go out.
+  When every item was turned down nothing went out, and the matter closes as any other does. One he sent back (`return`) is open again; what went out before does not close it.
+- The items of a dropped matter are listed nowhere and cannot be agreed. `send` refuses a matter with an item still to go out, since his yes stays on this board.
+- `duties` lists the items still to go out beside the duties, each with its stage and the command that moves it. `next` and `owner` print them in a block of their own (`to go out: 1 item for the owner's yes, 1 agreed, for a caller with access to the place`), and `show <matter>` prints all of them.

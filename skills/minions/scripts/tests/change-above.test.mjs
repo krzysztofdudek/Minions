@@ -22,9 +22,9 @@ function tree(e) {
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--tag', 'feature:x', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'agreed']);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  e.ok(['add', 'invoice totals', '--from', '2', '--c', '[run] the total tests pass', '--c', '[see] a total adds up', '--area', 'a', '--probe', fail, '--words', 'w']);
-  e.ok(['add', 'credit note totals', '--from', '2', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
-  e.ok(['add', 'totals on the receipt', '--from', '2', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
+  e.older(['add', 'invoice totals', '--from', '2', '--c', '[run] the total tests pass', '--c', '[see] a total adds up', '--area', 'a', '--probe', fail, '--words', 'w']);
+  e.older(['add', 'credit note totals', '--from', '2', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
+  e.older(['add', 'totals on the receipt', '--from', '2', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
   e.ok(['decide', 'round the total once per invoice', '--scope', 'worker', '--scope', 'tag:feature:x']);
   const landed = wtOf(e.ok(['dispatch', '4']));
   commitFile(landed, 'card-4.txt', 'x\n', '4: work');

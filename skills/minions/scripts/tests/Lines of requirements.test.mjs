@@ -38,7 +38,7 @@ const batchOf = (e, no) => e.json(['show', String(no)]).batch;
 
 // a card from the requirement named, carried and landed with the files it leaves; returns its number and batch
 function land(e, title, from, files, message = 'A change with no number in its subject') {
-  const no = numberOf(e.ok(['add', title, ...(from ? ['--from', String(from)] : []), '--c', '[see] it is there', '--words', 'w']));
+  const no = Number(e.older(['add', title, ...(from ? ['--from', String(from)] : []), '--c', '[see] it is there', '--words', 'w']).match(/^(\d+)/)[1]);
   return landCard(e, no, files, message);
 }
 

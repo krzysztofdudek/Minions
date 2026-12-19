@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo } from './helpers.mjs';
+import { fold } from '../lib/state.mjs';
 
 const record = (dir) => {
   const events = path.join(dir, '.minions', 'events');
@@ -122,11 +123,11 @@ test('a card filed from finished work, a card put under a requirement by hand an
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[see] the total is the sum', '--words', 'agreed']);
-  e.ok(['add', 'build the total', '--from', '2', '--plain', 'The total is built.', '--words', 'w', '--done']);
-  e.ok(['add', 'totals round twice', '--kind', 'defect', '--from', '3', '--plain', 'Totals round twice.']);
-  e.ok(['add', 'show the total in bold', '--plain', 'The total stands out.']);
+  e.older(['add', 'build the total', '--from', '2', '--plain', 'The total is built.', '--words', 'w', '--done']);
+  e.older(['add', 'totals round twice', '--kind', 'defect', '--from', '3', '--plain', 'Totals round twice.']);
+  e.older(['add', 'show the total in bold', '--plain', 'The total stands out.']);
   e.ok(['home', '5', '2']);
-  e.ok(['add', 'a card of its own', '--plain', 'Under no requirement.']);
+  e.older(['add', 'a card of its own', '--plain', 'Under no requirement.']);
   const dir = path.join(e.dir, 'tree');
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 2 requirements to .* and 2 open cards under them to Open cards in it: 4 written/m);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'Open cards')).sort(), ['4 totals round twice.md', '5 show the total in bold.md']);
@@ -186,4 +187,48 @@ test('after a move the advised folder is a fresh one beside the old one, and a s
   e.ok(['requirements', 'export', fresh], { cwd: neu });
   assert.match(e.ok(['requirements', 'import', fresh, '--dry'], { cwd: neu }), /^\d+ files? read: the files and the board agree/m, 'the new board loads its own saved folder without a refusal about two boards');
   assert.deepEqual(folderOf(dir), before, 'the board the tree came from is as it was');
+}));
+
+test('a card that names criteria moves with them and no text: it names the same criteria under the new numbers, a defect its failing test, and reads as the requirement does there', withEnv({ traces: true }, (e) => {
+  const words = ['--words', 'w'];
+  e.ok(['init', 'g', ...words, '--check', 'fast=node -e 0']);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', ...words]);
+  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[see] the total is the sum', '--c', '[see] a line counts once', ...words]);
+  e.ok(['add', '--under', '2.2', '--class', 'critical']);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a total of two lines']);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const cards = path.join(dir, 'Open cards');
+  const [task, defect] = fs.readdirSync(cards).sort().map((f) => path.join(cards, f));
+  assert.match(fs.readFileSync(task, 'utf8'), /^brings: 2\.2$/m);
+  assert.doesNotMatch(fs.readFileSync(task, 'utf8'), /^## /m, 'its text stands in the file of the requirement');
+  assert.match(fs.readFileSync(defect, 'utf8'), /^brings: 2\.1\ntest: a total of two lines$/m);
+
+  const neu = other(e, 'new');
+  e.ok(['add', 'receipts', '--kind', 'requirement', '--plain', 'Receipts print.'], { cwd: neu });
+  const quiet = record(neu);
+  const whole = fs.readFileSync(task, 'utf8');
+  for (const [text, what] of [
+    [whole.replace('brings: 2.2', 'brings: 2.9'), /brings 2\.9 is no criterion of the requirement: it has criteria 1 to 2/],
+    [whole.replace('brings: 2.2', 'brings: 4.1'), /brings 4 is an open card, and a card brings the code to a requirement/],
+    [whole.replace('brings: 2.2', 'brings: two'), /brings two reads <requirement>\.<n>/],
+    [`${whole}\n## Why\n\nBecause.\n`, /holds no text of its own: take the section Why out/],
+  ]) {
+    fs.writeFileSync(task, text);
+    const r = e.run(['requirements', 'import', dir, ...words], { cwd: neu });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.out, what);
+  }
+  fs.writeFileSync(task, whole);
+  assert.equal(record(neu), quiet, 'a refused move records nothing');
+
+  assert.match(e.ok(['requirements', 'import', dir, ...words], { cwd: neu }), /^numbers, there → here: 1 → 2, 2 → 3, 3 → 4, 4 → 5$/m);
+  const show = (no) => e.json(['show', String(no)], { cwd: neu });
+  const events = record(neu).split('\n').filter(Boolean).map((l) => JSON.parse(l)).sort((x, y) => x.n - y.n);
+  const reads = (no) => fold(events).find('card', no).criteria.map((c) => c.text);
+  assert.deepEqual([show(4).brings, reads(4), show(4).class], [[{ requirement: 3, criteria: [2] }], ['a line counts once'], 'critical']);
+  assert.deepEqual([show(5).brings, reads(5)], [[{ requirement: 3, criteria: [1] }], ['the total is the sum', 'the test "a total of two lines" passes']]);
+  const added = events.filter((x) => x.do === 'card.add' && x.brings);
+  assert.equal(added.length, 2);
+  for (const x of added) for (const k of ['title', 'why', 'plain', 'criteria', 'doc']) assert.equal(k in x, false, `the moved card holds no ${k}`);
 }));

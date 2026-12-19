@@ -25,6 +25,7 @@ import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } fro
 import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
+import { doorOn } from './door.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
 
@@ -153,7 +154,8 @@ export const BRIEF_DOCS = 8000;
 const DOC_PART = 600;
 
 function docLines(ctx, c, budget) {
-  if (!c.doc) return [];
+  // a card that names requirements has no document but theirs, which are printed with them
+  if (!c.doc || c.brings) return [];
   const ind = (t) => t.split('\n').map((l) => `   ${l}`.trimEnd());
   if (c.doc.length <= budget.left) {
     budget.left -= c.doc.length;
@@ -509,8 +511,11 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the requirements the version's work changed. A report gives no line for it.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
-    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. Each needs a [run] or [see] criterion.`,
-    `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. ${doorOn(b) ? 'Each entry takes one of two forms:' : 'Each needs a [run] or [see] criterion.'}`,
+    ...(doorOn(b) ? [
+      `   - the code breaks an agreed requirement: "under" names it and its criterion, "test" the failing test that shows it, by its exact name. It takes no text of its own. Give it a difficulty, ${DIFFICULTY_HOW}.`,
+      `   - no requirement says it: propose one, with a "title" (what the product should promise), a plain line and at least one [run] or [see] criterion; "requirement" names the one it concerns. ${plainHowLine(b, 'It')}`,
+    ] : [`   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`]),
     ...findingLines(b, cards, known),
     `${k++}. ${DOUBT_HOW} Report that card done and name in its proof the criterion that waits on him.` + (cards.some((c) => c.kind === 'defect') ? ' A defect no command shows: work it by its criteria, and say in the proof what you tried.' : ''),
     ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
@@ -521,7 +526,9 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
     ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
     ...(several ? [` "commits": {"${n1}": ["<commit>", …], "${cards[1].no}": ["<commit>", …]},`] : []),
     ' "not_covered": "what your proof does not show",',
-    ' "found": [{"title": "…", "plain": "…", "why": "…", "criteria": ["[see] …"], "kind": "defect", "difficulty": "…"}],',
+    doorOn(b)
+      ? ' "found": [{"under": "<requirement>.<n>", "test": "…", "difficulty": "…"}, {"requirement": <n>, "title": "…", "plain": "…", "criteria": ["[run] …"]}],'
+      : ' "found": [{"title": "…", "plain": "…", "why": "…", "criteria": ["[see] …"], "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3-5 lines, 600 characters max: where things are, traps, how to test"}}',
@@ -568,7 +575,7 @@ export function visitBrief(ctx, batch) {
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `   ${NO_TRACE}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
-    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
+    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(doorOn(b) ? `add --under <requirement>.<n> --from B${n} --remark <address>` : `add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else${doorOn(b) ? ', a change no requirement says among it,' : ''} is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
       ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
@@ -633,7 +640,8 @@ function addedLines(b, c) {
 function findingLines(b, cards, known) {
   const said = [];
   if (known.length) said.push('Do not file again what stands under Known already: to add to one of those cards that waits in ideas, give the entry "adds_to": <its number> instead; an accepted card takes nothing added.');
-  if (cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
+  if (known.length && doorOn(b)) said.push('Such an entry has a "title", a "plain" line and "beyond": true, or "breaks" with the words it breaks.');
+  if (!doorOn(b) && cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
   return said.length ? [`   ${said.join(' ')}`] : [];
 }
 
