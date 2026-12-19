@@ -2608,18 +2608,6 @@ function acceptAtAdd(b, card, e) {
   return null;
 }
 
-// A record from before a card could carry several lines holds one line, or a null for none.
-function changelogLines(e, given) {
-  const lines = [].concat(given ?? []).map((x) => ({ group: x.group, line: x.line, by: e.by, n: e.n, at: e.at }));
-  return lines.length ? lines : null;
-}
-
-// A null given on purpose is a mark, which the release gate reads apart from a card never given a line: do not fold the two together.
-function setChangelog(c, e, given) {
-  c.changelog = changelogLines(e, given);
-  c.changelogNone = given === null ? { by: e.by, n: e.n, at: e.at } : null;
-}
-
 const RELEASE_NOTES = 'CHANGELOG.md';
 // The release writes only the top file and a batch may not edit it, so only a probe that reads that file waits for the release.
 const TOP_RELEASE_NOTES = /(?<![\p{L}\p{N}_.\/}-])(?:\.\/|\{dir\}\/)?CHANGELOG\.md(?![\p{L}\p{N}_.\/-])/u;
@@ -3327,7 +3315,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
+      exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
     card.linked = Object.fromEntries(card.from_cards.map((id) => [id, { by: e.by, n: e.n, at: e.at }]));
@@ -3407,10 +3395,6 @@ const HANDLERS = {
         if (r && builtToEarlier(c, r)) c.builtTo[rid] = { text: agreedText(r), n: e.n, confirmed: { by: e.by, note: e.note ?? null, n: e.n, at: e.at } };
       }
     }
-  },
-  'card.changelog'(b, e) {
-    const c = b.cards.get(e.card);
-    if (c && !c.released) setChangelog(c, e, e.entries !== undefined ? e.entries : e.entry);
   },
   release(b, e) {
     const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: (e.repo ?? null) === null && b.outsideTaken ? olderOutside(b) : null };
@@ -3963,7 +3947,6 @@ const HANDLERS = {
         keep.push(id);
         if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
-        if (c && r.changelog !== undefined && !c.released) setChangelog(c, e, r.changelog);
       } else if (c) {
         c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}) };
       }

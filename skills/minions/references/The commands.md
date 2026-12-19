@@ -416,18 +416,6 @@ minions pick <cards> --clear
 - `--data <yyyy-mm-dd>`: the day of the model data the pick was taken from.
 - `--clear`: takes the pick away.
 
-#### `changelog`
-
-Console. Writes or mends a card's lines for the changelog, which the release writes into `CHANGELOG.md`. Each line says, in the user's terms, who meets the change and what changed for them; a card whose change needs several lines gives one in each group. A line that went out with a version is refused. A worker gives its lines in its report instead.
-
-```
-minions changelog <card> "<group>: <line>" ["<group>: <line>"]…
-minions changelog <card> --none
-```
-
-- `"<group>: <line>"`: the group is one of `upgrade` (`Before you upgrade`), `added`, `changed`, `fixed`, `removed`, `deprecated` or `security`.
-- `--none`: says the card has no line because nobody using the product notices.
-
 #### `cut`
 
 Console. Marks that nothing more is cut from an agreed requirement, or takes the mark back. A requirement is delivered only on its own proof, and this mark is one part of it. Any change to the agreed text takes the mark back.
@@ -890,7 +878,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof` and its `changelog` lines, or `stuck` with the question), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
@@ -903,7 +891,6 @@ Console. Lands a batch whose checks are green. The tool does it itself after a r
 - `--commit <commit>`: with `deliver pr`, names the commit that brought the work after a squash or a rebase. It must hold the batch's change.
 - `--here <cards>`: attaches work that already sits on the target to these cards and lands it at once.
 - `--since <commit>`: with `--here`, the base of that work. Default: the newest commit the board knows, the last landing or else the `init` commit.
-
 
 #### `done`
 
@@ -1122,8 +1109,6 @@ Since the rule that work stands under a requirement took hold it also holds the 
 - a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
 - commits on the target that no card brought (`not integrated`, with the `land --here <card> --since <commit>` that adopts them).
 
-It also names, holding nothing, what does not pair up in the release note: a card's line with no change in force behind it, and a change in force with no line.
-
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
@@ -1131,13 +1116,13 @@ It also names, holding nothing, what does not pair up in the release note: a car
 
 #### `release`
 
-Console; `--write` his words. Prints the version's changelog section from the cards that have a changelog line and went out with no other version, with what `CHANGELOG.md` already holds under `Unreleased`. Below it, the release note: the changes that came into force since the last release, each with its cards' lines under it (a line that went out with an earlier version says so), then the changes partly landed that his words released over, with the lines of their landed parts; and what does not pair up, as the gate names it. Without `--write` it writes nothing, so the lines can be mended on their cards first.
+Console; `--write` his words. Prints the version's changelog section, with what `CHANGELOG.md` already holds under `Unreleased`. The section has one line for each lowest requirement of the tree that a card landed since the last version brought: under `Added` when it is new, `Changed` when its agreed text changed, `Fixed` when a defect was repaired under it; and one under `Removed` for each one retired since. Each line is the requirement's title. Below it come the changes that came into force since the last release with their cards, the changes partly landed that his words released over, and the requirements that give a line, each with its group and cards. Without `--write` it writes nothing, so a title can be mended first.
 
 `minions release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`
 
 - `<version>`: the version named in the section heading.
 - `--date <yyyy-mm-dd>`: the date in the heading. Default today.
-- `--repo <name>`: only cards of that repository go into the section, and that repository's `CHANGELOG.md` is the one written.
+- `--repo <name>`: only the requirements that cards of that repository brought go into the section, and that repository's `CHANGELOG.md` is the one written.
 - `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the board's main checkout, where the console works, never from a batch's checkout.
 - `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section. With the setting `description`, it also writes the product's description from the texts in force of the requirement tree (each requirement's title, document and criteria, in the tree's order), once that file's hand-written text is decomposed; until then, or while a text in force holds a number of the board, it says why, names each line or text to mend, and leaves the file as it is.
 - `--words "…"`: his yes, needed with `--write`.

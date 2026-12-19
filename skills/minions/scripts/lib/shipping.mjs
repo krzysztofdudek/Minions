@@ -1,8 +1,9 @@
-import { changeCards, changeParts, fold } from './state.mjs';
+import { changeCards, changeParts, fold, partOn } from './state.mjs';
 import { doorOn, exempt, unbacked, nearestRequirements } from './door.mjs';
-import { tenseOf } from './tree.mjs';
+import { tenseOf, linkN } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
+import { boardNumbers } from './description.mjs';
 import { cut, plural } from './util.mjs';
 
 // What a release would ship that no text in force describes, read from the record at the gate and at the release. A change is either one that
@@ -170,71 +171,74 @@ export function noteJson(b, note) {
   return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change) };
 }
 
-// A version's section of the changelog is made from the leaves of the requirement tree, never from cards: each leaf that a card landed since the
-// last version brought gives one line, in Added when it was not delivered at that version, in Changed when it was delivered under an earlier agreed
-// text, in Fixed when it was delivered and a defect brought it; each leaf retired since gives one in Removed. The board as it stood at the last
-// version is folded again from the record up to that release.
+// A version's section of the changelog is made from the leaves of the requirement tree, never from cards.
 const isLeaf = (b, r) => r.kind === 'requirement' && !b.holdsOthers(r);
 const retired = (b, r) => r.mark === 'dropped' || b.prunedBy(r).length > 0;
-const deliveredOn = (b, r) => !!r && isLeaf(b, r) && !!r.accepted && !retired(b, r) && b.requirementState(r).delivered;
+const deliveredOn = (b, r) => !!r && !!r.accepted && isLeaf(b, r) && !retired(b, r) && b.requirementState(r).delivered;
 
 function boardAt(b, events, n) {
-  if (!n) return null;
   const past = fold(events.filter((e) => e.n <= n));
   past.oracle = b.oracle;
   past.landing = b.landing;
   return past;
 }
 
-// the leaves a card serves: those it came from, and those a change it travels with adds or changes
+const editsInForce = (b, r) => b.travellingOn(r).filter((ch) => ch.inForce && partOn(ch, r).what === 'edit');
+
+// the leaves a card serves: those it came from, and those a change it travels with brings or edits
 function leavesOf(b, card) {
-  const out = new Map();
-  for (const r of nearestRequirements(b, card)) out.set(r.id, r);
-  for (const ch of b.changes.values()) {
-    if (!ch.travels || ch.dropped || !ch.cards.includes(card.id)) continue;
-    for (const p of changeParts(ch)) {
-      const r = (p.what === 'new' || p.what === 'edit') && b.cards.get(p.on);
-      if (r) out.set(r.id, r);
-    }
-  }
-  return [...out.values()].filter((r) => isLeaf(b, r));
+  const changed = [...b.changes.values()].filter((ch) => ch.travels && !ch.dropped && ch.cards.includes(card.id))
+    .flatMap((ch) => changeParts(ch)).filter((p) => p.what === 'new' || p.what === 'edit').map((p) => b.cards.get(p.on)).filter(Boolean);
+  return [...new Set([...nearestRequirements(b, card), ...changed])].filter((r) => isLeaf(b, r));
 }
 
-// a line of the changelog names no card and no board label: a title that ends in the numbers of cards, or holds a label, is written without them
+// A requirement written down after the product already did what it says has its cutting finished before any card comes under it, so a card that
+// comes later repairs it and never makes it new.
+function buildsFirst(b, r, card) {
+  if (editsInForce(b, r).some((ch) => ch.cards.includes(card.id))) return false;
+  const at = linkN(card, r);
+  if (r.tickedDelivered && r.tickedDelivered.n < at) return false;
+  const finished = ownCut(b, r);
+  return !finished || at <= finished.n;
+}
+
+// a title that names a card or a label of the board is written without it; a bare number at its end may count something, so it goes only when a card
+// with that number serves the leaf
 export function leafLine(b, r) {
-  const nos = new Set([...b.cards.values()].map((c) => String(c.no)));
-  const words = r.title.replace(/\b[BCDPV]\d+\b/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
-  while (words.length > 1 && nos.has(words.at(-1))) words.pop();
-  return words.join(' ');
+  let text = r.title;
+  for (const said of boardNumbers(text, b)) text = text.replace(said, '');
+  const words = text.split(/\s+/).filter(Boolean);
+  const serves = (c) => !!c && (c.id === r.id || leavesOf(b, c).includes(r));
+  while (words.length > 1 && /^\d+$/.test(words.at(-1)) && serves(b.cardOf(words.at(-1)))) words.pop();
+  return words.join(' ').replace(/\(\s*\)/g, '').replace(/\s+([,;:.)])/g, '$1').replace(/[\s,;:·]+$/, '').trim();
 }
 
 export function leafEntries(b, events, { version = null, repo = null } = {}) {
-  const last = lastRelease(b, repo, version);
-  const since = last?.n ?? 0;
-  const past = boardAt(b, events, since);
+  const since = lastRelease(b, repo, version)?.n ?? 0;
+  const past = since ? boardAt(b, events, since) : null;
+  const here = (c) => (c.repo ?? null) === (repo ?? null);
   const inForce = inForceTest(b);
   const brought = new Map();
   for (const c of b.cards.values()) {
-    if (c.kind === 'requirement' || c.mark === 'dropped' || !workIn(c) || workN(c) <= since || (c.repo ?? null) !== (repo ?? null)) continue;
-    for (const r of leavesOf(b, c)) {
-      if (!r.accepted || retired(b, r) || !inForce(r)) continue;
-      if (!brought.has(r.id)) brought.set(r.id, { leaf: r, cards: [] });
-      brought.get(r.id).cards.push(c);
-    }
+    if (c.kind === 'requirement' || c.mark === 'dropped' || !workIn(c) || workN(c) <= since || !here(c)) continue;
+    for (const r of leavesOf(b, c)) if (!retired(b, r) && inForce(r)) brought.set(r, [...(brought.get(r) ?? []), c]);
   }
-  const out = [];
-  for (const { leaf, cards } of brought.values()) {
-    const was = past?.cards.get(leaf.id) ?? null;
-    const group = !deliveredOn(past, was) ? 'added' : was.agreed?.text !== leaf.agreed?.text ? 'changed' : cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
-    if (group) out.push({ group, line: leafLine(b, leaf), leaf, cards: cards.sort(byNo) });
-  }
-  if (past) {
-    for (const r of b.cards.values()) {
-      if (r.kind !== 'requirement' || !retired(b, r) || (r.repo ?? null) !== (repo ?? null)) continue;
-      if (deliveredOn(past, past.cards.get(r.id))) out.push({ group: 'removed', line: leafLine(b, r), leaf: r, cards: [] });
-    }
-  }
-  return out.sort((x, y) => byNo(x.leaf, y.leaf));
+  const groupOf = (r, cards) => {
+    const was = past?.cards.get(r.id);
+    if (!past || (!deliveredOn(past, was) && cards.some((c) => buildsFirst(b, r, c)))) return 'added';
+    const earlier = was?.agreed ? was.agreed.text !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
+    if (earlier) return 'changed';
+    return cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
+  };
+  const out = [...brought].map(([leaf, cards]) => ({ group: groupOf(leaf, cards), leaf, cards: cards.sort(byNo) })).filter((x) => x.group);
+  for (const r of b.cards.values()) if (retired(b, r) && here(r) && deliveredOn(past, past?.cards.get(r.id))) out.push({ group: 'removed', leaf: r, cards: [] });
+  return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
+}
+
+// the cards a version takes with it: those of its repository that came into the product after the version before
+export function shippedCards(b, { version = null, repo = null } = {}) {
+  const since = lastRelease(b, repo, version)?.n ?? 0;
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(byNo);
 }
 
 export function entryText(x) {

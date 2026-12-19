@@ -5,7 +5,7 @@ import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, plural } from './util.mjs';
-import { releaseNote, noteLines, noteJson, leafEntries, entryText } from './shipping.mjs';
+import { releaseNote, noteLines, noteJson, leafEntries, shippedCards, entryText } from './shipping.mjs';
 import { readEvents } from './store.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 
@@ -161,7 +161,6 @@ export function cmdRelease(ctx) {
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const entries = leafEntries(b, readEvents(ctx.root), { version, repo });
-  const cards = [...new Map(entries.flatMap((x) => x.cards).map((c) => [c.id, c])).values()];
   const res = writeRelease(text, version, date, entries);
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
@@ -171,7 +170,7 @@ export function cmdRelease(ctx) {
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
-    ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }]);
+    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, { version, repo }).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
   const passed = (x) => x.run.exit === 0 && !x.run.tampered;
