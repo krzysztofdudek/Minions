@@ -269,3 +269,90 @@ test('a worker brief lists the exhibits of its cards, with where each file is', 
   const file = path.join(e.dir, '.minions', 'local', 'exhibits', '1', 'how.txt');
   assert.ok(brief.includes(`   exhibits, look at each:\n   - ${fs.realpathSync(file)} (the steps)`), brief);
 }));
+
+function requirementAt(a) {
+  a.ok(['add', 'the login is safe', '--kind', 'requirement', '--plain', 'Only the owner gets in.', '--c', '[see] the login asks for a password', '--c', '[see] a wrong password is refused', '--words', 'agreed']);
+}
+
+const requirementsAdded = (e) => e.events().filter((x) => x.do === 'card.add' && x.kind === 'requirement');
+
+test('a card that names requirements goes with them: they arrive as proposals, and the card holds no text of its own', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  assert.match(a.ok(['send', '2', '--to', file('c.json')]), /^1 requirement they name goes with them: 1$/m);
+  const sent = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  assert.equal(sent.leaves.length, 1);
+  assert.equal(sent.leaves[0].title, 'the login is safe');
+  assert.equal(sent.leaves[0].criteria.length, 2);
+  assert.deepEqual(sent.cards[0].brings, [{ leaf: sent.leaves[0].id, criteria: [2] }]);
+  assert.deepEqual(sent.cards[0].criteria, []);
+
+  const out = b.ok(['take', file('c.json')]);
+  assert.doesNotMatch(a.ok(['send', '2', '--to', file('again.json')]), /linked, not sent/);
+  assert.match(out, /^proposed as a requirement: /m);
+  const [leaf] = requirementsAdded(b);
+  assert.equal(leaf.beyond, true);
+  assert.equal(leaf.origin.card, sent.leaves[0].id);
+  assert.equal(b.events().find((x) => x.do === 'card.add' && x.brings).brings[0].ref, leaf.id);
+  assert.match(b.ok(['show', '2']), /criterion 2 of requirement 1/);
+  assert.equal(b.json(['show', '1']).column, 'ideas');
+
+  const taken = b.events().length;
+  assert.match(b.ok(['take', file('c.json')]), /nothing new in this file/);
+  assert.equal(b.events().length, taken);
+  assert.equal(requirementsAdded(b).length, 1);
+}));
+
+test('a file whose card names a requirement it does not hold, a criterion that requirement lacks, or criteria of its own is refused and records nothing', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  const good = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  const refused = (edit, what) => {
+    const data = JSON.parse(JSON.stringify(good));
+    edit(data);
+    fs.writeFileSync(file('bad.json'), JSON.stringify(data));
+    const n = b.events().length;
+    assert.match(b.run(['take', file('bad.json')]).err, what);
+    assert.equal(b.events().length, n);
+  };
+  refused((d) => { d.cards[0].brings[0].leaf = 'abcdefgh.9'; }, /names a requirement the file does not hold/);
+  refused((d) => { d.cards[0].brings[0].criteria = [3]; }, /names criterion 3 of requirement/);
+  refused((d) => { d.cards[0].criteria = [{ text: 'a password is asked', by: 'see' }]; }, /holds criteria of its own/);
+  refused((d) => { d.leaves[0].kind = 'task'; }, /is not a requirement/);
+}));
+
+test('a requirement this board holds is named again, not filed twice, and a criterion it lacks here refuses the file', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['add', '--under', '1.1', '--words', 'w']);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  b.ok(['take', file('c.json')]);
+  a.ok(['send', '3', '--to', file('d.json')]);
+  b.ok(['take', file('d.json')]);
+  const [leaf] = requirementsAdded(b);
+  assert.equal(requirementsAdded(b).length, 1);
+  const names = b.events().filter((x) => x.do === 'card.add' && x.brings).map((x) => x.brings[0].ref);
+  assert.deepEqual(names, [leaf.id, leaf.id]);
+
+  const more = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  more.leaves[0].criteria.push({ text: 'a reset link is sent', by: 'see' });
+  more.cards[0].brings[0].criteria = [3];
+  fs.writeFileSync(file('e.json'), JSON.stringify(more));
+  const n = b.events().length;
+  assert.match(b.run(['take', file('e.json')]).err, /which this board holds with 2/);
+  assert.equal(b.events().length, n);
+}));
+
+test('a card found while working one that names a requirement names it back on the sending board, which already holds it', two((a, b, file) => {
+  requirementAt(a);
+  a.ok(['add', '--under', '1.2', '--words', 'w']);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  b.ok(['take', file('c.json'), '--words', 'work it']);
+  b.ok(['add', '--from', '2', '--under', '1.1', '--words', 'w']);
+  b.ok(['send', '--results', 'all', '--to', file('r.json')]);
+  a.ok(['take', file('r.json')]);
+  assert.equal(requirementsAdded(a).length, 1);
+  const found = a.events().filter((x) => x.do === 'card.add' && x.brings).pop();
+  assert.deepEqual(found.brings, [{ ref: requirementsAdded(a)[0].id, criteria: [1] }]);
+}));
