@@ -28,7 +28,7 @@ test('the release example of the guide runs as written on an empty folder, and e
   assert.match(area, /Prices in the cart include tax/);
   assert.match(area, /\[area cart\]/);
   assert.match(card, /The old search box stays until the new one is confirmed/);
-  assert.match(card, /\[card 1\]/);
+  assert.match(card, /\[card 4\]/);
 }));
 
 test('the move example of the guide runs as written on an empty folder, and the search rule lands on its area', withEnv({}, (e) => {

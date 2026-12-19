@@ -159,10 +159,10 @@ test('on a board that traces its work, a defect naming the card that caused it i
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   const req = tree(e);
-  e.ok(['add', 'the tax line', '--from', String(req), '--c', '[see] ok', '--words', 'w']);
+  e.older(['add', 'the tax line', '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   landCard(e, 3, 'tax.txt');
   assert.equal(e.json(['trace']).state, 'on');
-  e.ok(['add', 'the total drops the tax', '--kind', 'defect', '--caused-by', '3', '--c', '[see] the total holds the tax', '--plain', 'The invoice total leaves the tax out.']);
+  e.older(['add', 'the total drops the tax', '--kind', 'defect', '--caused-by', '3', '--c', '[see] the total holds the tax', '--plain', 'The invoice total leaves the tax out.']);
   e.ok(['accept', '4', '--note', 'it breaks the tax line', '--line', 'The total drops the tax.']);
   assert.equal(e.json(['show', '4']).column, 'ready');
   const { out } = landCard(e, 4, 'total.txt');

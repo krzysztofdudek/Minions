@@ -46,7 +46,7 @@ const count = (e) => e.events().length;
 test('the lead\'s accept refuses a task or an idea with no agreed requirement behind it, prints the offers and the three ways to mend, and records nothing; in a set the backed cards go in and the others are named; the owner\'s words back no card with nothing behind it', withEnv({}, (e) => {
   tree(e);
   e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), ...words]);
-  const filed = e.ok(['add', 'invoice totals round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
+  const filed = e.older(['add', 'invoice totals round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
   assert.match(filed, /^it waits in Ideas: card 4 has no agreed requirement behind it/m, 'a card with no agreed requirement behind it waits in Ideas');
   const before = count(e);
   const r = e.run(['accept', '4', '--note', 'n', '--line', 'l']);
@@ -59,10 +59,10 @@ test('the lead\'s accept refuses a task or an idea with no agreed requirement be
   assert.equal(count(e), before, 'a refusal records nothing');
   assert.equal(column(e, 4), 'ideas');
 
-  owner(e, ['add', 'print the footer', '--from', '3', '--c', '[see] the footer prints', '--plain', 'A footer.']);
+  e.older(['add', 'print the footer', '--from', '3', '--c', '[see] the footer prints', '--plain', 'A footer.', ...words]);
   assert.equal(column(e, 5), 'ready', 'a card cut from an agreed requirement is backed, so his words at filing take it in');
-  e.ok(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.']);
-  e.ok(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.']);
+  e.older(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.']);
+  e.older(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.']);
   const set = owner(e, ['accept', '6', '7']);
   assert.match(set, /^accepted 6: ready/m);
   assert.match(set, /^6 was an idea and is a task now: an idea is never work$/m);
@@ -76,14 +76,14 @@ test('the lead\'s accept refuses a task or an idea with no agreed requirement be
 
 test('one yes of the owner agrees a card and the new requirement it brings, or the change of a requirement it builds; the lead cannot take such a card in', withEnv({}, (e) => {
   tree(e);
-  e.ok(['add', 'refunds', '--c', '[see] a refund is paid', '--plain', 'Refunds.']);
+  e.older(['add', 'refunds', '--c', '[see] a refund is paid', '--plain', 'Refunds.']);
   e.ok(['add', 'refunds are paid back', '--kind', 'requirement', '--from', '1', '--plain', 'Money comes back.', '--c', '[see] a refund is paid back', '--with', '4']);
   const both = owner(e, ['accept', '4']);
   assert.match(both, /^accepted 4 5: ready, agreed/m);
   assert.match(both, /^requirement 5 agreed with the same words, with the card that builds it$/m);
   assert.equal(column(e, 5), 'agreed');
 
-  e.ok(['add', 'round half up', '--c', '[see] a half cent rounds up', '--plain', 'Halves round up.']);
+  e.older(['add', 'round half up', '--c', '[see] a half cent rounds up', '--plain', 'Halves round up.']);
   e.ok(['edit', '2', '--add-c', '[see] a half cent rounds up', '--with', '6']);
   const r = e.run(['accept', '6', '--note', 'x']);
   assert.notEqual(r.code, 0, 'only the owner\'s words agree the change, so the lead does not take its card in');
@@ -94,11 +94,11 @@ test('one yes of the owner agrees a card and the new requirement it brings, or t
 
 test('a defect enters work under the criterion it breaks or naming the card that caused it; nothing else lets the lead\'s intake take it in, and a defect that says the text is wrong is no work', withEnv({}, (e) => {
   tree(e);
-  owner(e, ['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.']);
-  e.ok(['add', 'totals off by a cent', '--kind', 'defect', '--caused-by', '4', '--c', '[see] totals right', '--plain', 'Sumy nie zgadzają się o grosz.']);
+  e.older(['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.', ...words]);
+  e.older(['add', 'totals off by a cent', '--kind', 'defect', '--caused-by', '4', '--c', '[see] totals right', '--plain', 'Sumy nie zgadzają się o grosz.']);
   assert.match(e.ok(['accept', '5', '--note', 'a buyer meets it at checkout', '--line', 'Wzięte.']), /^accepted 5: ready/m, 'the card that caused it backs it');
   owner(e, ['add', 'a side job', '--for', 'owner', '--plain', 'Zadanie poboczne.']);
-  e.ok(['add', 'totals off by two cents', '--kind', 'defect', '--from', '6', '--c', '[see] totals right', '--plain', 'Sumy nie zgadzają się o dwa grosze.']);
+  e.older(['add', 'totals off by two cents', '--kind', 'defect', '--from', '6', '--c', '[see] totals right', '--plain', 'Sumy nie zgadzają się o dwa grosze.']);
   assert.equal(column(e, 7), 'ideas');
   const before = count(e);
   const bare = e.run(['accept', '7', '--note', 'a buyer meets it at checkout', '--line', 'Wzięte.']);
@@ -119,7 +119,7 @@ test('a defect enters work under the criterion it breaks or naming the card that
   assert.match(shown, /^breaks criterion 1 of requirement 2: "every invoice total adds up"$/m);
   assert.match(shown, /^place in the tree: requirement 2 \(invoices add up\), in the branch of 1 \(the shop\) · put under it by lead/m);
 
-  e.ok(['add', 'a cent lost on refunds', '--kind', 'defect', '--c', '[see] refunds exact', '--plain', 'Grosz ginie.']);
+  e.older(['add', 'a cent lost on refunds', '--kind', 'defect', '--c', '[see] refunds exact', '--plain', 'Grosz ginie.']);
   assert.equal(column(e, 8), 'ideas', 'a defect filed without his words waits until something backs it');
   assert.match(e.run(['accept', '8', ...words]).all, /defect 8 has no agreed requirement behind it/, 'his words do not back it');
   assert.equal(column(e, 8), 'ideas');
@@ -133,8 +133,8 @@ test('a defect enters work under the criterion it breaks or naming the card that
 
 test('change apply and adding a criterion to an agreed requirement without the owner\'s words are refused: the lead only proposes the change, and his words apply it', withEnv({}, (e) => {
   tree(e);
-  owner(e, ['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.']);
-  e.ok(['add', 'a half cent is lost', '--kind', 'defect', '--caused-by', '4', '--c', '[see] halves kept', '--plain', 'Pół grosza ginie.']);
+  e.older(['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.', ...words]);
+  e.older(['add', 'a half cent is lost', '--kind', 'defect', '--caused-by', '4', '--c', '[see] halves kept', '--plain', 'Pół grosza ginie.']);
   assert.match(e.ok(['edit', '2', '--add-c', '[see] a half cent rounds half up']), /^C1 proposed: the criteria of requirement 2 \(invoices add up\)\. Nothing of it holds until it is applied/m);
   assert.equal(e.json(['show', '2']).evidence.length, 1, 'the lead adds no criterion to an agreed requirement');
   const told = ['--about', 'Przy płatności ginęło pół grosza na rachunku.', '--decided', 'Dopisałem, że pół grosza zaokrągla się w górę.', '--means', 'Rachunki będą się zgadzać co do grosza.'];
@@ -155,7 +155,7 @@ test('change apply and adding a criterion to an agreed requirement without the o
   const agreed = e.run(['accept', '6', '--note', 'a buyer with a gift card meets it']);
   assert.equal(agreed.code, 1, agreed.all);
   assert.match(agreed.all, /only proposes a requirement: agreeing requirement 6 takes the owner's words; nothing is recorded/);
-  e.ok(['add', 'a receipt is late', '--kind', 'defect', '--caused-by', '4', '--c', '[see] on time', '--plain', 'Paragon się spóźnia.']);
+  e.older(['add', 'a receipt is late', '--kind', 'defect', '--caused-by', '4', '--c', '[see] on time', '--plain', 'Paragon się spóźnia.']);
   assert.match(e.run(['accept', '7', '--under', '3.1', '--note', 'x', '--line', 'l', '--about', 'a', '--decided', 'b', '--means', 'c']).all, /^minions: accept has no option --about, --decided, --means; nothing is recorded$/m);
 
   assert.doesNotMatch(e.ok(['owner']), /written in your place/);
@@ -166,20 +166,20 @@ test('change apply and adding a criterion to an agreed requirement without the o
 test('acceptance at filing takes in only a card already backed: his words, a rule that accepts and an open intake leave an unbacked card in Ideas', withEnv({}, (e) => {
   tree(e);
   owner(e, ['decide', 'every defect goes in', '--scope', 'all', '--accepts', 'kind:defect']);
-  e.ok(['add', 'a fault nobody placed', '--kind', 'defect', '--c', '[see] fixed', '--plain', 'Coś nie działa.']);
+  e.older(['add', 'a fault nobody placed', '--kind', 'defect', '--c', '[see] fixed', '--plain', 'Coś nie działa.']);
   assert.equal(column(e, 4), 'ideas', 'the rule lets in only what stands under a requirement');
   owner(e, ['set', 'intake', 'open']);
-  e.ok(['add', 'a task nobody placed', '--c', '[see] done', '--plain', 'Zadanie.']);
+  e.older(['add', 'a task nobody placed', '--c', '[see] done', '--plain', 'Zadanie.']);
   assert.equal(column(e, 5), 'ideas');
-  e.ok(['add', 'a task under receipts', '--from', '3', '--c', '[see] done', '--plain', 'Zadanie pod paragonami.']);
+  e.older(['add', 'a task under receipts', '--from', '3', '--c', '[see] done', '--plain', 'Zadanie pod paragonami.']);
   assert.equal(column(e, 6), 'ready', 'a card already backed is taken in at filing as before');
 }));
 
 test('an idea with no agreed requirement behind it waits in Ideas, and the owner\'s list offers him only to put it away, while a backed idea gets his accept: his words do not back it', withEnv({}, (e) => {
   tree(e);
-  const filed = e.ok(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.']);
+  const filed = e.older(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.']);
   assert.match(filed, /^it waits in Ideas: idea 4 has no agreed requirement behind it/m);
-  e.ok(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.']);
+  e.older(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.']);
   const waiting = (no) => e.json(['owner']).waiting.find((x) => String(x.name) === String(no));
   assert.match(waiting(4).cmd, /drop 4 --why "…" --words/);
   assert.match(waiting(5).cmd, /accept 5 --words/);
@@ -193,7 +193,7 @@ test('his own task and work that is shown or recorded pass the door, and making 
   assert.equal(column(e, 5), 'ready');
   owner(e, ['add', 'a note of prices', '--result', 'record', '--c', '[see] written', '--plain', 'Notatka.']);
   assert.equal(column(e, 6), 'ready');
-  owner(e, ['add', 'print the footer', '--from', '3', '--c', '[see] the footer prints', '--plain', 'A footer.']);
+  e.older(['add', 'print the footer', '--from', '3', '--c', '[see] the footer prints', '--plain', 'A footer.', ...words]);
   assert.match(e.run(['edit', '7', '--result', 'show', '--by', 'agentA']).all, /changing where the result of card 7 goes is the console's: this call comes from agentA/);
   assert.match(e.run(['edit', '7', '--for', 'owner', '--by', 'agentA']).all, /making card 7 the owner's own task is the console's: this call comes from agentA/);
   const held = e.run(['edit', '7', '--result', 'show']);
@@ -237,7 +237,7 @@ test('his start agrees a top requirement from the goal, under which the session 
   assert.equal(e.json(['show', '2']).column, 'agreed');
   assert.match(e.ok(['next']), /^this board traces its work since the owner started it on \d{4}-\d{2}-\d{2}, and its tree has no branch yet: write under requirement 2 what the product already does/m);
   assert.equal(column(e, 1), 'ready', 'a card taken in before stays where it is');
-  e.ok(['add', 'a second till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
+  e.older(['add', 'a second till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
   assert.equal(column(e, 3), 'ideas', 'from his start, a card with no agreed requirement behind it waits in Ideas');
   e.ok(['add', 'the till takes cash', '--kind', 'requirement', '--from', '2', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
   assert.equal(e.run(['accept', '4', '--note', 'written from what the product does']).code, 1, 'the session only proposes it');
@@ -252,7 +252,7 @@ test('a board that traces from init refuses his trace start, since it traces alr
   assert.match(e.run(['trace', 'start', ...words]).all, /^minions: this board traces its work already, since \d{4}-\d{2}-\d{2}; nothing is recorded$/m);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[see] the shop works']);
   owner(e, ['add', 'the till takes cash', '--kind', 'requirement', '--from', '1', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
-  e.ok(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
+  e.older(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
   assert.equal(column(e, 3), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
   e.ok(['home', '3', '2']);
   assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);

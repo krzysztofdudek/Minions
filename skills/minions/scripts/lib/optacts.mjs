@@ -289,7 +289,7 @@ function argvOf(b, act, words, via) {
     case 'park': return act.tag ? ['tag', 'cmdTag', [act.tag, '--park', '--why', words, ...w]] : ['defer', (B, x) => B.cmdMark(x, 'deferred'), [...c, '--why', words, ...w]];
     case 'unpark': return act.tag ? ['tag', 'cmdTag', [act.tag, '--unpark', ...w]] : ['reopen', (B, x) => B.cmdMark(x, 'open'), [...c, '--why', words, ...w]];
     case 'fine': return ['fine', 'cmdFine', [b.label(act.ref), ...w]];
-    case 'restore': return ['add', 'cmdAdd', restoreArgs(b, act.ref, w)];
+    case 'restore': return ['add', 'addCards', restoreArgs(b, act.ref, w)];
     case 'overturn': return ['overturn', 'cmdOverturn', [b.label(act.rule), ...w]];
     case 'engine': return ['engine', 'cmdEngine', ['on', ...w]];
     case 'done': return ['done', 'cmdDone', [c[0], '--note', words, ...w]];

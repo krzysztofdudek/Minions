@@ -12,7 +12,7 @@ function shop(e, surface = null) {
   e.ok(['init', 'a shop that sells', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, ...words]);
   e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Money adds up.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[owner] every invoice adds up', ...words]);
-  e.ok(['add', 'build the invoice total', '--from', '2', '--c', '[see] the total shows', ...words]);
+  e.older(['add', 'build the invoice total', '--from', '2', '--c', '[see] the total shows', ...words]);
   if (surface) e.ok(['set', 'surface.cmd', surface, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '3']));
   fs.mkdirSync(path.join(wt, 'src'), { recursive: true });

@@ -102,7 +102,7 @@ The chat is where the owner works; the board page is his view of it. Take each t
 |---|---|---|
 | a task | "do", "add", "change" | a card to work |
 | a defect | "broken", "wrong", "fails" | a defect card, with a probe when one command can show it |
-| an idea | "maybe", "some day", "let's think about" | `minions add "<title>" --kind idea --plain "<his sentence>"`: it waits in Ideas, whatever words come with it. When he says it is to be done, `accept <card> --words "<his words>"` takes it into Ready as a task |
+| an idea | "maybe", "some day", "let's think about" | `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, with no words of his, so it waits as proposed (on a board that does not trace its work `minions add "<title>" --kind idea --plain "<his sentence>"`: it waits in Ideas, whatever words come with it. When he says it is to be done, `accept <card> --words "<his words>"` takes it into Ready as a task |
 | a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or rule that exists, never a new one |
 | a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that traces its work, also `--from` the requirement it delivers) |
@@ -139,7 +139,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
 - **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits until he has answered it.
 - **Before you propose, say what exists already and from which branch you read it.** The branch is the git branch.
-- **A proposal beyond what he asked is filed as an idea** (`minions add … --kind idea`) and not argued in the conversation.
+- **A proposal beyond what he asked is filed as an idea** (a proposed requirement: `minions add … --kind requirement`, without his words) and not argued in the conversation.
 - **Small points that can be undone you decide.** Record each as your own ruling (`minions decide "<text>" --scope <who it reaches>`, without `--words`) and list them to him; do not ask.
 - **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) runs on your choice, and is asked**: a question whose `--meanwhile <n>` is your choice, with `--card <card>`. The choice holds at once, and an answer against it sends back what was built under it.
 - **Not yet.** When he cannot answer yet or says "not yet": Not yet, in Recording his answers.
