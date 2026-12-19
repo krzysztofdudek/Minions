@@ -6,10 +6,11 @@ import { servesOf } from './traces.mjs';
 import { nearestRequirements, isMatter } from './door.mjs';
 import { placesOf, placesByFile } from './requirements.mjs';
 import { partText, touchOf } from './changes.mjs';
+import { linesOf, linesLines, namesLines } from './lines.mjs';
 
 // What served a thing and what a change would touch, read from the record: the cards, their landings and the commits each landing says it brought, the tests
 // named on criteria, a requirement's places; and the changes on their way, their cards, what their accounts name and the files their landed parts touched.
-// Nothing is read from a commit's subject.
+// Nothing is read from a commit's subject. The lines themselves are another answer (lines.mjs), given only when asked for.
 
 const NONE = 'nothing is recorded';
 const SHA = /^[0-9a-f]{7,40}$/i;
@@ -262,8 +263,12 @@ export function impactLines(x) {
 }
 
 export function cmdImpact(ctx) {
-  const [raw, ...rest] = ctx.args.pos;
-  const x = impactOf(ctx, [raw, ...rest].filter((v) => v != null).join(' '), { repo: ctx.args.get('repo') ?? null });
-  if (ctx.json) return x;
-  impactLines(x).forEach((l) => ctx.out(l));
+  const raw = ctx.args.pos.join(' ');
+  const byLine = ctx.args.bool('lines') || namesLines(raw);
+  const x = (byLine ? linesOf : impactOf)(ctx, raw, { repo: ctx.args.get('repo') ?? null });
+  const show = (v) => {
+    if (ctx.json) return v;
+    (byLine ? linesLines : impactLines)(v).forEach((l) => ctx.out(l));
+  };
+  return typeof x.then === 'function' ? x.then(show) : show(x);
 }

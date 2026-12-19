@@ -27,7 +27,7 @@ test('engine: a critical batch gets a reviewer; after a confirmed finding a work
   assert.match(t2, /A2 reviewer r1 started on V1/);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
-  assert.doesNotMatch(tick(e), /A3/);
+  assert.doesNotMatch(tick(e), /(?<![\w-])A3(?!\w)/);
   assert.deepEqual(coming(e).filter(([, l]) => l === 'B1'), [['worker', 'B1', NEWS_WAIT]]);
   e.ok(['edit', '1', '--add-c', '[see] the fix is in']);
   assert.match(tick(e), /A3 worker w1 started on B1/);

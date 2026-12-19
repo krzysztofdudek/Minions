@@ -113,6 +113,10 @@ function newerPush(branch, commit, pushedAt) {
   return listed.some((r) => r.headSha !== commit && Date.parse(r.createdAt) > pushedAt);
 }
 
+function shownRuns(list) {
+  return list.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
+}
+
 function answer(o) {
   process.stdout.write(JSON.stringify(o) + '\n');
 }
@@ -134,10 +138,11 @@ function main() {
     if (!runs.length) {
       if (newer) return answer({ state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit' });
       if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
-      return answer({ state: 'not answering', ended: true });
+      // the run is listed here, so the engine does not take it for no CI run: this answer only stops the wait, and the result comes on a later answer
+      return answer(own.length ? { state: 'not answering', ended: true, runs: shownRuns(own) } : { state: 'not answering', ended: true });
     }
   }
-  const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
+  const shown = shownRuns(runs);
   if (runs.every((r) => PASSED.has(r.conclusion))) return answer({ state: 'passed', runs: shown });
   const failed = runs.filter((r) => FAILED.has(r.conclusion)).map(readFailed);
   const red = failed.filter((f) => !f.onlyNotRun);
