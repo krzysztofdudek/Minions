@@ -27,7 +27,7 @@ const results = (e, lines, dir = e.dir) => commitFile(dir, 'results.txt', `${lin
 const testRuns = (e) => e.events().filter((x) => x.do === 'run' && x.check === 'fast');
 
 function cutAndFinish(e, req, card) {
-  e.ok(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
+  e.older(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', String(card), '--note', 'built']);
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
   e.ok(['cut', String(req), '--finished', '--note', 'all of it']);

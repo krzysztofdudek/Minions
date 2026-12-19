@@ -140,10 +140,10 @@ test('a rule that accepts ref:<system> lets cards about that system into Ready, 
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
   e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
   e.ok(['add', 'the tracker is read', '--kind', 'requirement', '--from', '1', '--plain', PLAIN, '--c', '[see] the tracker is read', '--words', 'w']);
-  assert.match(e.ok(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1', '--from', '2']), /^3 ready \(rule D1\)/m);
-  assert.match(e.ok(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1', '--from', '2']), /^4 ideas/m);
-  assert.match(e.ok(['add', 'no reference', '--plain', PLAIN, '--from', '2']), /^5 ideas/m);
-  assert.match(e.ok(['add', 'a jira idea', '--plain', PLAIN, '--ref', 'jira:X-2', '--kind', 'idea', '--from', '2']), /^6 ideas/m);
+  assert.match(e.older(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1', '--from', '2']), /^3 ready \(rule D1\)/m);
+  assert.match(e.older(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1', '--from', '2']), /^4 ideas/m);
+  assert.match(e.older(['add', 'no reference', '--plain', PLAIN, '--from', '2']), /^5 ideas/m);
+  assert.match(e.older(['add', 'a jira idea', '--plain', PLAIN, '--ref', 'jira:X-2', '--kind', 'idea', '--from', '2']), /^6 ideas/m);
   e.ok(['edit', '4', '--ref', 'jira:X-3']);
   assert.equal(e.json(['show', '4']).column, 'ideas');
 }));

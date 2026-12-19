@@ -21,10 +21,10 @@ const CHOICES = {
 
 export const threshold = (b) => b.config.get('sift.beyond') ?? 0.7;
 
-// a card the model reads: work that lands in the product, through the door, with the model on; his own task, a register entry and a fix of a check red on the target are not read
+// a card the model reads: work that lands in the product, through the door, with the model on; a card that names its requirement's criteria reads as they do, and his own task, a register entry and a fix of a check red on the target are not read
 export function inGate(b, card) {
   if (!siftOn(b) || !doorOn(b)) return false;
-  if (!card || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card)) return false;
+  if (!card || card.brings || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card)) return false;
   return !redFix(b, card);
 }
 

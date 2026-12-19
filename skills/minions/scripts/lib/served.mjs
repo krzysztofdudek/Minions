@@ -63,7 +63,7 @@ export function broughtCriteria(b, card, along = new Set()) {
   return out;
 }
 
-// the [run] criteria a test the card adds can stand on: those of the requirements it serves, the criterion it breaks, and its own
+// the [run] criteria a test the card adds can stand on: those of the requirements it serves, the criterion it breaks, and its own; one a card names is the requirement's, under either number
 export function servedCriteria(b, card) {
   const out = [];
   const add = (owner, index) => {
@@ -72,7 +72,11 @@ export function servedCriteria(b, card) {
   for (const r of nearestRequirements(b, card)) if (canBack(b, r)) for (const { i } of runCriteria(r)) add(r, i);
   const broken = card.breaks?.ref ? b.cards.get(card.breaks.ref) : null;
   if (broken && Number.isInteger(card.breaks.criterion) && broken.criteria[card.breaks.criterion - 1]?.by === 'run') add(broken, card.breaks.criterion - 1);
-  for (const { i } of runCriteria(card)) add(card, i);
+  for (const { i } of runCriteria(card)) {
+    const at = b.leafAt(card, i);
+    if (at) add(at.req, at.index);
+    else add(card, i);
+  }
   return out;
 }
 
@@ -229,7 +233,8 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     }
     if (typeof given !== 'object') refuse(`card ${card.no}: "tests" is a list of test names, or {"<criterion>": ["<test>", …]}`);
     for (const [key, list] of Object.entries(given)) {
-      const hit = own.find((x) => criterionKey(x.owner, x.index) === key || (x.owner.id === card.id && key === String(x.index + 1)));
+      const at = key.startsWith(`${card.no}.`) ? b.leafAt(card, Number(key.slice(String(card.no).length + 1)) - 1) : null;
+      const hit = own.find((x) => (at ? x.owner.id === at.req.id && x.index === at.index : criterionKey(x.owner, x.index) === key || (x.owner.id === card.id && key === String(x.index + 1))));
       if (!hit) refuse(`card ${card.no}: "tests" names ${key}, which is no [run] criterion it serves${own.length ? `: it serves ${keysText(own)}` : ''}`);
       if (!strings(list)) refuse(`card ${card.no}: "tests" of ${key} lists test names, each one string`);
       placed.push({ card, owner: hit.owner, index: hit.index, tests: list.map((t) => t.trim()) });

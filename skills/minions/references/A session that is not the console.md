@@ -24,11 +24,13 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **File with where it came from.**
 
-`minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`
+`minions add --under <requirement>.<n> --ref jira:ABC-12 --once` (a defect also `--kind defect` with `--test "<failing test>"` or `--probe "<command>"`)
 
+- A card that changes the product holds no text: it names the criteria of a requirement it brings the code to. When none says it, propose the requirement: `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
+- A matter (`--for owner`, or `--result show|record`), and every card on a board that does not trace its work, has its own words: `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
 - `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` keeps you from filing it twice (`add` in [The commands](<The commands.md>)).
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
-- `--doc <file>` (or `-` for standard input) holds what the title and the why do not say.
+- `--doc <file>` (or `-` for standard input) holds what the title and the why do not say, on a requirement or a matter.
 - Use the areas and tags the board has. A new tag is the console's.
 - The card goes into Ready only as item 8 of [Shaping the board](<Shaping the board.md>) says; otherwise it waits in Ideas.
 
@@ -58,8 +60,8 @@ D1 recorded: reaches the lead
 The next card the pass files, under its name and about a Jira ticket, is in Ready:
 
 ```
-minions add "Totals round wrong" --plain "A total can be off by one cent." --c "[see] totals add up" --ref jira:ABC-13 --once --by jira-pass
-2 ready (rule D1)
+minions add --kind defect --under 2.1 --test "a total adds up to the cent" --ref jira:ABC-13 --once --by jira-pass
+4 ready (rule D1)
 ```
 
 He takes it back by ending the decision with a note that reaches nobody: "Stop letting the Jira pass into work by itself." A rule that replaces it with a reach of its own would keep letting the same cards in.

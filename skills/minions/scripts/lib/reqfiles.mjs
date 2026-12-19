@@ -4,6 +4,7 @@ import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { parseCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
+import { sameCriterion } from './rebase.mjs';
 import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
@@ -16,7 +17,7 @@ import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
 const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change'];
-const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
+const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Document'];
 export const CARDS_DIR = 'Open cards';
@@ -79,8 +80,19 @@ export function fileText(b, card) {
   return `${out.join('\n')}\n`;
 }
 
-// an open card under the tree, with the links that stay among what an export holds
+// the criteria a card names, by the numbers they have in the requirements' files: one no file holds yet is named by its requirement alone
+function namedInFiles(b, c, held) {
+  return (c.brings ?? []).filter((x) => held.has(x.ref)).flatMap((x) => {
+    const req = b.cards.get(x.ref);
+    const { criteria } = effective(b, req);
+    const ns = x.whole ? [] : x.points.map((p) => (p.c ? criteria.findIndex((y) => sameCriterion(y, p.c)) : -1)).filter((i) => i >= 0);
+    return ns.length ? ns.map((i) => `${req.no}.${i + 1}`) : [`${req.no}`];
+  });
+}
+
+// an open card under the tree, with the links that stay among what an export holds; one that names criteria has its text in the files of their requirements
 export function cardFileText(b, c, held) {
+  const brings = namedInFiles(b, c, held);
   const nos = (ids) => b.cardsOf(ids).filter((x) => held.has(x.id)).map((x) => x.no);
   const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
   const h = homeOf(b, c);
@@ -91,6 +103,8 @@ export function cardFileText(b, c, held) {
     `kind: ${c.kind}`,
     `title: ${c.title}`,
     `stage: ${cardStage(b, c)}`,
+    ...line('brings', brings),
+    ...(brings.length && c.redTest ? [`test: ${c.redTest.test}`] : []),
     ...line('parent', heldAbove(b, c, held).map((x) => x.no)),
     ...placed,
     ...line('after', nos(c.after)),
@@ -103,6 +117,7 @@ export function cardFileText(b, c, held) {
     ...(c.area ? [`area: ${c.area}`] : []),
   ];
   const out = ['---', ...head, '---'];
+  if (brings.length) return `${out.join('\n')}\n`;
   const section = (name, body) => out.push('', `## ${name}`, '', body);
   if (c.plain) section('For the owner', c.plain);
   if (c.why) section('Why', c.why);
@@ -297,6 +312,13 @@ function parseFile(name, text, card = false) {
     if (!m) errs.push(`${name}: home: ${head.home} reads "<requirement> by hand" or "<requirement> sifted <how sure, 0 to 1>"`);
     else home = { no: Number(m[1]), hand: !!m[2], p: m[3] != null ? Number(m[3]) : null };
   }
+  const brings = (head.brings ?? '').split(/\s+/).filter(Boolean).flatMap((t) => {
+    const m = /^(\d+)(?:\.(\d+))?$/.exec(t);
+    if (!m) errs.push(`${name}: brings ${t} reads <requirement>.<n>, a criterion the card brings the code to`);
+    return m ? [{ no: Number(m[1]), n: m[2] ? Number(m[2]) : null }] : [];
+  });
+  if (head.test && !brings.length) errs.push(`${name}: test goes with brings, the criterion the failing test shows broken`);
+  if (brings.length) for (const k of Object.keys(sections)) errs.push(`${name}:${sections[k].line}: a card that names the criteria it brings the code to holds no text of its own: take the section ${k} out`);
   const links = { after: numbers('after'), related: numbers('related'), cause: numbers('cause') };
   const refs = (head.refs ?? '').split(/\s+/).filter(Boolean);
   for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
@@ -309,7 +331,7 @@ function parseFile(name, text, card = false) {
   });
   return {
     errors: errs, name, no, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
-    class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, ...links,
+    class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, ...links,
     title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
   };

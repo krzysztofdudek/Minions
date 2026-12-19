@@ -66,9 +66,9 @@ Column of a card, derived:
 | `parked` | marked deferred, or under a tag that is put away |
 | `dropped` | marked so |
 
-A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add "<task>" --from <requirement>`).
+A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add --under <requirement>.<n>`, 7.2).
 It waits in `ideas` as an idea does; accepting it, by the same means that let a card into Ready (the owner's words, or a decision whose `accepts` matches it), puts it in `agreed` instead of Ready.
-It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add "<a task cut from it>" --from 12`; `done` refuses it (`it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, with the move `cut 12 --finished --note "…"`); no proposal of `next` holds it, so the engine never takes it.
+It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add --under 12.<n>` (on a board that does not trace its work `add "<a task cut from it>" --from 12`); `done` refuses it (`it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, with the move `cut 12 --finished --note "…"`); no proposal of `next` holds it, so the engine never takes it.
 A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
 
 Agreeing a requirement **pins its text**: the record keeps what it was agreed on, which is its title, its plain line, its criteria (with the check of each `[run]` one) and its document.
@@ -248,6 +248,14 @@ A **matter** is work that does not change the product: the owner's own task, or 
 It has its own title, plain line, criteria and document, and names no requirement. `add`, `edit`, `home`, `accept --under`, a `found` entry and a finding of a verdict refuse one that does, in `from`, `related` or what it breaks (`card 6 is a matter, work that does not change the product (…), and names requirement 3: a matter names no requirement and stands outside the tree; nothing is recorded`). `--with` refuses a matter, since a change of a requirement travels only with cards that build it.
 It has no place in the requirement tree, whatever card it came from: `requirements`, its export and the branches of the page leave it out, the decision model is not asked where it hangs, and `show` says `place in the tree: none, it is a matter: work that does not change the product stands outside the tree`.
 It gives no requirement a line in a version's section of the changelog, also when it came from a card that builds one, and `release` names it neither in the release note nor among the cards that went out with the version.
+
+A **card that changes the product** is a task, a defect or an idea that is no matter.
+On a board that traces its work (6.2.1) it holds no text of its own. It names what it brings the code to: one or more criteria of requirements (`--under 12.3`, 7.2), which the card keeps as `brings`. A defect names the criterion it breaks, and the failing test (`red_test`) or the probe that shows it broken.
+Its title, plain line, criteria and document are read from those requirements. The title is the requirement's with the numbers of the criteria (`Invoices add up (criterion 3)`). The criteria are the requirement's own, with the tests named on them, so one test proves the criterion on both.
+The title of a defect ends in what shows it broken (`: the test "totals round" fails`, or `: broken` with a probe), and a failing test adds one criterion: that test passes.
+A card that travels with a change of the requirement reads as that change leaves it. A card that names the requirement and no criterion takes the criteria the change brings. Until a change brings one it has none, and its title ends in `(no criterion yet)`.
+When a requirement is edited, each criterion a card names is followed by its words, under whatever number it now stands. Once the work of a card is in (landed or declared done), the card keeps the text it was built to.
+A card filed before this rule keeps its own text. So does a card on a board that does not trace its work.
 
 A requirement marked as being about the form of the code (`form`; his words alone set the mark and take it off) gives no line in a version's section or in the release note, whether it was added, changed, fixed or retired. Its cards go out with the version as any other card does, and `release` names the requirements it left out, so he sees what the mark holds back.
 Product work becomes a matter once its links to requirements are taken back in the same edit (`edit 7 --result record --unfrom 3`). When it went into Ready without the owner's words, that edit needs his words, or a rule of his that selects the matter.
@@ -466,7 +474,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
   A revert runs no probe it brings back: each guards a card that is done, and a probe stands guard over nothing once its card is done.
   A revert files no defect for a probe it brings back; a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
-- `add … --probe "<command>"` files a card and registers its probe in one call.
+- `add … --probe "<command>"` files a card and registers its probe in one call. A defect that names the criterion it breaks needs this probe or a failing test (`--test`, 7.2).
   In a checkout with a dev container the probe is filed without its run (6.4), unless `probes.container` is off.
   Finders of defects (testers, reviewers) are expected to file that way.
 
@@ -521,7 +529,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`); it reaches nobody while the tag or a tag above it is closed.
   A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag or of a tag under it.
-- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
+- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`, and on a board that traces its work `add --under <requirement>.<n> --done`.
 - `list tags [--family <f>]` shows the tags by family (7.3).
 
 ### 6.6 Review policy

@@ -41,6 +41,7 @@ import { unbackedText, mendLines, isMatter, matterNames, requirementsNamed } fro
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
+import { shapeCmd, cutForm } from './bring.mjs';
 import { worksInOwnFolder, folderSnapshot } from './ownfolder.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
@@ -195,7 +196,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   for (const c of cards) {
     if (c.carried) throw new Refusal(`card ${c.no} is ${carriedText(c)}: no batch takes it while it is carried${twoCarriersText(b, c) ? `, and ${twoCarriersText(b, c)}` : ''}`, ctx.cmd(`carry ${c.no} --off --why "…"`));
     const col = b.column(c);
-    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(cutForm(b, c.no, '<a task cut from it>')));
     if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, acceptCmd(ctx, [c]));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
@@ -203,7 +204,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const door = bl.find((x) => x.kind === 'unbacked' || x.kind === 'beyond');
     if (door) throw heldRefusal(ctx, c, door);
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
-    if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
+    if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, shapeCmd(ctx, c));
   }
   const picks = [...new Set(cards.map((c) => pickKey(c)))];
   if (picks.length > 1) throw new Refusal(`a batch is worked by one agent, and the cards pick different workers: ${picks.map((k) => `${k || 'no pick'} for ${cardsNos(cards.filter((c) => pickKey(c) === k))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => pickKey(c) === picks[0]))}`));
@@ -3242,7 +3243,7 @@ export function landHere(ctx, cards, { since } = {}) {
   const b = ctx.board();
   for (const c of cards) {
     const col = b.column(c);
-    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(cutForm(b, c.no, '<a task cut from it>')));
     if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, acceptCmd(ctx, [c]));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if ((c.result ?? 'merge') !== 'merge') throw new Refusal(`card ${c.no}'s result is ${c.result}: work already on ${b.branchOf(c.repo ?? null)} is merged, so it cannot be attached to it`, ctx.cmd(`show ${c.no}`));

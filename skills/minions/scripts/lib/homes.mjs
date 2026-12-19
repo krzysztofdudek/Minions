@@ -38,6 +38,7 @@ export function cmdHome(ctx) {
     throw new Refusal(`requirement ${req.no} ${why}: a card stands only under an agreed requirement of the tree with criteria of its own, not proposed, pruned, stale or retired; ${NONE}`,
       near.length ? `do: put it under one of ${near.map((r) => `requirement ${r.no} (${cut(r.title, 50)})`).join(', ')}: ${ctx.cmd(`home ${card.no} ${near[0].no}`)}` : ctx.cmd('requirements'));
   }
+  if (card.brings && !card.brings.some((x) => x.ref === req.id)) throw new Refusal(`card ${card.no} stands under what it brings the code to: name a criterion of requirement ${req.no} to move it there; ${NONE}`, ctx.cmd(`edit ${card.no} --under ${req.no}.<n>`));
   if (fixed) {
     if (fixed.req.id === req.id) throw new Refusal(`card ${card.no} stands under requirement ${req.no} already; ${NONE}`, ctx.cmd(`show ${card.no}`));
     throw new Refusal(`card ${card.no} came from requirement ${fixed.req.no}: it stands under it already; ${NONE}`, `do: take that link back first: ${ctx.cmd(`edit ${card.no} --unfrom ${fixed.req.no}`)}`);

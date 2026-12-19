@@ -51,7 +51,7 @@ test('with the decision model on, a card it reads as promising beyond its requir
   e.ok(['set', 'sift.cmd', model(e), ...words]);
   e.ok(['set', 'engine.tags', 'work', ...words]);
 
-  const idea = numberOf(e.ok(['add', 'invoices show the weather', '--kind', 'idea', '--from', '2', '--tag', 'work', '--c', '[see] each invoice shows the weather of its day', '--plain', 'Invoices show more.']));
+  const idea = numberOf(e.older(['add', 'invoices show the weather', '--kind', 'idea', '--from', '2', '--tag', 'work', '--c', '[see] each invoice shows the weather of its day', '--plain', 'Invoices show more.']));
   const refused = e.run(['accept', idea, ...words]);
   assert.equal(refused.code, 1, refused.all);
   assert.match(refused.all, new RegExp(`idea ${idea} promises what requirement 2 does not, as the decision model reads it at or above 0\\.7 \\(sift\\.beyond\\): criterion 1 \\("each invoice shows the weather of its day"\\) beyond requirement 2 \\(0\\.90\\)`));
@@ -64,7 +64,7 @@ test('with the decision model on, a card it reads as promising beyond its requir
   assert.match(owner(e, ['accept', idea]), new RegExp(`^accepted ${idea}: ready`, 'm'), 'read within, the same accept takes it in');
 
   // taken in at filing by his words, before anything read it: the hand-out reads it
-  const ready = numberOf(e.ok(['add', 'the weather on the receipt', '--from', '2', '--tag', 'work', '--c', '[see] the receipt names the weather', '--plain', 'Something more on it.', ...words]));
+  const ready = numberOf(e.older(['add', 'the weather on the receipt', '--from', '2', '--tag', 'work', '--c', '[see] the receipt names the weather', '--plain', 'Something more on it.', ...words]));
   assert.equal(column(e, ready), 'ready');
   const before = readings(e).length;
   const out = e.run(['dispatch', ready]);
@@ -94,11 +94,11 @@ test('a card with no agreed requirement behind it is taken into work by nobody, 
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '2', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
 
   const before = e.events().length;
-  const refusedAdd = e.run(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.', '--words', 'tak']);
+  const refusedAdd = e.older(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.', '--words', 'tak'], { fails: true });
   assert.equal(refusedAdd.code, 1, refusedAdd.all);
   assert.match(refusedAdd.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps; nothing is recorded/);
   assert.equal(e.events().length, before, 'his words at filing take in no card with nothing behind it');
-  const filed = e.ok(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.']);
+  const filed = e.older(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.']);
   const clock = numberOf(filed);
   assert.match(filed, new RegExp(`^${clock} ideas, held: the owner's accept is refused until an agreed requirement stands behind it$`, 'm'));
   const refused = e.run(['accept', clock, ...words]);
@@ -123,8 +123,8 @@ test('the threshold is a setting with a default of 0.7; a model that gives no an
   tree(e);
   assert.equal(e.json(['config'])['sift.beyond'], 0.7);
   assert.match(e.run(['set', 'sift.beyond', '1.5', ...words]).all, /sift\.beyond is a number from 0 to 1/);
-  const free = numberOf(owner(e, ['add', 'the weather in the footer', '--from', '2', '--c', '[see] the footer names the weather', '--plain', 'Something more on it.']));
-  const card = numberOf(owner(e, ['add', 'the weather on the invoice', '--from', '2', '--tag', 'work', '--c', '[see] the invoice names the weather', '--plain', 'Something more on it.']));
+  const free = numberOf(e.older(['add', 'the weather in the footer', '--from', '2', '--c', '[see] the footer names the weather', '--plain', 'Something more on it.', ...words]));
+  const card = numberOf(e.older(['add', 'the weather on the invoice', '--from', '2', '--tag', 'work', '--c', '[see] the invoice names the weather', '--plain', 'Something more on it.', ...words]));
   assert.match(e.ok(['dispatch', free]), /^B1 open/m, 'a board with no decision model set dispatches as before');
   assert.equal(e.events().filter((x) => x.do === 'sift').length, 0, 'and asks nothing');
 
@@ -150,9 +150,9 @@ test('the threshold is a setting with a default of 0.7; a model that gives no an
 
 test('at a release, every card of its tag that went into work is read the same way, and the gate names each card read beyond its requirement', withEnv({}, (e) => {
   tree(e);
-  const inside = numberOf(owner(e, ['add', 'invoice totals', '--from', '2', '--tag', 'release:1.0.0', '--c', '[see] each total adds up', '--plain', 'Totals.']));
-  const beyond = numberOf(owner(e, ['add', 'the weather on the invoice', '--from', '2', '--tag', 'release:1.0.0', '--c', '[see] the invoice names the weather', '--plain', 'Something more on it.']));
-  const other = numberOf(owner(e, ['add', 'the weather in the footer', '--from', '2', '--tag', 'release:2.0.0', '--c', '[see] the footer names the weather', '--plain', 'Something more on it.']));
+  const inside = numberOf(e.older(['add', 'invoice totals', '--from', '2', '--tag', 'release:1.0.0', '--c', '[see] each total adds up', '--plain', 'Totals.', ...words]));
+  const beyond = numberOf(e.older(['add', 'the weather on the invoice', '--from', '2', '--tag', 'release:1.0.0', '--c', '[see] the invoice names the weather', '--plain', 'Something more on it.', ...words]));
+  const other = numberOf(e.older(['add', 'the weather in the footer', '--from', '2', '--tag', 'release:2.0.0', '--c', '[see] the footer names the weather', '--plain', 'Something more on it.', ...words]));
   e.ok(['set', 'sift.cmd', model(e), ...words]);
   const g = e.run(['gate', '--tag', 'release:1.0.0']);
   assert.match(g.out, new RegExp(`^beyond its requirement as the decision model reads it at 0\\.7 or more \\(sift\\.beyond\\), holding nothing: ${beyond} \\(criterion 1 \\("the invoice names the weather"\\) beyond requirement 2 \\(0\\.90\\)\\)$`, 'm'));

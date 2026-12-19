@@ -164,6 +164,13 @@ export function mendLines(ctx, card, why, { offered = true } = {}) {
     out.push(`the owner's yes agrees the card and ${ch.what === 'new' ? `requirement ${b.cards.get(ch.on)?.no}, which it brings,` : `C${ch.no}`} at once: ${ctx.cmd(`accept ${n} --words "<his exact words>"`)}`);
     return out;
   }
+  if (card.brings) {
+    const reqs = card.brings.map((x) => b.cards.get(x.ref)).filter(Boolean);
+    const open = reqs.filter((r) => !r.accepted && !r.mark);
+    if (open.length) out.push(`it reads as what ${open.map((r) => `requirement ${r.no}`).join(' and ')} would promise: the owner's yes agrees ${open.length > 1 ? 'them' : 'it'} and takes the card in: ${ctx.cmd(`accept ${[...open.map((r) => r.no), n].join(' ')} --words "<his exact words>"`)}`);
+    out.push(`it stands under what it names: name a criterion of an agreed requirement: ${ctx.cmd(`edit ${n} --under ${near}.<criterion>`)}`);
+    return out;
+  }
   if (card.kind === 'defect' || why.kind === 'argues') {
     out.push('three doors for a defect:');
     out.push(`  1. it breaks a criterion of a text in force: ${ctx.cmd(`accept ${n} --under ${near}.<criterion> ${ctx.isOwner ? '--words "<his exact words>"' : '--note "…" --line "…"'}`)}`);
