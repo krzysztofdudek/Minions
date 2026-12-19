@@ -91,7 +91,7 @@ test('leftovers: one pass of the engine removes what ended work left, keeps work
     assert.match(out, new RegExp(`${AT}B3 cancelled: its checkout .* stays: it holds uncommitted changes in scratch\\.txt$`, 'm'));
     assert.ok(fs.existsSync(path.join(b3.worktree, 'scratch.txt')));
     assert.ok(fs.existsSync(wt4), 'the checkout of work still running is not touched');
-    assert.doesNotMatch(out, /B4/);
+    assert.doesNotMatch(out, /(?<![\w-])B4(?!\w)/);
 
     assert.ok(!fs.existsSync(gone), 'the old test folder is removed');
     assert.ok(fs.existsSync(fresh), 'a folder touched within the hour stays');
