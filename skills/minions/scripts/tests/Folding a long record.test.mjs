@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, git, tmpDir, makeRepo, commitFile } from './helpers.mjs';
+import { withEnv, git, commitFile } from './helpers.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
 import { readEvents } from '../lib/store.mjs';
 import { Board, fold } from '../lib/state.mjs';
@@ -87,9 +87,8 @@ test('the outcome of a named test is the worst of the recorded tests whose whole
   assert.deepEqual(namedOutcomes({ tests }, ['pin', 'c', 'b > c', 'in']).map((x) => x.outcome), ['skipped', 'failed', 'passed', 'missing']);
 });
 
-test('whether one commit holds another, and whether a stretch of history holds one of some commits, reads as git says it', () => {
-  const dir = tmpDir();
-  makeRepo(dir);
+test('whether one commit holds another, and whether a stretch of history holds one of some commits, reads as git says it', withEnv({}, (e) => {
+  const { dir } = e;
   const main = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
   for (let i = 0; i < 3; i++) commitFile(dir, `a${i}.txt`, `${i}`);
   git(dir, 'checkout', '-q', '-b', 'side', 'HEAD~2');
@@ -118,4 +117,4 @@ test('whether one commit holds another, and whether a stretch of history holds o
   commitFile(dir, 'e.txt', 'e');
   const later = git(dir, 'rev-parse', 'HEAD').trim();
   assert.equal(holdsCommit(dir, all.at(-1), later, main), true, 'a commit made after the history was read');
-});
+}));
