@@ -14,6 +14,7 @@ import { textOf, leaves, sameText, sameCriterion, rebase } from './rebase.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
+import { notRunOf } from './runs.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -904,6 +905,18 @@ export class Board {
           const x = this.namedAt(card, named);
           ok = x.ok;
           detail = { check: named.check, named: x, ...(x.ok ? { run: x.run } : {}) };
+          const open = this.leafTests(card, i).filter((p) => !this.probeGreen(card, p));
+          if (open.length) {
+            ok = false;
+            detail = { check: named.check, named: x, probes: open };
+          }
+        } else if (c.by === 'run' && this.leafTests(card, i).length) {
+          const tests = this.leafTests(card, i).map((p) => ({ probe: p, run: this.probeGreen(card, p) }));
+          ok = tests.every((x) => x.run);
+          detail = { tests: tests.map((x) => x.probe), probes: tests.filter((x) => !x.run).map((x) => x.probe), run: ok ? tests.map((x) => x.run).sort((x, y) => x.n - y.n).pop() : null };
+        } else if (c.by === 'run' && this.leafUntested(card, i)) {
+          ok = false;
+          detail = { untested: this.leafUntested(card, i) };
         } else if (c.by === 'run') {
           const check = c.check || landCheck;
           const r = this.runOk(card, check);
@@ -1075,13 +1088,36 @@ export class Board {
     // a requirement under it that is not agreed yet holds nothing: the owner's tick on it stands until one under it is agreed
     if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return this.holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own });
     const { unmet, standing } = this.brokenNamed(card, own, ticked);
-    const byProof = !!cutFinished && done.length === cut.length && !earlier.length && standing.ok;
+    const byProof = !this.holdsNoText(card) && done.length === cut.length && !earlier.length && standing.ok;
     const inForce = !!card.accepted && !changed && (ticked || byProof);
     const notMet = inForce ? unmet : [];
     const delivered = inForce && !notMet.length;
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
     const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, standing) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
     return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt };
+  }
+
+  // a new requirement on its way holds no text in force until its change comes in
+  holdsNoText(card) {
+    return this.onItsWay(card).some((w) => w.part.what === 'new');
+  }
+
+  // each criterion met or not, read from its proof on the target since the text was agreed: a card that landed since asks delivery for a later proof and takes nothing from what the target does
+  criteriaMet(card) {
+    return this.m(`met:${card.id}`, () => this.ownProof(card, []).items.map((x) => {
+      const red = (x.tests ?? []).some((p) => {
+        const last = this.lastRun((r) => r.state === 'done' && !r.dirty && !notRunOf(r) && this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null), this.runsOfProbe(p.id));
+        return !!last && (last.exit !== 0 || !!last.tampered);
+      });
+      return { index: x.index, c: x.c, met: !!x.ok && !red };
+    }));
+  }
+
+  // the moment the requirement's own criteria were proven with these cards under it all done, or null
+  provenWith(card, cut) {
+    if (this.holdsNoText(card) || !cut.every((c) => this.isDone(c)) || cut.some((c) => builtToEarlier(c, card))) return null;
+    const { standing } = this.brokenNamed(card, this.ownProof(card, cut), false);
+    return standing.ok ? this.provenAt(card, standing) : null;
   }
 
   // the [run] criteria whose named tests a later run on the target lists as failed or not at all, after they were proven or the owner ticked the requirement:
@@ -1191,9 +1227,9 @@ export class Board {
     return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
   }
 
-  // where a first proof counts from: the latest of the agreement, the finish of the cut, the last step back, and the cut's landings (with the commit each one reached)
+  // where a first proof counts from: the latest of the agreement, the last step back, and the cut's landings (with the commit each one reached)
   proofStart(card, cut) {
-    const moments = [{ n: card.agreed?.n ?? 0 }, { n: card.cutDone?.n ?? 0 }, { n: card.backN ?? 0 }, ...cut.map((c) => (c.landed?.n != null ? { n: c.landed.n, commit: c.landed.commit ?? null } : { n: c.done?.n ?? 0 }))];
+    const moments = [{ n: card.agreed?.n ?? 0 }, { n: card.backN ?? 0 }, ...cut.map((c) => (c.landed?.n != null ? { n: c.landed.n, commit: c.landed.commit ?? null } : { n: c.done?.n ?? 0 }))];
     return moments.reduce((x, y) => (y.n > x.n ? y : x), { n: 0, commit: null });
   }
 
@@ -1218,6 +1254,20 @@ export class Board {
     const req = card.whence?.[index]?.ref ? this.cards.get(card.whence[index].ref) : null;
     const i = req ? req.criteria.findIndex((c) => sameCriterion(c, card.criteria[index])) : -1;
     return i < 0 ? null : { req, index: i };
+  }
+
+  // the tests by command of the requirement's criterion a card names
+  leafTests(card, index) {
+    const at = this.leafAt(card, index);
+    return at ? this.testsOf(at.req, at.index) : [];
+  }
+
+  // the requirement whose [run] criterion a card names while no test stands on it: no run of a whole check proves it, as it does not prove the requirement
+  leafUntested(card, index) {
+    const at = this.leafAt(card, index);
+    if (at) return at.req.agreed?.ownTests ? at : null;
+    const req = card.whence?.[index]?.ref ? this.cards.get(card.whence[index].ref) : null;
+    return req && this.onItsWay(req).some((w) => w.ch.cards.includes(card.id)) ? { req, index: null } : null;
   }
 
   // the card as it would read naming these requirements and criteria

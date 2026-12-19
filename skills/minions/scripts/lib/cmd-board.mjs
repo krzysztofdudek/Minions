@@ -675,6 +675,15 @@ export function wayParts(b, card) {
   });
 }
 
+// the criteria a requirement still lacks: those not met on the target, and those met there that are proven again after its last card landed
+function lacksText(r, all) {
+  const nos = (xs) => xs.map((x) => x.index + 1).join(', ');
+  const unmet = all.filter((x) => !x.met);
+  const again = all.filter((x) => x.met && !r.own.items[x.index].ok);
+  const said = [...(unmet.length ? [`not met: ${nos(unmet)}`] : []), ...(again.length ? [`met, to be proven after its last card landed: ${nos(again)}`] : [])];
+  return `: ${all.length - unmet.length} of ${all.length} met${said.length ? ` (${said.join('; ')})` : ''}`;
+}
+
 export function requirementText(b, card) {
   const r = b.requirementState(card);
   const parts = [];
@@ -699,9 +708,9 @@ export function requirementText(b, card) {
     if (cutWay.length) {
       const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
       if (waits.length) parts.push(`waits for ${waits.map((c) => c.no).join(' ')}`);
-    } else if (!r.cutFinished) parts.push('cutting not finished');
+    }
     if (!r.own.checkable) parts.push("no [run] or [see] criterion of its own: only the owner's tick delivers it");
-    else if (!r.own.ok) parts.push('its own criteria not proven on the target');
+    else if (!r.own.ok) parts.push(`its own criteria not proven on the target${lacksText(r, b.criteriaMet(card))}`);
   }
   parts.push(...testsParts(r));
   return parts.join(' · ');
@@ -1997,7 +2006,7 @@ export function cmdAccept(ctx) {
   }
   for (const c of again) {
     const r = nb.requirementState(nb.cards.get(c.id));
-    ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.cutFinished ? '' : `; cutting it is marked finished again once nothing more comes from the new text (${ctx.m} cut ${c.no} --finished --note "…")`}${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
+    ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
     testAsks(ctx, nb.cards.get(c.id)).forEach((l) => ctx.out(l));
   }
   if (held.length) heldLines(ctx, held).forEach((l) => ctx.out(l));
@@ -3143,7 +3152,7 @@ export function cmdDone(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
-    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, ctx.cmd(`cut ${c.no} --finished --note "…"`));
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered when its own criteria are proven on the target after the last card naming it landed, or by the owner's tick`, ctx.cmd(`show ${c.no}`));
     if (b.inOpenBatch(c) && workGone(ctx, b.batchOf(c))) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, which can no longer report it: ${workGoneText(b.batchOf(c))}; cancel the batch, and its cards go back to Ready, where this one can be done`, workGoneMove(ctx, b.batchOf(c)));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);

@@ -30,8 +30,8 @@ test('a command lists the agreed requirements no done card delivers', withEnv({ 
   const out = e.ok(['requirements', '--undelivered']);
   assert.equal(out.split('\n').slice(0, 4).join('\n'), [
     'agreed and not delivered: 3 requirements',
-    '1 · invoices show the tax · under tag feature:x · 1 card cut, 0 done, cutting not finished: 2 (agreed)',
-    '2 · the tax per line · under requirement 1 (invoices show the tax) · 1 card cut, 0 done, cutting not finished: 3 (ready)',
+    '1 · invoices show the tax · under tag feature:x · 1 card cut, 0 done: 2 (agreed)',
+    '2 · the tax per line · under requirement 1 (invoices show the tax) · 1 card cut, 0 done: 3 (ready)',
     '4 · credit notes · under tag feature:y · no card cut from it yet',
   ].join('\n'), 'proposed, delivered and pruned requirements are not listed, nor a card that is its own requirement');
   assert.match(out, /the session proposes the cards for what is missing/);

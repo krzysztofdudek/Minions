@@ -474,12 +474,18 @@ export function digest(ctx, { withRules = true } = {}) {
 function requirementEvidence(ctx, card) {
   const b = ctx.board();
   const changing = b.changingCriteria(card);
+  const met = b.criteriaMet(card);
   return b.requirementState(card).own.items.map((it) => {
-    const ev = criterionEvidence(ctx, card, it);
+    const ev = { ...criterionEvidence(ctx, card, it), met: !!met[it.index]?.met };
     const w = changing.get(it.index);
     if (!w || ev.level !== 'failed') return ev;
-    return { level: 'pending', text: `${ev.text} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
+    return { ...ev, level: 'pending', text: `${ev.text} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
   });
+}
+
+function metLine(b, card) {
+  const all = b.criteriaMet(card);
+  return `met on the target: ${all.filter((x) => x.met).length} of ${all.length} · ${all.map((x) => `${x.index + 1} ${x.met ? 'met' : 'not met'}`).join(' · ')}`;
 }
 
 function criterionEvidence(ctx, card, it) {
@@ -495,12 +501,12 @@ function criterionEvidence(ctx, card, it) {
     }
     if (it.c.by === 'run' && it.tests?.length) {
       const named = it.tests.map((p) => `P${p.no}`).join(' and ');
-      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})` } : { level: 'pending', text: `${t}: its test ${named} green on the target, after its cards are done and cutting it is finished` };
+      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})` } : { level: 'pending', text: `${t}: its test ${named} green on the target, after its cards are done` };
     }
     if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}, or ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };
     if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}, or ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
-    if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished; no test of its own` };
-    if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: seen by ${it.see.by}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target, after its cards are done and cutting it is finished` };
+    if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done; no test of its own` };
+    if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: seen by ${it.see.by}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target, after its cards are done` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
   }
 }
@@ -572,7 +578,14 @@ export function evidence(ctx, card) {
     if (c.by === 'run' && it.detail?.named) {
       const n = it.detail.named;
       const at = n.run?.commit ? ` at ${short(n.run.commit)}` : '';
-      ev.push({ level: it.ok ? 'seen' : n.verdict === 'red' ? 'failed' : 'pending', text: `${t}: ${namedTestsText(n)}${at}` });
+      const open = it.detail.probes?.length ? ` · its test ${it.detail.probes.map((p) => `P${p.no}`).join(' and ')} not green yet on the target` : '';
+      ev.push({ level: it.ok ? 'seen' : n.verdict === 'red' ? 'failed' : 'pending', text: `${t}: ${namedTestsText(n)}${at}${open}` });
+    } else if (c.by === 'run' && it.detail?.tests) {
+      const { tests, run } = it.detail;
+      ev.push({ level: it.ok ? 'seen' : 'pending', text: `${t}: its test ${tests.map((p) => `P${p.no}`).join(' and ')} green on the target${it.ok ? `${run.commit ? ` at ${short(run.commit)}` : ''} (R${run.no})` : ''}` });
+    } else if (c.by === 'run' && it.detail?.untested) {
+      const { req, index } = it.detail.untested;
+      ev.push({ level: 'pending', text: `${t}: no test stands on it: ${index == null ? 'the report of this card names it' : `${ctx.m} probe ${req.no} --test "<test name>" --criterion ${index + 1}`}` });
     } else if (c.by === 'run') {
       if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
       else {
@@ -763,6 +776,7 @@ export function cmdShow(ctx) {
         out.push('done when:');
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
+      if (c.kind === 'requirement' && ev.length) out.push(metLine(b, c));
       out.push(...siftedLines(b, c.id));
       out.push(...withinLines(b, c));
       out.push(...offerLines(ctx, c));

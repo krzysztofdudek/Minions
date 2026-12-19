@@ -1,5 +1,6 @@
 import { isProposal, carriedText } from './state.mjs';
 import { isMatter } from './door.mjs';
+import { cutForm } from './bring.mjs';
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
@@ -128,11 +129,11 @@ export class Holders {
     if (st.changed || (st.cut.length && !open.length)) return held('the owner, whose agreement or tick it waits for');
     const waits = open.length ? open : this.b.cutChangesOn(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
     if (waits.length) return this.all(waits.map((c) => this.behindCard(c)));
-    if (st.cutFinished) return this.proofWait(card, st);
-    return none('cards to be cut from it', { move: this.ctx.cmd(`cut ${card.no} --finished --note "…"`) });
+    if (st.cutFinished || card.criteria.length) return this.proofWait(card, st);
+    return none('a card that brings the code to it', { move: this.ctx.cmd(`${cutForm(this.b, card.no, '…')}`) });
   }
 
-  // cutting is finished and no card waits on it: what waits is the requirement's own criteria, proven on the target
+  // no card waits on it: what waits is the requirement's own criteria, proven on the target
   proofWait(card, st) {
     if (!st.own.checkable) return held('the owner, whose tick it waits for');
     const x = st.own.items.find((i) => !i.ok);
@@ -207,6 +208,11 @@ export class Holders {
     const waits = st.items.filter((x) => !x.ok).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
       if (x.type === 'criterion' && x.c.by === 'owner') return held('the owner, whose tick it waits for');
+      if (x.type === 'criterion' && x.detail?.untested) {
+        const { req, index } = x.detail.untested;
+        return none(`a test named on ${index == null ? 'the criterion' : `criterion ${index + 1}`} of requirement ${req.no}`, { move: ctx.cmd(index == null ? `show ${req.no}` : `probe ${req.no} --test "<test name>" --criterion ${index + 1}`) });
+      }
+      if (x.type === 'criterion' && x.detail?.probes?.length) return none(`probe ${x.detail.probes.map((p) => `P${p.no}`).join(' and ')} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.detail.probes[0].no}`) });
       if (x.type === 'criterion' && x.c.by === 'run') return this.runWait(card, x.detail?.check);
       if (x.type === 'look' || x.c?.by === 'see') return this.look(card);
       return none('a criterion nobody checks');

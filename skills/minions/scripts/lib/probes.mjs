@@ -310,17 +310,18 @@ function waitingProbes(b, wanted, { oneEach = false } = {}) {
       continue;
     }
     if (b.column(card) !== 'checking') continue;
-    const pending = b.cardStatus(card).items.filter((x) => x.type === 'probe' && !x.ok);
-    for (const x of oneEach ? pending.slice(0, 1) : pending) waiting.push({ card, probe: x.probe });
+    const pending = b.cardStatus(card).items.filter((x) => !x.ok).flatMap((x) => (x.type === 'probe' ? [x.probe] : x.detail?.probes ?? []));
+    for (const probe of oneEach ? pending.slice(0, 1) : pending) waiting.push({ card, probe });
   }
-  return waiting;
+  // the test of a criterion two cards name, or a card and its requirement, runs once
+  return waiting.filter((x, i) => waiting.findIndex((y) => y.probe.id === x.probe.id) === i);
 }
 
-// an agreed requirement whose cards are all done and whose cutting is finished waits only on its own proof: its tests run where a card's waiting probes do
+// an agreed requirement whose cards are all done waits only on its own proof: its tests run where a card's waiting probes do
 function waitingTests(b, card) {
   if (b.column(card) !== 'agreed') return [];
   const r = b.requirementState(card);
-  if (r.changed || !r.cutFinished || r.done.length !== r.cut.length || r.earlier.length) return [];
+  if (r.changed || b.holdsNoText(card) || r.done.length !== r.cut.length || r.earlier.length) return [];
   return r.own.items.filter((x) => !x.ok && x.tests?.length).flatMap((x) => x.runs.filter((y) => !y.run).map((y) => y.probe));
 }
 

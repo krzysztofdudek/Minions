@@ -422,7 +422,7 @@ minions pick <cards> --clear
 
 #### `cut`
 
-Console. Marks that nothing more is cut from an agreed requirement, or takes the mark back. A requirement is delivered only on its own proof, and this mark is one part of it. Any change to the agreed text takes the mark back.
+Console. Marks that nothing more is cut from an agreed requirement, or takes the mark back. A requirement is delivered on its own proof and waits for no such mark; a change that travels with cards does. Any change to the agreed text takes the mark back.
 
 ```
 minions cut <requirement or C> --finished --note "…"

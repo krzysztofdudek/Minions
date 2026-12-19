@@ -85,7 +85,7 @@ test('the owner returns a requirement he ticked delivered: the tick and the cut 
   assert.match(early.err, /requirement 1 is not delivered: nothing to return/);
   e.ok(['tick', '1', '--words', 'delivered']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  assert.match(e.ok(['return', '1', '--words', 'not delivered: euro invoices miss the tax']), /^1 not delivered: back in agreed, with your words as a rule for it; .* · 1 card came from it, all done · cutting not finished · its own criteria not proven on the target$/m);
+  assert.match(e.ok(['return', '1', '--words', 'not delivered: euro invoices miss the tax']), /^1 not delivered: back in agreed, with your words as a rule for it; .* · 1 card came from it, all done · its own criteria not proven on the target: 0 of 1 met \(not met: 1\)$/m);
   assert.equal(e.json(['show', '1']).column, 'agreed');
 
   e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
@@ -93,5 +93,5 @@ test('the owner returns a requirement he ticked delivered: the tick and the cut 
   assert.equal(e.json(['show', '1']).column, 'delivered');
   e.ok(['return', '1', '--words', 'euro invoices still miss the tax']);
   assert.equal(e.json(['show', '1']).column, 'agreed', 'the look before the return proves nothing');
-  assert.match(e.ok(['show', '1']), /cutting not finished/);
+  assert.doesNotMatch(e.ok(['show', '1']), /cutting finished/, 'the cut mark is taken back');
 }));
