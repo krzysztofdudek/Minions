@@ -49,7 +49,7 @@ test("an answer with no scope reaches the card the question holds: it sits under
   });
   e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · ended by D2$/m);
-  assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\) \[card 1\]: D1 no longer holds: which size\? Answer: large$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\) \[card 1\]: D1 no longer holds · ended$/m);
   await serve(e, async ({ json }) => {
     assert.deepEqual((await json('state')).recordedOnce, []);
   });
@@ -69,12 +69,13 @@ test('a ruling that answers a question sits in the history of the card the quest
   });
   e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\): which size\? Answer: large · reaches nobody \(recorded once\) · ended by D2$/m);
-  assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\): D1 no longer holds: which size\? Answer: large · reaches nobody \(recorded once\)$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\): D1 no longer holds · reaches nobody \(recorded once\) · ended$/m);
   await serve(e, async ({ json }) => {
-    assert.deepEqual((await json('state')).recordedOnce.map((d) => [d.label, d.about]), [['D2', 'Q1']]);
+    assert.deepEqual((await json('state')).recordedOnce, []);
     const history = (await json('state?card=1')).card.history;
-    assert.deepEqual(history.filter((h) => h.rule).map((h) => h.rule), ['D2']);
+    assert.deepEqual(history.filter((h) => h.rule).map((h) => h.rule), []);
     assert.ok(history.some((h) => h.text === 'D1: which size? Answer: large'));
+    assert.ok(history.some((h) => h.text === 'D2: D1 no longer holds' && !h.rule));
   });
 }));
 

@@ -95,3 +95,38 @@ test('a reviewer finding whose probe names a script of the board folder by a rel
   assert.match(out, /"unsafe": its probe passes \(R\d+\): it becomes a card, not a blocker/);
   assert.doesNotMatch(out, /confirmed finding/);
 }));
+
+test('a standing probe that names a script of the board folder outside the probes folder, by a relative or a full path, is refused on the probe command and on filing, and records no file', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
+  const file = path.join(e.dir, '.minions', 'x', 'red.mjs');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'process.exit(1)\n');
+  for (const cmd of ['node .minions/x/red.mjs', 'node ./.minions/x/red.mjs', `node ${file}`]) {
+    const refused = e.run(['probe', '1', cmd]);
+    assert.equal(refused.code, 1, cmd);
+    assert.match(refused.all, /the probe names a file of the board's folder/, cmd);
+    assert.match(refused.all, /name it in the command as \{probes\}\/<its path there>/, cmd);
+  }
+  const filing = e.run(['add', 'the menu jumps', '--kind', 'defect', '--c', '[run] green', '--probe', 'node .minions/x/red.mjs', '--words', 'w']);
+  assert.equal(filing.code, 1);
+  assert.match(filing.all, /the probe names a file of the board's folder/);
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 1);
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
+  writeProbeFile(e, 'x-red.mjs', 'process.exit(1)\n');
+  assert.match(e.ok(['probe', '1', 'node {probes}/x-red.mjs']), /^P1 guards card 1: red now/m);
+}));
+
+test('a confirmed reviewer finding whose probe names a script of the board folder outside the probes folder is filed without a guard probe, even when that probe fails', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'check.mjs'), 'process.exit(1)\n');
+  const v1 = e.ok(['review', 'B1']);
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ done: ['[see] it is settled'], plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, breaks: { card: 1, quote: 'it is safe' }, probe: 'node .minions/check.mjs' }], covered: 'everything' }));
+  const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
+  assert.match(out, /"unsafe": the probe names a file of the board's folder, .*it is filed without its probe/);
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
+}));

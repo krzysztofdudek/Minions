@@ -1,11 +1,14 @@
 import fs from 'node:fs';
+import { spawn } from './spawns.mjs';
 import { locateRoot, isRecord } from './root.mjs';
 import { digest, consoleRules, openTagRules } from './views.mjs';
-import { Ctx } from './context.mjs';
+import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { kindsTable } from './kinds.mjs';
 import { stopIntents } from './live.mjs';
+import { realMs } from './clock.mjs';
+import { pageKey, recordMark, codeStamp, readPage, upToDate, keepPage, staleNote, building, takeBuild } from './startpage.mjs';
 
 const ENVELOPES = {
   claude: (t) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: t } }),
@@ -85,6 +88,69 @@ export function sessionContext(ctx) {
   return out.length > LIMIT ? out.slice(0, LIMIT - 1) + '…' : out;
 }
 
+// the platform waits for the session start; the page is printed by two seconds after the process began
+const READY_BY_MS = 1500;
+const POLL_MS = 20;
+// a record this small folds in a fraction of a second, so its page is made in the session start itself
+const INLINE_BYTES = 1 << 20;
+
+function hookCtx(root, cwd, env) {
+  const hctx = new Ctx({ args: parseArgs([]), cwd, env, stdin: () => '', command: 'hook' });
+  hctx.root = root;
+  return hctx;
+}
+
+function pageText(hctx) {
+  return awaitsFirstSync(hctx.root) ? `Minions board at ${hctx.root}. This clone has not synced its record yet: run ${hctx.m} sync, then ${hctx.m} next.` : sessionContext(hctx);
+}
+
+function startBuild(root, cwd, env, key) {
+  const child = spawn(process.execPath, [SCRIPT, '_start-page', key, root], { cwd, env, detached: true, stdio: 'ignore', windowsHide: true });
+  const ended = { done: false };
+  child.on('error', () => (ended.done = true));
+  child.on('exit', () => (ended.done = true));
+  child.unref();
+  return ended;
+}
+
+async function startPage(root, cwd, env) {
+  const key = pageKey(env, cwd);
+  const code = codeStamp();
+  const mark = recordMark(root);
+  if (mark.reduce((sum, m) => sum + m.size, 0) < INLINE_BYTES) return pageText(hookCtx(root, cwd, env));
+  const kept = readPage(root, key);
+  if (upToDate(kept, mark, code)) return kept.text;
+  const own = building(root, key) ? null : startBuild(root, cwd, env, key);
+  const end = realMs() + READY_BY_MS - process.uptime() * 1000;
+  for (;;) {
+    const ended = own?.done;
+    const page = readPage(root, key);
+    if (upToDate(page, mark, code)) return page.text;
+    if (ended || realMs() >= end) break;
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+  const last = readPage(root, key) ?? kept;
+  const tool = hookCtx(root, cwd, env).m;
+  if (last) return `${staleNote(root, last, code, tool)}\n${last.text}`;
+  return `Minions board at ${root}. Its page was not ready in time and is being made for the next start: ${tool} next prints the board as it stands now.`;
+}
+
+// the process the session start leaves behind to make the page: it ends once the page is kept
+export async function startPageMain([key, root]) {
+  if (!key || !root) return 2;
+  const release = takeBuild(root, key);
+  if (!release) return 0;
+  try {
+    const mark = recordMark(root);
+    const code = codeStamp();
+    keepPage(root, key, { text: pageText(hookCtx(root, process.cwd(), process.env)), mark, code });
+  } catch {
+  } finally {
+    release();
+  }
+  return 0;
+}
+
 export async function cmdHook(ctx) {
   ctx.quiet = true;
   ctx.exitCode = 0;
@@ -102,10 +168,7 @@ export async function cmdHook(ctx) {
     if (!cwd) return;
     const found = locateRoot({ cwd, env: {}, flagRoot: null });
     if (!found || !isRecord(found.root)) return;
-    const hctx = new Ctx({ args: parseArgs([]), cwd, env: ctx.env, stdin: () => '', command: 'hook' });
-    hctx.root = found.root;
-    const text = awaitsFirstSync(found.root) ? `Minions board at ${found.root}. This clone has not synced its record yet: run ${hctx.m} sync, then ${hctx.m} next.` : sessionContext(hctx);
-    out = JSON.stringify(env(text)) + '\n';
+    out = JSON.stringify(env(await startPage(found.root, cwd, ctx.env))) + '\n';
   } catch {
   } finally {
     if (out) process.stdout.write(out);

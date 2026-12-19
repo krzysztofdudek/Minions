@@ -229,8 +229,8 @@
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
   `overturn <D> --in C<n> ["<what holds instead>"]` ends it as a part of that change on its way, without his words now (6.1): it holds as written until the change comes into force.
   Without his words, on a rule in force whose tags or cards have a requirement under them, it is recorded as a change above that waits for his yes (6.1); elsewhere it is refused.
-  It ends the decision and records his ruling in its place, with the same scope and `overturns` naming it: the text he gives, or `D<n> no longer holds: <its text>`.
-  Briefs from then on carry the new decision and not the old one.
+  It ends the decision and records his ruling with the same scope and `overturns` naming it: the text he gives, or, with none, only `D<n> no longer holds`. A ruling with none holds no rule: no brief, the page or a list of rules in force prints the ended decision's text, and `show D<n>` keeps his words.
+  Briefs from then on carry the new decision when it holds a rule, and never the old one.
   Each batch whose `built` names the old decision is listed: one that has landed with `file what must be undone (minions add … --kind defect --from B<n>)`; one open or reported is held, sent back with a `batch.fail` of kind `ruling` that its brief prints under `What came back`, its `commit` the tip of its checkout then (or its last reported tip); one already back is named as such.
   A report of that same tip is refused, since its worker may not have read what holds now: the worker changes what it built under the old ruling and commits, or says under `ruling` in the report why nothing it built depends on it (recorded on the `batch.report`).
   The state gives each ruling in force and each entry of `decided` a `holds`: how many batches built under it are open or reported, the ones an overturn holds.

@@ -11,7 +11,7 @@ import { keyAct } from './owneracts.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -28,7 +28,7 @@ import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, markDoorStart } from './door.mjs';
@@ -861,6 +861,11 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     if (probe && namesProbeFolder(ctx.root, probe)) {
       if (!inp.probeOpts) throw probeFolderRefusal(ctx.root);
       probeNote = `${probeFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
+      probe = null;
+    }
+    if (probe && namesBoardFolder(ctx.root, probe)) {
+      if (!inp.probeOpts) throw boardFolderRefusal(ctx.root);
+      probeNote = `${boardFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
       probe = null;
     }
     if (probe && namesMainCheckout(ctx.root, probe)) {
@@ -2597,7 +2602,7 @@ export function cmdOverturn(ctx) {
     const ch = inChange(ctx);
     if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force, so a part of C${ch.no} has nothing to end; nothing is recorded`, ctx.cmd('list decisions'));
     const instead = rest.join(' ').trim();
-    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || `D${old.no} no longer holds: ${old.text}`, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
+    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
     return;
   }
   if (b.decisionInForce(old) && waitsAsProposal(ctx, { what: 'rule', rules: [old.id] })) {
@@ -2608,14 +2613,14 @@ export function cmdOverturn(ctx) {
   ctx.requireConsole(`overturning D${old.no}`);
   if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   const instead = rest.join(' ').trim();
-  const text = instead || `D${old.no} no longer holds: ${old.text}`;
+  const text = instead || endingText(old);
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
+  ctx.out(instead ? `D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}` : `D${old.no} overturned: nothing takes its place; D${d.no} records it and holds no rule`);
   held.lines.forEach((l) => ctx.out(l));
-  overlapLines(nb, nd).forEach((l) => ctx.out(l));
+  if (instead) overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
 // An agent narrows whom a rule reaches without asking: the text, the number and the owner's words stay, and only a reach inside the old one is taken.
