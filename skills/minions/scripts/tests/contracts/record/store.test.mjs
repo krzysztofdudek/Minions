@@ -11,6 +11,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STORE } from '../../../lib/record/ports/store.mjs';
+import { gitStore, newRecord } from '../../../lib/record/adapters/store/git.mjs';
+import { recordOnDisk } from '../../Git record kit.mjs';
 import { memoryRecord } from '../../sim/record/store.mjs';
 
 // an act gives up after two minutes, so a write outside the line is nobody's after ten
@@ -409,4 +411,4 @@ function contract(side, make) {
 }
 
 contract('simulated', memoryRecord);
-test.todo('real store: the store on git runs the same contract');
+contract('real', recordOnDisk({ gitStore, newRecord }));

@@ -1,0 +1,105 @@
+// One command on a real record, in a process of its own: node "Record process.mjs" <job as JSON>
+//
+//   { do: 'write', dir, old, step, from, changes, lines }   that write made and moved to
+//   { do: 'act', dir, old, step, changes, lines }           the same as an act, with its reading
+//   { do: 'file', dir, by, cards, go }                      so many cards filed one after another, once the file go is there
+//
+// A job with a step kills itself there and says "cut", or says "ended" when it came to its end first. The steps are: before each start
+// of git, inside it where it writes, and after it. Inside, a real git is started and killed: one that got half of the write, one that
+// has written the whole of it into a part file, and one that holds the lock on the tip.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { gitStore } from '../lib/record/adapters/store/git.mjs';
+import { act } from '../lib/record/use-cases/act.mjs';
+import { realMs } from '../lib/clock.mjs';
+import { sleepSync } from '../lib/util.mjs';
+import { fileCard } from './Record acts.mjs';
+
+const job = JSON.parse(process.argv[2]);
+const say = (text) => fs.writeSync(1, text);
+
+class CutInside {
+  constructor(work) {
+    this.work = work;
+  }
+}
+
+function endHere() {
+  say('cut');
+  process.kill(process.pid, 'SIGKILL');
+  // on Windows the process may run on for a moment
+  sleepSync(60_000);
+}
+
+// the git found first on the PATH may be a small program that starts the real one, and killing it leaves the real one alive
+function realGit() {
+  const folder = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout.trim();
+  return path.join(folder, process.platform === 'win32' ? 'git.exe' : 'git');
+}
+
+function killedOnce(argv, { env }, input, ready) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(realGit(), argv, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      if (ready.test(out)) child.kill('SIGKILL');
+    });
+    child.on('error', reject);
+    child.on('close', () => (ready.test(out) ? resolve() : reject(new Error(`git ended before it was killed: ${out}`))));
+    child.stdin.write(input);
+  });
+}
+
+function insideOf(argv, options) {
+  if (argv.includes('fast-import')) {
+    const { input } = options;
+    return [
+      () => { spawnSync('git', argv, { ...options, input: input.slice(0, input.lastIndexOf('M 100644') + 20) }); },
+      () => killedOnce(argv, options, input.slice(0, input.lastIndexOf('reset ')), /^[0-9a-f]{40}\n/),
+    ];
+  }
+  const at = argv.indexOf('update-ref');
+  if (at < 0) return [];
+  const [branch, to, from] = argv.slice(-3);
+  return [() => killedOnce([...argv.slice(0, at), 'update-ref', '--stdin'], options, `start\nupdate ${branch} ${to} ${from}\nprepare\n`, /prepare: ok/)];
+}
+
+let passed = 0;
+const cutsHere = () => ++passed === job.step;
+
+function cuttingStart(argv, options) {
+  if (cutsHere()) endHere();
+  for (const work of insideOf(argv, options)) if (cutsHere()) throw new CutInside(work);
+  const result = spawnSync('git', argv, options);
+  if (cutsHere()) endHere();
+  return result;
+}
+
+const store = gitStore(job.dir, { ...(job.old && { old: job.old }), ...(job.step && { start: cuttingStart }) });
+const given = { store, now: realMs, pause: sleepSync, chance: Math.random };
+
+const JOBS = {
+  write() {
+    const tip = store.make({ from: job.from, changes: new Map(job.changes), lines: job.lines });
+    return store.move(job.from, tip) === 'moved';
+  },
+  act() {
+    return act(given, () => ({ changes: new Map(job.changes), lines: job.lines })).tip !== undefined;
+  },
+  file() {
+    while (!fs.existsSync(job.go)) sleepSync(2);
+    for (let i = 1; i <= job.cards; i++) if (act(given, fileCard(`card ${i} of ${job.by}`, job.by)).tip === undefined) return false;
+    return true;
+  },
+};
+
+try {
+  if (!JOBS[job.do]()) throw new Error(`the job did not go through: ${process.argv[2]}`);
+  say('ended');
+} catch (e) {
+  if (!(e instanceof CutInside)) throw e;
+  await e.work();
+  endHere();
+}
