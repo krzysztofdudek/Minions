@@ -932,7 +932,7 @@ When no run of the check is known green on the target, the defect names no landi
 `B460 landed and broke full: filed card 820 at the top of Ready; landings go on`.
 While that card is open, the check is known and being fixed: a later run that finds it red files nothing (`known and being fixed: full by card 820`), and every worker's and reviewer's brief but the one that carries the card names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is charged to nobody else.
 The release gate (`gate`) runs every gate whatever its setting, and a red one holds the release.
-After its checks it reads the runs already at the tip of the tests of every delivered requirement (and, for a criterion agreed before tests of their own, of its check), adding no run for them, and lists one whose test or check is red there as no longer proven, holding nothing (6.1); it also lists each requirement with a `[run]` criterion that has no test of its own, which holds nothing by itself.
+After its checks it reads the runs already at the tip of the tests of every delivered requirement (and, for a criterion agreed before tests of their own, of its check), adding no run for them, and lists one whose test or check is red there as no longer proven (6.1), and one of them with work in the product holds the release as built and not proven; it also lists each requirement with a `[run]` criterion that has no test of its own, which holds nothing by itself.
 
 ### 7.7.1 Delivery through pull requests
 
