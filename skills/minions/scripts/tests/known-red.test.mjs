@@ -12,15 +12,16 @@ function landCard(e, no, change) {
 
 const targetRuns = (e) => e.events().filter((x) => x.do === 'run' && x.where === 'target');
 
-test('a check that cannot run at all on the merge and on the target is red on the target, never the batch\'s fault', withEnv({}, (e) => {
+test('a check that cannot start, on the merge as on the target, holds the batch as not run: it is never the batch\'s fault, and no defect is filed for it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=minions-no-such-tool-anywhere']);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   const b1 = landCard(e, 1, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '1: menu'));
-  assert.match(b1.out, /^B1 landed at \w+ · fast red, known \(R\d+\) · /m);
-  assert.match(b1.out, /^B1 not charged for fast: it is red on main by itself too \(R\d+\); filed 2 ready \(defect from R\d+\); /m);
-  assert.notEqual(targetRuns(e)[0].exit, 0);
-  assert.equal(e.json(['show', 'B1']).state, 'landed');
-  assert.equal(e.json(['show', 'B1']).fails.filter((f) => f.kind !== 'known').length, 0);
+  assert.match(b1.out, /^B1 waits: fast not run, its command could not start: .*minions-no-such-tool-anywhere.* \(R\d+\); main was not touched; the check runs again at the next landing$/m);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.deepEqual(e.json(['show', 'B1']).fails, []);
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 1);
+  e.ok(['set', 'checks.fast.cmd', 'node -e 0', '--words', 'the tool is there']);
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at \w+ · fast green in /m);
 }));
 
 test('a check red on the target again while the defect filed for it is still open reuses that defect', withEnv({}, (e) => {

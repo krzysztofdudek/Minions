@@ -209,8 +209,11 @@ export function testCounts(tests) {
 }
 
 // the lines a run's outcomes are shown with: the counts, then each failed test
+// a run under a name of its own (--cmd) is no run of a check, so it shows none
+const shownOwn = (r) => (r.configured ? ownOutcome(r) : null);
+
 export function testLines(r) {
-  const own = ownOutcome(r);
+  const own = shownOwn(r);
   return [...(own ? [`result ${r.check}: ${own}`] : []), ...listedLines(r)];
 }
 
@@ -224,7 +227,7 @@ function listedLines(r) {
 }
 
 export function testsJson(r) {
-  const own = ownOutcome(r);
+  const own = shownOwn(r);
   return { asked: r.asked ?? undefined, own: own ? { name: r.check, outcome: own } : undefined, tests: r.tests ?? undefined, counts: r.tests?.length ? testCounts(r.tests) : undefined, tests_note: r.tests_note ?? undefined };
 }
 
