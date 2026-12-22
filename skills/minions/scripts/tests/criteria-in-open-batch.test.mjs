@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile, wtOf } from './helpers.mjs';
+import fs from 'node:fs';
+import { withEnv, commitFile, wtOf, script, SCRIPT } from './helpers.mjs';
 
 test('criteria changed on a card whose batch is open send the batch back to its worker, and its report lands only when it answers them as they read now', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
@@ -148,4 +149,49 @@ test('a change on its way that a card in work comes to build sends its batch bac
   assert.match(e.ok(['change', 'drop', 'C1', '--why', 'not now', '--words', 'w']), BACK);
   assert.equal(fails(), 2);
   assert.match(e.ok(['show', '4']), /pending: \[see\] every total adds up$/m);
+}));
+
+test('the worker sent back for a new text of its criterion reads the criterion as it was sent and as it reads now', withEnv({}, (e) => {
+  const wt = named(e);
+  e.ok(['edit', '2', '--replace-c', '[see] every total adds up to the cent', '--replace-c', '[see] the tax is rounded once', '--words', 'w']);
+  e.ok(['edit', '2', '--replace-c', '[see] every total adds up in one currency', '--replace-c', '[see] the tax is rounded once', '--words', 'w']);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /As you were sent it: "\[see\] every total adds up"\. As it reads now: "\[see\] every total adds up in one currency"\./);
+}));
+
+test('a criterion whose text changes while the landing is checked does not land what was built before, and the next report answers the new text', withEnv({}, (e) => {
+  const words = ['--words', 'w'];
+  const edit = [SCRIPT, 'edit', '2', '--replace-c', '[see] every total adds up to the cent', '--root', e.dir, '--by', 'owner', '--words', 'w'];
+  const flag = `${e.dir}.edit-now`;
+  const check = script(e, 'check.mjs', `import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+if (fs.existsSync(${JSON.stringify(flag)})) {
+  fs.rmSync(${JSON.stringify(flag)});
+  const r = spawnSync(process.execPath, ${JSON.stringify(edit)}, { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
+`);
+  e.ok(['init', 'g', ...words, '--check', `fast=${check}`]);
+  e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
+  e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up', ...words]);
+  e.ok(['add', '--under', '2.1', ...words]);
+  const wt = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt, 'shop.txt', 'totals\n', 'totals');
+  fs.writeFileSync(flag, '');
+  const report = () => e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'shop.txt' } } }) });
+  const out = report();
+  assert.match(out.all, /B1 not landed: .*the criteria of card 3/, out.all);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.match(report().err, /"criteria"/);
+}));
+
+test('a change that comes into force by the landing of another batch sends back the batch whose card names that criterion', withEnv({}, (e) => {
+  const wt = named(e);
+  e.ok(['add', '--under', '2.2', '--words', 'w']);
+  e.ok(['edit', '2', '--replace-c', '[see] every total adds up to the cent', '--replace-c', '[see] the tax is rounded once', '--with', '5', '--words', 'w']);
+  const other = wtOf(e.ok(['dispatch', '5']));
+  commitFile(other, 'tax.txt', 'tax\n', 'tax');
+  e.ok(['report', 'B2', '-'], { cwd: other, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'tax.txt' } } }) });
+  assert.equal(e.json(['show', 'B2']).state, 'landed');
+  assert.equal(state(e), 'back');
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /As you were sent it: "\[see\] every total adds up"/);
 }));

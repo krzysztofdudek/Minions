@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
-import { fold } from './state.mjs';
+import { fold, MOVES_LEAVES } from './state.mjs';
+import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
@@ -63,6 +64,7 @@ export class Ctx {
     this.command = command;
     this.json = args.bool('json');
     this.lines = [];
+    this.backLines = [];
     this.m = ownName(env);
     this.endsAgents = false;
     this._board = null;
@@ -225,9 +227,11 @@ export class Ctx {
   // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write
   append(items, who, { check } = {}) {
     const list = Array.isArray(items) ? items : [items];
+    const read = this.readBefore(list);
     const evs = check ? appendWith(this.root, who ?? this.who, (events) => (check(events), list), this.env) : append(this.root, who ?? this.who, list, this.env);
     this.invalidate();
     if (evs.length) this.wrote = true;
+    this.sendBack(read, evs);
     return evs;
   }
 
@@ -239,9 +243,31 @@ export class Ctx {
   }
 
   appendBuilt(build, who) {
+    const read = this.readBefore(null);
     const evs = appendWith(this.root, who ?? this.who, build, this.env);
     if (evs.length) this.invalidate();
+    this.sendBack(read, evs);
     return evs;
+  }
+
+  // Every write that can move what a card names passes here, so no command has to remember the workers it was read by
+  readBefore(items) {
+    if (items && !items.some((e) => typeof e === 'function' || MOVES_LEAVES.has(e.do))) return null;
+    if (this.ahead) {
+      this.ahead = null;
+      this.invalidate();
+    }
+    const read = namedCriteria(this.board());
+    return read.size ? read : null;
+  }
+
+  sendBack(read, written) {
+    if (!read || !written.length) return;
+    const backs = namedBacks(this, read, written);
+    if (!backs.length) return;
+    append(this.root, this.who, backs.map((x) => x.event), this.env);
+    this.invalidate();
+    this.backLines.push(...backs.map((x) => x.line));
   }
 
   out(line = '') {

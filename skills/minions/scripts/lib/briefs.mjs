@@ -29,6 +29,7 @@ import { branchText } from './requirements.mjs';
 import { doorOn } from './door.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
+import { criterionText } from './input.mjs';
 
 export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
 // an agent the board starts runs without a person at its side, so a skill written for a chat with one would stop it at a question nobody reads
@@ -245,6 +246,19 @@ function groundCard(kind, value) {
 const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).some((x) => x.owner.id !== c.id)) || namedTestsOf(b, repo).length > 0;
 
 const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name for it on the card: "tests": {"<card>.<n>": ["<test>"]}, or on the one whose text is its exact name. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve stands on no criterion, and nothing asks for it.';
+
+// the criteria the worker was sent with that read otherwise now: the first change since its last report holds them
+function readThen(b, batch, id, since) {
+  const was = batch.fails.find((f) => f.kind === 'criteria' && f.n > since && f.card === id)?.was;
+  if (!was) return '';
+  const now = b.cards.get(id).criteria.map(criterionText);
+  const then = was.map(criterionText);
+  const gone = then.filter((t) => !now.includes(t));
+  const came = now.filter((t) => !then.includes(t));
+  if (!gone.length && !came.length) return '';
+  const said = (list) => (list.length ? list.map((t) => `"${t}"`).join(', ') : 'none');
+  return ` As you were sent it: ${said(gone)}. As it reads now: ${said(came)}.`;
+}
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
@@ -482,7 +496,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
-    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
+    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card, since)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
     for (const x of batch.fails.filter((y) => y.kind === 'readagain' && y.n > since && batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
