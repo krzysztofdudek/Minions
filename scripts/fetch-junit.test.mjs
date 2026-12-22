@@ -9,6 +9,7 @@ import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
 import { mergeOutcomes, reportXml } from './fetch-junit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
+const BOARD_TOOL = fileURLToPath(new URL('../skills/minions/scripts/minions.mjs', import.meta.url));
 const COMMIT = 'a'.repeat(40);
 const SHORT = 'a'.repeat(7);
 const onPosix = process.platform === 'win32' ? { skip: 'the fake gh is a shell script, which Windows cannot run' } : {};
@@ -62,6 +63,93 @@ test('the release check never reads a run started by hand', onPosix, () => {
     const r = fetch(ctx, [COMMIT, 'junit.xml']);
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, /no CI run of commit aaaaaaa on GitHub for the branch main/);
+  });
+});
+
+const ONE_TEST = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
+const LINUX_JOBS = ALL_JOBS.filter((j) => j.name.startsWith('test (ubuntu-latest, dev container'));
+const pushToNext = { databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'success' };
+const byHand = { databaseId: 43, headBranch: 'next', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' };
+const allSystems = (ctx) => fetch({ ...ctx, env: { ...ctx.env, MINIONS_CI_BRANCH: 'next' } }, ['--all-systems', COMMIT, 'junit.xml']);
+
+test('asked for all systems, the newest ended run started by hand or by a push to main is read, on any branch for the first', onPosix, () => {
+  const going = { ...byHand, databaseId: 44, status: 'in_progress', conclusion: '' };
+  for (const [runs, read] of [
+    [[going, pushToNext, byHand, { databaseId: 42, status: 'completed', conclusion: 'failure' }], 43],
+    [[pushToNext, { databaseId: 42, status: 'completed', conclusion: 'success' }, { ...byHand, conclusion: 'failure' }], 42],
+  ]) {
+    withGh(runs, ONE_TEST, (ctx) => {
+      const r = allSystems(ctx);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, new RegExp(`CI run ${read} of commit aaaaaaa passed`));
+    });
+  }
+});
+
+test('asked for all systems, a run that is missing, unfinished, short of a system or not green is refused and says which', onPosix, () => {
+  const noWindows22 = ALL_JOBS.filter((j) => !j.name.startsWith('test (windows-latest, 22'));
+  for (const [runs, jobs, said] of [
+    [[pushToNext], ALL_JOBS, /no CI run of commit aaaaaaa on GitHub tests all three systems/],
+    [[{ ...byHand, status: 'in_progress', conclusion: '' }], ALL_JOBS, /CI run 43 .* is not finished/],
+    [[byHand], noWindows22, /CI run 43 .* did not test Windows with Node 22:/],
+    [[{ ...byHand, conclusion: 'failure' }], ALL_JOBS, /CI run 43 .* did not pass \(failure\)/],
+  ]) {
+    withGh(runs, ONE_TEST, (ctx) => {
+      const r = allSystems(ctx);
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(lines(r.stderr).length, 1);
+      assert.match(r.stderr, said);
+    }, jobs);
+  }
+});
+
+test('a release gate with a check that asks for all systems is not ready on the Linux run of next alone, and ready once a run of all of them is green', onPosix, () => {
+  withGh([pushToNext], ONE_TEST, (ctx) => {
+    const env = { ...ctx.env };
+    delete env.MINIONS_ROOT;
+    const run = (cmd, args, more = {}) => spawnSync(cmd, args, { cwd: ctx.cwd, env: { ...env, ...more }, encoding: 'utf8' });
+    const git = (...args) => {
+      const r = run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]);
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const minions = (args, more) => run(process.execPath, [BOARD_TOOL, ...args], more);
+    const ok = (args, more) => {
+      const r = minions(args, more);
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      return r.stdout;
+    };
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(ctx.cwd, '.gitignore'), 'junit-*.xml\n.minions/\n');
+    git('add', '.gitignore');
+    git('commit', '-qm', 'start');
+    ok(['init', 'a product', '--words', 'this is what I build']);
+    const set = (key, value) => ok(['set', key, value, '--words', 'as on this repository']);
+    const check = (name, flag) => {
+      set(`checks.${name}.cmd`, `"${process.execPath}" "${SCRIPT}" ${flag}"$(git rev-parse HEAD)" junit-${name}.xml`);
+      set(`checks.${name}.outcomes`, `junit junit-${name}.xml`);
+      set(`checks.${name}.when`, 'release');
+    };
+    check('full', '');
+    set('checks.full.ci', 'true');
+    check('systems', '--all-systems ');
+    const tip = git('rev-parse', 'HEAD');
+    const runs = (list) => fs.writeFileSync(path.join(ctx.cwd, '..', 'bin', 'runs.json'), JSON.stringify(list.map((r) => ({ headBranch: 'main', event: 'push', ...r }))));
+    ok(['run', 'full'], { MINIONS_CI_BRANCH: 'next' });
+
+    const before = minions(['gate']);
+    const said = before.stdout + before.stderr;
+    assert.match(said, /full \(before a release\): green/, said);
+    assert.match(said, /systems \(before a release\): RED/);
+    assert.match(said, /systems red at the tip/);
+
+    runs([pushToNext, byHand]);
+    ok(['run', 'systems']);
+    const after = ok(['gate']);
+    assert.match(after, /systems \(before a release\): green/);
+    assert.doesNotMatch(after, /not ready/i);
+    assert.match(after, /\bready\b/i);
+    assert.equal(git('rev-parse', 'HEAD'), tip);
   });
 });
 
