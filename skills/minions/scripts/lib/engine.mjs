@@ -316,7 +316,7 @@ export class Tick {
         continue;
       }
       try {
-        for (const l of recoverLanding(ctx, dir)) this.say(l);
+        for (const l of recoverLanding(ctx, dir, repo)) this.say(l);
       } finally {
         release();
       }

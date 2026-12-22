@@ -9,11 +9,12 @@ import { parseArgs } from '../lib/args.mjs';
 import { leadMatters } from '../lib/matters.mjs';
 import { holderLine, unheldWaits, waitIds } from '../lib/waits.mjs';
 import { clockMs } from '../lib/clock.mjs';
+import { simulatedGitHub } from './sim/github/world.mjs';
 
 const STATE = `import fs from 'node:fs';
 import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
-const file = path.join(here, 'ci.json');
+const file = path.join(here, 'world.json');
 export const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
 export const write = (ci) => fs.writeFileSync(file, JSON.stringify(ci));
 `;
@@ -33,38 +34,16 @@ for (const line of input.split('\\n').filter(Boolean)) {
 write(ci);
 `;
 
-const GH = `import { read } from './state.mjs';
-const args = process.argv.slice(2);
-const ci = read();
-const at = (flag) => args[args.indexOf(flag) + 1];
-if (ci.fail) {
-  process.stderr.write(ci.fail + '\\n');
-  process.exit(1);
-}
-if (args[0] === 'run' && args[1] === 'list') {
-  const runs = args.includes('--commit') ? ci.runs.filter((r) => r.headSha === at('--commit')) : ci.runs;
-  process.stdout.write(JSON.stringify(runs));
-} else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
-else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
-else process.exit(1);
-`;
-
 function fakeGitHub(e) {
   const bin = path.join(e.base, 'fake-bin');
-  fs.mkdirSync(bin, { recursive: true });
+  const sim = simulatedGitHub(bin, { runs: [], pushes: [], jobs: {}, logs: {} });
   fs.writeFileSync(path.join(bin, 'state.mjs'), STATE);
-  fs.writeFileSync(path.join(bin, 'ci.json'), JSON.stringify({ runs: [], pushes: [], jobs: {}, logs: {} }));
   fs.writeFileSync(path.join(bin, 'hook.mjs'), HOOK);
-  const gh = path.join(bin, 'gh.mjs');
-  fs.writeFileSync(gh, GH);
-  if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'gh.cmd'), `@node "${gh}" %*\r\n`);
-  else fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${gh}" "$@"\n`, { mode: 0o755 });
   const bare = path.join(e.base, 'remote.git');
   git(e.base, 'init', '-q', '--bare', bare);
   fs.writeFileSync(path.join(bare, 'hooks', 'post-receive'), `#!/bin/sh\nexec node "${path.join(bin, 'hook.mjs').replaceAll('\\', '/')}"\n`, { mode: 0o755 });
   git(e.dir, 'remote', 'add', 'origin', bare);
-  const read = () => JSON.parse(fs.readFileSync(path.join(bin, 'ci.json'), 'utf8'));
-  const write = (ci) => fs.writeFileSync(path.join(bin, 'ci.json'), JSON.stringify(ci));
+  const { read, write } = sim;
   return {
     env: { PATH: [bin, e.env().PATH].join(path.delimiter) },
     next: () => {
@@ -76,7 +55,7 @@ function fakeGitHub(e) {
     },
     pushes: () => read().pushes,
     fail(said) {
-      write({ ...read(), fail: said });
+      write({ ...read(), down: said });
     },
     runs(list) {
       write({ ...read(), runs: list });
