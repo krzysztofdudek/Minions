@@ -203,6 +203,6 @@ export function traceTold(b, say) {
   ], say, b.goal ?? null);
 }
 
-export function lookTold(b, c, links, say) {
-  return told(b, [c], [line('A finished result waits for you to look at it: {1}', c.plain), 'It is kept apart until you have looked', links.length ? said(`To look at it: ${links.join(' ')}`, 'To look at it: {1}', [links.join(' ')]) : null], say, c.plain);
+export function lookTold(b, c, links, say, kept) {
+  return told(b, [c], [line('A finished result waits for you to look at it: {1}', c.plain), kept ? 'It is kept apart until you have looked' : null, links.length ? said(`To look at it: ${links.join(' ')}`, 'To look at it: {1}', [links.join(' ')]) : null], say, c.plain);
 }

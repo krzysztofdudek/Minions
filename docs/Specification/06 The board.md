@@ -243,9 +243,9 @@ An agent does not file the owner's own task as done (`add --done`): only his wor
 A `found` entry of a report (7.5) on a board with no requirement tree, and a finding of a verdict (7.6), carries `kind`, `for`, `needs`, `result` and `on` as a card does (a confirmed blocker of a debt review stays a defect); a value a card would refuse refuses the report, and nothing is recorded.
 An owner's task found this way comes from the batch, which says what it is about, and is proposed.
 
-A card says where its **result** goes (`--result`): `merge` (the default: the work lands on the target, 7.7), `show` (the work is kept on a branch for someone to look at, and nothing is merged) or `record` (only what the report hands in is recorded: a document, an exhibit, a found card).
+A card says where its **result** goes (`--result`): `merge` (the default: the work lands on the target, 7.7), `show` (what was made is looked at by someone, and nothing is merged) or `record` (only what the report hands in is recorded: a document, an exhibit, a found card).
 A batch never mixes them: `dispatch` refuses cards whose results differ, and proposals keep them apart.
-A record is made from a copy of the target as it stands, or of the branch `--on <branch>` names (`--on` goes only with `record`; all cards of one batch name the same).
+`--on <branch>` names a branch a record reads (`--on` goes only with `record`; all cards of one batch name the same).
 Changing where an accepted card's result goes, what it needs, or whether it is the owner's own task is the owner's, as changing its kind is.
 
 A **matter** is work that does not change the product: the owner's own task, or work for an agent whose result is shown or recorded. A board with a product repository and a board without one file it the same way.
@@ -265,22 +265,19 @@ A requirement marked as being about the form of the code (`form`; his words alon
 Product work becomes a matter once its links to requirements are taken back in the same edit (`edit 7 --result record --unfrom 3`). When it went into Ready without the owner's words, that edit needs his words, or a rule of his that selects the matter.
 6.2 says who lets a matter into work.
 A matter from which something goes out to people or to another system holds that as its items, and they decide when it closes (6.8).
-Neither `show` nor `record` is worked in place (`--here`) or attached with `land --here`.
+An agent on a matter gets no copy of the product: `dispatch`, by hand or by the engine, opens no branch and no worktree of a product repository for it. A T3 runner starts the agent of a matter, and of its review, in the project's own folder, with no worktree. It works in the board's folder; where that folder lies in a repository that does not carry the record, among the files of a product, it works in `.minions/matters/<card>`. What it writes there lies there at once, with no side copy and no commit. `show` and `record` are not attached with `land --here`.
+The tool takes no change of the product from it: a report that carries `commits`, `landing_message`, `test_rewrites` or `probe_twins` is refused whole, with the command that files the change as a proposal to the tree, which waits for the owner.
+A matter runs no check of the product, and its report meets its `[run]` criteria that no test stands on; a `[see]` criterion still waits for a look by someone else, and an `[owner]` one for his tick.
 
 - **show.**
-  The batch works on a branch of its own as a merging one does.
-  Its report is refused when it hands in no exhibit that is a file in its worktree and no address in `links` (`B3 is shown, not merged, and its report gives nothing to look at`), and nothing is recorded.
-  When it would land, the tool keeps the reported tip under a branch named by the `branches` setting (4), with `{name}` `show-<slug of the first card's title>`, removes the worktree and the batch's own branch as a landing does, merges nothing, runs no landing check, and answers `B3 shown: its work is kept on the branch <name>, to look at: <links>; nothing was merged into main · 21 checking`.
-  `show` of the card names the branch.
-  Its cards wait in Checking until someone who is not their author looks (`see` by another, or a review of the batch that found no confirmed blocker about the card), and for the owner's tick where a criterion is his; a `[run]` criterion is satisfied by a green run of its check in the batch at the reported tip.
-  When every card of the batch is done or dropped, the next command that writes removes the kept branch and records `batch.sweep`, unless the owner said `keep B3 --words "…"` first.
+  Its report is refused when it hands in no exhibit that is a file where it was worked and no address in `links` (`B3 is shown, not merged, and its report gives nothing to look at`), and nothing is recorded.
+  When it would land, the tool merges nothing, runs no landing check and answers `B3 shown: its work stays where it was done, to look at: <links>; nothing was merged into main · 21 checking`.
+  Its cards wait in Checking until someone who is not their author looks (`see` by another, or a review of the batch that found no confirmed blocker about the card), and for the owner's tick where a criterion is his. Until the owner has looked, it stands on his list.
 - **record.**
-  The batch's worktree is a detached copy of the target's tip, or of the `--on` branch; a worker who brings its own checkout (7.4.1) makes its branch from that branch.
-  Its report is taken with uncommitted files, since nothing of it lands, and is refused when it holds no document, no exhibit and no found card.
+  Its report is refused when it holds no document, no exhibit and no found card.
   A card's entry in the report may carry `doc` (markdown, the same limits as 6.1), which the tool records as the card's document; a report of a batch with another result that carries one is refused.
-  When it would land, the tool merges nothing, runs no landing check, removes the copy (it leaves a checkout that holds commits beyond its base, and says so) and answers `B3 recorded: nothing was merged into main · 21 checking`.
-- With `deliver pr`, a show or a record whose cards wait on a card in an open pull request stands on that batch as a merging one does (7.7.1): the show's branch and the record's copy start from that pull request's branch, and the brief and `dispatch` say it makes no pull request of its own.
-  A record that names `--on` and also waits on an open pull request is refused, since one copy cannot be both.
+  When it would land, the tool merges nothing, runs no landing check and answers `B3 recorded: nothing was merged into main · 21 checking` (`nothing lands` where the board has no repository).
+- A show or a record stands on no pull request of another batch (7.7.1).
 - The landing check does not run for either, and neither moves the target, whatever any check says.
   Reviews follow the card's class as for any batch (6.6): `before` holds the batch until a review of its branch passes; neither joins the review debt, since nothing of them reaches the target, so a `[see]` criterion of theirs needs a `see` or a review of the batch.
 
