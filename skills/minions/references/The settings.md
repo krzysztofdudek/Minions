@@ -49,7 +49,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed once no Ready card in the engine's tags can start, which is at the release, or sooner when such a card waits behind a card of the debt |
 | `checkpoint.lines` | none | Changed lines not yet reviewed that start a debt review; with none, the same |
 | `checkpoint.look` | none | How long a `[see]` criterion may wait for a look before a debt review starts; with none, its look comes with the debt review at the release |
-| `rounds` | `2` | The most review rounds on one batch |
+| `rounds` | `2` | The most review rounds on one batch, counted since its last takeover |
 
 ### Landing and delivery
 

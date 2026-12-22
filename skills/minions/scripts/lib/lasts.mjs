@@ -4,7 +4,7 @@ const keyOf = (repo) => repo ?? '';
 const deliveryKey = (repo, branch) => `${keyOf(repo)}\0${branch}`;
 
 export function newLasts() {
-  return { deliveries: new Map(), carriers: new Map(), redCi: new Map(), results: new Map(), greens: new Map(), ran: new Map() };
+  return { deliveries: new Map(), carriers: new Map(), redCi: new Map(), results: new Map(), greens: new Map(), ran: new Map(), known: new Map(), workedN: 0 };
 }
 
 const NOTHING = { pushes: [], commits: new Map(), green: 0, concluded: null };
@@ -95,6 +95,10 @@ const KEEP = {
   },
 };
 
+// what shows that an agent can run again after one ran out of credit
+const WORK = new Set(['batch.report', 'review.verdict', 'lead.close', 'run']);
+
 export function keepLasts(b, e) {
+  if (WORK.has(e.do) && e.by !== 'engine' && e.by !== 'owner') b.lasts.workedN = e.n;
   KEEP[e.do]?.(b, e);
 }
