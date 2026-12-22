@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, probeScript } from './helpers.mjs';
+import { withEnv, probeScript, makeRepo } from './helpers.mjs';
 import fs from 'node:fs';
-import { act } from '../lib/server.mjs';
+import path from 'node:path';
+import { act, listenFree } from '../lib/server.mjs';
+import { makeHub } from '../lib/hub.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
@@ -168,6 +170,33 @@ test('the page keeps no default: picking the option the work goes on with throug
   assert.equal(ask(e, ['--act', '1 accept 2']).code, 0);
   const parts = e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.parts.options.map((o) => o.act?.weighty ?? null));
   assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
+}));
+
+test('hub: an option shows its act as text, and nothing sent to the hub does it', withEnv({}, async (e) => {
+  const dir = path.join(e.base, 'boards', 'alpha');
+  const at = { cwd: dir };
+  makeRepo(dir);
+  e.ok(['init', 'g', '--words', 'go'], at);
+  e.ok(['add', 'invoice page', '--plain', 'The invoice page.', '--c', '[see] it has a colour'], { ...at, ...AGENT });
+  e.ok(['ask', 'Should the invoice work come in now?', '--context', 'One idea about invoices waits for you.', '--option', 'take it => it goes to work', '--option', 'leave it => it waits',
+    '--recommend', '1', '--because', 'customers asked for it', '--nothing-waits', '--act', '1 accept 1'], { ...at, ...AGENT });
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
+  const hub = makeHub({ env: e.env(), syncEvery: 0 });
+  const url = `http://127.0.0.1:${await listenFree(hub.server, '127.0.0.1', 0)}/`;
+  try {
+    const d = await (await fetch(new URL('state', url))).json();
+    const q = d.items.find((i) => i.kind === 'question');
+    assert.match(q.parts.options[0].act.text, /invoice page/);
+    const before = fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join('');
+    for (const path_ of ['act', `b/${d.boards[0].key}/act`]) {
+      const r = await fetch(new URL(path_, url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': hub.token, origin: new URL(url).origin }, body: JSON.stringify({ do: 'answer', board: d.boards[0].key, question: 'Q1', pick: 1 }) });
+      assert.notEqual(r.status, 200, path_);
+    }
+    assert.equal(fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join(''), before);
+  } finally {
+    hub.server.closeAllConnections();
+    await new Promise((r) => hub.server.close(r));
+  }
 }));
 
 test('an option that holds a card until another is done records that wait at his pick: the card stays out of every dispatch until the other card is done or dropped, and no question about it is left open', withEnv({ git: false }, (e) => {
