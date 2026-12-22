@@ -1,4 +1,5 @@
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
+import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
@@ -553,6 +554,8 @@ export function requirementLines(ctx, c) {
       if (diff.length > DIFF_LINES) out.push(`  … ${plural(diff.length - DIFF_LINES, 'more changed line')}: ${ctx.m} show ${c.no} --doc`);
     }
   }
+  const answered = rulelessLines(b, [c]);
+  if (answered.length) out.push('answered questions, no rules:', ...answered.map((l) => `  ${l.slice(2)}`));
   return out;
 }
 

@@ -85,7 +85,7 @@ test('an agent settling a question read as the owner\'s gives him a three-part w
   assert.match(half.all, /--means, what it means for him, does not stand: it is missing/);
   assert.equal(e.events().filter((x) => x.do === 'answer').length, 0, 'nothing is recorded on a refusal');
 
-  assert.match(e.ok(['answer', 'Q2', 'yes, rounded', ...TOLD]), /^Q2 answered: “yes, rounded” · recorded as D1/m);
+  assert.match(e.ok(['answer', 'Q2', 'yes, rounded', ...TOLD]), /^Q2 answered: “yes, rounded” · no rule: the next brief of card 2 prints it/m);
   const answer = e.events().find((x) => x.do === 'answer');
   assert.deepEqual(answer.told, { about: TOLD[1], decided: TOLD[3], means: TOLD[5] });
   assert.match(e.ok(['answer', 'Q1', 'yes']), /^Q1 answered/m, 'Q1 is the same matter, and its write-up stands for both');
@@ -168,12 +168,12 @@ test('a matter decided only before the period is left out of it, and stays in a 
 test('with no decision model, or one that gives no answer, questions to the lead are asked and answered as today', withEnv({}, (e) => {
   board(e, false);
   assert.equal(e.ok(['ask', '[hard] publish now?', '--to', 'lead', '--default', 'publish it']).trim(), 'Q1 asked to the lead: holds nothing; meanwhile: publish it');
-  assert.match(e.ok(['answer', 'Q1', 'publish it']), /^Q1 answered: “publish it” · recorded as D1/m);
+  assert.match(e.ok(['answer', 'Q1', 'publish it']), /^Q1 answered: “publish it” · no rule/m);
   assert.equal(sifts(e).length, 0);
   assert.doesNotMatch(e.ok(['owner']), /decided without you/);
 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
   assert.equal(e.ok(['ask', '[hard] publish today?', '--to', 'lead', '--default', 'publish it']).trim(), 'Q2 asked to the lead: holds nothing; meanwhile: publish it');
   assert.equal(sifts(e).at(-1).failed, 'the command ended with 3: the gateway is off');
-  assert.match(e.ok(['answer', 'Q2', 'publish it']), /^Q2 answered: “publish it” · recorded as D2/m);
+  assert.match(e.ok(['answer', 'Q2', 'publish it']), /^Q2 answered: “publish it” · no rule/m);
 }));
