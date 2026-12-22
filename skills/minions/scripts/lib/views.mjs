@@ -1682,7 +1682,7 @@ export function gate(ctx, tag) {
   const holding = partly.filter((x) => !releasedOver(b, x));
   if (holding.length) {
     reasons.push(`${plural(holding.length, 'change')} partly landed`);
-    lines.push(`partly landed: the release would ship behaviour no text in force describes. One item for the owner, "release with ${plural(holding.length, 'change')} partly landed"; the earlier text stays in force with its mark, and the note lists what of each is in the product:`);
+    lines.push(`partly landed: the release would ship behaviour no text in force describes. The earlier text stays in force with its mark, and the note lists what of each is in the product:`);
     for (const x of holding) lines.push(`  ${partlyLine(b, x)}`);
     lines.push(`  ways out: finish it, narrow its text to what landed, revert what landed, or his words release over it: ${ctx.cmd(`gate${tag ? ` --tag ${tag}` : ''} --over --words "<the owner's exact words>"`)}`);
   }
