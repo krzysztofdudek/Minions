@@ -2,7 +2,6 @@ import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
 import { cut } from './util.mjs';
 import { targetOf } from './batches.mjs';
-import { filesOf } from './turns.mjs';
 import { agentThread } from './runners.mjs';
 import { writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
@@ -46,7 +45,7 @@ export function rulelessLines(b, cards, qs = ruleless(b, cards)) {
 // the files a batch changes: those its conflicts named, and, where the engine can read the checkout, its branch against the target
 const diffs = new Map();
 export function changedFiles(ctx, batch) {
-  const out = new Set(batch.backList.filter((f) => f.kind === 'conflict').flatMap(filesOf));
+  const out = new Set(batch.tally.conflicted);
   if (!ctx || !batch.tip) return out;
   const b = ctx.board();
   const repo = batch.repo ?? null;

@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 // the watch against a stand-in for T3's command line: the lists of runs and threads, each thread's and each run's own answer, and every start written down
 const FAKE = (state) => `import fs from 'node:fs';
@@ -16,7 +14,6 @@ const data = JSON.parse(fs.readFileSync(path.join(state, 'data.json'), 'utf8'));
 const say = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 if (a[0] === 'workflow' && a[1] === 'list') say(data.runs);
 else if (a[0] === 'thread' && a[1] === 'list') say(data.threads);
-else if (a[0] === 'thread' && a[1] === 'start') say({ threadId: 'thread-1' });
 else if (a[0] === 'thread' && a[1] === 'show' && !data.threads.some((t) => t.threadId === a[2])) {
   process.stderr.write('Thread ' + a[2] + ' is no longer available\\n');
   process.exit(1);
@@ -38,7 +35,6 @@ const T3FLOW = new URL('../lib/t3flow.mjs', import.meta.url).href;
 
 // every load is a module of its own, as each watcher is a process of its own with its own fallback timers
 let loads = 0;
-const MINIONS = fileURLToPath(new URL('../minions.mjs', import.meta.url));
 const load = () => import(`${T3FLOW}?instance=${++loads}`);
 
 function setup() {
@@ -212,15 +208,14 @@ test('t3-watch: a thread is asked of T3 about its last change once per --every s
   }
 });
 
-test('t3-watch: a thread T3 no longer has ends its waiter as gone, not as a T3 that does not answer', { skip: SKIP }, () => {
+test('t3-watch: a thread T3 no longer has ends the watch of it as gone, not as a T3 that does not answer', { skip: SKIP }, async () => {
   const w = setup();
   try {
     w.put([], []);
-    const r = spawnSync(process.execPath, [MINIONS, '_t3-thread', w.project, '--every', '0.05'], { env: w.env, input: 'do it', encoding: 'utf8' });
-    const last = JSON.parse(r.stdout.trim().split('\n').at(-1));
-    assert.deepEqual(last, { threadId: 'thread-1', status: 'lost', error: 'T3 has no such thread' });
-    assert.equal(r.status, 1);
-    assert.equal(w.starts().filter((s) => s === 'thread show').length, 1, 'T3 is not asked again about a thread it says it no longer has');
+    const m = await load();
+    const fake = { now: () => 0, sleep: () => assert.fail('a thread T3 says it no longer has is not looked at again') };
+    assert.equal(m.lingers(w.env, w.project, 'thread-1', WATCH, fake), null);
+    assert.equal(w.starts().filter((s) => s === 'thread show').length, 1, 'T3 is not asked again about it');
   } finally {
     w.cleanup();
   }
