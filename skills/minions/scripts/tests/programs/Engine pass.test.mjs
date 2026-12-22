@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, makeRepo, until, waitForGo, PROCESSES } from '../board.mjs';
-import { clockNow, clockShift, testClock } from '../../lib/clock.mjs';
+import { withEnv, script, makeRepo, until, waitForGo } from '../board.mjs';
+import { clockNow, clockShift } from '../../lib/clock.mjs';
 
 const HOUR = 3600000;
 
@@ -52,10 +52,10 @@ test('two passes of the engine in one test, on two boards, say the same and leav
   assert.deepEqual(held(), before);
 }));
 
-test('a pass of the engine works at the hour the test moved its clock to, and a test that asks for a process gets one, with the hour of the machine', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
+test('a pass of the engine works at the hour the test moved its clock to, and a test that asks for a process gets one, with the hour of the machine', withEnv({}, (e) => {
   drivenBoard(e);
   const hour = (at) => new Date(at).toISOString().slice(11, 13);
-  testClock.shift(6 * HOUR);
+  e.clock.shift(6 * HOUR);
   const moved = [hour(clockNow())];
   const said = e.round().match(/^(\d\d):\d\d:\d\d B1 dispatched/m)?.[1];
   moved.push(hour(clockNow()));

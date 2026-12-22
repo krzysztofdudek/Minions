@@ -52,7 +52,7 @@ test('a debt reviewer clears a change to what protects with a reason; health lis
   const d = e.ok(['review', '--debt']);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^## What the tool saw$/m);
-  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- B1: deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)$/m);
   assert.match(brief, /Changes to what protects: judge each one listed under What the tool saw/);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
@@ -154,7 +154,7 @@ test('health protection lists a change the lead kept, as the one who settled it'
   assert.equal(e.run(['health', 'protection']).code, 0);
 }));
 
-const ASK = ['Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1'];
+const ASK = ['Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend'];
 const DOUBT = 'Three checks of the import were removed, and nothing in the work asked for it.';
 
 test('a doubt is never handed to the owner: doubt --asked is refused with nothing recorded and the doubt stays with the lead, and the restore option of his own question still files its card', withEnv({}, (e) => {
@@ -342,6 +342,6 @@ test('with review.clears on, a debt review opens for a change to what protects w
   e.ok(['probe', 'retire', 'P1', '--why', 'the screen is gone']);
   assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 0 batches/m);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- P1: retired/m);
 }));

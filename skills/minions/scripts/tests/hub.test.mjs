@@ -170,7 +170,7 @@ test("hub: the state carries the five parts of a question, the owner's tasks and
   e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
   e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'what you get', '--words', 'need it'], { cwd: alpha });
-  e.ok(['ask', '--scope', 'once', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--nothing-waits', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
+  e.ok(['ask', '--scope', 'once', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--blocks', 'jira:INV-1', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
   const beta = board(e, 'beta', 'beta goal');
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], { cwd: beta });
   e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: beta });
@@ -180,7 +180,7 @@ test("hub: the state carries the five parts of a question, the owner's tasks and
     const d = await state(url);
     assert.deepEqual(d.items.map((i) => [i.boardName, i.kind, i.label]).sort(), [['alpha', 'idea', '1'], ['alpha', 'question', 'Q1'], ['alpha', 'task', '2']]);
     const q = d.items.find((i) => i.kind === 'question');
-    assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'nothing']);
+    assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'held']);
     assert.match(q.parts.options[0].act.text, /accepts “the logo in colour”/);
     assert.equal(d.items.find((i) => i.kind === 'task').plain, 'only you can sign');
     const b = d.boards.find((x) => x.name === 'beta');

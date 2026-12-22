@@ -37,16 +37,14 @@ test('a question that would hold only finished work is refused with the flag tha
   }
   assert.doesNotMatch(e.ok(['owner']), /Which way\?/, 'nothing was recorded');
   assert.match(e.ok(['ask', '--scope', 'once', 'Which way?', ...parts()]), /^Q1 asked to the owner: holds nothing$/m);
-  assert.match(e.ok(['ask', 'Which order for the card?', ...parts(), '--card', '1']), /^Q2 asked to the owner: holds nothing$/m, 'a question about a finished card is still asked');
   assert.match(e.ok(['owner']), /Q1: Which way\?/);
-  assert.match(e.ok(['owner']), /Q2: Which order for the card\?/);
 }));
 
 test('a question about one card that holds nothing leaves the owner\'s list when he ticks that card, and says why', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'One', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['done', '1', '--note', 'written']);
-  e.ok(['ask', 'Is it right?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Is it right?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['owner']), /Q1: Is it right\?/);
   e.ok(['tick', '1', '--words', 'ok']);
   assert.doesNotMatch(e.ok(['owner']), /Is it right\?/, 'ticked by the owner himself: nothing is left to answer');
@@ -59,7 +57,7 @@ test('a question about one card that holds nothing leaves the owner\'s list when
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'One', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['done', '1', '--note', 'written']);
-  e.ok(['ask', 'Is it right?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Is it right?', ...parts({ blocks: '1' })]);
   e.ok(['return', '1', '--words', 'no']);
   assert.doesNotMatch(e.ok(['owner']), /Is it right\?/);
   assert.match(e.ok(['show', 'Q1']), /withdrawn: card 1 was sent back after the question was asked/);
@@ -67,12 +65,13 @@ test('a question about one card that holds nothing leaves the owner\'s list when
 
 test('a question asked after the owner ticked its card stays, and a question that holds the card stays when he sends it back', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'One', '--c', '[owner] I like it', '--words', 'w']);
-  e.ok(['tick', '1', '--words', 'ok']);
-  e.ok(['ask', 'Which way?', ...parts(), '--card', '1']);
+  e.ok(['add', 'One', '--c', '[owner] I like it', '--c', '[owner] it reads well', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'written']);
+  e.ok(['tick', '1', '1', '--words', 'ok']);
+  e.ok(['ask', 'Which way?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['owner']), /Q1: Which way\?/, 'asked after the tick: nothing has decided it since');
   e.ok(['add', 'Two', '--words', 'w']);
-  e.ok(['ask', 'Which order?', ...parts({ blocks: '2' }), '--card', '2']);
+  e.ok(['ask', 'Which order?', ...parts({ blocks: '2' })]);
   e.ok(['done', '2', '--note', 'written']);
   e.ok(['return', '2', '--words', 'no']);
   assert.match(e.ok(['owner']), /Q2: Which order\?/, 'a question that holds its card waits for the card');
@@ -84,8 +83,8 @@ test('a ruling that runs on its chosen option about one card stays on the owner\
   e.ok(['add', 'Two', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['done', '1', '--note', 'written']);
   e.ok(['done', '2', '--note', 'written']);
-  e.ok(['ask', 'Which order for one?', ...parts({ meanwhile: 'go on as planned' }), '--card', '1']);
-  e.ok(['ask', 'Which order for two?', ...parts({ meanwhile: 'go on as planned' }), '--card', '2']);
+  e.ok(['ask', 'Which order for one?', ...parts({ meanwhile: 'go on as planned' }), '--blocks', '1']);
+  e.ok(['ask', 'Which order for two?', ...parts({ meanwhile: 'go on as planned' }), '--blocks', '2']);
   e.ok(['tick', '1', '--words', 'ok']);
   e.ok(['return', '2', '--words', 'no']);
   const owner = e.ok(['owner']);

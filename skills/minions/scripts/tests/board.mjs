@@ -9,11 +9,19 @@
 //   e.wrote(() => …)                whether the call changed the files of the record of any board under e.base; it throws for a command run outside
 //   e.thing(id)                     what show says of one entry, as data
 //   e.round()                       one pass of the engine, inside the test's process as any command that ends; what it printed
+//   e.clock.shift(ms)               moves the clock, which a test does only here: when every command is a process the call ends it as skipped
 //
 // criteria is one text or a list, each with its [run] or [see]; [see] ok when none is given. A card and a matter get the owner's words, so they are
 // Ready; --words among the flags puts others in their place. For a card in another state give its criteria to e.leaf and file it with add --under.
 //
 // To move a test file here:
+// A test stays in tests/ only when its question is about the old way: a card of the product with words of its own, or a board without a tree. When
+// only its setup is old, it moves: a finding becomes add --kind defect --under <leaf>.<n> --test <name>, a found entry {"under", "test"}. When some
+// tests of a file stay, a first commit puts them into tests/<name>-kept.test.mjs with the helper they had, then git mv takes the rest, and --base
+// names that first commit. A [run] criterion stays [run]: name for it a test of its own that the suite reports as passed; [see] only when no
+// assertion reads that card, and the report says so. What a rule let in: show D<n>. What an interval check did: the output of land and list runs.
+// That a defect holds no words of its own: edit the title of its requirement and read the defect again. Never assert one thing twice to keep the
+// count. A test that files its own top keeps it; e.leaf and e.card add a second one. Take out imports and helpers the file no longer uses.
 //   1. git mv it into behaviour/, or into programs/ when it starts a second process: a server, the hub, a hook, the engine's loop, a kit that starts one.
 //   2. Take withEnv and the rest from '../board.mjs', and lib from '../../lib/…'; the law refuses withEnv or Env from anywhere else. A helper this file
 //      does not hand on takes something out of a record or writes into one: do without it. Env is not handed on either, since its boards lose entries
@@ -35,7 +43,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { prepareAll } from '../lib/cli.mjs';
-import { runInside, script, withEnv as withFolder } from './helpers.mjs';
+import { testClock } from '../lib/clock.mjs';
+import { PROCESSES, runInside, script, withEnv as withFolder } from './helpers.mjs';
 
 export {
   BIN, PATIENCE, POSIX_SHELL, PROCESSES, SCRIPT, TOOL,
@@ -49,6 +58,13 @@ await prepareAll();
 
 const TOP = ['the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'this is what I build'];
 const CHECK = 'fast';
+const NO_CLOCK = Symbol('the clock cannot be moved');
+const clock = {
+  shift(ms) {
+    if (PROCESSES) throw NO_CLOCK;
+    testClock.shift(ms);
+  },
+};
 
 const listOf = (criteria) => [criteria].flat();
 const spoken = (flags) => (flags.includes('--words') ? flags : [...flags, '--words', 'do it']);
@@ -116,9 +132,10 @@ function withBoard(e) {
 
   return Object.assign(e, {
     older: undefined,
+    clock,
     board(goal = 'the goal', flags = [], opts = {}) {
       const out = e.ok(['init', goal, ...(flags.includes('--words') ? flags : [...flags, '--words', 'go'])], opts);
-      if (report) inside(['set', `checks.${CHECK}.outcomes`, `command ${report.cmd}`], opts);
+      if (report) inside(['set', `checks.${CHECK}.outcomes`, `command ${report.cmd}`, '--words', 'go'], opts);
       return out;
     },
     leaf(title, criteria = '[see] ok', flags = [], opts = {}) {
@@ -174,5 +191,14 @@ function withBoard(e) {
 }
 
 export function withEnv(opts, fn) {
-  return withFolder({ ...opts, traces: true }, (e, t) => fn(withBoard(e), t));
+  return withFolder({ ...opts, traces: true }, async (e, t) => {
+    try {
+      await fn(withBoard(e), t);
+    } catch (err) {
+      if (err !== NO_CLOCK) throw err;
+      t.skip('the clock lives in the memory of the test process');
+    } finally {
+      testClock.reset();
+    }
+  });
 }

@@ -152,16 +152,16 @@ test('the owner\'s pick on a question about his tick ticks the card or the tag, 
   setup(e);
   const ask = (flags) => e.ok(['ask', 'Is this what you wanted?', '--context', 'It is finished.', '--option', 'yes => it is finished', '--option', 'no => it goes back', '--recommend', '1', '--because', 'it does what you asked', ...flags]);
   const flagsFor = (what) => {
-    const cmd = e.json(['next']).moves.map((x) => x.cmd).find((x) => x?.includes(`--nothing-waits ${what} `));
+    const cmd = e.json(['next']).moves.map((x) => x.cmd).find((x) => x?.includes(` ${what} `));
     assert.ok(cmd, `no move asks about ${what}`);
-    return [...[...cmd.matchAll(/--act "([^"]+)"/g)].flatMap((x) => ['--act', x[1]]), '--nothing-waits', ...what.split(' ')];
+    return [...[...cmd.matchAll(/--act "([^"]+)"/g)].flatMap((x) => ['--act', x[1]]), ...what.split(' ')];
   };
   for (const title of ['page', 'letter']) e.ok(['add', title, '--c', '[owner] it looks right', '--area', 'b', '--words', 'w']);
   e.ok(['done', '2', '3', '--note', 'made', '--words', 'done']);
-  const yes = flagsFor('--card 2');
+  const yes = flagsFor('--blocks 2');
   assert.deepEqual(yes.slice(0, 4), ['--act', '1 tick 2', '--act', '2 return 2']);
   ask(yes);
-  ask(flagsFor('--card 3'));
+  ask(flagsFor('--blocks 3'));
   e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes']);
   e.ok(['answer', 'Q2', '--pick', '2', '--words', 'no']);
   assert.deepEqual(e.events().filter((x) => x.do === 'tick').map((x) => x.by), ['owner']);

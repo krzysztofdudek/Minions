@@ -418,7 +418,7 @@ test('t3-workflow: a T3 checkout that stayed for uncommitted changes is removed 
   assert.equal(fs.existsSync(wt), false);
 }));
 
-test('t3-workflow: the log of an agent still at work stays past log.days, with the run it works in', { skip: process.platform === 'win32' || PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, async (e) => {
+test('t3-workflow: the log of an agent still at work stays past log.days, with the run it works in', { skip: (PROCESSES && 'the clock lives in the memory of the test process') || process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
   presetTests(e);

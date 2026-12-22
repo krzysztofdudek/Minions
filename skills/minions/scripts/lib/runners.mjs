@@ -10,6 +10,7 @@ import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
 import { PRESETS, REMOVED } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
+import { ruleOfWords } from './flags.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
 import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
@@ -772,7 +773,7 @@ function preset(ctx, name) {
   if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `${ctx.m} ${SWITCH}`);
   const role = ctx.args.get('role');
   if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker or reviewer, got ${role}`, ctx.retry());
-  ctx.requireConsole('choosing a runner');
+  ctx.requireOwner('setting', 'choosing a runner');
   refuseWorkflowsOff(ctx, p.cmd, `the ${name} runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set`);
   let file;
   try {
@@ -800,6 +801,8 @@ function preset(ctx, name) {
   }
   ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · output ${p.output} · session ${p.session}${bring ? ' · dispatch.bring on' : ''}`);
   writeTable(ctx, name, roles);
+  const rule = ruleOfWords(ctx.board(), ctx.args.get('words'));
+  if (rule) ctx.out(`on his words of rule ${ctx.board().label(rule.id)}`);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));
 }
 
