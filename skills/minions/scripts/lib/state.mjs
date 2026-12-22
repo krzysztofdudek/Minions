@@ -10,7 +10,8 @@ import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
-import { textOf, leaves, sameText, sameCriterion, rebase } from './rebase.mjs';
+import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
+import { reword, setAsideByCard, saidWhenAgreed, followSaid, namedEarlier, isNamed } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
@@ -1096,21 +1097,20 @@ export class Board {
     const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c) && !building.has(c.id));
     const done = cut.filter((c) => this.isDone(c));
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
-    const earlier = cut.filter((c) => builtToEarlier(c, card));
     const changed = changedSinceAgreed(card);
     const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > (card.agreed.since ?? card.agreed.n);
     const cutFinished = card.cutDone ?? null;
     const own = this.ownProof(card, cut);
     // a requirement under it that is not agreed yet holds nothing: the owner's tick on it stands until one under it is agreed
-    if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return this.holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own });
+    if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return this.holderState(card, { cut, done, seen, changed, ticked, cutFinished, own });
     const { unmet, standing } = this.brokenNamed(card, own, ticked);
-    const byProof = !this.holdsNoText(card) && done.length === cut.length && !earlier.length && standing.ok;
+    const byProof = !this.holdsNoText(card) && done.length === cut.length && standing.ok;
     const inForce = !!card.accepted && !changed && (ticked || byProof);
     const notMet = inForce ? unmet : [];
     const delivered = inForce && !notMet.length;
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
     const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, standing) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt };
+    return { cut, done, seen, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt };
   }
 
   // a new requirement on its way holds no text in force until its change comes in
@@ -1131,7 +1131,7 @@ export class Board {
 
   // the moment the requirement's own criteria were proven with these cards under it all done, or null
   provenWith(card, cut) {
-    if (this.holdsNoText(card) || !cut.every((c) => this.isDone(c)) || cut.some((c) => builtToEarlier(c, card))) return null;
+    if (this.holdsNoText(card) || !cut.every((c) => this.isDone(c))) return null;
     const { standing } = this.brokenNamed(card, this.ownProof(card, cut), false);
     return standing.ok ? this.provenAt(card, standing) : null;
   }
@@ -1166,15 +1166,15 @@ export class Board {
     return cut.filter((c) => c.kind === 'requirement' && c.accepted && !this.prunedBy(c).length && this.column(c) !== 'parked');
   }
 
-  holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own }) {
+  holderState(card, { cut, done, seen, changed, ticked, cutFinished, own }) {
     const under = this.heldUnder(card, cut);
     const states = under.map((c) => ({ card: c, state: this.requirementState(c) }));
     const openUnder = states.filter((x) => !x.state.delivered).map((x) => x.card);
     const works = cut.filter((c) => c.kind !== 'requirement');
-    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c)) && !earlier.length;
+    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c));
     const moments = [...states.map((x) => x.state.deliveredAt), ...works.map((c) => this.momentOf(card, c.landed ?? c.done))].filter(Boolean).sort((x, y) => x.n - y.n);
     const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
+    return { cut, done, seen, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
   }
 
   // the requirements that carry the proof of a holder: under it, and under every holder under it
@@ -1208,18 +1208,20 @@ export class Board {
 
   ownProof(card, cut) {
     const start = this.proofStart(card, cut);
-    const since = start.n;
-    const counts = this.countsFrom(card, start);
+    const from = (n) => (n > start.n ? { n, commit: null } : start);
     const builders = this.buildersOf(card);
     const landCheck = this.landCheckName();
     const items = card.criteria.map((c, i) => {
       if (c.by === 'run') {
+        const counts = this.countsFrom(card, from(this.saidSince(card, i)));
         const check = c.check || landCheck;
         if (card.kind === 'requirement') {
           const tests = this.testsOf(card, i);
           const named = this.namedTests(card, i);
           if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts) };
           if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, counts) };
+          const earlier = namedEarlier(this, card, i);
+          if (isNamed(earlier)) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true, earlier };
           if (!suiteProves(card)) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true };
         }
         let run = null;
@@ -1233,19 +1235,56 @@ export class Board {
         return { c, index: i, ok: !!run, run, check, first, ...(card.kind === 'requirement' ? { tests: [], untested: true, suite: true } : {}) };
       }
       if (c.by === 'see') {
-        const all = card.sees.filter((x) => x.n > since && !builders.includes(x.by));
+        const since = from(this.saidSince(card, i)).n;
+        const all = [...card.sees.filter((x) => x.n > since && !builders.includes(x.by)), ...this.looksAtCards(card, i, start.n, builders)].sort((x, y) => x.n - y.n);
         return { c, index: i, ok: all.length > 0, see: all.at(-1) ?? null, first: all[0] ?? null };
       }
+      const since = from(card.agreed?.act ?? card.agreed?.n ?? 0).n;
       const tick = [card.tickWhen?.[i], card.tickWhen?.all].filter((t) => t && t.n > since).sort((x, y) => x.n - y.n)[0] ?? null;
       return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since, first: tick };
     });
     const checkable = card.criteria.some((c) => c.by === 'run' || c.by === 'see');
-    return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
+    return { items, checkable, ok: checkable && items.every((x) => x.ok) };
   }
 
-  // where a first proof counts from: the latest of the agreement, the last step back, and the cut's landings (with the commit each one reached)
+  // since when a criterion of a requirement reads as it does: a proof given before proved another text
+  saidSince(card, index) {
+    return card.said?.[index]?.n ?? card.agreed?.n ?? 0;
+  }
+
+  // the looks at the finished cards that name a [see] criterion of a requirement, each given to the words the criterion has now; a look given before its card's work
+  // was in counts from the moment that work went in
+  looksAtCards(req, index, start, builders) {
+    if (req.kind !== 'requirement') return [];
+    const said = req.said?.[index] ?? null;
+    const brought = said?.change ? this.changes.get(said.change) : null;
+    const out = [];
+    for (const card of this.ledTo(req)) {
+      if (card.mark === 'dropped' || !(card.landed || card.done) || !card.whence) continue;
+      const k = card.whence.findIndex((x, i) => x?.ref === req.id && this.leafAt(card, i)?.index === index);
+      if (k < 0) continue;
+      const since = Math.max(card.said?.[k]?.n ?? 0, req.backN ?? 0, brought?.cards.includes(card.id) ? 0 : this.saidSince(req, index));
+      const inAt = card.landed ?? card.done;
+      for (const x of this.looksGiven(card)) {
+        const n = Math.max(x.n, inAt.n);
+        if (x.n > since && n >= start && !builders.includes(x.by)) out.push({ ...x, n, card: card.id });
+      }
+    }
+    return out;
+  }
+
+  // every look that meets the [see] criteria of a card, as seeOk takes the first of them
+  looksGiven(card) {
+    const workers = this.workersOf(card);
+    return [
+      ...card.sees.filter((x) => x.n > card.resetN && !workers.includes(x.by) && x.by !== card.done?.by).map((x) => ({ by: x.by, note: x.note, n: x.n, at: x.at, commit: x.commit })),
+      ...this.reviewsCovering(card).filter((x) => !x.blocked).map(({ review }) => ({ by: review.reviewer, note: null, review: review.id, n: review.verdict.n, at: review.verdict.at, commit: null })),
+    ];
+  }
+
+  // where a first proof counts from: the latest of the last step back and the cut's landings (with the commit each one reached); each criterion counts its own from when it was agreed, too
   proofStart(card, cut) {
-    const moments = [{ n: card.agreed?.n ?? 0 }, { n: card.backN ?? 0 }, ...cut.map((c) => (c.landed?.n != null ? { n: c.landed.n, commit: c.landed.commit ?? null } : { n: c.done?.n ?? 0 }))];
+    const moments = [{ n: card.backN ?? 0 }, ...cut.map((c) => (c.landed?.n != null ? { n: c.landed.n, commit: c.landed.commit ?? null } : { n: c.done?.n ?? 0 }))];
     return moments.reduce((x, y) => (y.n > x.n ? y : x), { n: 0, commit: null });
   }
 
@@ -1332,7 +1371,7 @@ export class Board {
       }
     }
     const shown = green ?? last;
-    return { check: named.check, tests: named.tests, ...(named.every ? { every: true } : {}), run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first, kept: green ? null : kept, broken: green ? null : broken };
+    return { check: named.check, tests: named.tests, ...(named.every ? { every: true } : {}), ...(named.why ? { why: named.why } : {}), run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first, kept: green ? null : kept, broken: green ? null : broken };
   }
 
   // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went
@@ -2945,11 +2984,6 @@ export function readsDefault(fallback, answer, choice = null, others = []) {
   return ASKS_OTHER.test(text) || KEEP_WORD.test(text) ? 'against' : null;
 }
 
-export function builtToEarlier(card, requirement) {
-  const t = card.builtTo?.[requirement.id];
-  return !!t && t.text !== agreedText(requirement);
-}
-
 const AGREED_PARTS = ['title', 'plain', 'criteria', 'doc'];
 
 function agreedParts(card, keys = AGREED_PARTS) {
@@ -2958,11 +2992,14 @@ function agreedParts(card, keys = AGREED_PARTS) {
 
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
+  const before = card.agreed ?? null;
   const parts = { ...(card.agreed?.parts ?? agreedParts(card)), ...agreedParts(card, keys) };
   const text = agreedText(parts);
   // a tick on the text agreed again unchanged still stands: the text has read so since the agreement that first gave it
   const since = card.agreed && card.agreed.text === text ? card.agreed.since ?? card.agreed.n : e.n;
-  card.agreed = { text, parts, by: e.by, ...(e.by === 'owner' && e.words ? { words: e.words } : {}), n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
+  const act = before && actText(before.parts) === actText(parts) ? before.act ?? before.n : e.n;
+  card.agreed = { text, parts, said: saidWhenAgreed(before, parts.criteria, e), act, by: e.by, ...(e.by === 'owner' && e.words ? { words: e.words } : {}), n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS && !(act !== e.n && !before.ownTests) ? { ownTests: true } : {}) };
+  followSaid(card);
 }
 
 // what the product does under a requirement: its agreed text without the title and the line for the owner
@@ -2975,27 +3012,6 @@ function endCut(c, e, worded = false) {
   c.cutDone = null;
 }
 
-function markBuiltToEarlier(b, req, was, e) {
-  for (const c of b.cards.values()) {
-    if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id) continue;
-    if (!(c.landed || c.done || b.inOpenBatch(c))) continue;
-    c.builtTo ??= {};
-    if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
-  }
-}
-
-// a card built to the text its requirement had just before its criteria went is built to the text as it reads now; one built to an earlier text still is
-function carryBuiltTo(b, req, was) {
-  for (const c of b.cards.values()) {
-    const t = c.builtTo?.[req.id];
-    if (t && t.text === was) c.builtTo[req.id] = { ...t, text: agreedText(req) };
-  }
-}
-
-function backInReady(b, c) {
-  if (c && !c.landed && !c.done && !b.inOpenBatch(c)) c.builtTo = null;
-}
-
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
   pinAgreed(card, e);
@@ -3005,7 +3021,7 @@ function accept(b, card, e) {
   }
 }
 
-// a card that names a renamed requirement by its title names it by the new one: what was agreed, built to or proposed on its text stays as it was
+// a card that names a renamed requirement by its title names it by the new one: what was agreed or proposed on its text stays as it was
 function followTitle(b, c, e) {
   const swap = (t) => relinkText(t, e.follows);
   const before = agreedText(c);
@@ -3021,10 +3037,6 @@ function followTitle(b, c, e) {
     ch.set = { ...ch.set };
     for (const k of RELINKED) if (typeof ch.set[k] === 'string') ch.set[k] = swap(ch.set[k]);
     if (ch.base === before) ch.base = after;
-  }
-  for (const x of b.cards.values()) {
-    const t = x.builtTo?.[c.id];
-    if (t && t.text === before) x.builtTo[c.id] = { ...t, text: after };
   }
 }
 
@@ -3094,7 +3106,9 @@ function followLeaves(b, card) {
   }
   if (!named.length) return;
   const { whence, ...text } = textBrought(card, named);
+  const was = card.criteria ?? [];
   setCard(b, card, text);
+  card.said = card.criteria.map((c) => card.said?.[was.findIndex((x) => sameWords(x, c))] ?? { n: b.n });
   card.whence = whence;
   card.named = Object.fromEntries(whence.map((from, i) => [i, from.point ? from.point.named : from.test]).filter(([, tests]) => tests));
 }
@@ -3112,16 +3126,26 @@ function followAll(b, e) {
 // the writes after which a requirement may read otherwise, or a card whose work was in may be open again
 export const MOVES_LEAVES = new Set(['card.edit', 'card.mark', 'card.accept', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'change', 'change.agree', 'change.hold', 'change.cut', 'change.join', 'change.part', 'change.apply', 'change.drop', 'change.rewrite']);
 
-// the tests a card named on a criterion its change brings are the requirement's once that criterion is in force
+// the tests a card named on a criterion its change brings are the requirement's once that criterion is in force: they win over what stood there,
+// and those of two cards of the change stand together
 function giveTests(b, ch, card) {
   (card.whence ?? []).forEach((from, i) => {
-    const at = from.point?.named ? b.leafAt(card, i) : null;
-    if (!at || at.req.named?.[at.index]) return;
+    const at = from.point ? b.leafAt(card, i) : null;
+    if (!at) return;
+    for (const x of card.brings ?? []) if (x.ref === from.ref) setAsideByCard(at.req, x, card.criteria[i]);
+    if (!from.point.named) return;
     at.req.named ??= {};
-    at.req.named[at.index] = from.point.named;
-    ch.was.tests.push({ given: from.point.named, card: at.req.id, criterion: at.index });
+    const had = at.req.named[at.index] ?? null;
+    const mine = ch.was.tests.find((t) => t.given && t.given === had);
+    if (mine && had.check !== from.point.named.check) return;
+    const given = mine ? { ...had, tests: [...new Set([...had.tests, ...from.point.named.tests])] } : { ...from.point.named };
+    at.req.named[at.index] = given;
+    if (mine) mine.given = given;
+    else ch.was.tests.push({ given, over: had, card: at.req.id });
   });
 }
+
+const namedAs = (req, named) => Object.keys(req?.named ?? {}).find((k) => req.named[k] === named) ?? null;
 
 // the writes after which a change that travels with cards may come into force, or drop with its last card
 const TURNS = new Set(['change', 'change.agree', 'change.hold', 'change.cut', 'change.part', 'change.rewrite', 'card.accept', 'card.add', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
@@ -3314,7 +3338,6 @@ function turnIn(b, ch, live, e) {
   ch.was = { reqs: new Map(), tests: [], places: [], rules: [], prunings: [] };
   ch.inForce = { by: e.by, do: e.do, batch: e.batch ?? null, n: e.n, at: e.at };
   const parts = changeParts(ch);
-  const own = new Set(live.map((c) => c.id));
   const keep = (req) => {
     if (!ch.was.reqs.has(req.id)) ch.was.reqs.set(req.id, { parts: agreedParts(req), agreed: req.agreed, cutDone: req.cutDone ?? null, textN: req.textN ?? null, docN: req.docN ?? null, mark: req.mark, markWhy: req.markWhy, markBy: req.markBy, markWords: req.markWords, markAt: req.markAt, markN: req.markN, retired: req.retired ?? null });
   };
@@ -3327,7 +3350,7 @@ function turnIn(b, ch, live, e) {
     endCut(req, e);
     if (p.what === 'edit' && p.set) {
       const old = textOf(req);
-      turnText(b, req, p.set, own, agreed, e);
+      turnText(b, req, p.set, ch, agreed, e);
       ch.was.reqs.get(req.id).left = textOf(req);
       for (const u of untouched) u.untouched = { ...(u.untouched ?? {}), [req.id]: e.n };
       settleWay(b, req.id, e, { cause: 'force', by: ch.id }, old);
@@ -3381,23 +3404,16 @@ function turnIn(b, ch, live, e) {
   for (const c of live) giveTests(b, ch, c);
 }
 
-function turnText(b, req, set, own, agreed, e) {
+function turnText(b, req, set, ch, agreed, e) {
   const was = agreedText(req);
+  const { criteria } = req;
   const keys = AGREED_PARTS.filter((k) => k in set);
   setCard(b, req, set);
+  reword(b, req, criteria, e);
   req.reread = null;
   if ('doc' in set) req.docN = e.n;
-  for (const c of b.cards.values()) {
-    if (own.has(c.id)) {
-      if (c.builtTo?.[req.id]) delete c.builtTo[req.id];
-      continue;
-    }
-    if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id || !(c.landed || c.done || b.inOpenBatch(c))) continue;
-    c.builtTo ??= {};
-    if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
-  }
   if (agreedText(req) !== was) {
-    pinAgreed(req, { by: agreed.by, n: e.n, at: e.at, tests: OWN_TESTS }, true, keys);
+    pinAgreed(req, { by: agreed.by, n: e.n, at: e.at, tests: OWN_TESTS, change: ch.id }, true, keys);
     req.textN = e.n;
   }
 }
@@ -3426,7 +3442,7 @@ function moveTests(b, ch, req, into) {
     }
     const named = req.named?.[k];
     if (named && !to.s.named?.[to.j]) {
-      ch.was.tests.push({ named, card: req.id, criterion: k, to: to.s.id, at: to.j });
+      ch.was.tests.push({ named, card: req.id, criterion: k, to: to.s.id });
       to.s.named ??= {};
       to.s.named[to.j] = named;
       delete req.named[k];
@@ -3445,7 +3461,9 @@ function turnBack(b, batch, e) {
       for (const t of [...was.tests].reverse()) {
         const from = b.cards.get(t.card);
         if (t.given) {
-          if (from?.named?.[t.criterion] === t.given) delete from.named[t.criterion];
+          const k = namedAs(from, t.given);
+          if (k != null && t.over) from.named[k] = t.over;
+          else if (k != null) delete from.named[k];
         } else if (t.probe) {
           const p = b.probes.get(t.probe);
           const now = p ? b.cards.get(p.card) : null;
@@ -3456,7 +3474,8 @@ function turnBack(b, batch, e) {
           from.probes.push(p.id);
         } else if (from) {
           const to = b.cards.get(t.to);
-          if (to?.named?.[t.at] === t.named) delete to.named[t.at];
+          const k = namedAs(to, t.named);
+          if (k != null) delete to.named[k];
           from.named ??= {};
           from.named[t.criterion] = t.named;
         }
@@ -3478,14 +3497,20 @@ function turnBack(b, batch, e) {
           const r = rebase(w.left, now, w.parts);
           if (r.clean) {
             setCard(b, req, r.set);
+            reword(b, req, now.criteria, e);
             pinAgreed(req, { by: e.by, n: e.n, at: e.at, tests: OWN_TESTS }, true);
             req.textN = e.n;
           } else req.reread = { change: ch.id, changeNo: ch.no, n: e.n, at: e.at };
           Object.assign(req, { mark: w.mark, markWhy: w.markWhy, markBy: w.markBy, markWords: w.markWords, markAt: w.markAt, markN: w.markN, retired: w.retired });
           continue;
         }
-        if (agreedText(req) !== agreedText(w.parts)) setCard(b, req, w.parts);
+        if (agreedText(req) !== agreedText(w.parts)) {
+          const { criteria } = req;
+          setCard(b, req, w.parts);
+          reword(b, req, criteria, e);
+        }
         req.agreed = w.agreed;
+        followSaid(req);
         req.textN = w.textN;
         req.docN = w.docN;
         req.cutDone = w.cutDone;
@@ -3609,9 +3634,11 @@ const HANDLERS = {
     const act = was != null ? actText(c) : null;
     const old = c.kind === 'requirement' && b.travelling.size ? textOf(c) : null;
     const had = c.refs;
+    const { criteria } = c;
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
+    if (c.kind === 'requirement') reword(b, c, criteria, e);
     if (names && !workIn(c)) {
       c.brings = namedLeaves(set.brings, c.brings ?? []);
       b.bringing.add(c.id);
@@ -3632,18 +3659,16 @@ const HANDLERS = {
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       const keys = AGREED_PARTS.filter((k) => k in e.set);
-      // the requirements under a holder carry what its criteria said: its criteria going does not turn them, or what was built under it, back
-      if (e.carriedBelow) carryBuiltTo(b, c, was);
       if (e.keeps && c.accepted && c.agreed) {
         const parts = { ...c.agreed.parts, ...agreedParts(c, keys) };
-        c.agreed = { ...c.agreed, text: agreedText(parts), parts, kept: { by: e.by, n: e.n, at: e.at } };
+        c.agreed = { ...c.agreed, text: agreedText(parts), parts, said: null, kept: { by: e.by, n: e.n, at: e.at } };
         return;
       }
-      if (!e.carriedBelow) markBuiltToEarlier(b, c, was, e);
       endCut(c, e, actText(c) === act);
       if (e.by === 'owner' || e.filing) {
         const before = c.agreed.text;
         pinAgreed(c, e, true, keys);
+        // the requirements under a holder carry what its criteria said: its criteria going does not turn them back
         if (c.agreed.text !== before && !e.carriedBelow) c.textN = e.n;
       }
     }
@@ -3655,16 +3680,6 @@ const HANDLERS = {
       const changed = changedSinceAgreed(c);
       pinAgreed(c, e, true);
       if (changed) c.textN = e.n;
-    }
-  },
-  'card.confirm'(b, e) {
-    for (const id of e.cards ?? []) {
-      const c = b.cards.get(id);
-      if (!c?.builtTo) continue;
-      for (const rid of Object.keys(c.builtTo)) {
-        const r = b.cards.get(rid);
-        if (r && builtToEarlier(c, r)) c.builtTo[rid] = { text: agreedText(r), n: e.n, confirmed: { by: e.by, note: e.note ?? null, n: e.n, at: e.at } };
-      }
     }
   },
   release(b, e) {
@@ -3759,7 +3774,9 @@ const HANDLERS = {
         ch.set = { ...ch.set, ...set };
         settleWay(b, ch.on, e, { cause: 'rewrite', by: ch.id });
       } else if (set && ch.what === 'new' && req) {
+        const { criteria } = req;
         setCard(b, req, set);
+        reword(b, req, criteria, e);
         pinAgreed(req, e, true, AGREED_PARTS.filter((k) => k in set));
       }
     }
@@ -3818,7 +3835,6 @@ const HANDLERS = {
     c.backN = e.n;
     c.rank = b.minRank() - 1;
     c.mark = null;
-    c.builtTo = null;
     c.tickedDelivered = null;
     c.deliveryTicks = [];
     if (c.kind === 'requirement') endCut(c, e);
@@ -4081,7 +4097,11 @@ const HANDLERS = {
   'criterion.tests'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !Number.isInteger(e.criterion)) return;
-    const tests = Array.isArray(e.tests) && (e.tests.length || e.every) && e.check ? { check: e.check, tests: e.tests, ...(e.every ? { every: true } : {}), n: e.n, at: e.at, by: e.by } : null;
+    if (Array.isArray(e.probes)) {
+      for (const id of e.probes) if (c.probes.includes(id)) Object.assign(b.probes.get(id), { criterion: e.criterion, covers: e.why ?? null });
+      return;
+    }
+    const tests = Array.isArray(e.tests) && (e.tests.length || e.every) && e.check ? { check: e.check, tests: e.tests, ...(e.every ? { every: true } : {}), ...(e.why ? { why: e.why } : {}), n: e.n, at: e.at, by: e.by } : null;
     const at = b.leafAt(c, e.criterion);
     const from = at ? null : c.whence?.[e.criterion];
     if (from?.point) from.point.named = tests;
@@ -4218,7 +4238,6 @@ const HANDLERS = {
       }
     }
     batch.active = keep;
-    for (const id of was) if (!keep.includes(id)) backInReady(b, b.cards.get(id));
     for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
   },
   'batch.landing'(b, e) {
@@ -4269,7 +4288,6 @@ const HANDLERS = {
     for (const id of late) {
       const c = b.cards.get(id);
       if (c) c.stuck = { note: 'it joined the pull request after the last report, and the pull request was merged without it', state: 'missing', batch: batch.id, n: e.n };
-      backInReady(b, c);
     }
     for (const id of batch.active) {
       const c = b.cards.get(id);
@@ -4367,7 +4385,6 @@ const HANDLERS = {
         c.landed = null;
         c.resetN = e.n;
         c.backN = e.n;
-        backInReady(b, c);
       }
     }
     turnBack(b, batch, e);
@@ -4416,7 +4433,6 @@ const HANDLERS = {
     for (const c of b.cardsOf(batch.active)) {
       const other = c.batch === batch.id ? [...b.batches.values()].filter((x) => x !== batch && b.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n)[0] : null;
       if (other) c.batch = other.id;
-      backInReady(b, c);
     }
   },
   run(b, e) {

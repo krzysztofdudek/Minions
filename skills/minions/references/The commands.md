@@ -385,7 +385,7 @@ Console. Attaches a probe to a card: a command that exits 1 while the defect exi
 minions probe <card> "<command>" [--at <commit>]
 minions probe <card>
 minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
-minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]
+minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>] [--why "<why it still covers the changed text>"]
 minions probe <requirement> --every [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
 minions probe retire <P> --why "…"
@@ -396,6 +396,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
+- `--why "<…>"` with a result that was named on the earlier text of a criterion (a test, a command or `--every`): why it still covers the text as it reads now. Without it naming the same result again is refused.
 - `--every`: the criterion holds over a whole scope, such as every read-only command, and one check measures it: each result a whole run of the check lists is one item of the scope. It is met when there is at least one item and every one passes, and `requirements` shows how many do. The check needs `checks.<name>.outcomes`. Nothing runs now: `run <check>` takes the first measure.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
 - `probe retire <P> --why "…"`: takes a probe off its card, with no words: a probe of a done card guards nothing.
@@ -1074,15 +1075,6 @@ Anyone but the card's author. Records that you looked at the card's result, whic
 
 - `<cards>`: the cards you looked at.
 - `--note "<…>"`: what you looked at.
-
-#### `confirm`
-
-Anyone but the card's author. Confirms that a card built to a requirement's earlier text still holds to the text as it reads now.
-
-`minions confirm <cards> --note "<what you compared>"`
-
-- `<cards>`: the cards to confirm.
-- `--note "<…>"`: what you compared.
 
 #### `tick`
 
