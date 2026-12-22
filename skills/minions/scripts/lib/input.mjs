@@ -150,7 +150,7 @@ export function readJsonInput(ctx, lbl) {
     throw new UsageError('no input: pass --file <path>, or - for stdin', ctx.retry('--file <path>'));
   }
   try {
-    return { data: JSON.parse(text.replace(/^﻿/, '')), inbox };
+    return { data: JSON.parse(text.replace(/^﻿/, '')), inbox, text };
   } catch (e) {
     throw new Refusal(`the input is not JSON: ${e.message}`, inbox ? `do: fix ${inbox}, then ${ctx.retry()}` : `do: fix the JSON, then ${ctx.retry()}`);
   }

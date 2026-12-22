@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, probeScript, wtOf, ruledByLead } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, wtOf, ruledByLead, inlineScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { DOUBT_HOW, NO_USER } from '../lib/briefs.mjs';
@@ -36,7 +36,7 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
   e.ok(['add', 'credit notes', '--c', '[see] a credit note lowers the total', '--area', 'b', '--tag', RELEASE, '--words', 'make it']);
   const wt1 = wtOf(e.ok(['dispatch', '1']));
   const wt2 = wtOf(e.ok(['dispatch', '2']));
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   commitFile(wt1, 'totals.txt', 'x\n', 'totals');
   e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } }, found: [
     { title: 'a total drops its last line', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', probe: fail, criteria: ['[see] every line is counted'], breaks: { card: 1, quote: 'adds up every line' }, tags: [RELEASE] },
@@ -114,7 +114,7 @@ test('no rule of the lead and no intake lets a finding in: under open intake and
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'totals.txt', 'x\n', 'totals');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } }, found: [
-    { title: 'a total drops its last line', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', probe: probeScript(e, 'fail.mjs', 'process.exit(1)\n'), criteria: ['[see] every line is counted'], breaks: { card: 1, quote: 'adds up every line' } },
+    { title: 'a total drops its last line', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', probe: inlineScript('process.exit(1)\n'), criteria: ['[see] every line is counted'], breaks: { card: 1, quote: 'adds up every line' } },
   ] }) });
   e.ok(['add', 'a total changes after an edit', '--kind', 'defect', '--c', '[see] a total stays right after an edit', '--plain', PLAIN, '--by', 'w9']);
   for (const t of ['a total drops its last line', 'a total changes after an edit']) assert.equal(titled(e, t).column, 'ideas', `${t} waits for the owner`);
@@ -174,10 +174,8 @@ test('a confirmed blocker of a debt review that names no card holds the release 
     e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt });
   }
   const d = e.ok(['review', '--debt']);
-  const dir = path.join(e.dir, '.minions', 'probes', 'V1');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'no-two.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('2.txt') ? 1 : 0);\n");
-  inbox(e, 'V1', { covered: 'all', findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'the second file must not ship', why: 'it leaks', blocks: true, probe: 'node {probes}/V1/no-two.mjs' }] });
+  const probe = inlineScript("import fs from 'node:fs';\nprocess.exit(fs.existsSync('2.txt') ? 1 : 0);\n");
+  inbox(e, 'V1', { covered: 'all', findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'the second file must not ship', why: 'it leaks', blocks: true, probe }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const blocker = e.json(['list', 'cards']).cards.find((c) => c.tags.includes('blocker'));
   assert.equal(blocker.column, 'ideas');

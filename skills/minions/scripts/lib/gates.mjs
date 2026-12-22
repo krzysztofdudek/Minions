@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
-import { runCommand, CUT_OFF, notRunOf } from './runs.mjs';
+import { runCommand, notRunOf, notRunReason } from './runs.mjs';
 import { checkingPending, runCheckingProbes, runWaitingProbes } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
@@ -48,10 +48,10 @@ export function dueGates(b, repo) {
   return out;
 }
 
-// a run its time limit stopped twice, or a probe its dev container kept from running, did not run: it is neither red nor green
+// a run its time limit stopped twice, or a check whose command could not start, did not run: it is neither red nor green
 const isRed = (run) => (run.exit !== 0 && !notRunOf(run)) || !!run.tampered;
 const isNotRun = (run) => notRunOf(run) && !run.tampered;
-const whyNotRun = (runs) => [...new Set(runs.map((r) => (r.exit === CUT_OFF ? 'stopped at its time limit' : r.waits ? "its dev container waits for the board's start" : 'its dev container could not be brought up')))].join(' and ');
+const whyNotRun = (runs) => [...new Set(runs.map(notRunReason))].join(' and ');
 
 function runCheck(ctx, name, dir, repo, ciBranch) {
   const chk = ctx.board().config.check(name);

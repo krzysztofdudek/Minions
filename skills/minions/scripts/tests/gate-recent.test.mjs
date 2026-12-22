@@ -17,7 +17,7 @@ test('the settings of standing probes are gone: config lists none of them, and s
   assert.equal(e.events().filter((x) => x.do === 'config' && /^(probes\.(recent|when)|land\.probes)$/.test(x.key)).length, 0);
 }));
 
-test('a probe of a requirement delivered from its cards is listed with its card and nothing more: once its card is done it stands guard over nothing', withEnv({}, (e) => {
+test('a probe of a card is listed with its card and nothing more: once its card is done it stands guard over nothing, and a requirement takes none', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -25,9 +25,10 @@ test('a probe of a requirement delivered from its cards is listed with its card 
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
   e.ok(['see', '1', '--note', 'an invoice shows 23%', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  e.ok(['probe', '1', has('missing.txt')]);
+  assert.match(e.run(['probe', '1', has('missing.txt')]).err, /a command kept in the board's record proves no criterion of requirement 1/);
+  e.ok(['probe', '2', has('missing.txt')]);
   const list = e.ok(['list', 'probes']);
-  assert.match(list, /^P1 card 1 · last /m);
+  assert.match(list, /^P1 card 2 · last /m);
   assert.doesNotMatch(list, /standing/);
   const json = e.json(['list', 'probes']);
   assert.equal('standing' in json.probes[0], false);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
-import { script, probeScript, commitFile, git } from '../helpers.mjs';
+import { script, commitFile, git } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -22,9 +22,9 @@ function land(e, card, file) {
   e.ok(['land', '--here', String(card), '--since', start]);
 }
 
-// 2 is proven by a look, 3 by a command, 4 by a named test and 5 by the owner's tick; 6 is not named by the card. One landing of card 7 brings the export.
+// 2 is proven by a look, 3 by the result of a check itself, 4 by a named test and 5 by the owner's tick; 6 is not named by the card. One landing of card 7 brings the export.
 function board(e) {
-  owner(e, ['init', 'a shop', '--check', `fast=${script(e, 'suite.mjs', SUITE)}`]);
+  owner(e, ['init', 'a shop', '--check', `fast=${script(e, 'suite.mjs', SUITE)}`, '--check', `file=${script(e, 'file.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n")}`]);
   owner(e, ['set', 'checks.fast.outcomes', 'junit out/junit.xml']);
   owner(e, ['set', 'checks.fast.only', `${script(e, 'suite.mjs', SUITE)} {tests}`]);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
@@ -35,7 +35,8 @@ function board(e) {
   owner(e, ['add', '--under', '2.1', '--under', '3.1', '--under', '4.1', '--under', '5.1']);
   land(e, 7, 'export.txt');
   prove(e);
-  e.ok(['probe', '3', probeScript(e, 'export.test.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n"), '--criterion', '1']);
+  e.ok(['probe', '3', '--test', 'file', '--criterion', '1']);
+  e.ok(['run', 'file']);
   e.ok(['probe', '4', '--test', 'export', '--criterion', '1']);
   see(e, 6);
   assert.deepEqual([2, 3, 4, 5, 6].map((no) => column(e, no)), Array(5).fill('delivered'));
@@ -76,8 +77,8 @@ test('a criterion that a card the owner returned names reads not met until that 
   assert.equal(column(e, 6), 'delivered');
 
   land(e, 7, 'export-2.txt');
-  assert.deepEqual([2, 3, 5].map((no) => column(e, no)), Array(3).fill('agreed'), 'a look, a test and a tick given before it landed again were at the work he returned');
-  assert.equal(column(e, 4), 'delivered', 'the check of the new landing ran at the new code');
+  assert.deepEqual([2, 5].map((no) => column(e, no)), Array(2).fill('agreed'), 'a look and a tick given before it landed again were at the work he returned');
+  assert.deepEqual([3, 4].map((no) => column(e, no)), Array(2).fill('delivered'), 'the new landing ran the checks its card names, at the new code');
   prove(e);
   e.ok(['run', 'fast']);
   e.run(['gate']);
