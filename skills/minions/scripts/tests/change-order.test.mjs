@@ -47,7 +47,7 @@ test('a change on a criterion another change is on its way to is refused unless 
 
   const own = landHere(e, 4, 'every.txt');
   assert.match(own, /^C2 on its way: 1 of 1 cards landed; the earlier text of requirement 1 holds$/m, 'its own cards are in, and it still waits for the change it is written onto');
-  assert.match(e.ok(['show', 'C2']), /^on its way: 1 of 1 card landed, cutting finished, comes into force after C1$/m);
+  assert.match(e.ok(['show', 'C2']), /^on its way: 1 of 1 card landed, comes into force after C1$/m);
   assert.deepEqual(criteria(e, 1), ['an invoice shows the tax', 'an invoice shows the rate']);
 
   const both = landHere(e, 3, 'euro.txt');

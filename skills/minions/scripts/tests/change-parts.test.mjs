@@ -63,7 +63,7 @@ test('one yes agrees a change with parts across several requirements and rules, 
 
   const before = e.events().length;
   const agreed = e.ok(['change', 'agree', 'C1', '--words', 'tak, całość']);
-  assert.match(agreed, /^C1 agreed, all 8 of its parts with one yes: on its way: 0 of 1 card landed \(waits for 4\), cutting finished;/m);
+  assert.match(agreed, /^C1 agreed, all 8 of its parts with one yes: on its way: 0 of 1 card landed \(waits for 4\);/m);
   const written = e.events().slice(before);
   assert.deepEqual(written.map((x) => x.do), ['change.agree'], 'one yes, one write');
   assert.equal(card(e, 6).accepted.rule, 'change', 'the new requirement is agreed by the yes on its change');

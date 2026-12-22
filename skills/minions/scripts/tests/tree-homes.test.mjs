@@ -174,12 +174,12 @@ test('a card put under a requirement before its text is built builds a change on
   assert.match(e.ok(['home', '7', '3']), /^card 7: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by lead · builds a change on its way$/m);
   e.ok(['accept', '7', ...words]);
   e.ok(['done', '7', '--note', 'built']);
-  e.ok(['cut', '3', '--finished', '--note', 'the receipt is all of it']);
+  e.ok(['probe', '3', 'node -e 0', '--criterion', '1']);
   e.older(['add', 'the receipt prints twice', '--plain', 'The receipt prints twice.', '--kind', 'defect', '--c', '[see] once']);
   e.ok(['home', '8', '3'], { env: { MINIONS_BY: 'w2' } });
   assert.match(e.ok(['show', '8']), /^place in the tree: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by w2 · restores a text in force$/m);
   assert.equal(home(e, 8).tense, 'restores');
-  assert.equal(home(e, 7).tense, 'builds', 'a card put under it before the cutting finished builds the text');
+  assert.equal(home(e, 7).tense, 'builds', 'a card put under it before it was proven builds the text');
   assert.match(e.ok(['show', '6']), /^place in the tree: requirement 3 \(receipts come out\), .* · it came from it, linked by owner · builds a change on its way$/m);
   assert.deepEqual(e.json(['show', '3']).links.to, [6, 7, 8], 'each card home put under it is among its cards');
 }));

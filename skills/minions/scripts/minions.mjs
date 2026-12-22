@@ -21,10 +21,6 @@ async function main(argv) {
     const { execManyMain } = await import('./lib/runs.mjs');
     return execManyMain(argv[index + 1]);
   }
-  if (name === '_t3-thread') {
-    const { threadWaiterMain } = await import('./lib/t3flow.mjs');
-    return threadWaiterMain(argv.slice(index + 1));
-  }
   if (name === '_t3-workflow') {
     const { waiterMain } = await import('./lib/t3flow.mjs');
     return waiterMain(argv.slice(index + 1));

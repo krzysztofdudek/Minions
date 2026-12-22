@@ -41,7 +41,7 @@ test('the hand-written description is decomposed as a source: the release names 
 
   e.ok(['add', 'Prices', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: '# Prices\n\nPrices are in euro.\n' });
   e.ok(['quote', 'context', `${REF}#1`]);
-  for (const r of ['1', '2', '3']) e.ok(['cut', r, '--finished', '--note', 'the product does it']);
+  for (const r of ['1', '2']) e.ok(['see', r, '--note', 'the product does it', '--by', 'tester']);
   const ready = e.ok(['release', '0.1.0']);
   assert.match(ready, /^description docs\/spec\.md: the release writes it from 3 requirements in force$/m);
   assert.doesNotMatch(e.ok(['show', 'source', REF]), /no requirement's document carries it/);
@@ -58,7 +58,8 @@ test('the release writes the description from the titles, criteria and documents
   e.older(['add', 'credit notes', '--from', '3', '--plain', 'Credit notes lack the tax.', '--c', '[see] the tax shows', '--words', 'w']);
   e.ok(['add', 'Prices are in euro', '--kind', 'requirement', '--plain', 'Prices show in euro.', '--c', '[see] a price shows euro']);
   e.ok(['add', 'Orders', '--kind', 'requirement', '--c', '[see] an order lists its lines', '--words', 'agreed']);
-  for (const r of ['2', '3', '6']) e.ok(['cut', r, '--finished', '--note', 'cut']);
+  e.ok(['probe', '2', 'node -e 0', '--criterion', '1']);
+  for (const r of ['2', '6']) e.ok(['see', r, '--note', 'the product does it', '--by', 'tester']);
   e.ok(['quote', '2', `${REF}#3`]);
   e.ok(['quote', 'context', `${REF}#1,4,5`]);
 
@@ -102,7 +103,7 @@ test('the release writes the description from the titles, criteria and documents
   assert.equal(e.events().filter((x) => x.do === 'release').at(-1).description, SPEC);
 
   e.ok(['add', 'Refunds', '--kind', 'requirement', '--c', '[see] a refund follows card 4, D2 and runs on V8', '--words', 'agreed']);
-  e.ok(['cut', '7', '--finished', '--note', 'cut']);
+  e.ok(['see', '7', '--note', 'the product does it', '--by', 'tester']);
   e.ok(['decide', 'first', '--scope', 'lead', '--words', 'w']);
   e.ok(['decide', 'second', '--scope', 'lead', '--words', 'w']);
   const numbered = e.ok(['release', '0.2.0', '--date', '2026-12-08', '--write', '--words', 'yes']);
@@ -117,7 +118,7 @@ test('a batch that edits the rendered description is refused at its report and a
   board(e);
   e.ok(['source', REF, '--file', SPEC, '--day', '2026-12-01']);
   e.ok(['add', 'Invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--doc', '-', '--words', 'agreed'], { input: 'Every invoice shows the tax.\n' });
-  e.ok(['cut', '1', '--finished', '--note', 'the product does it']);
+  e.ok(['see', '1', '--note', 'the product does it', '--by', 'tester']);
   e.ok(['quote', '1', `${REF}#3`]);
   e.ok(['quote', 'context', `${REF}#4,5`]);
   for (const t of ['totals', 'export', 'merge', 'release']) e.ok(['add', t, '--plain', `The ${t} need work.`, '--c', `[see] ${t}`, '--area', t, '--words', 'w']);

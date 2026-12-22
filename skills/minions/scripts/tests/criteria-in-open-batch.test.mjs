@@ -188,6 +188,7 @@ test('a change that comes into force by the landing of another batch sends back 
   const wt = named(e);
   e.ok(['add', '--under', '2.2', '--words', 'w']);
   e.ok(['edit', '2', '--replace-c', '[see] every total adds up to the cent', '--replace-c', '[see] the tax is rounded once', '--with', '5', '--words', 'w']);
+  e.ok(['edit', '5', '--under', '2.1']);
   const other = wtOf(e.ok(['dispatch', '5']));
   commitFile(other, 'tax.txt', 'tax\n', 'tax');
   e.ok(['report', 'B2', '-'], { cwd: other, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'tax.txt' } } }) });
