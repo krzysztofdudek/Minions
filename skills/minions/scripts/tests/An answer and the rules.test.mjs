@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv } from './helpers.mjs';
+
+const card = (e, title) => e.ok(['add', '--tag', 'feature:work', title, '--c', 'works', '--area', title, '--words', 'w']);
+const rules = (e) => e.json(['list', 'decisions']).decisions;
+
+test('an answer of the lead reaches the cards its question holds in their next brief and makes no rule', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  card(e, 'one');
+  card(e, 'two');
+  e.ok(['dispatch', '1']);
+  e.ok(['ask', 'Which database?', '--to', 'lead', '--blocks', '1,2']);
+  assert.match(e.ok(['answer', 'Q1', 'use sqlite']), /no rule: the next brief of cards 1 2 prints it/);
+  assert.deepEqual(rules(e), []);
+  const line = /card 1 · Q1: "Which database\?" answered by the lead: "use sqlite"/;
+  assert.match(e.ok(['brief', 'B1']), line);
+  e.ok(['dispatch', '2']);
+  assert.match(e.ok(['brief', 'B2']), /card 2 · Q1: "Which database\?" answered by the lead: "use sqlite"/);
+  e.ok(['takeover', 'B1', '--why', 'gone', '--hand', '--carrier', 'another']);
+  assert.match(e.ok(['brief', 'B1']), line);
+  assert.match(e.ok(['show', '1']), line);
+  assert.match(e.ok(['show', 'Q1']), /answered by lead: use sqlite/);
+  assert.doesNotMatch(e.ok(['rules', '1']), /sqlite/);
+}));
+
+test("answer records who answered and the option picked, and only the owner's becomes a rule, on the scope he names, the cards held or the scope asked with", withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  card(e, 'one');
+  card(e, 'two');
+  e.ok(['ask', 'Which colour?', '--to', 'outside', '--who', 'Ann', '--default', 'blue', '--blocks', '1']);
+  e.ok(['answer', 'Q1', 'red', '--who', 'Ann']);
+  assert.deepEqual(rules(e), []);
+  assert.match(e.ok(['show', 'Q1']), /answered by lead, given by Ann: red/);
+  assert.match(e.ok(['show', '1']), /answered by the lead, given by Ann: "red"/);
+
+  const ask = (text, extra) => e.ok(['ask', text, '--context', 'The page has a title, and two are possible.', '--option', 'long => it says more', '--option', 'short => it fits the menu', '--recommend', '2', '--because', 'the menu is narrow', ...extra]);
+  ask('Which title for the page?', ['--blocks', '1']);
+  assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'short']), /with option 2.*recorded as D1/s);
+  assert.match(e.ok(['show', 'Q2']), /answered by owner \("short"\): short/);
+  ask('Which title for the menu?', ['--meanwhile', '2', '--card', '2']);
+  e.ok(['answer', 'Q3', 'long', '--words', 'long', '--scope', 'area:menu']);
+  e.ok(['tag', 'feature:work', '--c', '[owner] the page reads well', '--words', 'w']);
+  ask('Which title for the line of work?', ['--nothing-waits', '--tag', 'feature:work']);
+  e.ok(['answer', 'Q4', 'short', '--words', 'short']);
+  const scopes = rules(e).map((d) => d.scope.join(' '));
+  assert.equal(scopes.length, 3);
+  assert.match(e.ok(['show', 'D1']), /card 1/);
+  assert.match(e.ok(['show', 'D2']), /area:menu|area menu/);
+  assert.match(e.ok(['show', 'D3']), /tag feature:work/);
+}));

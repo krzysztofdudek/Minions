@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { ruleless, rulelessLines } from './news.mjs';
 import path from 'node:path';
 import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
@@ -303,6 +304,13 @@ function standsOnLines(ctx, batch) {
   return lines;
 }
 
+// a question the text above already quotes with its answer is not printed twice
+function answeredSection(out, b, cards) {
+  const said = out.join('\n');
+  const qs = ruleless(b, cards).filter((q) => !said.includes(`stopped on Q${q.no}: `));
+  section(out, 'Answered questions about your cards', rulelessLines(b, cards, qs));
+}
+
 function runningChoices(out, b, cards) {
   section(out, 'Choices that run until the owner answers', b.defaultsFor(cards).map((q) => `- Q${q.no}: ${cut(q.text, 200)} → ${q.default}`));
 }
@@ -466,7 +474,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} failed after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no}); when the probe itself is faulty or cannot pass as written, rule 2 says how to replace it${tail}`);
       else if (f.kind === 'tests') back.push(`- ${f.detail} (R${run?.no}): make them pass on your branch, commit, report again${tail}`);
-      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
+      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules${ruleless(b, cards).length ? ' and answers' : ''} below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
       else if (f.kind === 'changelog') back.push(`- it edits ${f.detail}: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), report again`);
       else if (f.kind === 'description') back.push(`- it edits ${f.detail}, the product's description, which the release writes from the requirement tree: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), report again; a requirement whose text should change is a finding in the report`);
@@ -483,6 +491,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
   section(out, 'What it stands on', standsOnLines(ctx, batch));
+  answeredSection(out, b, cards);
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Rules as your change will make them', comingRules(b, cards));
   section(out, 'Texts of the requirements your change changes', changeTexts(b, cards));
@@ -576,6 +585,7 @@ export function visitBrief(ctx, batch) {
   const filed = [...b.cards.values()].filter((c) => c.remark?.batch === batch.id).map((c) => c.remark.url).concat([...b.questions.values()].filter((q) => q.remark?.batch === batch.id).map((q) => q.remark.url));
   if (filed.length) pr.push(`remarks filed already, never again: ${[...new Set(filed)].join(' ')}`);
   section(out, 'The pull request', pr);
+  answeredSection(out, b, b.cardsOf(batch.active));
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, b.cardsOf(batch.active), batch.repo ?? null));
@@ -770,6 +780,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
+  answeredSection(out, b, cards);
   section(out, 'Rules in force for you', dec.rules);
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);

@@ -1,5 +1,6 @@
 import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
+import { cut } from './util.mjs';
 import { targetOf } from './batches.mjs';
 import { filesOf } from './turns.mjs';
 import { agentThread } from './runners.mjs';
@@ -24,6 +25,22 @@ function about(q, set, cards) {
 // a referral ("asked the owner: Q…") and a rewrite only pass the question on; the engine's own withdrawal decides nothing either
 export function decides(a) {
   return !!a && !a.points && !a.rewritten && a.by !== 'engine';
+}
+
+// the answers that reach these cards without a rule: the owner's stand among the rules, so only the others are printed beside the cards
+export function ruleless(b, cards) {
+  const ids = new Set(cards.map((c) => c.id));
+  return [...b.questions.values()]
+    .filter((q) => decides(q.answer) && q.answer.by !== 'owner' && (ids.has(q.card) || b.heldAll(q).some((c) => ids.has(c.id))))
+    .sort((x, y) => x.answer.n - y.answer.n);
+}
+
+export function rulelessLines(b, cards, qs = ruleless(b, cards)) {
+  return qs.map((q) => {
+    const on = cards.filter((c) => q.card === c.id || b.heldAll(q).some((x) => x.id === c.id)).map((c) => c.no);
+    const who = `${q.answer.by === 'lead' ? 'the lead' : q.answer.by}${q.answer.who ? `, given by ${q.answer.who}` : ''}`;
+    return `- card ${on.join(' ')} · Q${q.no}: "${cut(q.text, 300)}" answered by ${who}: "${cut(q.answer.text, 1200)}"`;
+  });
 }
 
 // the files a batch changes: those its conflicts named, and, where the engine can read the checkout, its branch against the target
