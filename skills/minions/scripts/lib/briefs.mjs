@@ -6,7 +6,8 @@ import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './g
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
-import { reviewProbeFolder, showsFault } from './probes.mjs';
+import { showsFault } from './probes.mjs';
+import { shownText } from './faultshown.mjs';
 import { probeRoot } from './carried.mjs';
 import { ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason } from './moves.mjs';
@@ -480,7 +481,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
     const back = [];
     if (f?.kind === 'changes') {
       for (const x of f.v?.findings ?? []) {
-        back.push(`- V${f.v.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
+        back.push(`- V${f.v.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass; its command stands whole under Cards.` : ''}${x.shown ? ` ${shownText(x.shown)[0].toUpperCase()}${shownText(x.shown).slice(1)}, which failed in ${b.label(x.shown.run)}, must pass.` : ''}`);
       }
     } else if (f) {
       const run = f.ran;
@@ -641,7 +642,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
       const home = batch ? batch.id : c.landed?.batch;
       const made = (x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe && !x.dirty && (x.where === 'target' || x.where === 'landing' || (x.where === 'batch' && x.batch === home));
       const r = apart ? b.runOk(c, check) : (b.lastRun((x) => made(x) && x.exit === 0) ?? b.lastRun(made));
-      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${verdictWord(r.exit)} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
+      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${verdictWord(r)} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
     } else if (cr.by === 'see') items.push(`${pad(t)}${said ? `said: "${cut(said, 160)}"` : 'said: nothing'}`);
     else items.push(`${pad(t)}${c.ticks.size ? 'ticked by the owner' : 'waits for the owner'}`);
   }
@@ -806,24 +807,28 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.first}`;
-  const folder = reviewProbeFolder(review);
-  let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a probe fails now.';
-  if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
-  if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.';
+  let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.';
+  if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
+  if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
+  const showing = [
+    `   What shows a finding goes into the verdict in one of two forms, one in place of the other, and the tool runs it in this checkout before it records anything. "test": the exact name of a result of a check that fails now ("check": "<name>" when it is of another check than the one the criterion is proven by; a check's own name is its own result). "probe": one command, whole, as text, that exits 1 while the defect exists and with another code when it cannot look. The command names only files that ${review.to ? short(review.to) : 'this folder'} holds, by their path in the repository, quoted when it has a space: no script of yours, so write a longer check inside the command (node --input-type=module -e "…").`,
+    `   A blocking finding whose result passes or is not listed, or whose command names a file that is not there, passes, or fails with another code than 1, is refused, and nothing of the verdict is recorded: mend it, or give it "blocks": false.`,
+  ];
   const how = ['', '## How you review'];
   if (delta) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, ...showing);
   } else {
     const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
     if (passed && review.passed?.swaps) how.push(`V${passed.no} ${review.passed.probes ? 'asked for changes' : 'approved this batch'} at ${short(at)}, and no reviewer has approved the probe replacement as it stands now. Judge it, and the commits since ${short(at)} in full: anything in them may block.`);
-    else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a probe, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
+    else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a command that showed it, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.`,
-      `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
+      `3. Hunt for what the proof does not show, inside What you check. Try things yourself; what you write for that stays in the system's temporary folder, never in the checkout.`,
+      ...showing,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
@@ -832,8 +837,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (known.length) how.push('   To add to one of those cards that waits in ideas, give the finding "adds_to": <its number> and "blocks": false; an accepted card takes nothing added.');
   how.push(`   ${DOUBT_HOW}`);
   let k = 6;
-  if (rewrites.length) how.push(`${k++}. Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".`);
-  if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
+  if (rewrites.length) how.push(`${k++}. Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".`);
+  if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
   if (swaps.length) how.push(`   A probe of the batch's own card (${swaps.map((t) => b.label(t.probe)).join(' ')}) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`);
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`);

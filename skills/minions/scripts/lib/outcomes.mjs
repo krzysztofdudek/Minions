@@ -8,6 +8,24 @@ export const READERS = ['junit', 'tap'];
 export const TESTS_MARK = '{tests}';
 const READ_TIMEOUT_MS = 120000;
 
+// the exit code of a run the tool stopped at its time limit, as timeout(1) gives it
+export const CUT_OFF = 124;
+// what a shell exits with when it cannot start a command: found but not runnable, not found, and the second as cmd.exe says it in a batch file
+const CANNOT_START = [126, 127, 9009];
+
+// a check whose command could not start, a missing program for one: it said nothing of the work. A probe is no check: it says that it could not look by any exit but 0 and 1
+export const couldNotStart = (run) => !run.probe && run.check !== 'probe' && !run.tampered && CANNOT_START.includes(run.exit);
+
+// the one result a check has under its own name, whatever its reader lists: none when it could not start, was cut off, or ran only chosen tests
+export function ownOutcome(run) {
+  if (!run || run.probe || run.check === 'probe' || run.asked || (run.state ?? 'done') !== 'done' || run.exit == null || run.tampered) return null;
+  if (run.exit === CUT_OFF || couldNotStart(run)) return null;
+  return run.exit === 0 ? 'passed' : 'failed';
+}
+
+// whether the name a criterion or a finding gives is the check itself, not one of the results its reader lists
+export const namesCheck = (check, names) => names.includes(check);
+
 // checks.<name>.outcomes: `junit <report file>`, `tap <report file>` or `command <command that prints "<outcome> <name>" per test>`
 export function outcomesProblem(raw) {
   const m = String(raw).trim().match(/^(\S+)\s+(\S[\s\S]*)$/);
@@ -192,6 +210,11 @@ export function testCounts(tests) {
 
 // the lines a run's outcomes are shown with: the counts, then each failed test
 export function testLines(r) {
+  const own = ownOutcome(r);
+  return [...(own ? [`result ${r.check}: ${own}`] : []), ...listedLines(r)];
+}
+
+function listedLines(r) {
   if (r.tests?.length) {
     const n = testCounts(r.tests);
     const failed = r.tests.filter((t) => t.outcome === 'failed').map((t) => `  failed: ${t.name}`);
@@ -201,7 +224,8 @@ export function testLines(r) {
 }
 
 export function testsJson(r) {
-  return { asked: r.asked ?? undefined, tests: r.tests ?? undefined, counts: r.tests?.length ? testCounts(r.tests) : undefined, tests_note: r.tests_note ?? undefined };
+  const own = ownOutcome(r);
+  return { asked: r.asked ?? undefined, own: own ? { name: r.check, outcome: own } : undefined, tests: r.tests ?? undefined, counts: r.tests?.length ? testCounts(r.tests) : undefined, tests_note: r.tests_note ?? undefined };
 }
 
 // A criterion names its tests as the project names them; a report may put a test's suite or class before its name ("board > pin"), so a name meets a recorded
@@ -210,7 +234,7 @@ export function namedOutcomes(run, names) {
   const tests = run?.tests ?? [];
   let byName = outcomesOf.get(tests);
   if (!byName) outcomesOf.set(tests, byName = outcomesByName(tests));
-  return names.map((name) => ({ name, outcome: byName.get(name) ?? 'missing' }));
+  return names.map((name) => ({ name, outcome: (name === run?.check ? ownOutcome(run) : byName.get(name)) ?? 'missing' }));
 }
 
 // a board asks thousands of names of the same few runs, so a run's list is gone through once
@@ -230,9 +254,9 @@ function outcomesByName(tests) {
   return out;
 }
 
-// a run of chosen tests speaks only for the tests it was asked for; a whole run speaks for every test
+// a run of chosen tests speaks only for the tests it was asked for; a whole run speaks for every test, and for the check itself; one whose results were not read speaks for no test
 export function coversNames(run, names) {
-  return !run.asked || names.every((n) => run.asked.includes(n));
+  return names.every((n) => (n === run.check ? ownOutcome(run) != null : !!run.tests?.length && (!run.asked || run.asked.includes(n))));
 }
 
 // a run takes a proof away when it lists one of the tests as failed or does not list it; a skipped one only leaves it unproven
@@ -240,7 +264,7 @@ export const breaksNamed = (outcomes) => (outcomes ?? []).some((x) => x.outcome 
 
 // What a criterion names in a run: its tests by name, or, for one measured over a whole scope, every result of its check, one for each item of the scope.
 // A run of chosen tests says nothing of the items it was not asked for, so only a whole run speaks for a scope.
-export const speaksFor = (run, named) => (named.every ? !run.asked : coversNames(run, named.tests));
+export const speaksFor = (run, named) => (named.every ? !run.asked && !!run.tests?.length : coversNames(run, named.tests));
 export const outcomesFor = (run, named) => (named.every ? everyOutcome(run) : namedOutcomes(run, named.tests));
 
 // an item listed twice takes the worse of its results, and one whose name ends with another's is still an item of its own
@@ -296,6 +320,10 @@ function everyText(x) {
 // how the named tests of one criterion stand in the run that settles them: which passed, which failed, which that run does not list or skipped
 export function namedText(x) {
   if (x.every) return everyText(x);
+  if (x.tests.length === 1 && namesCheck(x.check, x.tests)) {
+    const own = x.run ? x.outcomes[0].outcome : null;
+    return own && own !== 'missing' ? `the result of check ${x.check} itself: ${own} in R${x.run.no}` : `the result of check ${x.check} itself: no whole run of it has given one yet`;
+  }
   const names = x.tests.map((t) => `"${t}"`).join(', ');
   if (!x.run) return `its tests ${names} of ${x.check}: no run of ${x.check} has listed them yet`;
   const by = (o) => x.outcomes.filter((y) => y.outcome === o).map((y) => `"${y.name}"`);

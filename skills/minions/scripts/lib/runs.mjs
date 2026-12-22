@@ -15,7 +15,9 @@ import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
-import { readerOf, readOutcomes, fillTests } from './outcomes.mjs';
+import { readerOf, readOutcomes, fillTests, CUT_OFF, couldNotStart } from './outcomes.mjs';
+
+export { CUT_OFF };
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -40,10 +42,12 @@ export function probesDir(root) {
 }
 
 export function substitute(cmd, vars) {
-  return String(cmd).replace(/(["']?)\{(probes|dir|root)\}([^\s"']*)/g, (all, q, name, rest) => {
+  return String(cmd).replace(/(["']?)\{(probes|dir|root)\}((?:\\\s|[^\s"'])*)/g, (all, q, name, rest) => {
     const v = vars[name];
     if (v == null) return all;
     const token = v + rest;
+    // a space the command escapes itself stays escaped: only the folder is quoted
+    if (!q && /\\\s/.test(rest)) return /[\s\\]/.test(v) ? `"${v}"${rest}` : token;
     if (q || !/[\s\\]/.test(token)) return q + token;
     return `"${token}"`;
   });
@@ -104,9 +108,17 @@ export function probeNotRun(run) {
   return run.check === 'probe' && !run.tampered && (!!run.waits || run.exit === CONTAINER_DOWN);
 }
 
-// a run that shows no result: stopped at its time limit, or a probe its dev container kept from running
+// a run that shows no result: stopped at its time limit, a check whose command could not start, or a probe its dev container kept from running
 export function notRunOf(run) {
-  return run.exit === CUT_OFF || probeNotRun(run);
+  return run.exit === CUT_OFF || couldNotStart(run) || probeNotRun(run);
+}
+
+// why such a run shows none, the last line of its output named when its command could not start
+export function notRunReason(run) {
+  if (probeNotRun(run)) return containerNote(run);
+  if (run.exit === CUT_OFF) return 'stopped at its time limit';
+  const said = String(run.tail ?? '').trim().split('\n').at(-1).trim();
+  return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}`;
 }
 
 // the line that says why a probe did not run for its dev container, or null for any other run
@@ -347,7 +359,7 @@ export async function execMain(arg, parent = null) {
     release = adoptLock(spec.lock, spec.handover);
     if (!release) {
       fs.appendFileSync(spec.log, `minions: could not take over the exclusive lock of check ${spec.check} from the command that started it: the check did not run\n`);
-      writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
+      writeResult(spec.result, { exit: 127, signal: null, timedOut: false, secs: 0 });
       return 0;
     }
   } else if (spec.lock) {
@@ -389,7 +401,7 @@ export async function execMain(arg, parent = null) {
       fs.writeSync(fd, `minions: could not make the folder the check runs in: ${e.message}\n`);
       fs.closeSync(fd);
       await free();
-      writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
+      writeResult(spec.result, { exit: 127, signal: null, timedOut: false, secs: 0 });
       return 0;
     }
   }
@@ -633,8 +645,6 @@ function commandOf(ctx, o, dir) {
 }
 
 const GAP_RERUNS = 2;
-// the exit code of a run the tool stopped at its time limit, as timeout(1) gives it
-export const CUT_OFF = 124;
 
 export function runCommand(ctx, o) {
   const cwd = o.cwd;
@@ -701,7 +711,7 @@ export function runCommand(ctx, o) {
       fs.appendFileSync(tmpLog, '\nminions: cut off by its time limit: run once more\n');
       continue;
     }
-    sawRed = true;
+    if (!couldNotStart({ check: o.check, exit: r.exit })) sawRed = true;
   }
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog, waits });
 }
@@ -910,9 +920,9 @@ export function reconcileRuns(ctx) {
   }
 }
 
-// the word a run's verdict is shown with: a run its time limit stopped did not finish, so it is not run
-export function verdictWord(exit) {
-  return exit === 0 ? 'green' : exit === CUT_OFF ? 'not run' : 'RED';
+// the word a run's verdict is shown with: a run its time limit stopped or that could not start is not run
+export function verdictWord(run) {
+  return run.exit === 0 ? 'green' : notRunOf(run) ? 'not run' : 'RED';
 }
 
 export function runLine(b, r) {
@@ -925,6 +935,6 @@ export function runLine(b, r) {
   if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
   if (r.tampered) return `R${r.no} ${name} TAMPERED: ${r.tampered} changed since registration${where}`;
   const flaky = r.flaky ? ' · flaky' : '';
-  if (notRunOf(r)) return `R${r.no} ${name} not run: ${containerNote(r) ?? 'stopped at its time limit'} · ${secs(r.secs)}${where}${dirty}`;
+  if (notRunOf(r)) return `R${r.no} ${name} not run: ${notRunReason(r)} · ${secs(r.secs)}${where}${dirty}`;
   return r.exit === 0 ? `R${r.no} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `R${r.no} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
 }
