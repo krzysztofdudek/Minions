@@ -3079,16 +3079,16 @@ function ownerQuestionPointedAt(b, text) {
 export function cmdWithdraw(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
-  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>"');
+  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>" --words "<the owner\'s exact words>"');
   if (!qText) throw new UsageError('withdraw needs the question to withdraw', usage);
   if (rest.length) throw new UsageError('withdraw takes one question', usage);
-  if (a.has('words')) throw new Refusal('withdraw takes no words of his: the console gives the reason with --why; nothing is recorded', usage);
   const q = ctx.resolve(qText, ['question']);
-  if (!ctx.isSession) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (!['lead', 'console'].includes(ctx.who.caller) || ctx.agentHere()) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.caller}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn already: ${withdrawn.why}`, ctx.cmd(`show Q${q.no}`));
   if (q.to !== 'owner') throw new Refusal(`Q${q.no} is asked to the ${q.to}: only a question to the owner is withdrawn here; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  ctx.requireOwner('answer', `withdrawing Q${q.no}`);
   if (!hasWords(a.get('why'))) throw new UsageError('--why needs the reason the question leaves his list', ctx.retry('--why "<why nothing needs his answer>"', { drop: ['why'] }));
   const why = a.get('why').trim();
   ctx.append([{ do: 'withdraw', question: q.id, why }]);

@@ -17,7 +17,7 @@ export const OWNER_ACTS = Object.freeze({
   owed: 'the table of what is owed outside',
   out: 'agreeing what goes out from a matter, for exactly its text',
   tick: 'his tick, or sending back what he did not tick',
-  answer: 'his answer to a question or another item on his list (not yet and now among them), and the act his pick does',
+  answer: 'his answer to a question or another item on his list (not yet, now and withdrawing a question among them), and the act his pick does',
   trace: "his answer to the board's first question: tracing its work from its goal, or taking it out",
   react: 'what the lead does with an event of the watch, which he agrees per board',
   form: 'marking a requirement as being about the form of the code, or taking the mark off',

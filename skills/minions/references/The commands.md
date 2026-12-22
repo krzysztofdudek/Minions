@@ -630,9 +630,9 @@ minions answer <Q> --take-back --note "…"
 
 #### `withdraw`
 
-Console, with no words of his. Withdraws an open question to the owner that nothing needs any more, with the reason: it leaves his list, and the cards it held are free of it. Nothing is answered and no decision of his is recorded. The engine withdraws such a question by itself and says why on its tick, once every card it holds stands under an agreed requirement, or an answer of his already decides what it asked. The question stays while a card still waits for his answer: a batch that came back after its last takeover, or what the engine of an older record asked him about a lead call.
+His words. Withdraws an open question to the owner that he says nothing needs any more, with the reason: it leaves his list, the cards it held are free of it and a later answer is refused. Nothing is answered and no decision of his is recorded. The session that leads the board records it; no agent of the board does, and the engine does not either: a question about open work stays on his list even when its cards stand under an agreed requirement or an earlier decision of his is close to it.
 
-`minions withdraw <Q> --why "<why nothing needs his answer>"`
+`minions withdraw <Q> --why "<why nothing needs his answer>" --words "…"`
 
 - `--why`: the reason, in words a stranger can read on `show`. Required.
 - A question that is answered, already withdrawn, or asked to the lead or to someone outside is refused.
