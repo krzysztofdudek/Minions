@@ -44,7 +44,7 @@ function totals(e, cmd) {
   e.ok(['add', 'invoices add up', '--c', '[see] the total adds up', '--words', 'make it']);
 }
 
-test('a question about open work stays on the owner\'s list when its cards stand under an agreed requirement and when an earlier decision of his is close to it', withEnv({}, (e) => {
+test("a question about open work stays on the owner's list when its cards stand under an agreed requirement and when an earlier decision of his is close to it", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'totals', '--c', '[see] the total adds up', '--words', 'make it']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'tak']);
