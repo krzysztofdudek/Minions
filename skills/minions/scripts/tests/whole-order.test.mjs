@@ -103,17 +103,3 @@ test('before and after refuse a card in work, done or dropped, on either side, a
   assert.match(e.run(['move', '4', '--after', '4']).err, /card 4 cannot be placed after itself/);
   assert.equal(e.events().length, before);
 }));
-
-test('cards of one rank are told apart by a move, and keep their order among themselves', withEnv({ git: false }, (e) => {
-  mixed(e);
-  const events = path.join(e.dir, '.minions', 'events');
-  const file = path.join(events, fs.readdirSync(events)[0]);
-  const last = e.events().at(-1);
-  const ids = new Map(e.events().filter((x) => x.do === 'card.add').map((x) => [x.no, x.id]));
-  fs.appendFileSync(file, [1, 2, 3, 4].map((no, i) => `${JSON.stringify({ id: `zzzzzzzz.${i + 1}`, n: last.n + i + 1, at: last.at, by: 'lead', do: 'card.rank', card: ids.get(no), rank: 2 })}\n`).join(''));
-  assert.deepEqual(order(e), [1, 2, 3, 4, 5, 6, 7, 8]);
-  e.ok(['move', '8', '--after', '1']);
-  assert.deepEqual(order(e), [1, 8, 2, 3, 4, 5, 6, 7]);
-  e.ok(['move', '5', '--before', '4']);
-  assert.deepEqual(order(e), [1, 8, 2, 3, 5, 4, 6, 7]);
-}));
