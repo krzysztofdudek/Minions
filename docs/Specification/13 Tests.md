@@ -36,6 +36,7 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 - `known-place` refuses a file under `tests/` that none of these folders takes.
 
 A new test goes straight into its folder. The rules hold only there, so a file takes them on when it moves in, and the files left in `tests/` itself are the ones not moved yet.
+A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves.
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
 Scenarios the suite must hold, each as its own test.

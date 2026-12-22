@@ -3344,11 +3344,12 @@ function revertInRecord(ctx, batch, why, repoDir) {
   const release = repoDir ? landLock(ctx, repoDir) : null;
   const lines = [];
   try {
+    if (repoDir) lines.push(...recoverLanding(ctx, repoDir, batch.repo ?? null));
     const b = ctx.board();
     const undo = undoTwins(ctx, batch);
     const reading = readingAgainKeys(b);
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }, ...undo.events]);
-    lines.unshift(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
+    lines.push(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
     lines.push(...undo.lines, ...revertedChanges(ctx, batch, reading));
     return lines;
   } finally {
@@ -3552,7 +3553,7 @@ function revertPr(ctx, batch, why, repoDir, named, message = null) {
   if (!change) throw new Refusal(`B${batch.no} not reverted: its reported tip ${short(batch.tip)} is gone from ${repoDir}, so the tool cannot tell its change apart from what ${short(batch.landed.commit)} holds`, `do: ask the owner how to take B${batch.no} back`);
   const branch = branchName(b, batch.repo ?? null, workName(b.cards.get(batch.cards[0]), 'revert-'), repoDir);
   const release = landLock(ctx, repoDir);
-  const lines = clearCheckouts(ctx, repoDir);
+  const lines = recoverLanding(ctx, repoDir, batch.repo ?? null);
   try {
     const wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
     let made = false;
