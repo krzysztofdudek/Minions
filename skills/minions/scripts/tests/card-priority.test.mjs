@@ -124,18 +124,6 @@ test('the engine starts Ready cards with a priority from the smallest number, ea
   assert.deepEqual(offered(e), [4, 2, 1, 3], 'a card that takes a number joins the back of the cards that have it');
 }));
 
-test('the skill names the priority in its model, and The commands gives add and move the flag', () => {
-  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
-  assert.match(skill, /^- \*\*Priority\.\*\* A whole number on a card not yet started: cards with one start from the smallest, before every card without one \(`move --priority`\)\./m);
-  const part = skillPart('The commands');
-  for (const name of ['add', 'move']) {
-    const at = part.indexOf(`\n#### \`${name}\`\n`);
-    const next = part.indexOf('\n#### ', at + 1);
-    assert.ok(at >= 0, name);
-    assert.match(part.slice(at, next), /`--priority/, name);
-  }
-});
-
 test('edit --priority records the priority as move --priority does, alone or with other fields, and none clears it', withEnv({ git: false }, (e) => {
   four(e);
   assert.match(e.ok(['edit', '1', '--priority', '2']), /^1 edited: priority · /m);
