@@ -288,6 +288,7 @@ test('a requirement or a card whose number no thing of the new board has keeps i
 // a requirement with a change the owner agreed, on its way with card 2
 function changing(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Every invoice shows the tax.', '--c', '[see] an invoice shows the tax', '--words', 'the tax on every invoice, I want that']);
   e.ok(['add', 'the rate on every invoice', '--from', '1', '--plain', 'The rate is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '2']);
