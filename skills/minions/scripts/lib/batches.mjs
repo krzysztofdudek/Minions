@@ -2522,7 +2522,7 @@ function recordedCheckouts(repoDir) {
 
 // the record is read and written under a lock that nothing holds while it waits for another, so the folders of checks that run side by side are all recorded
 function recordCheckout(repoDir, wt, add) {
-  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'), { waitMs: 10000, pidCheck: true });
+  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'));
   try {
     const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
     if (list.length) writeJson(checkoutRecord(repoDir), list);
