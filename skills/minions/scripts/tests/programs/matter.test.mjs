@@ -2,35 +2,32 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf, commitFile, git } from './helpers.mjs';
-import { setup, settle } from './engine-kit.mjs';
-import { fakeT3, presetTests } from './t3-workflow-kit.mjs';
+import { withEnv, script, wtOf, commitFile, git } from '../board.mjs';
+import { setup, settle } from '../engine-kit.mjs';
+import { fakeT3, presetTests } from '../t3-workflow-kit.mjs';
 
-import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
 const card = (e, no) => e.json(['show', String(no)]);
-const count = (e) => e.events().length;
 const PLAIN = 'The prices of the three suppliers stand side by side.';
 const NOTE = ['--result', 'record', '--c', '[see] each price has its source', '--plain', PLAIN];
 const OUTSIDE = /is a matter, work that does not change the product .*, and names requirement 3: a matter names no requirement and stands outside the tree; nothing is recorded/;
 
 // 1 the shop holds 2 invoices and 3 receipts; card 4 builds receipts
 function tree(e, init = []) {
-  e.ok(['init', 'a shop that sells', ...init, ...words]);
+  e.board('a shop that sells', [...init, ...words]);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up']);
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints']);
-  e.older(['add', 'print the footer', '--from', '3', '--plain', 'A footer.', '--c', '[see] the footer prints', ...words]);
+  e.ok(['add', '--under', '3.1', ...words]);
 }
 
 const refused = (e, args, what) => {
-  const before = count(e);
-  const r = e.run(args);
+  let r;
+  assert.equal(e.wrote(() => { r = e.run(args); }), false, `${args.join(' ')} records nothing`);
   assert.equal(r.code, 1, args.join(' '));
   assert.match(r.err, what);
-  assert.equal(count(e), before, `${args.join(' ')} records nothing`);
   return r.err;
 };
 
@@ -55,7 +52,7 @@ const matterOnBoard = (e) => {
     refused(e, ['edit', '6', '--from', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--related', '3'], OUTSIDE);
     refused(e, ['edit', '3', '--add-c', '[see] it prints in colour', '--with', '6'], /card 6 is a matter, work that does not change the product: a change of a requirement travels only with cards that build it/);
-    assert.match(refused(e, ['edit', '4', '--result', 'record', ...words], /card 4 is a matter.* names requirement 3/), /^try: .*--unfrom 3/m);
+    assert.match(refused(e, ['edit', '4', '--result', 'record', ...words], /card 4 brings the code to a requirement and holds no text: a matter has words of its own/), /^try: .*add "<title>" --result show/m);
     e.ok(['edit', '6', '--title', 'a note of all prices']);
     assert.equal(card(e, 6).title, 'a note of all prices', 'its words are its own to change');
 };
@@ -85,7 +82,7 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   e.ok(['requirements', 'export', dir]);
   assert.doesNotMatch(JSON.stringify(e.json(['requirements'])), /a note of prices|call the supplier/);
   const files = fs.readdirSync(dir, { recursive: true }).join('\n');
-  assert.match(files, /print the footer/);
+  assert.match(files, /receipts print \(criterion 1\)/);
   assert.doesNotMatch(files, /a note of prices|call the supplier/);
   const { none, tops, subs } = e.json(['board']).branches;
   assert.equal(none.cards, 2);
@@ -99,18 +96,18 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   const lines = (version) => e.json(['release', version]).leaves.map((x) => [x.no, x.group, x.cards]);
   assert.deepEqual(lines('0.1.0'), [[3, 'added', [4]]]);
   const note = e.ok(['release', '0.1.0', '--date', '2026-12-19']);
-  assert.match(note, /print the footer/);
+  assert.match(note, /receipts print/);
   assert.doesNotMatch(note, /prices|supplier/i);
 
   owner(e, ['release', '0.1.0', '--write']);
-  assert.deepEqual(e.events().findLast((x) => x.do === 'release').cards, [e.events().find((x) => x.do === 'card.add' && x.no === 4).id]);
+  assert.deepEqual(lines('0.1.0'), [[3, 'added', [4]]], 'the written release holds the card of the requirement and no matter');
   owner(e, ['add', 'tell the printer shop', '--for', 'owner', '--kind', 'defect', '--from', '4', '--plain', 'The paper is wrong.']);
   owner(e, ['tick', '7']);
   assert.deepEqual(lines('0.2.0'), [], 'a matter that came from the work of a requirement gives that requirement no line');
 }));
 
 test('a rule recorded with the owner\'s words lets a matter in as it is filed, and lets the lead accept one that waited before it', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'my household', ...words]);
+  e.board('my household', words);
   e.ok(['add', 'a note of old prices', '--area', 'prices', ...NOTE]);
   e.ok(['add', 'a note of rents', '--area', 'rents', ...NOTE]);
   owner(e, ['decide', 'notes of prices need no word of mine', '--scope', 'all', '--accepts', 'area:prices']);
@@ -118,9 +115,8 @@ test('a rule recorded with the owner\'s words lets a matter in as it is filed, a
   assert.equal(card(e, 1).column, 'ideas');
   refused(e, ['accept', '1', '2'], /card 2 is a matter/);
   e.ok(['accept', '1']);
-  const b = fold(e.events());
-  const { accepted } = b.find('card', 1);
-  assert.deepEqual([accepted.rule, accepted.by, b.label(accepted.decision)], ['decision', 'lead', 'D1']);
+  assert.match(e.ok(['show', '1']), /^accepted: decision \(lead\)$/m);
+  assert.deepEqual(e.json(['show', 'D1']).letIn.map((c) => c.no), [1, 3], 'rule D1 let in the card that waited and the new one');
 }));
 
 test('a matter an agent files waits for the owner, and a worker\'s report that holds a matter is refused', withEnv({}, (a) => {
@@ -128,9 +124,9 @@ test('a matter an agent files waits for the owner, and a worker\'s report that h
   const wt = wtOf(a.ok(['dispatch', '4']));
   commitFile(wt, 'footer.txt', 'f\n', '4: footer');
   const report = (found) => a.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: { state: 'done', proof: 'footer.txt' } }, found: [{ title: 'a note of fonts', plain: PLAIN, criteria: ['[see] written'], ...found }] }) });
-  const before = count(a);
-  for (const held of [{ result: 'record' }, { for: 'owner' }, { result: 'record', requirement: 3 }]) assert.match(report(held).err, /found entry 1 gives .*: work that does not change the product is no found entry: file it on its own, with .*add .*; nothing is recorded/);
-  assert.equal(count(a), before);
+  assert.equal(a.wrote(() => {
+    for (const held of [{ result: 'record' }, { for: 'owner' }, { result: 'record', requirement: 3 }]) assert.match(report(held).err, /found entry 1 gives .*: work that does not change the product is no found entry: file it on its own, with .*add .*; nothing is recorded/);
+  }), false);
   a.ok(['add', 'a note of fonts', '--result', 'record', '--plain', PLAIN, '--c', '[see] written', '--by', 'w1']);
   assert.equal(card(a, 5).column, 'ideas');
   owner(a, ['accept', '5']);
@@ -201,18 +197,17 @@ test("a matter on a board with a product is worked in the board's folder with no
     assert.match(brief, /This is a matter: it changes no product, so you get no copy of the product and no branch/);
     assert.doesNotMatch(brief, /Commit as you go|## Checks/);
     for (const [key, value] of [['commits', { [no]: [before[2]] }], ['landing_message', 'note'], ['test_rewrites', [{ test: 't', file: 'f', old: 'a', new: 'b' }]]]) {
-      const events = count(e);
-      const r = e.run(['report', batch, '-'], { cwd: place, input: inputOf({ [no]: { state: 'done', proof: 'written' } }, { [key]: value }) });
+      let r;
+      assert.equal(e.wrote(() => { r = e.run(['report', batch, '-'], { cwd: place, input: inputOf({ [no]: { state: 'done', proof: 'written' } }, { [key]: value }) }); }), false);
       assert.equal(r.code, 1, r.all);
       assert.match(r.err, new RegExp(`a matter changes no product: its report brings a change of the product \\("${key}"\\).*nothing is recorded\\n.*add .*--kind requirement`, 's'));
-      assert.equal(count(e), events);
     }
     e.ok(['cancel', batch, '--why', 'next']);
   }
 }));
 
 test("the result of a matter lies in the board's folder as it is written, with no side copy, and its report meets its [run] criteria with no run of any check", withEnv({}, (e) => {
-  e.ok(['init', 'a shop', '--check', 'fast=node -e "process.exit(1)"', ...words]);
+  e.board('a shop', ['--check', 'fast=node -e "process.exit(1)"', ...words]);
   owner(e, ['add', 'a note of prices', '--result', 'record', '--plain', PLAIN, '--c', '[run] the note holds the prices']);
   const place = wtOf(e.ok(['dispatch', '1']));
   fs.writeFileSync(path.join(place, 'Prices.md'), 'prices\n');
@@ -220,11 +215,11 @@ test("the result of a matter lies in the board's folder as it is written, with n
   assert.match(out, /^B1 recorded: nothing was merged into main · cards 1 done$/m);
   assert.equal(fs.readFileSync(path.join(place, 'Prices.md'), 'utf8'), 'prices\n');
   assert.match(e.ok(['show', '1']), /the note holds the prices: met by the report of w1: Prices\.md/);
-  assert.deepEqual(e.events().filter((x) => x.do === 'run'), []);
+  assert.deepEqual(e.json(['list', 'runs']).runs, []);
 }));
 
 test('a matter to show and one to record on a board in a plain folder are offered and can be started', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'my household', ...words]);
+  e.board('my household', words);
   owner(e, ['add', '--tag', 'feature:work', 'a mock of the shelf', '--result', 'show', '--plain', PLAIN, '--c', '[see] the shelf is shown']);
   owner(e, ['add', '--tag', 'feature:work', 'a note of rents', '--result', 'record', '--plain', PLAIN, '--c', '[see] the rents are listed']);
   e.ok(['set', 'engine.tags', 'feature:work', ...words]);
@@ -236,7 +231,7 @@ test('a matter to show and one to record on a board in a plain folder are offere
 }));
 
 test('a review of a matter names what changed in the folder it was worked in', withEnv({}, (e) => {
-  e.ok(['init', 'a shop', ...words]);
+  e.board('a shop', words);
   owner(e, ['add', 'a note of prices', '--class', 'critical', '--result', 'record', '--plain', PLAIN, '--c', '[see] the prices are there']);
   const place = wtOf(e.ok(['dispatch', '1']));
   fs.writeFileSync(path.join(place, 'Prices.md'), 'prices\n');
@@ -264,7 +259,7 @@ test('the engine asks T3 for no worktree of the product for the agent of a matte
   presetTests(e);
   t.mode('cancelled');
   e.ok(['add', '--tag', 'feature:work', 'a note of prices', '--result', 'record', '--c', '[see] ok', '--plain', PLAIN, '--words', 'w']);
-  e.ok(['_engine', '--once']);
+  e.round();
   await settle(e);
   const [start] = t.starts();
   const source = fs.readFileSync(path.join(t.workflows, 'minions-agent.ts'), 'utf8');

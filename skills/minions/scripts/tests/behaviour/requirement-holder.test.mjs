@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 
-// taken out of tracing, the board accepts a card under no requirement as before: the holders are under test here
+// no card stands under the holder's tree until a test files one: the holders are under test here
 function board(e) {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
@@ -51,10 +50,10 @@ test('a landing marks neither a holder nor the requirements under it to re-prove
   tree(e);
   e.ok(['tick', '2', '--words', 'seen']);
   e.ok(['tick', '3', '--words', 'seen']);
-  e.ok(['add', 'the header', '--plain', 'Every page shows a header.', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--words', 'w']);
   const out = land(e, 4, 'header.txt');
   assert.doesNotMatch(out, /re-prove/);
-  assert.ok(!e.events().some((x) => x.do === 'batch.land' && x.reprove), 'the landing records no mark');
+  assert.equal('reprove' in e.json(['show', e.json(['show', '4']).batch]).landed, false, 'the landing records no mark');
   const after = e.json(['show', '1']);
   assert.equal(after.stage, 'delivered');
   assert.equal('reprove' in after.delivery, false);
@@ -72,7 +71,7 @@ test('the gate counts the requirements under a holder that are not delivered, no
   gate = e.run(['gate']);
   assert.match(gate.out, /^not delivered, holding nothing: 1 requirement$/m);
   e.ok(['tick', '3', '--words', 'seen']);
-  e.ok(['add', 'the header', '--tag', 'billing', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--tag', 'billing', '--words', 'w']);
   land(e, 4, 'header.txt');
   e.ok(['see', '4', '--note', 'looked', '--by', 'tester']);
   gate = e.run(['gate', '--tag', 'billing']);

@@ -1,19 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, agreedBySession } from './helpers.mjs';
+import { withEnv } from '../board.mjs';
 
 const stage = (e, no) => e.json(['show', String(no)]).stage;
 
-// 1 is the owner's top; under it the session agreed 2 and 3 below 2, as an older board's record holds, and 4 by his words; 5 is work cut from 2
+// 1 is the owner's top; under it 2 and 3 below 2 wait for him, and 4 is agreed by his words; 5 is work cut from 4
 function board(e) {
-  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=true']);
+  e.board('g', ['--check', 'fast=true']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] the tax is shown', '--words', 'agreed']);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '1', '--c', '[run] each line has its tax', '--plain', 'Each line of an invoice shows its own tax.']);
-  agreedBySession(e, 2);
   e.ok(['add', 'the tax rounded per line', '--kind', 'requirement', '--from', '2', '--c', '[see] rounded', '--plain', 'The tax of each line is rounded.']);
-  agreedBySession(e, 3);
   e.ok(['add', 'the tax in words', '--kind', 'requirement', '--from', '1', '--c', '[see] written out', '--plain', 'The tax is written out in words.', '--words', 'tak']);
-  e.older(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--under', '4.1', '--area', 'a', '--words', 'w']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   e.ok(['probe', '2', '--test', 'each line taxed', '--criterion', '1']);
 }
@@ -21,7 +19,6 @@ function board(e) {
 test('the tree view and next show each proposed requirement under its branch as waiting for the owner, grouped by branch, and one answer agrees a branch', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'the tax in two languages', '--kind', 'requirement', '--from', '4', '--c', '[see] both languages', '--plain', 'The tax in words is written in two languages.']);
-  e.ok(['requirements', '--demote']);
 
   const tree = e.ok(['requirements']);
   assert.match(tree, /^ {2}2 · the tax per line · requirement, proposed, waits for the owner/m);
