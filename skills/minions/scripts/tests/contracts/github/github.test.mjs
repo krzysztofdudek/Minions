@@ -117,11 +117,11 @@ const QUESTIONS = [
 ];
 
 const SHA = 'a'.repeat(40);
-const ADDRESS = 'https://github.com/o/r/pull/3';
+const ADDRESS = 'https://github.example/o/r/pull/3';
 const SUBJECTS = { finished: { headSha: SHA, headBranch: 'main' }, failed: 8, pullRequest: ADDRESS };
 
 function world() {
-  const run = (databaseId, conclusion) => ({ databaseId, name: 'ci', workflowName: 'CI', headSha: SHA, headBranch: 'main', status: 'completed', conclusion, createdAt: '2026-01-01T00:00:00Z', url: `https://github.com/o/r/actions/runs/${databaseId}` });
+  const run = (databaseId, conclusion) => ({ databaseId, name: 'ci', workflowName: 'CI', headSha: SHA, headBranch: 'main', status: 'completed', conclusion, createdAt: '2026-01-01T00:00:00Z', url: `https://github.example/o/r/actions/runs/${databaseId}` });
   return {
     runs: [run(8, 'failure'), run(7, 'success')],
     jobs: { 8: [{ databaseId: 81, name: 'test', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }] },
