@@ -212,7 +212,7 @@ let runs = 0;
 
 const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
 
-function runTests({ scratch, dir, file, limit, env = {}, args = [] }) {
+function runTests({ scratch, dir, file, limit, env = {} }) {
   const mark = `${process.pid}-${++runs}`;
   const report = path.join(scratch, `report-${runs}.jsonl`);
   const tmp = path.join(scratch, 'tmp', String(runs));
@@ -222,7 +222,7 @@ function runTests({ scratch, dir, file, limit, env = {}, args = [] }) {
   const reporter = pathToFileURL(path.join(scratch, 'reporter.mjs')).href;
   const started = process.hrtime.bigint();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--test', `--test-timeout=${limit}`, `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', ...args, `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
+    const child = spawn(process.execPath, ['--test', `--test-timeout=${limit}`, `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
     live.add({ child, mark });
     let killed = false;
     let heard = 0;
@@ -356,7 +356,7 @@ async function underFault(scratch, fault, side, limit) {
   const text = fs.readFileSync(target, 'utf8');
   fs.writeFileSync(target, text.slice(0, fault.at) + fault.to + text.slice(fault.at + fault.was.length));
   try {
-    return await runTests({ scratch, dir: side.dir, file: side.file, limit, args: ['--test-force-exit'] });
+    return await runTests({ scratch, dir: side.dir, file: side.file, limit });
   } finally {
     fs.writeFileSync(target, text);
   }
@@ -424,8 +424,9 @@ async function compare(options, scratch) {
     for (const name of now.red) caughtByNew.add(name);
     for (const name of was.red) caughtByOld.add(name);
     if (was.red.size) caught += 1;
-    const ranAll = after.names.every((name) => now.red.has(name) || now.green.has(name));
-    if (o.killed && !n.killed && ranAll && !now.red.size) lost.push(`lost: no test of the new version turns red, and the old version never ended: ${spot(fault)}`);
+    const heard = (state, names) => names.every((name) => state.red.has(name) || state.green.has(name));
+    const ranAll = heard(now, after.names);
+    if (o.killed && !n.killed && !heard(was, before.names) && ranAll && !now.red.size) lost.push(`lost: no test of the new version turns red, and the old version never ended: ${spot(fault)}`);
     const nothing = [];
     for (const name of before.names) {
       const kept = after.passes.has(name);
@@ -442,7 +443,7 @@ async function compare(options, scratch) {
   }
   out.push(...lost);
   if (fewer) out.push(`lost: the new version runs ${after.assertions} assertions, the old one ran ${before.assertions}`);
-  for (const fault of aside) out.push(`set aside, neither version ended: ${spot(fault)}`);
+  for (const fault of aside) out.push(`neither version ended: ${spot(fault)}`);
   for (const { fault, nothing } of uncompared) {
     const which = nothing.length === before.names.length && nothing.length > 1 ? `all ${nothing.length} tests` : nothing.map((n) => `"${n}"`).join(', ');
     out.push(`compared nothing under ${spot(fault)}: ${which}`);

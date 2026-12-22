@@ -163,7 +163,7 @@ test('the tests behind one that waits for what a fault broke still run and are c
 });
 
 test('a run that is cut keeps what ran before and compares nothing for the rest', (t) => {
-  const loops = "test('loops', () => { while (ready(1) !== 'yes'); });\n";
+  const loops = "test('loops', async () => { await new Promise((r) => setTimeout(r, 500)); while (ready(1) !== 'yes'); });\n";
   const run = ready(t, `${SAYS_YES}${loops}${EMPTY}`);
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /faults planted, 1 caught by the old version$/m);
