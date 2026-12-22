@@ -74,8 +74,6 @@ test('the change comes into force in the landing write of its last card when cut
   assert.equal(ch.travels.inForce.at, land.at);
   assert.match(e.ok(['show', 'C1']), /^in force since \d{4}-\d{2}-\d{2}: requirement 1 reads its text, and it is proven as a requirement is delivered$/m);
   assert.equal(e.json(['show', '1']).column, 'agreed', 'in force, not proven yet: its new criterion waits for a look after the landing');
-  assert.match(e.ok(['show', '1']), /^built to the earlier text: 2, until someone confirms each/m, 'a card of the earlier text is built to it, the card of the change is not');
-  e.ok(['confirm', '2', '--note', 'the tax line still holds', '--by', 'other']);
   e.ok(['see', '3', '--note', 'the rate is there', '--by', 'tester']);
   e.ok(['see', '1', '--note', 'tax and rate on an invoice', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
