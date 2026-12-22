@@ -44,6 +44,9 @@ An earlier report named these. Each later report keeps one until it withdraws it
 ## What it stands on                     (only for a batch that stands on another's pull request, 7.7.1 item 8)
 B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch starts from its branch <branch> at <commit>: …
 
+## Answered questions about your cards (only when an answer that is not the owner's reaches a card of the brief and no line above quotes it)
+- card 12 · Q3: "<the question>" answered by the lead: "<the answer>"
+
 ## Rules in force for you
 - D4 (owner: "<words>"): <text>
 - D6 (lead) [tag release:2.2.0 › feature:x]: <text>

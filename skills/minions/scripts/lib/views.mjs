@@ -1,4 +1,5 @@
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
+import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
@@ -551,6 +552,8 @@ export function requirementLines(ctx, c) {
     }
     if (r.earlier.length) out.push(`built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")`);
   }
+  const answered = rulelessLines(b, [c]);
+  if (answered.length) out.push('answered questions, no rules:', ...answered.map((l) => `  ${l.slice(2)}`));
   for (const r of b.requirementsOf(c)) {
     if (builtToEarlier(c, r)) out.push(`built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now (${ctx.m} confirm ${c.no} --note "…")`);
   }
