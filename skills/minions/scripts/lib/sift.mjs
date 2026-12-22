@@ -1,3 +1,4 @@
+import { siftLog, writeLog } from './logs.mjs';
 import { spawnSync } from './spawns.mjs';
 import { randomUUID } from 'node:crypto';
 import { clockMs, realMs } from './clock.mjs';
@@ -98,6 +99,7 @@ export function ask(ctx, { task, on, state, questions, extra = {} }, who) {
   const asked = Object.keys(questions).length;
   const got = call(ctx, { state, questions });
   const [e] = ctx.append([{ do: 'sift', task, on, ...extra, asked, answers: got.answers ?? {}, tokens: got.tokens ?? null, secs: got.secs, ...(got.failed ? { failed: got.failed } : {}), ...(got.refused ? { refused: got.refused } : {}) }], who);
+  writeLog(ctx.root, siftLog(e), JSON.stringify({ asked: { state, questions }, got }, null, 2));
   return e;
 }
 

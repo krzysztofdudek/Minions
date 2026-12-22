@@ -9,6 +9,7 @@ import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { WORKFLOW_SOURCE } from '../lib/t3flow.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
 import { fakeT3, drive, agentLog, presetTests } from './t3-workflow-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
   const t = fakeT3(e);
@@ -95,7 +96,7 @@ test('t3-workflow: a worker whose time limit is up while its thread still works 
   e.ok(['set', 'runner.worker.timeout', '20', '--words', 'a limit that outlasts a slow start']);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const log = logPath(e.dir, 'A1.log');
   const over = () => fs.existsSync(log) && /^minions: the time limit is up, but its thread in T3 still works/m.test(agentLog(e, 1));
   const deadline = Date.now() + PATIENCE;
   while (!over()) {
