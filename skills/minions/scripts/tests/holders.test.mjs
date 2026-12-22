@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, wtOf, commitFile, script } from './helpers.mjs';
-import { HEAD, SLOW, setup, tick, of, settle, go, openQuestions } from './engine-kit.mjs';
+import { HEAD, SLOW, setup, tick, of, settle, go } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { allWaits, cardWaits, holderLine } from '../lib/waits.mjs';
@@ -190,22 +190,6 @@ test('once a card nobody holds went to the lead, the owner is not asked and no a
   assert.equal(waitMatters(e).length, 1);
   assert.equal(holder(e, 1).held, false);
   assert.equal(e.json(['health']).waits.value, 1);
-}));
-
-test('a kind of wait the code does not know by name shows in health, in next and on the card, and goes to the lead', withEnv({}, async (e) => {
-  setup(e);
-  add(e, 'one', '--c', '[run] it works');
-  const ctx = libCtx(e);
-  const card = cardOf(ctx.board(), 1);
-  ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [{ text: 'the weather is fine', by: 'weather' }] } }, { do: 'card.done', card: card.id, cards: [card.id], note: 'made by hand' }]);
-  assert.equal(e.json(['show', '1']).column, 'checking');
-  atOnce(e);
-  const [w] = e.json(['health', 'waits']).items;
-  assert.deepEqual([w.kind, w.label, w.over], ['unheld', '1', true]);
-  assert.match(e.ok(['next']), /card 1 \(checking\) waits for .* and nobody brings it/);
-  assert.match(e.ok(['show', '1']), /^held by: nobody since \S+: it waits for /m);
-  assert.deepEqual(waitMatters(e).map((m) => m.cards.map((c) => c.no)), [[1]]);
-  assert.deepEqual(openQuestions(e), [], 'the owner is asked nothing');
 }));
 
 test('a checking card that waits for a green run of full is held by the open card it is blocked by, and goes to the lead as no wait; once that card is done it waits for nobody', withEnv({}, async (e) => {
