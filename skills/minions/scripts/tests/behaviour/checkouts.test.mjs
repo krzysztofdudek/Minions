@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, imageOf } from './helpers.mjs';
-import { removeWorktree, releaseBatchEnvironment } from '../lib/batches.mjs';
+import { withEnv, script, git, commitFile, imageOf } from '../board.mjs';
+import { removeWorktree, releaseBatchEnvironment } from '../../lib/batches.mjs';
 
 function setup(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w']);
+  e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  return e.card('make it', '[see] it works', ['--words', 'w']);
 }
 
 function checkout(e, name, { branch = null } = {}) {
@@ -17,7 +17,7 @@ function checkout(e, name, { branch = null } = {}) {
 }
 
 test('health: lists the T3 checkouts that no batch names, with whether each holds changes that exist nowhere else, and removes none', withEnv({}, (e) => {
-  setup(e);
+  const card = setup(e);
   const clean = checkout(e, 't3-aaaaaaaa-0000000000000001');
   const dirty = checkout(e, 't3-aaaaaaaa-0000000000000002');
   fs.writeFileSync(path.join(dirty, 'notes.txt'), 'half a thought\n');
@@ -26,7 +26,7 @@ test('health: lists the T3 checkouts that no batch names, with whether each hold
   const kept = checkout(e, 't3-aaaaaaaa-0000000000000004', { branch: 'feat/kept' });
   commitFile(kept, 'made.txt', 'x\n', 'a commit on its own branch');
   const named = checkout(e, 't3-aaaaaaaa-0000000000000005', { branch: 'feat/named' });
-  e.ok(['dispatch', '1', '--bring']);
+  e.ok(['dispatch', String(card), '--bring']);
   e.ok(['brief', 'B1'], { cwd: named });
   const plain = checkout(e, 'plain-checkout', { branch: 'feat/plain' });
 
