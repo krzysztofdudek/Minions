@@ -2,7 +2,7 @@
 import { runLogFile } from './carried.mjs';
 import { readText } from './util.mjs';
 import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
-import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
+import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText, codeUnreadLine } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend, commitsReleasedOver, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
@@ -40,7 +40,9 @@ import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText
 import { owedLines, openDuties, dutyJson, momentText, itemLine, itemLines, itemJson, onOneLine } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { driftOf } from './drift.mjs';
-import { placesOf, waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
+import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
+import { placesOf } from './places.mjs';
+import { unreadText } from './history.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
@@ -718,7 +720,7 @@ export function batchLine(ctx, x) {
 
 function placesLines(p) {
   const of = (cards) => `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}`;
-  const unread = p.unread ? [`places: unread, git could not read the commits of ${of(p.unreadCards)}: ${p.unread}`] : [];
+  const unread = p.unread ? [`places: ${unreadText(p.unread, ` of ${of(p.unreadCards)}`)}`] : [];
   if (!p.files.length) return p.unread ? unread : ['places: none yet'];
   return [...unread, `${p.unread ? 'places git could read' : 'places'}: ${plural(p.files.length, 'file')}, changed by the commits of ${of(p.cards)}`, ...p.files.map((f) => `  ${f}`)];
 }
@@ -1704,8 +1706,9 @@ export function gate(ctx, tag) {
     const o = outsideTree(ctx, { repo: null });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
+    if (!o.code.measured) lines.push(codeUnreadLine(o));
     // which entries a landing opened was known only while landings took the lists; a record with no take has one report, the counts above
-    const { fresh, older } = b.outsideTaken ? splitOutside(b, o.entries) : { fresh: [], older: [] };
+    const { fresh, older } = b.outsideTaken ? splitOutside(b, o.code.measured ? o.entries : o.entries.filter((x) => x.kind !== 'code')) : { fresh: [], older: [] };
     if (fresh.length) {
       lines.push(`not in the tree, opened since the rule took hold, holding nothing: ${plural(fresh.length, 'entry', 'entries')}`);
       for (const e of fresh.slice(0, 12)) lines.push(`  ${e.handle} · ${entryOpenedText(b, e.opened)}`);

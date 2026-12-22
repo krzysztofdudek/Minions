@@ -40,7 +40,7 @@ import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { doorOn, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
-import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
+import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
 import { foundForm } from './found.mjs';
@@ -504,7 +504,7 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
   const touching = changesIn(ctx, wt, from, tip) ?? [];
   const others = batch.here ? broughtByOthers(b, batch, wt, tip, touching) : new Set();
   const mine = new Set(touching.map((c) => c.hash).filter((h) => !others.has(h)));
-  const own = revList(wt, ['--no-merges', `${from}..${tip}`, ...below]).filter((h) => mine.has(h));
+  const own = [...revList(wt, ['--no-merges', `${from}..${tip}`, ...below]).filter((h) => mine.has(h)), ...mergedByHand(b, batch, wt, from, tip, below)];
   const since = new Set(batch.base ? revList(wt, [`${batch.base}..${tip}`]) : own);
   const out = {};
   const named = new Set();
@@ -525,6 +525,17 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
   const done = Object.entries(cards).filter(([, v]) => v.state === 'done').map(([id]) => id);
   for (const sha of own) if (!named.has(sha)) for (const id of done) put(id, sha);
   return out;
+}
+
+// The commits of a branch that somebody merged into the target before a report named them. Only a merge commit tells them from what the branch took over from the
+// target: they stand on the branch's own line and not on the target's.
+function mergedByHand(b, batch, wt, from, tip, below) {
+  if (batch.here || !batch.base) return [];
+  const held = revList(wt, ['--first-parent', '--no-merges', `${batch.base}..${tip}`, ...below]).filter((h) => isAncestor(wt, h, from));
+  if (!held.length) return [];
+  const line = new Set(revList(wt, ['--first-parent', `${batch.base}..${from}`]));
+  const named = new Set([...b.batches.values()].flatMap((x) => [...servesOf(x).keys()]));
+  return held.filter((h) => !line.has(h) && !named.has(h));
 }
 
 // the cards whose criteria someone changed since the batch's last report, each with the latest change
@@ -1708,11 +1719,7 @@ function joinBatch(ctx, batch, wt, tip, reported) {
     return files.length ? { conflict: files } : { refused: hookSaid(r) };
   }
   const commit = head(wt);
-  const pairs = rebasedPairs(wt, `${tip}..${reported}`, `${tip}..${commit}`);
-  const before = servesOf(batch);
-  const commits = {};
-  for (const [old, made] of pairs) for (const id of before.get(old) ?? []) (commits[id] ??= []).push(made);
-  return { commit, commits };
+  return { commit, commits: remadeCommits(batch, wt, `${tip}..${reported}`, `${tip}..${commit}`) };
 }
 
 // git exits 1 when a commit hook refuses the commit, and 128 when git itself fails (a signature, an identity)
@@ -1857,7 +1864,8 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const later = afterLanding(ctx.root, b, batch);
   const nowBatch = b.batches.get(batch.id);
   const renames = nowBatch.reports.at(-1)?.renames ?? [];
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
+  const account = landedAccount(b, nowBatch, repoDir, { commit, from, made: commits });
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold: account.untold, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -3011,6 +3019,20 @@ function landedRange(b, repoDir, batch, commit, green) {
   return [batch.base, commit];
 }
 
+// the commits a squash or a rebase of the pull request put on the target in the place of the reported ones, by the cards they serve: the one that completed the
+// batch's work, and those right below it that hold nothing but that work; null when the target holds the reported ones
+function madeByForge(repoDir, batch, commit) {
+  if (isAncestor(repoDir, batch.tip, commit)) return null;
+  const whole = treeOf(repoDir, commit);
+  let from = commitInfo(repoDir, commit)?.parents[0] ?? null;
+  for (let info = from && commitInfo(repoDir, from); info?.parents.length === 1 && !isAncestor(repoDir, from, batch.tip) && mergedTree(repoDir, info.parents[0], batch.tip) === whole; info = commitInfo(repoDir, from)) from = info.parents[0];
+  const base = git(repoDir, ['merge-base', batch.tip, commit], { allowFail: true }).out || batch.base;
+  if (!from) return null;
+  const count = (range) => revList(repoDir, ['--no-merges', range]).length;
+  if (count(`${from}..${commit}`) === 1 && count(`${base}..${batch.tip}`) > 1) return Object.fromEntries(batch.active.map((id) => [id, [commit]]));
+  return remadeCommits(batch, repoDir, `${base}..${batch.tip}`, `${from}..${commit}`);
+}
+
 function landPr(ctx, batch, opts) {
   const lines = [];
   try {
@@ -3093,7 +3115,7 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
   if (back) return back;
   const [from, to] = landedRange(ctx.board(), repoDir, batch, commit, greenHere);
   const prot = withMarkers(protection(repoDir, from, to, landSize, protectRules(ctx.board().config)), conflictMarkers(repoDir, from, to), batch);
-  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away, changed: filesIn(repoDir, [[from, to]]) });
+  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away, commits: madeByForge(repoDir, batch, commit), changed: filesIn(repoDir, [[from, to]]) });
   res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
   res.lines.push(...stackedLines(ctx, batch));
   return { ...res, lines: [...lines, ...res.lines] };

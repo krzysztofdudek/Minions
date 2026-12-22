@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, commitFile, wtOf, git, markRunnable } from '../board.mjs';
+import { KILLED, cutShallow, withGit } from '../places-kit.mjs';
 
 const TAX = `export function taxOf(amount, rate) {
   const rounded = Math.round(amount * rate);
@@ -179,4 +180,35 @@ test('a brief the map cannot answer in time names the command for the lines, and
     delete process.env.MINIONS_TEST_GIT_PATH;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}));
+
+test('in a shallow clone that was cut above the work of a requirement, its lines are unread in the map and in the brief, never none and never written before the board', withEnv({}, (e) => {
+  board(e);
+  land(e, 2, { 'src/money.mjs': TAX });
+  const rate = file(e, 2);
+  e.ok(['dispatch', String(rate)]);
+  const batch = batchOf(e, rate);
+  cutShallow(e.dir);
+  const reason = 'unread, git could not read the commits: .*(shallow|bad object).*';
+  const map = e.ok(['impact', '2', '--lines']);
+  assert.match(map, new RegExp(`^its lines: ${reason}$`, 'm'));
+  assert.doesNotMatch(map, /none of what its cards brought/);
+  assert.match(e.ok(['brief', batch]), new RegExp(`^requirement 2 · invoices show the tax: its lines are ${reason}impact 2 --lines$`, 'm'));
+  assert.match(e.ok(['impact', 'src/money.mjs:2']), /^line 2: unread: the clone is shallow, so git cannot tell what brought it$/m);
+  const whole = e.ok(['impact', 'src/money.mjs', '--lines']);
+  assert.match(whole, /^unread, the clone is shallow, so git cannot tell what brought it: 4 lines: 1-4$/m);
+  assert.doesNotMatch(whole, /written before the board/);
+}));
+
+test('when git is killed while the lines are read, they are unread with the reason, never none', { skip: process.platform === 'win32' }, withEnv({}, (e) => {
+  board(e);
+  land(e, 2, { 'src/money.mjs': TAX });
+  for (const call of ['blame', 'ls-tree', 'log']) {
+    withGit([call], KILLED, () => {
+      const map = e.ok(['impact', '2', '--lines']);
+      assert.match(map, new RegExp(`^its lines: unread, git could not read the commits: git ${call} gave no answer`, 'm'), call);
+      assert.doesNotMatch(map, /^no line /m);
+    });
+  }
+  withGit(['blame'], KILLED, () => assert.match(e.ok(['impact', 'src/money.mjs', '--lines']), /^file src\/money\.mjs on main: its lines are unread, git could not read the commits: git blame gave no answer/m));
 }));

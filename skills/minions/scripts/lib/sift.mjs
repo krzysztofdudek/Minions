@@ -7,7 +7,8 @@ import { parseLabel } from './ids.mjs';
 import { criterionText } from './input.mjs';
 import { oneRef } from './refs.mjs';
 import { candidatesOf, candidateCriteria } from './candidates.mjs';
-import { placesOf } from './requirements.mjs';
+import { placesOf } from './places.mjs';
+import { unreadText } from './history.mjs';
 import { changedSinceAgreed } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { treeIndex, homeOf, fixedHome } from './tree.mjs';
@@ -1018,7 +1019,7 @@ export function cmdSift(ctx) {
     const c = ctx.resolve(raw, ['card']);
     if (c.kind === 'requirement' && !c.beyond && !c.argues) {
       const got = siftCode(ctx, c);
-      if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are unread: git could not read its cards' commits: ${got.unread}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+      if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.unread, ' of its cards')}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
       if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${b.branchOf(c.repo ?? null)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       const nb = ctx.board();

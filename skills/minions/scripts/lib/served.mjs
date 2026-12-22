@@ -326,9 +326,9 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
 }
 
 // what a landing records for each card: what it served with the version of its text, its commits, and the tests named on each criterion it brought
-export function servedRecord(b, batch) {
+export function servedRecord(b, batch, account) {
   const rep = batch.reports.at(-1) ?? null;
-  const commits = rep?.commits ?? {};
+  const commitsOf = (id) => [...new Set([...(account.stood?.[id] ?? []), ...(account.commits?.[id] ?? [])])];
   const along = new Set(batch.active);
   const renames = rep?.renames ?? [];
   const after = (owner, index, tests) => tests.map((t) => renames.find((r) => r.card === owner && r.criterion === index && r.from === t)?.to ?? t);
@@ -345,7 +345,7 @@ export function servedRecord(b, batch) {
     };
     for (const x of broughtCriteria(b, card, along)) put(x.owner.id, x.index, b.namedTests(x.owner, x.index)?.tests ?? []);
     for (const p of rep?.placed ?? []) if (p.card === id) put(p.owner, p.criterion, [...(b.namedTests(b.cards.get(p.owner) ?? { named: null }, p.criterion)?.tests ?? []), ...p.tests]);
-    out[id] = { ...servedOf(b, card), commits: Array.isArray(commits[id]) ? commits[id] : [], tests: [...items.values()] };
+    out[id] = { ...servedOf(b, card), commits: commitsOf(id), tests: [...items.values()] };
   }
   return out;
 }
