@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## He answers by name
 
-The page records nothing, except on the hub's To release list, where he agrees or turns down a text that goes out himself (`via` board; do not record it again): he reads what waits on him (`N wait on you` on the wall, For you on the hub) and answers you in the chat. Each thing that waits on him has one name, the same on the page, in `minions owner` and at the session start: a question its label (`Q31`), a tick, an idea (a proposed requirement too) and his own task the number of the card (`156`), a pull request its batch (`B12`), a change above its label (`C1`), a proposed pruning its label (`X1`).
+He reads what waits on him in the chat, from `minions owner`, and answers you there. Each thing that waits on him has one name, the same in `minions owner` and at the session start: a question its label (`Q31`), a tick, an idea (a proposed requirement too) and his own task the number of the card (`156`), a pull request its batch (`B12`), a change above its label (`C1`), a proposed pruning its label (`X1`).
 
 Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"`, which the table leaves out; with his words, `defer`, `drop`, `reopen` and `change drop` need no `--why`, and `prune drop` still does. `show C<n>` says which of the two kinds of change below a change is.
 
@@ -22,7 +22,7 @@ Record a message of his shaped `<name>: <answer>` as the core says, under Asking
 | `157: drop` · `157: bring back` (a card on his daily line) | `drop 157` · `reopen 157` |
 | `turn the engine on` | `engine on`, after the checks in [Leaving it to the engine](<Leaving it to the engine.md>) |
 
-A pull request he merges where it is hosted. The page lists what was answered today as you recorded it, so he checks your record there.
+A pull request he merges where it is hosted. `minions owner` and the state of the board list what was answered today as you recorded it, so your record is checked there.
 
 ## Reading an answer against its default
 

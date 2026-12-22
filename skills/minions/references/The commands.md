@@ -79,15 +79,15 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 
 #### `board`
 
-Anyone. Prints every card by column (ideas, ready, his own, doing, checking, the last ten done, parked, and the requirements with the cards cut from them), or the JSON the board page reads. Use it for the whole picture in text or for a script; `next` gives the moves, `plan` the order.
+Anyone. Prints every card by column (ideas, ready, his own, doing, checking, the last ten done, parked, and the requirements with the cards cut from them), or the state as JSON. Use it for the whole picture in text or for a script; `next` gives the moves, `plan` the order.
 
 `minions board [--json]`
 
-- `--json`: prints the page's JSON instead of text.
+- `--json`: prints the state as JSON instead of text.
 
 #### `plan`
 
-Anyone. Prints the outline of the work as the board page shows it: cards grouped by tag family, request or area, in the order work would take them. Use it to speak of the same groups and cards the owner sees.
+Anyone. Prints the outline of the work: cards grouped by tag family, request or area, in the order work would take them. Use it to speak of the same groups and cards the owner sees.
 
 ```
 minions plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]
@@ -98,7 +98,7 @@ minions plan --changes [--tag <tag>]
 - `--tag <tag>`: keeps the cards that carry the tag, in the outline and in `--changes`.
 - `--done`: lists the done cards; by default each group shows them as one line.
 - `--changes`: prints what changed in the plan since the start of today, each changed row with its marks (reworded, moved, accepted, new, dropped). Takes no `--by` or `--done`.
-- `--json`: prints what the page reads.
+- `--json`: prints the outline as data.
 
 #### `rules`
 
@@ -139,7 +139,7 @@ minions watch thread here|<thread>|--off
 
 - `--for <minutes>`: with nothing new for that long it ends and says how to start it again; the next run prints what came meanwhile. Default 25, below the half hour after which agent hosts stop a command left in the background.
 - `events`: lists each event of the watch and what it covers.
-- `thread here|<thread>`: the board's lead thread on this machine, the T3 thread the hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `init` sets it to the thread of the session that runs it; a board with none set (one started outside T3, or before `init` set it) shows setting it as the first move of `next` and on its page. Set by the console. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. Naming it sends nothing for what waited before: its answer says how many things wait and where the board's page is. While the lead has run no command since the last message, new events wait for the next one, which goes once the lead has run a command, or once `lead.silent` minutes (60 by default) have passed since that message: then all that waits goes in one message. The board's page and the hub show since when the lead is silent and how many things wait for it. `--off` stops it; no argument says which thread is set.
+- `thread here|<thread>`: the board's lead thread on this machine, the T3 thread the hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `init` sets it to the thread of the session that runs it; a board with none set (one started outside T3, or before `init` set it) shows setting it as the first move of `next`. Set by the console. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. Naming it sends nothing for what waited before: its answer says how many things wait. While the lead has run no command since the last message, new events wait for the next one, which goes once the lead has run a command, or once `lead.silent` minutes (60 by default) have passed since that message: then all that waits goes in one message. The board's state and the hub show since when the lead is silent and how many things wait for it. `--off` stops it; no argument says which thread is set.
 
 #### `owner`
 
@@ -166,7 +166,7 @@ Anyone. Prints the counts and medians of the board's work: cards by column and k
 
 #### `pace`
 
-Anyone. Prints how much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. A card counts as done at the moment it landed, or was declared done when it never landed. The board page shows the same line at the top of its wall, for the whole board.
+Anyone. Prints how much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. A card counts as done at the moment it landed, or was declared done when it never landed.
 
 `minions pace [--tag <tag>] [--json]`
 
@@ -250,8 +250,8 @@ minions add -
 - `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
 - `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference). It is a matter (see `--result`).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
-- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` keeps the work on a branch to look at and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards). A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in.
-- `--on <branch>`: with `record` only, the branch the record starts from instead of the target.
+- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` is work someone looks at, and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards). A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. It is worked in the board's folder with no copy of the product, and a change of the product it needs is filed as a proposal. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in.
+- `--on <branch>`: with `record` only, the branch the record reads.
 - `--once`: refuses the card when another card in any column has the same title and shares a reference with it; a pass that files from outside uses it.
 - `--top`: files the card first in the whole order, which the engine works from the top.
 - `--priority <n>`: a whole number from 1. The card starts before every card without a priority, and before the cards of a larger number, and it joins the back of the cards that share its number (`move --priority`). A requirement, or a card filed done, takes none.
@@ -280,7 +280,7 @@ On a board that traces its work, a card that changes the product takes no `--tit
 - `--title "…"`: changes the title.
 - `--priority <n>|none`: gives the card a priority, a whole number from 1, or clears it with `none`, as `move --priority` does: the card joins the back of the cards that share its number. A requirement, a card in work, landed, done or dropped, and a fix the tool filed for a red check take no priority. A list of cards takes none here: `move <cards> --priority <n>` gives each card of a list its number.
 - `--window <from>-<to>|none`: sets the card's window, as `add --window` does, or clears it with `none`. A requirement and a card landed, done or dropped take none. The answer names each tag's window that still reaches the card, since the card starts only while all of them are open.
-- `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way and opens its cutting again.
+- `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way.
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
 - `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it is the console's.
@@ -386,6 +386,7 @@ minions probe <card> "<command>" [--at <commit>]
 minions probe <card>
 minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
 minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>] [--why "<why it still covers the changed text>"]
+minions probe <requirement> --test "<test name>"… --criterion <n> --in <C>
 minions probe <requirement> --every [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
 minions probe retire <P> --why "…"
@@ -396,6 +397,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
+- `--in <C>` with `--test`, on a requirement a change is on its way to: `--criterion <n>` is a `[run]` criterion that change adds or rewords, by its number in the text it leaves (`show C<n>`). Use it for a criterion the code meets already and no card names: the change does not wait for a card then.
 - `--why "<…>"` with a result that was named on the earlier text of a criterion (a test, a command or `--every`): why it still covers the text as it reads now. Without it naming the same result again is refused.
 - `--every`: the criterion holds over a whole scope, such as every read-only command, and one check measures it: each result a whole run of the check lists is one item of the scope. It is met when there is at least one item and every one passes, and `requirements` shows how many do. The check needs `checks.<name>.outcomes`. Nothing runs now: `run <check>` takes the first measure.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
@@ -424,19 +426,6 @@ minions pick <cards> --clear
 - `--reviewer "…"`: the same for the reviewer.
 - `--data <yyyy-mm-dd>`: the day of the model data the pick was taken from.
 - `--clear`: takes the pick away.
-
-#### `cut`
-
-Console. Marks that nothing more is cut from an agreed requirement, or takes the mark back. A requirement is delivered on its own proof and waits for no such mark; a change that travels with cards does. Any change to the agreed text takes the mark back.
-
-```
-minions cut <requirement or C> --finished --note "…"
-minions cut <requirement or C> --open --why "…"
-```
-
-- `--finished`: marks cutting finished; `--note "…"` says why nothing more is cut from it.
-- `--open`: takes the mark back; `--why "…"` says why.
-- On a requirement a change that travels with cards is on its way to, or with `cut C<n>`, the mark is that change's, which comes into force as Changing what is agreed, in Keeping the requirements, says.
 
 #### `home`
 
@@ -500,7 +489,7 @@ His words. Changes the board's goal, the sentence every brief and the session st
 
 #### `trace`
 
-His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` and the board page say the work cannot be traced. Nothing is held until he answers.
+His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` says the work cannot be traced. Nothing is held until he answers.
 
 ```
 minions trace
@@ -598,7 +587,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 - `--not-before <a date, a card or a tag>`: hides the question from him until that date, until that card is done or dropped, or until every card of that tag is. It still holds what it holds and its default is in force meanwhile.
 - `--act "<option> <act> <what it acts on>"`: gives an option an act of his that the board does when he picks it, for example `--act "1 accept 12 13"` or `--act "2 return 12"`. Once per option at most; nothing is recorded until he picks it. Acts are `accept`, `tick`, `return`, `put away` (`defer`, or `tag --park` for `tag:<t>`), `bring back` (`reopen`, or `tag --unpark`), `drop`, `fine`, `retire` (`probe retire`), `overturn`, `rule <scope>` (records the option's choice as a rule reaching that scope), `engine on` and `done`. The call is refused when an act is not one of these or what it names does not exist.
 - `--tag <tag>`: the tag with criteria of its own that the question is about. Its cards wait for the answer, and a question about its tick settles when he ticks it. A tag without criteria is refused.
-- `--scope <scope>`: whom and what the rule made of his answer will hold for, written as in `decide`; only on a question to him. A question that names no card (`--blocks`), tag (`--tag`) or reference needs it: without it the question is refused, the scopes, areas and open tags are named and nothing is recorded. The scope stands with the question in `owner`, `show` and the pages.
+- `--scope <scope>`: whom and what the rule made of his answer will hold for, written as in `decide`; only on a question to him. A question that names no card (`--blocks`), tag (`--tag`) or reference needs it: without it the question is refused, the scopes, areas and open tags are named and nothing is recorded. The scope stands with the question in `owner` and `show`.
 - `--remark <address> --from <B>`: files the question for one remark on the pull request of batch `<B>` (`--from` names the batch). A remark is filed once, and a pull request holds one question to him at a time: while one filed from its remarks waits for his answer, another is refused.
 - `--to lead|outside`: asks the lead, or someone outside the board. The five-part check does not apply. Only the console or a session beside the board carries a question to someone outside and records the reply; an agent never contacts anyone. Ask the lead about a matter the board or the code settles and that is not his: a session beside the board does, and a worker's stuck card becomes one by itself. The watch sends each such question to the lead's thread as `decide`, and the console answers it with `answer`. The cards named in `--blocks` wait until then, unless `--meanwhile` lets them go. `--option "<a choice>"` here is a plain choice, with no `=> …` part. `--to outside` needs `--who` and `--default`, and the work goes on with the default; `--who` goes only with `outside`.
 - `--default "<what happens meanwhile>"`: the default of a question to the lead or outside, as text: what the work that does not wait goes on with. It does not go with `--meanwhile`.
@@ -1041,7 +1030,7 @@ minions review --debt [--area <a>] [--repo <name>]
 - `--debt`: reviews the debt: the batches that landed since the last debt review and still need one, and cards outside them that wait for a look. It can open for the cards alone.
 - `--area <a>`, `--repo <name>`: with `--debt`, narrow it to one area or one repository.
 
-A review that did not approve spends a round. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval or a pass on probes (a batch that landed because every confirmed finding had a probe and all passed) spends none.
+A review that did not approve spends a round. The rounds are counted since the batch's last takeover. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval or a pass on probes (a batch that landed because every confirmed finding had a probe and all passed) spends none.
 
 #### `verdict`
 
@@ -1075,7 +1064,7 @@ Anyone but the card's author. Records that you looked at the card's result, whic
 
 #### `tick`
 
-His words. Ticks an `[owner]` criterion, or a tag's, and closes his own task (a card `--for owner`): it records his acceptance when an agent proposed it, the tick of its criteria and that it is done. On a requirement without `<n>` it delivers it; that is refused while the requirement waits for his agreement or changed since agreed. A set is ticked as one act of his.
+His words. Ticks an `[owner]` criterion, or a tag's, and closes his own task (a card `--for owner`): it records his acceptance when an agent proposed it, the tick of its criteria and that it is done. On a requirement without `<n>` it meets the requirement's `[owner]` criteria and no other; that is refused on a requirement with none, and while the requirement waits for his agreement or changed since agreed. A set is ticked as one act of his.
 
 ```
 minions tick <card or tag> [<n>] --words "…"
@@ -1196,7 +1185,7 @@ Console, with no words, also `serve --stop` and `hub --stop`. Turns the engine o
 
 #### `serve`
 
-Console. Serves the board page for this record and runs until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
+Console. Serves the state of this record as JSON until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
 
 ```
 minions serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]
@@ -1205,14 +1194,14 @@ minions serve --stop | --status
 
 - `--port <n>`: the port. Default the first free one from 4517.
 - `--host <h>`: the host to bind. Default `127.0.0.1`.
-- `--allow-host <name>`: another name the page may be reached by. Give it once per name.
+- `--allow-host <name>`: another name the server may be reached by. Give it once per name.
 - `--drive`: also turns the engine on.
 - `--stop`: stops the server and its engine, and records the engine as off.
 - `--status`: prints the URL, or `not running`.
 
 #### `hub`
 
-Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its screen To release lists what goes out from every board, and he agrees or turns down each item there.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One server and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its state lists what goes out from every board.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]
@@ -1227,12 +1216,12 @@ minions hub key [--new | - | --drop]
 - `--port <n>`: the port. Default the `hub.port` of the user's own Minions settings file (Environment, above), else 4516; no command sets it: it is written there by hand as `{"hub": {"port": 4516}}`.
 - `--host <h>`, `--allow-host <name>`: as for `serve`.
 - `--sync-every <seconds>`: how often shared records are synced. Default 60; 0 turns it off.
-- `--door <host>`: opens the door for other machines on that address, such as `0.0.0.0`, on a port of its own, `--door-port <n>` (default 4517). It opens no board, no page and no act of the hub: it answers only the requests hubs make to each other, under `/peer/v1/`, each with the machine's key in the header `x-minions-key`. Without a key it refuses every request. `hello` answers the machine's name, the tool's version and the resources it keeps; `resources` lists them with what uses each and what waits; `resources/<name>/take` puts another machine's command in the line of a resource this machine names, or of `suites`, in the same table as its own commands, and answers `granted`, `waiting` with the number ahead, or `lost` for an entry that says it holds and is no longer there; `resources/<name>/free` ends it. An entry whose takes stopped is dropped after 60 seconds, counted only while the hub ran. A request of another version is refused with the versions the hub speaks; a resource the machine does not name, or one it hands on to a keeper of its own, is refused with that reason. On a network others can read, put the hub behind TLS.
+- `--door <host>`: opens the door for other machines on that address, such as `0.0.0.0`, on a port of its own, `--door-port <n>` (default 4517). It opens no board and no act of the hub: it answers only the requests hubs make to each other, under `/peer/v1/`, each with the machine's key in the header `x-minions-key`. Without a key it refuses every request. `hello` answers the machine's name, the tool's version and the resources it keeps; `resources` lists them with what uses each and what waits; `resources/<name>/take` puts another machine's command in the line of a resource this machine names, or of `suites`, in the same table as its own commands, and answers `granted`, `waiting` with the number ahead, or `lost` for an entry that says it holds and is no longer there; `resources/<name>/free` ends it. An entry whose takes stopped is dropped after 60 seconds, counted only while the hub ran. A request of another version is refused with the versions the hub speaks; a resource the machine does not name, or one it hands on to a keeper of its own, is refused with that reason. On a network others can read, put the hub behind TLS.
 - `--status`: prints the URL, the door's address when it is open, the boards it holds and drives, and stale work. `--stop` ends it and every engine it started; each board's engine stays on in its record.
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
 - `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
 - `suites <n>`: at most that many full-suite check runs at once on this machine, across every board. Each run of a configured check (`checks.<name>.cmd`) counts, at a landing, a gate, a release or a worker's proof; a probe does not. A run past the limit waits for a place and says what it waits for, and a landing's, a gate's or a release's run goes ahead of a worker's. Default 1. `none` removes the limit. Alone, it prints the limit and what runs and waits now. Raise it when he asks, for a machine with room for several suites at once. The places belong to the resource `suites`, which every machine has without naming it. `hub resource suites --keeper <address>` hands the line to another machine's hub: the limit set there then holds for every machine that names it, and `hub suites` there names the machine of each run. `--what` and `--drop` are refused for `suites`.
-- `resource [<name> [--what "<what loads it>"] [--keeper <address>|none] [--unreachable run|wait] | <name> --drop]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`. The hub's page shows one line per resource: what uses it and what waits, each with its machine.
+- `resource [<name> [--what "<what loads it>"] [--keeper <address>|none] [--unreachable run|wait] | <name> --drop]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`. The hub's state gives one line per resource: what uses it and what waits, each with its machine.
   - `--keeper <address>`: the door of the hub of another machine that keeps this resource's queue, such as `http://host.internal:4517`; a `use` of the resource then stands in that machine's line, with the commands of every machine that names the same keeper. `--keeper none` brings the queue back to this machine. A resource can be named with `--keeper` alone.
   - `--unreachable run|wait`: what a command does when the keeper does not answer, refuses this machine's key, or names no such resource. `run`, the default, takes its place in this machine's own queue and runs; `wait` waits until the keeper lets it in.
   - With no name, a resource that names a keeper shows the keeper, whether it answers now, and this machine's own commands that hold or wait there.
@@ -1258,12 +1247,11 @@ Then `minions use gpu -- <command>` on any of them, or on the host, runs one com
 Console. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
 
 ```
-minions runner preset <t3|t3-workflow> [--role <role>]
+minions runner preset t3-workflow [--role <role>]
 minions runner test <role>
 minions runner
 ```
 
-- `preset t3`: starts each agent as a thread on his T3 list.
 - `preset t3-workflow`: starts each agent as a step of a T3 workflow, off his thread list. It is refused when T3's workflows are off, and it says how to turn them on.
 - `--role <role>`: sets only that role's runner.
 - `test <role>`: starts that runner with the prompt `Reply with the single word: ready` and prints what came back.
@@ -1311,7 +1299,7 @@ Console. Carries a shared record between clones of its git repository: it fetche
 
 `minions sync`
 
-It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next`, `health` (the `record` line) and the board page say so with the command that changes it. When it stops:
+It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next` and `health` (the `record` line) say so with the command that changes it. When it stops:
 
 - no remote: add one (`git remote add origin <address>`); a local record is refused (`share` makes it shared);
 - fetching failed: settle what git says, then `sync` again;
@@ -1339,11 +1327,12 @@ Console. Removes the checkouts and branches of finished batches. Run it when `do
 
 #### `hook`
 
-The platform. What a platform's session start runs to print the board's state. The plugin sets it up; do not run it by hand. It never fails a session, and prints nothing when there is no board.
+The platform. What a platform's session start runs to print the board's state, and what it runs when it announces a summary of its conversation. The plugin sets it up; do not run it by hand. It never fails a session, and prints nothing when there is no board.
 
-`minions hook session-start --platform <claude|codex|copilot|cursor|antigravity>`
+`minions hook session-start|summary --platform <claude|codex|copilot|cursor|antigravity>`
 
-- `session-start`: the one hook. It reads the platform's JSON on standard input and prints that platform's JSON.
+- `session-start`: reads the platform's JSON on standard input and prints that platform's JSON.
+- `summary`: prints nothing and marks the board's console as summarised, so its next command prints the state first.
 - `--platform <…>`: the platform whose envelope it prints.
 
 ### Set up and close

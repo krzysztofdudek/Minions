@@ -127,3 +127,88 @@ test('a file that is red without any fault and a call without a file are not com
   assert.match(red.stderr, /is not green without any fault: "a number below zero is refused"/);
   assert.equal(plant(dir).status, 2);
 });
+
+const READY = "export function ready(n) {\n  if (n === 1) return 'yes';\n  return 'no';\n}\n";
+const READY_HEAD = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { ready } from '../lib.mjs';\n";
+const SAYS_YES = "test('says yes', () => { assert.equal(ready(1), 'yes'); });\n";
+const EMPTY = "test('empty', () => {});\n";
+
+function ready(t, was, now = was) {
+  const { dir, write } = repository(t);
+  write('lib.mjs', READY);
+  write('tests/ready.test.mjs', `${READY_HEAD}${was}`);
+  assert.equal(spawnSync('git', ['-C', dir, 'add', '-A']).status, 0);
+  assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'ready']).status, 0);
+  write('tests/ready.test.mjs', `${READY_HEAD}${now}`);
+  return plant(dir, 'tests/ready.test.mjs', '--lanes', '2');
+}
+
+test('a test that did not run because the file did not load or ended early is not turned red by the fault', (t) => {
+  for (const first of ["if (ready(1) !== 'yes') throw new Error('no board');\n", "test('first', () => { if (ready(1) !== 'yes') process.exit(1); });\n"]) {
+    const run = ready(t, `${first}${SAYS_YES}${EMPTY}`);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /^no fault turned red: "empty"$/m);
+    assert.match(run.stdout, /^compared nothing under lib\.mjs:2, === turned into !==: all \d tests$/m);
+    assert.match(run.stdout, /^nothing the old version caught is missed in what was compared: 1 of 1 faults left some tests uncompared$/m);
+  }
+});
+
+test('the tests behind one that waits for what a fault broke still run and are compared', (t) => {
+  const waits = "test('waits', async () => { while (ready(1) !== 'yes') await new Promise((r) => setTimeout(r, 50)); });\n";
+  const run = ready(t, `${waits}${SAYS_YES}${EMPTY}`, `${waits}test('says yes', () => { ready(1); assert.ok(true); });\n${EMPTY}`);
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /^lost: "says yes" stays green in the new version: lib\.mjs:2, === turned into !==$/m);
+  assert.match(run.stdout, /^no fault turned red: "empty"$/m);
+  assert.doesNotMatch(run.stdout, /compared nothing/);
+});
+
+test('a run that is cut keeps what ran before and compares nothing for the rest', (t) => {
+  const loops = "test('loops', async () => { await new Promise((r) => setTimeout(r, 500)); while (ready(1) !== 'yes'); });\n";
+  const run = ready(t, `${SAYS_YES}${loops}${EMPTY}`);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /faults planted, 1 caught by the old version$/m);
+  assert.match(run.stdout, /^compared nothing under lib\.mjs:2, === turned into !==: "loops", "empty"$/m);
+  assert.match(run.stdout, /^no fault turned red: "loops"\nno fault turned red: "empty"$/m);
+});
+
+const TAKE = "export function take(n) {\n  if (n < 0) {\n    throw new Error('below zero');\n  }\n  return n;\n}\n";
+const TAKE_HEAD = "import { test, describe, before, after, beforeEach, afterEach } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { take } from '../lib.mjs';\n";
+// under the one planted fault CHECK fails and SOFT, the same check reworked into nothing, passes
+const CHECK = 'assert.throws(() => take(-1), /below zero/);';
+const SOFT = 'try { take(-1); } catch {} assert.ok(true);';
+const ONE = "test('one', () => { assert.equal(take(1), 1); });\n";
+const REFUSES = (check) => `test('refuses', () => { ${check} });`;
+
+// every way a test can end under a fault, but for the ones above: the file as a function of the check it makes, and what is said when the check is gone
+const WAYS = [
+  ['in its own clean-up', (c) => `test('x', (t) => { t.after(() => { ${c} }); });\n${ONE}`, 'lost: "x" stays green'],
+  ['in a clean-up after each test', (c) => `afterEach(() => { ${c} });\n${ONE}`, 'lost: "one" stays green'],
+  ['in a setup before each test', (c) => `beforeEach(() => { ${c} });\n${ONE}`, 'lost: "one" stays green'],
+  ['in the setup of a suite, which keeps its tests from starting', (c) => `describe('s', () => { before(() => { ${c} }); ${ONE} });\n`, 'lost: "s > one" stays green'],
+  ['in the clean-up of a suite', (c) => `describe('s', () => { after(() => { ${c} }); ${ONE} });\n`, 'lost: the suite "s" itself stays green'],
+  ['in the setup of the file', (c) => `before(() => { ${c} });\n${ONE}`, 'lost: "one" stays green'],
+  ['in the clean-up of the file', (c) => `after(() => { ${c} });\n${ONE}`, 'lost: the end of the file stays green'],
+  ['by an error after its end', (c) => `${ONE}test('later', async () => { setTimeout(() => { ${c} }, 10); await new Promise((r) => setTimeout(r, 100)); });\n`, 'lost: '],
+  ['by waiting for what never comes, with nothing keeping the file alive', (c) => `test('told', async () => { ${c === SOFT ? '' : 'await new Promise((done) => { try { take(-1); } catch { done(); } });'} assert.ok(true); });\n${ONE}`, 'lost: "told" stays green'],
+  ['by skipping itself in the reworked file', (c) => `test('x', (t) => { ${c === SOFT ? "try { take(-1); return t.skip('not here'); } catch {}" : CHECK} assert.ok(true); });\n`, 'lost: "x" stays green'],
+  ['beside another test of its name in another suite', (c) => `describe('a', () => { ${REFUSES(c)} });\ndescribe('b', () => { ${REFUSES(CHECK)} });\n`, 'lost: "a > refuses" stays green'],
+  ['beside another subtest of its name under another test', (c) => `test('a', async (t) => { await t.${REFUSES(c)} });\ntest('b', async (t) => { await t.${REFUSES(CHECK)} });\n`, 'lost: "a > refuses" stays green'],
+  ['beside another test of its name in the same place', (c) => `${REFUSES(CHECK)}\n${REFUSES(c)}\n`, 'lost: "refuses #2" stays green'],
+];
+
+for (const [way, file, said] of WAYS) {
+  test(`a test turned red ${way}: the catch is lost when the check is gone and no test is called quiet when it stays`, (t) => {
+    const { dir, write } = repository(t);
+    write('lib.mjs', TAKE);
+    write('tests/way.test.mjs', `${TAKE_HEAD}${file(CHECK)}`);
+    for (const args of [['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'way']]) assert.equal(spawnSync('git', ['-C', dir, ...args]).status, 0);
+    const kept = plant(dir, 'tests/way.test.mjs', '--lanes', '2');
+    assert.equal(kept.status, 0, kept.stdout + kept.stderr);
+    assert.match(kept.stdout, / 1 caught by the old version$/m);
+    assert.doesNotMatch(kept.stdout, /^no fault turned red: "(x|told|refuses|a > refuses)"/m);
+    write('tests/way.test.mjs', `${TAKE_HEAD}${file(SOFT)}`);
+    const gone = plant(dir, 'tests/way.test.mjs', '--lanes', '2');
+    assert.equal(gone.status, 1, gone.stdout + gone.stderr);
+    assert.ok(gone.stdout.split('\n').some((line) => line.startsWith(said)), gone.stdout);
+  });
+}

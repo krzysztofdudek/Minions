@@ -4,8 +4,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { devcontainerSync, dockerSync, userRunning } from './containers.mjs';
 import { commonDir, topLevel, worktreeList } from './git.mjs';
+import { RUN_MARK, ownerLives, ownerOf, runMarkFor, signalMarked } from './marks.mjs';
 import { outsideFolders } from './runs.mjs';
-import { dirLock, insidePath, pidAlive, realpath } from './util.mjs';
+import { dirLock, insidePath, pidAlive, readJson, realpath } from './util.mjs';
 
 // one dev container serves every working copy of a repository that lies in the same folder. It is labelled as the dev container of that
 // folder, which outlives each copy: what removes the containers of a copy, or of a folder that is gone, leaves it alone
@@ -66,16 +67,63 @@ function boxesOf(place) {
 // a run notes the container it is in under its own process number: between two of its commands no process of it runs there
 const usesDir = (place) => path.join(commonDir(place.main), 'minions-dev-box-uses');
 
-function noteUse(place, id, pid) {
+function noteUse(place, id, pid, run) {
   const file = path.join(usesDir(place), `${id}.${pid}`);
   fs.mkdirSync(usesDir(place), { recursive: true });
-  fs.writeFileSync(file, '');
+  fs.writeFileSync(file, `${JSON.stringify({ run, owner: ownerOf(pid) })}\n`);
   return file;
 }
 
-function dropEndedUses(place) {
+// what a run left in the container: its processes, a new one included that one of them starts meanwhile, then what it made in the Docker there and its folder. The folder goes here,
+// where the command runs as root: a test can leave a folder closed to writing, which the machine's user cannot empty
+const END_RUN = `i=0
+while :; do
+  found=
+  for f in /proc/[0-9]*/environ; do
+    grep -qazxF "SUITE_RUN=$1" "$f" 2>/dev/null || continue
+    p=\${f#/proc/}
+    kill -9 "\${p%/environ}" 2>/dev/null
+    found=1
+  done
+  [ -n "$found" ] || break
+  i=$((i + 1))
+  [ "$i" -lt 50 ] || exit 1
+  sleep 0.1
+done
+made=$(docker ps -a -q --filter "label=suite-run=$1" 2>/dev/null)
+[ -z "$made" ] || docker rm -f -v $made >/dev/null 2>&1
+made=$(docker images -a -q --filter "label=suite-run=$1" 2>/dev/null)
+[ -z "$made" ] || docker rmi -f $made >/dev/null 2>&1
+rm -rf "/tmp/minions-suite-$1" "/tmp/minions-machine-$1" || exit 2`;
+
+const say = (line) => process.stderr.write(`${line}\n`);
+
+// whether the note of the run can go: its processes have ended. What cannot be removed besides is said and stops nobody
+function endRun(box, run) {
+  const r = dockerSync(['exec', box.id, 'sh', '-c', END_RUN, 'sh', run], { stdio: 'ignore', timeout: FIND_MS });
+  if (r.status === 2) say(`the folder /tmp/minions-suite-${run} of a killed run could not be removed: remove it by hand`);
+  else if (r.status !== 0) say(`the processes of run ${run}, which was killed, could not all be ended in the shared dev container; the next run tries again`);
+  return r.status === 0 || r.status === 2;
+}
+
+// A run that was killed outright could end nothing it had started: the next one does, told by the note the run left. Only a run that is
+// certainly gone is ended; where that cannot be told, its processes are left alone, and its note keeps the container as long as that runs
+function dropEndedUses(place, boxes) {
   if (!fs.existsSync(usesDir(place))) return;
-  for (const n of fs.readdirSync(usesDir(place))) if (!pidAlive(Number(n.split('.')[1]))) fs.rmSync(path.join(usesDir(place), n), { force: true });
+  for (const n of fs.readdirSync(usesDir(place))) {
+    const file = path.join(usesDir(place), n);
+    const [id, pid] = n.split('.');
+    const box = boxes.find((x) => x.id === id && x.running);
+    const { run, owner } = readJson(file, null) ?? {};
+    const lives = owner ? ownerLives(owner) : pidAlive(Number(pid)) || null;
+    if (lives) continue;
+    if (box && lives === null) {
+      say(`cannot tell whether run ${run ?? `with the process number ${pid}`} still goes in the shared dev container: its processes are left alone`);
+      if (owner) continue;
+    }
+    if (box && lives === false && /^\d+-\d+$/.test(run ?? '') && !endRun(box, run)) continue;
+    fs.rmSync(file, { force: true });
+  }
 }
 
 function inUse(place, box) {
@@ -104,8 +152,15 @@ function sees(box, paths) {
   return r.status === 0;
 }
 
+// devcontainer up leaves the docker client that started the container, which only passes on its output: the container runs on without it, and the client ends by no other signal
+export function endClients(mark) {
+  signalMarked(mark, 'SIGKILL');
+}
+
 function devcontainer(args) {
-  const r = devcontainerSync(args, { stdio: ['ignore', 'ignore', 'inherit'] });
+  const mark = runMarkFor('');
+  const r = devcontainerSync(args, { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, [RUN_MARK]: mark } });
+  endClients(mark);
   if (r.error || r.status !== 0) throw new Error(`the shared dev container could not be brought up${r.error ? `: ${r.error.message}` : ''}`);
 }
 
@@ -128,9 +183,9 @@ function bringUp(place, content, folders) {
 
 const outermost = (folders) => folders.filter((f, i) => folders.indexOf(f) === i && !folders.some((g) => g !== f && insidePath(f, g)));
 
-// Finds, starts or makes the dev container a checkout shares, and notes that the process `pid` uses it; null when the checkout has its own.
+// Finds, starts or makes the dev container a checkout shares, and notes that `run`, whose process is `pid`, uses it; null when the checkout has its own.
 // The caller removes the note when it is done.
-export function enterSharedBox({ dir, root, pid }) {
+export function enterSharedBox({ dir, root, pid, run }) {
   const place = sharedPlace(dir);
   if (!place) return null;
   const content = devContent(place.here);
@@ -142,8 +197,9 @@ export function enterSharedBox({ dir, root, pid }) {
     onWait: (holder) => process.stderr.write(`waiting for the shared dev container, which another run brings up${holder ? ` (pid ${holder})` : ''}\n`),
   });
   try {
-    dropEndedUses(place);
-    dropUnwanted(place, boxesOf(place));
+    const boxes = boxesOf(place);
+    dropEndedUses(place, boxes);
+    dropUnwanted(place, boxes);
     const find = () => {
       const same = boxesOf(place).filter((x) => x.content === content);
       return same.find((x) => x.running) ?? same[0] ?? null;
@@ -161,7 +217,7 @@ export function enterSharedBox({ dir, root, pid }) {
       box = find();
       if (!box?.running || !sees(box, needed)) throw new Error(`no running dev container holds this checkout, ${place.here}: its tests would run on another folder's copy of the code, so they do not run`);
     }
-    return { id: box.id, here: place.here, note: noteUse(place, box.id, pid) };
+    return { id: box.id, here: place.here, note: noteUse(place, box.id, pid, run) };
   } finally {
     release();
   }

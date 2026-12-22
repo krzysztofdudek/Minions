@@ -54,7 +54,7 @@ test('the settings part names every setting the specification lists, and says wh
   const table = spec.slice(spec.indexOf('| Key | Default | Meaning |'), spec.indexOf('### 4.1'));
   const keys = [...table.matchAll(/^\| ([^|]+) \|/gm)].flatMap((m) => [...m[1].matchAll(/`([^`]+)`/g)].map((k) => k[1]));
   assert.ok(keys.length > 50);
-  for (const key of [...keys, 'runner.<role>.stop', 'runner.<role>.settle']) assert.ok(part.includes(`\`${key}\``), key);
+  for (const key of [...keys, 'runner.<role>.stop']) assert.ok(part.includes(`\`${key}\``), key);
   const intro = part.slice(0, part.indexOf('\n### '));
   for (const key of ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']) assert.ok(intro.includes(`\`${key}\``), key);
 });

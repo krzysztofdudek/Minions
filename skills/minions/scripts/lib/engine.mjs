@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { matterBatch } from './ownfolder.mjs';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { Ctx, dropKeptBoard } from './context.mjs';
@@ -6,7 +7,7 @@ import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mj
 import { parseArgs } from './args.mjs';
 import { eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { needsReading } from './within.mjs';
@@ -133,23 +134,6 @@ export function stallText(b, review) {
   return `its reviewer ended ${plural(runs.length, 'time')} without a verdict${last ? ` (last: ${last.state}, ${b.label(last)})` : ''}`;
 }
 
-// the work an agent was raised for is in: a worker's batch has landed or been dropped, a reviewer's verdict is recorded
-function handedIn(b, a) {
-  if (a.role === 'worker') return ['landed', 'cancelled'].includes(b.batches.get(a.ref)?.state);
-  if (a.role === 'reviewer') return (b.reviews.get(a.ref)?.verdict?.n ?? 0) > a.n;
-  return false;
-}
-
-function agentLog(ctx, a) {
-  try {
-    return fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-const SETTLES_A_ROUND = 10;
-
 export class Tick {
   constructor(ctx, lander = null, sweeper = null) {
     this.ctx = ctx;
@@ -216,13 +200,13 @@ export class Tick {
     return id;
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, here, prompt, key, seat }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key, seat }) {
     if (!seat && !this.canStart()) return null;
     const taken = seat ?? this.seat(ref);
     if (!taken) return null;
     let a;
     try {
-      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, here, prompt, key });
+      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key });
     } finally {
       if (a) fillSeat(this.ctx.env, taken, a);
       else freeSeat(this.ctx.env, taken);
@@ -230,7 +214,7 @@ export class Tick {
     return a;
   }
 
-  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, here, prompt, key }) {
+  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key }) {
     const b = this.b;
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
@@ -241,7 +225,7 @@ export class Tick {
       const text = typeof prompt === 'function' ? prompt(repoDir, AGENT_TOKEN) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote || here ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`, null, AGENT_TOKEN);
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
+        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), root, title: agentTitle(lbl, role, name), key,
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -273,7 +257,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: !!batch.bring && !placed, here: batch.here,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: !!batch.bring && !placed, here: batch.here, root: matterBatch(batch),
       prompt: placed ? (repoDir, agent) => placedPrompt(this.ctx, batch, { agent, made: !!made }) : batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
@@ -290,7 +274,7 @@ export class Tick {
     return this.start('reviewer', review.id, {
       name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
       prompt: remote ? (repoDir) => runnerPrompt('reviewer', b.label(review.id), ` --code ${CODE_MARK}${rootArg(this.ctx, repoDir, { runner: true, always: true })}`) : undefined,
-      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch?.own ? '' : batch ? batch.branch : review.to,
+      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch?.own ? '' : batch ? batch.branch : review.to, root: !!batch && matterBatch(batch),
     });
   }
 
@@ -327,24 +311,6 @@ export class Tick {
   leftovers() {
     if (this.lander?.busy || this.sweeper?.busy) return;
     for (const l of engineSweep(this.ctx)) this.say(l);
-  }
-
-  // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
-  *threads() {
-    let left = SETTLES_A_ROUND;
-    for (const a of this.b.agents.values()) {
-      if (left <= 0) return;
-      if (a.settled || a.state !== 'done' || !handedIn(this.b, a)) continue;
-      const runner = runnerOf(this.b, a.role);
-      if (!runner?.settle) continue;
-      yield;
-      const end = threadEnd(runner.output, agentLog(this.ctx, a));
-      const kept = !end ? 'no thread is in its log' : end.status !== 'completed' || end.error ? `its thread ended ${end.status ?? 'without a status'}` : null;
-      if (!kept) left--;
-      const r = kept ? { ok: false, said: kept } : settleThread(this.ctx, runner, end.thread);
-      this.ctx.append([{ do: 'agent.settle', agent: a.id, thread: end?.thread ?? null, ok: r.ok, said: cut(r.said, 200) || undefined }]);
-      this.say(`${this.b.label(a)} ${r.ok ? 'thread settled' : `thread not settled${r.said ? `: ${cut(r.said, 120)}` : ''}`}`);
-    }
   }
 
   *merged() {
@@ -864,7 +830,6 @@ export class Tick {
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
-    yield* this.threads();
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();

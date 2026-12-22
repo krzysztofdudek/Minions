@@ -39,7 +39,7 @@ Then, in order:
    On a shared board the machine that recorded the newest landing or push of that repository does it, since with the engine off the record names no machine, and another clone may hold an older tip.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip and says what is in force on the first day (6.2.1); `engine on` does the same.
-   A reached budget asks the owner nothing: it is a named wait (11.4), which `next`, the board's state and the page show as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
+   A reached budget asks the owner nothing: it is a named wait (11.4), which `next` and the board's state show as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
@@ -92,7 +92,7 @@ Then, in order:
    The edits, placements and siftings of the tool do not count.
    Meanwhile what is coming next lists its worker as waiting for `something new: an answer that decides, a landed commit it waits on or that touches its files, or an edit of the criteria or why of one of its cards by the owner or the lead`, that is its holder (9.1), and it is held, so it is no wait nobody holds (step 7a).
    **The same worker goes on in its own thread.**
-   When the last worker's runner is `t3`, it was started on this machine and T3 still has its thread, the engine sends that thread one message instead of starting a worker (`agent.resume` with `again`, and `answered`, `back` and `news`): the answers to the questions it stopped on, the return (any kind but markers and a question) and what came new since its turn started; the worker goes on in the same checkout, and what is coming next lists `worker <name> goes on with B3 in its own thread`.
+   When the last worker's runner is a T3 one, it was started on this machine and T3 still has its thread, the engine sends that thread one message instead of starting a worker (`agent.resume` with `again`, and `answered`, `back` and `news`): the answers to the questions it stopped on, the return (any kind but markers and a question) and what came new since its turn started; the worker goes on in the same checkout, and what is coming next lists `worker <name> goes on with B3 in its own thread`.
    One worker hears a return at most `attempts` times; after that the batch waits for something new.
    When T3 no longer has the thread, the engine records `agent.gone` and starts a fresh worker on the batch only once something new came; the return that worker never heard does not count.
    With any other runner a worker has no thread the engine reaches, and something new starts a fresh worker.
@@ -134,7 +134,7 @@ Then, in order:
 10. **Idle.**
     Nothing started, nothing running, nothing ready: the engine records nothing and waits.
     It never invents work.
-    When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the page shows that on every screen, in the rail and where the agents would be.
+    When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the board's state carries that.
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 The engine starts at most one agent per batch or review at a time, and never more than `wip` workers.
@@ -162,13 +162,13 @@ T3 Code prints one JSON object per line: the thread and its run as they start, a
 The kinds are: `ends` (the end of a run, with its status, its thread and its reply or its error) and `other` (a line the reader does not know, a run still going, or plain text).
 A line of the platform's own bookkeeping, which carries no message, is a **service row**: an `other` message with `service: true`. No reader that is left marks one, so every message has `service: false`.
 `minions log <A>` prints the messages without the service rows, `--all` with them, and `minions log <A> --raw` the lines as they came.
-The page's Output tab shows the messages, lets each one open to its raw line, and asks only for what came after the last line it has.
+A reader of the log asks only for what came after the last line it has.
 It hides the service rows behind one quiet control beside its tabs that counts them and shows them on a press.
 
 Minions starts agents only through T3 Code.
-`runner preset <t3|t3-workflow> [--role <role>] --words "…"` writes T3's template and its `usage` and `output` readers.
+`runner preset t3-workflow [--role <role>] --words "…"` writes T3's template and its `usage` and `output` readers.
 Each preset also holds its table of what to start and the date it was looked at.
-The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then.
+The preset table lives in one module.
 The presets `claude`, `codex`, `copilot` and `cursor` are gone: `runner preset` refuses each with the command that switches the board, `runner preset t3-workflow --words "…"`, and records nothing.
 A runner whose program is one of those platforms' (`claude`, `codex`, `copilot`, `cursor-agent`), as a board that took such a preset before still holds, starts no agent: the engine raises none and says once in its run `the <role> runner starts <program>, and Minions runs agents only through T3 Code: no agent is started until the owner switches the board: minions runner preset t3-workflow --words "<the owner's exact words>"`, the engine's status on the board carries the same line, and `engine on` and `serve --drive` are refused with it.
 The owner asks nothing: the line names the one command.
@@ -188,7 +188,7 @@ A lead takes the hardest card of its situation, `ordinary` with none.
 The line `agents.<role>.<difficulty>` answers for that role and difficulty.
 It holds words separated by spaces: `name=value`, and a word without `=` is the model.
 `model` and `provider` are read as such, every other name is an option of the platform, for example `effort=high`.
-Without that line the tool reads `models.<role>.<class>` for the highest class of the same cards, so a board that has only those keys works as before.
+Without that line the tool reads `models.<role>.<class>` for the highest class of the same cards.
 Without either, the choice is the caller's.
 `dispatch`, `takeover` and `review` print `model: opus · effort=high · from agents.worker.hard, as no card has a worker pick`; a `--model` given to them is printed instead.
 The engine ends its line about a started agent with the same, and says what the runner command has no placeholder for.
@@ -201,7 +201,6 @@ A `{model}` or `{effort}` with no value drops its argument, and with it the flag
 `runner preset` also writes the four `agents` lines of each role it sets, from the preset's own table, and prints them with the date the table was looked at.
 They are defaults, to be replaced with the user's own choice.
 A line the user changed is kept and named.
-A role that has `models.<role>.*` keys and no `agents` line gets no table.
 
 **Stopping an agent that lives on.**
 An agent in another program goes on when its command is killed.
@@ -210,7 +209,6 @@ When the tool stops an agent (`minions stop`, a new start on the same batch or r
 T3's command line cannot stop a thread: when an agent's T3 run has ended while its thread still works, `stop` is refused and `cancel` leaves the agent running; both say to stop the thread in T3, and the agent ends when the thread does.
 A lead's answer sent to such a thread can start a later run on it, which T3 numbers by ordinal (`latestRunId`, `…:ordinal:2`).
 The tool follows the thread then: `log` ends with that run, its ordinal, the thread's status and its newest words, the thread's last change counts as the agent's sign for silence (a thread that changed in the last ten minutes is never silent), and `stop` is refused while the thread works.
-A preset without a stop command clears one left by another.
 
 **Where the agent runs.**
 `runner.<role>.session` says whether the runner's agent is a child of the engine (`local`, the default) or lives in another program's session that does not inherit the engine's environment (`remote`, such as a T3 thread).
@@ -223,7 +221,7 @@ The id is made of the record folder's name and a hash of its path.
 The tool writes the path under that id into `minions-records/` in the git common directory of the agent's repository, so every checkout of that repository reads it.
 With no such checkout on this machine the agent is not started and the owner is asked.
 A brief read with `--root` or `--record` prints every command it names with the same flag.
-`runner preset t3` and `runner preset t3-workflow` set `remote` for the roles they write.
+`runner preset t3-workflow` sets `remote` for the roles it writes.
 
 Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
 
@@ -239,16 +237,16 @@ That is not the work failing, and it is not an attempt.
   A log of either kind with no such record is matched on its lines that are not JSON.
   With `t3-json`, an end that says `the agent's turn was cut short` also counts as `limit` when no record of the log names a thread: that is how T3 ends a turn that ran out of credit under it, before it had a thread.
   With any other output the last 16 KiB are matched as they are.
-  The `t3` and `t3-workflow` presets ship `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
+  The `t3-workflow` preset ships `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
   A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes T3's when its output is `t3-json`, and none otherwise; a limit set to nothing means none.
 - An agent that ended `limit` is no attempt for its batch or review, and it does not count toward `budget.agents.day`: no batch escalates and no review stalls because of it.
 - Agents **cannot run** from the first such end until the hold lifts.
   Meanwhile the engine starts no agent and dispatches nothing.
   `credit.pause` minutes after the last such end it starts one agent, and no other while that one runs.
   The hold lifts when an agent started after the last such end runs for a minute or ends any other way, or when the record shows work after it (a report, a verdict, a run by an agent); the engine then goes on by itself.
-- While agents cannot run, `next`, `owner` and the page say so in one line: `agents cannot run for lack of credit or a usage limit since 2026-12-04 19:53 UTC+01:00 (A12 on B60: "You've hit your weekly limit · resets 2am (Europe/Warsaw)"); the next try is due at 2026-12-04 20:23 UTC+01:00` (`A13 tries now` while the try runs, `a try is due now` once it is due).
+- While agents cannot run, `next` and `owner` say so in one line: `agents cannot run for lack of credit or a usage limit since 2026-12-04 19:53 UTC+01:00 (A12 on B60: "You've hit your weekly limit · resets 2am (Europe/Warsaw)"); the next try is due at 2026-12-04 20:23 UTC+01:00` (`A13 tries now` while the try runs, `a try is due now` once it is due).
   A time written in words is the local time of the machine that wrote it, with its zone named (`UTC`, or `UTC+01:00`), so a container on UTC is not read as local time.
-  `board --json` carries it in `board.holds` (11.4) and as `board.credit` (`since`, `next`, `said`, `agent`, `short`, `line`, and `unzoned`, the line with `{since}` and `{next}` in place of its two times), the engine's `why` is that line, and the page's engine lamp reads `Agents cannot run` with `no credit or usage left since …`; the page writes both times in the browser's own zone.
+  `board --json` carries it in `board.holds` (11.4) and as `board.credit` (`since`, `next`, `said`, `agent`, `short`, `line`, and `unzoned`, the line with `{since}` and `{next}` in place of its two times), the engine's `why` is that line, and a reader of the state writes both times in its own zone.
 - A session that leads by hand raises its helpers itself, and the record does not see them end.
   When one ends without its last line, the session passes on what its platform printed: `minions ended <B|V|L> --said "<what it printed>"`.
   When that matches the limit of a runner or of a preset, the tool records a `limit` end on that batch or review and answers with the same line, then `it counts as no attempt on B3: raise no new agent until the next try is due, then hand B3 out again`.
@@ -259,7 +257,7 @@ That is not the work failing, and it is not an attempt.
 A hold is something outside the work that stops it or cuts it off, or a stop the engine cannot move by itself.
 There are eight: no credit (11.3), a reached daily budget (step 2), a runner that cannot start, a remote that cannot be reached, a refused push (11.1, step 4), a pull request its last visit left as it found it, a batch that used its tries, and a gap in the engine's rounds.
 None of them is an attempt, and the engine asks the owner about none of them: each is a named wait.
-`next` and `owner` print one line for each hold that stands, `board --json` lists them in `board.holds` (each with `kind` `credit`, `budget`, `runner`, `remote`, `push`, `pr`, `tries` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times), and the page's engine lamp shows the first of them.
+`next` and `owner` print one line for each hold that stands, `board --json` lists them in `board.holds` (each with `kind` `credit`, `budget`, `runner`, `remote`, `push`, `pr`, `tries` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times).
 A hold that `stops` work is also the engine's `why`.
 
 **A runner that cannot start.**
@@ -325,5 +323,5 @@ No agent is raised to decide one thing (the owner's word of 2026-12-15: every bo
 
 Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. A stop whose question went to the lead, and a batch that is an `escalated` matter, are not sent as `stuck` besides. The lead decides each by the reading that keeps what exists, with one line why; only what is his goes to the owner, as one question (`ask`).
 
-`next` lists the same matters among its moves, a wait among them only when it is a card's; a board with no lead thread set (`watch thread`, 7.3) shows setting one as its first move, and its page says so at the top of The engine (10).
+`next` lists the same matters among its moves, a wait among them only when it is a card's; a board with no lead thread set (`watch thread`, 7.3) shows setting one as its first move.
 

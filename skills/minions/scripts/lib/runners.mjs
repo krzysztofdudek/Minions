@@ -6,7 +6,7 @@ import { SCRIPT, BIN } from './context.mjs';
 import { forgetAnswers } from './git.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
-import { PRESETS, REMOVED, FORMER_T3_CMD } from './presets.mjs';
+import { PRESETS, REMOVED } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
@@ -18,7 +18,7 @@ import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cu
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, usesThreadWaiter, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo } from './t3flow.mjs';
+import { usesWorkflows, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo, runThreadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer'];
@@ -45,7 +45,7 @@ export function splitTemplate(tmpl) {
   return out;
 }
 
-const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title|thread|agent|run)(?::([^{}]*))?\}/g;
+const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title|agent|run)(?::([^{}]*))?\}/g;
 
 export function buildArgv(tmpl, vars) {
   const parts = splitTemplate(tmpl);
@@ -149,10 +149,9 @@ export function removedRunnerLine(ctx) {
 
 export function runnerOf(b, asked) {
   const role = asked === 'visit' ? 'worker' : asked;
-  const set = b.config.get(`runner.${role}.cmd`);
-  const cmd = set === FORMER_T3_CMD ? PRESETS.t3.cmd : set;
+  const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
-  const runner = { cmd, output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', settle: b.config.get(`runner.${role}.settle`) || null, stop: b.config.get(`runner.${role}.stop`) || null };
+  const runner = { cmd, output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', stop: b.config.get(`runner.${role}.stop`) || null };
   return { ...runner, limit: limitOf(b.config, role, runner) };
 }
 
@@ -232,7 +231,7 @@ export function threadOfAgent(ctx, a) {
   const run = openRunOf(ctx, a);
   if (!run) return null;
   const env = { ...process.env, ...ctx.env };
-  const threadId = threadOfRun(env, run);
+  const threadId = runThreadInfo(env, run).thread;
   return threadId ? threadNow(env, threadId) : null;
 }
 
@@ -309,13 +308,6 @@ export function refuseWorkflowsOff(ctx, cmd, what) {
   if (!usesWorkflows(cmd)) return;
   const off = workflowsOff({ ...process.env, ...ctx.env });
   if (off) throw new Refusal(`${what}: T3 says "${off}"`, `do: ${TURN_ON}, then try again`);
-}
-
-// the runner's settle command names its thread with {thread}; a runner without one settles nothing
-export function settleThread(ctx, runner, thread) {
-  const argv = buildArgv(runner.settle, { thread });
-  const r = spawnSync(argv[0], argv.slice(1), { env: { ...process.env, ...ctx.env }, encoding: 'utf8', timeout: 30000, windowsHide: true });
-  return { ok: r.status === 0, said: r.error ? r.error.message : `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() };
 }
 
 export function agentPidFile(ctx, a) {
@@ -440,7 +432,7 @@ export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true }
 // The prompt is built before its agent has a number, so it carries this token where the number goes. Building it later would change which refusal comes first.
 export const AGENT_TOKEN = '{agent-number}';
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, title, key }) {
+export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, root, title, key }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
@@ -464,7 +456,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent, ...(root ? { MINIONS_WORKSPACE: 'root' } : {}) }, bin: BIN, log, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`), code: true, group: true,
     }, { mode: 0o600 });
     const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });
@@ -530,7 +522,7 @@ function sinceResume(ctx, a) {
 }
 
 export function isT3Runner(cmd) {
-  return usesWorkflows(cmd) || usesThreadWaiter(cmd) || path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '') === 't3';
+  return usesWorkflows(cmd) || path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '') === 't3';
 }
 
 // the thread a T3 agent works in: the one its log names, else the one of the run it started
@@ -794,36 +786,32 @@ function preset(ctx, name) {
   const role = ctx.args.get('role');
   if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker or reviewer, got ${role}`, ctx.retry());
   ctx.requireConsole('choosing a runner');
-  if (p.workflows) {
-    refuseWorkflowsOff(ctx, p.cmd, `the ${name} runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set`);
-    let file;
-    try {
-      file = writeWorkflow({ ...process.env, ...ctx.env }).file;
-    } catch (e) {
-      throw new Refusal(`the workflow file could not be written to ${workflowsDir({ ...process.env, ...ctx.env })}: ${e.message}; nothing is set`, `do: make that folder writable, or set T3CODE_WORKFLOWS to the folder T3 loads workflows from, then try again`);
-    }
-    ctx.out(`the workflow ${file} starts each agent as a step, so its thread stays off T3's thread list; T3 groups it under the run on its Workflows page`);
+  refuseWorkflowsOff(ctx, p.cmd, `the ${name} runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set`);
+  let file;
+  try {
+    file = writeWorkflow({ ...process.env, ...ctx.env }).file;
+  } catch (e) {
+    throw new Refusal(`the workflow file could not be written to ${workflowsDir({ ...process.env, ...ctx.env })}: ${e.message}; nothing is set`, `do: make that folder writable, or set T3CODE_WORKFLOWS to the folder T3 loads workflows from, then try again`);
   }
+  ctx.out(`the workflow ${file} starts each agent as a step, so its thread stays off T3's thread list; T3 groups it under the run on its Workflows page`);
   const roles = role ? [role] : ROLES;
   const quiet = [];
   for (const r of roles) {
     const save = ctx.lines.length;
     setConfig(ctx, `runner.${r}.cmd`, p.cmd);
     setConfig(ctx, `runner.${r}.output`, p.output);
-    setConfig(ctx, `runner.${r}.session`, p.session ?? 'local');
-    if (p.limit || ctx.board().config.get(`runner.${r}.limit`)) setConfig(ctx, `runner.${r}.limit`, p.limit ?? '');
-    if (p.settle || ctx.board().config.get(`runner.${r}.settle`)) setConfig(ctx, `runner.${r}.settle`, p.settle ?? '');
-    if (p.stop || ctx.board().config.get(`runner.${r}.stop`)) setConfig(ctx, `runner.${r}.stop`, p.stop ?? '');
+    setConfig(ctx, `runner.${r}.session`, p.session);
+    setConfig(ctx, `runner.${r}.limit`, p.limit);
+    setConfig(ctx, `runner.${r}.stop`, p.stop);
     quiet.push(...ctx.lines.splice(save));
   }
-  const bring = p.bring && roles.includes('worker');
+  const bring = roles.includes('worker');
   if (bring) {
     const save = ctx.lines.length;
     setConfig(ctx, 'dispatch.bring', 'true');
     ctx.lines.splice(save);
   }
-  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · output ${p.output}${p.session === 'remote' ? ' · session remote' : ''}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
-  if (p.note) ctx.out(p.note);
+  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · output ${p.output} · session ${p.session}${bring ? ' · dispatch.bring on' : ''}`);
   writeTable(ctx, name, roles);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));
 }
@@ -834,11 +822,6 @@ function writeTable(ctx, name, roles) {
   const kept = [];
   for (const role of roles) {
     const b = ctx.board();
-    const lines = DIFFICULTIES.map((d) => `agents.${role}.${d}`);
-    if (!lines.some((k) => b.config.has(k)) && ['routine', 'standard', 'critical'].some((c) => b.config.has(`models.${role}.${c}`))) {
-      kept.push(`models.${role}.*`);
-      continue;
-    }
     for (const d of DIFFICULTIES) {
       const key = `agents.${role}.${d}`;
       if (b.config.ownChoice(key)) {

@@ -172,7 +172,7 @@ test("the question an older record's lead call put to the owner counts as waitin
 test('acts written in one go are one line with a count', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'use t3']);
   const written = e.events().filter((x) => x.do === 'config' && x.words === 'use t3').length;
   assert.ok(written > 1);
   const words = e.json(['owner']).words.filter((w) => w.words === 'use t3');

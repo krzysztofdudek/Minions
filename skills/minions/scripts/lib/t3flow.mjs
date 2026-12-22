@@ -11,7 +11,8 @@ import { realMs } from './clock.mjs';
 
 export const WORKFLOW = 'minions-agent';
 export const WAITER = '_t3-workflow';
-export const THREAD_WAITER = '_t3-thread';
+// no git ref starts with @, so this value of the workflow's ref stands for the project's own folder, with no worktree
+const ROOT_REF = '@root';
 
 export const WORKFLOW_SOURCE = `const { workflow, agent } = T3;
 
@@ -32,7 +33,7 @@ workflow("${WORKFLOW}", {
     brief: p.prompt,
     title: p.title,
     ...(p.model ? { model: { instanceId: p.provider, model: p.model, options: p.options } } : {}),
-    workspace: p.ref ? { type: "worktree", baseRef: p.ref } : { type: "worktree" },
+    workspace: p.ref === "${ROOT_REF}" ? { type: "root" } : p.ref ? { type: "worktree", baseRef: p.ref } : { type: "worktree" },
   });
   return { reply: r.value, threadId: r.thread.threadId };
 }));
@@ -75,10 +76,6 @@ export function workflowsOff(env = process.env) {
 
 export function usesWorkflows(cmd) {
   return String(cmd ?? '').split(/\s+/).includes(WAITER);
-}
-
-export function usesThreadWaiter(cmd) {
-  return String(cmd ?? '').split(/\s+/).includes(THREAD_WAITER);
 }
 
 const ENDS = new Set(['completed', 'paused', 'cancelled', 'stopped', 'skipped', 'failed']);
@@ -140,7 +137,7 @@ export function runThreadInfo(env, runId) {
     const result = o.run.result && typeof o.run.result === 'object' ? o.run.result.threadId : null;
     const step = Array.isArray(o.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
     const thread = (typeof result === 'string' && result) || step?.threadId || null;
-    return thread ? { state: 'found', thread } : { state: 'none' };
+    return thread ? { state: 'found', thread, status: o.run.status } : { state: 'none' };
   }
   return { state: GONE.test(r.said) ? 'gone' : 'unknown' };
 }
@@ -250,7 +247,7 @@ function remember(map, key, value) {
 
 export function threadIdOfRun(env, runId) {
   if (runThreads.has(runId)) return runThreads.get(runId);
-  const id = threadOfRun(env, runId);
+  const id = runThreadInfo(env, runId).thread;
   return id ? remember(runThreads, runId, id) : null;
 }
 
@@ -331,27 +328,15 @@ export function lingers(env, project, threadId, every, clock = REAL_CLOCK) {
 // T3's command line cannot stop a thread: once its run has ended, a stop cannot end the thread's work
 // a run cancelled before its step ended names no thread in its result, only in its step
 export function lingeringThread(env, runId) {
-  const o = parsed(t3(['workflow', 'show', runId, '--json'], env).out);
-  const run = o?.run;
-  if (!run || !ENDS.has(run.status)) return null;
-  const step = Array.isArray(o.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
-  const threadId = (run.result && typeof run.result === 'object' && run.result.threadId) || step?.threadId || null;
-  if (!threadId) return null;
-  return threadAlive(parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread) ? threadId : null;
+  const { thread, status } = runThreadInfo(env, runId);
+  if (!thread || !ENDS.has(status)) return null;
+  return threadAlive(parsed(t3(['thread', 'show', thread, '--json'], env).out)?.thread) ? thread : null;
 }
 
 // a thread as T3 shows it now, with its newest messages: its status, its runs (latestRunId; the ordinal counts them) and when it last changed (updatedAt); null when T3 does not know it
 export function threadNow(env, threadId) {
   const o = parsed(t3(['thread', 'show', threadId, '--json', '--messages', '10'], env).out);
   return o?.thread && typeof o.thread === 'object' ? o : null;
-}
-
-// the thread a workflow run works in: the one its result names once it has ended, else the one of its step
-export function threadOfRun(env, runId) {
-  const o = parsed(t3(['workflow', 'show', runId, '--json'], env).out);
-  const result = o?.run?.result && typeof o.run.result === 'object' ? o.run.result.threadId : null;
-  const step = Array.isArray(o?.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
-  return (typeof result === 'string' && result) || step?.threadId || null;
 }
 
 // the ordinal of a thread's run: 1 for the run a thread starts with, and a lead's answer sent to the thread starts the next one
@@ -410,7 +395,7 @@ function waiter(argv, env) {
     return 1;
   }
   const home = path.resolve(project);
-  const input = JSON.stringify({ project: home, prompt, provider: one('provider', 'claudeAgent'), model: one('model'), options, ref: one('ref'), title: one('title') });
+  const input = JSON.stringify({ project: home, prompt, provider: one('provider', 'claudeAgent'), model: one('model'), options, ref: env.MINIONS_WORKSPACE === 'root' ? ROOT_REF : one('ref'), title: one('title') });
   const began = start(env, input, key);
   const run = parsed(began.out)?.run;
   if (!began.ok || !run?.runId) {
@@ -431,66 +416,6 @@ function waiter(argv, env) {
   const error = last.status === 'completed' ? null : hint(String(last.detail ?? '') || `the run ended ${last.status}`);
   say({ runId: last.runId, threadId, status: last.status, reply, error });
   return last.status === 'completed' ? 0 : 1;
-}
-
-// T3's own wait prints the thread only once the thread has ended, so an agent cut off before that would name no thread to resume in.
-// This waiter starts the thread, prints its id at once, and then looks at the thread as the workflow waiter does until it stops
-function threadWaiter(argv, env) {
-  const project = argv[0];
-  const rest = [];
-  let every = WATCH_SECS;
-  for (let i = 1; i < argv.length; i++) {
-    if (argv[i] === '--every') every = Math.max(0.05, Number(argv[++i]) || WATCH_SECS);
-    else rest.push(argv[i]);
-  }
-  if (!project || project.startsWith('-')) {
-    process.stderr.write(`usage: minions ${THREAD_WAITER} <project> [the flags of t3 thread start] [--every <seconds>], the prompt on standard input\n`);
-    return 2;
-  }
-  let prompt = '';
-  try {
-    prompt = fs.readFileSync(0, 'utf8');
-  } catch {}
-  const home = path.resolve(project);
-  const began = t3(['thread', 'start', home, '-', ...rest, '--json'], env, prompt);
-  const launched = parsed(began.out);
-  if (!began.ok || typeof launched?.threadId !== 'string' || !launched.threadId) {
-    say({ status: 'refused', error: hint(began.said.split('\n')[0] || 'T3 started no thread') });
-    return 1;
-  }
-  const threadId = launched.threadId;
-  say({ threadId, runId: launched.runId ?? null, status: 'running' });
-  const look = Math.min(every, LOOK_SECS) * 1000;
-  let misses = 0;
-  for (let i = 0; ; i++) {
-    sleepSync(Math.min(look, 250 * 2 ** i));
-    const hit = threadWatch(env, home, threadId, every);
-    if (hit === null) {
-      say({ threadId, status: 'lost', error: 'T3 has no such thread' });
-      return 1;
-    }
-    if (hit && typeof hit === 'object') {
-      misses = 0;
-      if (!hit.alive) break;
-    } else if (hit === false && ++misses >= 10) {
-      say({ threadId, status: 'lost', error: 'T3 does not answer' });
-      return 1;
-    }
-  }
-  const o = parsed(t3(['thread', 'show', threadId, '--json', '--messages', '1'], env).out);
-  const status = typeof o?.thread?.status === 'string' ? o.thread.status : 'completed';
-  const said = [...(Array.isArray(o?.messages) ? o.messages : [])].reverse().find((m) => m?.role === 'assistant' && typeof m.text === 'string' && m.text);
-  const error = status === 'completed' ? null : (typeof o?.error === 'string' && o.error) || `the thread ended ${status}`;
-  say({ threadId, runId: o?.thread?.latestRunId ?? launched.runId ?? null, status, reply: said?.text ?? null, error });
-  return status === 'completed' ? 0 : 1;
-}
-
-export function threadWaiterMain(argv, env = process.env) {
-  try {
-    return threadWaiter(argv, env);
-  } finally {
-    if (argv[0]) dropCopy(env, path.resolve(argv[0]));
-  }
 }
 
 export function waiterMain(argv, env = process.env) {

@@ -1,21 +1,20 @@
 import { git } from './git.mjs';
 import { targetOf, deliversPr } from './batches.mjs';
 import { roundsUsed, reviewStalled } from './engine.mjs';
+import { conflictFiles } from './tally.mjs';
 
-const conflicts = (batch) => batch.fails.filter((f) => f.kind === 'conflict');
+export { conflictFiles as filesOf };
+
+const conflicts = (batch) => batch.tally.conflicts;
 const reportedAt = (batch) => batch.reports.at(-1)?.n ?? batch.n;
 
-export function filesOf(fail) {
-  return (fail.files ?? (fail.detail ?? '').split(', ')).filter(Boolean);
-}
-
 export function conflicted(batch) {
-  return { times: conflicts(batch).length, files: [...new Set(conflicts(batch).flatMap(filesOf))] };
+  return { times: conflicts(batch), files: [...batch.tally.conflicted] };
 }
 
 // the batch that conflicted most comes first, then the one reported first: one order for all, so two batches never wait for each other
 export function byTurn(x, y) {
-  return conflicts(y).length - conflicts(x).length || reportedAt(x) - reportedAt(y);
+  return conflicts(y) - conflicts(x) || reportedAt(x) - reportedAt(y);
 }
 
 // a batch that cannot move without a person or a lead keeps nobody waiting
@@ -33,7 +32,7 @@ export function landsAfter(ctx, batch, stopped = () => false) {
   const b = ctx.board();
   if (!b.engine.on || !b.config.get('land.auto') || deliversPr(b, batch.repo ?? null) || batch.state !== 'reported' || batch.here || (batch.result ?? 'merge') !== 'merge' || !batch.tip) return null;
   const repo = batch.repo ?? null;
-  const ahead = b.openBatches().filter((x) => x.id !== batch.id && x.state === 'reported' && (x.repo ?? null) === repo && conflicts(x).length && byTurn(x, batch) < 0 && canMove(ctx, x) && !stopped(x)).sort(byTurn);
+  const ahead = b.openBatches().filter((x) => x.id !== batch.id && x.state === 'reported' && (x.repo ?? null) === repo && conflicts(x) && byTurn(x, batch) < 0 && canMove(ctx, x) && !stopped(x)).sort(byTurn);
   const dir = ahead.length ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir) return null;
   const changed = new Set(git(dir, ['diff', '--no-renames', '--name-only', `${targetOf(b, repo).ref}...${batch.tip}`], { allowFail: true }).out.split('\n'));

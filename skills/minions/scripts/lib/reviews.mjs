@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
-import { folderSnapshot, changedFiles } from './ownfolder.mjs';
+import { folderSnapshot, changedFiles, matterBatch } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
 import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, namesBoardFolder, boardFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
@@ -93,7 +93,7 @@ function reissue(ctx, r, head, model, cards) {
 // the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the review says so
 function folderChanges(ctx, batch) {
   if (!batch.snapshot) return { unknown: true };
-  const now = folderSnapshot(ctx.root);
+  const now = folderSnapshot(matterBatch(batch) ? batch.worktree : ctx.root);
   if (batch.snapshot.over || now.over) return { over: true };
   return { changed: changedFiles(batch.snapshot.files, now.files) };
 }
@@ -112,15 +112,13 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const live = open ? liveAgent(b, open.id) : null;
   if (live) throw new Refusal(`V${open.no} is open on B${batch.no} and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
   if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
-  const reviews = b.batchReviews(batch);
   const spent = b.roundsSpent(batch);
   const passed = b.afterPass(batch) ? b.passedAt(batch) : null;
   // the probes a batch passed on may be the ones it replaced, so what came after that review is judged with the swap
   const pass = passed && !b.swapsApproved(batch) ? { ...passed, tip: passed.review.to ?? passed.tip, swaps: true } : passed;
   if (spent >= rounds && !pass) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
-  const prev = reviews[reviews.length - 1];
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
-  const scope = b.broughtNothing(batch) ? { from: batch.tip } : scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null);
+  const scope = b.broughtNothing(batch) ? { from: batch.tip } : scopeFrom(dir, pass?.tip ?? batch.tally.lastTo ?? batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null);
   const flags = reviewersClear(b) ? batchFlags(ctx, batch, dir) : [];
   const folder = batch.own ? folderChanges(ctx, batch) : undefined;
   const code = engine ? null : newCode();

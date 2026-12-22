@@ -1,3 +1,4 @@
+import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
 import { ruleless, rulelessLines } from './news.mjs';
 import path from 'node:path';
@@ -27,6 +28,7 @@ import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
 import { doorOn } from './door.mjs';
+import { matterBatch } from './ownfolder.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
 import { criterionText } from './input.mjs';
@@ -248,8 +250,8 @@ const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).s
 const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name for it on the card: "tests": {"<card>.<n>": ["<test>"]}, or on the one whose text is its exact name. A [run] criterion of a requirement your card brings into force needs its tests named so. A criterion whose text changed since a test was named on it needs one named again; a test that stood on the earlier text covers the new one only with a word why: {"test": "<test>", "why": "…"} in place of its name. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve stands on no criterion, and nothing asks for it.';
 
 // the criteria the worker was sent with that read otherwise now: the first change since its last report holds them
-function readThen(b, batch, id, since) {
-  const was = batch.fails.find((f) => f.kind === 'criteria' && f.n > since && f.card === id)?.was;
+function readThen(b, batch, id) {
+  const was = batch.tally.criteria.get(id)?.was;
   if (!was) return '';
   const now = b.cards.get(id).criteria.map(criterionText);
   const then = was.map(criterionText);
@@ -427,16 +429,18 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
-  const plainOwn = batch.own && !(batch.worktree && topLevel(batch.worktree));
+  const matter = matterBatch(batch);
+  const plainOwn = matter || (batch.own && !(batch.worktree && topLevel(batch.worktree)));
   const out = [`# Worker brief · batch B${batch.no}`];
   const from = resultFrom(b, batch);
   let where = batch.branch ? `Work only in ${batch.worktree}, on branch ${batch.branch}.` : `Work only in ${batch.worktree}, a copy of ${from} as it stands.`;
-  if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
+  if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product. A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
+  else if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
-  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on a branch of its own for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
-  else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
+  if (batch.result === 'show') out.push(`Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`);
+  else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
   const catchUp = catchUpOf(ctx, batch);
   section(out, 'Catch up first', catchUp ? [catchUpText(ctx, batch, catchUp)] : []);
   const dec = decisions(b, 'worker', cards);
@@ -472,17 +476,14 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const since = batch.reports.at(-1)?.n ?? 0;
-    const noted = (kind) => kind === 'criteria' || kind === 'wording' || kind === 'readagain';
-    const f = noted(batch.lastBack.kind) ? [...batch.backList].reverse().find((x) => !noted(x.kind) && x.n > since) : batch.lastBack;
+    const f = notedBack(batch.lastBack.kind) ? batch.tally.said : batch.lastBack;
     const back = [];
     if (f?.kind === 'changes') {
-      const r = b.reviews.get(f.review);
-      for (const x of r?.verdict?.findings ?? []) {
-        if (!x.confirmed) continue;
-        back.push(`- V${r.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
+      for (const x of f.v?.findings ?? []) {
+        back.push(`- V${f.v.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
       }
     } else if (f) {
-      const run = f.run ? b.runs.get(f.run) : null;
+      const run = f.ran;
       const tail = run?.tail ? `: ${cutTail(run.tail, 600)}` : '';
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} failed after this change${tail}`);
@@ -496,8 +497,8 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
-    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card, since)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
-    for (const x of batch.fails.filter((y) => y.kind === 'readagain' && y.n > since && batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
+    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
+    for (const x of batch.tally.readAgain.filter((y) => batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
@@ -521,7 +522,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
-  section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  if (!matter) section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Resources your cards need', resourceLines(ctx, cards, batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), { workers: true }));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
@@ -537,7 +538,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   let k = 3;
   out.push('', '## How you work',
     ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
-    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
+    matter ? '2. A matter runs no check of the product: your report is the proof of its [run] criteria, so say in "proof" how each one is met.' : `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
     ...(holdsTool(batch) ? [`   Your checkout holds the code of this tool, and this brief names another copy of it: run every command of this brief as it stands, from your checkout, never with your checkout's own copy (${shown(copyIn(batch.worktree))}). A check runs on the code of the folder it starts in, and while an engine runs this board, a write from a copy whose code differs is refused.`] : []),
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
@@ -736,9 +737,10 @@ function knownAlready(b, cards) {
 
 function folderScope(ctx, review, batch) {
   const { changed, over } = review.folder;
-  if (over) return `${ctx.root} is too large for the tool to name what changed in it`;
-  if (!changed) return `the tool kept no record of ${ctx.root} when B${batch.no} was dispatched, so it does not name what changed in it`;
-  return changed.length ? `what changed in ${ctx.root} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${ctx.root} changed since B${batch.no} was dispatched`;
+  const dir = matterBatch(batch) ? batch.worktree : ctx.root;
+  if (over) return `${dir} is too large for the tool to name what changed in it`;
+  if (!changed) return `the tool kept no record of ${dir} when B${batch.no} was dispatched, so it does not name what changed in it`;
+  return changed.length ? `what changed in ${dir} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${dir} changed since B${batch.no} was dispatched`;
 }
 
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
@@ -787,8 +789,9 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
   if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
-  const prev = debt ? null : b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict && r.n < review.n).pop();
-  const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes' && !review.passed;
+  const last = debt ? null : b.lastVerdict(batch);
+  const prev = last && last.id !== review.id && last.n < review.n ? last : null;
+  const delta = !debt && prev?.verdict.verdict === 'changes' && !review.passed;
   if (delta) {
     section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
   }
@@ -812,7 +815,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
   } else {
-    const passed = review.passed ? b.reviews.get(review.passed.review) : prev?.verdict.verdict === 'approve' ? prev : null;
+    const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
     if (passed && review.passed?.swaps) how.push(`V${passed.no} ${review.passed.probes ? 'asked for changes' : 'approved this batch'} at ${short(at)}, and no reviewer has approved the probe replacement as it stands now. Judge it, and the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a probe, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);

@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf, commitFile, ruledByLead } from './helpers.mjs';
+import { withEnv, script, wtOf, commitFile, ruledByLead, git } from './helpers.mjs';
+import { setup, settle } from './engine-kit.mjs';
+import { fakeT3, presetTests } from './t3-workflow-kit.mjs';
+
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
@@ -93,7 +96,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'the note', doc: '# Prices' } } }) });
   e.ok(['done', '4', '--note', 'printed']);
   owner(e, ['tick', '6']);
-  e.ok(['cut', '3', '--finished', '--note', 'all of it']);
   const lines = (version) => e.json(['release', version]).leaves.map((x) => [x.no, x.group, x.cards]);
   assert.deepEqual(lines('0.1.0'), [[3, 'added', [4]]]);
   const note = e.ok(['release', '0.1.0', '--date', '2026-12-19']);
@@ -111,7 +113,6 @@ test('a card that becomes a matter gives no requirement a line in the release no
   tree(e);
   e.older(['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print', ...words]);
   e.ok(['done', '4', '5', '--note', 'printed']);
-  e.ok(['cut', '3', '--finished', '--note', 'all of it']);
   const cards = () => e.json(['release', '0.1.0']).leaves.map((x) => [x.no, x.cards]);
   assert.deepEqual(cards(), [[3, [4, 5]]]);
   owner(e, ['edit', '5', '--result', 'record']);
@@ -225,9 +226,97 @@ test('only the owner\'s tick or his words close a matter for him, and an agent\'
   assert.equal(card(e, 9).column, 'done', 'with every criterion met it closes');
 
   const wt10 = wtOf(e.ok(['dispatch', '10']));
-  commitFile(wt10, 'till.txt', 'till\n', 'till');
+  fs.writeFileSync(path.join(wt10, 'till.txt'), 'till\n');
   e.ok(['report', 'B4', '-'], { cwd: wt10, input: JSON.stringify({ cards: { 10: { state: 'done', proof: 'the till' } }, links: ['http://example.invalid/till'] }) });
   assert.equal(card(e, 10).column, 'checking', 'a shown result waits for a look');
   owner(e, ['see', '10']);
   assert.equal(card(e, 10).column, 'done', 'the look closes it');
+}));
+
+const inputOf = (cards, more = {}) => JSON.stringify({ cards, ...more });
+const gitState = (dir) => [git(dir, 'for-each-ref', '--format=%(refname)', 'refs/heads'), git(dir, 'worktree', 'list', '--porcelain'), git(dir, 'rev-parse', 'HEAD')];
+
+test("a matter on a board with a product is worked in the board's folder with no branch and no copy, and a report that brings a change of the product is refused", withEnv({}, (e) => {
+  tree(e);
+  owner(e, ['add', 'a note of prices', ...NOTE]);
+  owner(e, ['add', 'a mock of the till', '--result', 'show', '--plain', PLAIN, '--c', '[see] the till shows the total']);
+  const before = gitState(e.dir);
+  for (const [no, batch] of [['5', 'B1'], ['6', 'B2']]) {
+    const place = wtOf(e.ok(['dispatch', no]));
+    assert.equal(fs.realpathSync(place), fs.realpathSync(path.join(e.dir, '.minions', 'matters', no)));
+    assert.deepEqual(gitState(e.dir), before, 'a matter opens no branch and no worktree of the product');
+    const brief = e.ok(['brief', batch], { cwd: place });
+    assert.match(brief, /This is a matter: it changes no product, so you get no copy of the product and no branch/);
+    assert.doesNotMatch(brief, /Commit as you go|## Checks/);
+    for (const [key, value] of [['commits', { [no]: [before[2]] }], ['landing_message', 'note'], ['test_rewrites', [{ test: 't', file: 'f', old: 'a', new: 'b' }]]]) {
+      const events = count(e);
+      const r = e.run(['report', batch, '-'], { cwd: place, input: inputOf({ [no]: { state: 'done', proof: 'written' } }, { [key]: value }) });
+      assert.equal(r.code, 1, r.all);
+      assert.match(r.err, new RegExp(`a matter changes no product: its report brings a change of the product \\("${key}"\\).*nothing is recorded\\n.*add .*--kind requirement`, 's'));
+      assert.equal(count(e), events);
+    }
+    e.ok(['cancel', batch, '--why', 'next']);
+  }
+}));
+
+test("the result of a matter lies in the board's folder as it is written, with no side copy, and its report meets its [run] criteria with no run of any check", withEnv({}, (e) => {
+  e.ok(['init', 'a shop', '--check', 'fast=node -e "process.exit(1)"', ...words]);
+  owner(e, ['add', 'a note of prices', '--result', 'record', '--plain', PLAIN, '--c', '[run] the note holds the prices']);
+  const place = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(place, 'Prices.md'), 'prices\n');
+  const out = e.ok(['report', 'B1', '-'], { cwd: place, input: inputOf({ 1: { state: 'done', proof: 'Prices.md', doc: '# Prices' } }) });
+  assert.match(out, /^B1 recorded: nothing was merged into main · cards 1 done$/m);
+  assert.equal(fs.readFileSync(path.join(place, 'Prices.md'), 'utf8'), 'prices\n');
+  assert.match(e.ok(['show', '1']), /the note holds the prices: met by the report of w1: Prices\.md/);
+  assert.deepEqual(e.events().filter((x) => x.do === 'run'), []);
+}));
+
+test('a matter to show and one to record on a board in a plain folder are offered and can be started', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'my household', ...words]);
+  owner(e, ['add', '--tag', 'feature:work', 'a mock of the shelf', '--result', 'show', '--plain', PLAIN, '--c', '[see] the shelf is shown']);
+  owner(e, ['add', '--tag', 'feature:work', 'a note of rents', '--result', 'record', '--plain', PLAIN, '--c', '[see] the rents are listed']);
+  e.ok(['set', 'engine.tags', 'feature:work', ...words]);
+  const offered = e.json(['next']).moves.map((x) => x.cmd);
+  for (const no of [1, 2]) assert.ok(offered.some((c) => new RegExp(`dispatch ${no}$`).test(c)), offered.join('\n'));
+  for (const no of ['1', '2']) assert.equal(fs.realpathSync(wtOf(e.ok(['dispatch', no]))), fs.realpathSync(e.dir));
+  const out = e.ok(['report', 'B2', '-'], { input: inputOf({ 2: { state: 'done', proof: 'the rents', doc: '# Rents' } }) });
+  assert.match(out, /^B2 recorded: nothing lands · 2 checking$/m);
+}));
+
+test('a review of a matter names what changed in the folder it was worked in', withEnv({}, (e) => {
+  e.ok(['init', 'a shop', ...words]);
+  owner(e, ['add', 'a note of prices', '--class', 'critical', '--result', 'record', '--plain', PLAIN, '--c', '[see] the prices are there']);
+  const place = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(place, 'Prices.md'), 'prices\n');
+  e.ok(['report', 'B1', '-'], { cwd: place, input: inputOf({ 1: { state: 'done', proof: 'Prices.md', doc: '# Prices' } }) });
+  const raised = e.ok(['review', 'B1']);
+  const brief = e.ok(['brief', 'V1', '--code', raised.match(/--code (\w+)/)[1]]);
+  assert.match(brief, /what changed in .*matters\/1 since B1 was dispatched: Prices\.md/);
+}));
+
+// what the workflow file asks T3 for, read by running the file on stand-ins
+function workspaceAsked(source, payload) {
+  const any = new Proxy(function () {}, { get: () => any, apply: () => any });
+  let body = null;
+  let asked = null;
+  const T3 = { workflow: (name, spec, fn) => { body = fn; }, agent: (name, options) => { asked = options; return { *[Symbol.iterator]() { return { value: 'ok', thread: { threadId: 't' } }; } }; } };
+  new Function('T3', 'Schema', 'Effect', source)(T3, any, { fn: (g) => g });
+  const it = body(payload);
+  while (!it.next().done);
+  return asked.workspace;
+}
+
+test('the engine asks T3 for no worktree of the product for the agent of a matter, which runs as a workflow step', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  t.mode('cancelled');
+  e.ok(['add', '--tag', 'feature:work', 'a note of prices', '--result', 'record', '--c', '[see] ok', '--plain', PLAIN, '--words', 'w']);
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  const [start] = t.starts();
+  const source = fs.readFileSync(path.join(t.workflows, 'minions-agent.ts'), 'utf8');
+  assert.deepEqual(workspaceAsked(source, start.payload), { type: 'root' });
+  assert.deepEqual(workspaceAsked(source, { ...start.payload, ref: 'main' }), { type: 'worktree', baseRef: 'main' });
+
 }));

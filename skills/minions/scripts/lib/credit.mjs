@@ -8,7 +8,6 @@ const TAIL = 16 * 1024;
 // one JSON record can be long, and a record cut at the front cannot be read
 const RECORDS = 1024 * 1024;
 const RAN_MS = 60 * 1000;
-const WORK = new Set(['batch.report', 'review.verdict', 'lead.close', 'run']);
 
 function compile(pattern) {
   if (!pattern) return null;
@@ -34,7 +33,7 @@ export function limitOf(config, role, runner) {
   const key = `runner.${role}.limit`;
   // a board that took its preset before this setting existed has no such key; a key set to nothing means no limit
   if (key in config.raw) return config.get(key) || null;
-  return platformOf(runner) === 't3' ? PRESETS.t3.limit : null;
+  return platformOf(runner) === 't3' ? PRESETS['t3-workflow'].limit : null;
 }
 
 function parsed(raw) {
@@ -110,7 +109,7 @@ export function spell(b, state, nowMs = clockMs()) {
   const ended = agents.filter((a) => a.state === state && a.endN != null).sort((x, y) => x.endN - y.endN);
   const last = ended[ended.length - 1];
   if (!last) return null;
-  const lifted = (n) => agents.some((a) => a.n > n && ran(a, state, nowMs)) || b.events.some((e) => e.n > n && WORK.has(e.do) && e.by !== 'engine' && e.by !== 'owner');
+  const lifted = (n) => agents.some((a) => a.n > n && ran(a, state, nowMs)) || b.lasts.workedN > n;
   if (lifted(last.endN)) return null;
   let first = last;
   for (let i = ended.length - 2; i >= 0 && !lifted(ended[i].endN); i--) first = ended[i];

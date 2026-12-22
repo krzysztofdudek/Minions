@@ -98,19 +98,6 @@ if (args[0] === 'thread' && sub === 'send') {
   // each workflow thread as its own thread show gives it: the same answers, the same changes when a thread is released or continued
   const threads = fs.readdirSync(state).filter((f) => /^run-.*\\.json$/.test(f)).map((f) => JSON.parse(spawnSync(process.execPath, [process.argv[1], 'thread', 'show', 'workflow:' + f.slice(0, -5), '--json', '--messages', '10'], { encoding: 'utf8' }).stdout).thread);
   process.stdout.write(JSON.stringify(threads) + '\\n');
-} else if (args[0] === 'thread' && sub === 'start') {
-  // a thread started without --wait: T3 prints its id at once, and its agent works on in its own worktree; in restart mode it works until it is told to finish
-  const n = fs.readdirSync(state).filter((f) => /^plain-\\d+\\.json$/.test(f)).length;
-  const id = 'plain-' + (n + 1);
-  const mode = modes[Math.min(n, modes.length - 1)];
-  const prompt = fs.readFileSync(0, 'utf8');
-  const label = prompt.match(/brief ([BVL]\\d+)/)[1];
-  const dir = path.join(state, 'worktrees', tname(id));
-  spawnSync('git', ['-C', args[2], 'worktree', 'add', '-q', '-b', 't3/' + id, dir, flag('--worktree')]);
-  m(dir, 'brief', label);
-  fs.writeFileSync(file(id), JSON.stringify(run(id, { status: 'completed', result: { reply: null, threadId: id } })));
-  fs.writeFileSync(thread(id), JSON.stringify(mode === 'restart' ? { label, dir } : { label, dir, text: work(label, dir) }));
-  process.stdout.write(JSON.stringify({ threadId: id, runId: 'run:thread:' + id + ':ordinal:1' }) + '\\n');
 } else if (sub === 'start') {
   if (!fs.existsSync(path.join(process.env.T3CODE_WORKFLOWS, args[2] + '.ts'))) said('No workflow named ' + args[2] + ' is registered.');
   const id = 'run-' + flag('--key');
