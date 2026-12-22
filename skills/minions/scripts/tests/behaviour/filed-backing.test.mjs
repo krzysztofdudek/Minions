@@ -33,7 +33,7 @@ function requirement(e, title, tests) {
 }
 
 function landCard(e, title) {
-  const no = e.card(title, '[run] green', ['--area', title, '--words', title]);
+  const no = e.card(title, '[see] green', ['--area', title, '--words', title]);
   const out = e.ok(['dispatch', String(no)]);
   const batch = out.match(/^(B\d+) open: /m)[1];
   const wt = wtOf(out);
@@ -94,7 +94,7 @@ test('a red result whose only open defect an agent filed, waiting on the list of
   board(e);
   results(e, ['tax passed', 'other passed']);
   const one = requirement(e, 'invoices show the tax', ['tax']);
-  const menu = e.card('menu', '[run] green', ['--area', 'menu', '--words', 'w']);
+  const menu = e.card('menu', '[see] green', ['--area', 'menu', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(menu)]));
   results(e, ['tax failed', 'other passed']);
   e.run(['run', 'fast']);
