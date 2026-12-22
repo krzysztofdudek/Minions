@@ -6,7 +6,7 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
-import { containersHolding, dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
+import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, CUT_OFF, notRunOf, containerNote } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText, cannotLook } from './probes.mjs';
@@ -1351,14 +1351,6 @@ export function conflictMarkers(dir, from, to) {
 
 // a dev container is found by the folder it was started for, and it keeps running after that folder is gone; a container a command started
 // with the folder mounted has no such label, so it is found by its mount too
-function devContainers(dirs) {
-  const ids = dirs.flatMap((dir) => {
-    const r = dockerSync(['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000 });
-    return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
-  });
-  return [...new Set([...ids, ...containersHolding(dirs)])];
-}
-
 export function removeWorktree(ctx, repoDir, wt, branch) {
   try {
     if (ctx.inside(wt)) process.chdir(repoDir);
@@ -1367,11 +1359,11 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   const dirs = dirsOf(wt);
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
   if (r.ok) {
-    removeDevContainers(devContainers(dirs));
+    removeDevContainers(containersHolding(dirs));
     removeDevImages(dirs);
   } else if (!samePath(wt, repoDir)) {
     // a checkout git cannot delete gives up its dev container too, as a group landing does; the main checkout keeps its own
-    removeDevContainers(devContainers(dirs));
+    removeDevContainers(containersHolding(dirs));
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : [`the worktree ${wt} stays: ${r.err}`, ...containerLines(dirs, wt)].join('\n');
@@ -1388,7 +1380,7 @@ export function releaseBatchEnvironment(ctx, batch) {
   if (b.openBatches().some((x) => x.id !== batch.id && x.worktree && samePath(x.worktree, batch.worktree))) return;
   if ([...b.agents.values()].some((a) => a.ref === batch.id && a.state === 'running')) return;
   const dirs = dirsOf(batch.worktree);
-  removeDevContainers(devContainers(dirs));
+  removeDevContainers(containersHolding(dirs));
   removeDevImages(dirs);
 }
 
@@ -2537,13 +2529,13 @@ function dirsOf(wt) {
 }
 
 function containerLines(dirs, wt) {
-  const ids = devContainers(dirs);
+  const ids = containersHolding(dirs);
   return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} could not be removed: docker rm -f -v ${ids.join(' ')} removes it`] : [];
 }
 
 // nobody works in a landing or revert folder, so its containers go even when git could not remove the folder
 function removeFolderContainers(dirs) {
-  removeDevContainers(devContainers(dirs));
+  removeDevContainers(containersHolding(dirs));
   removeDevImages(dirs);
 }
 

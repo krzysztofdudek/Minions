@@ -1,0 +1,290 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, makeRepo, git, commitFile } from '../board.mjs';
+
+// what a board holds as its own commands tell it
+const held = (e, dir) => [e.json(['list', 'cards', '--all'], { cwd: dir }), e.json(['requirements'], { cwd: dir })];
+
+function other(e, name) {
+  const dir = path.join(e.base, name);
+  makeRepo(dir);
+  e.board(`${name} goal`, [], { cwd: dir });
+  return dir;
+}
+
+// the old board: a tree of three requirements, two quoting a source, and open cards under it linked to each other, besides a done card and a matter
+function oldBoard(e) {
+  e.board('g', ['--check', 'fast=node -e 0']);
+  fs.writeFileSync(path.join(e.dir, 'abc-1.txt'), 'Invoices\nEvery invoice shows the tax.\nThe total adds the lines.\n');
+  e.ok(['source', 'jira:ABC-1', '--file', 'abc-1.txt']);
+  e.ok(['tag', 'feature:x', '--title', 'invoices', '--words', 'x']);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--tag', 'feature:x', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
+  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[owner] every total is the sum of its lines', '--words', 'agreed']);
+  e.ok(['add', 'credit notes lower the total', '--kind', 'requirement', '--from', '1', '--plain', 'A credit note lowers the total.']);
+  e.ok(['quote', '2', 'jira:ABC-1#3']);
+  e.ok(['quote', '2.1', 'jira:ABC-1#2']);
+  e.ok(['add', '--under', '2.1', '--class', 'critical', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--after', '4', '--again', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--again', '--words', 'w', '--done']);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a total rounded once', '--caused-by', '4', '--words', 'w']);
+  e.ok(['mark', '5', 'deferred', '--why', 'later', '--words', 'w']);
+  e.matter('a card of its own');
+}
+
+test('a move the new board refuses leaves the old board as it was and adds nothing to the new one', withEnv({}, (e) => {
+  oldBoard(e);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  e.ok(['tag', 'feature:x', '--title', 'invoices', '--words', 'x'], { cwd: neu });
+  e.ok(['tag', 'feature:x', '--close', '--words', 'closed'], { cwd: neu });
+  const oldHeld = held(e, e.dir);
+  const newHeld = held(e, neu);
+
+  let closed;
+  assert.equal(e.wrote(() => { closed = e.run(['requirements', 'import', dir, '--words', 'move it'], { cwd: neu }); }), false);
+  assert.notEqual(closed.code, 0, closed.all);
+  assert.match(closed.out, /^1 invoices are right\.md: the tag feature:x is closed on this board/m);
+  assert.match(closed.err, /the files cannot move onto this board in 1 place; nothing is recorded, here and on the board they came from/);
+
+  e.ok(['tag', 'feature:x', '--reopen', '--words', 'open'], { cwd: neu });
+  const reopened = held(e, neu);
+  const card = path.join(dir, 'Open cards', '5 the total adds the lines (criterion 1).md');
+  fs.writeFileSync(card, fs.readFileSync(card, 'utf8').replace('after: 4', 'after: 99'));
+  let broken;
+  assert.equal(e.wrote(() => { broken = e.run(['requirements', 'import', dir, '--words', 'move it'], { cwd: neu }); }), false);
+  assert.notEqual(broken.code, 0, broken.all);
+  assert.match(broken.out, /^Open cards\/5 the total adds the lines \(criterion 1\)\.md: after 99 is in no file of the folder/m);
+
+  let asked;
+  assert.equal(e.wrote(() => { asked = e.run(['requirements', 'import', path.join(e.base, 'nothing'), '--words', 'x'], { cwd: neu }); }), false);
+  assert.notEqual(asked.code, 0);
+  fs.writeFileSync(card, fs.readFileSync(card, 'utf8').replace('after: 99', 'after: 4'));
+  let unsaid;
+  assert.equal(e.wrote(() => { unsaid = e.run(['requirements', 'import', dir], { cwd: neu }); }), false);
+  assert.notEqual(unsaid.code, 0, unsaid.all);
+  assert.match(unsaid.err, /it needs his exact words/);
+
+  assert.deepEqual(held(e, e.dir), oldHeld, 'the old board is as it was');
+  assert.equal(e.ok(['tag'], { cwd: neu }).includes('closed'), false, 'the tag is open again');
+  assert.deepEqual(held(e, neu), reopened, 'the new board holds nothing of the refused moves');
+  assert.deepEqual(reopened, newHeld);
+  assert.deepEqual(e.json(['requirements'], { cwd: neu }).tree, []);
+}));
+
+const folderOf = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
+
+test('after a move the advised folder is a fresh one beside the old one, and a save never changes another board\'s files', withEnv({}, (e) => {
+  oldBoard(e);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const before = folderOf(dir);
+  const neu = other(e, 'new');
+  const moved = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
+  const fresh = JSON.parse(moved.match(/requirements export ("[^"]+")/)[1]);
+  assert.equal(path.dirname(fresh), path.dirname(dir), 'the advised folder sits beside the one the files came from');
+  assert.equal(fs.existsSync(fresh), false, 'the advised folder is not there yet');
+  assert.deepEqual(folderOf(dir), before, 'the move itself changes none of the old files');
+
+  const clash = path.join(e.base, 'clash');
+  fs.mkdirSync(clash);
+  fs.writeFileSync(path.join(clash, '1 invoices are right.md'), '---\nno: 2\nboard: old-board\ntitle: invoices are right\nstage: agreed\n---\n');
+  const refused = e.run(['requirements', 'export', clash], { cwd: neu });
+  assert.notEqual(refused.code, 0, refused.all);
+  assert.match(refused.all, /files of another board under the names this save writes: 1 invoices are right\.md/);
+  assert.deepEqual(Object.keys(folderOf(clash)), ['1 invoices are right.md'], 'a refused save writes nothing');
+
+  const shared = path.join(e.base, 'shared');
+  fs.mkdirSync(shared);
+  const kept = '---\nno: 1\nboard: old-board\ntitle: a requirement of the old board\nstage: agreed\n---\n';
+  fs.writeFileSync(path.join(shared, '9 kept.md'), kept);
+  e.ok(['requirements', 'export', shared], { cwd: neu });
+  assert.equal(fs.readFileSync(path.join(shared, '9 kept.md'), 'utf8'), kept, 'another board\'s file stays as it was');
+  assert.ok(fs.existsSync(path.join(shared, '1 invoices are right.md')), 'this board\'s own files are written beside it');
+
+  e.ok(['requirements', 'export', fresh], { cwd: neu });
+  assert.match(e.ok(['requirements', 'import', fresh, '--dry'], { cwd: neu }), /^\d+ files? read: the files and the board agree/m, 'the new board loads its own saved folder without a refusal about two boards');
+  assert.deepEqual(folderOf(dir), before, 'the board the tree came from is as it was');
+}));
+
+test('a card that names criteria moves with them and no text: it names the same criteria under the new numbers, a defect its failing test, and reads as the requirement does there', withEnv({}, (e) => {
+  const words = ['--words', 'w'];
+  e.board('g', ['--check', 'fast=node -e 0', ...words]);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', ...words]);
+  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[see] the total is the sum', '--c', '[see] a line counts once', ...words]);
+  e.ok(['add', '--under', '2.2', '--class', 'critical']);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a total of two lines']);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const cards = path.join(dir, 'Open cards');
+  const [task, defect] = fs.readdirSync(cards).sort().map((f) => path.join(cards, f));
+  assert.match(fs.readFileSync(task, 'utf8'), /^brings: 2\.2$/m);
+  assert.doesNotMatch(fs.readFileSync(task, 'utf8'), /^## /m, 'its text stands in the file of the requirement');
+  assert.match(fs.readFileSync(defect, 'utf8'), /^brings: 2\.1\ntest: a total of two lines$/m);
+
+  const neu = other(e, 'new');
+  e.ok(['add', 'receipts', '--kind', 'requirement', '--plain', 'Receipts print.'], { cwd: neu });
+  const whole = fs.readFileSync(task, 'utf8');
+  for (const [text, what] of [
+    [whole.replace('brings: 2.2', 'brings: 2.9'), /brings 2\.9 is no criterion of the requirement: it has criteria 1 to 2/],
+    [whole.replace('brings: 2.2', 'brings: 4.1'), /brings 4 is an open card, and a card brings the code to a requirement/],
+    [whole.replace('brings: 2.2', 'brings: two'), /brings two reads <requirement>\.<n>/],
+    [`${whole}\n## Why\n\nBecause.\n`, /holds no text of its own: take the section Why out/],
+  ]) {
+    fs.writeFileSync(task, text);
+    let r;
+    assert.equal(e.wrote(() => { r = e.run(['requirements', 'import', dir, ...words], { cwd: neu }); }), false, 'a refused move records nothing');
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.out, what);
+  }
+  fs.writeFileSync(task, whole);
+
+  assert.match(e.ok(['requirements', 'import', dir, ...words], { cwd: neu }), /^numbers, there → here: 1 → 5, 2 → 2, 3 → 3, 4 → 4$/m);
+  const show = (no) => e.json(['show', String(no)], { cwd: neu });
+  const reads = (no) => show(no).evidence.map((c) => c.text.replace(/^\[\w+(:\w+)?\]\s*/, '').replace(/ \(no landing check\)$/, ''));
+  assert.deepEqual([show(3).brings, reads(3), show(3).class], [[{ requirement: 2, criteria: [2] }], ['a line counts once'], 'critical']);
+  assert.deepEqual([show(4).brings, reads(4)], [[{ requirement: 2, criteria: [1] }], ['the total is the sum', 'the test "a total of two lines" passes']]);
+  e.ok(['edit', '2', '--title', 'the total sums', ...words], { cwd: neu });
+  assert.deepEqual([3, 4].map((no) => show(no).title), ['the total sums (criterion 2)', 'the total sums (criterion 1): the test "a total of two lines" fails'], 'the moved cards hold no text of their own');
+  e.ok(['edit', '2', '--plain', 'The total is one sum.', ...words], { cwd: neu });
+  assert.deepEqual([3, 4].map((no) => show(no).plain), ['The total is one sum.', 'The total is one sum.'], 'nor a plain line of their own');
+  assert.deepEqual([3, 4].map((no) => [show(no).why, show(no).doc]), [[null, null], [null, null]], 'nor a why or a document');
+}));
+
+test('a moved requirement arrives with the owner\'s words and the day he agreed it, the tests its criteria name and the version it first worked in, and an open defect with the command that shows it', withEnv({}, (e) => {
+  const cmd = 'node -e "process.exit(1)"';
+  e.board('g', ['--check', 'fast=node -e 0']);
+  e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[run] the total is the sum', '--words', 'every invoice adds up, I want that']);
+  e.ok(['probe', '1', '--test', 'a total of two lines', '--criterion', '1']);
+  e.ok(['add', 'totals are bold', '--kind', 'requirement', '--plain', 'The total stands out.', '--c', '[owner] the total is bold', '--words', 'bold totals please, always']);
+  e.ok(['edit', '2', '--difficulty', 'hard', '--area', 'print']);
+  e.ok(['tick', '2', '--words', 'seen it']);
+  e.ok(['release', '0.1.0', '--write', '--words', 'release it']);
+  e.ok(['add', '--kind', 'defect', '--under', '1.1', '--words', 'w', '--probe', cmd]);
+  const agreed = e.ok(['show', '1']).match(/^ordered by: .*$/m)[0];
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const file = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  assert.match(file('2 totals are bold.md'), /^version: 0\.1\.0$/m);
+
+  const neu = other(e, 'new');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.md'));
+  for (const f of files) fs.writeFileSync(path.join(dir, f), file(f).replace(/^- \d{4}-\d\d-\d\d "/gm, '- 2026-11-03 "'));
+  e.ok(['requirements', 'import', dir, '--words', 'move them here'], { cwd: neu });
+  const show = (no) => e.ok(['show', String(no)], { cwd: neu });
+  assert.match(show(1), /^comes from: the owner's words on 2026-11-03: "every invoice adds up, I want that"$/m);
+  assert.equal(show(1).match(/^ordered by: .*$/m)[0], agreed.replace(/\d{4}-\d\d-\d\d/, '2026-11-03'));
+  assert.match(show(1), /a total of two lines/);
+  assert.match(show(2), /^first worked in: 0\.1\.0, on the board it moved from$/m);
+  assert.match(show(2), / · difficulty hard · .*area print · /);
+  const defect = e.json(['list', 'cards'], { cwd: neu });
+  assert.ok(defect);
+  assert.deepEqual(e.json(['list', 'probes'], { cwd: neu }).probes.map((x) => x.cmd), [cmd], 'the defect arrives with the command that shows it');
+
+  const again = path.join(e.base, 'again');
+  e.ok(['requirements', 'export', again], { cwd: neu });
+  const kept = (d, f) => fs.readFileSync(path.join(d, f), 'utf8').replace(/^board: .*$/m, '');
+  for (const f of files) assert.equal(kept(again, f), kept(dir, f).replace('stage: delivered', 'stage: agreed'), `${f} leaves the new board as it left the old one, his tick of a look apart`);
+}));
+
+test('a requirement or a card whose number no thing of the new board has keeps it, and the next number given is above all of them', withEnv({}, (e) => {
+  oldBoard(e);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  e.matter('one', [], { cwd: neu });
+  e.matter('two', [], { cwd: neu });
+  assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /^numbers, there → here: 1 → 8, 2 → 9, 3 → 3, 4 → 4, 5 → 5, 7 → 7$/m);
+  assert.equal(e.matter('next', [], { cwd: neu }), 10);
+}));
+
+// a requirement with a change the owner agreed, on its way with card 2
+function changing(e) {
+  e.board('g', ['--check', 'fast=node -e 0']);
+  e.leaf('invoices show the tax', '[see] an invoice shows the tax', ['--words', 'the tax on every invoice, I want that']);
+  e.ok(['add', '--under', '2.1', '--words', 'w']);
+  e.ok(['edit', '2', '--add-c', '[see] an invoice shows the rate', '--with', '3']);
+  e.ok(['edit', '3', '--under', '2.2']);
+  e.ok(['change', 'agree', 'C1', '--words', 'yes, the rate on every invoice too']);
+}
+
+test('a requirement whose agreed change has come into force moves with the owner\'s words for the text in force', withEnv({}, (e) => {
+  changing(e);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'rate.txt', 'x\n', 'the rate');
+  e.ok(['land', '--here', '3', '--since', start]);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const said = fs.readFileSync(path.join(dir, '2 invoices show the tax.md'), 'utf8').match(/^- \d{4}-\d\d-\d\d "(.*)"$/gm).map((l) => l.slice(l.indexOf('"')));
+  assert.deepEqual(said, ['"the tax on every invoice, I want that"', '"yes, the rate on every invoice too"']);
+  const neu = other(e, 'new');
+  e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu });
+  const again = path.join(e.base, 'again');
+  e.ok(['requirements', 'export', again], { cwd: neu });
+  assert.match(fs.readFileSync(path.join(again, '2 invoices show the tax.md'), 'utf8'), /"yes, the rate on every invoice too"/);
+}));
+
+test('a change the owner agreed that is still on its way stops a move, and the save says so', withEnv({}, (e) => {
+  changing(e);
+  const dir = path.join(e.dir, 'tree');
+  assert.match(e.ok(['requirements', 'export', dir]), /^agreed by the owner and still on their way, so not in these files: C1;/m);
+  assert.match(e.ok(['requirements', 'import', dir, '--dry']), /the files and the board agree/);
+  const neu = other(e, 'new');
+  let refused;
+  assert.equal(e.wrote(() => { refused = e.run(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }); }), false);
+  assert.notEqual(refused.code, 0, refused.all);
+  assert.match(refused.out, /^2 invoices show the tax\.md: C1, agreed by the owner, is still on its way/m);
+}));
+
+test('a moved requirement keeps what it waits after, is related to and was caused by, and a moved defect what it says it breaks, under whatever numbers they get', withEnv({}, (e) => {
+  e.board('g', ['--check', 'fast=node -e 0']);
+  e.ok(['add', 'cards are safe', '--kind', 'requirement', '--plain', 'Cards are safe.', '--words', 'w']);
+  e.ok(['add', 'a card is reserved', '--kind', 'requirement', '--from', '1', '--plain', 'A card is reserved.', '--c', '[run] it is reserved', '--words', 'w']);
+  e.ok(['add', 'every machine takes cards', '--kind', 'requirement', '--from', '1', '--plain', 'Every machine takes cards.', '--c', '[run] it takes', '--after', '2']);
+  e.ok(['add', 'a card is freed', '--kind', 'requirement', '--from', '1', '--plain', 'A card is freed.', '--c', '[run] it is freed', '--related', '2']);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a card is reserved twice', '--words', 'w']);
+  e.ok(['add', '--under', '4.1', '--class', 'critical']);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  e.ok(['add', 'receipts', '--kind', 'requirement', '--plain', 'Receipts print.'], { cwd: neu });
+  e.ok(['add', 'refunds', '--kind', 'requirement', '--plain', 'Refunds work.'], { cwd: neu });
+  assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /^numbers, there → here: 1 → 7, 2 → 8, 3 → 3, 4 → 4, 5 → 5, 6 → 6$/m);
+  const show = (no) => e.ok(['show', String(no)], { cwd: neu });
+  assert.match(show(3), /^after: 8$/m);
+  assert.match(show(4), /^related: 8\b/m);
+  assert.match(show(5), /criterion 1 of requirement 8\b/);
+  assert.match(JSON.stringify(e.json(['show', '6'], { cwd: neu }).brings), /"requirement":4/);
+}));
+
+test('a text put in force by a change that brings a new requirement carries the words of the yes to that requirement', withEnv({}, (e) => {
+  e.board('g', ['--check', 'fast=node -e 0']);
+  e.leaf('invoices show the tax', '[see] an invoice shows the tax', ['--words', 'the tax everywhere']);
+  e.ok(['add', '--under', '2.1', '--words', 'w']);
+  e.ok(['add', 'receipts print', '--kind', 'requirement', '--plain', 'Receipts.', '--c', '[see] a receipt prints', '--with', '3']);
+  e.ok(['edit', '2', '--add-c', '[see] an invoice shows the rate', '--in', 'C1']);
+  e.ok(['accept', '4', '--words', 'yes to receipts and the rate together']);
+  e.ok(['edit', '3', '--under', '2.2', '--under', '4.1']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'rate.txt', 'x\n', 'the rate');
+  e.ok(['land', '--here', '3', '--since', start]);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  assert.match(fs.readFileSync(path.join(dir, '2 invoices show the tax.md'), 'utf8'), /"the tax everywhere"\n- \d{4}-\d\d-\d\d "yes to receipts and the rate together"$/m);
+}));
+
+test('a requirement edited after the owner\'s yes arrives proposed, his yes not standing on the edited text', withEnv({}, (e) => {
+  e.board('g', ['--check', 'fast=node -e 0']);
+  e.ok(['add', 'invoices show the rate', '--kind', 'requirement', '--plain', 'The rate is shown.', '--c', '[see] an invoice shows the rate', '--words', 'the rate on every invoice']);
+  e.ok(['edit', '1', '--add-c', '[see] the rate has two digits']);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /changed on board \w+ since the owner agreed it, so it arrives proposed/);
+  const shown = e.ok(['show', '1'], { cwd: neu });
+  assert.match(shown, /the rate has two digits/);
+  assert.doesNotMatch(shown, /the rate on every invoice|^accepted: /m);
+}));

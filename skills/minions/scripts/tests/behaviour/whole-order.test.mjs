@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv } from '../board.mjs';
+
+const PLAIN = 'The owner would lose time.';
+const order = (e) => e.json(['board']).order;
+const column = (e, name) => e.json(['list', 'cards', '--column', name]).cards.map((c) => c.no);
+
+// 1 and 2 ready, 3 and 4 ideas, 5 requirement agreed, 6 the owner's own, 7 put away, 8 idea
+function mixed(e) {
+  e.board('g');
+  e.matter('first ready', ['--tag', 'feature:work', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.matter('second ready', ['--tag', 'feature:work', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
+  e.ok(['add', 'looked at', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
+  e.ok(['add', 'a requirement', '--kind', 'requirement', '--words', 'w']);
+  e.matter('his own', ['--for', 'owner', '--words', 'w']);
+  e.matter('put away', ['--c', '[see] ok', '--words', 'w']);
+  e.ok(['defer', '7', '--why', 'later', '--words', 'w']);
+  e.ok(['add', 'last idea', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
+}
+
+test('--before and --after take cards of any columns not started; the answer gives both places', withEnv({ git: false }, (e) => {
+  mixed(e);
+  assert.deepEqual(order(e), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.match(e.ok(['move', '8', '--before', '1']), /^8 is 1 of 3 in ideas · 1 of 8 in the whole order$/m);
+  assert.deepEqual(order(e), [8, 1, 2, 3, 4, 5, 6, 7]);
+  assert.match(e.ok(['move', '3', '--after', '1']), /^3 is 2 of 3 in ideas · 3 of 8 in the whole order$/m);
+  assert.deepEqual(order(e), [8, 1, 3, 2, 4, 5, 6, 7]);
+  assert.match(e.ok(['move', '4', '--before', '2']), /4 is 3 of 3 in ideas · 4 of 8/);
+  assert.match(e.ok(['move', '5', '--after', '8']), /5 is 1 of 1 in agreed · 2 of 8/);
+  assert.match(e.ok(['move', '6', '--before', '7']), /6 is 1 of 1 in owner · 7 of 8/);
+  assert.match(e.ok(['move', '7', '--before', '8']), /7 is 1 of 1 in parked · 1 of 8/);
+  assert.deepEqual(order(e), [7, 8, 5, 1, 3, 4, 2, 6]);
+  assert.match(e.ok(['move', '2', '--before', '3', '--words', 'before the idea']), /2 is 2 of 2 in ready · 5 of 8/);
+  assert.deepEqual(order(e), [7, 8, 5, 1, 2, 3, 4, 6]);
+}));
+
+test('top and bottom stay inside the column and take the place beside its first or last card', withEnv({ git: false }, (e) => {
+  mixed(e);
+  assert.match(e.ok(['move', '8', '--top']), /8 is 1 of 3 in ideas · 3 of 8 in the whole order/);
+  assert.deepEqual(order(e), [1, 2, 8, 3, 4, 5, 6, 7]);
+  assert.match(e.ok(['move', '1', '--bottom']), /1 is 2 of 2 in ready · 2 of 8/);
+  assert.match(e.ok(['move', '4', '--top']), /4 is 1 of 3 in ideas · 3 of 8/);
+  assert.deepEqual(order(e), [2, 1, 4, 8, 3, 5, 6, 7]);
+}));
+
+test('top and bottom keep the place of a card already first or last in its column', withEnv({ git: false }, (e) => {
+  mixed(e);
+  e.ok(['move', '3', '--after', '1']);
+  e.ok(['move', '4', '--before', '2']);
+  assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
+  e.ok(['move', '1', '--top']);
+  assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
+  e.ok(['move', '2', '--bottom']);
+  assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
+}));
+
+test('any caller places a card that is not accepted, and the order of Ready that next takes from stays', withEnv({ git: false }, (e) => {
+  mixed(e);
+  const taken = () => e.ok(['next']).split('\n').filter((l) => l.includes('dispatch'));
+  const ready = column(e, 'ready');
+  const proposed = taken();
+  assert.ok(proposed.length);
+  for (const args of [['move', '3', '--before', '1'], ['move', '4', '--before', '3'], ['move', '8', '--after', '1'], ['move', '3', '--after', '2'], ['move', '8', '--top'], ['move', '3', '--bottom']]) {
+    e.ok([...args, '--by', 'w1']);
+    assert.deepEqual(column(e, 'ready'), ready, args.join(' '));
+    assert.deepEqual(taken(), proposed, args.join(' '));
+  }
+}));
+
+test('every card not started carries its place in board --json, and a started one carries none', withEnv({ git: false }, (e) => {
+  mixed(e);
+  e.ok(['move', '3', '--before', '1']);
+  e.ok(['done', '2', '--words', 'w']);
+  const bj = e.json(['board']);
+  assert.deepEqual(bj.order, [3, 1, 4, 5, 6, 7, 8]);
+  const c = bj.columns;
+  const listed = [...c.ideas, ...c.ready, ...c.parked.latest, ...bj.requirements, ...bj.own];
+  assert.deepEqual(listed.map((x) => x.no).sort(), [...bj.order].sort());
+  for (const x of listed) assert.equal(x.place, bj.order.indexOf(x.no) + 1, `card ${x.no}`);
+  assert.ok(c.checking.length);
+  for (const x of c.checking) assert.ok(!('place' in x));
+}));
+
+test('before and after refuse a card in work, done or dropped, on either side, and itself', withEnv({}, (e) => {
+  e.board('g');
+  for (const t of ['a', 'b', 'c', 'd']) e.matter(t, ['--c', '[see] ok', '--area', t, '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  e.ok(['done', '2', '--words', 'w']);
+  e.ok(['drop', '3', '--why', 'no', '--words', 'w']);
+  const wrote = e.wrote(() => {
+    for (const [no, said] of [['1', /card 1 is in work/], ['2', /card 2 is done/], ['3', /card 3 is dropped/]]) {
+      for (const args of [['move', '4', '--before', no], ['move', no, '--after', '4']]) {
+        const r = e.run(args);
+        assert.equal(r.code, 1, args.join(' '));
+        assert.match(r.err, said);
+      }
+    }
+    assert.match(e.run(['move', '4', '--after', '4']).err, /card 4 cannot be placed after itself/);
+  });
+  assert.equal(wrote, false);
+}));
