@@ -1151,7 +1151,7 @@ function areaRows(b) {
   for (const c of b.cards.values()) {
     if (!c.area) continue;
     const key = `${b.repoKey(c.repo)}\0${c.area}`;
-    if (!areas.has(key)) areas.set(key, { area: c.area, repo: c.repo ?? null, cards: [] });
+    if (!areas.has(key)) areas.set(key, { area: c.area, repo: b.otherRepo(c.repo), cards: [] });
     areas.get(key).cards.push(c);
   }
   const open = b.openBatches();
@@ -1160,7 +1160,7 @@ function areaRows(b) {
     const columns = perColumn(b, cards);
     const batches = open.filter((x) => b.sameRepo(x.repo, repo) && x.area === area).map((x) => b.label(x));
     return {
-      line: `${area}${b.otherRepo(repo) ? ` in ${repo}` : ''} · ${columnsText(columns)} · ${batches.length ? `batch ${batches.join(' ')} open` : 'no batch open'}`,
+      line: `${area}${repo ? ` in ${repo}` : ''} · ${columnsText(columns)} · ${batches.length ? `batch ${batches.join(' ')} open` : 'no batch open'}`,
       json: { area, repo, columns, batches },
     };
   });

@@ -171,14 +171,14 @@ test('a board made in a repository whose remote is on GitHub gets the ready scri
   git(e.dir, 'remote', 'add', 'origin', 'git@github.com:o/r.git');
   const out = e.ok(['init', 'the goal', '--words', 'go']);
   assert.match(out, /ready scripts of this repository's host set: push\.ci, pr\.status/);
-  assert.deepEqual(of(e, 'config').map((x) => [x.key, x.value]), [['push.ci', 'node "{templates}/GitHub CI.mjs"'], ['pr.status', 'node "{templates}/GitHub pull request.mjs"']]);
+  assert.deepEqual(of(e, 'config').map((x) => [x.key, x.value]), [['product', 'repo'], ['push.ci', 'node "{templates}/GitHub CI.mjs"'], ['pr.status', 'node "{templates}/GitHub pull request.mjs"']]);
 }));
 
 test('a board made in a repository whose remote is on another host gets no ready script', withEnv({}, (e) => {
   git(e.dir, 'remote', 'add', 'origin', 'https://git.example.org/o/r.git');
   const out = e.ok(['init', 'the goal', '--words', 'go']);
   assert.doesNotMatch(out, /ready scripts/);
-  assert.deepEqual(of(e, 'config'), []);
+  assert.deepEqual(of(e, 'config').map((x) => x.key), ['product']);
 }));
 
 test('push.ci: a board with no CI command pushes after each landing, follows no CI and shows no warning about a missing one', withEnv({}, async (e) => {

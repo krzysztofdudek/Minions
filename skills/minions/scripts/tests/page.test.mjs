@@ -63,7 +63,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     assert.equal(state.since.cards, 1);
     assert.equal(state.since.batches, 1);
-    assert.equal(state.since.words, 3);
+    assert.equal(state.since.words, 4);
     assert.ok(state.since.at);
     assert.equal(state.board.since, state.since.at);
     const later = new Date(Date.now() + 60000).toISOString();
@@ -95,6 +95,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
 
 test('page: telling the board where a repository is checked out reaches an open page, which then drops the card from what waits', withEnv({}, (e) => {
   e.ok(['init', 'two repositories', '--words', 'go']);
+  e.ok(['set', 'product', 'none']);
   const changes = new Changes(e.dir);
   const sent = [];
   changes.broadcast = (text) => sent.push(text);
@@ -113,6 +114,7 @@ test('page: telling the board where a repository is checked out reaches an open 
 test('page data: a card names the repository it belongs to in the board, in its card and in show --json; a card of this record names none', withEnv({}, async (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'product', 'none']);
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
