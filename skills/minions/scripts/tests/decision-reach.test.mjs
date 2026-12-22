@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, parts, explainFailure, ruledByLead } from './helpers.mjs';
-import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -187,20 +186,13 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));
 
-test('the board page lists the rulings agents made in the board sheet, where nothing offers to overturn them, and names none in its header', withEnv({ git: false }, async (e) => {
-  const fs = await import('node:fs');
-  const { PAGE_FILE } = await import('../lib/server.mjs');
-  const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /data-k="decided-h">Ruled by agents<span>' \+ decided\.length/);
-  assert.match(html, /engineHtml\(L\) \+ healthHtml\(L, part\) \+ landingsHtml\(L\) \+ feedHtml\(L\) \+ rulesHtml\(L\) \+ wordsHtml\(L\)/, 'the rulings sit in the board sheet');
+test("the board's state lists the rulings agents made, and counts none since the last visit", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   ruledByLead(e, 'keep it', ['card:1']);
   const st = e.json(['board']);
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
-  assert.doesNotMatch(html, /function sinceLine\(/, 'the header gives no account since the last visit, so it names no rulings');
-  assert.doesNotMatch(html, /function openRuleSheet\(|data-dlg="rsoverturn"|Overturn…|do: 'overturn'/, 'nothing offers an overturn: the owner tells an agent');
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
@@ -246,7 +238,7 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   assert.match(e.ok(['show', 'D1']), /^built under it: B1 \(back\) B2 \(landed\) B3 \(back\)$/m);
 }));
 
-test('replacing or ending a rule holds no batch built under it: the work is kept', withEnv({}, async (e) => {
+test('replacing or ending a rule holds no batch built under it: the work is kept', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -264,9 +256,6 @@ test('replacing or ending a rule holds no batch built under it: the work is kept
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   assert.equal(e.json(['show', 'B2']).state, 'open');
-  const { PAGE_FILE } = await import('../lib/server.mjs');
-  const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.doesNotMatch(html, /do: 'end', rule:|it stays in the record as ended\.|ends and the new one takes its place\./, 'the page ends and replaces no rule: an agent does, and the work built under it is kept as above');
 }));
 
 test('an answer that keeps the default in other words, picking its option, holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {

@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf, pagePiece } from './helpers.mjs';
-import { hubPage, hubState, boardSummary, HUB_PAGE } from '../lib/hub.mjs';
+import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf } from './helpers.mjs';
+import { hubState, boardSummary } from '../lib/hub.mjs';
 import { makeServer } from '../lib/server.mjs';
-import { engineDriver } from '../lib/engine.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
   const u = new URL(url);
@@ -79,7 +78,7 @@ test('hub find: patterns live in the user\'s own settings, find boards by folder
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'settings.json'), 'utf8')).hub.find, [deep]);
 }));
 
-test('hub: one page lists every board with its goal, columns, lead and waiting; the one list holds only what waits on the owner himself, over all boards, in the shape its page shows; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
+test('hub: one page lists every board with its goal, columns, lead and waiting; the one list holds only what waits on the owner himself, over all boards, in one shape; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
   e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1'], { cwd: alpha });
@@ -101,10 +100,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
   try {
     assert.equal(e.ok(['hub', '--status'], { cwd: e.base }).split('\n')[0], url);
     assert.match(e.ok(['hub'], { cwd: e.base }), /the hub runs already/);
-    const page = await raw(url);
-    assert.equal(page.status, 200);
-    assert.equal(page.headers['x-frame-options'], 'DENY');
-    assert.doesNotMatch(page.body, /Yours to do|Yours to make ready|__BOARD_(CODE|STYLE)__/);
+    assert.equal((await raw(url, { path: '/state' })).headers['x-frame-options'], 'DENY');
     const d = await state(url);
     const names = d.boards.map((b) => b.name).sort();
     assert.deepEqual(names, ['alpha', 'beta', 'broken']);
@@ -140,7 +136,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
   assert.equal(e.ok(['hub', '--status'], { cwd: e.base }).trim(), 'not running');
 }));
 
-test('hub: a board\'s own page opens inside the hub, its engine switch reaches only that board, every other act answers 404, and the guards hold; serve on a held board says where to look', withEnv({ git: false }, async (e) => {
+test('hub: each board answers under its own address with its own state, the Host guard holds, and serve on a held board says where to look', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: alpha });
   e.ok(['set', 'wip', '0'], { cwd: alpha });
@@ -154,39 +150,11 @@ test('hub: a board\'s own page opens inside the hub, its engine switch reaches o
     const d = await state(url);
     const a = d.boards.find((b) => b.name === 'alpha').key;
     const b = d.boards.find((x) => x.name === 'beta').key;
-    const bare = await raw(url, { path: `/b/${a}` });
-    assert.equal(bare.status, 301);
-    assert.equal(bare.headers.location, `/b/${a}/`);
-    const page = await raw(url, { path: `/b/${a}/` });
-    assert.equal(page.status, 200);
-    assert.equal(page.headers['x-frame-options'], 'SAMEORIGIN');
-    assert.equal(page.headers['content-security-policy'], "frame-ancestors 'self'");
-    assert.match(page.body, /new EventSource\('events'\)/);
-    const token = page.body.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
     const st = await boardOf(async () => JSON.parse((await raw(url, { path: `/b/${a}/state` })).body));
     assert.equal(st.board.goal, 'alpha goal');
     assert.equal((await boardOf(async () => JSON.parse((await raw(url, { path: `/b/${b}/state` })).body))).board.goal, 'beta goal');
-    const json = { 'content-type': 'application/json' };
-    const answer = JSON.stringify({ do: 'answer', q: 'Q1', text: 'silver' });
-    assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: answer })).status, 404);
-    assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/done`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: '{}' })).status, 404);
-    assert.doesNotMatch(e.ok(['show', 'Q1'], { cwd: alpha }), /silver/);
-    const body = JSON.stringify({ do: 'engine', on: true });
-    assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': 'guessed' }, body })).status, 403);
-    assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: 'http://pages.example' }, body })).status, 403);
     assert.equal((await raw(url, { path: `/b/${a}/state`, headers: { host: `pages.example:${port}` } })).status, 403);
     assert.equal((await raw(url, { path: '/state', headers: { host: `pages.example:${port}` } })).status, 403);
-    const own = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body });
-    assert.equal(own.status, 200, own.body);
-    const engineOf = async (key) => (await state(url)).boards.find((x) => x.key === key).turn.engine.on;
-    assert.equal(await engineOf(a), true);
-    assert.equal(await engineOf(b), false);
-    const off = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ do: 'engine', on: false }) });
-    assert.equal(off.status, 200, off.body);
-    assert.equal(await engineOf(a), false);
-    // the switch answers before the engine that the hub started has ended: the hub reports the process gone, and its lock is free after that
-    await until(async () => !(await state(url)).boards.find((x) => x.key === a)?.engine?.process);
-    await until(() => engineDriver(alpha) === null);
     assert.equal((await raw(url, { path: '/b/nothing-000000/state' })).status, 404);
     const served = e.run(['serve'], { cwd: alpha });
     assert.equal(served.code, 0, served.all);
@@ -197,7 +165,7 @@ test('hub: a board\'s own page opens inside the hub, its engine switch reaches o
   }
 }));
 
-test('hub: the first screen is the board page\'s own For you: the state carries the five parts, the owner\'s tasks and what a stopped board needs; an answer sent from there answers 404 and the question stays open', withEnv({ git: false }, async (e) => {
+test("hub: the state carries the five parts of a question, the owner's tasks and what a stopped board needs", withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
@@ -219,48 +187,10 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
     assert.equal(b.turn.engine.on, false);
     assert.deepEqual(b.turn.ready.map((c) => [c.no, c.title, c.blocked, c.unshaped]), [[1, 'some work', false, false]]);
 
-    const page = (await raw(url)).body;
-    const script = page.match(/<script>\n([\s\S]*)<\/script>/)[1];
-    new Function(script);
-    const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
-    for (const name of ['stageHtml', 'optionsHtml', 'sayHtml', 'waitRow', 'turnOrder', 'stopItems', 'putOffHtml', 'todayHtml']) assert.ok(script.includes(pagePiece(source, name)), `the hub page draws with its own ${name}`);
-    const stops = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
-    assert.deepEqual(stops({ st: { board: b.turn }, lead: { who: b.turn.lead }, ready: b.turn.ready, doing: [{ cards: b.turn.doing }] }).map((x) => [x.id, x.held]), [['stop-engine', [1]]]);
-
-    const token = page.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
-    const answer = await raw(url, { method: 'POST', path: `/b/${q.board}/act`, headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: `http://127.0.0.1:${new URL(url).port}` }, body: JSON.stringify({ do: 'answer', q: 'Q1', text: 'yes' }) });
-    assert.equal(answer.status, 404);
-    assert.doesNotMatch(e.ok(['show', 'Q1'], { cwd: alpha }), /answered by owner/);
-    assert.deepEqual((await state(url, '?scan')).items.map((i) => i.kind).sort(), ['idea', 'question', 'task']);
   } finally {
     await stopHub(e, child);
   }
 }));
-
-test('every function the assembled hub page calls is defined in it', () => {
-  const script = hubPage('t').match(/<script>\n([\s\S]*)<\/script>/)[1];
-  const bare = script.replace(/\/\/.*$/gm, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''");
-  const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'typeof', 'await', 'async', 'new', 'else', 'do', 'void', 'delete', 'in', 'of', 'case', 'throw']);
-  const BROWSER = new Set(['EventSource']);
-  const NAME = '[A-Za-z_$][\\w$]*';
-  const called = new Set([...bare.matchAll(new RegExp(`(?<![\\w$.])(${NAME})\\s*\\(`, 'g'))].map((m) => m[1]));
-  const declared = new Set([
-    ...bare.matchAll(new RegExp(`\\b(?:function|const|let|var|class)\\s+(${NAME})`, 'g')),
-    ...bare.matchAll(new RegExp(`,\\s*(${NAME})\\s*=(?!=)`, 'g')),
-  ].map((m) => m[1]));
-  const params = new Set();
-  for (const m of bare.matchAll(new RegExp(`\\(([^()]*)\\)\\s*=>|(${NAME})\\s*=>|function\\s*[\\w$]*\\(([^()]*)\\)`, 'g'))) {
-    for (const p of (m[1] ?? m[3] ?? m[2] ?? '').split(/[,\s=]+/)) if (new RegExp(`^${NAME}$`).test(p)) params.add(p);
-  }
-  const missing = [...called].filter((n) => !KEYWORDS.has(n) && !BROWSER.has(n) && !declared.has(n) && !params.has(n) && !(n in globalThis));
-  assert.deepEqual(missing, []);
-});
-
-test('hub: the board name in a put-off item ends in an ellipsis inside its frame, not cut by the frame\'s border', () => {
-  const source = fs.readFileSync(HUB_PAGE, 'utf8');
-  assert.match(pagePiece(source, 'putOffItem'), /<a class="chip bd"[^>]*><span class="ct">' \+ esc\(it\.boardName\) \+ '<\/span><\/a>/);
-  assert.match(source, /^\.chip \.ct \{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/m, 'a flex box ignores text-overflow on its own text, so the name sits in a span of its own');
-});
 
 
 test('hub: a board whose page it serves is summed up by that page\'s own thread, which says what the hub itself would; when that thread fails, the hub sums it up itself', withEnv({}, async (e) => {
@@ -318,24 +248,3 @@ test('hub: a state request stats no agent log of any board, however many logs a 
   assert.deepEqual(st.boards.map((b) => b.name), ['alpha', 'beta']);
   assert.equal(stats, 0, 'a state request stat-ed agent logs');
 }));
-
-test('hub: a pull request to merge shows the age of its look as a live time that the page ticks, not the age the server computed when it loaded', () => {
-  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
-  const names = ['esc', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'lookHtml'];
-  const h = new Function(`${names.map((n) => pagePiece(source, n)).join('\n')}\nreturn { lookHtml };`)();
-  const at = new Date(Date.now() - 30 * 60000).toISOString();
-  const parts = { who: 'said by w13', at, rest: 'gates red · no remark · cannot be merged yet' };
-  const html = h.lookHtml(parts, 'said by w13 just now: gates red · no remark · cannot be merged yet');
-  assert.match(html, new RegExp(`^said by w13 <time datetime="${at}" title="[^"]+" data-ago="\\d+">30 min ago</time>: gates red · no remark · cannot be merged yet$`));
-  assert.equal(h.lookHtml(null, 'said by w13 just now'), 'said by w13 just now', 'a state without the parts shows its line');
-  assert.match(pagePiece(source, 'whyHtml'), /lookHtml\(w\.lookParts, w\.look\)/, 'the item to merge renders its look through the live time as well');
-  assert.doesNotMatch(pagePiece(source, 'whyHtml'), /esc\(w\.look\)/);
-});
-
-test('hub: its first list puts a question read as hard first, then what stopped all work, then what holds most, then what runs on an assumed answer, then the oldest', () => {
-  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
-  const o = new Function(`${['hardRead', 'turnOrder'].map((n) => pagePiece(source, n)).join('\n')}\nreturn turnOrder;`)();
-  const w = (id, held, since, more) => ({ id, held: Array(held).fill(1), since, ...more });
-  const list = [w('old', 0, 1), w('young', 0, 5), w('assumed', 0, 9, { assumed: true }), w('holds', 2, 7), w('stop', 0, 8, { stop: 'engine' }), w('holds1', 1, NaN), w('hard', 0, 9, { kind: 'question', sifted: { reading: 'hard' } })];
-  assert.deepEqual(list.sort(o).map((x) => x.id), ['hard', 'stop', 'holds', 'holds1', 'assumed', 'old', 'young']);
-});

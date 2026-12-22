@@ -54,7 +54,7 @@ Configuration is the fold of `config` events over these defaults.
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `wait.limit` | `30` | minutes a wait nobody holds (9) may last before it goes to the lead to decide (11.1, step 7a; 11.5) |
 | `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout, a change in its T3 thread) before it counts as a wait nobody holds (9); a T3 thread that changed in the last ten minutes is never silent, whatever this is set to |
-| `lead.silent` | `60` | minutes the lead's T3 thread may run no command after the hub's last message to it before all that waits for it goes to it in one message (the board's page and the hub show the silence meanwhile) |
+| `lead.silent` | `60` | minutes the lead's T3 thread may run no command after the hub's last message to it before all that waits for it goes to it in one message (the board's state and the hub show the silence meanwhile) |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `branches` | `{name}` | pattern for the names of the branches the tool makes (a batch's, a shown result's, a revert's), with `{name}` where the name of the work goes, such as `feature/{name}`; `branches.<name>` says it for the repository `repo add` named so; a pattern without `{name}`, or one that makes no valid branch name, is refused; no name carries the tool's name, a label or the loop (7.4) |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
@@ -83,7 +83,7 @@ Configuration is the fold of `config` events over these defaults.
 
 ### 4.1 What only the owner changes
 
-An act of the owner is a command with `--words "<his exact words>"`, or words he types on the board page.
+An act of the owner is a command with `--words "<his exact words>"`, or words sent with an act through the board (10.1).
 The words must hold at least one letter or digit.
 His words sign what he answered, whenever he said them: the same words sign an act a day later as well, and no flag gives the moment he said them.
 What keeps an old quote of his from signing much is the short table of his acts below: every other act is the console's, and needs no words.
@@ -116,7 +116,7 @@ A reviewer never judges a change it made: a review whose list holds a change of 
 Nothing records what the owner has seen.
 What changed is counted from a moment that no agent can move, and counting it records nothing:
 - the command line (`plan --changes`, `filed --all`, the owner's words in `health`, `board --json`) counts from the start of today on the machine's clock;
-- the board page counts from the moment the page was last on his screen, which that browser keeps, or from the start of today when he asks, and gives that moment to the server (`/state?since=<time>`, 10.1); with nothing kept yet it is the start of today.
+- the server counts from the start of today, or from the moment a reader of its state gives (`/state?since=<time>`, 10.1).
 
 The board as it stood then is the record's events folded up to the last event before the moment; for a board started after it, that is an empty board, and every card is new.
 What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
@@ -136,10 +136,10 @@ What the agent may do it does in its own name: a lead's acts are signed `lead`.
 
 An agent that needs one of these asks: `minions ask "<question>" --blocks <cards>`.
 Work that does not depend on the answer goes on.
-It may also give an option of the question the act itself (`--act`, 7.2): asking records nothing of the act, and the act is recorded only when the owner picks that option, by him, via the board when he picks it on the page or the hub, with the option's text or the words he typed as his words.
+It may also give an option of the question the act itself (`--act`, 7.2): asking records nothing of the act, and the act is recorded only when the owner picks that option, by him, via the board when he picks it through the board, with the option's text or the words he typed as his words.
 
 Nothing here proves who is typing: agents and the owner are the same user of the machine.
-A program of that user can read the page's token and the reviewer's code and can post to the board's own route.
+A program of that user can read the server's memory and the reviewer's code and can post to the board's own route.
 What the tool guarantees is narrower and checkable: nothing of the owner's is recorded without words, or from an agent it knows by the marks above, every act says how it arrived, and the board lists everything recorded in his name since his last visit, so an invented quote is seen.
 The name `owner` is refused as the name of a worker or a reviewer.
 
@@ -198,7 +198,7 @@ The same call reads each part of the question as a person stopped in the street 
 For the question, its context, each option with what it leads to, and the reason, it asks `clear_question`, `clear_context`, `clear_option_<n>` and `clear_reason` (`yes`, `no`): reading only the question as it is written, could that person understand this part well enough to answer.
 A part is read as not understandable when its answer is `yes` under 0.5.
 A question with such a part is refused and not filed: the refusal names those parts, says how to write them (what each thing is, why it has to be decided now, what each option gives him or costs him), counts the refusal and prints the `ask` command to complete; the call is recorded as a `sift` event of the task `stranger` on the card the question is about (`--card`, else its first held card, else `asker:<agent>`), with the parts in `unclear`, and nothing else is recorded.
-The third reading like this for the same card files the question all the same, marked as hard to follow (`unclear` on the question, with its parts; its count of refusals in `refused`): `owner`, `show`, the board page's sheet of what waits on the owner and the hub's For you show the mark (`hard to follow: after three tries, the decision model still read <parts> as not understandable to a person who has read nothing of the board`); a question filed for the card starts the count again.
+The third reading like this for the same card files the question all the same, marked as hard to follow (`unclear` on the question, with its parts; its count of refusals in `refused`): `owner`, `show` and the board's state show the mark (`hard to follow: after three tries, the decision model still read <parts> as not understandable to a person who has read nothing of the board`); a question filed for the card starts the count again.
 `stats` counts the questions refused, those rewritten after a refusal and filed, and those filed with the mark (`questions to the owner read as a stranger would: refused <n> · rewritten after a refusal and filed <n> · filed marked as hard to follow <n>`, and `sift.strangers` in its JSON).
 With no decision model, or with one that answers none of these four kinds of question, `ask` does what it does without this reading. Moving the `differ` cut to 0.4 or 0.6 moved the questions waiting on him in the trial by at most one; moving the `undo` cut did more, so both stay at 0.5.
 
