@@ -8,16 +8,17 @@ import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
-import { dockerSync, imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
-import { enterBox } from './shared-box.mjs';
+import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
+import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
+import { endRunIn, enterBox } from './shared-box.mjs';
+import { launchSpec } from './runners.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
-import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
+import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 import { readerOf, readOutcomes, fillTests } from './outcomes.mjs';
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
@@ -60,7 +61,7 @@ const TAGGED = 'tagged() { if [ -d /proc/self ]; then for f in /proc/[0-9]*/envi
 // a killed process can still run for a moment after the kill, so the run waits until each one it killed is gone or a zombie
 const STATE = 'state() { if [ -d /proc/self ]; then awk \'/^State:/ { print substr($2, 1, 1) }\' "/proc/$1/status" 2>/dev/null; else ps -o stat= -p "$1" 2>/dev/null | tr -d \' \' | cut -c1; fi; }';
 // no removal here: the run that started a probe removes the folder the probe made (endProbeRun), because a session's removal guard refuses a command as printed when it deletes
-const REAP = `${TAGGED}; ${STATE}; killed=; i=0; while :; do now=$(tagged "$1"); for p in $killed; do s=$(state "$p"); if [ -n "$s" ] && [ "$s" != Z ]; then now="$now $p"; fi; done; [ -n "$now" ] || break; i=$((i+1)); [ "$i" -le 50 ] || break; for p in $now; do kill -9 "$p" 2>/dev/null; done; killed="$killed $now"; sleep 0.1; done`;
+const REAP = `${FAMILY}; ${TAGGED}; ${STATE}; killed=; i=0; while :; do now=$(tagged "$1"); [ -z "$now" ] || [ ! -d /proc/self ] || now="$now $(family $now)"; for p in $killed; do s=$(state "$p"); if [ -n "$s" ] && [ "$s" != Z ]; then now="$now $p"; fi; done; [ -n "$now" ] || break; i=$((i+1)); [ "$i" -le 50 ] || break; for p in $now; do kill -9 "$p" 2>/dev/null; done; killed="$killed $now"; sleep 0.1; done`;
 
 // a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link.
 // The native form, as git prints a checkout's top: on Windows the JavaScript form keeps a short name (RUNNER~1), which git's own path does not have
@@ -149,13 +150,20 @@ export function commandInContainer(box, template) {
   return cmd.includes('$MINIONS_WS') ? `export MINIONS_WS="$PWD"; ${cmd}` : cmd;
 }
 
+// the container outlives the command and serves others beside it, so the command gets a home folder of its own: what the image put into the
+// home is copied there, and only a big folder is linked, since /tmp can lie in memory. git takes a checkout of another owner only when it is
+// named to it, which the setup of a container does for the folder of its own, not for the path the checkout has here
+const OWN_HOME = `h="$TMPDIR/home"; mkdir -p "$h"; for f in "\${HOME:-/nowhere}"/.[!.]* "\${HOME:-/nowhere}"/*; do [ -e "$f" ] || continue; if [ "$(du -sk "$f" 2>/dev/null | cut -f1)" -gt 5120 ]; then ln -s "$f" "$h/"; else cp -a "$f" "$h/" 2>/dev/null; fi; done; export HOME="$h"; git config --global --add safe.directory "$MINIONS_WS" 2>/dev/null`;
+// what the command makes in the container's own Docker carries its tag, so that the end of the run finds it
+const OWN_DOCKER = `if d=$(command -v docker); then mkdir -p "$TMPDIR/bin"; printf '%s\\n' '#!/bin/sh' 'case "\${1:-}" in run|create|build) what=$1; shift; set -- "$what" --label "suite-run=$MINIONS_RUN" "$@" ;; esac' "exec '$d' \\"\\$@\\"" > "$TMPDIR/bin/docker"; chmod +x "$TMPDIR/bin/docker"; export PATH="$TMPDIR/bin:$PATH"; fi`;
+
 // box: probeBox's, with the container `id` and the checkout `here` in it
 export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12)) {
   const folders = containerFolders(box, '$MINIONS_WS');
   const cmd = substitute(template, folders);
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && cd "${folders.dir}" && exec ${limit}sh -c "$1"`;
+  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && { ${OWN_HOME}; ${OWN_DOCKER}; cd "${folders.dir}"; } && exec ${limit}sh -c "$1"`;
   // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there.
   // The container serves other runs at the same moment, so only what carries the tag is ended
   const work = probeFolderOf(tag);
@@ -179,14 +187,14 @@ export const CONTAINER_DOWN = 69;
 
 // the command a probe runs, and what the run that started it ends once the probe has ended. Called by the process that runs the command:
 // the dev container is noted as used by it. A probe whose dev container cannot be had does not run: exit 69
-export function probeRun(box, cmd, env = {}, timeout, { waits = false } = {}) {
+export async function probeRun(box, cmd, env = {}, timeout, { waits = false, gone } = {}) {
   if (process.platform === 'win32') return { cmd: windowsRefusal(), folder: null };
   if (waits) return { cmd: `echo ${shq(CONTAINER_WAITS)} >&2; exit 125`, folder: null };
   const tag = randomBase36(12);
   const failed = (why) => ({ cmd: `echo ${shq(CONTAINER_FAILED)} >&2; echo ${shq(why)} >&2; exit ${CONTAINER_DOWN}`, folder: null });
   let entered;
   try {
-    entered = enterBox({ dir: box.top, root: box.root, extra: box.mounts, pid: process.pid, run: tag });
+    entered = await enterBox({ dir: box.top, root: box.root, extra: box.mounts, pid: process.pid, run: tag, gone });
   } catch (e) {
     return failed(e.message);
   }
@@ -194,27 +202,19 @@ export function probeRun(box, cmd, env = {}, timeout, { waits = false } = {}) {
   return { cmd: containerCommand({ ...box, id: entered.id, here: entered.here }, cmd, env, timeout, tag), folder: { id: entered.id, tag, note: entered.note } };
 }
 
-export function probeCommand(box, cmd, env = {}, timeout) {
-  return probeRun(box, cmd, env, timeout).cmd;
-}
-
-// the run removes the folder through the container, after the probe and its processes have ended; the removal is the tool's own, not a command an agent types.
+// the run ends in the container what the probe left there, with its folder; the removal is the tool's own, not a command an agent types.
 // The note goes last: while it stays, the next run ends what this one left
 export function endProbeRun({ id, tag, note }) {
-  const r = dockerSync(['exec', id, 'rm', '-rf', '--', probeFolderOf(tag)], { encoding: 'utf8', timeout: 120000 });
+  const r = endRunIn(id, tag);
   if (r.error || r.status !== 0) throw new Error((r.error?.message || r.stderr || `exit ${r.status}`).trim());
   fs.rmSync(note, { force: true });
 }
 
 // the command of a probe that runs in a dev container. A check copy's folder exists only once the process that runs the probe made it,
 // so the box is found there, for a copy and for a checkout alike
-export function boxedProbeRun(spec, dir, options) {
-  const box = probeBox(spec.root, dir, spec.probes, { container: spec.container !== false, inside: spec.inside, ...options });
-  return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits }) : null;
-}
-
-export function boxedProbeCommand(spec, dir, options) {
-  return boxedProbeRun(spec, dir, options)?.cmd ?? null;
+export async function boxedProbeRun(spec, dir, options = {}) {
+  const box = probeBox(spec.root, dir, spec.probes, { container: spec.container !== false, inside: options.inside ?? spec.inside });
+  return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone }) : null;
 }
 
 export function exclusiveLockDir(name) {
@@ -314,6 +314,93 @@ function takeExclusive(lock, check) {
 // gone, also when it was killed and could not clean up; a detached run and an agent's run carry no parent and outlive it on purpose.
 const PARENT_LOOK_MS = 200;
 
+// the builds and starts of dev containers that go now: a signal that ends this process ends them first, since each is a process group of its own
+const begun = new Set();
+const ENDING = ['SIGHUP', 'SIGINT', 'SIGTERM'];
+
+function endWith(signal) {
+  for (const end of begun) end();
+  for (const s of ENDING) process.removeListener(s, endWith);
+  process.kill(process.pid, signal);
+}
+
+// Runs a command that builds or starts a dev container, to its end, its limit, its silence, or the end of the one it works for. `of` is the
+// lock it works under: its processes carry it, so that the next holder ends them when this process was killed outright (takeTurn)
+export function startLimited(argv, { limitMs, silenceMs = null, gone, of }) {
+  const mark = runMarkFor(of);
+  const launch = launchSpec(argv, process.env);
+  return new Promise((done) => {
+    const child = spawn(launch.argv[0], launch.argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: launch.verbatim, env: { ...process.env, [RUN_MARK]: mark } });
+    let ended;
+    let silence;
+    const end = () => {
+      killTree(child.pid);
+      signalMarked(mark, 'SIGKILL');
+    };
+    const cut = (why) => {
+      ended ??= why;
+      end();
+    };
+    const sign = () => {
+      if (silenceMs == null) return;
+      clearTimeout(silence);
+      silence = setTimeout(cut, silenceMs, 'silent');
+    };
+    const limit = setTimeout(cut, limitMs, 'limit');
+    const look = setInterval(() => { if (gone?.()) cut('gone'); }, PARENT_LOOK_MS);
+    if (!begun.size) for (const s of ENDING) process.on(s, endWith);
+    begun.add(end);
+    const finish = (result) => {
+      clearTimeout(limit);
+      clearTimeout(silence);
+      clearInterval(look);
+      if (begun.delete(end) && !begun.size) for (const s of ENDING) process.removeListener(s, endWith);
+      done({ ended, ...result });
+    };
+    sign();
+    child.stdout.on('data', sign);
+    child.stderr.on('data', (data) => {
+      sign();
+      process.stderr.write(data);
+    });
+    child.on('error', (e) => finish({ status: null, error: e.message }));
+    child.on('exit', (status) => {
+      // devcontainer up leaves the docker client that started the container, which only passes on its output and holds these pipes: the
+      // container runs on without it, and it ends by no other signal
+      signalMarked(mark, 'SIGKILL');
+      const late = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }, 2000);
+      child.on('close', () => {
+        clearTimeout(late);
+        finish({ status: ended ? null : status });
+      });
+    });
+  });
+}
+
+// Takes a lock without stopping this process meanwhile: another run of it may be the one that holds the lock. The wait has an end
+export async function takeTurn(lock, { waitMs, gone, onWait, late }) {
+  const start = realMs();
+  let told = false;
+  for (;;) {
+    try {
+      const release = dirLock(lock, { waitMs: -1, staleMs: null, pidCheck: true });
+      for (const { pid } of endedRunProcesses(lock)) killTree(pid);
+      return release;
+    } catch (e) {
+      if (!(e instanceof LockHeld)) throw e;
+    }
+    const holder = lockHolder(lock);
+    if (gone?.()) throw new Error('the one it was wanted for has ended');
+    if (realMs() - start > waitMs) throw new Error(late(holder));
+    if (!told) onWait(holder);
+    told = true;
+    await new Promise((r) => setTimeout(r, PARENT_LOOK_MS));
+  }
+}
+
 function parentGone(parent) {
   return process.ppid !== parent || !pidAlive(parent);
 }
@@ -406,7 +493,7 @@ export async function execMain(arg, parent = null) {
   }
   let probeFolder = null;
   if (spec.boxed) {
-    const run = boxedProbeRun(spec.boxed, copy ? copy.wt : spec.cwd);
+    const run = await boxedProbeRun(spec.boxed, copy ? copy.wt : spec.cwd, { gone: () => !!parent && parentGone(parent) });
     if (run) {
       spec.cmd = run.cmd;
       probeFolder = run.folder;
@@ -494,7 +581,7 @@ export async function execMain(arg, parent = null) {
     try {
       endProbeRun(probeFolder);
     } catch (err) {
-      fs.writeSync(fd, `minions: could not remove the folder ${probeFolderOf(probeFolder.tag)} of the probe in its dev container: ${err.message}\n`);
+      fs.writeSync(fd, `minions: could not end what the probe left in its dev container, its folder ${probeFolderOf(probeFolder.tag)} among it: ${err.message}\n`);
     }
   }
   if (copy) {

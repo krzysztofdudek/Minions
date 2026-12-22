@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, endProbeRun, substitute, windowsRefusal, WINDOWS_REFUSAL, CONTAINER_DOWN, CONTAINER_FAILED, runLine } from '../lib/runs.mjs';
+import { probeBox, containerCommand, commandInContainer, probeRun, probeFolderOf, endProbeRun, substitute, windowsRefusal, WINDOWS_REFUSAL, CONTAINER_DOWN, CONTAINER_FAILED, runLine } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 
@@ -136,10 +136,10 @@ test('the refusal given to a dev-container probe on Windows is one line that say
   assert.equal(run.stderr.trim(), WINDOWS_REFUSAL);
 });
 
-test('a dev-container probe on Windows gets that refusal and does not run', { skip: process.platform !== 'win32' && 'the refusal is what Windows gets' }, () => {
+test('a dev-container probe on Windows gets that refusal and does not run', { skip: process.platform !== 'win32' && 'the refusal is what Windows gets' }, async () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
-  const run = spawnSync(probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60), { encoding: 'utf8', shell: true });
+  const run = spawnSync((await probeRun(box, 'node {probes}/B1/a.mjs', {}, 60)).cmd, { encoding: 'utf8', shell: true });
   assert.equal(run.status, 125, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
   assert.equal(run.stderr.trim(), WINDOWS_REFUSAL);
@@ -186,7 +186,7 @@ test('a path inside the checkout is the checkout\'s folder in the container: a b
   assert.equal(out.file, true);
 });
 
-test('the settings of the run reach the probe in its container, but not the folders of this machine nor the code of a review', { skip: CONTAINER_PROBES }, () => {
+test('the settings of the run reach the probe in its container, but not the folders of this machine nor the code of a review', { skip: CONTAINER_PROBES }, async () => {
   const { dir, root, probes } = setup();
   fs.writeFileSync(path.join(probes, 'B1', 'settings.mjs'), 'console.log(JSON.stringify({ by: process.env.MINIONS_BY ?? null, root: process.env.MINIONS_ROOT ?? null, home: process.env.MINIONS_HOME ?? null, code: process.env.MINIONS_REVIEW_CODE ?? null }));\n');
   const box = probeBox(root, dir, probes, { inside: false });
@@ -204,11 +204,11 @@ function machine() {
   return containerStandIns(base);
 }
 
-function withPath(stand, fn) {
+async function withPath(stand, fn) {
   const saved = process.env[PATH_KEY];
   process.env[PATH_KEY] = stand.PATH;
   try {
-    return fn();
+    return await fn();
   } finally {
     process.env[PATH_KEY] = saved;
   }
@@ -216,8 +216,8 @@ function withPath(stand, fn) {
 
 // the run of a probe as the process that runs it makes it, with what it prints
 function probed(stand, box, cmd = 'node {probes}/B1/a.mjs') {
-  return withPath(stand, () => {
-    const run = probeRun(box, cmd, {}, 60);
+  return withPath(stand, async () => {
+    const run = await probeRun(box, cmd, {}, 60);
     const ran = spawnSync(POSIX_SHELL, ['-c', run.cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
     if (run.folder) endProbeRun(run.folder);
     return { ...ran, folder: run.folder };
@@ -229,52 +229,52 @@ function withBox() {
   return { ...scene, box: probeBox(scene.root, scene.dir, scene.probes, { inside: false }), stand: machine() };
 }
 
-test('a container that cannot be brought up ends the run with the environment code, and says in plain words that it is no fault of the probe: the probe does not run', { skip: CONTAINER_PROBES }, () => {
+test('a container that cannot be brought up ends the run with the environment code, and says in plain words that it is no fault of the probe: the probe does not run', { skip: CONTAINER_PROBES }, async () => {
   const { box, stand } = withBox();
   stand.set('up-fails');
-  const run = probed(stand, box);
+  const run = await probed(stand, box);
   assert.equal(run.status, CONTAINER_DOWN, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
   assert.ok(run.stderr.split('\n').includes(CONTAINER_FAILED), run.stderr);
 });
 
-test('a probe whose dev container lacks a folder it needs, while a process of its user runs in it, stops nothing: the container is neither removed nor made again, and the probe does not run', { skip: CONTAINER_PROBES }, () => {
+test('a probe whose dev container lacks a folder it needs, while a process of its user runs in it, stops nothing: the container is neither removed nor made again, and the probe does not run', { skip: CONTAINER_PROBES }, async () => {
   const { dir, box, stand } = withBox();
-  assert.equal(probed(stand, box).status, 0);
+  assert.equal((await probed(stand, box)).status, 0);
   stand.change('c1', { mounts: [fs.realpathSync(dir)] });
   stand.set('busy-c1');
-  const run = probed(stand, box);
+  const run = await probed(stand, box);
   assert.equal(run.status, CONTAINER_DOWN, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
   assert.deepEqual(stand.calls(/^docker rm /), [], 'the container was removed');
   assert.equal(stand.calls(/^devcontainer up/).length, 1);
 });
 
-test('a probe whose dev container lacks a folder it needs, with no process of its user in it, gets the container made again with the folder, and the probe runs', { skip: CONTAINER_PROBES }, () => {
+test('a probe whose dev container lacks a folder it needs, with no process of its user in it, gets the container made again with the folder, and the probe runs', { skip: CONTAINER_PROBES }, async () => {
   const { dir, box, stand } = withBox();
-  assert.equal(probed(stand, box).status, 0);
+  assert.equal((await probed(stand, box)).status, 0);
   stand.change('c1', { mounts: [fs.realpathSync(dir)] });
-  const run = probed(stand, box);
+  const run = await probed(stand, box);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(JSON.parse(run.stdout).file, true, 'the probe found its board');
   assert.deepEqual(stand.calls(/^docker rm /), ['docker rm -f -v c1']);
   assert.deepEqual(stand.boxes(), ['c2']);
 });
 
-test('a probe whose dev container was made before the files that set it changed gets the container made again, and the probe runs', { skip: CONTAINER_PROBES }, () => {
+test('a probe whose dev container was made before the files that set it changed gets the container made again, and the probe runs', { skip: CONTAINER_PROBES }, async () => {
   const { dir, box, stand } = withBox();
-  assert.equal(probed(stand, box).status, 0);
+  assert.equal((await probed(stand, box)).status, 0);
   fs.writeFileSync(path.join(dir, '.devcontainer', 'devcontainer.json'), '{ "name": "changed" }\n');
-  const run = probed(stand, box);
+  const run = await probed(stand, box);
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(stand.calls(/^docker rm /), ['docker rm -f -v c1']);
   assert.deepEqual(stand.boxes(), ['c2']);
 });
 
-test('a probe whose dev container holds its folder and was made after the files that set it keeps the container: none is removed', { skip: CONTAINER_PROBES }, () => {
+test('a probe whose dev container holds its folder and was made after the files that set it keeps the container: none is removed', { skip: CONTAINER_PROBES }, async () => {
   const { box, stand } = withBox();
-  assert.equal(probed(stand, box).status, 0);
-  assert.equal(probed(stand, box).status, 0);
+  assert.equal((await probed(stand, box)).status, 0);
+  assert.equal((await probed(stand, box)).status, 0);
   assert.equal(stand.calls(/^devcontainer up/).length, 1);
   assert.equal(stand.calls(/^devcontainer build/).length, 1);
   assert.deepEqual(stand.calls(/^docker rm /), []);

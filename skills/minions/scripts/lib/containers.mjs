@@ -13,11 +13,6 @@ export function dockerSync(args, opts) {
   return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
 }
 
-export function devcontainerSync(args, opts) {
-  const launch = launchSpec(['devcontainer', ...args], process.env);
-  return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
-}
-
 // every folder the tool brings a dev container up for is noted on this machine, so that its container and images go once the folder is gone,
 // also a folder an agent made by hand and removed: the devcontainer CLI names an image after a hash of its folder, which cannot be read back
 function devBoxesDir(root) {

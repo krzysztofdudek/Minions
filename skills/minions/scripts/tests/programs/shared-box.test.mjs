@@ -17,7 +17,7 @@ function setup(e) {
   const main = path.join(fs.realpathSync(e.base), 'product', 'main');
   fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(main, '.devcontainer'));
-  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(main, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(main, 'scripts', f));
   fs.writeFileSync(path.join(main, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   // a test that says where it ran and what git answers there
   fs.writeFileSync(path.join(main, 'where.test.mjs'), "import { execFileSync } from 'node:child_process';\nconsole.log(`ran in ${process.cwd()} on ${execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()}.`);\n");

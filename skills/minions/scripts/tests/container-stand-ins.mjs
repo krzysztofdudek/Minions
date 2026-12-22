@@ -2,7 +2,8 @@
 // labels and mounts it was made with, and sees only what lies in them. What runs "in" a container runs here. Every call is written to `calls`.
 // Files in `state` steer them: busy-<id> (a process of the container's user), up-fails, mounts-nothing (a container that holds no folder),
 // info-fails (the Docker inside does not answer), exec-skips (a text: a command that holds it is not run), no-base-image, pulls-to-fail (a number),
-// things (what the Docker inside the container lists), silent-builds (a number) and hold-build.
+// things (what the Docker inside the container lists), silent-builds (a number), hold-build, silent-up, metadata (the settings an image carries)
+// and setup (the command a new container runs in its workspace folder; when it fails, the container stays, as with the real command).
 import fs from 'node:fs';
 import path from 'node:path';
 import { markRunnable } from './helpers.mjs';
@@ -24,9 +25,14 @@ const run = (cmd, env) => process.exit(spawnSync(cmd[0], cmd.slice(1), { stdio: 
 `;
 
 const DOCKER = `
+if (args[0] === 'exec' && args[1] === '-u') args.splice(1, 2);
 const things = read('things').split('\\n').filter(Boolean).map((l) => l.split(' '));
 const box = all().find((b) => args.includes(b.id));
-if (args[0] === 'image') process.exit((args[2].startsWith('registry.example/') && !has('no-base-image')) || fs.existsSync(path.join(images, args[2])) ? 0 : 1);
+if (args[0] === 'image') {
+  const name = args.at(-1);
+  if (!(name.startsWith('registry.example/') && !has('no-base-image')) && !fs.existsSync(path.join(images, name))) process.exit(1);
+  console.log(read('metadata'));
+}
 else if (args[0] === 'info') process.exit(has('info-fails') ? 1 : 0);
 else if (args[0] === 'pull') {
   const left = Number(read('pulls-to-fail'));
@@ -46,7 +52,7 @@ else if (args[0] === 'pull') {
   for (const b of all()) {
     if ((id && b.id !== id) || !labels.every((l) => b.labels.includes(l)) || (!args.some((a) => a === '-a' || a === '-aq') && !b.running)) continue;
     const content = b.labels.find((l) => l.startsWith('minions.dev-box.content='))?.split('=')[1] ?? '';
-    console.log(args.some((a) => a === '-q' || a === '-aq') ? b.id : [b.id, b.running ? 'running' : 'exited', content].join('\\t'));
+    console.log(args.some((a) => a === '-q' || a === '-aq') ? b.id : [b.id, b.running ? 'running' : 'exited', content, b.labels.find((l) => l.startsWith('devcontainer.local_folder='))?.split('=')[1] ?? ''].join('\\t'));
   }
 } else if (args[0] === 'ps') {
   for (const t of things) if (t[0] === 'container') console.log(t.slice(0, 4).join(' '));
@@ -87,9 +93,15 @@ if (args[0] === 'build') {
   fs.appendFileSync(path.join(state, 'clients'), client.pid + '\\n');
   const folder = fs.realpathSync(valuesOf('--workspace-folder')[0]);
   const labels = valuesOf('--id-label');
-  if (!all().some((b) => labels.every((l) => b.labels.includes(l)))) {
+  const found = all().find((b) => labels.every((l) => b.labels.includes(l)));
+  if (found) save({ ...found, running: true });
+  else {
     const id = 'c' + (read('calls').match(/^devcontainer up/gm).length);
     save({ id, image: 'image-of-' + id, labels, running: true, mounts: has('mounts-nothing') ? [] : [folder, ...valuesOf('--mount').map((m) => m.split('source=')[1].split(',')[0])] });
+    if (has('silent-up')) {
+      fs.appendFileSync(path.join(state, 'hanging'), process.pid + '\\n');
+      setInterval(() => {}, 1000);
+    } else if (has('setup')) process.exit(spawnSync('sh', ['-c', read('setup')], { cwd: folder, stdio: 'inherit' }).status ?? 1);
   }
 } else {
   const env = {};

@@ -17,7 +17,7 @@ function setup(e, { inner = [], dir = e.dir, inside = false } = {}) {
   stand.set('things', inner.map((x) => `${x}\n`).join(''));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   linkTool(dir);
   if (!fs.existsSync(path.join(dir, '.devcontainer', 'Dockerfile'))) fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   const run = (code = '') => {
@@ -154,7 +154,7 @@ test('scripts/test.sh: the dev container of a worktree is made with its reposito
   assert.ok(!own.ups[0].includes(mount), own.ups[0]);
 }));
 
-test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, (e) => {
+test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, async (e) => {
   const repo = e.dir;
   fs.mkdirSync(path.join(repo, '.minions', 'events'), { recursive: true });
   fs.mkdirSync(path.join(repo, '.minions', 'probes', 'B1'), { recursive: true });
@@ -172,7 +172,7 @@ test('scripts/test.sh: the dev container it makes of a worktree holds the board\
   process.env.PATH = stand.PATH;
   try {
     stand.forget();
-    const probe = probeRun(probeBox(repo, wt, probesDir(repo), { inside: false }), 'node {probes}/B1/a.mjs', {}, 60);
+    const probe = await probeRun(probeBox(repo, wt, probesDir(repo), { inside: false }), 'node {probes}/B1/a.mjs', {}, 60);
     try {
       const ran = spawnSync(POSIX_SHELL, ['-c', probe.cmd], { encoding: 'utf8', env: { ...process.env } });
       assert.equal(ran.status, 0, ran.stderr);

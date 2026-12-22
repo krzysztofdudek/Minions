@@ -9,12 +9,12 @@ import { notedDevBoxes } from '../lib/containers.mjs';
 import { enterBox } from '../lib/shared-box.mjs';
 
 // brings the dev container of a folder up as the tool does for a probe, with stand-ins for docker and devcontainer
-function bringUp(e, root, dirs) {
+async function bringUp(e, root, dirs) {
   const stand = containerStandIns(path.join(e.base, 'containers'));
   const was = process.env.PATH;
   process.env.PATH = stand.PATH;
   try {
-    for (const dir of dirs) assert.ok(enterBox({ dir, root, pid: process.pid, run: 'a-run' }), dir);
+    for (const dir of dirs) assert.ok(await enterBox({ dir, root, pid: process.pid, run: 'a-run' }), dir);
   } finally {
     process.env.PATH = was;
   }
@@ -55,7 +55,7 @@ test('leftovers: the dev images of gone checkouts the record does not name go to
   assert.ok(fs.existsSync(there), 'the checkout still there is not touched');
 }));
 
-test('leftovers: a folder made by hand that the tool brought a dev container up for loses its container and images once it is gone; a noted folder still there keeps its image', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+test('leftovers: a folder made by hand that the tool brought a dev container up for loses its container and images once it is gone; a noted folder still there keeps its image', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   const made = (name) => {
     const dir = path.join(e.base, 'scratch', name);
@@ -67,7 +67,7 @@ test('leftovers: a folder made by hand that the tool brought a dev container up 
   const gone = made('b1-red-abc1234');
   const there = made('still-here');
   const docker = stubDocker(e, {}, {});
-  bringUp(e, e.dir, [gone, there]);
+  await bringUp(e, e.dir, [gone, there]);
   const base = (folder) => imageOf(folder).replace('-uid:', ':');
   docker.set({ c1: gone });
   fs.writeFileSync(path.join(e.base, 'images.json'), JSON.stringify({ [imageOf(gone)]: true, [base(gone)]: true, [imageOf(there)]: true }));
@@ -135,16 +135,16 @@ test('leftovers: the dev image of a gone check folder beside a checkout of this 
   assert.ok(fs.existsSync(there), 'the checkout still there is not touched');
 }));
 
-test('dev boxes: a throwaway board removed after its dev box was brought up gets no dev-box note again, so no file appears under it', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+test('dev boxes: a throwaway board removed after its dev box was brought up gets no dev-box note again, so no file appears under it', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, async (e) => {
   const project = path.join(e.base, 'scratch', 'throwaway-project');
   fs.mkdirSync(path.join(project, '.devcontainer'), { recursive: true });
   fs.writeFileSync(path.join(project, '.devcontainer', 'devcontainer.json'), '{ "name": "throwaway" }\n');
   const top = fs.realpathSync.native(project);
   const board = path.join(e.base, 'throwaway-board');
   fs.mkdirSync(board);
-  bringUp(e, board, [top]);
+  await bringUp(e, board, [top]);
   assert.equal(notedDevBoxes(board).length, 1, 'the dev box is noted while its board is there');
   fs.rmSync(board, { recursive: true, force: true });
-  bringUp(e, board, [top]);
+  await bringUp(e, board, [top]);
   assert.equal(fs.existsSync(board), false, 'a later dev box of the removed board writes no file under it');
 }));

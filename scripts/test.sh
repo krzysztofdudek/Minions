@@ -41,18 +41,15 @@ if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
       done
     fi
   done
-  # an image named by the content of .devcontainer serves every checkout of that content, a clone too; GitHub builds with devcontainer up
-  if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    node scripts/dev-image.mjs >/dev/null || exit 1
-  fi
-  # the dev container of this checkout, found or made as the tool does it for its own commands: the main checkout and its working copies
-  # share one for each content of .devcontainer, at the paths they have on the machine
+  # the dev container of this checkout, found or made as the tool does it for its own commands: from the image named by the content of
+  # .devcontainer, shared by the main checkout and its working copies at the paths they have on the machine; GitHub builds with devcontainer up
   entered=$(node --input-type=module -e "
 import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
 import { enterBox } from './skills/minions/scripts/lib/shared-box.mjs';
 const dir = process.cwd();
 try {
-  const box = enterBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: Number(process.argv[1]), run: process.argv[2], image: process.env.GITHUB_ACTIONS !== 'true' });
+  const [shell, parent] = [Number(process.argv[1]), process.ppid];
+  const box = await enterBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: shell, run: process.argv[2], image: process.env.GITHUB_ACTIONS !== 'true', gone: () => process.ppid !== parent });
   console.log([box.id, box.here, box.note].join('\n'));
 } catch (e) {
   console.error(e.message);

@@ -15,7 +15,7 @@ function runScript(e, { present, failing }) {
   const stand = containerStandIns(path.join(e.base, 'containers'));
   fs.mkdirSync(path.join(e.dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(e.dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(e.dir, 'scripts', f));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'test.sh'), path.join(e.dir, 'scripts', 'test.sh'));
   linkTool(e.dir);
   fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), `FROM ${IMAGE}\nRUN true\n`);
   fs.writeFileSync(path.join(stand.bin, 'sleep'), `#!/bin/sh\necho "sleep $1" >> ${quote(path.join(stand.state, 'calls'))}\n`, { mode: 0o755 });

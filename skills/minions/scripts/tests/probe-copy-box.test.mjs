@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { boxedProbeCommand, boxedProbeRun, probeFolderOf } from '../lib/runs.mjs';
+import { boxedProbeRun, probeFolderOf } from '../lib/runs.mjs';
 import { git, POSIX_SHELL, shellPath } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 
@@ -39,7 +39,7 @@ function copyOf({ devcontainer = true } = {}) {
   return { dir, root, probes, wt, place, probeOnCopy: { root, probes, cmd: 'node {probes}/B1/a.mjs', env: {}, timeout: 60 } };
 }
 
-test('a probe of a check copy runs in a dev container that holds the copy\'s own folder, found once the folder exists, and the probe runs there', { skip: CONTAINER_PROBES }, () => {
+test('a probe of a check copy runs in a dev container that holds the copy\'s own folder, found once the folder exists, and the probe runs there', { skip: CONTAINER_PROBES }, async () => {
   const { probes, wt, place, probeOnCopy } = copyOf();
   const stand = containerStandIns(place);
   const saved = process.env.PATH;
@@ -47,7 +47,7 @@ test('a probe of a check copy runs in a dev container that holds the copy\'s own
   let copied;
   let run;
   try {
-    copied = boxedProbeRun(probeOnCopy, wt, { inside: false });
+    copied = await boxedProbeRun(probeOnCopy, wt, { inside: false });
     assert.ok(copied?.folder, 'a copy of a checkout with a dev container gets a box');
     made.push(probeFolderOf(copied.folder.tag));
     run = spawnSync(POSIX_SHELL, ['-c', copied.cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
@@ -62,10 +62,10 @@ test('a probe of a check copy runs in a dev container that holds the copy\'s own
   assert.ok(stand.box('c1').mounts.some((m) => fs.realpathSync(wt).startsWith(`${m}${path.sep}`) || m === fs.realpathSync(wt)), stand.box('c1').mounts.join(' '));
 });
 
-test('a copy has no box while its folder is not there, and none where the checkout has no dev container or inside a container', () => {
+test('a copy has no box while its folder is not there, and none where the checkout has no dev container or inside a container', async () => {
   const { place, probeOnCopy, wt } = copyOf();
-  assert.equal(boxedProbeCommand(probeOnCopy, path.join(place, 'not-yet'), { inside: false }), null, 'the folder of the copy does not exist yet');
-  assert.equal(boxedProbeCommand(probeOnCopy, wt, { inside: true }), null, 'inside a container');
+  assert.equal(await boxedProbeRun(probeOnCopy, path.join(place, 'not-yet'), { inside: false }), null, 'the folder of the copy does not exist yet');
+  assert.equal(await boxedProbeRun(probeOnCopy, wt, { inside: true }), null, 'inside a container');
   const bare = copyOf({ devcontainer: false });
-  assert.equal(boxedProbeCommand(bare.probeOnCopy, bare.wt, { inside: false }), null, 'a copy of a checkout with no dev container');
+  assert.equal(await boxedProbeRun(bare.probeOnCopy, bare.wt, { inside: false }), null, 'a copy of a checkout with no dev container');
 });
