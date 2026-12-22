@@ -3,108 +3,56 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './helpers.mjs';
 import { settle, of } from './engine-kit.mjs';
+import { simulatedGitHub } from './sim/github/world.mjs';
 
-const FAKE_GH = `import fs from 'node:fs';
-import path from 'node:path';
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
-const args = process.argv.slice(2);
-fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
-const at = args.indexOf('--commit');
-const own = at >= 0 && fs.existsSync(path.join(here, 'state-' + args[at + 1] + '.txt')) ? path.join(here, 'state-' + args[at + 1] + '.txt') : path.join(here, 'state.txt');
-const state = fs.existsSync(own) ? fs.readFileSync(own, 'utf8').trim() : 'none';
-// the runs of the whole branch, which hold the next push while one goes: none listed here; push-groups.test.mjs fakes them
-if (args[0] === 'run' && args[1] === 'list' && args.includes('--branch')) process.stdout.write('[]');
-else if (args[0] === 'run' && args[1] === 'list') {
-  const runs = state === 'none' ? [] : [{ databaseId: 7, name: 'ci', workflowName: 'CI', status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state === 'pending' ? '' : state, url: 'https://github.com/o/r/actions/runs/7' }];
-  process.stdout.write(JSON.stringify(runs));
-} else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) {
-  process.stdout.write(JSON.stringify({ jobs: [{ name: 'test (windows-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }, { name: 'test (ubuntu-latest)', conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] }] }));
-} else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) {
-  process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:00.1234567Z ✖ landing keeps the tip (12.3ms)\\n');
-  process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:01.1234567Z not ok 3 - hub restarts on a new plugin\\n');
-  process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:02.1234567Z ✖ failing tests:\\n');
-} else process.exit(1);
-`;
+const RUN = { databaseId: 7, name: 'ci', workflowName: 'CI', url: 'https://github.com/o/r/actions/runs/7' };
 
+const listed = (state) => (state === 'none' ? [] : [{ ...RUN, status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state === 'pending' ? '' : state }]);
+
+const failedStep = (name, conclusion) => ({ name, conclusion, steps: [{ name: 'Run tests', conclusion }] });
+
+const onPath = (e, gh) => ({ PATH: [gh.dir, e.env().PATH].join(path.delimiter) });
+
+const listCalls = (gh, start) => gh.calls().filter((l) => l.startsWith(start)).length;
+
+// every commit has the one run the state names, and the list of the whole branch, which holds the next push while one goes, is empty: push-groups.test.mjs lists those
 export function fakeGh(e, state) {
-  const dir = path.join(e.base, 'fake-bin');
-  fs.mkdirSync(dir, { recursive: true });
-  const js = path.join(dir, 'gh.mjs');
-  fs.writeFileSync(js, FAKE_GH);
-  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'gh.cmd'), `@node "${js}" %*\r\n`);
-  else fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(dir, 'state.txt'), state);
+  const line = (said) => `test (windows-latest)\tRun tests\t2026-12-06T10:00:00.1234567Z ${said}\n`;
+  const gh = simulatedGitHub(path.join(e.base, 'fake-bin'), {
+    ofCommit: { '*': listed(state) },
+    jobs: { 7: [failedStep('test (windows-latest)', 'failure'), failedStep('test (ubuntu-latest)', 'success')] },
+    logs: { 7: line('✖ landing keeps the tip (12.3ms)') + line('not ok 3 - hub restarts on a new plugin') + line('✖ failing tests:') },
+  });
+  const set = (commit, s) => gh.change((w) => { w.ofCommit[commit] = listed(s); });
   return {
-    env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
-    set: (s) => fs.writeFileSync(path.join(dir, 'state.txt'), s),
-    setFor: (commit, s) => fs.writeFileSync(path.join(dir, 'state-' + commit + '.txt'), s),
-    lists: () => (fs.existsSync(path.join(dir, 'calls.txt')) ? fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter((l) => l.startsWith('run list')).length : 0),
+    env: onPath(e, gh),
+    set: (s) => set('*', s),
+    setFor: set,
+    lists: () => listCalls(gh, 'run list'),
   };
 }
 
-const FAKE_CI = `import fs from 'node:fs';
-import path from 'node:path';
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
-const args = process.argv.slice(2);
-fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
-const ci = JSON.parse(fs.readFileSync(path.join(here, 'ci.json'), 'utf8'));
-if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stringify(args.includes('--commit') ? ci.runs[args[args.indexOf('--commit') + 1]] ?? [] : Object.values(ci.runs).flat().filter((r) => r.status !== 'completed')));
-else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
-else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
-else if (args[0] === 'run' && args[1] === 'rerun') {
-  const mine = Object.values(ci.runs).flat().filter((r) => String(r.databaseId) === args[2]);
-  if (fs.existsSync(path.join(here, 'refuse-reruns')) || mine.some((r) => r.status !== 'completed')) {
-    process.stderr.write('HTTP 403: This workflow is already running\\n');
-    process.exit(1);
-  }
-  for (const r of mine) { r.status = 'in_progress'; r.conclusion = ''; }
-  fs.writeFileSync(path.join(here, 'ci.json'), JSON.stringify(ci));
-} else process.exit(1);
-`;
-
 export function fakeCi(e) {
-  const dir = path.join(e.base, 'fake-bin');
-  fs.mkdirSync(dir, { recursive: true });
-  const js = path.join(dir, 'gh.mjs');
-  fs.writeFileSync(js, FAKE_CI);
-  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'gh.cmd'), `@node "${js}" %*\r\n`);
-  else fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o755 });
-  const answers = { runs: {}, jobs: {}, logs: {} };
-  const write = () => fs.writeFileSync(path.join(dir, 'ci.json'), JSON.stringify(answers));
-  write();
+  const gh = simulatedGitHub(path.join(e.base, 'fake-bin'), { runs: [], ofBranch: 'going', jobs: {}, logs: {} });
+  const answer = (commit, id, status, conclusion) => gh.change((w) => {
+    w.runs = [...w.runs.filter((r) => r.headSha !== commit), { ...RUN, databaseId: id, headSha: commit, status, conclusion, url: `https://github.com/o/r/actions/runs/${id}` }];
+  });
   const run = (commit, id, conclusion, jobs, tests = []) => {
-    answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'completed', conclusion, url: `https://github.com/o/r/actions/runs/${id}` }];
-    answers.jobs[id] = jobs.map((j, i) => ({ databaseId: id * 100 + i, ...j }));
-    answers.logs[id] = tests.map((t) => `not ok 1 - ${t}\n`).join('');
-    write();
+    answer(commit, id, 'completed', conclusion);
+    gh.change((w) => {
+      w.jobs[id] = jobs.map((j, i) => ({ databaseId: id * 100 + i, ...j }));
+      w.logs[id] = tests.map((t) => `not ok 1 - ${t}\n`).join('');
+    });
   };
   return {
-    env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
+    env: onPath(e, gh),
     run,
-    going(commit, id) {
-      answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'in_progress', conclusion: '', url: `https://github.com/o/r/actions/runs/${id}` }];
-      write();
-    },
-    calls: () => {
-      try {
-        return fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter(Boolean).length;
-      } catch {
-        return 0;
-      }
-    },
-    refuseReruns(on) {
-      if (on) fs.writeFileSync(path.join(dir, 'refuse-reruns'), '');
-      else fs.rmSync(path.join(dir, 'refuse-reruns'), { force: true });
-    },
-    reruns: () => {
-      try {
-        return fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter((l) => l.startsWith('run rerun')).length;
-      } catch {
-        return 0;
-      }
-    },
+    going: (commit, id) => answer(commit, id, 'in_progress', ''),
+    calls: () => gh.calls().length,
+    refuseReruns: (on) => gh.change((w) => { w.refuseRerun = on; }),
+    reruns: () => listCalls(gh, 'run rerun'),
     red(commit, id, jobs, tests) {
-      run(commit, id, 'failure', jobs.map((name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] })), tests);
+      run(commit, id, 'failure', jobs.map((name) => failedStep(name, 'failure')), tests);
     },
   };
 }
