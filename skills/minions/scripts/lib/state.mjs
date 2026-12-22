@@ -1399,7 +1399,6 @@ export class Board {
       }
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
-      if (card.sent) out.push({ kind: 'sent', of: card });
       // work taken in goes out only under an agreed requirement, and only as far as the decision model reads it within that requirement
       // a requirement behind it that changed since agreed, is stale or pruned holds it under its own name instead
       if (card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned', 'readagain'].includes(x.kind))) {
@@ -2758,7 +2757,6 @@ export function blockerText(x) {
   if (x.kind === 'lands') return `B${x.batch.no}, which lands its work with the card back in Ready`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
-  if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   if (x.kind === 'unbacked') return x.why.kind === 'unagreed' ? `${x.why.changes.map((ch) => `C${ch.no}`).join(' ')}, waiting for the owner's yes` : 'no agreed requirement behind it';
   if (x.kind === 'beyond') return `the decision model, which reads it beyond its requirement: ${partsText(x)}`;
   return `Q${x.question.no}`;
@@ -3549,7 +3547,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
+      exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, 
     };
     setCard(b, card, e);
     card.linked = Object.fromEntries(card.from_cards.map((id) => [id, { by: e.by, n: e.n, at: e.at }]));
@@ -3670,28 +3668,6 @@ const HANDLERS = {
   'card.source'(b, e) {
     const c = b.cards.get(e.card);
     if (c && e.source) c.source = e.source;
-  },
-  'card.origin'(b, e) {
-    const c = b.cards.get(e.card);
-    if (c && e.origin) c.origin = e.origin;
-  },
-  'card.sent'(b, e) {
-    for (const [i, id] of (e.cards ?? []).entries()) {
-      const c = b.cards.get(id);
-      if (!c) continue;
-      c.sent = e.back ? null : { file: e.file ?? '', hop: e.hops?.[i] ?? null, by: e.by, n: e.n, at: e.at };
-      c.hop = e.hops?.[i] ?? c.hop;
-    }
-  },
-  'card.handed'(b, e) {
-    const c = b.cards.get(e.card);
-    if (!c) return;
-    c.hop = e.hop;
-    c.sent = null;
-  },
-  'card.said'(b, e) {
-    const c = b.cards.get(e.card);
-    if (c && e.board) c.said[e.board] = { board: e.board, name: e.name ?? '', state: e.state, proof: e.proof ?? null, note: e.note ?? null, done_when: e.done_when ?? [], digest: e.digest, at_n: e.at_n, n: e.n, at: e.at };
   },
   'card.accept'(b, e) {
     const told = e.session ? toldOf(e.told) : null;
@@ -3814,7 +3790,6 @@ const HANDLERS = {
     c.tickWhen = {};
     c.resetN = e.n;
     c.backN = e.n;
-    c.sent = null;
     c.rank = b.minRank() - 1;
     c.mark = null;
     c.builtTo = null;
@@ -4063,7 +4038,7 @@ const HANDLERS = {
     }
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0] });
   },
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], exclusive: false, repairs: [] });

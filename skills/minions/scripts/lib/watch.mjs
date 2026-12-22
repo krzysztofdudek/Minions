@@ -87,14 +87,13 @@ export const WATCH_EVENTS = [
   { name: 'owner', what: 'a question or anything else waiting for the owner' },
   { name: 'stuck', what: 'work that stands still and is not sent as decide: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
   { name: 'red', what: 'a check on the target that turned red' },
-  { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
   { name: 'decide', what: 'a matter only the lead decides, with the command that settles it: a question an agent asked the lead, a batch that used its tries or rounds, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds, a drift entry or a doubt of a review' },
 ];
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
 export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', board: 'act', delivery: 'act', decide: 'act' };
+export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', delivery: 'act', decide: 'act' };
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
@@ -143,17 +142,6 @@ function redEvents(ctx, b) {
   return out;
 }
 
-function boardEvents(ctx, b) {
-  const out = [];
-  for (const c of b.cards.values()) {
-    if (closed(b, c)) continue;
-    for (const s of Object.values(c.said ?? {})) {
-      out.push({ key: `board:${c.id}:${s.board}:${s.n}`, line: `card ${c.no} (${cut(c.title, 60)}): the board ${s.name || s.board} reports it ${s.state}${s.note ? `: ${cut(s.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
-    }
-  }
-  return out;
-}
-
 function deliveryEvents(ctx, b) {
   const out = [];
   for (const [repo, r] of b.remotes) out.push({ key: `delivery:remote:${repo}:${r.since}`, line: `the remote ${r.remote}${where(repo)} does not answer since ${r.since}${r.said ? `: ${cut(r.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
@@ -189,7 +177,7 @@ export function watchEvents(ctx) {
   const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
   const of = (event, list) => list.map((x) => ({ ...x, event }));
   const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
-  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('board', boardEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
+  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
 }
 
 function minutesArg(ctx) {

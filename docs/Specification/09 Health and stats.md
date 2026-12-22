@@ -33,7 +33,7 @@ The holders are the only list; a state that is not on it, also one the tool has 
 | an agent | it runs on the card's batch or on its review |
 | a session | it handed the batch out, or opened the review, and `stale` minutes have not passed without a sign |
 | the owner | an open question of his holds the card, the idea is his to let in, a criterion is his to tick, a changed requirement is his to agree, `wip` is 0, he merges the pull request, or he chose to leave it as it is |
-| someone outside, or another board | an open question to them holds it, or it was sent there |
+| someone outside | an open question to them holds it |
 | its place in the queue | it is ready and no slot is free |
 | another card or batch | it stands after it, its area is held by it or its landing waits for it, and that card or batch has a holder itself |
 | the next step of the engine (a worker, a review, a landing) | until `wait.limit` minutes, and at least 5, have passed without it; with the engine off, whoever leads the board holds it |
