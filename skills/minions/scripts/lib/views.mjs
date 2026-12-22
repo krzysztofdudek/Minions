@@ -11,7 +11,7 @@ import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND
 import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
-import { holderLine } from './waits.mjs';
+import { holderLine, proofLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -787,6 +787,8 @@ export function cmdShow(ctx) {
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
+        const owed = proofLine(ctx, c);
+        if (owed) out.push(owed);
         out.push(`hangs under: ${hangsText(b, c)}`);
         out.push(...placesLines(places));
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
