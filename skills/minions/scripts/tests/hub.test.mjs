@@ -180,7 +180,7 @@ test("hub: the state carries the five parts of a question, the owner's tasks and
     const d = await state(url);
     assert.deepEqual(d.items.map((i) => [i.boardName, i.kind, i.label]).sort(), [['alpha', 'idea', '1'], ['alpha', 'question', 'Q1'], ['alpha', 'task', '2']]);
     const q = d.items.find((i) => i.kind === 'question');
-    assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'nothing']);
+    assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'held']);
     assert.match(q.parts.options[0].act.text, /accepts “the logo in colour”/);
     assert.equal(d.items.find((i) => i.kind === 'task').plain, 'only you can sign');
     const b = d.boards.find((x) => x.name === 'beta');
