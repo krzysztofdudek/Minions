@@ -310,6 +310,7 @@ export class Holders {
     if (remoteDown(b, x.repo)) return held(`the next try of ${remoteDown(b, x.repo).remote}`);
     const turn = landsAfter(ctx, x);
     if (turn) return this.behindBatch(turn.batch);
+    if (b.engine.on && !this.away && !b.prWaits(x) && !x.own && !b.config.get('land.auto')) return none(`someone to land B${x.no}, as land.auto is off`, land);
     return this.due(b.prWaits(x) ? `a pull request for B${x.no}` : `the landing of B${x.no}`, [at], land);
   }
 
