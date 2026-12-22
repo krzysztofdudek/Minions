@@ -87,7 +87,7 @@ export function partsJson(b, q) {
     recommend: q.recommend,
     because: q.because,
     waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null, allowed_by: q.allowed }
-      : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no), ...(q.series ? { tag: q.series } : {}) }
+      : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no), ...(b.tagsOf(q).length ? { tag: b.tagsOf(q)[0] } : {}) }
       : q.waits === 'nothing' ? { kind: 'nothing' } : null,
     scope: q.scope ? b.scopeCardNumbers(q.scope) : null,
     look: q.look.map((l) => lookJson(b, l)),
@@ -99,7 +99,7 @@ export function waitsText(b, q) {
   if (q.waits === 'option') return `meanwhile the work goes on with option ${q.meanwhile}: ${q.options[q.meanwhile - 1]}${q.allowed ? ` · the owner's sentence that lets it: "${q.allowed}"` : ''}`;
   if (q.waits === 'held') {
     const cards = b.heldCards(q).map((c) => c.no);
-    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null, !cards.length && q.series ? `the cards of the tag ${q.series}` : null].filter(Boolean);
+    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null, ...(cards.length ? [] : b.tagsOf(q).map((t) => `the cards of the tag ${t}`))].filter(Boolean);
     if (!named.length) return 'meanwhile nothing waits';
     return `meanwhile ${named.join(' and ')} wait${cards.length + q.refs.length === 1 ? 's' : ''}`;
   }

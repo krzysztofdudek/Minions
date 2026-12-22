@@ -2840,6 +2840,10 @@ export function cmdAsk(ctx) {
   if (parts.meanwhile == null && a.has('allowed-by')) throw new Refusal('--allowed-by goes with --meanwhile <n>, the option the work goes on with; nothing is recorded', ctx.retry('', { drop: ['allowed-by'] }));
   const goesOn = parts.meanwhile != null;
   parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length, parts.options.map((o) => o.choice), goesOn ? [] : blocks.map((c) => c.id)) : undefined;
+  if (parts.nothing) {
+    const acted = actsAndScopeName(b, parts.acts, scope);
+    if (acted.length) throw new Refusal(`--nothing-waits is for a question about no card, and ${acted.join(' and ')}: the cards it is about wait for the answer, so give them with --blocks, or the tag with --tag, and leave --nothing-waits out; nothing is recorded`, ctx.retry('--blocks <cards or references>', { drop: ['nothing-waits'] }));
+  }
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
@@ -2850,8 +2854,8 @@ export function cmdAsk(ctx) {
   const ev = partsEvent(parts);
   const fallback = ev.default ?? a.get('default');
   const holding = b.heldAll({ blocks: blocks.map((c) => c.id), refs });
-  if (!goesOn && b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
-  if (notBefore && !goesOn) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
+  if (!goesOn && b.allFinished(holding) && !b.tagHolds({ series: tag })) throw finishedHoldRefusal(ctx, to, who, holding);
+  if (notBefore && !goesOn) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs, series: tag }).map((c) => c.id), 'the question');
   const about = card?.id ?? null;
   if (to === 'owner' && !scope && !blocks.length && !refs.length && !about && !tag) throw new Refusal(`a question to the owner that holds no card says with --scope whom and what his answer will hold for, since the answer becomes a rule. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
   const told = toldArg(ctx, to !== 'lead' ? `this question is to ${to === 'outside' ? 'someone outside' : `the ${to}`}` : ctx.isOwner ? 'the owner asks this question himself' : null);
@@ -2914,6 +2918,16 @@ function strangerRefusal(ctx, b, { parts, extra, unclear, refused, read }) {
   const whose = read.startsWith('asker:') ? 'your questions to him that name no card' : `card ${b.cards.get(read)?.no}`;
   const them = unclear.length > 1 ? 'them' : 'it';
   return new Refusal(`the decision model read ${unclear.join(', ')} of this question to the owner as not understandable to a person who has read nothing of the project: say in ${them} what each thing is, why it has to be decided now and what each option gives him or costs him, so that the question alone is enough. This is refusal ${refused + 1} of ${STRANGER_TRIES - 1} for ${whose}: the ${ordinal(STRANGER_TRIES)} reading like this files the question marked as hard to follow for him; only the decision model's reading is recorded`, askCommand(ctx, parts, extra));
+}
+
+function actsAndScopeName(b, acts, scope) {
+  const no = (id) => `card ${b.cards.get(id)?.no}`;
+  const names = (xs) => xs.flatMap((x) => (x.startsWith('card:') ? x.slice(5).split(',').map(no) : x.startsWith('tag:') ? [`the tag ${x.slice(4)}`] : []));
+  return (acts ?? []).flatMap((act, i) => {
+    if (!act) return [];
+    const named = [...new Set([...(act.cards ?? []).map(no), ...(act.after ?? []).map(no), ...(act.tag ? [`the tag ${act.tag}`] : []), ...names(act.scope ?? [])])];
+    return named.length ? [`the act of option ${i + 1} names ${named.join(' and ')}`] : [];
+  }).concat(names(scope ?? []).map((x) => `--scope names ${x}`));
 }
 
 function finishedHoldRefusal(ctx, to, who, cards) {
@@ -3003,7 +3017,8 @@ function wentOn(q) {
   if (!q.default) return null;
   if (q.meanwhile) return q.meanwhile;
   const at = q.options.indexOf(q.default) + 1;
-  return at || (q.options.length ? 0 : 1);
+  // a default that is none of the options is matched by no pick, "none" included
+  return at || (q.options.length ? -1 : 1);
 }
 
 function againstLines(ctx, q, held) {
@@ -3083,7 +3098,7 @@ export function cmdAnswer(ctx) {
     ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
     return;
   }
-  if (went != null && pick == null) throw new Refusal(`the work went on while Q${q.no} was open, with "${cut(q.default, 80)}"${went ? ` (option ${went})` : ''}: the answer names the option picked${q.options.length ? '' : ' (1 is that default)'}, or none of them, in --pick; nothing is recorded`, ctx.retry('--pick <n>|none', { drop: ['pick'] }));
+  if (went != null && pick == null) throw new Refusal(`the work went on while Q${q.no} was open, with "${cut(q.default, 80)}"${went > 0 ? ` (option ${went})` : ''}: the answer names the option picked${q.options.length ? '' : ' (1 is that default)'}, or none of them, in --pick; nothing is recorded`, ctx.retry('--pick <n>|none', { drop: ['pick'] }));
   const owed = q.to === 'lead' && !ctx.isOwner && !told ? writeUpOwed(ctx.board(), q) : null;
   if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
   const against = went != null && pick !== went;

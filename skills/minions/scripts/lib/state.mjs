@@ -1468,9 +1468,14 @@ export class Board {
     });
   }
 
+  // the tag a question was asked with, and those of the questions that pass to it
+  tagsOf(q) {
+    return [...new Set([q.series, ...(q.heldTags ?? [])].filter(Boolean))];
+  }
+
   holdsOn(card) {
     return this.questionsOpen().filter((q) => q.waits !== 'option' && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))
-      || (!!q.series && !card.landed && !card.done && card.mark !== 'dropped' && this.tagCards(q.series).includes(card))));
+      || (!card.landed && !card.done && card.mark !== 'dropped' && this.tagsOf(q).some((t) => this.tagCards(t).includes(card)))));
   }
 
   // a question whose work goes on holds nothing
@@ -1478,7 +1483,7 @@ export class Board {
     if (q.waits === 'option') return [];
     const later = (c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id);
     const byRef = q.refs.length ? [...this.cards.values()].filter((c) => later(c) && q.refs.some((r) => c.refs.includes(r))) : [];
-    const byTag = tag && q.series ? this.tagCards(q.series).filter((c) => later(c) && !byRef.includes(c)) : [];
+    const byTag = tag ? [...new Set(this.tagsOf(q).flatMap((t) => this.tagCards(t)))].filter((c) => later(c) && !byRef.includes(c)) : [];
     return [...this.cardsOf(q.blocks), ...[...byRef, ...byTag].sort(byNo)];
   }
 
@@ -2151,7 +2156,7 @@ export class Board {
     const lines = cards.map((c) => this.lineage(c));
     const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
     const byRef = (q) => q.refs.some((r) => cards.some((c) => c.refs.includes(r)));
-    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q) || (!!q.series && about(this.tagCards(q.series).map((c) => c.id)))));
+    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q) || this.tagsOf(q).some((t) => about(this.tagCards(t).map((c) => c.id)))));
   }
 
   builtUnder(id) {
@@ -2334,13 +2339,18 @@ export class Board {
       if (q.withdrawn) return { cards: held.map((c) => c.no), why: q.withdrawn.why, final: true };
       const decided = this.decidedOnCard(q) ?? this.decidedOnTag(q);
       if (decided) return decided;
-      if (q.waits !== 'option' && this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+      if (q.waits !== 'option' && this.allFinished(held) && !this.tagHolds(q)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
       return null;
     });
   }
 
+  tagHolds(q) {
+    return q.waits !== 'option' && this.tagsOf(q).some((t) => this.tagCards(t).some((c) => !c.landed && !c.done && c.mark !== 'dropped'));
+  }
+
+  // a question another one passes to holds for that one too, so no tick decides it
   decidedOnTag(q) {
-    const s = q.waits !== 'option' && q.series && !q.blocks.length && !q.refs.length ? this.series.get(q.series) : null;
+    const s = !q.passed && q.waits !== 'option' && q.series && !q.blocks.length && !q.refs.length ? this.series.get(q.series) : null;
     if (!s) return null;
     const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
     const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
@@ -2351,7 +2361,7 @@ export class Board {
 
   // a question to the owner about one card whose work was already in leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
   decidedOnCard(q) {
-    const c = q.to === 'owner' && q.waits !== 'option' && q.card && !q.refs.length ? this.cards.get(q.card) : null;
+    const c = !q.passed && q.to === 'owner' && q.waits !== 'option' && q.card && !q.refs.length ? this.cards.get(q.card) : null;
     if (!c) return null;
     const gone = (why) => ({ cards: [c.no], why: `card ${c.no} was ${why} after the question was asked`, final: true });
     if (c.returns.some((r) => r.n > q.n)) return gone('sent back');
@@ -3057,11 +3067,12 @@ function setCard(b, card, set) {
 }
 
 function holdFor(from, to) {
-  const addBlocks = from.blocks.filter((id) => !to.blocks.includes(id));
-  const addRefs = from.refs.filter((r) => !to.refs.includes(r));
-  if (!addBlocks.length && !addRefs.length) return;
-  to.blocks = [...to.blocks, ...addBlocks];
-  to.refs = [...to.refs, ...addRefs];
+  const tags = [from.series, ...(from.heldTags ?? [])].filter(Boolean);
+  if (from.waits === 'option' || !(from.blocks.length || from.refs.length || tags.length)) return;
+  to.blocks = [...new Set([...to.blocks, ...from.blocks])];
+  to.refs = [...new Set([...to.refs, ...from.refs])];
+  if (tags.length) to.heldTags = [...new Set([...(to.heldTags ?? []), ...tags])];
+  to.passed = true;
   to.waits = 'held';
   to.meanwhile = null;
 }

@@ -75,7 +75,7 @@ export function refCards(b, ref) {
   const lead = b.leads.get(ref);
   if (lead) return lead.ref ? refCards(b, lead.ref) : [];
   const q = b.questions.get(ref);
-  if (q) return q.blocks.length || q.refs.length || q.series ? b.cardsAbout(q) : [];
+  if (q) return q.blocks.length || q.refs.length || b.tagsOf(q).length ? b.cardsAbout(q) : [];
   return b.cards.has(ref) ? [b.cards.get(ref)] : [];
 }
 
@@ -928,7 +928,7 @@ export function cmdShow(ctx) {
       if (ent.waits === 'option') out.push(`in force since ${ent.at}`);
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
       if (ent.detail) out.push(`for agents: ${ent.detail}`);
-      if (ent.waits !== 'option' && (ent.blocks.length || ent.refs.length || ent.series)) out.push(`holds: ${holdsText(ent.refs, b.heldCards(ent).map((c) => c.no))}`);
+      if (ent.waits !== 'option' && (ent.blocks.length || ent.refs.length || b.tagsOf(ent).length)) out.push(`holds: ${holdsText(ent.refs, b.heldCards(ent).map((c) => c.no))}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       const withdrawn = b.withdrawnOf(ent);
@@ -1759,7 +1759,7 @@ export function gate(ctx, tag) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
-  const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length && !q.series) || b.cardsAbout(q).some(inScope));
+  const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length && !b.tagsOf(q).length) || b.cardsAbout(q).some(inScope));
   const blocks = (q) => b.heldCards(q).some((c) => inScope(c) && !b.isDone(c) && c.mark !== 'dropped');
   // read as given: laterOf ends a put-off once its tag's cards are done, and a question put off until a tag of this release must still wait after it then
   const putOff = (q) => b.laters.get(`q:${q.id}`) ?? null;
