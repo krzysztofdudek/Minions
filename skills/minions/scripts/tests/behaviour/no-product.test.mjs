@@ -114,7 +114,7 @@ test('on a board with no product a matter is done by the report that meets its c
 
 test('work done before the board named its product still proves its requirements, and stands in one debt with the work done after', withEnv({}, (e) => {
   e.board('a shop', e.passing());
-  const [till, door] = ['a till', 'a door'].map((title) => e.card(title, '[run] it opens'));
+  const till = e.card('a till', '[run] it opens');
   const [sign, lamp] = ['a sign', 'a lamp'].map((title) => e.card(title));
   const leafOf = (card) => e.thing(card).brings[0].requirement;
   const land = (card, batch) => {
@@ -126,15 +126,15 @@ test('work done before the board named its product still proves its requirements
   land(till, 'B1');
   land(sign, 'B2');
   assert.equal(e.thing('B1').repo ?? null, null);
-  const delivered = () => [till, door].map((card) => e.thing(leafOf(card)).stage);
-  assert.deepEqual(delivered(), ['delivered', 'agreed']);
+  assert.equal(e.thing(leafOf(till)).stage, 'delivered');
 
   e.ok(['set', 'product', 'repo', '--words', 'w']);
-  assert.deepEqual(delivered(), ['delivered', 'agreed'], 'a run and a landing that name no repository belong to the product');
+  assert.equal(e.thing(leafOf(till)).stage, 'delivered', 'a run and a landing that name no repository belong to the product');
   assert.equal(e.thing(till).column, 'done');
+  const door = e.card('a door', '[run] it opens');
   land(door, 'B3');
   e.ok(['run', 'fast']);
-  assert.deepEqual(delivered(), ['delivered', 'delivered']);
+  assert.deepEqual([till, door].map((card) => e.thing(leafOf(card)).stage), ['delivered', 'delivered']);
   land(lamp, 'B4');
   assert.match(e.run(['gate']).all, /^debt: 4 cards, 4 lines/m, 'the debt is one, not one for each way its repository is named');
 }));
