@@ -523,7 +523,7 @@ export function appendWith(root, who, build, env = process.env, { dry = false } 
       else if (kind && ev.no === NEXT) {
         max[kind] = (max[kind] ?? 0) + 1;
         ev.no = max[kind];
-      }
+      } else if (kind && typeof ev.no === 'number') max[kind] = Math.max(max[kind] ?? 0, ev.no);
       written.push(ev);
     }
     if (dry) return written;

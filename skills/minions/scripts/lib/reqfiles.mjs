@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readEvents } from './store.mjs';
+import { probesDir } from './runs.mjs';
+import { firstWorked } from './shipping.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { parseCriterion, criterionText } from './input.mjs';
@@ -7,7 +10,7 @@ import { parseRef, refProblem } from './refs.mjs';
 import { sameCriterion } from './rebase.mjs';
 import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
 import { isMatter } from './door.mjs';
-import { Refusal, UsageError, plural, cut } from './util.mjs';
+import { Refusal, UsageError, plural, cut, localDay } from './util.mjs';
 import { linesText } from './sources.mjs';
 import { fileStem } from './relink.mjs';
 import * as B from './cmd-board.mjs';
@@ -16,10 +19,13 @@ import { cmdMove } from './reqmove.mjs';
 import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
-const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change'];
+const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version'];
 const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
-const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Quotes', 'Document'];
-const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Document'];
+const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes', 'Document'];
+const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
+// what a card that names criteria may hold besides its header: none of it is its own text
+const NOT_TEXT = ['Probes'];
+export const PROBE_FILES_DIR = 'Probe files';
 export const CARDS_DIR = 'Open cards';
 const live = (c) => c.mark !== 'dropped';
 
@@ -55,7 +61,23 @@ function pointHead(card, q) {
   return at == null ? '' : at < 0 ? `point ${q.point.n} (gone): ` : `point ${at + 1}: `;
 }
 
-export function fileText(b, card) {
+// the tests each criterion of the file names, read by the criterion the card holds them under
+function testLines(card, criteria) {
+  return Object.entries(card.named ?? {}).flatMap(([k, x]) => {
+    const i = card.criteria[k] ? criteria.findIndex((y) => sameCriterion(y, card.criteria[k])) : -1;
+    return i < 0 ? [] : [[i, JSON.stringify({ check: x.check, tests: x.tests, ...(x.every ? { every: true } : {}), ...(x.why ? { why: x.why } : {}) })]];
+  }).sort((x, y) => x[0] - y[0]).map(([i, v]) => `- ${i + 1} ${v}`);
+}
+
+// his words and the day: of the first yes, and of the yes to the text as it reads now where that is another one
+function agreedLines(card) {
+  const a = card.accepted;
+  const g = card.agreed;
+  const said = (x, at) => (x?.by === 'owner' && x.words && at ? `- ${localDay(at)} ${JSON.stringify(x.words)}` : null);
+  return [...new Set([said(a, a?.at ?? (g && g.n === a?.n ? g.at : null)), said(g, g?.at)].filter(Boolean))];
+}
+
+export function fileText(b, card, version = card.firstVersion) {
   const c = effective(b, card);
   const parents = b.requirementsOf(card).map((r) => r.no);
   const head = [
@@ -67,12 +89,17 @@ export function fileText(b, card) {
     ...(c.tags.length ? [`tags: ${c.tags.join(' ')}`] : []),
     ...(c.refs.length ? [`refs: ${c.refs.join(' ')}`] : []),
     ...(c.change ? [`change: C${c.change.no}`] : []),
+    ...(version ? [`version: ${version}`] : []),
   ];
   const out = ['---', ...head, '---'];
   const section = (name, body) => out.push('', `## ${name}`, '', body);
   if (c.plain) section('For the owner', c.plain);
   if (c.why) section('Why', c.why);
   if (c.criteria.length) section('Criteria', c.criteria.map((x) => `- ${criterionText(x)}`).join('\n'));
+  const tests = testLines(card, c.criteria);
+  if (tests.length) section('Tests', tests.join('\n'));
+  const agreed = agreedLines(card);
+  if (agreed.length) section('Agreed', agreed.join('\n'));
   const rank = (q) => { const at = quotePoint(card, q); return at == null ? 0 : at < 0 ? 1e6 + q.point.n : at + 1; };
   const quotes = (card.quotes ?? []).filter((q) => q.lines.length).sort((x, y) => x.ref.localeCompare(y.ref) || rank(x) - rank(y)).flatMap((q) => q.lines.map((n, i) => `- ${pointHead(card, q)}${q.ref}#${n} · ${String(q.text[i] ?? '').trim()}`));
   if (quotes.length) section('Quotes', quotes.join('\n'));
@@ -117,14 +144,25 @@ export function cardFileText(b, c, held) {
     ...(c.area ? [`area: ${c.area}`] : []),
   ];
   const out = ['---', ...head, '---'];
-  if (brings.length) return `${out.join('\n')}\n`;
   const section = (name, body) => out.push('', `## ${name}`, '', body);
+  const probes = shownBy(b, c);
+  const probeSection = () => probes.length && section('Probes', probes.map((p) => `- ${p.criterion != null ? p.criterion + 1 : '-'} ${JSON.stringify({ cmd: p.cmd, ...(p.files.length ? { files: p.files } : {}) })}`).join('\n'));
+  if (brings.length) {
+    probeSection();
+    return `${out.join('\n')}\n`;
+  }
   if (c.plain) section('For the owner', c.plain);
   if (c.why) section('Why', c.why);
   if (c.criteria.length) section('Criteria', c.criteria.map((x) => `- ${criterionText(x)}`).join('\n'));
+  const tests = testLines(c, c.criteria);
+  if (tests.length) section('Tests', tests.join('\n'));
+  probeSection();
   if (c.doc) section('Document', c.doc);
   return `${out.join('\n')}\n`;
 }
+
+// the commands that show an open defect broken
+const shownBy = (b, c) => (c.kind === 'defect' ? b.liveProbes(c) : []);
 
 // the nearest cards above a card that the export holds: a card filed from finished work hangs under what that work came from
 function heldAbove(b, card, held) {
@@ -184,6 +222,14 @@ export function cmdExport(ctx) {
     .filter((file) => fs.existsSync(file) && !mine(fs.readFileSync(file, 'utf8')));
   if (taken.length) throw new Refusal(`the folder holds files of another board under the names this save writes: ${taken.map((f) => path.relative(dir, f)).join(', ')}; a save never changes another board's files, so ${NONE}`, `do: save into a fresh folder: ${ctx.m} requirements export <folder>`);
   fs.mkdirSync(dir, { recursive: true });
+  for (const file of open.flatMap((c) => shownBy(b, c)).flatMap((p) => p.files)) {
+    const from = path.join(probesDir(ctx.root), ...file.path.split('/'));
+    if (!fs.existsSync(from)) continue;
+    const to = path.join(dir, PROBE_FILES_DIR, ...file.path.split('/'));
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
+  const worked = firstWorked(b, readEvents(ctx.root));
   let written = 0;
   let same = 0;
   const removed = [];
@@ -204,7 +250,7 @@ export function cmdExport(ctx) {
   }
   for (const [name, c] of names) {
     const file = path.join(dir, name);
-    const text = fileText(b, c);
+    const text = fileText(b, c, c.firstVersion ?? worked.get(c.id));
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
       same++;
       continue;
@@ -318,7 +364,7 @@ function parseFile(name, text, card = false) {
     return m ? [{ no: Number(m[1]), n: m[2] ? Number(m[2]) : null }] : [];
   });
   if (head.test && !brings.length) errs.push(`${name}: test goes with brings, the criterion the failing test shows broken`);
-  if (brings.length) for (const k of Object.keys(sections)) errs.push(`${name}:${sections[k].line}: a card that names the criteria it brings the code to holds no text of its own: take the section ${k} out`);
+  if (brings.length) for (const k of Object.keys(sections).filter((x) => !NOT_TEXT.includes(x))) errs.push(`${name}:${sections[k].line}: a card that names the criteria it brings the code to holds no text of its own: take the section ${k} out`);
   const links = { after: numbers('after'), related: numbers('related'), cause: numbers('cause') };
   const refs = (head.refs ?? '').split(/\s+/).filter(Boolean);
   for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
@@ -329,8 +375,27 @@ function parseFile(name, text, card = false) {
     if (!r) return err(line, `a quote reads "- <system>:<key>#<line> · <the text of that line>", or "- point <n>: <system>:<key>#<line> · <the text of that line>" for a line behind point n of the criteria, got "${cut(t, 60)}"`);
     return { ref: r.ref, n: Number(m[4]), text: m[5] ?? '', point: m[1] ? Number(m[1]) : null, gone: !!m[2], line };
   });
+  const numbered = (k, what, read) => list(k, (t, line) => {
+    const m = t.match(/^(\S+) (.+)$/);
+    let v = null;
+    try {
+      v = m && read(m[1], JSON.parse(m[2]));
+    } catch {}
+    return v || err(line, `a line of ${k} reads ${what}, got "${cut(t, 60)}"`);
+  });
+  const at = (n) => (/^\d+$/.test(n) && n >= 1 && n <= criteria.length ? n - 1 : null);
+  const tests = numbered('Tests', '"- <criterion> {"check": …, "tests": [...]}"', (n, v) => at(n) != null && typeof v.check === 'string' && Array.isArray(v.tests) && { criterion: at(n), ...v });
+  const insideFolder = (p) => typeof p === 'string' && !path.isAbsolute(p) && !p.split(/[\\/]/).includes('..');
+  const probes = numbered('Probes', '"- <criterion, or -> {"cmd": …}"', (n, v) => typeof v.cmd === 'string' && (v.files ?? []).every((x) => insideFolder(x.path)) && { criterion: /^\d+$/.test(n) ? n - 1 : null, cmd: v.cmd, files: v.files ?? [] });
+  const agreed = list('Agreed', (t, line) => {
+    const m = t.match(/^(\d{4}-\d\d-\d\d) (".*")$/);
+    try {
+      if (m) return { at: `${m[1]}T12:00:00.000Z`, words: JSON.parse(m[2]) };
+    } catch {}
+    return err(line, `a line of Agreed reads "- <yyyy-mm-dd> "<his words>"", got "${cut(t, 60)}"`);
+  });
   return {
-    errors: errs, name, no, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
+    errors: errs, name, no, tests, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
     class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, ...links,
     title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),

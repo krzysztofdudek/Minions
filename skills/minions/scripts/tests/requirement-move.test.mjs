@@ -53,29 +53,29 @@ test('a requirement tree with its open cards, exported from one board and import
   assert.match(dry, /^--dry: nothing is recorded$/m);
   const out = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
   assert.match(out, /^moved from board \w+: 3 requirements and 3 open cards filed here/m);
-  assert.match(out, /^numbers, there → here: 1 → 2, 2 → 3, 3 → 4, 4 → 5, 5 → 6, 7 → 7$/m);
+  assert.match(out, /^numbers, there → here: 1 → 8, 2 → 2, 3 → 3, 4 → 4, 5 → 5, 7 → 7$/m);
   assert.equal(record(e.dir), oldRecord, 'the board the tree came from is as it was');
 
   const show = (no) => e.json(['show', String(no)], { cwd: neu });
-  assert.deepEqual([2, 3, 4, 5, 6, 7].map((n) => [show(n).title, show(n).column]), [
+  assert.deepEqual([8, 2, 3, 4, 5, 7].map((n) => [show(n).title, show(n).column]), [
     ['invoices are right', 'agreed'], ['the total adds the lines', 'agreed'], ['credit notes lower the total', 'ideas'],
     ['build the total', 'ready'], ['test the totals', 'parked'], ['a rounding bug', 'ready'],
   ]);
   const tree = e.json(['requirements'], { cwd: neu }).tree;
   assert.equal(tree[0].tag, 'feature:x');
   const top = tree[0].children[0];
-  assert.deepEqual([top.card, top.children.map((n) => n.card)], [2, [3, 4]], 'each requirement hangs under the one it hung under there');
-  assert.deepEqual(top.children[0].children.map((n) => [n.card, n.children.map((x) => x.card)]), [[5, [7]], [6, []]], 'each card hangs where it hung');
+  assert.deepEqual([top.card, top.children.map((n) => n.card)], [8, [2, 3]], 'each requirement hangs under the one it hung under there');
+  assert.deepEqual(top.children[0].children.map((n) => [n.card, n.children.map((x) => x.card)]), [[4, [7]], [5, []]], 'each card hangs where it hung');
   const text = (no) => e.ok(['show', String(no)], { cwd: neu });
-  assert.match(text(6), /^after: 5$/m, 'test the totals waits after build the total, as it did');
-  assert.match(text(7), /^caused by: 5$/m, 'the bug is caused by build the total, as it was');
-  assert.equal(show(5).class, 'critical');
-  assert.match(text(5), /^ {2}1\. pending: \[run\] the total sums the lines/m);
-  assert.match(text(3), /^accepted: owner$/m);
+  assert.match(text(5), /^after: 4$/m, 'test the totals waits after build the total, as it did');
+  assert.match(text(7), /^caused by: 4$/m, 'the bug is caused by build the total, as it was');
+  assert.equal(show(4).class, 'critical');
+  assert.match(text(4), /^ {2}1\. pending: \[run\] the total sums the lines/m);
+  assert.match(text(2), /^accepted: owner$/m);
   const quotes = (j) => j.origin.quotes.map((q) => [q.ref, q.lines, q.text]);
-  assert.deepEqual(quotes(show(3)), quotes(e.json(['show', '2'])), 'the requirement quotes what it quoted there');
-  assert.equal(quotes(show(3)).length, 2);
-  assert.match(e.ok(['show', '3'], { cwd: neu }), /^ {2}1\. jira:ABC-1, line 2 as quoted on the board it moved from: "Every invoice shows the tax\."$/m);
+  assert.deepEqual(quotes(show(2)), quotes(e.json(['show', '2'])), 'the requirement quotes what it quoted there');
+  assert.equal(quotes(show(2)).length, 2);
+  assert.match(e.ok(['show', '2'], { cwd: neu }), /^ {2}1\. jira:ABC-1, line 2 as quoted on the board it moved from: "Every invoice shows the tax\."$/m);
   assert.equal(show(1).title, 'a card the new board had first');
 
   const quiet = record(neu);
@@ -140,10 +140,10 @@ test('a card filed from finished work, a card put under a requirement by hand an
 
   const neu = other(e, 'new');
   const out = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
-  assert.match(out, /^numbers, there → here: 1 → 1, 2 → 2, 4 → 3, 5 → 4$/m);
+  assert.match(out, /^numbers, there → here: 1 → 1, 2 → 2, 4 → 4, 5 → 5$/m);
   const text = (no) => e.ok(['show', String(no)], { cwd: neu });
-  assert.match(text(3), /^place in the tree: requirement 2 \(the total adds the lines\), .* · it came from it, linked by \S+ · builds a change on its way$/m);
-  assert.match(text(4), /^place in the tree: no requirement behind it · the decision model reads it under requirement 2 \(the total adds the lines\), .* \(0\.80\)$/m);
+  assert.match(text(4), /^place in the tree: requirement 2 \(the total adds the lines\), .* · it came from it, linked by \S+ · builds a change on its way$/m);
+  assert.match(text(5), /^place in the tree: no requirement behind it · the decision model reads it under requirement 2 \(the total adds the lines\), .* \(0\.80\)$/m);
 
   fs.writeFileSync(sifted, head('5 show the total in bold.md').replace('home: 2 sifted 0.8', 'home: 4'));
   const bad = other(e, 'bad');
@@ -222,13 +222,60 @@ test('a card that names criteria moves with them and no text: it names the same 
   fs.writeFileSync(task, whole);
   assert.equal(record(neu), quiet, 'a refused move records nothing');
 
-  assert.match(e.ok(['requirements', 'import', dir, ...words], { cwd: neu }), /^numbers, there → here: 1 → 2, 2 → 3, 3 → 4, 4 → 5$/m);
+  assert.match(e.ok(['requirements', 'import', dir, ...words], { cwd: neu }), /^numbers, there → here: 1 → 5, 2 → 2, 3 → 3, 4 → 4$/m);
   const show = (no) => e.json(['show', String(no)], { cwd: neu });
   const events = record(neu).split('\n').filter(Boolean).map((l) => JSON.parse(l)).sort((x, y) => x.n - y.n);
   const reads = (no) => fold(events).find('card', no).criteria.map((c) => c.text);
-  assert.deepEqual([show(4).brings, reads(4), show(4).class], [[{ requirement: 3, criteria: [2] }], ['a line counts once'], 'critical']);
-  assert.deepEqual([show(5).brings, reads(5)], [[{ requirement: 3, criteria: [1] }], ['the total is the sum', 'the test "a total of two lines" passes']]);
+  assert.deepEqual([show(3).brings, reads(3), show(3).class], [[{ requirement: 2, criteria: [2] }], ['a line counts once'], 'critical']);
+  assert.deepEqual([show(4).brings, reads(4)], [[{ requirement: 2, criteria: [1] }], ['the total is the sum', 'the test "a total of two lines" passes']]);
   const added = events.filter((x) => x.do === 'card.add' && x.brings);
   assert.equal(added.length, 2);
   for (const x of added) for (const k of ['title', 'why', 'plain', 'criteria', 'doc']) assert.equal(k in x, false, `the moved card holds no ${k}`);
+}));
+
+test('a moved requirement arrives with the owner\'s words and the day he agreed it, the tests its criteria name and the version it first worked in, and an open defect with the command that shows it', withEnv({}, (e) => {
+  const cmd = 'node -e "process.exit(1)"';
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[run] the total is the sum', '--words', 'every invoice adds up, I want that']);
+  e.ok(['probe', '1', '--test', 'a total of two lines', '--criterion', '1']);
+  e.ok(['add', 'totals are bold', '--kind', 'requirement', '--plain', 'The total stands out.', '--c', '[see] the total is bold', '--words', 'bold totals please, always']);
+  e.ok(['tick', '2', '--words', 'seen it']);
+  e.ok(['release', '0.1.0', '--write', '--words', 'release it']);
+  e.older(['add', 'a rounding bug', '--kind', 'defect', '--from', '1', '--plain', 'Totals round twice.', '--words', 'w', '--probe', cmd]);
+  const agreed = e.ok(['show', '1']).match(/^ordered by: .*$/m)[0];
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const file = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  assert.match(file('2 totals are bold.md'), /^version: 0\.1\.0$/m);
+
+  const neu = other(e, 'new');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.md'));
+  for (const f of files) fs.writeFileSync(path.join(dir, f), file(f).replace(/^- \d{4}-\d\d-\d\d "/gm, '- 2026-11-03 "'));
+  e.ok(['requirements', 'import', dir, '--words', 'move them here'], { cwd: neu });
+  const show = (no) => e.ok(['show', String(no)], { cwd: neu });
+  assert.match(show(1), /^comes from: the owner's words on 2026-11-03: "every invoice adds up, I want that"$/m);
+  assert.equal(show(1).match(/^ordered by: .*$/m)[0], agreed.replace(/\d{4}-\d\d-\d\d/, '2026-11-03'));
+  assert.match(show(1), /a total of two lines/);
+  assert.match(show(2), /^first worked in: 0\.1\.0, on the board it moved from$/m);
+  const defect = e.json(['list', 'cards'], { cwd: neu });
+  assert.ok(defect);
+  const moved = fs.readFileSync(path.join(neu, '.minions', 'events', fs.readdirSync(path.join(neu, '.minions', 'events'))[0]), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(moved.filter((x) => x.do === 'probe.add').map((x) => x.cmd), [cmd], 'the defect arrives with the command that shows it');
+
+  const again = path.join(e.base, 'again');
+  e.ok(['requirements', 'export', again], { cwd: neu });
+  const kept = (d, f) => fs.readFileSync(path.join(d, f), 'utf8').replace(/^board: .*$/m, '');
+  for (const f of files) assert.equal(kept(again, f), kept(dir, f).replace('stage: delivered', 'stage: agreed'), `${f} leaves the new board as it left the old one, his tick of a look apart`);
+}));
+
+test('a requirement or a card whose number no thing of the new board has keeps it, and the next number given is above all of them', withEnv({}, (e) => {
+  oldBoard(e);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  e.ok(['add', 'one', '--plain', 'One.', '--words', 'w'], { cwd: neu });
+  e.ok(['add', 'two', '--plain', 'Two.', '--words', 'w'], { cwd: neu });
+  assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /^numbers, there → here: 1 → 8, 2 → 9, 3 → 3, 4 → 4, 5 → 5, 7 → 7$/m);
+  assert.match(e.older(['add', 'next', '--plain', 'Next.'], { cwd: neu }), /\b10\b/);
 }));
