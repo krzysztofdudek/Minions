@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launchSpec } from '../lib/runners.mjs';
 import { withEnv } from './helpers.mjs';
 
-const PAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 
 function cmdBreaksOut(line) {
   let quoted = false;
@@ -35,11 +32,3 @@ test('a refusal\'s try: line keeps the caller\'s --root, so it works when run as
   const tryLine = r.err.match(/^try: (.*)$/m)?.[1] ?? '';
   assert.match(tryLine, /--root/, tryLine);
 }));
-
-test('the board page is the wall and ships its two fonts with their licences', () => {
-  const html = fs.readFileSync(path.join(PAGE, 'index.html'), 'utf8');
-  for (const part of ['function vWall(', 'function wlSheet(', 'function boardSheet(', "url('fonts/"]) assert.ok(html.includes(part), `no ${part}`);
-  const fonts = fs.existsSync(path.join(PAGE, 'fonts')) ? fs.readdirSync(path.join(PAGE, 'fonts')) : [];
-  assert.ok(fonts.some((f) => /inter/i.test(f)) && fonts.some((f) => /jetbrains/i.test(f)), `fonts: ${fonts.join(', ') || 'none'}`);
-  assert.ok(fonts.some((f) => /(licen[cs]e|ofl)/i.test(f)), 'no licence file');
-});

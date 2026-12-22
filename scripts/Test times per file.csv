@@ -42,7 +42,6 @@ skills/minions/scripts/tests/decision-reach.test.mjs,37.3,40.5,136.7
 skills/minions/scripts/tests/deliver-per-repo.test.mjs,4.6,3.9,12.7
 skills/minions/scripts/tests/deliver-pr-forge.test.mjs,64.8,83.4,284.6
 skills/minions/scripts/tests/deliver-pr.test.mjs,37.1,30.9,208.8
-skills/minions/scripts/tests/demo.test.mjs,12.0,12.8,0.0
 skills/minions/scripts/tests/details.test.mjs,9.8,8.0,27.5
 skills/minions/scripts/tests/difficulty.test.mjs,15.0,15.8,61.3
 skills/minions/scripts/tests/duplicate-title.test.mjs,4.6,3.6,9.6
@@ -125,7 +124,6 @@ skills/minions/scripts/tests/owner-digest.test.mjs,6.2,4.0,17.7
 skills/minions/scripts/tests/owner-set-acts.test.mjs,9.3,13.0,19.0
 skills/minions/scripts/tests/owner-wait.test.mjs,17.4,17.0,19.0
 skills/minions/scripts/tests/packaging.test.mjs,2.5,3.5,8.6
-skills/minions/scripts/tests/page-check.test.mjs,9.9,0.0,0.0
 skills/minions/scripts/tests/page-moments.test.mjs,0.0,0.0,0.0
 skills/minions/scripts/tests/page.test.mjs,3.9,3.7,19.7
 skills/minions/scripts/tests/pause.test.mjs,4.7,7.5,14.0
@@ -167,7 +165,6 @@ skills/minions/scripts/tests/push-branch.test.mjs,148.3,120.6,460.3
 skills/minions/scripts/tests/push-groups.test.mjs,30.5,44.4,148.1
 skills/minions/scripts/tests/question-reading.test.mjs,20.2,11.5,26.8
 skills/minions/scripts/tests/question-waits.test.mjs,48.1,64.2,149.4
-skills/minions/scripts/tests/read-only-page.test.mjs,25.6,0.0,0.0
 skills/minions/scripts/tests/ref-holds.test.mjs,26.7,32.3,48.1
 skills/minions/scripts/tests/refs.test.mjs,16.5,10.6,33.6
 skills/minions/scripts/tests/release-tags-inherit.test.mjs,6.9,4.4,15.4
@@ -258,7 +255,6 @@ skills/minions/scripts/tests/thread-settle.test.mjs,11.3,20.8,32.7
 skills/minions/scripts/tests/tidy.test.mjs,14.8,11.6,74.5
 skills/minions/scripts/tests/timeout.test.mjs,14.7,18.1,18.3
 skills/minions/scripts/tests/topic-board.test.mjs,26.8,20.3,89.0
-skills/minions/scripts/tests/touch-check-fade.test.mjs,0.0,0.0,0.0
 skills/minions/scripts/tests/tree-homes.test.mjs,37.3,27.3,63.7
 skills/minions/scripts/tests/tree-writers.test.mjs,10.4,15.3,26.1
 skills/minions/scripts/tests/trial.test.mjs,19.9,15.1,79.4
@@ -268,7 +264,6 @@ skills/minions/scripts/tests/waiting-looks.test.mjs,16.2,19.5,53.2
 skills/minions/scripts/tests/waiting-probe.test.mjs,19.8,14.3,46.8
 skills/minions/scripts/tests/waits.test.mjs,59.4,59.4,125.6
 skills/minions/scripts/tests/wall-grew-decided.test.mjs,2.1,1.7,8.0
-skills/minions/scripts/tests/wall-page.test.mjs,47.6,0.0,0.0
 skills/minions/scripts/tests/whole-order.test.mjs,23.3,14.8,43.2
 skills/minions/scripts/tests/whole-suite.test.mjs,1.0,0.1,0.0
 skills/minions/scripts/tests/wire.test.mjs,0.6,0.4,1.2
