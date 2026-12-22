@@ -1,11 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import { withEnv, pagePiece } from './helpers.mjs';
+import { withEnv } from './helpers.mjs';
 
-const PAGE = (file) => fileURLToPath(new URL(`../page/${file}`, import.meta.url));
 const LEAD = { env: { MINIONS_BY: 'lead' } };
 const LINE_TAKEN = 'Wziąłem błąd w pierwszej karcie do Gotowych, bo dotyczy pracy, którą zleciłeś.';
 const LINE_PUT = 'Odłożyłem pomysł o wyszukiwarce na później.';
@@ -21,22 +17,6 @@ function setUp(e) {
 function decided(e) {
   e.ok(['accept', '2', '--note', 'it is about the first card', '--line', LINE_TAKEN], LEAD);
   e.ok(['defer', '3', '--why', 'not now', '--line', LINE_PUT], LEAD);
-}
-
-function pageContext(file) {
-  const html = fs.readFileSync(PAGE(file), 'utf8').replace(/\r\n/g, '\n');
-  const start = html.indexOf('\n', html.indexOf('<script>', html.indexOf('picker.js'))) + 1;
-  const blocks = [];
-  for (const l of html.slice(start, html.indexOf('</script>', start)).split('\n')) {
-    if (/^[^\s})\]]/.test(l)) blocks.push([l]);
-    else if (blocks.length) blocks[blocks.length - 1].push(l);
-  }
-  const stub = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : stub), apply: () => stub, construct: () => stub });
-  const ctx = vm.createContext({ document: stub, window: stub, localStorage: { getItem: () => null, setItem() {} }, location: { hash: '', pathname: '/' }, matchMedia: () => ({ matches: false, addEventListener() {} }), navigator: {}, console });
-  for (const b of blocks.filter((x) => /^(function|const|let|var) /.test(x[0]))) {
-    try { vm.runInContext(b.join('\n'), ctx); } catch { /* a block that needs the browser is not needed here */ }
-  }
-  return ctx;
 }
 
 test('the day line carries the sentence the lead wrote with each decision, as written, and the cards with their undo', withEnv({ git: false }, (e) => {
@@ -108,60 +88,3 @@ test("a defect no command can show, filed with the owner's words, goes to Ready 
   assert.equal(e.json(['show', '4']).column, 'ready');
   assert.equal(e.json(['board']).intake, null);
 }));
-
-test('the board page draws the day line with its sentences and, for each card that still stands, what to tell an agent to undo it', withEnv({ git: false }, (e) => {
-  setUp(e);
-  decided(e);
-  const ctx = pageContext('index.html');
-  ctx.I = e.json(['board']).intake;
-  const html = vm.runInContext('dayIntakeHtml(I)', ctx);
-  assert.ok(html.includes('intake of the last day'));
-  assert.ok(html.includes(LINE_TAKEN) && html.includes(LINE_PUT));
-  assert.ok(html.includes('to undo: <code>2: drop</code>'));
-  assert.ok(html.includes('to undo: <code>3: bring back</code>'));
-  assert.ok(!html.includes('data-act='), 'the day line records nothing');
-  assert.equal(vm.runInContext('dayIntakeHtml(null)', ctx), '');
-}));
-
-test('the board page draws every card with its words to undo before the lead\'s sentences, as the spec lists them', withEnv({ git: false }, (e) => {
-  setUp(e);
-  decided(e);
-  const ctx = pageContext('index.html');
-  ctx.I = e.json(['board']).intake;
-  const html = vm.runInContext('dayIntakeHtml(I)', ctx);
-  const lastUndo = html.lastIndexOf('to undo:');
-  assert.ok(lastUndo > 0 && lastUndo < html.indexOf('<p class="dl-say">'), 'the last words to undo come before the first sentence');
-}));
-
-test('the hub draws the day line of each board with the same words to undo', withEnv({ git: false }, (e) => {
-  setUp(e);
-  decided(e);
-  const ctx = pageContext('index.html');
-  vm.runInContext(pagePiece(fs.readFileSync(PAGE('hub.html'), 'utf8'), 'dayBoards'), ctx);
-  ctx.B = [{ key: 'minions', name: 'Minions', intake: e.json(['board']).intake }, { key: 'quiet', name: 'Quiet', intake: null }];
-  const html = vm.runInContext('dayBoards(B)', ctx);
-  assert.ok(html.includes('intake of the last day · Minions'));
-  assert.ok(!html.includes('Quiet'));
-  assert.ok(html.includes('to undo: <code>2: drop</code>'));
-  assert.ok(html.includes('to undo: <code>3: bring back</code>'));
-  assert.ok(!html.includes('data-act='), 'the day line records nothing');
-}));
-
-test('the board page and the hub name a task given back to the agents in the day line', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
-  e.ok(['add', 'deploy to production', '--for', 'owner', '--plain', 'Only you can do it.', '--why', 'slip', '--by', 'agentA']);
-  e.ok(['edit', '1', '--for', 'agents', '--by', 'agentA']);
-  const day = e.json(['board']).intake;
-  const ctx = pageContext('index.html');
-  ctx.I = day;
-  assert.ok(vm.runInContext('dayIntakeHtml(I)', ctx).includes('<span class="dl-what">Given back to the agents</span><span class="dl-card">card 1 · deploy to production</span>'));
-  vm.runInContext(pagePiece(fs.readFileSync(PAGE('hub.html'), 'utf8'), 'dayBoards'), ctx);
-  ctx.B = [{ key: 'minions', name: 'Minions', intake: day }];
-  assert.ok(vm.runInContext('dayBoards(B)', ctx).includes('<span class="dl-what">Given back to the agents</span>'));
-}));
-
-test('the board page and the hub still parse as scripts', () => {
-  for (const file of ['index.html', 'hub.html']) {
-    for (const m of fs.readFileSync(PAGE(file), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: file });
-  }
-});

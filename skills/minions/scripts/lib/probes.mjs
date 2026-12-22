@@ -408,8 +408,8 @@ export function readsToolSource(root, cmd) {
 
 export function toolSourceRefusal() {
   return new Refusal(
-    "the probe reads a file of the tool's own source (skills/minions/scripts/lib or skills/minions/scripts/page): a refactor of the tool fails it while what people see stays right, so a probe drives a command or the page instead",
-    'do: write the probe to run a command of the tool or to open the page, then record it again',
+    "the probe reads a file of the tool's own source (skills/minions/scripts/lib or skills/minions/scripts/page): a refactor of the tool fails it while what people see stays right, so a probe drives a command of the tool instead",
+    'do: write the probe to run a command of the tool, then record it again',
   );
 }
 

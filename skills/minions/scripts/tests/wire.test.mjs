@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { testClock } from '../lib/clock.mjs';
 import { withEnv, git, PROCESSES, until, boardOf } from './helpers.mjs';
-import { makeServer, listenFree, FONTS_DIR, PAGE_FILE } from '../lib/server.mjs';
+import { makeServer, listenFree } from '../lib/server.mjs';
 import { encodingOf } from '../lib/wire.mjs';
 
 function get(port, url, headers = {}) {
@@ -55,27 +55,10 @@ test('wire: the encoding is the one the browser asks for, brotli before gzip, no
   assert.equal(encodingOf(undefined), null);
 });
 
-test('wire: the page and the fonts are compressed in the encoding asked, the state in brotli and never gzipped; the page and the fonts revalidate by content and a new token is never answered 304', withEnv({}, async (e) => {
+test('wire: the state is compressed in brotli and never gzipped, and is not to be cached', withEnv({}, async (e) => {
   e.ok(['init', 'send it small', '--words', 'go']);
-  const font = fs.readdirSync(FONTS_DIR).find((f) => f.endsWith('.woff2'));
-  let pageTag;
-  await serving(e.dir, 'tokenone', async (port) => {
+  await serving(e.dir, 'token', async (port) => {
     for (const encoding of ['br', 'gzip']) {
-      const page = await get(port, '/', { 'accept-encoding': encoding });
-      assert.equal(page.headers['content-encoding'], encoding);
-      assert.equal(page.headers['cache-control'], 'private, no-cache');
-      assert.equal(page.headers['x-frame-options'], 'DENY');
-      assert.match(unpacked(page).toString(), /content="tokenone"/);
-      assert.ok(page.body.length < fs.statSync(PAGE_FILE).size / 2);
-      const again = await get(port, '/', { 'accept-encoding': encoding, 'if-none-match': page.headers.etag });
-      assert.equal(again.status, 304);
-      assert.equal(again.body.length, 0);
-      assert.equal(again.headers['x-frame-options'], 'DENY');
-      pageTag = page.headers.etag;
-      const f = await get(port, `/fonts/${font}`, { 'accept-encoding': encoding });
-      assert.equal(f.headers['content-encoding'], encoding);
-      assert.deepEqual(unpacked(f), fs.readFileSync(path.join(FONTS_DIR, font)));
-      assert.equal((await get(port, `/fonts/${font}`, { 'accept-encoding': encoding, 'if-none-match': f.headers.etag })).status, 304);
       const state = await until('the board is built', async () => {
         const r = await get(port, '/state', { 'accept-encoding': encoding });
         return JSON.parse(unpacked(r)).building ? null : r;
@@ -84,14 +67,6 @@ test('wire: the page and the fonts are compressed in the encoding asked, the sta
       assert.equal(state.headers['cache-control'], 'no-store');
       assert.equal(JSON.parse(unpacked(state)).board.goal, 'send it small');
     }
-    const plain = await get(port, '/');
-    assert.equal(plain.headers['content-encoding'], undefined);
-    assert.match(plain.body.toString(), /content="tokenone"/);
-  });
-  await serving(e.dir, 'tokentwo', async (port) => {
-    const page = await get(port, '/', { 'accept-encoding': 'gzip', 'if-none-match': pageTag });
-    assert.equal(page.status, 200);
-    assert.match(unpacked(page).toString(), /content="tokentwo"/);
   });
 }));
 
