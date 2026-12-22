@@ -64,6 +64,17 @@ test('difficulty: a bad found entry records nothing; a bad table entry is refuse
   assert.equal(e.run(['set', 'agents.worker.hard', 'one', '--by', 'agentA']).code, 1);
 }));
 
+test('difficulty: a board with only models keys is read by class, until runner preset writes its table', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'models.worker.critical', 'old-big', ...words]);
+  for (const name of ['one', 'two']) e.ok(['add', '--tag', 'feature:work', name, '--c', '[see] ok', '--class', 'critical', '--difficulty', 'mechanical', ...words]);
+  assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: old-big · from models.worker.critical, as no card has a worker pick']);
+  const preset = e.ok(['runner', 'preset', 't3-workflow', ...words]);
+  assert.doesNotMatch(preset, /kept as you set them/);
+  assert.equal(e.json(['config'])['agents.worker.mechanical'], PRESETS['t3-workflow'].table.mechanical);
+  assert.match(lines(e.ok(['dispatch', '2']))[0], / · from agents\.worker\.mechanical, as no card has a worker pick$/);
+}));
+
 test('difficulty: every preset ships a full table with the day it was looked at; a preset replaces shipped lines and keeps the user\'s own', withEnv({}, (e) => {
   for (const [name, p] of Object.entries(PRESETS)) {
     assert.match(p.looked, /^\d{4}-\d{2}-\d{2}$/, name);
