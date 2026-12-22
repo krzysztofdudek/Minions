@@ -144,7 +144,7 @@ test("one stop of a worker with a question to the lead reaches the lead's thread
   await sender.pass([e.dir]);
   const aboutStop = sends.filter((m) => /postgres or sqlite\?|reported it stuck/.test(m));
   assert.equal(aboutStop.length, 1, aboutStop.join('\n---\n'));
-  assert.match(aboutStop[0], /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"\n/);
+  assert.match(aboutStop[0], /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"$/);
   e.ok(['answer', 'Q1', 'use sqlite']);
   await sender.pass([e.dir]);
   assert.equal(sends.filter((m) => /reported it stuck/.test(m)).length, 0, 'the stop is not sent as stuck once its question is answered');

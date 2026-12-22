@@ -7,6 +7,12 @@ rules:
     why: Minions has no dependencies and no build step (spec 2), so a file imports only Node's built-ins and files of the repository.
   one-clock:
     why: The tool reads the time only through lib/clock.mjs, so a test can move it in memory (spec 13).
+  tests-ask-the-tool:
+    why: A test that reads or writes the files of the record has to be rewritten each time their form changes, while a test that asks the tool does not (spec 13).
+  tests-start-no-program:
+    why: A test of behaviour runs inside one process, so a test that needs a second one says so by its place, tests/programs (spec 13).
+  tests-never-wait:
+    why: A pause is too long on a fast machine and too short on a busy one (spec 13).
   known-place:
     why: Every file has a known place in the layout of spec 2, so scratch work an agent leaves behind never sits in the repository (D592).
 
@@ -34,10 +40,33 @@ types:
             paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/clock.mjs"]
             rules: [one-clock]
       tests:
-        about: The node:test suites of the tool and their helpers; their data may be in another language where a test checks how the tool handles it.
+        about: The node:test suites of the tool and their helpers; their data may be in another language where a test checks how the tool handles it. A file that no kind below takes lies in no known place.
         paths: ["skills/minions/scripts/tests/**"]
         rules: [built-ins-only]
         may_use: [tests, tool, support-files]
+        types:
+          behaviour-test:
+            about: What the tool does, asked through its commands inside the test's own process.
+            paths: ["skills/minions/scripts/tests/behaviour/**/*.test.mjs"]
+            rules: [tests-ask-the-tool, tests-start-no-program, tests-never-wait]
+          program-test:
+            about: A test that needs a second process - the engine, the hub, a server or a stand-in that calls the tool.
+            paths: ["skills/minions/scripts/tests/programs/**/*.test.mjs"]
+            rules: [tests-ask-the-tool]
+          contract:
+            about: What the tool asks of one thing outside it, one suite run on the real side and on the simulated one.
+            paths: ["skills/minions/scripts/tests/contracts/*/*.test.mjs"]
+            rules: [tests-never-wait]
+          simulated-side:
+            about: The simulated side of one thing outside the tool, which its contract holds to the real one.
+            paths: ["skills/minions/scripts/tests/sim/*/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs"]
+            may_use: [simulated-side]
+          old-test:
+            about: A test file not moved into a folder of its kind yet.
+            paths: ["skills/minions/scripts/tests/*.test.mjs"]
+          test-helper:
+            about: What several test files share.
+            paths: ["skills/minions/scripts/tests/*.mjs", "!skills/minions/scripts/tests/*.test.mjs"]
       scripts:
         about: The repository's own Node scripts for releases, CI results and the soak, with the test of one of them.
         paths: ["scripts/*.mjs"]

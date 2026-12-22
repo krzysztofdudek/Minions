@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
 # cancel-in-progress stays false: a run in progress is never cut short. A newer push waits behind it, and of the pushes waiting only the newest runs;
 # the older ones are cancelled before they start, which Minions reads as a newer push taking their place, not as a failure.
+# A run started by hand is in a group of its own event, so a newer push neither waits for it nor takes its place.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 # A push to next runs the commands inside the test process; every other run starts a process for each command, the release run on main
 # included. The empty value is written last: an empty string is false in an expression, so a check of it first would always give 1.
@@ -15,7 +16,7 @@ env:
   MINIONS_TEST_PROCESSES: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/next') && '1' || '' }}
 jobs:
   # Each job writes the JUnit report of its tests into test-results/ and keeps it as an artifact whose name starts with junit-: scripts/fetch-junit.mjs
-  # fetches the reports of a commit's run on main. Node writes a report only into a folder that exists, so each job makes that folder first.
+  # fetches the reports of a commit's push run on main. Node writes a report only into a folder that exists, so each job makes that folder first.
   # Linux runs the tests in the dev container through scripts/test.sh, as on a developer's machine.
   # Each dev container job runs the files of its shard, cut by scripts/Shard tests.mjs from the times in scripts/Test times per file.csv.
   dev-container:
@@ -98,16 +99,44 @@ jobs:
         with:
           name: junit-law
           path: ${{ runner.temp }}/law-results/
-  # macOS and Windows run the tests on the runner itself: the Linux dev container cannot run there.
-  # A push to next runs Node 22 only: the release run on main keeps Node 20, which the README still promises.
-  # The macOS shard count keeps a push run within the five macOS jobs that a free account runs at once.
-  test-macos:
-    name: test (macos-latest, ${{ matrix.node }}, ${{ matrix.shard }})
+  # Every push to next and every pull request is tested on Linux only, with Node 22. The jobs below that test Node 20, macOS and Windows run on a push to
+  # main, the release run, and on a run started by hand; scripts/fetch-junit.mjs refuses a release run that lacks one of the jobs, told by its name.
+  # They run the tests on the runner itself: the Linux dev container cannot run on macOS or Windows.
+  test-linux:
+    name: test (ubuntu-latest, ${{ matrix.node }}, ${{ matrix.shard }})
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '[22]' || '[20, 22]') }}
-        shard: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '["1/4","2/4","3/4","4/4"]' || '["1/2","2/2"]') }}
+        node: [20]
+        shard: ["1/1"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
+      - run: mkdir test-results
+      - run: |
+          files=()
+          while IFS= read -r -d '' f; do files+=("$f"); done < <(node "scripts/Shard tests.mjs" linux "${{ matrix.shard }}")
+          [ "${#files[@]}" -gt 0 ] || { echo "the shard holds no test file" >&2; exit 1; }
+          node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-shard.xml "${files[@]}"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-test-ubuntu-latest-node-${{ matrix.node }}-${{ strategy.job-index }}
+          path: test-results/
+  # The macOS shard count keeps a run within the five macOS jobs that a free account runs at once.
+  test-macos:
+    name: test (macos-latest, ${{ matrix.node }}, ${{ matrix.shard }})
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+        shard: ["1/2", "2/2"]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -131,11 +160,12 @@ jobs:
           path: test-results/
   test-windows:
     name: test (windows-latest, ${{ matrix.node }}, ${{ matrix.shard }})
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '[22]' || '[20, 22]') }}
-        shard: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '["1/6","2/6","3/6","4/6","5/6","6/6"]' || '["1/3","2/3","3/3"]') }}
+        node: [20, 22]
+        shard: ["1/3", "2/3", "3/3"]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -159,10 +189,10 @@ jobs:
           path: test-results/
   # The state tests time each answer against 200 ms, so they run on a runner of their own: on the runner that has just run its share of the
   # suite, other work there takes all three cores of a macOS runner while the test process idles, and holds its one thread for 200 ms and more.
-  # Only the release run on main runs them here, on all three systems with Node 20 and 22; every other run runs them once, on Linux, in dev-container-state.
+  # Only the release run on main and a run started by hand run them here, on all three systems with Node 20 and 22; every run runs them on Linux in dev-container-state.
   state:
     name: test (${{ matrix.os }}, ${{ matrix.node }}, state)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     strategy:
       fail-fast: false
       matrix:

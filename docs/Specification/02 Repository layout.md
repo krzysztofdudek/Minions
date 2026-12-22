@@ -7,7 +7,14 @@ skills/minions/SKILL.md                   the console's skill, its core (written
 skills/minions/references/*.md            the skill's parts, which the core names with when to open each
 skills/minions/scripts/minions.mjs        CLI entry
 skills/minions/scripts/lib/*.mjs          modules
-skills/minions/scripts/tests/*.test.mjs   node:test suites
+skills/minions/scripts/tests/             node:test suites, each kind in its own folder (13)
+  behaviour/**/*.test.mjs                 what the tool does, asked through its commands in the test's own process
+  programs/**/*.test.mjs                  tests that need a second process: the engine, the hub, a server
+  contracts/<area>/*.test.mjs             one suite for the real and the simulated side of a thing outside the tool
+  sim/<area>/*.mjs                        the simulated sides
+  *.test.mjs                              test files not moved into a folder yet
+  *.mjs                                   helpers that test files share
+.lawcheck/                                the repository's law, its script rules and what the rules share
 docs/spec.md                              this file
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
 scripts/test.sh                           runs named test files inside the dev container; the whole suite runs on GitHub
@@ -49,7 +56,8 @@ This is a requirement of the owner, and these rules follow from it:
    A hook command is one `node` call of the script with its arguments; it may hold double quotes around the path and the platform's own variable for the plugin's root, or a relative path where the platform runs hooks from the plugin's folder, and nothing else that belongs to one shell.
 9. **The suite runs on all three.**
    Tests use Node's functions for files and `node -e` or small node scripts as check and probe commands.
-   `.github/workflows/ci.yml` runs the suite in the dev container on Linux, and on macOS and Windows with Node 20 and 22.
+   `.github/workflows/ci.yml` runs the suite on every push to `next` and every pull request on Linux only, in the dev container with Node 22.
+   A push to `main`, the release run, and a run started by hand also run it on Linux with Node 20, and on macOS and Windows with Node 20 and 22.
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
 

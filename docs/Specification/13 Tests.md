@@ -16,6 +16,28 @@ On Linux it also ends every process started with that folder's environment, such
 `scripts/test.sh` also lists any agent of its own run that is still alive in the dev container and fails the run.
 It knows the engines, servers and agents of its own run by the variable `SUITE_RUN`, which every process of the run inherits: one that another run started, earlier or at the same time in the same container, does not turn it red.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
+CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
+A run by hand is started on a commit whose push run has ended, and whoever starts it reads it and files a defect for what is red.
+`scripts/fetch-junit.mjs` reads the run a push started; on `main` it refuses a run that lacks the tests of one of the systems.
+
+A test file lies in the folder of its kind (2), and the repository's law (`.lawcheck/law.yaml`) holds each folder to its rules:
+
+| Folder | What its files are | Rules |
+|---|---|---|
+| `tests/behaviour/` | what the tool does, asked through its commands inside the test's own process | `tests-ask-the-tool`, `tests-start-no-program`, `tests-never-wait` |
+| `tests/programs/` | tests that need a second process | `tests-ask-the-tool` |
+| `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait` |
+| `tests/sim/<area>/` | the simulated sides; they use no module of the tool and no test helper | none of the three |
+| `tests/*.test.mjs` | files not moved yet | none of the three |
+
+- `tests-ask-the-tool`: a test asks the tool what happened. It does not read or write the event files, take `store.mjs` or `state.mjs`, or use a helper that does so. Another `.jsonl` file is no file of the record.
+- `tests-start-no-program`: a test starts no second process, engine, hub or server, and runs none of its commands as a process. git, and the small programs that play agents and checks, are started by the tool and the helpers, and stay real.
+- `tests-never-wait`: a test does not pause for a time. It waits for an event, moves the clock, or lets a stand-in wait for its go.
+- `known-place` refuses a file under `tests/` that none of these folders takes.
+
+A new test goes straight into its folder. The rules hold only there, so a file takes them on when it moves in, and the files left in `tests/` itself are the ones not moved yet.
+A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves.
+`lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
 Scenarios the suite must hold, each as its own test.
 They carry no numbers, and git merges this file by keeping the lines both sides added (`merge=union` in `.gitattributes`), so two batches that each add a scenario at the same place both land without a conflict.
@@ -146,3 +168,5 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - A change that travels with cards: `edit <requirement> … --with <card>` and `add --kind requirement … --with <card>` file it with its cards under the requirement, and until it comes into force the earlier text keeps its proof and is what reviewers, proofs and findings read; it comes into force in the write after which cutting it is finished and every card of it has landed, the last landing or the cut, and that write turns the text, while delivered still waits for its own proof; partly landed, the requirement reads `being changed, k of n` and a criterion it changes reads neither failed in `show` nor no longer proven at the gate; a revert of a landing that brought a card of it in force takes it out of force in its own write, and one not in force counts back and keeps the card; dropping its last card drops it only while none landed; `change apply` on it is refused with when it comes into force; dropping a card still open of one partly landed is refused unless the owner's words choose `--narrow`, which narrows the text and brings it into force, or `--revert`, after which it drops with the revert of what landed.
 - A change with parts: a new requirement, a changed text, a retired requirement, a rule replaced and one ended and a pruning join one change with `--in`, and nothing of them holds before it comes into force; one yes is one write and agrees the new requirement too; every other card reads the rules as written while the brief of the change's own card shows them as they will be; the landing write turns every part and writes nothing of its own; the retired requirement is dropped with its pointer to the change; a revert turns every part back; dropping the change drops its rule and its pruning; a part that joins a change he agreed needs his words; a split is refused, at `retire` and at `change agree`, while a card still to land has no place, and its named tests and the open cards move with their criteria and places; a merge places the open cards under its one requirement and moves a probe of a criterion.
 - Lead calls are gone (11.5): no code path opens a lead call or raises a lead agent, the brief and the agent definition of a lead are gone, and the skill and its parts describe none; `init` records the T3 thread of the session that runs it as the board's lead thread, and a board with none set shows setting it as the first move of `next`; each matter that opened a call before (`stuck`, `wait`, `escalated`, `stalled`, `tick`, `markers`, `refs`, `away`, `drift`, `doubt`) is a watch event `decide`, sent once to the lead's thread with what to decide and the command for it, and that command settles it from the lead's session.
+- Lead calls are gone (11.5): no code path opens a lead call or raises a lead agent, the brief and the agent definition of a lead are gone, and the skill and its parts describe none; `init` records the T3 thread of the session that runs it as the board's lead thread, and a board with none set shows setting it as the first move of `next` and on its page; each matter that opened a call before (`stuck`, `wait`, `escalated`, `stalled`, `tick`, `markers`, `refs`, `away`, `drift`, `doubt`) is a watch event `decide`, sent once to the lead's thread with what to decide and the command for it, and that command settles it from the lead's session.
+- The repository's law: a planted fault trips each rule, a clean file of each kind of test passes, a file under `tests/` that no kind takes is refused, and a simulated side that uses the tool or a test helper is refused.
