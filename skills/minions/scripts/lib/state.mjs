@@ -18,6 +18,7 @@ import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
 import { notRunOf } from './runs.mjs';
 import { newLasts, keepLasts, resultKey } from './lasts.mjs';
+import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownByChecks } from './tally.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what the owner agrees of an item that goes out: the exact text, the place and whom it goes to
@@ -244,6 +245,7 @@ export class Board {
     const h = HANDLERS[e.do];
     if (h) h(this, e);
     keepLasts(this, e);
+    keepTally(this, e, FREE_BACKS);
     const follows = this.bringing.size > 0 && MOVES_LEAVES.has(e.do);
     if (follows) followAll(this, e);
     if ((TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size && turnChanges(this, e) && this.bringing.size) followAll(this, e);
@@ -442,7 +444,8 @@ export class Board {
     const lc = this.config.landCheck();
     if (!lc) return true;
     const known = this.knownRed(batch.repo ?? null).some((k) => k.check === lc && !batch.active.includes(k.card.id));
-    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => this.runsOfBatch(batch.id).some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
+    const ran = batch.tally.greens.get(greenKey(batch.tip, lc));
+    return ran === true || (known && ran === false);
   }
 
   dispatchSlots() {
@@ -592,42 +595,11 @@ export class Board {
   }
 
   workerAttempts(batch) {
-    const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since).sort((x, y) => x.n - y.n);
-    const free = new Set();
-    const tips = new Set();
-    let owed = 0;
-    for (const f of batch.fails) {
-      if (FREE_BACKS.has(f.kind) && f.n > since) {
-        const next = workers.find((a) => a.n > f.n);
-        if (next) free.add(next.id);
-        else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
-        continue;
-      }
-      if (f.kind !== 'conflict' || f.n <= since) continue;
-      const seen = !f.commit || tips.has(f.commit);
-      if (f.commit) tips.add(f.commit);
-      if (seen) continue;
-      const next = workers.find((a) => a.n > f.n);
-      if (next) free.add(next.id);
-      else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
-    }
-    return workers.length - free.size - owed;
+    return triesUsed(batch, isAttempt);
   }
 
   attemptsUsed(batch) {
-    const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
-    const backs = batch.backList.filter((f) => f.n > since && !FREE_BACKS.has(f.kind));
-    const tips = new Set();
-    let free = 0;
-    backs.forEach((f, i) => {
-      if (f.kind !== 'conflict') return;
-      const seen = !f.commit || tips.has(f.commit);
-      if (f.commit) tips.add(f.commit);
-      if (!seen && i < backs.length - 1) free++;
-    });
-    return backs.length - free;
+    return batch.tally.workers.some(isAttempt) ? this.workerAttempts(batch) : backsCharged(batch);
   }
 
   markersWaiting(batch) {
@@ -643,24 +615,10 @@ export class Board {
   // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
   knownFixes(repo) {
     return this.m(`knownFixes:${repo ?? ''}`, () => {
-      const out = [];
-      for (const x of this.batches.values()) {
-        if ((x.repo ?? null) !== (repo ?? null)) continue;
-        for (const f of x.fails) {
-          if (!['known', 'waits'].includes(f.kind) || !f.card) continue;
-          const c = this.cards.get(f.card);
-          if (!c || c.landed || c.done || ['dropped', 'parked'].includes(this.column(c))) continue;
-          const probe = f.probe ?? null;
-          const check = probe ? null : f.check ?? this.runs.get(f.run)?.check ?? null;
-          if (!probe && !check) continue;
-          const key = probe ? `probe:${probe}` : `check:${check}`;
-          const at = out.findIndex((k) => k.key === key);
-          const k = { key, check, probe, card: c, run: f.run, commit: f.commit, n: f.n, batch: x.id };
-          if (at < 0) out.push(k);
-          else if (out[at].n < f.n) out[at] = k;
-        }
-      }
-      return out.sort((p, q) => p.n - q.n);
+      return knownByChecks(this, repo ?? null, (id) => {
+        const c = this.cards.get(id);
+        return c && !c.landed && !c.done && !['dropped', 'parked'].includes(this.column(c)) ? c : null;
+      });
     });
   }
 
@@ -744,10 +702,7 @@ export class Board {
 
   // approved as it stands now: a command, a file or a commit that changed since is a new swap
   swapsApproved(b) {
-    const same = (t) => JSON.stringify([t.probe, t.cmd, t.at, t.files]);
-    const approved = this.batchReviews(b).filter((r) => r.verdict?.verdict === 'approve')
-      .flatMap((r) => (b.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []).map(same));
-    return this.replacements(b).every((t) => approved.includes(same(t)));
+    return this.replacements(b).every((t) => b.tally.approvedTwins.has(twinKey(t)));
   }
 
   batchRequirement(b) {
@@ -761,32 +716,19 @@ export class Board {
   }
 
   roundsSpent(b) {
-    return this.batchReviews(b).filter((r) => r.verdict?.verdict !== 'approve').length;
+    return b.tally.rounds.size;
   }
 
   lastVerdict(b) {
-    const done = this.batchReviews(b).filter((r) => r.verdict);
-    return done.length ? done[done.length - 1] : null;
-  }
-
-  probedTip(b, v) {
-    const after = [...b.reports, ...b.marks].filter((r) => r.n > v.verdict.n).sort((x, y) => x.n - y.n);
-    for (const [i, rep] of after.entries()) {
-      // a mark is where a batch stood before it caught up with the target: what it commits after that is reviewed
-      if (rep.mark) return rep.tip ?? null;
-      const next = after[i + 1]?.n ?? Infinity;
-      const sentBack = b.fails.some((f) => f.n > rep.n && f.n < next && f.kind === 'probe' && this.runs.get(f.run)?.where === 'batch');
-      if (!sentBack) return rep.tip ?? null;
-    }
-    return null;
+    return b.tally.verdict;
   }
 
   passedAt(b) {
     const v = this.lastVerdict(b);
     if (!v) return null;
     if (v.verdict.verdict === 'approve') return { review: v, tip: v.to ?? null };
-    if (!v.verdict.findings.filter((f) => f.confirmed).every((f) => f.probe)) return null;
-    return { review: v, tip: this.probedTip(b, v), probes: true };
+    if (!v.verdict.findings.every((f) => f.probe)) return null;
+    return { review: v, tip: b.tally.probed?.tip ?? null, probes: true };
   }
 
   reviewPassed(b) {
@@ -4346,7 +4288,7 @@ const HANDLERS = {
       state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
-      carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [],
+      carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(),
     });
     batch.prior = e.prior ?? null;
     for (const id of cards) {
