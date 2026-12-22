@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+
+// no card stands under the holder's tree until a test files one: the holders are under test here
+function board(e) {
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+}
+
+function land(e, no, file) {
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, file, `${no}\n`, `${no}: ${file}`);
+  e.ok(['report', `B${e.json(['show', String(no)]).batch.slice(1)}`, '--done', 'all'], { cwd: wt });
+  return e.ok(['land', e.json(['show', String(no)]).batch]);
+}
+
+function tree(e) {
+  e.ok(['add', 'invoices', '--kind', 'requirement', '--tag', 'billing', '--plain', 'The app makes invoices.', '--words', 'agreed']);
+  e.ok(['add', 'tax per line', '--kind', 'requirement', '--from', '1', '--plain', 'Each line of an invoice shows its tax.', '--c', '[owner] the tax is right', '--words', 'agreed']);
+  e.ok(['add', 'totals in the footer', '--kind', 'requirement', '--from', '1', '--plain', 'The footer of an invoice shows its totals.', '--c', '[owner] the totals are right', '--words', 'agreed']);
+}
+
+test('a requirement with no criteria that holds others is delivered when every agreed requirement under it is, and only then; nobody ticks it', withEnv({}, (e) => {
+  board(e);
+  tree(e);
+  const stage = () => e.json(['show', '1']).stage;
+  assert.equal(stage(), 'agreed');
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · holds 2 agreed requirements: 0 delivered · delivered when every requirement under it is: waits for 2 3$/m);
+  e.ok(['tick', '2', '--words', 'seen']);
+  assert.equal(e.run(['tick', '1', '--words', 'all of it']).code, 1);
+  assert.equal(stage(), 'agreed', 'nobody ticks it while a requirement under it is not delivered');
+  e.ok(['tick', '3', '--words', 'seen']);
+  assert.equal(stage(), 'delivered');
+  const one = e.json(['show', '1']).delivery;
+  assert.equal(one.by, 'under');
+  assert.equal(one.delivered.at, e.json(['show', '3']).delivery.delivered.at, 'delivered at the moment the last requirement under it was');
+  assert.match(e.ok(['show', '1']), /^requirement: delivered · by the requirements under it on \d{4}-\d{2}-\d{2} at [0-9a-f]{7} · holds 2 agreed requirements: 2 delivered$/m);
+
+  e.ok(['add', 'a currency per invoice', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
+  assert.equal(stage(), 'agreed', 'a requirement agreed under it later takes delivered back until it is delivered');
+  e.ok(['drop', '4', '--why', 'not needed', '--words', 'drop it']);
+  assert.equal(stage(), 'delivered', 'a dropped requirement under it does not count');
+  e.ok(['add', 'a discount line', '--kind', 'requirement', '--from', '1', '--why', 'maybe later', '--plain', 'Invoices could show a discount line.']);
+  assert.equal(stage(), 'delivered', 'a requirement under it that is not agreed does not count');
+}));
+
+test('a landing marks neither a holder nor the requirements under it to re-prove, and puts nothing on the owner\'s list', withEnv({}, (e) => {
+  board(e);
+  tree(e);
+  e.ok(['tick', '2', '--words', 'seen']);
+  e.ok(['tick', '3', '--words', 'seen']);
+  e.ok(['add', '--under', '2.1', '--words', 'w']);
+  const out = land(e, 4, 'header.txt');
+  assert.doesNotMatch(out, /re-prove/);
+  assert.equal('reprove' in e.json(['show', e.json(['show', '4']).batch]).landed, false, 'the landing records no mark');
+  const after = e.json(['show', '1']);
+  assert.equal(after.stage, 'delivered');
+  assert.equal('reprove' in after.delivery, false);
+  assert.doesNotMatch(e.ok(['show', '1']), /re-prove/);
+  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove'), [], 'nothing is on his list to prove again');
+}));
+
+test('the gate counts the requirements under a holder that are not delivered, not the holder, also outside the gate\'s tag, and holds nothing for them; a landing after leaves none to re-prove', withEnv({}, (e) => {
+  board(e);
+  tree(e);
+  let gate = e.run(['gate', '--tag', 'billing']);
+  assert.match(gate.out, /^not delivered, holding nothing: 2 requirements$/m);
+  assert.doesNotMatch(gate.out, /^not ready: .*not delivered/m);
+  e.ok(['tick', '2', '--words', 'seen']);
+  gate = e.run(['gate']);
+  assert.match(gate.out, /^not delivered, holding nothing: 1 requirement$/m);
+  e.ok(['tick', '3', '--words', 'seen']);
+  e.ok(['add', '--under', '2.1', '--tag', 'billing', '--words', 'w']);
+  land(e, 4, 'header.txt');
+  e.ok(['see', '4', '--note', 'looked', '--by', 'tester']);
+  gate = e.run(['gate', '--tag', 'billing']);
+  assert.doesNotMatch(gate.out, /re-prove|not delivered/);
+}));
+
+test('a requirement with no criteria is not delivered while the one under it is only proposed, and is once an agreed one under it is', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'invoices', '--kind', 'requirement', '--plain', 'The app makes invoices.', '--words', 'agreed']);
+  const stage = () => e.json(['show', '1']).stage;
+  assert.match(e.run(['tick', '1', '--words', 'all of it']).err, /requirement 1 has no \[owner\] criterion/);
+  e.ok(['add', 'a currency per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their currency.']);
+  assert.equal(e.json(['show', '2']).stage, 'proposed');
+  assert.equal(stage(), 'agreed');
+  e.ok(['add', 'a tax rate per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their tax rate.', '--c', '[owner] the rate is right', '--words', 'agreed']);
+  e.ok(['tick', '3', '--words', 'seen']);
+  assert.equal(stage(), 'delivered', 'one only proposed under it changes nothing');
+  assert.equal(e.json(['show', '1']).delivery.by, 'under');
+}));
