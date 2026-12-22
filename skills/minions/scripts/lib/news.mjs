@@ -1,6 +1,6 @@
 import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
-import { cut } from './util.mjs';
+import { cut, processCache } from './util.mjs';
 import { targetOf } from './batches.mjs';
 import { agentThread } from './runners.mjs';
 import { writerId } from './store.mjs';
@@ -43,7 +43,7 @@ export function rulelessLines(b, cards, qs = ruleless(b, cards)) {
 }
 
 // the files a batch changes: those its conflicts named, and, where the engine can read the checkout, its branch against the target
-const diffs = new Map();
+const diffs = processCache();
 export function changedFiles(ctx, batch) {
   const out = new Set(batch.tally.conflicted);
   if (!ctx || !batch.tip) return out;

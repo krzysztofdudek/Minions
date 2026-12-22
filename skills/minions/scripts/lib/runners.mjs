@@ -14,7 +14,7 @@ import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
-import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
+import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, plural, Refusal, UsageError, nowIso, processCache } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
@@ -253,7 +253,7 @@ function runOfAgent(ctx, a, pick) {
 
 // T3's command line cannot stop a thread, so a workflow agent whose time limit is up while its thread still works stays at work until
 // the thread ends: no next attempt starts in the checkout the thread still works in. T3 is asked again at most once per --every seconds
-const outliving = new Map();
+const outliving = processCache();
 const OUTLIVES = 'minions: the time limit is up, but';
 
 function outlivesLimit(ctx, a, runner) {

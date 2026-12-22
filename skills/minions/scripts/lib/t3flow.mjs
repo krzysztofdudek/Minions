@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { parseArgs } from './args.mjs';
-import { readJson, writeJson, sleepSync } from './util.mjs';
+import { processCache, readJson, writeJson, sleepSync } from './util.mjs';
 import { localDir } from './store.mjs';
 import { realMs } from './clock.mjs';
 
@@ -239,8 +239,8 @@ export function staleWatchCopies(root, now = realMs()) {
 }
 
 // a run keeps its thread for its whole life, and a thread is asked of T3 about its last change once per --every seconds, however often the engine looks
-const runThreads = new Map();
-const threadChanges = new Map();
+const runThreads = processCache();
+const threadChanges = processCache();
 const MEMO_KEPT = 64;
 
 function remember(map, key, value) {
@@ -273,7 +273,7 @@ export function threadUpdatedAt(env, threadId, every = WATCH_SECS, now = realMs(
 }
 
 // a watcher asks T3 about one run or thread itself only when the copy lacks it, and then at most once per --every seconds for it
-const asked = new Map();
+const asked = processCache();
 function askDue(key, every, now) {
   const at = asked.get(key);
   if (at !== undefined && now - at < every * 1000) return false;
