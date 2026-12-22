@@ -4116,7 +4116,7 @@ const HANDLERS = {
   },
   sift(b, e) {
     if (e.on == null) return;
-    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at };
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
     b.sifts.push(s);
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
@@ -4328,7 +4328,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4562,7 +4562,7 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,
+      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
       asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
@@ -4578,6 +4578,7 @@ const HANDLERS = {
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;
     r.log = e.log ?? r.log;
+    r.failing = Array.isArray(e.failing) ? e.failing : r.failing;
     r.endN = e.n;
     r.endAt = e.at;
     r.endCommit = e.commit ?? null;
@@ -4588,7 +4589,7 @@ const HANDLERS = {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, folder: e.folder ?? null, area: e.area ?? null,
       reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], looks: Array.isArray(e.looks) ? e.looks : [], code: e.code ?? null,
-      opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [],
+      opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [], machine: e.machine ?? null,
     });
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -4604,7 +4605,7 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
+    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
     // an older verdict left its drift entries and doubts to the calls opened after it, or asked them of the owner at once
     if (e.entries) {
       r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
@@ -4791,7 +4792,7 @@ const HANDLERS = {
   },
   'agent.start'(b, e) {
     b.runnerFails.delete(e.role);
-    b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null });
+    b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null, machine: e.machine ?? null });
     const batch = e.ref ? b.batches.get(e.ref) : null;
     if (batch) touch(batch, e);
   },

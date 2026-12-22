@@ -9,6 +9,8 @@ import { setup, of, settle } from './engine-kit.mjs';
 import { createHash } from 'node:crypto';
 import { NEWS_WAIT } from '../lib/news.mjs';
 import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, asked, workers } from './t3-workflow-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
+import { testClock } from '../lib/clock.mjs';
 
 test('t3-workflow: with workflows off the preset says which setting to turn on and sets nothing', withEnv({}, (e) => {
   const t = fakeT3(e);
@@ -211,7 +213,7 @@ test('t3-workflow: the T3 checkout of an agent stopped before its run ended goes
   const wt = checkoutOf(e, key);
   e.ok(['_engine', '--once']);
   const deadline = Date.now() + PATIENCE;
-  while (!/"runId"/.test(fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log')) ? agentLog(e, 1) : '')) {
+  while (!/"runId"/.test(fs.existsSync(logPath(e.dir, 'A1.log')) ? agentLog(e, 1) : '')) {
     if (Date.now() > deadline) throw new Error('the run never started');
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -284,7 +286,7 @@ async function restartCut(e, t) {
   t.mode('restart work');
   addWork(e);
   e.ok(['_engine', '--once']);
-  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const log = logPath(e.dir, 'A1.log');
   await until('the worker\'s run started', () => fs.existsSync(log) && /"runId"/.test(agentLog(e, 1)));
   const started = of(e, 'agent.start')[0];
   process.kill(started.pid, 'SIGKILL');
@@ -383,4 +385,48 @@ test('t3-workflow: a batch that comes back on a red check goes on in the own thr
   assert.equal(workers(e).length, 1, 'no new worker');
   assert.equal(of(e, 'agent.resume').length, 1, 'the return is told once');
   assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => x.waits), [NEWS_WAIT]);
+}));
+
+const DAY = 24 * 60 * 60 * 1000;
+
+test('t3-workflow: a question answered after log.days reaches the worker in its own thread though the log of its day is gone, and no other worker starts', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const first = await asked(e, t, 'ask');
+  testClock.shift(15 * DAY);
+  assert.match(e.ok(['show', 'A1']), /^its log went after 14 days$/m);
+  e.ok(['answer', 'Q1', 'use sqlite']);
+  await drive(e, () => e.json(['show', '1']).column === 'done', 'the landing');
+  assert.deepEqual(workers(e).map((a) => a.id), [first.id], 'no new worker');
+  assert.equal(sent(t).length, 1);
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one thread for B1');
+}));
+
+test('t3-workflow: a T3 checkout that stayed for uncommitted changes is removed once it is clean, also after the log of its agent went', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  presetTests(e);
+  t.mode('dirty idle');
+  addWork(e);
+  const wt = checkoutOf(e, `minions-${writerOf(e)}-A1`);
+  await untilFirstEnd(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  testClock.shift(15 * DAY);
+  assert.match(e.ok(['show', 'A1']), /^its log went after 14 days$/m);
+  fs.rmSync(path.join(wt, 'notes.txt'));
+  e.ok(['engine', 'on', '--words', 'go on']);
+  assert.equal(fs.existsSync(wt), false);
+}));
+
+test('t3-workflow: the log of an agent still at work stays past log.days, with the run it works in', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  t.mode('restart work');
+  addWork(e);
+  e.ok(['_engine', '--once']);
+  await until('the worker\'s run started', () => fs.existsSync(logPath(e.dir, 'A1.log')) && /"runId"/.test(agentLog(e, 1)));
+  testClock.shift(15 * DAY);
+  assert.match(e.ok(['show', 'A1']), /^log:$/m);
+  e.ok(['cancel', 'B1', '--why', 'done with the test']);
 }));
