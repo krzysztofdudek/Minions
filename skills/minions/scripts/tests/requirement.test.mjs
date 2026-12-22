@@ -77,7 +77,8 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   e.ok(['add', 'not agreed yet', '--kind', 'requirement', '--plain', PLAIN]);
   const g = e.run(['gate']);
   assert.equal(g.code, 1);
-  assert.match(g.out, /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered$/m);
+  assert.match(g.out, /^requirements: 2 waiting for work · 0 in work · 0 delivered$/m);
+  assert.match(g.out, /^waiting for work, holding nothing: 1 \(nothing cut yet\) · 2 \(in work\)$/m);
   assert.match(g.out, /^not delivered, holding nothing: 2 requirements$/m);
   assert.doesNotMatch(g.out, /^not ready: .*not delivered/m);
   assert.match(e.ok(['health']), /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered · nothing cut from 1 {3}→ minions list cards --column agreed$/m);
