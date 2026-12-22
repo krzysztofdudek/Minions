@@ -77,7 +77,7 @@ test('of two changes on their way that replace one rule, the yes to the first ho
 test('the second of two proposed changes of one requirement is refused with the text in force and who agreed it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'totals', '--kind', 'requirement', '--plain', 'Totals.', '--c', '[see] the total is right', '--words', 'agreed']);
-  e.ok(['add', 'card', '--plain', 'T.', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'card', '--from', '1', '--plain', 'T.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '1', '--plain', 'Totals are rounded.', '--by', 'console']);
   e.ok(['edit', '1', '--plain', 'Totals are exact.', '--by', 'console']);
   e.ok(['change', 'account', 'C1', 'C2', '--as', 'untouched', '--why', 'one of them holds']);
