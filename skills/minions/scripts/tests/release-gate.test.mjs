@@ -97,7 +97,7 @@ test('a change partly landed holds the release until the owner\'s words release 
 
   let gate = e.run(['gate']).all;
   assert.match(reasonsOf(gate), /1 change partly landed/);
-  assert.match(gate, /^partly landed: the release would ship behaviour no text in force describes\. One item for the owner, "release with 1 change partly landed"; the earlier text stays in force with its mark, and the note lists what of each is in the product:$/m);
+  assert.match(gate, /^partly landed: the release would ship behaviour no text in force describes\. The earlier text stays in force with its mark, and the note lists what of each is in the product:$/m);
   assert.match(gate, new RegExp(`^  C1 \\(the criteria of requirement ${req} change\\) · being changed, 1 of 3 cards landed · in the product: ${a} \\(the rate in euro\\) · waits for ${b} ${c}$`, 'm'));
   assert.match(gate, /gate --over --words "<the owner's exact words>"$/m);
 

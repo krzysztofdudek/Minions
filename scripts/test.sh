@@ -1,8 +1,18 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+# scripts/test.sh --program <file> [args]: one program of the repository, run with node in the dev container as the tests are, with the same checks of what it leaves
+program=
+if [ "${1:-}" = --program ]; then
+  program=${2:-}
+  case "$program" in
+    ''|/*|..|../*|*/..|*/../*) program= ;;
+  esac
+  [ -n "$program" ] && [ -f "$program" ] || { echo "usage: scripts/test.sh --program <a file of the repository, named from its root> [arguments]" >&2; exit 2; }
+  shift 2
+fi
 # the whole suite runs on GitHub only: without test files it is refused here, and GitHub Actions (which sets GITHUB_ACTIONS) runs it
-if [ "${GITHUB_ACTIONS:-}" != true ]; then
+if [ -z "$program" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
   named=
   skip=
   for arg in "$@"; do
@@ -15,10 +25,9 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   done
   [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: it runs in groups on the board's pushes of next, so a branch is not pushed for a run of its own; read the runs of next there (gh run list --branch next, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
-# inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
-if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
-  in_container() { shift 2; "$@"; }
-else
+shared=
+note=
+if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
   # the base images are the Dockerfile's FROMs; the dev container CLI tries a missing one five times, about a second apart, and does not show the registry's answer, so the pull is made here with tries of its own
   for base in $(sed -n 's/^FROM \([^ ]*\).*/\1/p' .devcontainer/Dockerfile); do
     if ! docker image inspect "$base" >/dev/null 2>&1; then
@@ -31,6 +40,34 @@ else
       done
     fi
   done
+  # the main checkout and its working copies share one dev container for each content of .devcontainer; a clone, or a copy in a folder that is not shared, has its own
+  shared=$(node --input-type=module -e "
+import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
+import { enterSharedBox } from './skills/minions/scripts/lib/shared-box.mjs';
+const dir = process.cwd();
+try {
+  const box = enterSharedBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: Number(process.argv[1]) });
+  if (box) console.log([box.id, box.here, box.note].join('\n'));
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}
+" "$$") || exit 1
+fi
+# inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
+if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
+  in_container() { shift 2; "$@"; }
+elif [ -n "$shared" ]; then
+  box=$(printf '%s\n' "$shared" | sed -n 1p)
+  here=$(printf '%s\n' "$shared" | sed -n 2p)
+  note=$(printf '%s\n' "$shared" | sed -n 3p)
+  trap 'rm -f "$note"' EXIT
+  # a checkout has the path it has on the machine, and each command goes there first
+  in_container() {
+    shift 2
+    devcontainer exec --container-id "$box" sh -c 'cd "$0" && exec "$@"' "$here" "$@"
+  }
+else
   # the board's folders and a worktree's git folder lie outside the checkout: the dev container sees each only when it is mounted there at the same path, and the tool makes a container again that lacks one only when no process of its user runs in it, so this run makes it with all of them
   folders=$(node --input-type=module -e "
 import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
@@ -97,7 +134,7 @@ suite="/tmp/minions-suite-$run"
 # a file of this run in the machine's temporary folder, at the same path in the dev container (its /tmp is the machine's, see devcontainer.json): a probe's board there is seen inside
 machine="/tmp/minions-machine-$run"
 echo "$run" > "$machine" || { echo "cannot make the file $machine in the machine's temporary folder" >&2; exit 1; }
-trap 'rm -f "$machine"' EXIT
+trap 'rm -f "$machine" ${note:+"$note"}' EXIT
 # a process started by devcontainer exec goes on when the client that started it is killed: a run told to stop ends its processes in the dev container itself
 ended='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; rm -rf "$2"'
 stop() {
@@ -106,17 +143,19 @@ stop() {
   exit 143
 }
 trap stop HUP INT TERM
-in_container --workspace-folder . mkdir -p "$suite" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
-# with MINIONS_GIT_CALLS naming a file, a git wrapper goes first on the tests' PATH and writes a line there for each git call, so a CI job can count the git calls of its tests; the wrapper holds the file's path itself, because some tests drop the MINIONS_ names
-gitdir=
-if [ -n "${MINIONS_GIT_CALLS:-}" ]; then
-  gitdir="$suite/git-wrapper"
-  mkdir -p "$gitdir"
-  : > "$MINIONS_GIT_CALLS"
-  printf '#!/bin/sh\necho start >> "%s"\nexec /usr/bin/git "$@"\n' "$MINIONS_GIT_CALLS" > "$gitdir/git"
-  chmod +x "$gitdir/git"
-fi
-in_container --workspace-folder . sh -c 'if [ -n "$0" ]; then PATH="$0:$PATH"; export PATH; fi; exec "$@"' "$gitdir" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
+# programs that go first on the tests' PATH. docker: runs side by side share the Docker of the dev container, and what a run makes there carries its number, so another run does not count it as its own.
+# git, with MINIONS_GIT_CALLS naming a file: it writes a line there for each git call, so a CI job can count the git calls of its tests; it holds the file's path itself, because some tests drop the MINIONS_ names
+wrappers="$suite/wrappers"
+[ -z "${MINIONS_GIT_CALLS:-}" ] || : > "$MINIONS_GIT_CALLS"
+in_container --workspace-folder . sh -c 'mkdir -p "$1" || exit 1
+printf "%s\n" "#!/bin/sh" "case \"\${1:-}\" in run|create|build) what=\$1; shift; exec /usr/bin/docker \"\$what\" --label suite-run=$2 \"\$@\" ;; esac" "exec /usr/bin/docker \"\$@\"" > "$1/docker"
+chmod +x "$1/docker"
+if [ -n "$3" ]; then
+  printf "%s\n" "#!/bin/sh" "echo start >> \"$3\"" "exec /usr/bin/git \"\$@\"" > "$1/git"
+  chmod +x "$1/git"
+fi' sh "$wrappers" "$run" "${MINIONS_GIT_CALLS:-}" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
+if [ -n "$program" ]; then set -- node "$program" "$@"; else set -- node --test "$@"; fi
+in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; exec "$@"' "$wrappers" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ] && [ -z "$(docker ps -q --filter "id=$box")" ]; then
   echo "the dev container of this checkout no longer runs, so its engines, servers and agents cannot be checked" >&2
@@ -131,8 +170,11 @@ if [ -n "$alive" ]; then
   status=1
 fi
 # through devcontainer exec: a process's environment is readable only to the user it runs as
-after=$(in_container --workspace-folder . sh -c "$inner") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
-left=$(printf '%s\n' "$after" | while IFS= read -r x; do [ -z "$x" ] || printf '%s\n' "$before" | grep -qxF -- "$x" || printf '%s\n' "$x"; done)
+# what other runs made is asked for before and after the list, so a thing made or removed in between is known too
+others='others() { all=$(docker ps -a -q --no-trunc --filter label=suite-run; docker images -a -q --no-trunc --filter label=suite-run); mine=$(docker ps -a -q --no-trunc --filter "label=suite-run=$1"; docker images -a -q --no-trunc --filter "label=suite-run=$1"); printf "%s\n" "$all" | grep -vxF -- "$mine" | sed "s/^/other /"; }'
+after=$(in_container --workspace-folder . sh -c "$others; others \"\$1\"; ( $inner ) || exit 1; others \"\$1\"; :" sh "$run") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
+theirs=$(printf '%s\n' "$after" | sed -n 's/^other //p')
+left=$(printf '%s\n' "$after" | grep -v '^other ' | while IFS= read -r x; do [ -z "$x" ] || { id=${x#* }; printf '%s\n' "$theirs" | grep -qxF -- "${id%% *}"; } || printf '%s\n' "$before" | grep -qxF -- "$x" || printf '%s\n' "$x"; done)
 if [ -n "$left" ]; then
   echo "containers or images started by this run are still in the Docker of the dev container:" >&2
   echo "$left" >&2
