@@ -5,7 +5,7 @@ import path from 'node:path';
 import { testClock } from '../../lib/clock.mjs';
 import { readBoard } from '../../lib/boards.mjs';
 import { failuresOf } from '../../lib/failures.mjs';
-import { withEnv, commitFile, wtOf, script } from '../board.mjs';
+import { withEnv, commitFile, wtOf, script, PROCESSES } from '../board.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -27,7 +27,7 @@ test('show of a run prints its log on the machine that made it, and show of the 
   for (const id of ['B1', String(card)]) assert.match(e.ok(['show', id]), /^log here, goes \d{4}-\d\d-\d\d: .*R1/m);
 }));
 
-test('once log.days have passed the log of that day is gone, the open batch goes on, and show says the log went and after how many days', withEnv({}, (e) => {
+test('once log.days have passed the log of that day is gone, the open batch goes on, and show says the log went and after how many days', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
   const { card } = sentBack(e);
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'picture');
@@ -46,7 +46,7 @@ test('once log.days have passed the log of that day is gone, the open batch goes
   assert.deepEqual(fs.readdirSync(days).filter((n) => n !== 'swept'), []);
 }));
 
-test('the failing tests a run named are still known after its log went', withEnv({}, (e) => {
+test('the failing tests a run named are still known after its log went', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
   e.board('g', ['--check', `fast=${script(e, 'red.mjs', "console.log('not ok 1 - the sum adds up');\nfor (let i = 0; i < 60; i++) console.log('noise ' + i);\nprocess.exit(1);\n")}`]);
   const card = e.card('one', '[see] ok');
   const wt = wtOf(e.ok(['dispatch', String(card)]));
@@ -57,7 +57,7 @@ test('the failing tests a run named are still known after its log went', withEnv
   assert.deepEqual([...failuresOf(e.dir, run)], ['not ok the sum adds up']);
 }));
 
-test('the log of a verdict goes by the day of the verdict, not of the review\'s opening', withEnv({}, (e) => {
+test('the log of a verdict goes by the day of the verdict, not of the review\'s opening', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
   e.board('g', e.passing());
   const card = e.card('one', '[run] ok', ['--class', 'critical']);
   const wt = wtOf(e.ok(['dispatch', String(card)]));

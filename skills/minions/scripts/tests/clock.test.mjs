@@ -156,7 +156,7 @@ function movesTheClockUnskipped(dir) {
       const body = code.slice(from, starts[n + 1]);
       const first = text.slice(from).split('\n')[0];
       const moves = /testClock\.(shift|reset)\(/.test(body) && /\be\.(ok|json|fail)\(/.test(body);
-      return moves && !/^test\(.*\{ skip: PROCESSES && '[^']+' \}/.test(first) ? [`${f.split(path.sep).join('/')}: ${first}`] : [];
+      return moves && !/^test\(.*\{ skip: (process\.platform === 'win32' \|\| )?PROCESSES && '[^']+' \}/.test(first) ? [`${f.split(path.sep).join('/')}: ${first}`] : [];
     });
   });
 }
