@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Fetches the test results of the CI run of one commit on one branch, and writes them as one JUnit report, which a check reads for each test's outcome.
 //   node scripts/fetch-junit.mjs <commit> <report file>
+// Only the run a push started is read, never one started by hand. On main, a run that lacks the tests of Linux, macOS or Windows with Node 20 or 22 is refused.
 // The branch is the one MINIONS_CI_BRANCH names, which the board sets when it runs the check after a CI result of its push branch;
 // without it, the branch is main, so the full check of a release reads the release run.
 // The commit is given by its full name, as `git rev-parse HEAD` prints it. The report is written in the folder the command runs in.
-// Exit codes: 0 when the run passed, 1 when the run is missing, unfinished, has no results or did not pass, 2 on a wrong call.
+// Exit codes: 0 when the run passed, 1 when the run is missing, unfinished, lacks a system, has no results or did not pass, 2 on a wrong call.
 // A run that did not pass still writes its report, so the outcomes of its failed tests are read.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,6 +22,13 @@ const CI_BRANCH = 'MINIONS_CI_BRANCH';
 const ARTIFACTS = 'junit-*';
 // a test that several jobs ran counts by the outcome that says most about the run: a failure in any system fails it
 const WEIGHT = { skipped: 0, passed: 1, failed: 2 };
+// the names .github/workflows/ci.yml gives the jobs that run the suite; a matrix job skipped by its condition is listed under no such name
+const SUITE_JOBS = [
+  ['Linux with Node 20', /^test \(ubuntu-latest, 20, \d+\/\d+\)$/],
+  ['Linux with Node 22', /^test \(ubuntu-latest, dev container, \d+\/\d+\)$/],
+  ...[['macOS', 'macos'], ['Windows', 'windows']].flatMap(([system, runner]) =>
+    [20, 22].map((node) => [`${system} with Node ${node}`, new RegExp(`^test \\(${runner}-latest, ${node}, \\d+/\\d+\\)$`)])),
+];
 const SHA = /^[0-9a-f]{40}$/;
 const USAGE = 'usage: node scripts/fetch-junit.mjs <commit> <report file>';
 
@@ -44,6 +52,13 @@ const xmlText = (s) =>
     .replace(/\t/g, '&#9;')
     .replace(/\n/g, '&#10;')
     .replace(/\r/g, '&#13;');
+
+export function missingSystems(jobs) {
+  return SUITE_JOBS.filter(([, name]) => {
+    const own = jobs.filter((j) => name.test(j.name));
+    return !own.length || own.some((j) => j.conclusion === 'skipped');
+  }).map(([system]) => system);
+}
 
 // the names are written as the board reads them: a testcase with a name and no classname reads as that name
 export function reportXml(tests, label) {
@@ -89,7 +104,7 @@ function main(args) {
   if (!SHA.test(commit)) return fail(`${USAGE}: the commit must be given by its full name, 40 characters, as git rev-parse HEAD prints it`, 2);
   const short = commit.slice(0, 7);
   const branch = process.env[CI_BRANCH] || RELEASE_BRANCH;
-  const listed = gh(['run', 'list', '--workflow', WORKFLOW, '--branch', branch, '--commit', commit, '--limit', '5', '--json', 'databaseId,status,conclusion']);
+  const listed = gh(['run', 'list', '--workflow', WORKFLOW, '--branch', branch, '--event', 'push', '--commit', commit, '--limit', '5', '--json', 'databaseId,status,conclusion']);
   if (!listed.ok) return fail(`cannot list the CI runs of commit ${short}: ${listed.said}`);
   let runs;
   try {
@@ -101,6 +116,19 @@ function main(args) {
   if (!run) return fail(`no CI run of commit ${short} on GitHub for the branch ${branch}, so there are no test results to fetch`);
   const what = `CI run ${run.databaseId} of commit ${short}`;
   if (run.status !== 'completed') return fail(`${what} is not finished, so its test results are not all there yet`);
+  if (branch === RELEASE_BRANCH) {
+    const viewed = gh(['run', 'view', String(run.databaseId), '--json', 'jobs']);
+    if (!viewed.ok) return fail(`cannot list the jobs of ${what}: ${viewed.said}`);
+    let jobs;
+    try {
+      jobs = JSON.parse(viewed.out).jobs;
+    } catch {
+      jobs = null;
+    }
+    if (!Array.isArray(jobs)) return fail(`cannot read the jobs of ${what} from GitHub`);
+    const missing = missingSystems(jobs);
+    if (missing.length) return fail(`${what} did not test ${missing.join(', ')}: those jobs were skipped or are missing, so its results do not count`);
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-junit-'));
   try {
     const got = gh(['run', 'download', String(run.databaseId), '--pattern', ARTIFACTS, '--dir', dir]);

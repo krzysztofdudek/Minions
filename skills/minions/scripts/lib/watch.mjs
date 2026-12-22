@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
-import { eventsMark, NEXT } from './store.mjs';
+import { eventsMark } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
@@ -82,18 +82,40 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
   }
 }
 
-// The events every lead of a board watches. The list is the board's, the same for every lead; what the lead does with each one the owner agrees per board.
+// The events every lead of a board watches, one list for every board. Each names the waits it covers, keyed by the kind that raises one.
 export const WATCH_EVENTS = [
-  { name: 'owner', what: 'a question or anything else waiting for the owner' },
-  { name: 'stuck', what: 'work that stands still and is not sent as decide: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
-  { name: 'red', what: 'a check on the target that turned red' },
-  { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
-  { name: 'decide', what: 'a matter only the lead decides, with the command that settles it: a question an agent asked the lead, a batch that used its tries or rounds, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds, a drift entry or a doubt of a review' },
+  { name: 'owner', waits: { owner: 'a question or anything else waiting for the owner' } },
+  { name: 'stuck', waits: {
+    card: 'work that stands still: a card its worker reported stuck',
+    stale: 'a batch with no agent, commit or event for too long',
+    runner: 'a setting or a runner that cannot start',
+    budget: 'the daily budget of agents used',
+    pr: 'a pull request its last visit left as it found it',
+    tries: 'a batch that used its tries',
+  } },
+  { name: 'red', waits: { gate: 'a red check on the target' } },
+  { name: 'delivery', waits: {
+    remote: 'the remote the board delivers to not answering',
+    push: 'a push of the target that failed or was refused',
+    held: 'a CI that does not answer',
+    ci: 'a red CI',
+    blind: 'a CI that cannot be followed',
+  } },
+  { name: 'decide', waits: {
+    stuck: 'a question an agent asked the lead',
+    escalated: 'a batch that used its tries or review rounds',
+    stalled: 'a stalled review',
+    tick: 'something to look at, with a question to the owner',
+    markers: 'conflict markers',
+    refs: 'missing references',
+    away: 'a missing checkout',
+    wait: 'work that stands still with nobody holding it',
+    drift: 'work beyond the order',
+    doubt: 'a doubt of a reviewer about a changed test or other safeguard',
+  } },
 ];
 
-const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
-export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-export const DEFAULT_HOWS = { owner: 'tell', stuck: 'act', red: 'act', delivery: 'act', decide: 'act' };
+export const eventCovers = (e) => Object.values(e.waits).join('; ');
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
@@ -158,20 +180,6 @@ function deliveryEvents(ctx, b) {
   return out;
 }
 
-// the decision in force that holds the owner's agreed reaction to an event, the newest first
-export function reactionOf(b, event) {
-  return [...b.decisions.values()].filter((d) => d.react?.event === event && !d.ended && b.decisionInForce(d)).sort((x, y) => y.n - x.n)[0] ?? null;
-}
-
-export function howOf(b, event) {
-  return reactionOf(b, event)?.react.how ?? DEFAULT_HOWS[event];
-}
-
-export function reactionLine(b, event) {
-  const d = reactionOf(b, event);
-  return d ? `agreed with the owner (D${d.no}): ${HOWS[d.react.how]}` : `no reaction agreed with the owner yet: by default ${HOWS[DEFAULT_HOWS[event]]}`;
-}
-
 export function watchEvents(ctx) {
   const b = ctx.board();
   const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
@@ -188,41 +196,11 @@ function minutesArg(ctx) {
   return n;
 }
 
-function eventArg(ctx, raw) {
-  if (EVENT_NAMES.includes(raw)) return raw;
-  throw new Refusal(`${raw ? `${raw} is no event of the watch` : 'say which event'}: ${EVENT_NAMES.join(', ')}; nothing is recorded`, ctx.cmd(`watch react <${EVENT_NAMES.join('|')}> act|tell --words "<the owner's exact words>"`));
-}
-
-function cmdReact(ctx) {
-  const [, rawEvent, how] = ctx.args.pos;
-  const event = eventArg(ctx, rawEvent);
-  if (!Object.hasOwn(HOWS, how ?? '')) throw new Refusal(`say what the lead does with it: act (it acts alone) or tell (it tells the owner); nothing is recorded`, ctx.cmd(`watch react ${event} act|tell --words "<the owner's exact words>"`));
-  ctx.requireOwner('react', 'what the lead does with an event of the watch');
-  const b = ctx.board();
-  const spec = WATCH_EVENTS.find((e) => e.name === event);
-  const old = reactionOf(b, event);
-  if (old?.react.how === how) {
-    if (ctx.json) return { decision: `D${old.no}`, event, how, recorded: false };
-    ctx.out(`D${old.no} already holds it: when the watch sees ${spec.what}, ${HOWS[how]}; nothing is recorded`);
-    return;
-  }
-  const text = `When the board's watch sees ${spec.what}, ${HOWS[how]}.`;
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: ['lead'], replaces: old ? [old.id] : [], react: { event, how } }]);
-  const nd = ctx.board().decisions.get(d.id);
-  if (ctx.json) return { decision: `D${nd.no}`, event, how, recorded: true, replaces: old ? `D${old.no}` : null };
-  ctx.out(`D${nd.no} recorded: ${text}${old ? ` · replaces D${old.no}` : ''}`);
-}
-
 function cmdEvents(ctx) {
-  const b = ctx.board();
-  const rows = WATCH_EVENTS.map((e) => {
-    const d = reactionOf(b, e.name);
-    return { event: e.name, what: e.what, reaction: howOf(b, e.name), decision: d ? `D${d.no}` : null };
-  });
+  const rows = WATCH_EVENTS.map((e) => ({ event: e.name, what: eventCovers(e) }));
   if (ctx.json) return { events: rows };
   ctx.out(`what every lead of this board watches, with ${ctx.m} watch:`);
-  for (const r of rows) ctx.out(`- ${r.event} · ${r.what} · ${reactionLine(b, r.event)}`);
-  ctx.out(`the owner agrees a reaction: ${ctx.cmd('watch react <event> act|tell --words "<his exact words>"')}`);
+  for (const r of rows) ctx.out(`- ${r.event} · ${r.what}`);
 }
 
 const THREAD_FILE = 'lead-thread.json';
@@ -308,24 +286,19 @@ function cmdLeadThread(ctx) {
 
 export function cmdWatch(ctx) {
   const sub = ctx.args.pos[0];
-  if (sub === 'react') return cmdReact(ctx);
   if (sub === 'events') return cmdEvents(ctx);
   if (sub === 'thread') return cmdLeadThread(ctx);
-  if (sub != null) throw new UsageError(`watch takes events, react or thread, got ${sub}`, `${ctx.m} watch [--for <minutes>]   or   ${ctx.m} watch events   or   ${ctx.m} watch react <event> act|tell --words "…"   or   ${ctx.m} watch thread here|<thread>|--off`);
+  if (sub != null) throw new UsageError(`watch takes events or thread, got ${sub}`, `${ctx.m} watch [--for <minutes>]   or   ${ctx.m} watch events   or   ${ctx.m} watch thread here|<thread>|--off`);
   ctx.shortName();
   return watchOnce(ctx, minutesArg(ctx));
 }
 
 async function watchOnce(ctx, minutes) {
   const { replaced, items, ended } = await waitFor(ctx, { name: 'watch', gather: watchEvents, forMs: minutes * 60 * 1000 });
-  const b = ctx.board();
   const again = ctx.cmd(`watch${ctx.args.get('for') != null ? ` --for ${ctx.args.get('for')}` : ''}`);
   if (ctx.json) {
     return {
-      new: items.map((it) => {
-        const d = reactionOf(b, it.event);
-        return { event: it.event, line: it.line, cmd: it.cmd, reaction: howOf(b, it.event), decision: d ? `D${d.no}` : null, ...(it.owned ? { kind: it.kind, item: it.item, ...(it.told ? { told: it.told } : {}), says: it.say.map((s) => s.said) } : {}) };
-      }),
+      new: items.map((it) => ({ event: it.event, line: it.line, cmd: it.cmd, ...(it.owned ? { kind: it.kind, item: it.item, ...(it.told ? { told: it.told } : {}), says: it.say.map((s) => s.said) } : {}) })),
       replaced,
       ended: Boolean(ended),
       again,
@@ -346,7 +319,6 @@ async function watchOnce(ctx, minutes) {
       ctx.out(`${i + 1}. owner · ${head}`);
       rest.forEach((l) => ctx.out(`   ${l}`));
     } else ctx.out(`${i + 1}. ${it.event} · ${it.line}   → ${it.cmd}`);
-    ctx.out(`   ${reactionLine(b, it.event)}`);
   });
   ctx.out(`then start the watch again   → ${again}`);
 }
