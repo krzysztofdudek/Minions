@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { withEnv, script, wtOf, stubDocker, imageOf, git } from './helpers.mjs';
-import { containerStandIns } from './container-stand-ins.mjs';
-import { notedDevBoxes } from '../lib/containers.mjs';
-import { enterBox } from '../lib/shared-box.mjs';
+import { withEnv, script, wtOf, stubDocker, imageOf, git } from '../board.mjs';
+import { containerStandIns } from '../container-stand-ins.mjs';
+import { notedDevBoxes } from '../../lib/containers.mjs';
+import { enterBox } from '../../lib/shared-box.mjs';
 
 // brings the dev container of a folder up as the tool does for a probe, with stand-ins for docker and devcontainer
 async function bringUp(e, root, dirs) {
@@ -21,12 +21,12 @@ async function bringUp(e, root, dirs) {
 }
 
 test('leftovers: the dev image of a checkout whose folder is gone goes with its container, and the image of a checkout still there stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
-  const gone = wtOf(e.ok(['dispatch', '1']));
-  const there = wtOf(e.ok(['dispatch', '2']));
+  const first = e.card('one', '[see] works', ['--area', 'a', '--words', 'w']);
+  const second = e.card('two', '[see] works', ['--area', 'b', '--words', 'w']);
+  const gone = wtOf(e.ok(['dispatch', String(first)]));
+  const there = wtOf(e.ok(['dispatch', String(second)]));
   fs.rmSync(gone, { recursive: true, force: true });
   const tmp = path.join(e.base, 'tmp');
   fs.mkdirSync(tmp);
@@ -39,10 +39,10 @@ test('leftovers: the dev image of a checkout whose folder is gone goes with its 
 }));
 
 test('leftovers: the dev images of gone checkouts the record does not name go too, whether their container is still there or went earlier, and the image of a checkout still there stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  const there = fs.realpathSync(wtOf(e.ok(['dispatch', '1'])));
+  const first = e.card('one', '[see] works', ['--area', 'a', '--words', 'w']);
+  const there = fs.realpathSync(wtOf(e.ok(['dispatch', String(first)])));
   const withContainer = path.join(path.dirname(there), 't3-0a1b2c3d-gone-checkout');
   const withoutContainer = path.join(path.dirname(there), 't3-4e5f6a7b-gone-checkout');
   const tmp = path.join(e.base, 'tmp');
@@ -56,7 +56,7 @@ test('leftovers: the dev images of gone checkouts the record does not name go to
 }));
 
 test('leftovers: a folder made by hand that the tool brought a dev container up for loses its container and images once it is gone; a noted folder still there keeps its image', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   const made = (name) => {
     const dir = path.join(e.base, 'scratch', name);
     fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
@@ -85,12 +85,12 @@ test('leftovers: a folder made by hand that the tool brought a dev container up 
 }));
 
 test('leftovers: a dev image named after an ended batch stays when its folder is not one this board made, gone or not; one named after an open batch stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['dispatch', '1']);
-  e.ok(['dispatch', '2']);
+  const first = e.card('one', '[see] works', ['--area', 'a', '--words', 'w']);
+  const second = e.card('two', '[see] works', ['--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', String(first)]);
+  e.ok(['dispatch', String(second)]);
   e.ok(['cancel', 'B1', '--why', 'not now']);
   const hash = (s) => createHash('sha256').update(s).digest('hex');
   const ended = `vsc-b1-red-ec12bee-${hash('/nowhere/b1-red-ec12bee')}`;
@@ -103,10 +103,10 @@ test('leftovers: a dev image named after an ended batch stays when its folder is
 }));
 
 test('leftovers: a dev image named after an ended batch stays when its folder is another project folder still on disk', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const first = e.card('one', '[see] works', ['--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', String(first)]);
   e.ok(['cancel', 'B1', '--why', 'not now']);
   const shop = path.join(e.base, 'elsewhere', 'b1-shop');
   fs.mkdirSync(shop, { recursive: true });
@@ -119,12 +119,12 @@ test('leftovers: a dev image named after an ended batch stays when its folder is
 }));
 
 test('leftovers: the dev image of a gone check folder beside a checkout of this board goes once its batch has ended', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['dispatch', '1']);
-  const there = fs.realpathSync(wtOf(e.ok(['dispatch', '2'])));
+  const first = e.card('one', '[see] works', ['--area', 'a', '--words', 'w']);
+  const second = e.card('two', '[see] works', ['--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', String(first)]);
+  const there = fs.realpathSync(wtOf(e.ok(['dispatch', String(second)])));
   e.ok(['cancel', 'B1', '--why', 'not now']);
   const check = path.join(path.dirname(there), 'b1-red-ec12bee');
   const tmp = path.join(e.base, 'tmp');

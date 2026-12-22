@@ -2,25 +2,29 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
-import { engineCtx } from '../lib/engine.mjs';
-import { landLock } from '../lib/batches.mjs';
+import { withEnv, script, git, commitFile } from '../board.mjs';
+import { engineCtx } from '../../lib/engine.mjs';
+import { landLock } from '../../lib/batches.mjs';
 
 function initWithCheck(e) {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.board('the goal', e.passing(check));
 }
+
+const handWork = (e, title = 'hand work', words = 'w') => e.card(title, '[run] the landing check is green', ['--words', words]);
+const lastFail = (e) => e.json(['show', 'B1']).fails.at(-1);
+const runs = (e) => e.json(['list', 'runs']).runs;
 
 test('land --here with --since attaches the commits after it to a card; side work goes to zero', withEnv({}, (e) => {
   initWithCheck(e);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'h1.txt', '1\n', 'hand 1');
   commitFile(e.dir, 'h2.txt', '2\n', 'hand 2');
-  e.ok(['add', 'hand work', '--c', '[run] the landing check is green', '--words', 'w']);
+  const card = handWork(e);
   assert.match(e.ok(['health']), /^side work: 2 commits/m);
-  assert.match(e.ok(['land', '--here', '1', '--since', start]), /^B1 landed at [0-9a-f]{7} · fast green/m);
-  assert.equal(e.json(['show', '1']).column, 'done');
-  assert.equal(e.events().find((x) => x.do === 'batch.open').base, start);
+  assert.match(e.ok(['land', '--here', String(card), '--since', start]), /^B1 landed at [0-9a-f]{7} · fast green/m);
+  assert.equal(e.json(['show', String(card)]).column, 'done');
+  assert.equal(e.json(['show', 'B1']).base, start);
   assert.match(e.ok(['health']), /^side work: 0 commits/m);
 }));
 
@@ -29,9 +33,9 @@ test('land --here with --since a later commit takes only the commits after that 
   commitFile(e.dir, 'h1.txt', '1\n', 'hand 1');
   const since = commitFile(e.dir, 'h2.txt', '2\n', 'hand 2');
   commitFile(e.dir, 'h3.txt', '3\n', 'hand 3');
-  e.ok(['add', 'hand work', '--c', '[run] the landing check is green', '--words', 'w']);
-  assert.match(e.ok(['land', '--here', '1', '--since', since]), /^B1 landed at/m);
-  assert.equal(e.events().find((x) => x.do === 'batch.open').base, since);
+  const card = handWork(e);
+  assert.match(e.ok(['land', '--here', String(card), '--since', since]), /^B1 landed at/m);
+  assert.equal(e.json(['show', 'B1']).base, since);
   assert.match(e.ok(['health']), /^side work: 2 commits/m);
 }));
 
@@ -39,16 +43,18 @@ test('revert of a batch opened with --here undoes its commits with a new commit,
   initWithCheck(e);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'h1.txt', '1\n', 'hand 1');
-  e.ok(['add', 'hand work', '--c', '[run] the landing check is green', '--words', 'w']);
-  e.ok(['land', '--here', '1', '--since', start]);
+  const card = handWork(e);
+  e.ok(['land', '--here', String(card), '--since', start]);
   assert.ok(fs.existsSync(path.join(e.dir, 'h1.txt')));
-  assert.match(e.ok(['revert', 'B1', '--why', 'not wanted']), /^B1 reverted at [0-9a-f]{7} · fast green \(R\d+\) · cards 1 back in Ready$/m);
+  const landed = e.json(['show', 'B1']).landed.commit;
+  const out = e.ok(['revert', 'B1', '--why', 'not wanted']);
+  assert.match(out, new RegExp(`^B1 reverted at [0-9a-f]{7} · fast green \\(R\\d+\\) · cards ${card} back in Ready$`, 'm'));
   assert.ok(!fs.existsSync(path.join(e.dir, 'h1.txt')));
-  assert.equal(git(e.dir, 'log', '-1', '--format=%B'), `Revert "hand 1"\n\nThis reverts commit ${e.events().find((x) => x.do === 'batch.land').commit}.`);
-  const rev = e.events().find((x) => x.do === 'batch.revert');
-  assert.equal(rev.commit, git(e.dir, 'rev-parse', 'HEAD'));
-  assert.equal(e.events().filter((x) => x.do === 'run').pop().commit, rev.commit);
-  assert.equal(e.json(['show', '1']).column, 'ready');
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B'), `Revert "hand 1"\n\nThis reverts commit ${landed}.`);
+  const head = git(e.dir, 'rev-parse', 'HEAD');
+  assert.ok(head.startsWith(out.match(/^B1 reverted at ([0-9a-f]{7})/m)[1]), out);
+  assert.equal(runs(e).at(-1).commit, head);
+  assert.equal(e.json(['show', String(card)]).column, 'ready');
   assert.match(e.ok(['health']), /reverts 1/);
 }));
 
@@ -56,27 +62,26 @@ test('a revert of a landed batch keeps the reason given with its --why in the re
   initWithCheck(e);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'h1.txt', '1\n', 'hand 1');
-  e.ok(['add', 'hand work', '--c', '[run] the landing check is green', '--words', 'w']);
-  e.ok(['land', '--here', '1', '--since', start]);
+  const card = handWork(e);
+  e.ok(['land', '--here', String(card), '--since', start]);
   assert.match(e.ok(['revert', 'B1', '--why', 'the owner wants the file out']), /^B1 reverted at [0-9a-f]{7}/m);
-  const landed = e.events().find((x) => x.do === 'batch.land');
-  const reverts = e.events().filter((x) => x.do === 'batch.revert');
+  const reverts = e.json(['health', 'landings']).items.filter((x) => x.kind === 'revert');
   assert.equal(reverts.length, 1);
-  assert.equal(reverts[0].batch, landed.batch);
-  assert.equal(reverts[0].why, 'the owner wants the file out');
+  assert.equal(reverts[0].label, 'B1');
+  assert.equal(reverts[0].detail, 'the owner wants the file out');
 }));
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 test('a red landing check that changes a tracked file leaves the target and the batch\'s branch as they were', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nconst bad = fs.existsSync('data.txt') && fs.readFileSync('data.txt', 'utf8') === 'v2\\n';\nfs.writeFileSync('data.txt', 'rewritten by the check\\n');\nprocess.exit(bad ? 1 : 0);\n");
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.board('the goal', e.passing(check));
   commitFile(e.dir, 'data.txt', 'v1\n', 'data');
   const pre = git(e.dir, 'rev-parse', 'main');
-  e.ok(['add', 'change the data', '--c', '[run] green', '--area', 'd', '--words', 'change it']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const card = e.card('change the data', '[run] green', ['--area', 'd', '--words', 'change it']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
   const branch = git(wt, 'branch', '--show-current');
-  const tip = commitFile(wt, 'data.txt', 'v2\n', '1: new data');
+  const tip = commitFile(wt, 'data.txt', 'v2\n', `${card}: new data`);
   const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(out, /^B1 back to you: landing check fast RED \(R1\); main was not touched$/m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
@@ -90,9 +95,9 @@ test('a red landing check that changes a tracked file leaves the target and the 
 
 test('the owner\'s uncommitted edit in the target checkout survives a landing, and the landing run is clean', withEnv({}, (e) => {
   initWithCheck(e);
-  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'a', '--words', 'add it']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'about.txt', 'about\n', '1: about');
+  const card = e.card('about page', '[run] green', ['--area', 'a', '--words', 'add it']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'about.txt', 'about\n', `${card}: about`);
   fs.appendFileSync(path.join(e.dir, 'README.md'), 'a note the owner is still writing\n');
   fs.writeFileSync(path.join(e.dir, 'draft.txt'), 'his draft\n');
   const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -100,48 +105,48 @@ test('the owner\'s uncommitted edit in the target checkout survives a landing, a
   assert.equal(fs.readFileSync(path.join(e.dir, 'README.md'), 'utf8'), 'hello\na note the owner is still writing\n');
   assert.equal(fs.readFileSync(path.join(e.dir, 'draft.txt'), 'utf8'), 'his draft\n');
   assert.ok(fs.existsSync(path.join(e.dir, 'about.txt')));
-  const run = e.events().find((x) => x.do === 'run' && x.check === 'fast');
-  assert.equal(run.dirty, false);
+  const run = runs(e).find((x) => x.check === 'fast');
+  assert.doesNotMatch(e.ok(['show', run.label]).split('\n')[0], /· dirty/);
   assert.equal(run.commit, git(e.dir, 'rev-parse', 'main'));
-  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', String(card)]).column, 'done');
 }));
 
 test('a landing that overlaps the owner\'s edit stays reported as busy and enters later without a new check', withEnv({}, (e) => {
   initWithCheck(e);
-  e.ok(['add', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  const card = e.card('readme', '[run] green', ['--area', 'r', '--words', 'fix the readme']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'README.md', 'from the batch\n', `${card}: readme`);
   fs.writeFileSync(path.join(e.dir, 'README.md'), 'the owner types here\n');
   const pre = git(e.dir, 'rev-parse', 'main');
   const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(out, /^B1 green, not landed: uncommitted changes in .* overlap the landing/m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
   assert.equal(fs.readFileSync(path.join(e.dir, 'README.md'), 'utf8'), 'the owner types here\n');
-  const busy = e.events().filter((x) => x.do === 'batch.fail').pop();
+  const busy = lastFail(e);
   assert.equal(busy.kind, 'busy');
   assert.match(busy.commit, /^[0-9a-f]{40}$/);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   assert.match(e.ok(['next']), /B1 waits: uncommitted changes in the checkout of main block its landing/);
-  const runs = e.events().filter((x) => x.do === 'run').length;
+  const ran = runs(e).length;
   git(e.dir, 'checkout', '--', 'README.md');
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), busy.commit);
-  assert.equal(e.events().filter((x) => x.do === 'run').length, runs);
-  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(runs(e).length, ran);
+  assert.equal(e.json(['show', String(card)]).column, 'done');
 }));
 
 test('a batch opened with --here does not land over uncommitted changes of tracked files', withEnv({}, (e) => {
   initWithCheck(e);
-  e.ok(['add', 'in place', '--c', '[run] green', '--words', 'do it here']);
+  const card = e.card('in place', '[run] green', ['--words', 'do it here']);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
-  e.ok(['dispatch', '1', '--here']);
-  commitFile(e.dir, 'here.txt', 'h\n', '1: here');
+  e.ok(['dispatch', String(card), '--here']);
+  commitFile(e.dir, 'here.txt', 'h\n', `${card}: here`);
   assert.match(e.ok(['report', 'B1', '--done', 'all']), /B1 reported: ready to land/);
   fs.appendFileSync(path.join(e.dir, 'README.md'), 'unsaved\n');
   const busy = e.run(['land', 'B1']);
   assert.equal(busy.code, 1, busy.all);
   assert.match(busy.out, /B1 not landed: .* has uncommitted changes in README.md/);
-  assert.equal(e.events().filter((x) => x.do === 'batch.fail').pop().kind, 'busy');
+  assert.equal(lastFail(e).kind, 'busy');
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   git(e.dir, 'checkout', '--', 'README.md');
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
@@ -151,7 +156,7 @@ test('a landing reads the record again once it holds the lock, so what landed wh
   initWithCheck(e);
   const ctx = engineCtx(e.dir, e.env());
   assert.equal(ctx.board().cards.size, 0);
-  e.ok(['add', 'filed while this one waited', '--c', 'works', '--words', 'w']);
+  e.matter('filed while this one waited', ['--c', 'works', '--words', 'w']);
   assert.equal(ctx.board().cards.size, 0);
   const release = landLock(ctx, e.dir);
   try {
@@ -163,11 +168,11 @@ test('a landing reads the record again once it holds the lock, so what landed wh
 
 test('a red landing check that prints another batch\'s command ends on the answer, after its output', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('next: minions land B9');\nprocess.exit(fs.existsSync('data.txt') && fs.readFileSync('data.txt', 'utf8') === 'v2\\n' ? 1 : 0);\n");
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.board('the goal', e.passing(check));
   commitFile(e.dir, 'data.txt', 'v1\n', 'data');
-  e.ok(['add', 'change the data', '--c', '[run] green', '--area', 'd', '--words', 'change it']);
-  commitFile(e.dir, 'data.txt', 'v2\n', '1: new data');
-  const lines = e.ok(['land', '--here', '1']).trimEnd().split('\n');
+  const card = e.card('change the data', '[run] green', ['--area', 'd', '--words', 'change it']);
+  commitFile(e.dir, 'data.txt', 'v2\n', `${card}: new data`);
+  const lines = e.ok(['land', '--here', String(card)]).trimEnd().split('\n');
   assert.match(lines.at(-1), /^B1 back to you: landing check fast RED \(R1\); nothing was reset/);
   assert.equal(lines.indexOf('next: minions land B9'), 0);
 }));
