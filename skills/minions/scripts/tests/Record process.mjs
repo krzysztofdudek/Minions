@@ -5,6 +5,9 @@
 //   { do: 'begin', dir, old, go, held, answer, from, changes, lines }   that write made, and moved to by a git that holds the lock on the
 //                                                           tip, makes the file held, and goes on once go is there; answer gets what the move said
 //   { do: 'file', dir, by, cards, go }                      so many cards filed one after another, once the file go is there
+//   { do: 'share', dir, place, branch, limit, by, deeds, meet, other }   the acts of one machine of a shared board, one after another. Before
+//                                                           it hands over its first write of each, it waits in the folder meet until
+//                                                           the machine called other is there too. It says what each act answered
 //
 // A job with a step kills itself there and says "cut", or says "ended" when it came to its end first. The steps are: before each start
 // of git, inside it where it writes, and after it. Inside, a real git is started and killed: one that got half of the write, one that
@@ -13,10 +16,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { gitStore } from '../lib/record/adapters/store/git.mjs';
+import { gitRemote } from '../lib/record/adapters/remote/git.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
+import { sharedAct } from '../lib/record/use-cases/shared-act.mjs';
 import { realMs } from '../lib/clock.mjs';
 import { sleepSync } from '../lib/util.mjs';
-import { fileCard } from './Record acts.mjs';
+import { deedOf, fileCard, redo } from './Record acts.mjs';
 
 const job = JSON.parse(process.argv[2]);
 const say = (text) => fs.writeSync(1, text);
@@ -146,6 +151,23 @@ const JOBS = {
   file() {
     while (!fs.existsSync(job.go)) sleepSync(2);
     for (let i = 1; i <= job.cards; i++) if (act(given, fileCard(`card ${i} of ${job.by}`, job.by)).tip === undefined) return false;
+    return true;
+  },
+  share() {
+    const remote = gitRemote(job.dir, job);
+    const answers = job.deeds.map((does, i) => {
+      let met = false;
+      const handOver = (from, to) => {
+        if (!met) {
+          met = true;
+          fs.writeFileSync(path.join(job.meet, `${i} ${job.by}`), '');
+          while (!fs.existsSync(path.join(job.meet, `${i} ${job.other}`))) sleepSync(2);
+        }
+        return remote.handOver(from, to);
+      };
+      return sharedAct({ ...given, remote: { ...remote, handOver }, redo, putAside() {} }, deedOf(does, job.by));
+    });
+    fs.writeFileSync(path.join(job.meet, `answers ${job.by}`), JSON.stringify(answers));
     return true;
   },
 };

@@ -4,15 +4,20 @@
 //                  open()     the store of one command on that record.
 //                  remote()   the remote of one command beside that store, with the operations of the port and no others.
 //                  pass(ms)   the clock of that machine's record goes on by so much.
+//                  force(tip) somebody puts the line of the place at that tip of this machine by force, or takes it away with null.
 //   first(run)   run runs once, in the next hand-over that reaches the place, when it is on its way and has not arrived.
 //   refuse(said) the host says no to every hand-over in these words, for a reason of its own; null ends it.
 //   away(is)     whether the place can be reached.
+//   deny(said)   the host lets nobody look or hand over, in these words; null ends it.
 //   lose(when)   the answer to the next hand-over is lost: 'before' the place took the writes, or 'after' it.
 //   slow(ms)     how long an answer takes from now on.
 //   trips()      how many times a machine went to the place so far.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REMOTE } from '../../../lib/record/ports/remote.mjs';
+import { gitRemote } from '../../../lib/record/adapters/remote/git.mjs';
+import { gitStore, newRecord } from '../../../lib/record/adapters/store/git.mjs';
+import { placeOnDisk } from '../../Git record kit.mjs';
 import { memoryPlace } from '../../sim/record/remote.mjs';
 
 const GIVEN = { old: { lock: 10_000, write: 600_000 }, limit: 30_000 };
@@ -44,6 +49,14 @@ function act(clone, changes, ...lines) {
   assert.deepEqual(clone.remote().handOver(from, to), { answer: 'taken' });
   assert.equal(clone.open().move(from, to), 'moved');
   return to;
+}
+
+// the answer, whose words hold each line of what was said
+function answersWith(given, answer, said = '') {
+  assert.deepEqual(Object.keys(given), ['answer', 'words'], JSON.stringify(given));
+  assert.equal(given.answer, answer);
+  assert.match(given.words, /\S/);
+  for (const part of said.split('\n')) assert.ok(given.words.includes(part), `"${part}" is not in "${given.words}"`);
 }
 
 // a place with that state in it, or with nothing, and two machines that have both seen it
@@ -126,7 +139,7 @@ const LINES = [
         const { place, mine, theirs, from } = meeting(make);
         const own = made(mine, from, { 'board.json': 'mine' }, line('writes'));
         place.refuse(words);
-        assert.deepEqual(mine.remote().handOver(from, own), { answer: 'refused', words });
+        answersWith(mine.remote().handOver(from, own), 'refused', words);
         assert.deepEqual(theirs.remote().bring(), { answer: 'brought', tip: from }, 'nothing went in');
         place.refuse(null);
         const other = act(theirs, { 'board.json': 'theirs' });
@@ -145,8 +158,8 @@ const LINES = [
       const { place, mine, theirs, from } = meeting(make);
       const own = made(mine, from, { 'board.json': 'mine' }, line('writes'));
       place.away(true);
-      assert.deepEqual(mine.remote().bring(), { answer: 'away' });
-      assert.deepEqual(mine.remote().handOver(from, own), { answer: 'away' });
+      answersWith(mine.remote().bring(), 'away');
+      answersWith(mine.remote().handOver(from, own), 'away');
       assert.deepEqual(stateOf(mine), { 'board.json': '1' }, 'the record is read without the place');
       place.away(false);
       assert.deepEqual(theirs.remote().bring(), { answer: 'brought', tip: from }, 'nothing went in');
@@ -154,6 +167,66 @@ const LINES = [
       assert.equal(look(theirs), own);
     },
     fault: says((said) => (said?.answer === 'away' ? { answer: 'unanswered' } : said)),
+  },
+  {
+    name: 'a host that lets nobody in answers a look and a hand-over as a place that is away, with its own words, and nothing goes in',
+    holds(make) {
+      const words = 'the sign-in of Iga has ended:\n  \u017b\u00f3\u0142w';
+      const { place, mine, theirs, from } = meeting(make);
+      const own = made(mine, from, { 'board.json': 'mine' }, line('writes'));
+      place.deny(words);
+      answersWith(mine.remote().bring(), 'away', words);
+      answersWith(mine.remote().handOver(from, own), 'away', words);
+      place.deny(null);
+      assert.deepEqual(theirs.remote().bring(), { answer: 'brought', tip: from });
+      assert.deepEqual(mine.remote().handOver(from, own), { answer: 'taken' });
+    },
+    fault: (make) => wrong(make, (remote) => {
+      const dropped = (said) => (said?.answer === 'away' ? { answer: 'away' } : said);
+      return { bring: () => dropped(remote.bring()), handOver: (from, to) => dropped(remote.handOver(from, to)) };
+    }),
+  },
+  {
+    name: 'a line that was moved back, written anew or taken away is told to each machine that saw more of it, at every look until it is there again, and a gone line is made again from what a machine has seen',
+    holds(make) {
+      for (const way of ['back', 'anew', 'away']) {
+        const { place, mine, theirs, from: first } = meeting(make);
+        const known = act(theirs, { 'board.json': '2' });
+        look(mine);
+        const other = made(theirs, first, { 'board.json': 'anew' }, line('writes anew'));
+        const tip = { back: first, anew: other, away: null }[way];
+        theirs.force(tip);
+        for (const clone of [mine, theirs, mine]) assert.deepEqual(clone.remote().bring(), { answer: 'moved', tip, known }, `moved ${way}`);
+        assert.equal(mine.open().read().tip, known, 'the own tip has not moved');
+        assert.deepEqual(place.clone().remote().bring(), { answer: 'brought', tip }, 'a new machine has seen nothing else');
+        if (tip === null) assert.deepEqual(mine.remote().handOver(null, known), { answer: 'taken' });
+        else theirs.force(known);
+        for (const clone of [mine, theirs]) assert.deepEqual(clone.remote().bring(), { answer: 'brought', tip: known }, 'it is there again');
+      }
+    },
+    fault: (make) => wrong(make, (remote) => ({ bring: () => { const said = remote.bring(); return said.answer === 'moved' ? { answer: 'brought', tip: said.tip } : said; } })),
+  },
+  {
+    name: 'nothing goes in over a line that was moved, also when the writes would only add to the older tip that is the newest there now',
+    holds(make) {
+      for (const way of ['back', 'anew', 'away']) {
+        const { place, mine, theirs, from: first } = meeting(make);
+        const known = act(theirs, { 'board.json': '2' });
+        look(mine);
+        const own = made(mine, known, { 'board.json': '3' }, line('writes'));
+        const tip = { back: first, anew: made(theirs, first, { 'board.json': 'anew' }, line('writes anew')), away: null }[way];
+        theirs.force(tip);
+        assert.deepEqual(mine.remote().handOver(known, own), { answer: 'late' }, `moved ${way}`);
+        assert.deepEqual(place.clone().remote().bring(), { answer: 'brought', tip }, 'nothing went in');
+      }
+    },
+    fault: (make) => wrong(make, (remote) => ({
+      handOver: (from, to) => {
+        const said = remote.handOver(from, to);
+        const seen = said?.answer === 'late' ? remote.bring() : null;
+        return seen?.answer === 'moved' ? remote.handOver(seen.tip, to) ?? said : said;
+      },
+    })),
   },
   {
     name: 'when the answer is lost, before or after the writes were taken, the ids of the lines tell at the next look whether they went in, and handing them over again never puts them there twice',
@@ -235,7 +308,7 @@ const LINES = [
       const sent = line('writes 3');
       const third = made(mine, second, { 'board.json': '3' }, sent);
       place.slow(GIVEN.limit + NEAR);
-      assert.deepEqual(theirs.remote().bring(), { answer: 'away' });
+      answersWith(theirs.remote().bring(), 'away');
       assert.deepEqual(mine.remote().handOver(second, third), { answer: 'unanswered' });
       place.slow(0);
       const tip = look(mine);
@@ -267,7 +340,27 @@ const LINES = [
       assert.equal(mine.open().move(from, newest), 'moved');
       assert.deepEqual(mine.open().lines(), theirs.open().lines());
     },
-    fault: (make) => wrong(make, (remote, clone) => ({ bring: () => { const brought = remote.bring(); clone.pass(2 * NEAR); return brought; } })),
+    // the store loses at a sweep what was brought and not moved to
+    fault: (make) => (given) => {
+      const place = make(given);
+      const clone = () => {
+        const one = place.clone();
+        const lost = new Set();
+        let brought = null;
+        return {
+          ...one,
+          open() {
+            const store = one.open();
+            return { ...store, sweep: () => { store.sweep(); lost.add(brought); }, read: (tip) => (lost.has(tip) ? null : store.read(tip)) };
+          },
+          remote() {
+            const remote = one.remote();
+            return { ...remote, bring: () => { const said = remote.bring(); brought = said.tip; return said; } };
+          },
+        };
+      };
+      return { ...place, clone };
+    },
   },
   {
     name: `a bring goes to the place at most ${MOST_TRIPS.bring} time, a hand-over that is taken at most ${MOST_TRIPS.taken}, and one that is not at most ${MOST_TRIPS.no}`,
@@ -304,4 +397,4 @@ function contract(side, make) {
 }
 
 contract('simulated', memoryPlace);
-test.todo('real remote: the remote of git runs the same contract');
+contract('real', placeOnDisk({ gitStore, newRecord, gitRemote }));
