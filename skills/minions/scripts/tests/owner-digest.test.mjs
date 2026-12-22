@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, ruledByLead } from './helpers.mjs';
 
 const PLAIN = 'You would find things sooner.';
 
@@ -19,7 +19,7 @@ function setup(e) {
   ask(e, 'Which colour should the receipt use?', ['--nothing-waits']);
   ask(e, 'Which colour should the invoice use?', ['--blocks', '1']);
   e.ok(['ask', 'may the template change?', '--to', 'outside', '--who', 'Anna', '--default', 'keep it']);
-  e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
+  ruledByLead(e, 'dates stay as written', ['card:1']);
 }
 
 test('owner prints the written questions whole in the order of the page, then what is to be written up, then what is read-only', withEnv({ git: false }, (e) => {

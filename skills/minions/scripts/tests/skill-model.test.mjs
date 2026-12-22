@@ -77,7 +77,7 @@ test('what never bends sends the free settings to the settings part, which names
 
 test('the spec says there is no default scope, and that a decision without one is refused, with the owner\'s words too', () => {
   assert.match(commands, /There is no default scope\./);
-  assert.match(commands, /A decision without `--scope` is refused, whether it comes with the owner's words or without them/);
+  assert.match(commands, /A decision without `--scope` is refused, the owner's words included/);
   assert.doesNotMatch(commands, /the owner's default\)/);
 });
 

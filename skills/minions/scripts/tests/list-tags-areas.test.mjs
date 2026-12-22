@@ -32,10 +32,10 @@ test('list tags prints title, state, cards per column and the rules scoped to th
   e.ok(['tag', 'shelf', '--park', '--words', 'w']);
   closedOnRecord(e, 'old');
   e.ok(['tag', 'empty', '--title', 'Not started', '--words', 'w']);
-  e.ok(['decide', 'keep it small', '--scope', 'tag:one']);
+  e.ok(['decide', 'keep it small', '--scope', 'tag:one', '--words', 'his word']);
   e.ok(['decide', 'nothing leaves', '--scope', 'tag:one', '--boundary', '--words', 'never']);
-  e.ok(['decide', 'about another', '--scope', 'tag:shelf']);
-  e.ok(['decide', 'about all', '--scope', 'lead']);
+  e.ok(['decide', 'about another', '--scope', 'tag:shelf', '--words', 'his word']);
+  e.ok(['decide', 'about all', '--scope', 'lead', '--words', 'his word']);
 
   const text = e.ok(['list', 'tags']).trimEnd().split('\n');
   assert.deepEqual(text.filter((l) => !l.startsWith('    ')), [

@@ -537,9 +537,13 @@ Console. Says what this machine reaches, such as a test environment, for cards f
 
 #### `decide`
 
-Console, or a session beside the board, without his words, also for `--accepts`, `--boundary`, `--replaces` and `--over`. Records a rule and says whom it reaches. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
+His words. Records a rule and says whom it reaches, then prints the rules in force over the same ground. Without his words it is refused to anyone, the console included, and nothing is recorded; with `--replaces` it is filed as a change that waits for his yes. Every decision needs at least one `--scope`; without one the call is refused, names the scopes, areas and open tags to choose from, and records nothing.
 
-`minions decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary] [--in C<n>]`
+```
+minions decide "<text>" --scope <s>… --words "…" [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]
+minions decide "<text>" --scope <s>… --replaces <D>
+minions decide "<text>" --scope <s>… --in C<n>
+```
 
 - `--scope <s>`: whom the rule reaches. Repeat the flag for more than one scope. The scopes are:
   - `card:<cards>`: the card and every card that came from it, at any depth.
@@ -550,31 +554,19 @@ Console, or a session beside the board, without his words, also for `--accepts`,
   - `all`: every role.
   - `once`: the text is recorded and reaches nobody. Use it to end a rule or to note a ruling.
 - Several scopes of one kind (roles, areas, tags, cards) mean "or". Scopes of different kinds mean "and", and one and the same card of a brief must meet them all. `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`.
-- `--replaces <D>`: the new rule takes the place of decision `<D>`. Work built under the old one is kept. Without his words, replacing a rule that has requirements under its tags or cards is filed as a change that waits for him.
-- `--over <D>`: the new rule holds over `<D>` where the two contradict each other. Briefs print it below the other. `<D>` must be in force, must be a rule and not a boundary, and must meet this one on a role and a card. Naming a decision of his takes his words.
+- `--replaces <D>`: the new rule takes the place of decision `<D>`. Work built under the old one is kept. Without his words, whoever runs it only proposes: the change `C<n>` waits for his yes, and the old rule holds meanwhile.
+- `--over <D>`: the new rule holds over `<D>` where the two contradict each other. Briefs print it below the other. `<D>` must be in force, must be a rule and not a boundary, and must meet this one on a role and a card.
 - `--accepts "<selector>"`: lets the cards the selector covers into Ready. A rule recorded with his words also lets in the findings it selects as they are filed (`by:r* tag:release:0.6.0`: what reviewers find in the work of that release; `from:review`: every reviewer's remark, such as those on an aspect a rule of his with `--scope reviewer` asks reviewers to look at), counting the release and engine tags of the work each was found in; no rule of yours lets a finding in.
 - `--until <card, tag or date>`: the rule ends when that card is done, when that tag is closed, or at the start of that day (`YYYY-MM-DD`, later than today). A tag written like a date or a card is named `tag:<t>`.
-- `--boundary`: marks a "do not" that every brief and the session digest print first. His words only.
-- `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
-
-#### `narrow`
-
-Console, or any agent, without his words, on a rule in force that is not a boundary; a boundary is the console's. Makes a rule reach less, never more. The rule keeps its number and text, and work built under it is kept. On a rule with requirements under its tags or cards, a narrowing without his words is filed as a change that waits for him.
-
-```
-minions narrow <D> --scope <s>… [--in C<n>]
-minions narrow <D> --back
-```
-
-- `--scope <s>…`: the new reach, written as in `decide`. It must lie inside the old reach for every card and role, now and for cards filed later: its roles among the old ones, and each tag, area or card of the old reach met by one that sits on it or under it. A wider reach, a partly overlapping one, the same one, `once` and `--boundary` are refused: to change a rule otherwise, ask him for a decision that replaces it (`decide … --replaces`).
-- `--in C<n>`: files the narrowing as a part of the change `C<n>` on its way, after the same checks of the new reach. The rule keeps its reach until that change comes into force, and a boundary narrowed this way takes the yes on the change.
-- `--back`: gives the rule the reach the owner last gave it, past every narrowing an agent made since. Anyone may run it, without his words; it never undoes a narrowing of his. He sees each narrowing of a rule of his in his daily line. It is refused when nothing is left to take back.
+- `--boundary`: marks a "do not" that every brief and the session digest print first.
+- `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`, and without his words now. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
 
 #### `overturn`
 
-Console. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the ruling only says `D<n> no longer holds`: nothing takes the rule's place, so no rule is in force from it.
+His words; without them the console only proposes it, and an agent is refused with nothing recorded. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the ruling only says `D<n> no longer holds`: nothing takes the rule's place, so no rule is in force from it.
 
 ```
+minions overturn <D> ["<what holds instead>"] --words "…"
 minions overturn <D> ["<what holds instead>"]
 minions overturn <D> --in C<n> ["<what holds instead>"]
 ```
@@ -583,7 +575,7 @@ minions overturn <D> --in C<n> ["<what holds instead>"]
 - `--in C<n>`: ends the rule as a part of the change `C<n>` on its way, without his words now: the yes on the change covers it. The rule holds as written until that change comes into force.
 - `"<what holds instead>"`: the text of his new ruling, which briefs carry from then on.
 - A batch built under the old rule that has landed is listed, with the command to file a defect for what must be undone. A batch that is open or reported is held and sent back with a `ruling` failure (a failure whose cause is the overturned rule) that its brief prints: its worker changes what it built under the old rule, or says in its report why nothing depends on it. A report of the same tip is refused until the worker changes what depended on the old rule, or says in the report why nothing does.
-- Without his words, on a rule with requirements under its tags or cards, it is filed as a change that waits for him. Elsewhere it is refused.
+- Without his words, from the console, it is filed as a change `C<n>` that waits for his yes, and the rule holds meanwhile.
 
 #### `ask`
 
@@ -612,13 +604,12 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 
 #### `answer`
 
-His words for a question to him: then every form runs with `--words "<his exact words>"`, except `--take-back`, which is the console's alone; `--read` is the console's, or anyone's with his words. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
+His words for a question to him: then every form runs with `--words "<his exact words>"`, `--read` is the console's, or anyone's with his words. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
 
 ```
 minions answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
 minions answer <Q> --pick <n>|none --words "…"
 minions answer <Q> --read keeps|against --note "…"
-minions answer <Q> --take-back --note "…"
 ```
 
 - `--pick <n>`: his pick of option `<n>`. The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
@@ -628,14 +619,13 @@ minions answer <Q> --take-back --note "…"
 - `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: no decision is recorded, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 - `--read keeps|against --note "…"`: reads an answer the tool could not compare with the question's default, such as one in another language. `keeps` sends nothing back. `against` prints the line to file what must be undone and holds the batches built under the default. The lead, or his words; never a worker or a reviewer. An answer already read is refused.
-- `--take-back --note "…"` (`--note` says why): the lead alone, on a question it asked him about a defect no command shows. Closes it without his answer and records no decision. Any other question is refused.
 - When the question had a default and the answer does not keep it, the tool prints the command to file a defect for what must be undone and holds the batches built under that default.
 
 #### `withdraw`
 
-Console, with no words of his. Withdraws an open question to the owner that nothing needs any more, with the reason: it leaves his list, and the cards it held are free of it. Nothing is answered and no decision of his is recorded. The engine withdraws such a question by itself and says why on its tick, once every card it holds stands under an agreed requirement, or an answer of his already decides what it asked. The question stays while a card still waits for his answer: a batch that came back after its last takeover, or what the engine of an older record asked him about a lead call.
+His words. Withdraws an open question to the owner that he says nothing needs any more, with the reason: it leaves his list, the cards it held are free of it and a later answer is refused. Nothing is answered and no decision of his is recorded. The session that leads the board records it; no agent of the board does, and the engine does not either: a question about open work stays on his list even when its cards stand under an agreed requirement or an earlier decision of his is close to it.
 
-`minions withdraw <Q> --why "<why nothing needs his answer>"`
+`minions withdraw <Q> --why "<why nothing needs his answer>" --words "…"`
 
 - `--why`: the reason, in words a stranger can read on `show`. Required.
 - A question that is answered, already withdrawn, or asked to the lead or to someone outside is refused.
@@ -689,7 +679,6 @@ Console; his words to apply a change that alters what he gets. In the forms belo
 minions change [list] [--all]
 minions change show <C>
 minions change apply <C> --words "…"
-minions change apply <C> --note "…"
 minions change agree <C> --words "…"
 minions change drop <C> --why "…"
 ```
@@ -697,8 +686,7 @@ minions change drop <C> --why "…"
 - `change` and `change list`: list the changes that wait, each with its counts of what it touches: requirements, cards in work, checks and other things. `--all` adds the applied and dropped ones. A change, as it is proposed and in `show C<n>`, lists its candidates found with no model: the agreed requirements under the text it changes, those naming the same commands, settings or screens, the changes on their way to the same criterion and the owner's rules that reach it. With a decision model on, each gets one pick: the same, contradicts, narrows or unrelated. None of this links or applies anything.
 - `change show <C>`: reads one change back, whether it waits, is applied or is dropped. It prints the text the change proposes as a difference from the text in force (a change already in force is read against the text it stood on), the words it came from, every card it touches by number and title, and, for each card under the requirement it edits, whether the change touches it. `--json` gives the same parts as fields. It changes nothing.
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
-- `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
-- `change apply <C> --note "…"`: the session applies a change of a rule that alters nothing he gets, saying why in `--note`. A change of what a requirement promises, a lift, and a change of a rule only his words can make are refused to the session: each is his.
+- `change apply <C> --words "…"`: applies it with his words; without them it is refused to anyone. The answer names what it touched and each requirement it made stale.
 - `change agree <C> --words "…"`: his yes to a change that travels with cards; it comes into force by itself, as Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>), says, which also covers its parts (`--in C<n>`), `--onto` and dropping its cards.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed with his words.
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, parts, explainFailure } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, explainFailure, ruledByLead } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -24,29 +24,29 @@ function family(e) {
 test('a ruling scoped to a card reaches the briefs of every card that came from it, and show prints who made each one', withEnv({}, (e) => {
   setup(e);
   family(e);
-  assert.match(e.ok(['decide', 'items keep their meeting date', '--scope', 'card:1']), /D1 recorded: reaches every brief holding card 1 or a card that came from it/);
+  assert.match(e.ok(['decide', 'items keep their meeting date', '--scope', 'card:1', '--words', 'his word']), /D1 recorded: reaches every brief holding card 1 or a card that came from it/);
   e.ok(['decide', 'the task keeps the old format', '--scope', 'card:3', '--words', 'keep the old format']);
   assert.ok(wtOf(e.ok(['dispatch', '3'])));
   e.ok(['dispatch', '4']);
   const brief3 = e.ok(['brief', 'B1']);
   const brief4 = e.ok(['brief', 'B2']);
-  assert.match(brief3, /^- D1 \(lead\) \[card 1\]: items keep their meeting date$/m);
+  assert.match(brief3, /^- D1 \(owner: "his word"\) \[card 1\]: items keep their meeting date$/m);
   assert.match(brief3, /^- D2 \(owner: "keep the old format"\) \[card 3\]: the task keeps the old format$/m);
   assert.doesNotMatch(brief4, /D1 \(|D2 \(/);
   const show3 = e.ok(['show', '3']);
   assert.match(show3, /^decisions about it:$/m);
   assert.match(show3, /^ {2}D2 \(owner: "keep the old format"\) \[card 3\]: the task keeps the old format$/m);
-  assert.match(show3, /^ {2}D1 \(lead\) \[card 1\]: items keep their meeting date \(about card 1, which it came from\)$/m);
+  assert.match(show3, /^ {2}D1 \(owner: "his word"\) \[card 1\]: items keep their meeting date \(about card 1, which it came from\)$/m);
   assert.doesNotMatch(e.ok(['show', '4']), /decisions about it/);
   const j = e.json(['show', '3']);
-  assert.deepEqual(j.decisions.map((d) => [d.label, d.by, d.words]), [['D1', 'lead', null], ['D2', 'owner', 'keep the old format']]);
+  assert.deepEqual(j.decisions.map((d) => [d.label, d.by, d.words]), [['D1', 'owner', 'his word'], ['D2', 'owner', 'keep the old format']]);
 }));
 
 test('list decisions and show --json name a card scope by card numbers, the ones decide takes', withEnv({}, (e) => {
   setup(e);
   family(e);
-  e.ok(['decide', 'items keep their meeting date', '--scope', 'card:1,3']);
-  e.ok(['decide', 'workers keep the old names', '--scope', 'worker', '--scope', 'card:2']);
+  e.ok(['decide', 'items keep their meeting date', '--scope', 'card:1,3', '--words', 'his word']);
+  e.ok(['decide', 'workers keep the old names', '--scope', 'worker', '--scope', 'card:2', '--words', 'his word']);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.scope]), [['D1', ['card:1,3']], ['D2', ['worker', 'card:2']]]);
   assert.deepEqual(e.json(['show', 'D1']).scope, ['card:1,3']);
   assert.deepEqual(e.json(['show', 'D2']).scope, ['worker', 'card:2']);
@@ -55,16 +55,82 @@ test('list decisions and show --json name a card scope by card numbers, the ones
 test("a ruling with no scope is refused with the scopes to choose from, the owner's words included; once and a scope still go", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
-  const r = e.run(['decide', 'keep it short']);
+  const r = e.run(['decide', 'keep it short', '--words', 'his word']);
   assert.equal(r.code, 1);
-  assert.match(r.all, /a ruling of yours says what it is about: give --scope/);
+  assert.match(r.all, /a rule says what it is about: give --scope/);
   assert.match(r.all, /card:<cards> \(the cards it is about and every card that came from them\)/);
   assert.match(r.all, /area:<a> \(here: ui\)/);
   assert.match(r.all, /once \(recorded, reaches nobody\)/);
-  assert.match(r.all, /try: minions decide "keep it short" --scope card:<cards>/);
+  assert.match(r.all, /try: minions decide "keep it short" --words "his word" --scope card:<cards>/);
   assert.equal(e.events().filter((x) => x.do === 'decision').length, 0);
-  assert.match(e.ok(['decide', 'a note', '--scope', 'once']), /D1 recorded: reaches nobody/);
+  assert.match(e.ok(['decide', 'a note', '--scope', 'once', '--words', 'his word']), /D1 recorded: reaches nobody/);
   assert.match(e.ok(['decide', 'keep it short', '--scope', 'lead', '--words', 'short']), /D2 recorded: reaches the lead/);
+}));
+
+test("a rule without the owner's words is refused to the lead, a session and an agent of the board with nothing recorded, and replacing one without them only proposes the change", withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a card', '--area', 'ui', '--c', 'works', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const callers = [[{}, /a rule of the board is the owner's: it needs his exact words\ntry: .*--words "<the owner's exact words>"/], [{ env: { MINIONS_BY: 'analyst-7' } }, /a rule of the board is the owner's: it needs his exact words/], [{ cwd: wt }, /a rule of the board is the owner's: this call comes from w1, an agent of this board/]];
+  for (const extra of [['--scope', 'worker'], [], ['--scope', 'all', '--boundary'], ['--scope', 'lead', '--accepts', 'kind:defect'], ['--scope', 'once']]) {
+    for (const [opts, why] of callers) {
+      const before = e.events().length;
+      const r = e.run(['decide', 'keep it short', ...extra], opts);
+      assert.equal(r.code, 1, r.all);
+      assert.match(r.err, why);
+      assert.equal(e.events().length, before, 'nothing is recorded');
+    }
+  }
+  e.ok(['decide', 'answers stay short', '--scope', 'worker', '--words', 'krótko']);
+  e.ok(['decide', 'reviews name the file', '--scope', 'reviewer', '--words', 'nazwa pliku']);
+  for (const [i, [opts]] of callers.entries()) {
+    assert.match(e.ok(['decide', `answers stay long, ${i}`, '--scope', 'worker', '--replaces', 'D1'], opts), new RegExp(`^C${i + 1} proposed: replace D1 with "answers stay long, ${i}"\\. Nothing of it holds`, 'm'));
+  }
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.text]), [['D1', 'answers stay short'], ['D2', 'reviews name the file']]);
+  assert.match(e.ok(['brief', 'B1']), /answers stay short/);
+  assert.match(e.ok(['decide', 'answers stay short', '--scope', 'worker', '--scope', 'area:ui', '--replaces', 'D1']), /^C4 proposed: replace D1 with "answers stay short"\. Nothing of it holds/m, 'the same rule with a smaller reach is a proposal too');
+  assert.notEqual(e.run(['narrow', 'D1', '--scope', 'worker', '--scope', 'area:ui']).code, 0, 'nothing gives a rule a smaller reach at once');
+  assert.deepEqual(e.json(['show', 'D1']).scope, ['worker']);
+  const apart = e.ok(['decide', 'reviews name the line', '--scope', 'reviewer', '--replaces', 'D2']);
+  assert.match(apart, /^next: it is the owner's: one question to him with what it touches, applied on his yes: /m, 'a proposal on another rule does not wait for these');
+  const alone = e.run(['change', 'apply', 'C5']);
+  assert.equal(alone.code, 1, alone.all);
+  assert.match(alone.err, /C5 is the owner's: it changes a rule, which only his words change/);
+  const told = e.json(['owner']).waiting.find((x) => x.name === 'C5').told.join(' ');
+  assert.match(told, /A change to a rule you set, with your words: "nazwa pliku"/);
+  assert.match(told, /It would say instead: reviews name the line/);
+  e.ok(['change', 'apply', 'C5', '--words', 'tak, z linią']);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.text]), [['D1', 'answers stay short'], ['D3', 'reviews name the line']]);
+  assert.match(e.ok(['show', 'D3']), /^D3 \(owner: "tak, z linią"\): reviews name the line$/m);
+  const late = e.run(['decide', 'reviews name both', '--scope', 'reviewer', '--replaces', 'D2']);
+  assert.equal(late.code, 1, late.all);
+  assert.match(late.err, /D2 is not in force, so there is no rule to propose a change of; nothing is recorded/);
+}));
+
+test("only the owner's words end a rule of his: an agent is refused with nothing recorded, the session that leads the board only proposes it, and his words end it and record what holds instead", withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a card', '--area', 'ui', '--c', 'works', '--words', 'w']);
+  e.ok(['add', 'totals are right', '--kind', 'requirement', '--plain', 'A total adds up.', '--tag', 'feature:x', '--words', 'agreed']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['decide', 'answers stay short', '--scope', 'worker', '--words', 'krótko']);
+  e.ok(['decide', 'totals round once', '--scope', 'tag:feature:x', '--words', 'raz']);
+  for (const label of ['D1', 'D2']) {
+    for (const [opts, why] of [[{ cwd: wt }, /is the owner's: this call comes from w1, an agent of this board/], [{ env: { MINIONS_BY: 'analyst-7' } }, /is the owner's: it needs his exact words/]]) {
+      const before = e.events().length;
+      const r = e.run(['overturn', label, 'something else'], opts);
+      assert.equal(r.code, 1, r.all);
+      assert.match(r.err, why);
+      assert.equal(e.events().length, before, 'nothing is recorded');
+    }
+  }
+  assert.match(e.ok(['overturn', 'D1', 'answers may be long']), /^C1 proposed: overturn D1, with "answers may be long" in its place\. Nothing of it holds/m);
+  assert.match(e.ok(['overturn', 'D2']), /^C2 proposed: overturn D2\. Nothing of it holds/m);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => d.label), ['D1', 'D2']);
+  assert.match(e.run(['change', 'apply', 'C1']).err, /C1 is the owner's: it changes a rule, which only his words change/);
+  assert.match(e.ok(['overturn', 'D1', 'answers may be long', '--words', 'mogą być długie']), /^D1 overturned: D3 in its place, reaches workers$/m);
+  assert.match(e.ok(['show', 'D3']), /^D3 \(owner: "mogą być długie"\): answers may be long$/m);
+  e.ok(['change', 'apply', 'C2', '--words', 'tak']);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => d.label), ['D3']);
 }));
 
 test("the owner's words need a scope too: with none nothing is recorded, and the refusal lists the open tags as a tree, the areas and how to say everywhere", withEnv({ git: false }, (e) => {
@@ -75,7 +141,7 @@ test("the owner's words need a scope too: with none nothing is recorded, and the
   const r = e.run(['decide', 'keep it short', '--words', 'short']);
   assert.equal(r.code, 1);
   assert.equal(e.events().length, before);
-  assert.match(r.all, /a ruling of yours says what it is about: give --scope/);
+  assert.match(r.all, /a rule says what it is about: give --scope/);
   assert.match(r.all, /^ {4}release:0\.4\.0$/m);
   assert.match(r.all, /^ {6}feature:x$/m);
   assert.match(r.all, /area:<a> \(here: ui\)/);
@@ -87,7 +153,7 @@ test("the owner's words need a scope too: with none nothing is recorded, and the
 test("agents' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it", withEnv({}, async (e) => {
   setup(e);
   family(e);
-  e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
+  ruledByLead(e, 'dates stay as written', ['card:1']);
   e.ok(['decide', 'keep it short', '--scope', 'lead', '--words', 'short']);
   assert.doesNotMatch(e.ok(['next']), /decided without asking|on the owner/);
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
@@ -99,7 +165,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(e.ok(['brief', 'B1']), /D1 \(lead\) \[card 1\]: dates stay as written/);
   const refused = e.run(['overturn', 'D1', 'dates as ISO', '--by', 'agentA']);
   assert.equal(refused.code, 1);
-  assert.match(refused.all, /overturning D1 is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/);
+  assert.match(refused.all, /overturning D1 is the owner's: it needs his exact words/);
   const out = e.ok(['overturn', 'D1', 'dates are written as ISO', '--words', 'no, use ISO dates']);
   assert.match(out, /^D1 overturned: D3 in its place, reaches every brief holding card 1 or a card that came from it$/m);
   const brief = e.ok(['brief', 'B1']);
@@ -112,12 +178,12 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.doesNotMatch(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\) \[card 1\]: dates stay as written \(ended\)$/m);
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
-  e.ok(['decide', 'one per line', '--scope', 'area:d']);
+  ruledByLead(e, 'one per line', ['area:d']);
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
   e.ok(['overturn', 'D4', '--words', 'not that']);
-  const d5 = e.events().filter((x) => x.do === 'decision').at(-1);
+  const d5 = e.events().find((x) => x.do === 'decision' && x.no === 5);
   assert.deepEqual([d5.no, d5.text, d5.words, d5.scope], [5, 'D4 no longer holds', 'not that', ['area:d']]);
-  e.ok(['decide', 'two per line', '--scope', 'area:d']);
+  ruledByLead(e, 'two per line', ['area:d']);
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));
 
@@ -129,7 +195,7 @@ test('the board page lists the rulings agents made in the board sheet, where not
   assert.match(html, /engineHtml\(L\) \+ healthHtml\(L, part\) \+ landingsHtml\(L\) \+ feedHtml\(L\) \+ rulesHtml\(L\) \+ wordsHtml\(L\)/, 'the rulings sit in the board sheet');
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
-  e.ok(['decide', 'keep it', '--scope', 'card:1']);
+  ruledByLead(e, 'keep it', ['card:1']);
   const st = e.json(['board']);
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
@@ -142,7 +208,7 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--from', '1', '--words', 'w']);
   e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--from', '1', '--words', 'w']);
-  e.ok(['decide', 'card 1 keeps the old names', '--scope', 'worker']);
+  ruledByLead(e, 'card 1 keeps the old names', ['worker']);
   e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
   e.ok(['ask', 'about the third?', ...parts({ meanwhile: 'leave it' }), '--card', '3']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
@@ -346,14 +412,14 @@ test('a ruling or a default that comes while a batch is in work is recorded as b
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
   e.ok(['dispatch', '1']);
   const w2 = wtOf(e.ok(['dispatch', '2']));
-  e.ok(['decide', 'the bundle shows the list price', '--scope', 'card:1', '--by', 'lead']);
+  e.ok(['decide', 'the bundle shows the list price', '--scope', 'card:1', '--by', 'lead', '--words', 'his word']);
   e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
   assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
   commitFile(w2, 'b.txt', 'b\n', '2: b');
   e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
-  e.ok(['decide', 'the second keeps its old name', '--scope', 'card:2', '--by', 'lead']);
+  e.ok(['decide', 'the second keeps its old name', '--scope', 'card:2', '--by', 'lead', '--words', 'his word']);
   assert.doesNotMatch(e.ok(['show', 'B2']), /^built under:.*D2/m);
-  e.ok(['decide', 'workers write short commit messages', '--scope', 'worker', '--by', 'lead']);
+  e.ok(['decide', 'workers write short commit messages', '--scope', 'worker', '--by', 'lead', '--words', 'his word']);
   const over = e.ok(['overturn', 'D1', 'the bundle shows the discount', '--words', 'the discount']);
   assert.match(over, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
   assert.doesNotMatch(over, /(?<![\w-])B2(?!\w)/);
@@ -364,7 +430,7 @@ test('work sent back by an overturn is not taken again as it was: a new commit o
   setup(e);
   e.ok(['add', 'price on the bundle page', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'price on the cart', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['decide', 'cards 1 and 2 show the list price', '--scope', 'worker', '--by', 'lead']);
+  e.ok(['decide', 'cards 1 and 2 show the list price', '--scope', 'worker', '--by', 'lead', '--words', 'his word']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   const w2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(w1, 'a.txt', 'list\n', '1: list price');
@@ -390,9 +456,9 @@ test('an overturn of a rule on the whole board holds only the batches whose card
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
   e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--words', 'w']);
-  e.ok(['decide', 'workers keep the old names', '--scope', 'worker']);
-  e.ok(['decide', 'area b keeps the old names', '--scope', 'worker']);
-  e.ok(['decide', 'the third keeps its old name', '--scope', 'card:3']);
+  e.ok(['decide', 'workers keep the old names', '--scope', 'worker', '--words', 'his word']);
+  e.ok(['decide', 'area b keeps the old names', '--scope', 'worker', '--words', 'his word']);
+  e.ok(['decide', 'the third keeps its old name', '--scope', 'card:3', '--words', 'his word']);
   e.ok(['dispatch', '1']);
   e.ok(['dispatch', '2']);
   e.ok(['dispatch', '3']);
@@ -415,18 +481,18 @@ test('a new ruling prints the rulings in force that overlap its scope', withEnv(
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'ui card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
   e.ok(['add', 'api card', '--area', 'api', '--c', 'works', '--words', 'w']);
-  assert.doesNotMatch(e.ok(['decide', 'workers write tests first', '--scope', 'worker']), /same ground/);
-  const second = e.ok(['decide', 'ui uses the gold palette', '--scope', 'area:ui']);
-  assert.match(second, /^in force over the same ground:\n- D1 \(lead\): workers write tests first$/m);
-  assert.doesNotMatch(e.ok(['decide', 'reviewers read the diff twice', '--scope', 'reviewer', '--scope', 'area:api']), /same ground/);
-  const third = e.ok(['decide', 'ux cards keep the old icons', '--scope', 'tag:ux', '--scope', 'worker']);
-  assert.match(third, /- D1 \(lead\)/);
-  assert.match(third, /- D2 \(lead\)/);
+  assert.doesNotMatch(e.ok(['decide', 'workers write tests first', '--scope', 'worker', '--words', 'his word']), /same ground/);
+  const second = e.ok(['decide', 'ui uses the gold palette', '--scope', 'area:ui', '--words', 'his word']);
+  assert.match(second, /^in force over the same ground:\n- D1 \(owner: "his word"\): workers write tests first$/m);
+  assert.doesNotMatch(e.ok(['decide', 'reviewers read the diff twice', '--scope', 'reviewer', '--scope', 'area:api', '--words', 'his word']), /same ground/);
+  const third = e.ok(['decide', 'ux cards keep the old icons', '--scope', 'tag:ux', '--scope', 'worker', '--words', 'his word']);
+  assert.match(third, /- D1 \(owner: "his word"\)/);
+  assert.match(third, /- D2 \(owner: "his word"\)/);
   assert.doesNotMatch(third, /- D3 \(/);
-  assert.doesNotMatch(e.ok(['decide', 'a note', '--scope', 'once']), /same ground/);
+  assert.doesNotMatch(e.ok(['decide', 'a note', '--scope', 'once', '--words', 'his word']), /same ground/);
   const over = e.ok(['overturn', 'D2', 'ui uses the blue palette', '--words', 'blue']);
   assert.doesNotMatch(over, /- D2 \(/);
-  assert.match(over, /- D4 \(lead\) \[tag ux\]: ux cards keep the old icons/);
+  assert.match(over, /- D4 \(owner: "his word"\) \[tag ux\]: ux cards keep the old icons/);
 }));
 
 test('a decision until a date reaches briefs before that day and nobody from its start, and keeps what it let in before', withEnv({ git: false }, (e) => {

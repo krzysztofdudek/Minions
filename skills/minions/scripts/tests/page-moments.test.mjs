@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, SCRIPT, PATIENCE, PROCESSES } from './helpers.mjs';
+import { withEnv, SCRIPT, PATIENCE, PROCESSES, ruledByLead } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 const HOUR = 60 * 60000;
@@ -68,7 +68,7 @@ test('a page gets the state of its own moment; every page shares one build of th
   testClock.shift(2 * HOUR);
   e.ok(['tag', 'rel', '--title', 'Release', '--words', 'track it']);
   e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
-  e.ok(['decide', 'workers read the card first', '--scope', 'worker']);
+  ruledByLead(e, 'workers read the card first', ['worker']);
   testClock.shift(HOUR / 2);
   e.ok(['add', 'second card', '--c', 'it works', '--area', 'a', '--words', 'a second card']);
   testClock.reset();

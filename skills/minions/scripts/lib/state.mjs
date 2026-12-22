@@ -1626,10 +1626,9 @@ export class Board {
   }
 
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
-  // A closed branch ends a rule only through the reach it was given: an agent's narrowing to a tag never ends it.
   decisionInForce(d, at) {
     if (d.ended || d.pending || this.endsWithNothing(d)) return false;
-    if (((d.given ?? d).scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
+    if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
     if (d.until) {
@@ -1736,20 +1735,6 @@ export class Board {
     return this.clauses(d2).every((cl) => c1.some((x) => x.every((f) => cl.includes(f))));
   }
 
-  // Inside means for every card and role, now and for cards filed later: so each ground is weighed by the tree, never by the cards on the board today.
-  reachInside(inner, outer) {
-    const ri = this.decisionReach(inner);
-    const ro = this.decisionReach(outer);
-    if (ri.once || ro.once) return false;
-    if (!ro.roles.includes('all') && (ri.roles.includes('all') || !ri.roles.every((x) => ro.roles.includes(x)))) return false;
-    const ci = this.clauses(inner);
-    const co = this.clauses(outer);
-    const within = (cl, c) => cl.every((f) => c.some((g) => this.filterImplies(f, g)));
-    // A rule that meets reaches a brief through one card. An old rule is inside it only when one of the old rule's clauses sits inside every clause of it, so that one card meets them all.
-    if (!inner.meets && outer.meets && ci.length) return ci.some((cl) => co.every((c) => within(cl, c)));
-    return co.every((c) => ci.some((cl) => within(cl, c)));
-  }
-
   filterImplies(f, g) {
     const i = f.indexOf(':');
     const k = f.slice(0, i);
@@ -1766,13 +1751,6 @@ export class Board {
       });
     }
     return false;
-  }
-
-  // one undo takes back every narrowing an agent made since the owner last gave the rule its reach
-  narrowingToUndo(d) {
-    const last = (d.narrowed ?? []).at(-1);
-    if (!last || last.back || last.by === 'owner' || !this.decisionInForce(d)) return null;
-    return { ...d.given, by: last.by };
   }
 
   filterMatches(f, card) {
@@ -2265,14 +2243,6 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
-  // a question a lead asked the owner about a defect no command showed, in a record from before such a defect was worked by its criteria: a lead may take it back until a call on the defect or on a batch that waits for it leaves it with the owner
-  takeable(q) {
-    if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
-    const first = this.originOf(q).id;
-    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && (l.key?.startsWith('unshown:') || l.key?.startsWith('unheld:')) && waitCards(l).some((id) => q.blocks.includes(id) || q.card === id) && (l.outcome?.made === first || l.outcome?.made === q.id));
-    return calls.some((l) => l.key.startsWith('unshown:')) && !calls.some((l) => l.outcome.product);
-  }
-
   questionsOpen() {
     return [...this.questions.values()].filter((q) => this.awaitsAnswer(q));
   }
@@ -2612,10 +2582,6 @@ export class Board {
 }
 
 const byNo = compareNos;
-
-export function waitCards(l) {
-  return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
-}
 
 // the probes the last report replaces; one that guards a card of the batch counts only while the batch still has that card
 export function twinsOf(batch) {
@@ -3140,7 +3106,7 @@ const TURNS = new Set(['change', 'change.agree', 'change.hold', 'change.cut', 'c
 const workIn = (c) => !!(c.landed || c.done);
 
 // A change that travels with cards is a set of parts: the one it was filed with, then those that joined it. Each part on a requirement
-// brings it (new), changes its text (edit) or retires it; a part on a rule brings or ends one (rule) or narrows one (narrow); a part may prune.
+// brings it (new), changes its text (edit) or retires it; a part on a rule brings or ends one (rule); a part may prune.
 export const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
 
 export function changeParts(ch) {
@@ -3374,15 +3340,12 @@ function turnIn(b, ch, live, e) {
       const d = b.decisions.get(p.decision);
       if (!d) continue;
       const ended = d.replaces.map((id) => b.decisions.get(id)).filter((old) => old && !old.ended);
-      ch.was.rules.push({ decision: d.id, ended: ended.map((old) => old.id) });
+      ch.was.rules.push({ decision: d.id, ended: ended.map((old) => old.id), by: d.by, words: d.words });
+      // the rule stands on the owner's yes to the change that brought it
+      if (agreed?.by === 'owner' && d.by !== 'owner') Object.assign(d, { by: 'owner', words: agreed.words ?? null });
       d.pending = null;
       d.inForceN = e.n;
       for (const old of ended) old.ended = { by: d.id, n: e.n };
-    } else if (p.what === 'narrow') {
-      const d = b.decisions.get(p.decision);
-      if (!d) continue;
-      ch.was.rules.push({ decision: d.id, scope: d.scope, meets: d.meets, given: d.given, narrowed: d.narrowed });
-      HANDLERS['decision.narrow'](b, { decision: d.id, scope: p.scope, meets: p.meets, by: agreed?.by ?? e.by, words: agreed?.words ?? null, n: e.n, at: e.at });
     } else if (p.what === 'prune') {
       const x = b.prunings.get(p.pruning);
       if (!x?.proposed) continue;
@@ -3509,13 +3472,14 @@ function turnBack(b, batch, e) {
         const d = b.decisions.get(r.decision);
         if (!d) continue;
         if (r.ended) {
+          Object.assign(d, { by: r.by, words: r.words });
           d.pending = ch.id;
           d.inForceN = null;
           for (const oid of r.ended) {
             const old = b.decisions.get(oid);
             if (old?.ended?.by === d.id) old.ended = null;
           }
-        } else Object.assign(d, { scope: r.scope, meets: r.meets, given: r.given, narrowed: r.narrowed });
+        }
       }
       for (const pid of was.prunings) {
         const x = b.prunings.get(pid);
@@ -3930,7 +3894,7 @@ const HANDLERS = {
   change(b, e) {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
-    b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null,
+    b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], applied: null, dropped: null,
       travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, held: null, inForce: null, outs: [], settle: null, was: null, parts: [],
       baseParts: e.baseParts && typeof e.baseParts === 'object' ? e.baseParts : null, after: e.after ?? null, rewrites: [], readAgain: null, account: {} });
     if (travels) b.travelling.add(e.id);
@@ -3983,7 +3947,7 @@ const HANDLERS = {
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, keeps: !!e.keeps, n: e.n, at: e.at, ...(toldOf(e.told) ? { told: toldOf(e.told), added: Number(e.added) || 0 } : {}) };
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at, ...(toldOf(e.told) ? { told: toldOf(e.told), added: Number(e.added) || 0 } : {}) };
   },
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
@@ -4553,16 +4517,6 @@ const HANDLERS = {
     }
     workBuildsUnder(b, e.at);
   },
-  'decision.narrow'(b, e) {
-    const d = b.decisions.get(e.decision);
-    if (!d || !Array.isArray(e.scope)) return;
-    d.given ??= { scope: d.scope, meets: d.meets };
-    d.narrowed = [...(d.narrowed ?? []), { from: d.scope, meetsFrom: d.meets, to: e.scope, by: e.by, words: e.words ?? null, n: e.n, at: e.at, back: !!e.back }];
-    d.scope = e.scope;
-    d.meets = e.meets === 'card' ? 'card' : null;
-    if (e.back || e.by === 'owner') d.given = { scope: d.scope, meets: d.meets };
-    if (e.back) workBuildsUnder(b, e.at);
-  },
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
@@ -4587,7 +4541,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;

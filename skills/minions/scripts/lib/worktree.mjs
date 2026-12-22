@@ -218,7 +218,7 @@ function endedWhy(b, d) {
     const ends = !!by && (b.decisionReach(by).once || b.endsWithNothing(by));
     return { why: `${ends ? 'ended' : 'replaced'} by ${b.label(d.ended.by)}`, work: false, kind: ends ? 'ended' : 'replaced', n: d.ended.n };
   }
-  const closed = ((d.given ?? d).scope ?? []).filter((f) => f.startsWith('tag:')).map((f) => b.closedAbove(f.slice(4))).find(Boolean);
+  const closed = (d.scope ?? []).filter((f) => f.startsWith('tag:')).map((f) => b.closedAbove(f.slice(4))).find(Boolean);
   if (closed) return { why: `${closed} closed`, work: true };
   if (String(d.until ?? '').startsWith('tag:') && b.tagInClosedBranch(d.until.slice(4))) return { why: `${b.closedAbove(d.until.slice(4))} closed`, work: true };
   const day = b.endDate(d);
@@ -241,11 +241,7 @@ function cardsGone(b, d) {
 function changeOf(b, d, upTo, end) {
   if (end && end.n > upTo) return { kind: end.kind, by: end.why.split(' by ')[1], at: b.events.find((e) => e.n === end.n)?.at ?? null };
   if (d.n > upTo) return { kind: 'new', at: d.at, by: d.by, replaces: (d.replaces ?? []).map((id) => b.label(id)) };
-  const since = (d.narrowed ?? []).filter((x) => x.n > upTo);
-  const last = since.at(-1);
-  if (!last || last.back || last.by === 'owner') return null;
-  const before = groundText(b, { ...d, scope: since[0].from, meets: since[0].meetsFrom }).replace(/^\[|\]$/g, '') || 'everywhere';
-  return { kind: 'narrowed', at: last.at, by: last.by, before };
+  return null;
 }
 
 export function rulesView(b) {

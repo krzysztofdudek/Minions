@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, node, until } from './helpers.mjs';
+import { withEnv, node, until, ruledByLead } from './helpers.mjs';
 
 function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'old card', '--c', '[see] ok']);
-  e.ok(['decide', 'old rule', '--scope', 'worker']);
+  ruledByLead(e, 'old rule', ['worker']);
   e.ok(['add', 'first', '--c', '[see] reads well', '--tag', 'rel', '--area', 'views', '--class', 'critical', '--words', 'Views must read well, in release one']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'meanwhile, by an agent']);
   e.ok(['add', 'second', '--kind', 'defect', '--probe', node('process.exit(1)'), '--words', 'and fix the crash']);

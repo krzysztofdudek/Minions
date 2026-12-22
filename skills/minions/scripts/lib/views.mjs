@@ -51,7 +51,7 @@ import { planChanges } from './planchanges.mjs';
 import { paceJson } from './pace.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
-import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText, partText } from './changes.mjs';
+import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText } from './changes.mjs';
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
@@ -244,7 +244,7 @@ function laterCandidates(b) {
   const questions = b.questionsOpen().filter((q) => q.to === 'owner').map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...b.heldCards(q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} ${b.mergeWaitsOnOwner(x) ? 'can be merged' : 'waits to be merged'} (B${x.no})`, cards: x.active }));
   const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
-  const changes = b.pendingChanges().filter((ch) => !keepable(ch)).map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
+  const changes = b.pendingChanges().map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
   const prunings = b.pendingPrunings().map((p) => ({ kind: 'pruning', key: `pruning:${p.id}`, label: `X${p.no}`, title: proposalTitle(b, p), cards: [] }));
   return [...questions, ...prs, ...tasks, ...changes, ...prunings];
 }
@@ -903,13 +903,12 @@ export function cmdShow(ctx) {
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
       if (ent.overturns) out.push(`overturns the earlier decision "${cut(b.decisions.get(ent.overturns)?.text ?? '', 200)}"`);
-      for (const x of ent.narrowed ?? []) out.push(`${x.back ? 'narrowing taken back' : 'narrowed'} by ${x.by} on ${x.at}, where before it ${reachText(b, { ...ent, scope: x.from, meets: x.meetsFrom }).replace(/^reaches /, 'reached ')}`);
       if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
       if (b.givesWayTo(ent).length) out.push(`gives way to ${b.givesWayTo(ent).map((x) => `D${x.no}`).join(' ')} where they contradict each other`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
       if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
-      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, narrowed: (ent.narrowed ?? []).map((x) => ({ by: x.by, at: x.at, back: x.back, from: b.scopeCardNumbers(x.from), to: b.scopeCardNumbers(x.to) })), builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -1239,27 +1238,9 @@ export function intakeOf(ctx, b, now = clockMs()) {
     for (const c of cards) last.set(c.id, { card: c, did, n: e.n });
     if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
   }
-  const rules = narrowedOfDay(b, since);
-  if (!last.size && !rules.length) return null;
+  if (!last.size) return null;
   const cards = [...last.values()].map(({ card, did, n }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did, n) }));
-  return { label: DAY_LABEL, cards, lines, rules };
-}
-
-// an agent's narrowing of the owner's rule; the undo stands while the rule still reaches what that narrowing left
-function narrowedOfDay(b, since) {
-  const out = [];
-  const reached = (d, scope, meets) => reachText(b, { ...d, scope, meets }).replace(/^reaches /, 'reached ');
-  for (const d of b.decisions.values()) {
-    if (d.by !== 'owner') continue;
-    const day = (d.narrowed ?? []).filter((x) => !x.back && x.by !== 'owner' && Date.parse(x.at) >= since);
-    if (!day.length) continue;
-    const undo = b.narrowingToUndo(d);
-    const was = undo ? reached(d, undo.scope, undo.meets) : reached(d, day[0].from, day[0].meetsFrom);
-    const back = !undo && d.narrowed.at(-1).back;
-    const now = reachText(b, d);
-    out.push({ no: d.no, label: `D${d.no}`, text: d.text, by: day.at(-1).by, was, now, back, reach: back ? `taken back: it ${now} again` : `it now ${now}, where before it ${was}`, undo: undo ? 'back' : null, say: undo ? `D${d.no}: take the narrowing back` : null });
-  }
-  return out.sort((x, y) => x.no - y.no);
+  return { label: DAY_LABEL, cards, lines };
 }
 
 // the undo is offered only while the card stands as the lead's own act left it: a mark someone set after it is theirs to undo, not the lead's
@@ -1272,12 +1253,10 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   const i = intakeOf(ctx, b);
   if (!i) return [];
   const parts = Object.keys(DAY_WORDS).map((did) => [i.cards.filter((c) => c.did === did).map((c) => c.no), DAY_WORDS[did]]).filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
-  if (i.rules.length) parts.push(`${plural(i.rules.length, 'rule')} of yours narrowed (${i.rules.map((r) => r.label).join(' ')})`);
   const undo = i.cards.length ? ` · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"` : '';
   const shown = i.lines.slice(Math.max(0, i.lines.length - sentences));
   const more = i.lines.length - shown.length;
-  const rules = i.rules.map((r) => `  ${r.label} narrowed by ${r.by}, ${r.reach}: ${cut(r.text, 80)}${r.undo ? ` · undo with ${ctx.m} narrow ${r.label} --back` : ''}`);
-  return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
+  return [`${i.label}: ${parts.join(' · ')}${undo}`, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
 // two changes that meet are one line on the later one's item; the order is never a question to him, and only two that cannot both hold ask him which gives way
@@ -1308,11 +1287,11 @@ const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 4, change: 5 };
 
 export const SAYS = 'he answers an agent with: ';
 
-// a change above waits on him when only his words may apply it (a pruning, a lift, or one his words alone make); the session applies the rest itself or asks him one question about it
+// a change above waits on him: only his words apply it
 // one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account, or whose account still leaves a candidate unanswered, waits on whoever drafted it
 function ownerChanges(b) {
   const brings = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch?.what === 'new' && !ch.dropped && !ch.inForce && !changeAgreed(b, ch));
-  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !keepable(ch) && !b.laterOf(`change:${ch.id}`) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
+  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !b.laterOf(`change:${ch.id}`) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
 }
 
 function changeItemParts(b, ch) {
@@ -1423,7 +1402,7 @@ function ownerWaits(ctx) {
 
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.priority': ['priority set', 'priorities set'], 'card.edit': ['card edit'], 'card.form': ['form mark', 'form marks'], 'card.home': ['place in the tree', 'places in the tree'], phrase: ['phrase in the owner\'s language', 'phrases in the owner\'s language'],
-  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], 'decision.narrow': ['narrowed rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
+  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['source reading', 'source readings'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
 };
@@ -2191,7 +2170,6 @@ export function feedLine(b, e) {
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'decision.narrow': text = `${L(e.decision)} ${e.back ? 'reaches again what it reached before its narrowing' : 'narrowed'} by ${who(e.by)}`; break;
     case 'later': text = e.back ? `${who(e.by)} brought ${plural((e.items ?? []).length, 'item')} back` : `${who(e.by)} put ${plural((e.items ?? []).length, 'item')} off ${untilText(b, e.until)}`; break;
     case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}${e.pick ? ` with option ${e.pick}` : ''}: ${cut(e.text, 60)}${e.refused ? ` · its act was not done: ${cut(e.refused, 60)}` : ''}`; break;
     case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;

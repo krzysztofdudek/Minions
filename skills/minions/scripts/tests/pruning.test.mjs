@@ -87,9 +87,9 @@ test('lifting a pruning without the owner\'s words never lifts it: refused, or a
   assert.equal(owner.code, 1, owner.all);
   assert.match(owner.err, /does not make an act the owner's: it needs his exact words/);
   for (const args of [['prune', 'lift', 'X1', '--why', 'the client changed his mind'], ['prune', 'lift', 'X1', '--by', 'lead']]) assert.match(e.ok(args), /^C\d proposed: lift X1, so that "rounding per line" is no longer out of requirement 2 \(the tax per line\)\. Nothing of it holds until it is applied/m);
-  const session = e.run(['change', 'apply', 'C1', '--note', 'nothing changes for him']);
+  const session = e.run(['change', 'apply', 'C1']);
   assert.equal(session.code, 1, session.all);
-  assert.match(session.err, /C1 is the owner's: it lifts a pruning, which alters what he gets/);
+  assert.match(session.err, /C1 is the owner's: it lifts a pruning; nothing is recorded/);
   e.ok(['prune', '--branch', '4', 'a total per page', '--why', 'one total', '--words', 'jedna']);
   const leaf = e.run(['prune', 'lift', 'X2']);
   assert.equal(leaf.code, 1, 'nothing hangs under card 4: no change above to propose');

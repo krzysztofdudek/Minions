@@ -1571,7 +1571,7 @@ function editCard(ctx, card) {
   // an import of requirement files files every change of an agreed text for the owner, whatever hangs under it
   if (textChanges && (ctx.importing || waitsAsProposal(ctx, { what: 'edit', on: card.id }))) {
     if (a.has('probe')) throw new Refusal(`this edit changes the agreed text of requirement ${card.no}, which has cards under it, so it waits as a proposal: register the probe in an edit of its own; nothing is recorded`, ctx.retry('', { drop: ['probe'] }));
-    proposeChange(ctx, { what: 'edit', on: card.id, set, base: agreedText(card), owner: !!owners, summary: `the ${partsText(keys)} of requirement ${card.no} (${cut(card.title, 60)})` });
+    proposeChange(ctx, { what: 'edit', on: card.id, set, base: agreedText(card), summary: `the ${partsText(keys)} of requirement ${card.no} (${cut(card.title, 60)})` });
     notes.forEach((n) => ctx.out(n));
     return;
   }
@@ -1680,7 +1680,7 @@ function editWith(ctx, card, set) {
   if (sameText(leaves(base, onto), base)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}${after ? ` that C${after.no} leaves` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   refuseMeeting(ctx, card, base, onto, after);
   const reading = readingAgainKeys(b);
-  proposeChange(ctx, { what: 'edit', on: card.id, set: onto, base: agreedText(base), baseParts: base, after: after?.id, owner: true, cards: cards.map((c) => c.id), also: linkUnder(b, card, cards), summary: `the ${partsText(Object.keys(onto))} of requirement ${card.no} (${cut(card.title, 60)})` });
+  proposeChange(ctx, { what: 'edit', on: card.id, set: onto, base: agreedText(base), baseParts: base, after: after?.id, cards: cards.map((c) => c.id), also: linkUnder(b, card, cards), summary: `the ${partsText(Object.keys(onto))} of requirement ${card.no} (${cut(card.title, 60)})` });
   if (after) ctx.out(`it is written onto the text C${after.no} leaves, and comes into force after it; if C${after.no} is dropped or taken out of force, it is rewritten on the text in force when that is clean, and otherwise it is to be read again`);
   tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
 }
@@ -2635,7 +2635,7 @@ function untilDate(ctx, day) {
   return `date:${day}`;
 }
 
-function overArg(ctx, { scope, boundary, replaces }, owner = (what) => ctx.requireConsole(what)) {
+function overArg(ctx, { scope, boundary, replaces }) {
   const b = ctx.board();
   const list = ctx.args.all('over').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
   if (!list.length) return [];
@@ -2648,37 +2648,28 @@ function overArg(ctx, { scope, boundary, replaces }, owner = (what) => ctx.requi
     if (x.boundary) throw new Refusal(`D${x.no} is a boundary, and a boundary always holds; no rule is recorded over it; ${none}`, ctx.retry('', { drop: ['over'] }));
     if (!b.meet(probe, x)) throw new Refusal(`D${x.no} reaches no card in a brief this rule reaches (D${x.no} ${reachText(b, x)}), so it never stands beside it: --over names a rule it meets; ${none}`, ctx.retry('', { drop: ['over'] }));
   }
-  const owners = list.filter((x) => x.by === 'owner');
-  if (owners.length) owner(`a rule over ${owners.map((x) => 'D' + x.no).join(' ')}`);
   return list;
 }
 
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
-  if (!text) throw new UsageError('decide needs the text', `${ctx.m} decide "<text>" --scope worker`);
+  if (!text) throw new UsageError('decide needs the text', `${ctx.m} decide "<text>" --scope worker --words "<the owner's exact words>"`);
   const b = ctx.board();
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
   const part = a.has('in') ? inChange(ctx) : null;
-  const asProposal = !part && replaces.length && waitsAsProposal(ctx, { what: 'rule', rules: replaces.map((x) => x.id) });
-  const needs = [];
-  const owner = (what) => (asProposal || part ? needs.push(what) : ctx.requireConsole(what));
-  if (replaces.some((d) => d.by === 'owner')) {
-    const narrows = !ctx.isOwner && replaces.length === 1 && replaces[0].text === text && !a.has('boundary') && !replaces[0].boundary && a.has('scope') && b.reachInside({ ...replaces[0], scope: parseScopes(ctx, a.all('scope')), meets: 'card' }, replaces[0]);
-    if (narrows) throw new Refusal(`replacing D${replaces[0].no} drops the owner's words, but a reach inside the one it has now keeps its text and his words: narrow it instead; nothing is recorded`, ctx.cmd(`narrow D${replaces[0].no} ${a.all('scope').map((x) => `--scope ${quote(x)}`).join(' ')}`));
-    owner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
-  }
+  // without the owner's words a rule is never recorded: a new one is refused, and a replacement only waits for his yes
+  const asProposal = !ctx.isOwner && !part && !ctx.applying && replaces.length > 0;
+  if (!ctx.isOwner && !part && !asProposal) ctx.requireOwner('rule', 'a rule of the board');
   let accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
       if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && !['from:remark', 'from:review'].includes(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref:, from:remark or from:review`, ctx.retry());
     }
-    owner('a rule that lets cards into Ready');
     accepts = accepts.split(/\s+/).map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
   }
-  if (a.bool('boundary')) owner('a boundary');
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : [];
-  if (!scope.length) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
+  if (!scope.length) throw new Refusal(`a rule says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
   for (const f of scope.filter((x) => x.startsWith('tag:'))) {
     const tag = f.slice(4);
     const closed = b.closedAbove(tag);
@@ -2697,9 +2688,11 @@ export function cmdDecide(ctx) {
       if (closed) throw new Refusal(`${closed === until.slice(4) ? `the tag ${closed} is closed` : `the tag ${until.slice(4)} stands under ${closed}, which is closed`}: a rule that lasts until it would end at once and reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, a date or a card instead');
     }
   }
-  const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces }, owner);
+  const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
   if (asProposal) {
-    proposeChange(ctx, { what: 'rule', rules: replaces.map((x) => x.id), scope, argv: replayArgv(ctx), owner: needs.length > 0, summary: `replace ${replaces.map((x) => 'D' + x.no).join(' ')} with "${cut(text, 100)}"` });
+    const ended = replaces.filter((x) => !b.decisionInForce(x));
+    if (ended.length) throw new Refusal(`${ended.map((x) => 'D' + x.no).join(' ')} ${ended.length > 1 ? 'are' : 'is'} not in force, so there is no rule to propose a change of; nothing is recorded`, ctx.cmd('list decisions'));
+    proposeChange(ctx, { what: 'rule', rules: replaces.map((x) => x.id), scope, argv: replayArgv(ctx), summary: `replace ${replaces.map((x) => 'D' + x.no).join(' ')} with "${cut(text, 100)}"` });
     return;
   }
   const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' };
@@ -2721,6 +2714,7 @@ export function cmdOverturn(ctx) {
   if (!label) throw new UsageError('overturn needs the decision', `${ctx.m} overturn <D> --words "…" ["<what holds instead>"]`);
   const old = ctx.resolve(label, ['decision']);
   const b = ctx.board();
+  if (!ctx.isOwner && !ctx.isSession) ctx.requireOwner('rule', `overturning D${old.no}`);
   if (a.has('in')) {
     const ch = inChange(ctx);
     if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force, so a part of C${ch.no} has nothing to end; nothing is recorded`, ctx.cmd('list decisions'));
@@ -2728,13 +2722,12 @@ export function cmdOverturn(ctx) {
     addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
     return;
   }
-  if (b.decisionInForce(old) && waitsAsProposal(ctx, { what: 'rule', rules: [old.id] })) {
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (!ctx.isOwner) {
     const instead = rest.join(' ').trim();
-    proposeChange(ctx, { what: 'rule', rules: [old.id], argv: replayArgv(ctx), owner: true, summary: `overturn D${old.no}${instead ? `, with "${cut(instead, 100)}" in its place` : ''}` });
+    proposeChange(ctx, { what: 'rule', rules: [old.id], argv: replayArgv(ctx), summary: `overturn D${old.no}${instead ? `, with "${cut(instead, 100)}" in its place` : ''}` });
     return;
   }
-  ctx.requireConsole(`overturning D${old.no}`);
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   const instead = rest.join(' ').trim();
   const text = instead || endingText(old);
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
@@ -2744,49 +2737,6 @@ export function cmdOverturn(ctx) {
   ctx.out(instead ? `D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}` : `D${old.no} overturned: nothing takes its place; D${d.no} records it and holds no rule`);
   held.lines.forEach((l) => ctx.out(l));
   if (instead) overlapLines(nb, nd).forEach((l) => ctx.out(l));
-}
-
-// An agent narrows whom a rule reaches without asking: the text, the number and the owner's words stay, and only a reach inside the old one is taken.
-export function cmdNarrow(ctx) {
-  const a = ctx.args;
-  const [label, ...rest] = a.pos;
-  if (!label) throw new UsageError('narrow needs the rule', `${ctx.m} narrow <D> --scope <s>…   or   ${ctx.m} narrow <D> --back`);
-  const d = ctx.resolve(label, ['decision']);
-  const b = ctx.board();
-  const none = 'nothing is recorded';
-  const replace = (what) => ctx.cmd(`decide ${quote(rest.length ? rest.join(' ') : d.text)} --scope <s>… --replaces D${d.no}${what}`);
-  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it reaches nobody to narrow; ${none}`, ctx.cmd('list decisions'));
-  if (rest.length) throw new Refusal(`narrow changes only whom D${d.no} reaches, never its text: a new text is a new rule, recorded over it by the session that leads the board; ${none}`, replace(d.boundary ? ' --boundary' : ''));
-  const asProposal = waitsAsProposal(ctx, { what: 'rule', rules: [d.id] });
-  const propose = (summary, scope) => proposeChange(ctx, { what: 'rule', rules: [d.id], scope, argv: replayArgv(ctx), owner: d.boundary, summary });
-  if (a.bool('back')) {
-    if (a.has('scope')) throw new Refusal(`--back gives D${d.no} the reach it had before its last narrowing: it takes no --scope; ${none}`, ctx.retry('', { drop: ['scope'] }));
-    const last = b.narrowingToUndo(d);
-    if (!last) throw new Refusal(`D${d.no} has no narrowing to take back: it reaches what it was given; ${none}`, ctx.cmd(`show D${d.no}`));
-    if (asProposal) return void propose(`take back the last narrowing of D${d.no}, so that it reaches again what it reached before`, last.scope);
-    ctx.append([{ do: 'decision.narrow', decision: d.id, scope: last.scope, meets: last.meets ?? undefined, back: true }]);
-    const nb = ctx.board();
-    ctx.out(`D${d.no} reaches again what it reached before ${last.by} narrowed it: it ${reachText(nb, nb.decisions.get(d.id))}`);
-    return;
-  }
-  if (!a.has('scope')) throw new UsageError('narrow needs the new reach: --scope, as many as it needs', ctx.retry('--scope <s>', { drop: ['scope'] }));
-  const scope = parseScopes(ctx, a.all('scope'));
-  if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no}`) : ctx.retry('', { drop: ['scope'] }));
-  if (d.boundary && !ctx.isOwner && !asProposal && !a.has('in')) ctx.requireConsole(`narrowing the boundary D${d.no}`);
-  const closed = scope.filter((f) => f.startsWith('tag:') && b.tagInClosedBranch(f.slice(4))).map((f) => f.slice(4));
-  if (closed.length) throw new Refusal(`${closed.join(', ')} ${closed.length > 1 ? 'are' : 'is'} in a closed branch, whose work is finished: narrowed to it, D${d.no} would reach no work left; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
-  const now = { ...d, scope, meets: 'card' };
-  if (b.reachInside(now, d) && b.reachInside(d, now)) throw new Refusal(`D${d.no} ${reachText(b, d)} already: that reach narrows nothing; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
-  if (!b.reachInside(now, d)) {
-    const part = b.reachInside(d, now) ? 'is wider than' : 'is not inside';
-    throw new Refusal(`D${d.no} ${reachText(b, d)}, and the reach you gave (${reachText(b, now).replace(/^reaches /, '')}) ${part} it: it would take a card or a role the rule does not reach now, and widening a rule is a new rule, recorded over it by the session that leads the board; ${none}`, replace(d.boundary ? ' --boundary' : ''));
-  }
-  const was = reachText(b, d);
-  if (a.has('in')) return void addPart(ctx, inChange(ctx), { what: 'narrow', decision: d.id, scope, meets: 'card' });
-  if (asProposal) return void propose(`narrow D${d.no} so that it ${reachText(b, now).replace(/^reaches /, 'reaches only ')}`, scope);
-  ctx.append([{ do: 'decision.narrow', decision: d.id, scope, meets: 'card' }]);
-  const nb = ctx.board();
-  ctx.out(`D${d.no} narrowed: it now ${reachText(nb, nb.decisions.get(d.id))}, where before it ${was.replace(/^reaches /, 'reached ')}. Its text${d.by === 'owner' ? ' and the owner\'s words' : ''} stay${d.by === 'owner' && !ctx.isOwner ? `; he sees it in his daily line and takes it back with ${ctx.cmd(`narrow D${d.no} --back`)}` : ''}`);
 }
 
 export function askedTo(q) {
@@ -3057,24 +3007,6 @@ function settleRead(ctx, q, rest) {
   if (!keeps) againstLines(ctx, q, held);
 }
 
-// the lead decides a defect that no command shows: a question that put that to the owner goes back to it, and what the product should do stays his
-function takeBack(ctx, q, rest) {
-  const b = ctx.board();
-  const usage = ctx.cmd(`answer Q${q.no} --take-back --note "<why it is the lead's to decide>"`);
-  if (rest.length) throw new Refusal(`--take-back closes Q${q.no} with no answer of its own; nothing is recorded`, usage);
-  if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
-  if (ctx.who.by !== 'lead') throw new Refusal(`a question is taken back by the lead, not by ${ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  if (!b.takeable(q)) throw new Refusal(`Q${q.no} is not the lead's to take back: only a question a lead asked the owner about a defect no command shows is, until a lead has left it with him as one about the product; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  const note = ctx.args.get('note')?.trim();
-  if (!hasWords(note)) throw new UsageError('--take-back needs --note: why the lead decides it', usage);
-  const told = toldArg(ctx);
-  const owed = told ? null : writeUpOwed(b, q);
-  if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
-  const cards = b.heldCards(q);
-  ctx.append([{ do: 'answer', question: q.id, text: `taken back by the lead: ${note}`, taken_back: true, ...(told ? { told } : {}) }]);
-  ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
-}
-
 function refuseDoubtToOwner(ctx, q, pointed) {
   const b = ctx.board();
   const x = [...b.entries.values()].find((y) => y.kind === 'doubt' && y.outcome?.question === q.id);
@@ -3094,16 +3026,16 @@ function ownerQuestionPointedAt(b, text) {
 export function cmdWithdraw(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
-  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>"');
+  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>" --words "<the owner\'s exact words>"');
   if (!qText) throw new UsageError('withdraw needs the question to withdraw', usage);
   if (rest.length) throw new UsageError('withdraw takes one question', usage);
-  if (a.has('words')) throw new Refusal('withdraw takes no words of his: the console gives the reason with --why; nothing is recorded', usage);
   const q = ctx.resolve(qText, ['question']);
-  if (!ctx.isSession) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (!['lead', 'console'].includes(ctx.who.caller) || ctx.agentHere()) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.caller}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn already: ${withdrawn.why}`, ctx.cmd(`show Q${q.no}`));
   if (q.to !== 'owner') throw new Refusal(`Q${q.no} is asked to the ${q.to}: only a question to the owner is withdrawn here; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  ctx.requireOwner('answer', `withdrawing Q${q.no}`);
   if (!hasWords(a.get('why'))) throw new UsageError('--why needs the reason the question leaves his list', ctx.retry('--why "<why nothing needs his answer>"', { drop: ['why'] }));
   const why = a.get('why').trim();
   ctx.append([{ do: 'withdraw', question: q.id, why }]);
@@ -3117,9 +3049,8 @@ export function cmdAnswer(ctx) {
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
   if (a.has('read')) return settleRead(ctx, q, rest);
-  if (a.bool('take-back')) return takeBack(ctx, q, rest);
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
-  if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
+  if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope … --words "<the owner's exact words>"`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final && (q.blocks.length || q.refs.length) ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner('answer', `the answer to Q${q.no}`);

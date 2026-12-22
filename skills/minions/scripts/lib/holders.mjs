@@ -71,7 +71,6 @@ export class Holders {
 
   question(q) {
     const b = this.b;
-    if (b.takeable(q)) return none(`the lead to take Q${q.no} back and decide it`, { move: this.ctx.cmd(`answer Q${q.no} --take-back --note "…"`) });
     if (q.to === 'owner') return held(`the owner, asked in Q${q.no}`);
     if (q.to !== 'lead') return held(`someone outside, asked in Q${q.no}`);
     return this.lead(`its answer to Q${q.no}`);
@@ -203,7 +202,7 @@ export class Holders {
   in_checking(card) {
     const { b, ctx } = this;
     const st = b.cardStatus(card);
-    const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(card.id) || q.card === card.id) && !b.takeable(q));
+    const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(card.id) || q.card === card.id));
     if (asked) return this.question(asked);
     const waits = st.items.filter((x) => !x.ok).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });

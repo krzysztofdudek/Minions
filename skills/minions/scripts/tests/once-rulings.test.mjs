@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, parts, boardOf } from './helpers.mjs';
+import { withEnv, parts, boardOf, ruledByLead } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
 async function serve(e, fn) {
@@ -19,7 +19,7 @@ async function serve(e, fn) {
 test("a ruling that reaches nobody is off the owner's line and off list decisions; list decisions --all still shows it", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
-  e.ok(['decide', 'a note for the record', '--scope', 'once']);
+  ruledByLead(e, 'a note for the record', ['once']);
   assert.deepEqual(e.json(['board']).decided, []);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /a note for the record/);
   assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\): a note for the record/m);
@@ -28,8 +28,8 @@ test("a ruling that reaches nobody is off the owner's line and off list decision
 test('the Rules list of the board holds the rulings that reach someone, and the rulings recorded once sit beside it', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
-  e.ok(['decide', 'keep it', '--scope', 'card:1']);
-  e.ok(['decide', 'a note for the record', '--scope', 'once']);
+  e.ok(['decide', 'keep it', '--scope', 'card:1', '--words', 'his word']);
+  e.ok(['decide', 'a note for the record', '--scope', 'once', '--words', 'his word']);
   await serve(e, async ({ json }) => {
     const st = await json('state');
     assert.deepEqual(st.rules.map((d) => d.text), ['keep it']);

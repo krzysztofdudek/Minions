@@ -138,10 +138,10 @@ test('change apply and adding a criterion to an agreed requirement without the o
   assert.match(e.ok(['edit', '2', '--add-c', '[see] a half cent rounds half up']), /^C1 proposed: the criteria of requirement 2 \(invoices add up\)\. Nothing of it holds until it is applied/m);
   assert.equal(e.json(['show', '2']).evidence.length, 1, 'the lead adds no criterion to an agreed requirement');
   const told = ['--about', 'Przy płatności ginęło pół grosza na rachunku.', '--decided', 'Dopisałem, że pół grosza zaokrągla się w górę.', '--means', 'Rachunki będą się zgadzać co do grosza.'];
-  assert.match(e.run(['change', 'apply', 'C1', '--note', 'a buyer paying a half cent meets it', ...told]).all, /^minions: change has no option --about, --decided, --means; nothing is recorded$/m);
-  const shut = e.run(['change', 'apply', 'C1', '--note', 'it alters nothing the owner gets']);
+  assert.match(e.run(['change', 'apply', 'C1', ...told]).all, /^minions: change has no option --about, --decided, --means; nothing is recorded$/m);
+  const shut = e.run(['change', 'apply', 'C1']);
   assert.equal(shut.code, 1, shut.all);
-  assert.match(shut.all, /^minions: C1 is the owner's: it changes the text of an agreed requirement, which alters what he gets; nothing is recorded$/m);
+  assert.match(shut.all, /^minions: C1 is the owner's: it changes the text of an agreed requirement; nothing is recorded$/m);
   assert.equal(e.json(['show', '2']).evidence.length, 1);
   e.ok(['edit', '3', '--add-c', '[see] a receipt names the shop']);
   assert.match(e.ok(['show', '3']), /^requirement: agreed · changed since agreed/m, 'with nothing under it, the added criterion holds the requirement for him');

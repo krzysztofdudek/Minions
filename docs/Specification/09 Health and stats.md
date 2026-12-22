@@ -39,7 +39,6 @@ The holders are the only list; a state that is not on it, also one the tool has 
 | the next step of the engine (a worker, a review, a landing) | until `wait.limit` minutes, and at least 5, have passed without it; with the engine off, whoever leads the board holds it |
 
 A card put away holds nothing: what stands after it is a wait.
-A question an older record's lead call asked the owner about a defect no command shows holds nothing until the lead has read it under the rule that such a defect is the lead's: the lead takes it back (`answer --take-back`, 7.2), or, when it asks what the product should do, leaves it with him; a call of that record that closed naming it (`--made <Q>`) left it with him already.
 Cards that stand behind one nobody holds are in its wait, not in one of their own.
 `show <card>` and the card on the page say `held by: <holder>`, or `held by: nobody since <time>: it waits for <what>`.
 `next` lists each card that has been without a holder for `wait.limit` minutes, also with the engine on.
