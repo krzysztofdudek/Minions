@@ -4,7 +4,8 @@ import { readText } from './util.mjs';
 import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
-import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend, commitsReleasedOver, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
+import { commitsReleasedOver, gapNames, releasedOver } from './gaps.mjs';
+import { changeReleasedOver, partlyLanded, partlyLine, landedUnbackedWork, splitOutside, olderTrend, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
@@ -1803,7 +1804,7 @@ export function gate(ctx, tag) {
   }
   for (const x of kept.changes.over) {
     const e = entry(x);
-    lines.push(`partly landed, ${by(releasedOver(after, x))}: ${e.head}`, ...e.criteria);
+    lines.push(`partly landed, ${by(changeReleasedOver(after, x))}: ${e.head}`, ...e.criteria);
   }
   const alone = kept.unproven.filter((x) => !told.has(x.req.id));
   const unproven = alone.filter((x) => !releasedOver(after, x));
@@ -1924,8 +1925,7 @@ function heldByWork(ctx, b, inScope) {
   // a requirement agreed with its cards whose cards have all landed lacks only its proof, and is told as not proven alone
   const named = new Set(unproven.map((x) => x.req.id));
   const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !named.has(x.req.id));
-  // a change and the unproven requirement it is on are one entry: his words let it out only when they cover the gaps of both
-  const over = (x) => releasedOver(b, x) && unproven.filter((u) => u.req.id === x.req?.id).every((u) => releasedOver(b, u));
+  const over = (x) => changeReleasedOver(b, x);
   return {
     rows,
     unproven,
@@ -1969,10 +1969,8 @@ function releaseOver(ctx, tag) {
   // a requirement agreed with its cards is both a change and a requirement, under one key
   const items = new Map();
   for (const x of [...changes, ...unproven]) {
-    const item = items.get(x.key) ?? { key: x.key, landed: [] };
-    if (x.live) item.open = x.live.filter((c) => !x.landed.includes(c) && c.mark !== 'dropped').map((c) => c.id);
-    item.landed = [...new Set([...item.landed, ...x.landed.map((c) => c.id)])];
-    if (x.unproven) item.unproven = x.unproven.map((u) => ({ text: u.text, fails: u.fails || undefined }));
+    const item = items.get(x.key) ?? { key: x.key, gaps: [] };
+    item.gaps = [...new Set([...item.gaps, ...gapNames(b, x)])];
     items.set(x.key, item);
   }
   ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: [...items.values()], commits: commits.length ? commits : undefined }]);

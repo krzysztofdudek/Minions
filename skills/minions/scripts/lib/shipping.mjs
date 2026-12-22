@@ -6,6 +6,7 @@ import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
 import { boardNumbers } from './description.mjs';
 import { cut, plural } from './util.mjs';
+import { inProduct, lastRelease, openCards, releasedOver, spokenOver } from './gaps.mjs';
 
 // What a release would ship half built, unproven or unasked for, read from the record at the gate and at the release. A change is either one that
 // travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
@@ -15,13 +16,6 @@ import { cut, plural } from './util.mjs';
 const workIn = (c) => !!(c.landed || c.done);
 const workN = (c) => c.landed?.n ?? c.done?.n ?? 0;
 const byNo = (x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x.no - y.no : String(x.no).localeCompare(String(y.no)));
-
-// the last release of a repository, other than the version written again
-export function lastRelease(b, repo = null, version = null) {
-  let last = null;
-  for (const r of b.releases.values()) if ((r.repo ?? null) === (repo ?? null) && r.version !== version && (!last || r.n > last.n)) last = r;
-  return last;
-}
 
 // the cards a requirement agreed with its cards is built by, when no change that travels with cards brings it; a card of such a change builds that change
 function buildingCards(b, r, inChanges) {
@@ -85,8 +79,9 @@ function changes(b) {
   for (const ch of b.changes.values()) {
     if (!ch.travels || ch.dropped || ch.applied) continue;
     const { live } = changeCards(b, ch);
-    const lacking = ch.inForce ? [] : changeWaits(b, ch).lacking.map((x) => `criterion "${cut(x.c.text, 50)}" of requirement ${x.req.no}`);
-    out.push({ key: `C:${ch.id}`, label: `C${ch.no}`, ch, req: b.cards.get(ch.on) ?? null, live, inForce: ch.inForce ? ch.inForce.n : null, lacking });
+    const unnamed = ch.inForce ? [] : changeWaits(b, ch).lacking;
+    const lacking = unnamed.map((x) => `criterion "${cut(x.c.text, 50)}" of requirement ${x.req.no}`);
+    out.push({ key: `C:${ch.id}`, label: `C${ch.no}`, ch, req: b.cards.get(ch.on) ?? null, live, inForce: ch.inForce ? ch.inForce.n : null, lacking, unnamed });
   }
   const inChanges = travellingCards(b);
   for (const r of b.cards.values()) {
@@ -113,72 +108,18 @@ export function partlyLanded(b, inScope = () => true) {
   return changes(b).map(standing).filter((x) => x.inForce == null && x.landed.length && after(x) && inScopeOf(inScope)(x));
 }
 
-// the owner's words since the last release, the latest first
-function* wordsSinceRelease(b) {
-  const since = lastRelease(b)?.n ?? 0;
-  for (const o of [...b.releasedOver].reverse()) {
-    if (o.n <= since) return;
-    yield o;
-  }
-}
-
-// The one answer to what of a requirement or a change is in the product: where the work of each card stands on the target, and the moment it last got there.
-// Every way a card leaves "landed":
-// - the owner returns it, or it is put away, deferred, dropped or pruned: the card changes, its commits stay;
-// - it is dispatched and lands again: the earlier commits stay under the new ones;
-// - its batch is reverted: the commits leave the target, the only way that takes work out, whatever else was said of the card before.
-// A card that brought no commit of its own (its work was there already) is in the product as long as the card says it is finished.
-export function inProduct(b) {
-  return b.m('inProduct', () => {
-    const out = new Map();
-    const reverted = new Map();
-    const put = (id, n) => out.set(id, Math.max(n, out.get(id) ?? 0));
-    for (const x of b.batches.values()) {
-      if (x.reverted) for (const id of x.active) reverted.set(id, Math.max(x.reverted.n, reverted.get(id) ?? 0));
-      else if (x.landed && !b.broughtNothing(x)) for (const id of x.active) put(id, x.landed.n);
-    }
-    for (const c of b.cards.values()) {
-      const word = c.landed ?? (c.mark === 'dropped' ? null : c.done);
-      if (word && !(word.n < (reverted.get(c.id) ?? 0))) put(c.id, word.n);
-    }
-    return out;
-  });
-}
-
-const openCards = (x, there) => (x.live ?? []).filter((c) => !there.has(c.id) && c.mark !== 'dropped');
-
-// His words over a change or an unproven requirement cover the gaps as they stood when he said them: the cards then open and the criteria then not
-// proven. Any other gap holds again, and so does work that came into the product after them or that he refused after them.
-export function releasedOver(b, x) {
-  const there = inProduct(b);
-  const moment = (card) => there.get(card.id) ?? workN(card);
-  for (const o of wordsSinceRelease(b)) {
-    const said = o.changes.find((y) => y.key === x.key);
-    if (!said) continue;
-    if (!x.landed.every((card) => said.landed.includes(card.id) && moment(card) <= o.n && !card.returns.some((r) => r.n > o.n))) continue;
-    if (!openCards(x, there).every((card) => said.open.includes(card.id))) continue;
-    if ((x.unproven ?? []).every((u) => said.unproven.some((t) => t.text === u.text && (t.fails || !u.fails)))) return o;
-  }
-  return null;
-}
-
-export function commitsReleasedOver(b, commits) {
-  if (!commits.length) return null;
-  for (const o of wordsSinceRelease(b)) if (commits.every((h) => o.commits.includes(h))) return o;
-  return null;
-}
-
 const cardsUnder = (b, r, there) => b.ledTo(r).filter((c) => c.kind !== 'requirement' && !isProposal(c) && !isMatter(c) && (c.mark !== 'dropped' || there.has(c.id)));
+
+function rowOf(b, r, there) {
+  const cards = cardsUnder(b, r, there);
+  return { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(byNo) };
+}
 
 // The requirements of a release: each agreed one the scope reaches by its own tags or by a card's, one that only holds others standing for those under it.
 export function releaseRequirements(b, inScope = () => true) {
   const out = new Map();
   const there = inProduct(b);
-  const add = (r) => {
-    if (out.has(r.id)) return;
-    const cards = cardsUnder(b, r, there);
-    out.set(r.id, { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(byNo) });
-  };
+  const add = (r) => { if (!out.has(r.id)) out.set(r.id, rowOf(b, r, there)); };
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     if (!inScope(r) && !cardsUnder(b, r, there).some(inScope)) continue;
     if (!b.requirementState(r).holds) add(r);
@@ -197,8 +138,6 @@ export function requirementStanding(b, rows) {
   };
 }
 
-const FAILS = 'lacks the proof: its result fails on the target';
-
 function lacks(b, r, state, i, cards) {
   const naming = cards.filter((c) => !workIn(c) && c.mark !== 'dropped' && namesCriterion(c, r, r.criteria[i]));
   if (naming.length) return `waits for card ${naming.map((c) => (b.column(c) === 'parked' ? `${c.no}, put away` : c.no)).join(' ')}`;
@@ -206,7 +145,7 @@ function lacks(b, r, state, i, cards) {
   if (c.by === 'see') return 'lacks the proof: a look by someone else';
   if (c.by === 'owner') return 'lacks the proof: your tick';
   const item = state.own.items[i];
-  if (state.notMet?.some((x) => x.index === i)) return FAILS;
+  if (state.notMet?.some((x) => x.index === i)) return 'lacks the proof: its result fails on the target';
   return item?.untested ? 'lacks the proof: no result is named on it' : 'lacks the proof: no green result on the target';
 }
 
@@ -215,13 +154,15 @@ export function unprovenWork(b, rows) {
   const out = [];
   for (const { req, state, cards, landed } of rows) {
     if (!landed.length || !state.lacks?.length) continue;
-    const unproven = state.lacks.map((i) => {
-      const what = lacks(b, req, state, i, cards);
-      return { index: i, text: req.criteria[i].text, lacks: what, fails: what === FAILS };
-    });
-    out.push({ key: `R:${req.id}`, req, landed, unproven });
+    out.push({ key: `R:${req.id}`, req, landed, unproven: state.lacks.map((i) => ({ index: i, text: req.criteria[i].text, lacks: lacks(b, req, state, i, cards) })) });
   }
   return out;
+}
+
+// his words over a change partly landed. It is one entry with the requirement it is on, so they let it out only when they cover the gaps of both
+export function changeReleasedOver(b, x) {
+  const own = x.req?.accepted && !b.requirementState(x.req).holds ? unprovenWork(b, [rowOf(b, x.req, inProduct(b))]) : [];
+  return own.every((u) => releasedOver(b, u)) ? releasedOver(b, x) : null;
 }
 
 const cardText = (c) => `${c.no} (${cut(c.title, 50)})`;
@@ -232,7 +173,7 @@ function changeTitle(b, x) {
 }
 
 export function partlyLine(b, x) {
-  const left = openCards(x, inProduct(b));
+  const left = openCards(b, x);
   return `${changeTitle(b, x)} · being changed, ${x.landed.length} of ${x.live.length} card${x.live.length === 1 ? '' : 's'} landed${x.lacking.length ? `, and no card names ${x.lacking.join(', ')}` : ''} · in the product: ${x.landed.map(cardText).join(', ')}${left.length ? ` · waits for ${left.map((c) => c.no).join(' ')}` : ''}`;
 }
 
@@ -266,7 +207,7 @@ export function olderTrend(b, count) {
 }
 
 // The note: the changes that came into force since the last release, each with the cards that brought it, and what is in the product of each change
-// partly landed that he spoke his words over, whatever holds it again since: that code ships.
+// partly landed that he spoke his words over: over, those his words still let out, and held, those that hold the release again. The code of both is in the product.
 export function releaseNote(b, { version = null, repo = null } = {}) {
   const last = lastRelease(b, repo, version);
   const since = last?.n ?? 0;
@@ -275,15 +216,17 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
   const all = changes(b).filter(here);
   // defects alone repaired what the product did already
   const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || x.live.some((c) => c.kind !== 'defect'))).sort((x, y) => x.inForce - y.inForce);
-  const spoken = new Set([...wordsSinceRelease(b)].flatMap((o) => o.changes.map((c) => c.key)));
-  const over = partlyLanded(b).filter((x) => here(x) && spoken.has(x.key));
+  const spoken = partlyLanded(b).filter((x) => here(x) && spokenOver(b, x));
+  const over = spoken.filter((x) => changeReleasedOver(b, x));
+  const held = spoken.filter((x) => !over.includes(x));
   // a requirement about the form of the code gives the note no line, and a release names it among those it left out
   const unmarked = (list) => list.filter((x) => !x.req?.form);
   return {
     since: last?.version ?? null,
     changes: unmarked(inForce).map((x) => ({ x, cards: x.live.filter((c) => there.has(c.id)) })),
     partly: unmarked(over).map((x) => ({ x, cards: x.landed })),
-    left: [...inForce, ...over].filter((x) => x.req?.form).map((x) => x.req),
+    held: unmarked(held).map((x) => ({ x, cards: x.landed })),
+    left: [...inForce, ...spoken].filter((x) => x.req?.form).map((x) => x.req),
   };
 }
 
@@ -304,12 +247,16 @@ export function noteLines(b, note) {
     out.push(`partly landed, released over by the owner's words: ${plural(note.partly.length, 'change')}; the earlier text stays in force, and only these parts are in the product`);
     for (const y of note.partly) out.push(`  ${label(y.x)} · ${y.x.landed.length} of ${y.x.live.length} landed`, ...cards(y.cards));
   }
+  if (note.held.length) {
+    out.push(`partly landed, and the owner's words over it no longer hold: ${plural(note.held.length, 'change')}; these parts are in the product, and the gate holds on them`);
+    for (const y of note.held) out.push(`  ${label(y.x)} · ${y.x.landed.length} of ${y.x.live.length} landed`, ...cards(y.cards));
+  }
   return out;
 }
 
 export function noteJson(b, note) {
   const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.cards.length, of: y.x.live.length, cards: y.cards.map((card) => card.no) });
-  return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change) };
+  return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change), held: note.held.map(change) };
 }
 
 // A version's section of the changelog is made from the leaves of the requirement tree, never from cards.

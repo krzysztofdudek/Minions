@@ -1077,16 +1077,91 @@ export class Board {
   // each criterion met or not, read from its proof on the target since the text was agreed, whatever cards were cut for it
   criteriaMet(card) {
     return this.m(`met:${card.id}`, () => this.ownProof(card).items.map((x) => {
-      const red = (x.tests ?? []).some((p) => {
-        let last = null;
-        for (const r of this.runsOfProbe(p.id)) {
-          if (r.state !== 'done' || r.dirty || notRunOf(r) || !this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
-          if (!last || !this.olderCode(r, last)) last = r;
-        }
-        return !!last && (last.exit !== 0 || !!last.tampered);
-      });
+      const red = (x.tests ?? []).some((p) => this.probeRed(card, p));
       return { index: x.index, c: x.c, met: !!x.ok && !red, items: itemsMet(x.named) };
     }));
+  }
+
+  probeRed(card, probe, counts = () => true) {
+    let last = null;
+    for (const r of this.runsOfProbe(probe.id)) {
+      if (r.state !== 'done' || r.dirty || notRunOf(r) || !this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null) || !counts(r)) continue;
+      if (!last || !this.olderCode(r, last)) last = r;
+    }
+    return !!last && (last.exit !== 0 || !!last.tampered);
+  }
+
+  // the moment a run spoke for the target: a run of a landing did not before that landing, or its revert, went through
+  spokeAt(r) {
+    if (r.where === 'target') return r.n;
+    const moves = (r.batch ? [r.batch] : r.group ?? []).map((id) => this.batches.get(id)).flatMap((x) => [x?.landed, x?.reverted]).filter((x) => x && r.commit && (x.commit === r.commit || x.checked === r.commit));
+    return Math.max(r.n, Math.min(...moves.map((x) => x.n)));
+  }
+
+  // Whether a criterion that is not met now was met at some moment after n, whatever took that proof away since, or came to read as it does after n. A gap
+  // that stood at n and gives no here has stood without a break. Asked of the proofs themselves: the record keeps no moment a gap opened.
+  metSince(req, index, n) {
+    const c = req.criteria[index];
+    if (!c || this.saidSince(req, index) > n || (req.backN ?? 0) > n || (req.taken ?? []).some((x) => x.n > n && sameWords(x.c, c))) return true;
+    const since = this.proofSince(req, index, this.saidSince(req, index));
+    // while a card he returned waits to land again, nothing meets it
+    if (since.held) return false;
+    if (c.by === 'see') return this.looksSince(req, index, n);
+    if (c.by === 'owner') return Math.max(req.tickN?.[index] ?? 0, req.tickN?.all ?? 0) > n;
+    const counts = (r) => r.n > since.n && since.moves.every((m) => this.heldBy(m, r));
+    const probes = req.probes.map((id) => this.probes.get(id)).filter((p) => p && p.card === req.id && p.criterion === index);
+    const was = (req.namedWas ?? []).filter((x) => sameWords(x.c, c));
+    const now = this.namedTests(req, index);
+    const namings = [...was, { named: now, until: Infinity }].map((x, i) => ({ named: x.named, from: was[i - 1]?.until ?? 0, until: x.until }));
+    const provable = (named) => named || probes.length;
+    if (suiteProves(req) && namings.some((x) => !provable(x.named) && this.runsOfCheck(c.check || this.landCheckName()).some((r) => !r.probe && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && r.expect !== 'fail' && this.onTarget(r) && (r.repo ?? null) === (req.repo ?? null) && counts(r) && this.spokeAt(r) > n && this.spokeAt(r) < x.until))) return true;
+    return namings.some((x) => x.until > n && this.provenWithin(req, { named: x.named, probes, counts, countsNamed: this.countsAtLanding(req, index, since, counts) }, Math.max(x.from, n), x.until));
+  }
+
+  // whether the tests of a criterion were all green together at a moment after from and before until: asked at each moment that could have turned them green
+  provenWithin(req, { named, probes, counts, countsNamed }, from, until) {
+    const runs = named ? this.runsOfCheck(named.check).filter((r) => countsNamed(r) && this.outcomeRun(r, named.check) && speaksFor(r, named) && this.onTarget(r)) : [];
+    const own = probes.flatMap((p) => this.runsOfProbe(p.id)).filter((r) => r.state === 'done' && this.onTarget(r));
+    const turns = [from, ...runs.filter((r) => namedVerdict(outcomesFor(r, named)) === 'green').map((r) => this.spokeAt(r)), ...own.filter((r) => r.exit === 0).map((r) => this.spokeAt(r)), ...probes.flatMap((p) => [p.n, p.retired?.n ?? 0])];
+    return [...new Set(turns)].filter((t) => t >= from && t < until).some((t) => {
+      const live = probes.filter((p) => p.n <= t && !(p.retired && p.retired.n <= t));
+      if (!named && !live.length) return false;
+      const by = (f) => (r) => f(r) && this.spokeAt(r) <= t;
+      if (named && !this.namedProof(req, named, by(countsNamed), runs).ok) return false;
+      return !live.length || (this.testsProof(req, live, by(counts)).ok && !live.some((p) => this.probeRed(req, p, by(() => true))));
+    });
+  }
+
+  // the same question for a criterion a change on its way rewords, which the tests named on it meet before it is in force
+  aheadMetSince(ch, { req, c }, n) {
+    if ((ch.rewrites ?? []).some((x) => x.n > n && x.on === req.id) || (ch.settle?.n ?? 0) > n) return true;
+    const named = ch.ahead.find((x) => x.on === req.id && sameWords(x.c, c))?.named;
+    const counts = (r) => r.n > named.n;
+    return !!named && this.provenWithin(req, { named, probes: [], counts, countsNamed: counts }, Math.max(named.n, n), Infinity);
+  }
+
+  // looks given after n at a requirement or at a card that names the criterion, by somebody who had built none of it by then
+  looksSince(req, index, n) {
+    const cards = this.ledTo(req).filter((x) => x.kind !== 'requirement');
+    const built = (by, at) => cards.some((c) => c.done?.by === by && c.done.n <= at) || cards.some((c) => [...this.batches.values()].some((x) => x.cards.includes(c.id) && ((x.workers[0] === by && x.n <= at) || x.takeovers.some((t) => t.worker === by && t.n <= at))));
+    const naming = cards.filter((c) => (c.whence ?? []).some((x, i) => x?.ref === req.id && sameWords(c.criteria[i], req.criteria[index])));
+    const looks = [...req.sees, ...naming.flatMap((c) => [...c.sees, ...this.reviewsCovering(c).filter((x) => !x.blocked).map(({ review }) => ({ by: review.reviewer, n: review.verdict.n }))])];
+    return looks.some((x) => x.n > n && !built(x.by, x.n));
+  }
+
+  // Work a look was given at that has left the target since. A card finished with no commit of its own stands on work others brought, and the record does not
+  // say whose, so a revert of any batch that was in when the look was given ends the look.
+  lookedAtGone(card, n) {
+    const batch = card.landed ? this.batches.get(card.landed.batch) : null;
+    if (!(card.landed || card.done) || (batch && !this.broughtNothing(batch))) return false;
+    return [...this.batches.values()].some((x) => x.landed && x.reverted && !this.broughtNothing(x) && (x.repo ?? null) === (card.repo ?? null) && x.landed.n < n && n < x.reverted.n);
+  }
+
+  // a look or a tick at the requirement itself, when no work of its own brings the criterion
+  seenAtGone(req, index, n) {
+    if (req.kind !== 'requirement') return false;
+    const naming = this.ledTo(req).filter((c) => c.mark !== 'dropped' && workIn(c) && (c.whence ?? []).some((x, i) => x?.ref === req.id && sameWords(c.criteria[i], req.criteria[index])));
+    return naming.length > 0 && naming.every((c) => this.lookedAtGone(c, n));
   }
 
   // the moment every criterion of a requirement, as it reads now, had been proven on the target, or null; one broken since was proven all the same
@@ -1243,11 +1318,12 @@ export class Board {
         return { c, index: i, ok: !!run, run, check, first, once: first, ...(card.kind === 'requirement' ? { tests: [], untested: true, suite: true } : {}) };
       }
       if (c.by === 'see') {
-        const all = [...card.sees.filter((x) => x.n > looked && !builders.includes(x.by)), ...this.looksAtCards(card, i, since, builders)].sort((x, y) => x.n - y.n);
+        const all = [...card.sees.filter((x) => x.n > looked && !builders.includes(x.by) && !this.seenAtGone(card, i, x.n)), ...this.looksAtCards(card, i, since, builders)].sort((x, y) => x.n - y.n);
         return { c, index: i, ok: all.length > 0, see: all.at(-1) ?? null, first: all[0] ?? null, once: all[0] ?? null };
       }
       const tick = [card.tickWhen?.[i], card.tickWhen?.all].filter((t) => t && t.n > looked).sort((x, y) => x.n - y.n)[0] ?? null;
-      return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > looked, first: tick, once: tick };
+      const ticked = Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0);
+      return { c, index: i, ok: ticked > looked && !this.seenAtGone(card, i, ticked), first: tick, once: tick };
     };
     const items = card.criteria.map((c, i) => {
       const since = this.proofSince(card, i, c.by === 'owner' ? card.agreed?.act ?? card.agreed?.n ?? 0 : this.saidSince(card, i));
@@ -1290,7 +1366,7 @@ export class Board {
       for (const x of this.looksGiven(card)) {
         const n = Math.max(x.n, inAt.n);
         const sawIt = !back.has(card.id) || (x.review ? x.of === card.landed?.batch || x.opened > inAt.n : x.n > inAt.n);
-        if (x.n > since && n >= start.mended && sawIt && !builders.includes(x.by)) out.push({ ...x, n, card: card.id });
+        if (x.n > since && n >= start.mended && sawIt && !builders.includes(x.by) && !this.lookedAtGone(card, n)) out.push({ ...x, n, card: card.id });
       }
     }
     return out;
@@ -1360,14 +1436,14 @@ export class Board {
   // all of them and lists every one as passed proves it; until one does, the last such run says which failed, which it does not list and which it skipped
   // a later run that lists one of them failed or does not list it at all takes the proof away until a run lists them all as passed again; kept is the green
   // that run broke, and broken the run that broke it
-  namedProof(card, named, counts) {
+  namedProof(card, named, counts, runs = this.runsOfCheck(named.check)) {
     let last = null;
     let green = null;
     let first = null;
     let once = null;
     let kept = null;
     let broken = null;
-    for (const r of this.runsOfCheck(named.check)) {
+    for (const r of runs) {
       if (!counts(r) || !this.outcomeRun(r, named.check) || !speaksFor(r, named)) continue;
       if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
       const said = { run: r, outcomes: outcomesFor(r, named) };
@@ -3843,6 +3919,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (!c) continue;
+      if (c.mark === 'dropped' && e.state !== 'dropped') c.reopenedN = e.n;
       c.mark = e.state === 'open' ? null : e.state;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
@@ -3989,7 +4066,7 @@ const HANDLERS = {
   // the owner's words release over what the gate showed them: each change or requirement with the cards of it then in the product and the criteria
   // then not proven, and the commits no card brought
   'gate.over'(b, e) {
-    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])], unproven: [...(x.unproven ?? [])], open: [...(x.open ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), gaps: [...(x.gaps ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
@@ -4193,6 +4270,7 @@ const HANDLERS = {
     const on = at ? at.req : c;
     const index = at ? at.index : e.criterion;
     on.named ??= {};
+    (on.namedWas ??= []).push({ c: on.criteria[index] ?? null, named: on.named[index] ?? null, until: e.n });
     if (tests) on.named[index] = tests;
     else delete on.named[index];
   },
