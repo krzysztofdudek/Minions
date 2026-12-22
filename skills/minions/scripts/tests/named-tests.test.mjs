@@ -255,3 +255,19 @@ test('a requirement in force and not met reads delivered again everywhere once a
   assert.match(e.ok(['show', '2']), /^requirement: delivered · its own criteria proven on the target on /m);
   assert.match(e.ok(['requirements']), /^ {2}2 · invoices show the tax · requirement, delivered on /m);
 }));
+
+test('a batch sent back for its named tests says which tests failed, and counts as a red landing in health and stats', withEnv({}, (e) => {
+  cardBoard(e);
+  e.ok(['add', 'pin a card', '--c', '[run:fast] the pin test passes', '--area', 'a', '--words', 'w']);
+  e.ok(['probe', '1', '--test', 'pin']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  results(e, ['pin failed'], wt);
+  e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const why = 'the named tests of \\[run\\] 1 of card 1 fail: "pin" \\(R\\d+\\)';
+  assert.match(e.ok(['next']), new RegExp(`B1 came back: ${why}`));
+  assert.doesNotMatch(e.ok(['next']), /came back: tests/);
+  assert.equal(e.json(['health']).landings.value, 1);
+  assert.match(e.json(['health']).landings.detail, /^red 0, tests 1, /);
+  assert.deepEqual(e.json(['health', 'landings']).items.map((x) => [x.label, x.kind]), [['B1', 'tests']]);
+  assert.equal(e.json(['stats']).landings.tests, 1);
+}));

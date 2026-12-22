@@ -163,7 +163,7 @@ test('a doubt is never handed to the owner: doubt --asked is refused with nothin
   const d = e.ok(['review', '--debt']);
   inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt: DOUBT }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  e.ok(['ask', ...ASK, '--act', '2 restore B1']);
+  e.ok(['ask', '--scope', 'once', ...ASK, '--act', '2 restore B1']);
   const events = e.events().length;
   const refused = e.run(['doubt', 'V1', '1', '--asked', 'Q1', '--note', 'his checks']);
   assert.equal(refused.code, 1, refused.all);
@@ -197,7 +197,7 @@ test('the owner asks two checks of one card back, one question each: each pick f
   setup(e);
   twoChecksOnOneCard(e);
   for (const p of ['P1', 'P2']) e.ok(['probe', 'retire', p, '--words', 'not needed', '--why', 'not needed']);
-  for (const p of ['P1', 'P2']) e.ok(['ask', ...RESTORE_ASK, '--act', `2 restore ${p}`]);
+  for (const p of ['P1', 'P2']) e.ok(['ask', '--scope', 'once', ...RESTORE_ASK, '--act', `2 restore ${p}`]);
   const before = e.json(['list', 'cards']).cards.length;
   e.ok(['answer', 'Q1', '--pick', '2', '--words', 'bring it back']);
   const second = e.run(['answer', 'Q2', '--pick', '2', '--words', 'bring this one back too']);
@@ -211,7 +211,7 @@ test('the owner asks back what two changes to cards that read alike removed: eac
   commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
   landTrimmed(e, 1);
   landTrimmed(e, 2, 'tests/b.test.mjs');
-  for (const b of ['B1', 'B2']) e.ok(['ask', ...ASK, '--act', `2 restore ${b}`]);
+  for (const b of ['B1', 'B2']) e.ok(['ask', '--scope', 'once', ...ASK, '--act', `2 restore ${b}`]);
   const before = e.json(['list', 'cards']).cards.length;
   e.ok(['answer', 'Q1', '--pick', '2', '--words', 'restore them']);
   const second = e.run(['answer', 'Q2', '--pick', '2', '--words', 'restore these too']);
@@ -224,7 +224,7 @@ test('the owner asks the same check back twice: the second pick files no second 
   setup(e);
   twoChecksOnOneCard(e);
   e.ok(['probe', 'retire', 'P2', '--words', 'not needed', '--why', 'not needed']);
-  for (let i = 0; i < 2; i++) e.ok(['ask', ...RESTORE_ASK, '--act', '2 restore P2']);
+  for (let i = 0; i < 2; i++) e.ok(['ask', '--scope', 'once', ...RESTORE_ASK, '--act', '2 restore P2']);
   const before = e.json(['list', 'cards']).cards.length;
   e.ok(['answer', 'Q1', '--pick', '2', '--words', 'bring it back']);
   assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'bring it back']), /has this title already: "Bring back the second check on “The invoice total is wrong”"/);

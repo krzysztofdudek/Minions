@@ -57,7 +57,7 @@ test('the engine has no lead call of any kind: a round that meets every matter o
   assert.match(e.run(['set', 'runner.lead.cmd', 'node -e 0 {prompt}', '--words', 'w']).err, /runner\.lead\.cmd is not a setting any more/);
   assert.match(e.run(['runner', 'test', 'lead']).err, /runner test takes worker or reviewer/);
   for (const f of ['agents/lead.md', 'com.github.copilot/agents/lead.agent.md']) assert.equal(fs.existsSync(path.join(REPO, f)), false, `${f} is gone`);
-  const lib = fs.readdirSync(path.join(SCRIPTS, 'lib')).map((f) => fs.readFileSync(path.join(SCRIPTS, 'lib', f), 'utf8')).join('\n');
+  const lib = fs.readdirSync(path.join(SCRIPTS, 'lib'), { recursive: true }).map((f) => path.join(SCRIPTS, 'lib', f)).filter((f) => fs.statSync(f).isFile()).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   assert.doesNotMatch(lib, /do: 'lead\.open', (?:no|situation)/, 'nothing writes a lead call');
   assert.doesNotMatch(lib, /function leadBrief|# Lead brief/, 'there is no lead brief');
   assert.equal(fs.existsSync(path.join(SCRIPTS, 'lib', 'calls.mjs')), false);
@@ -148,7 +148,7 @@ test("one stop of a worker with a question to the lead reaches the lead's thread
   await sender.pass([e.dir]);
   const aboutStop = sends.filter((m) => /postgres or sqlite\?|reported it stuck/.test(m));
   assert.equal(aboutStop.length, 1, aboutStop.join('\n---\n'));
-  assert.match(aboutStop[0], /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"\n/);
+  assert.match(aboutStop[0], /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"$/);
   e.ok(['answer', 'Q1', 'use sqlite']);
   await sender.pass([e.dir]);
   assert.equal(sends.filter((m) => /reported it stuck/.test(m)).length, 0, 'the stop is not sent as stuck once its question is answered');

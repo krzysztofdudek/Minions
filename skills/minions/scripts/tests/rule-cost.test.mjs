@@ -32,15 +32,15 @@ test('health shows what the requirement rule costs against the week before: ques
   e.ok(['add', 'invoices are built', '--c', '[see] an invoice shows', '--words', 'build invoices']);
   const dayOf = dayStamper(e, Date.now());
 
-  e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]);
-  e.ok(['ask', 'which size?', ...parts({ options: ['small', 'large'], meanwhile: 'small' })]);
+  e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]);
+  e.ok(['ask', '--scope', 'once', 'which size?', ...parts({ options: ['small', 'large'], meanwhile: 'small' })]);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] the tax shows', '--words', 'they must show the tax']);
   e.ok(['add', 'the total is wrong', '--kind', 'defect', '--caused-by', '1', '--plain', 'The owner would see a wrong total.']);
   dayOf(-10);
   e.ok(['accept', '3', '--words', 'fix it']);
   dayOf(-9);
 
-  e.ok(['ask', 'which font?', ...parts({ options: ['serif', 'sans'], meanwhile: 'serif' })]);
+  e.ok(['ask', '--scope', 'once', 'which font?', ...parts({ options: ['serif', 'sans'], meanwhile: 'serif' })]);
   e.ok(['add', 'the date is wrong', '--kind', 'defect', '--caused-by', '1', '--plain', 'The owner would see a wrong date.']);
   dayOf(-3);
   e.ok(['accept', '4', '--words', 'fix that too']);

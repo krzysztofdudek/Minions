@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, makeRepo } from './helpers.mjs';
+import { engineCtx, Tick } from '../lib/engine.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -243,4 +244,25 @@ test('land.join for a repository decides how its batches join its target, and th
   assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, landing_message: 'Greet the visitor' }) }), /^B2 landed at [0-9a-f]{7}/m);
   assert.equal(git(e.dir, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 2, 'squashed: the landing commit has one parent');
   assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), 'Greet the visitor');
+}));
+
+test('engine: a round records a landing in a second repository that a stop cut off between its green run and its record', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', '--tag', 'feature:work', 'other page', '--c', 'it works', '--area', 'a', '--repo', 'other', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'from the batch\n', 'Say what the page is');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  fs.writeFileSync(path.join(other, 'README.md'), 'not committed\n');
+  assert.match(e.run(['land', 'B1']).all, /B1 green, not landed: uncommitted changes/);
+  const intended = e.events().filter((x) => x.do === 'batch.landing').at(-1).commit;
+  git(other, 'checkout', '--', 'README.md');
+  git(other, 'merge', '--ff-only', '-q', intended);
+  const round = new Tick(engineCtx(e.dir, e.env()));
+  round.reconcile();
+  assert.ok(round.done.includes('found a landing of B1 that was not recorded: recorded it'), round.done.join('\n'));
+  assert.equal(e.events().find((x) => x.do === 'batch.land').commit, intended);
+  assert.equal(e.json(['show', '1']).column, 'done');
 }));

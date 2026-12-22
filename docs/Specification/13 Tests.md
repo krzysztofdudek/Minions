@@ -1,6 +1,9 @@
 ## 13. Tests
 
 `scripts/test.sh <files>` runs the named test files with `node --test` from the repository root inside the dev container. Without files, on a machine outside GitHub Actions, it refuses at once and starts no dev container: the whole suite runs on GitHub, where `GITHUB_ACTIONS` is `true` and a run without files still runs every test file (Node 22 takes no directory there and finds `*.test.mjs` itself). When the machine lacks the dev container's base image, `scripts/test.sh` pulls it first, in three tries, and shows the registry's answer when a try fails.
+The main checkout and its working copies run in one dev container for each content of `.devcontainer`: it holds the main checkout and the folder the working copies lie in, both at the paths they have on the machine, so it also holds a copy made after it started, and each run works in the folder of its own checkout. A copy whose `.devcontainer` differs gets a container of that content; a container whose content no checkout has any more is removed with its unnamed volumes and its image by the next run, never while a run or a process of its user is in it. A clone without working copies, and a copy whose folder also holds the main checkout, the home folder or the temporary folder, keep a dev container of their own.
+Runs go side by side in it. Each has its own temporary folder and its number in `SUITE_RUN`, and the containers and images it makes in the dev container's Docker carry that number in the label `suite-run`, so no run counts what another left.
+`scripts/test.sh --program <file> [arguments]` runs one program of the repository with node in the same way, with the same checks of what it leaves.
 The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them; a run leaves nothing there.
 git in the tests, and in every process they start, reads a configuration of the tests' own (identity, line endings, no signing), never the machine's.
 The tool reads the time only through `lib/clock.mjs`: a test moves that clock in memory for the commands it runs in its own process, no setting, variable or flag reaches it, and a test refuses any other read of the clock in the tool.
@@ -19,6 +22,7 @@ The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
 A run by hand is started on a commit whose push run has ended, and whoever starts it reads it and files a defect for what is red.
 `scripts/fetch-junit.mjs` reads the run a push started; on `main` it refuses a run that lacks the tests of one of the systems.
+The release gate of this repository needs a green run of all three systems at the target's tip, which `scripts/fetch-junit.mjs --all-systems` reads: the newest ended one started by hand or by the push to `main`.
 
 A test file lies in the folder of its kind (2), and the repository's law (`.lawcheck/law.yaml`) holds each folder to its rules:
 
@@ -26,16 +30,30 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 |---|---|---|
 | `tests/behaviour/` | what the tool does, asked through its commands inside the test's own process | `tests-ask-the-tool`, `tests-start-no-program`, `tests-never-wait` |
 | `tests/programs/` | tests that need a second process | `tests-ask-the-tool` |
-| `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait` |
-| `tests/sim/<area>/` | the simulated sides; they use no module of the tool and no test helper | none of the three |
-| `tests/*.test.mjs` | files not moved yet | none of the three |
+| `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait`, `port-has-two-sides`, `invented-only` |
+| `tests/sim/<area>/` | the simulated sides; they use no flat module of the tool and no test helper | `nothing-from-outside`, `timers-in-one-place`, `invented-only` |
+| `tests/*.test.mjs` | files not moved yet | none of these |
 
 - `tests-ask-the-tool`: a test asks the tool what happened. It does not read or write the event files, take `store.mjs` or `state.mjs`, or use a helper that does so. Another `.jsonl` file is no file of the record.
 - `tests-start-no-program`: a test starts no second process, engine, hub or server, and runs none of its commands as a process. git, and the small programs that play agents and checks, are started by the tool and the helpers, and stay real.
 - `tests-never-wait`: a test does not pause for a time. It waits for an event, moves the clock, or lets a stand-in wait for its go.
+- `invented-only`: a contract and a simulated side name no address, mail address or phone number that could be real, only this machine and what is reserved for examples.
 - `known-place` refuses a file under `tests/` that none of these folders takes.
 
 A new test goes straight into its folder. The rules hold only there, so a file takes them on when it moves in, and the files left in `tests/` itself are the ones not moved yet.
+
+An area of the tool, `lib/<area>/`, meets what lies outside it through ports. Three rules hold its borders:
+
+- `port-has-two-sides`: a port `lib/<area>/ports/<port>.mjs` has its real side in `lib/<area>/adapters/<port>/`, its simulated side in `tests/sim/<area>/<port>.mjs`, and one contract, `tests/contracts/<area>/<port>.test.mjs`, that runs `contract('simulated', …)` and `contract('real', …)`. The law names whichever is missing.
+  A program the tool starts, such as `gh`, has no port. Its simulated side is a program too, in `tests/sim/<area>/`, and the law names it by its type, `simulated-program`: it may read files and its environment, so `nothing-from-outside` does not hold for it. A suite in `tests/contracts/<area>/` takes it and holds a test that starts `the simulated …` and one that starts `the real …`.
+  `lawcheck check` judges only files that are in a change, and a file that is gone is in none, so `lawcheck-law.test.mjs` asks this rule about every border of the repository: a change that only takes a side or a contract away fails there.
+- `nothing-from-outside`: the domain, the ports, the use cases and the simulated sides import only files of the repository, and reach no file, program, network, environment or clock.
+- `timers-in-one-place`: a timer and an id are made only in the flat modules that make them today, which the law lists by name (the type `keeps-time`). Every other module, and every area, takes them as an argument.
+
+A port whose real side is not written yet is named in `.lawcheck/lib/waits.mjs` with what brings it. The law then asks for its simulated side and its contract, and the contract says with `test.todo('real …')` that it waits, so each run of the tests shows it as not finished. The name breaks the law as soon as the real side stands.
+The record's store, `lib/record/ports/store.mjs`, waits this way, and no command uses it yet. It makes a write and moves the tip to it in two operations, so what has to happen between them, such as a push to a remote, needs nothing from the store. Its contract also holds what the simulated side hides: how often a read, an act and the past of a file may start git.
+
+A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves.
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
 Scenarios the suite must hold, each as its own test.
@@ -115,6 +133,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - No probe stands guard: `help` lists no command of standing probes, `set` refuses `probes.when`, `probes.recent` and `land.probes` with the reason, `config` shows none of them, and a record that holds them, a probe changed in place, retired and brought back, or a red gate of the standing probes loads clean.
 - A check red on the target by itself (7.7, step 4): a landing check red on the merge and green on the target's tip sends the batch back; red on the tip too, or unable to run there, the batch lands, one defect is filed from the red run (or the open one for that check is taken), and the check is known: later landings run it without charging anyone or running it on the target again, `next`, `board --json` and the briefs name it, a batch whose run of it names a failing test the target's own run does not is charged for that test, the batch that carries its defect is held to it except for failures the target took from elsewhere since, and it guards again once it is green on the target.
 - scripts/test.sh: the dev container sees a file of the machine's temporary folder at the same path, and a process started there finds it, as a probe finds the files of its board in that folder.
+- scripts/test.sh: working copies share one dev container, also when two runs start at once or a copy is made after it started; a changed `.devcontainer` gives another one, and the one nobody needs goes only when nothing runs in it; a container another run left is not counted.
 - The release section (7.2, `release`): after a version, a leaf built since stands in `Added`, one whose agreed text changed in `Changed`, one a defect came under in `Fixed` (once for two defects, and also when the leaf was written down after the product did what it says), and a retired and a dropped one in `Removed`; a leaf half built, one dropped before it was built and one with only a tidying card give no line, and no line names a card. A title mended after the leaf was built gives the line as mended; a leaf whose criteria changed gives none until the new text is built; one built by a later card in place of a dropped one stands in `Added`; one with a defect open at the last version stands in `Fixed` or `Removed`, not in `Added`; and a retired one gives its line only in the repository whose cards built it. A line for a card is refused in a report and in a verdict with nothing recorded, and the reviewer's brief asks nothing about one.
 - A card whose probe reads `CHANGELOG.md` is not dispatched: `dispatch` refuses it, `show` and `board` say it waits for the release, `next` does not offer it, and no batch is opened for it.
 - The release step lists the cards that wait for it, with what to mend. With `--write` it runs their probes on the section it wrote: a card whose probe passes there is declared done and goes to Checking; a card whose probe is red stays in Ready and still waits for the release.

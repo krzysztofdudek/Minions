@@ -5,7 +5,7 @@ import { withEnv } from './helpers.mjs';
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
 function ask(e, extra, { options = ['A rule. => it is recorded', 'Keep asking me. => I am asked each time'] } = {}) {
-  return e.run(['ask', 'May a standing check be replaced when a change to the product makes it red on purpose?', '--context', 'The change is meant to alter what the check guards.',
+  return e.run(['ask', '--scope', 'once', 'May a standing check be replaced when a change to the product makes it red on purpose?', '--context', 'The change is meant to alter what the check guards.',
     ...options.flatMap((o) => ['--option', o]), '--recommend', '1', '--because', 'the card asks for it', '--nothing-waits', ...extra], AGENT);
 }
 

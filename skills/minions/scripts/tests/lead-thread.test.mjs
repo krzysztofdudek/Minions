@@ -4,6 +4,7 @@ import { withEnv, wtOf } from './helpers.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { watchEvents } from '../lib/watch.mjs';
 import { makeLeadSender, sendToThread, LEAD_SEND } from '../lib/leadthread.mjs';
 import { boardSummary } from '../lib/hub.mjs';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const readPage = (name) => fs.readFileSync(path.join(REPO, 'skills', 'minions', 'scripts', 'page', name), 'utf8');
 
 function ask(e, text, env) {
-  e.ok(['ask', text, '--context', 'The invoice page is plain grey today.',
+  e.ok(['ask', '--scope', 'once', text, '--context', 'The invoice page is plain grey today.',
     '--option', 'gold => the page matches the logo', '--option', 'bone => the page is easy to print',
     '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits'], env && { env });
 }
@@ -118,7 +119,7 @@ test('while the lead has run no command since the last message to its thread, ne
   await sender.pass([e.dir]);
   assert.equal(sends.length, 1, 'the first event goes at once');
   assert.match(sends[0].message, /the first note/);
-  assert.match(sends[0].message, /no reaction agreed with the owner yet/, 'one event gives its reaction, as before');
+  assert.doesNotMatch(sends[0].message, /reaction|agreed|by default/);
 
   stuck(1, 'the second note');
   stuck(2, 'the third note');
@@ -137,6 +138,28 @@ test('while the lead has run no command since the last message to its thread, ne
   assert.match(lines[0], /^decide · stuck · Q2 to the lead, from worker w2 of B2 stopped on card 2: "the second note" {3}→ minions answer Q2 "<your answer>"$/);
   assert.match(lines[1], /^decide · stuck · Q3 to the lead, from worker w3 of B3 stopped on card 3: "the third note" {3}→ minions answer Q3 "<your answer>"$/);
   assert.doesNotMatch(sends[1].message, /reaction|agreed/);
+}));
+
+test('a question answered while the message is put together is not sent to the lead', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  ask(e, 'Which colour should the invoice use?');
+  ask(e, 'Which font should the invoice use?');
+  const sends = [];
+  let answered = false;
+  const gather = (ctx) => {
+    const items = watchEvents(ctx);
+    if (!answered) {
+      answered = true;
+      e.ok(['answer', 'Q1', 'gold', '--pick', '1', '--words', 'gold']);
+    }
+    return items;
+  };
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => 0, gather });
+  await sender.pass([e.dir]);
+  assert.equal(sends.length, 1);
+  assert.match(sends[0], /Which font/);
+  assert.doesNotMatch(sends[0], /Which colour/);
 }));
 
 test('a note of several lines takes one line in a message of several things', withEnv({}, async (e) => {

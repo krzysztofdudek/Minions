@@ -104,8 +104,8 @@ test('the wall\'s "decided without you", its matter rows and the sheet of what w
   e.ok(['ask', '[tech] which library for the totals, per A7?', '--to', 'lead', '--blocks', '5']);
   e.ok(['answer', 'Q4', 'the small one']);
   e.older(['add', 'receipts could print darker', '--plain', 'Receipts could print darker.', '--c', '[see] darker']);
-  e.ok(['ask', '[easy] should receipts show the tax line?', ...parts({ meanwhile: 'go on as planned' })]);
-  e.ok(['ask', '[hard] should the price list go on the website today?', ...parts({ meanwhile: 'go on as planned' })]);
+  e.ok(['ask', '--scope', 'once', '[easy] should receipts show the tax line?', ...parts({ meanwhile: 'go on as planned' })]);
+  e.ok(['ask', '--scope', 'once', '[hard] should the price list go on the website today?', ...parts({ meanwhile: 'go on as planned' })]);
 
   const st = e.json(['board']);
   const W = wall(st);

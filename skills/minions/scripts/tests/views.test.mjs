@@ -97,7 +97,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
   e.ok(['add', 'write notes', '--c', '[see] readable', '--c', '[owner] I like them', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--words', 'w']);
   e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'his word']);
-  e.ok(['ask', 'which tone?', ...parts({ meanwhile: 'plain' })]);
+  e.ok(['ask', '--scope', 'once', 'which tone?', ...parts({ meanwhile: 'plain' })]);
   assert.match(e.ok(['done', '1', '--note', 'written']), /1 checking \(\[see\] needs someone else to look, \[owner\] tick 2\)/);
   e.ok(['see', '1', '--note', 'read it', '--by', 'r1']);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1']);

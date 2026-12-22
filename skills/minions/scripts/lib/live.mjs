@@ -17,6 +17,7 @@ import { pidAlive, plural, short, Refusal } from './util.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { cardRules, tagRules, rulesView } from './worktree.mjs';
 import { shutText } from './windows.mjs';
+import { RED_LANDINGS } from './health.mjs';
 
 function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
@@ -333,7 +334,7 @@ function landings(b) {
     if (e.do === 'batch.land') {
       const r = e.run ? b.runs.get(e.run) : null;
       out.push({ batch: b.label(e.batch), by: startedBy(b, e.batch), cards: cardNos(b, e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
-    } else if (e.do === 'batch.fail' && ['red', 'probe', 'guard', 'conflict'].includes(e.kind)) {
+    } else if (e.do === 'batch.fail' && RED_LANDINGS.includes(e.kind)) {
       const r = e.run ? b.runs.get(e.run) : null;
       if (e.kind === 'probe' && r?.where !== 'target' && r?.where !== 'landing') continue;
       out.push({ batch: b.label(e.batch), by: startedBy(b, e.batch), cards: cardNos(b, e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
@@ -369,7 +370,7 @@ function recordedOnce(b) {
 }
 
 function isFail(b, e) {
-  if (e.do !== 'batch.fail' || !['red', 'probe', 'guard', 'conflict'].includes(e.kind)) return false;
+  if (e.do !== 'batch.fail' || !RED_LANDINGS.includes(e.kind)) return false;
   if (e.kind !== 'probe') return true;
   return b.runs.get(e.run)?.where === 'target';
 }

@@ -39,7 +39,7 @@ function world(e, dir) {
   e.ok(['add', 'ready a', '--c', '[see] ok', '--tag', 'release:1', '--area', 'pay', '--ref', 'jira:PAY-1', '--words', 'w'], at);
   e.ok(['add', 'ready b', '--c', '[see] ok', '--tag', 'release:1', '--after', '3', '--words', 'w'], at);
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], at);
-  e.ok(['ask', 'Which colour?', ...parts({ options: ['gold', 'bone'] }), '--act', '1 accept 2', '--words', 'w'], at);
+  e.ok(['ask', '--scope', 'once', 'Which colour?', ...parts({ options: ['gold', 'bone'] }), '--act', '1 accept 2', '--words', 'w'], at);
   e.ok(['ask', 'Which file does the bank take?', '--to', 'outside', '--who', 'the bank', '--default', 'CSV', '--blocks', '4'], at);
   e.ok(['decide', 'keep it small', '--scope', 'worker', '--words', 'small'], at);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--tag', 'release:1', '--words', 'we promise this'], at);

@@ -4,13 +4,12 @@ import { spawn } from 'node:child_process';
 import { SCRIPT, track, withEnv } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { WATCH_MINUTES } from '../lib/watch.mjs';
-
-const DEFAULT_LINE = { owner: 'the lead tells the owner', stuck: 'the lead acts on it alone', red: 'the lead acts on it alone', delivery: 'the lead acts on it alone' };
-const UNAGREED = (event) => `no reaction agreed with the owner yet: by default ${DEFAULT_LINE[event]}`;
+import { WATCH_EVENTS, WATCH_MINUTES, eventCovers, watchEvents } from '../lib/watch.mjs';
+import { MATTERS } from '../lib/matters.mjs';
+import { ENGINE_WAITS } from '../lib/holds.mjs';
 
 function ask(e, text) {
-  e.ok(['ask', text, '--context', 'The invoice page is plain grey today.',
+  e.ok(['ask', '--scope', 'once', text, '--context', 'The invoice page is plain grey today.',
     '--option', 'gold => the page matches the logo', '--option', 'bone => the page is easy to print',
     '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits']);
 }
@@ -60,7 +59,6 @@ test('one watch shows every lead the same events: a question for the owner, a st
   const delivery = of('delivery').map((x) => x.line).join('\n');
   assert.match(delivery, /the remote origin does not answer since .+: could not resolve host/);
   assert.match(delivery, /the CI is red on next at bbbbbbb: test \(ubuntu\) failed/);
-  assert.ok(seen.new.every((x) => x.reaction === (x.event === 'owner' ? 'tell' : 'act') && x.decision === null), 'nothing is agreed yet, so each event keeps its default reaction');
 
   const text = await watch(e, '--for', '0.05');
   assert.equal(text.code, 0, text.err);
@@ -73,7 +71,6 @@ test('one watch shows every lead the same events: a question for the owner, a st
   assert.equal(next.code, 0, next.err);
   assert.match(next.out, /^new on the board: 1$/m, 'a gate that stays red is the same event');
   assert.match(next.out, /^1\. owner · .*Which colour should the receipt use\?/m);
-  assert.ok(next.out.includes(`   ${UNAGREED('owner')}`), next.out);
   assert.match(next.out, /^then start the watch again   → minions watch$/m);
 }));
 
@@ -91,39 +88,65 @@ test('the watch keeps reporting while the lead works: it ends before an agent ho
   assert.match(later.out, /Which colour should the invoice use\?/);
 }));
 
-test('the owner agrees per board what the lead does with each event, and each agreed reaction stands in the board\'s decisions with his words', withEnv({ git: false }, async (e) => {
+// every wait that the tool raises for the lead, and the words the list owes it
+const WAITS = [
+  /a question an agent asked the lead/, /work that stands still/, /a batch that used its tries/, /a doubt of a reviewer about a changed test/,
+  /work beyond the order/, /something to look at, with a question to the owner/, /a setting or a runner that cannot start/, /a red check/,
+  /the remote the board delivers to not answering/, /a push of the target that failed or was refused/,
+  /a CI that does not answer/, /a red CI/, /a CI that cannot be followed/, /waiting for the owner/,
+];
+const VERDICT = /reaction|agreed|by default|acts on it|tells the owner|\bact\b|\btell\b/;
+
+test('every lead of a board gets the same list of events, on a fresh board and on one with rules, and no line of the watch says whether to act or to tell', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const before = e.ok(['watch', 'events']);
-  for (const event of Object.keys(DEFAULT_LINE)) assert.match(before, new RegExp(`^- ${event} · .+ · ${UNAGREED(event)}$`, 'm'));
+  const fresh = e.ok(['watch', 'events']);
+  e.ok(['decide', 'when a check turns red, tell me', '--scope', 'all', '--words', 'w']);
+  assert.equal(e.ok(['watch', 'events']), fresh);
+  assert.equal(e.ok(['watch', 'events'], { env: { T3CODE_THREAD_ID: 'thread-other' } }), fresh);
+  assert.doesNotMatch(fresh, VERDICT);
 
-  const unsaid = e.run(['watch', 'react', 'stuck', 'act']);
-  assert.equal(unsaid.code, 1, unsaid.all);
-  assert.match(unsaid.err, /is the owner's: it needs his exact words/);
-  assert.match(e.run(['watch', 'react', 'weather', 'act', '--words', 'w']).err, /weather is no event of the watch: owner, stuck, red, delivery, decide; nothing is recorded/);
-  assert.match(e.run(['watch', 'react', 'stuck', 'maybe', '--words', 'w']).err, /say what the lead does with it: act \(it acts alone\) or tell \(it tells the owner\)/);
+  const listed = WATCH_EVENTS.map(eventCovers).join('; ');
+  for (const wait of WAITS) assert.match(listed, wait);
+  const keys = (name) => Object.keys(WATCH_EVENTS.find((x) => x.name === name).waits);
+  for (const kind of MATTERS) assert.ok(keys('decide').includes(kind), `decide covers ${kind}`);
+  for (const kind of ENGINE_WAITS) assert.ok(keys('stuck').includes(kind), `stuck covers ${kind}`);
 
-  assert.match(e.ok(['watch', 'react', 'stuck', 'act', '--words', 'niech sam to ogarnia']), /^D1 recorded: When the board's watch sees work that stands still.*, the lead acts on it alone\.$/m);
-  assert.match(e.ok(['watch', 'react', 'red', 'tell', '--words', 'czerwone mów mi']), /^D2 recorded: When the board's watch sees a check on the target that turned red, the lead tells the owner\.$/m);
-  assert.match(e.ok(['watch', 'react', 'stuck', 'tell', '--words', 'jednak mów mi']), /^D3 recorded: .*the lead tells the owner\. · replaces D1$/m);
-  assert.match(e.ok(['watch', 'react', 'stuck', 'tell', '--words', 'mów mi']), /^D3 already holds it: .*nothing is recorded$/m);
-
-  const decisions = e.ok(['list', 'decisions']);
-  assert.match(decisions, /^D2 \(owner: "czerwone mów mi"\): When the board's watch sees a check on the target that turned red, the lead tells the owner\./m);
-  assert.match(decisions, /^D3 \(owner: "jednak mów mi"\): When the board's watch sees work that stands still/m);
-  const rows = e.json(['watch', 'events']).events;
-  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'tell', 'D3'], ['red', 'tell', 'D2'], ['delivery', 'act', null], ['decide', 'act', null]]);
-
-  e.ok(['watch', 'react', 'owner', 'act', '--words', 'pytania rozstrzygaj sam']);
   ask(e, 'Which colour should the invoice use?');
   const got = await watch(e);
   assert.equal(got.code, 0, got.err);
-  assert.match(got.out, /^   agreed with the owner \(D4\): the lead acts on it alone$/m);
+  assert.doesNotMatch(got.out, VERDICT);
+  assert.match(e.run(['watch', 'react', 'stuck', 'act', '--words', 'w']).err, /watch takes events or thread, got react/);
 }));
 
-test('On a fresh board a stuck, red and delivery event says act, an owner event says tell.', withEnv({ git: false }, async (e) => {
+test('the list names every way the delivery place or its CI reaches the lead, a refused or failed push among them', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const rows = e.json(['watch', 'events']).events;
-  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'act', null], ['red', 'act', null], ['delivery', 'act', null], ['decide', 'act', null]]);
-  const text = e.ok(['watch', 'events']);
-  for (const event of Object.keys(DEFAULT_LINE)) assert.match(text, new RegExp(`^- ${event} · .+ · ${UNAGREED(event)}$`, 'm'));
+  const push = (repo, state) => ({ do: 'push', repo, remote: 'origin', branch: 'next', target: 'main', commit: 'a'.repeat(40), state });
+  onRecord(e, [
+    { do: 'remote.down', remote: 'origin', said: 'could not resolve host' },
+    push(null, 'refused'),
+    push('site', 'failed'),
+    { do: 'push.held', commit: 'a'.repeat(40), said: 'gh: timeout' },
+    { do: 'ci', commit: 'b'.repeat(40), branch: 'next', state: 'red' },
+    { do: 'ci', repo: 'site', commit: 'b'.repeat(40), branch: 'next', state: 'blind', said: 'gh is missing' },
+  ]);
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  const raised = new Set(watchEvents(ctx).filter((x) => x.event === 'delivery').map((x) => x.key.split(':')[1]));
+  const { waits } = WATCH_EVENTS.find((x) => x.name === 'delivery');
+  assert.deepEqual([...raised].sort(), Object.keys(waits).sort());
+  assert.match(e.ok(['watch', 'events']), /^- delivery · .*a push of the target that failed or was refused/m);
+}));
+
+test('`watch events` prints each event of the watch with what it covers', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const text = e.ok(['watch', 'events']).split('\n').filter((line) => line.startsWith('- '));
+  assert.deepEqual(text, WATCH_EVENTS.map((x) => `- ${x.name} · ${eventCovers(x)}`));
+  assert.deepEqual(WATCH_EVENTS.map((x) => x.name), ['owner', 'stuck', 'red', 'delivery', 'decide']);
+  assert.deepEqual(e.json(['watch', 'events']).events, WATCH_EVENTS.map((x) => ({ event: x.name, what: eventCovers(x) })));
+}));
+
+test('on a fresh board no event of the watch says act or tell', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  for (const row of e.json(['watch', 'events']).events) assert.deepEqual(Object.keys(row), ['event', 'what']);
+  assert.doesNotMatch(e.ok(['watch', 'events']), VERDICT);
 }));

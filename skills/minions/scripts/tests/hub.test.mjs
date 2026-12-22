@@ -85,7 +85,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
   e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1'], { cwd: alpha });
   e.ok(['add', 'second idea', '--plain', 'and this'], { cwd: alpha });
   e.ok(['add', 'third idea', '--plain', 'a third'], { cwd: alpha });
-  e.ok(['ask', 'Which colour?', '--default', 'gold', '--words', 'w'], { cwd: alpha });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--default', 'gold', '--words', 'w'], { cwd: alpha });
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
   const beta = board(e, 'beta', 'beta goal');
@@ -142,11 +142,11 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
 
 test('hub: a board\'s own page opens inside the hub, its engine switch reaches only that board, every other act answers 404, and the guards hold; serve on a held board says where to look', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
-  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: alpha });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: alpha });
   e.ok(['set', 'wip', '0'], { cwd: alpha });
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner'], { cwd: alpha });
   const beta = board(e, 'beta', 'beta goal');
-  e.ok(['ask', 'Which size?', '--words', 'w'], { cwd: beta });
+  e.ok(['ask', '--scope', 'once', 'Which size?', '--words', 'w'], { cwd: beta });
   e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
   const { child, url } = await startHub(e);
   try {
@@ -202,7 +202,7 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
   e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
   e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'what you get', '--words', 'need it'], { cwd: alpha });
-  e.ok(['ask', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--nothing-waits', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
+  e.ok(['ask', '--scope', 'once', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--nothing-waits', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
   const beta = board(e, 'beta', 'beta goal');
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], { cwd: beta });
   e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: beta });
@@ -266,7 +266,7 @@ test('hub: the board name in a put-off item ends in an ellipsis inside its frame
 test('hub: a board whose page it serves is summed up by that page\'s own thread, which says what the hub itself would; when that thread fails, the hub sums it up itself', withEnv({}, async (e) => {
   e.ok(['init', 'summed up elsewhere', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'it works', '--words', 'w']);
-  e.ok(['ask', 'Which colour?', '--words', 'w']);
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w']);
   const made = makeServer(e.dir, { allowHosts: [] });
   try {
     const there = await made.state.summary(process.pid);
