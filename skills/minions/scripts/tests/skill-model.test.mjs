@@ -59,10 +59,10 @@ test('the settings part names every setting the specification lists, and says wh
   for (const key of ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']) assert.ok(intro.includes(`\`${key}\``), key);
 });
 
-test('what never bends sends the free settings to the settings part, which names the same ones as the spec, and the code frees exactly those; his keys are his, every other one belongs to the console', () => {
-  const free = ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product'];
+test('what never bends sends the free settings to the settings part, which names the same ones as the spec, and the code frees exactly those; every other key is the owner\'s', () => {
+  const free = ['wip', 'batch.max', 'attempts', 'rounds', 'stale', 'engine.gap', 'remote.pause', 'pr.open', 'pr.visit', 'pr.visit.max', 'product'];
   const bends = skill.slice(skill.indexOf('## What never bends'));
-  assert.match(bends, /every setting except his and the free ones The settings names/i);
+  assert.match(bends, /every setting but the pace of work and the product repository/i);
   const intro = skillPart('The settings').slice(0, skillPart('The settings').indexOf('\n### '));
   for (const key of free) assert.ok(intro.includes(`\`${key}\``), key);
   const line = spec.split('\n').find((l) => l.startsWith('The free keys '));
@@ -71,7 +71,7 @@ test('what never bends sends the free settings to the settings part, which names
     assert.ok(line.includes(`\`${key}\``), key);
     assert.equal(keyAct(key), 'free', key);
   }
-  assert.equal(keyAct('mode'), 'console');
+  assert.equal(keyAct('mode'), 'owner');
   assert.equal(keyAct('sync.push'), 'owner');
 });
 

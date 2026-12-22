@@ -272,8 +272,8 @@ test('init --shared at the top of a code repository with a remote is refused and
 test('a sync against a remote that never answers ends within its limit with a clear message and the record unchanged', { skip: process.platform === 'win32' && 'the stand-in for a remote that never answers is a shell command' }, withEnv({ git: false }, (e) => {
   const { one, line } = world(e, ['one']);
   one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  one.m.ok(['set', 'remote.timeout', '0']);
-  one.m.ok(['set', 'sync.timeout', '2']);
+  one.m.ok(['set', 'remote.timeout', '0', '--words', 'w']);
+  one.m.ok(['set', 'sync.timeout', '2', '--words', 'w']);
   one.m.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
   one.m.ok(['sync']);
   git(one.dir, 'remote', 'set-url', 'origin', 'ssh://never-answers.invalid/origin.git');

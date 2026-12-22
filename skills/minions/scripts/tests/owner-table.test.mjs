@@ -16,9 +16,7 @@ function board(e) {
 
 // the console's acts: each once took his words, and the session that leads the board now does it without them
 const CONSOLE = [
-  [['set', 'mode', 'strict'], 'config'],
-  [['set', 'runner.worker.cmd', 'node -e 0'], 'config'],
-  [['set', 'checks.fast.cmd', 'node -e 0'], 'config'],
+  [['set', 'wip', '2'], 'config'],
   [['engine', 'on'], 'engine'],
   [['tag', 'rel', '--title', 'Release'], 'tag'],
   [['tag', 'rel', '--park'], 'tag'],
@@ -30,6 +28,9 @@ const CONSOLE = [
 // his acts: only his words sign them
 const OWNER = [
   [['goal', 'a new goal'], 'goal'],
+  [['set', 'mode', 'strict'], 'setting'],
+  [['set', 'runner.worker.cmd', 'node -e 0'], 'setting'],
+  [['set', 'checks.fast.cmd', 'node -e 0'], 'setting'],
   [['set', 'sync.push', 'true'], 'setting'],
   [['set', 'engine.tags', 'rel'], 'setting'],
   [['set', 'push.branch', 'next'], 'setting'],
@@ -68,13 +69,13 @@ test('the console does each console act without his words, recorded as acts of t
   const agreeing = e.run(['accept', req]);
   assert.equal(agreeing.code, 1, agreeing.all);
   assert.match(agreeing.err, new RegExp(`only proposes a requirement: agreeing requirement ${req} takes the owner's words; nothing is recorded`), 'agreeing what a requirement promises stays his');
-  assert.deepEqual(['sync.push', 'engine.tags', 'push.branch', 'push.ci', 'deliver', 'deliver.remote', 'deliver.api', 'merge.by', 'merge.by.api', 'mode', 'checks.fast.cmd', 'pr.status', 'protect.paths', 'wip'].map(keyAct), ['owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'console', 'console', 'console', 'console', 'free']);
+  assert.deepEqual(['sync.push', 'engine.tags', 'push.branch', 'push.ci', 'deliver', 'deliver.remote', 'deliver.api', 'merge.by', 'merge.by.api', 'mode', 'checks.fast.cmd', 'pr.status', 'protect.paths', 'wip'].map(keyAct), ['owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'free']);
 }));
 
 test('an agent of the board does no console act, and its refusal names the lead, not the owner', withEnv({}, (e) => {
   board(e);
   const wt = wtOf(e.ok(['dispatch', '2']));
-  for (const args of [['set', 'mode', 'strict'], ['tag', 'rel', '--title', 'Release'], ['drop', '1', '--why', 'not needed now']]) {
+  for (const args of [['tag', 'rel', '--title', 'Release'], ['drop', '1', '--why', 'not needed now']]) {
     const before = e.events().length;
     const r = e.run(args, { cwd: wt });
     assert.equal(r.code, 1, r.all);
