@@ -73,3 +73,23 @@ test('of two changes on their way that replace one rule, the yes to the first ho
   refused(e, ['overturn', 'D1', '--words', 'tak'], held);
   assert.ok(inForce(e, 1) && !inForce(e, 2) && !inForce(e, 3));
 }));
+
+test('the second of two proposed changes of one requirement is refused with the text in force and who agreed it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'totals', '--kind', 'requirement', '--plain', 'Totals.', '--c', '[see] the total is right', '--words', 'agreed']);
+  e.ok(['add', 'card', '--plain', 'T.', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['edit', '1', '--plain', 'Totals are rounded.', '--by', 'console']);
+  e.ok(['edit', '1', '--plain', 'Totals are exact.', '--by', 'console']);
+  e.ok(['change', 'account', 'C1', 'C2', '--as', 'untouched', '--why', 'one of them holds']);
+  e.ok(['change', 'account', 'C2', 'C1', '--as', 'untouched', '--why', 'one of them holds']);
+  e.ok(['change', 'apply', 'C1', '--words', 'pierwsze tak']);
+  refused(e, ['change', 'apply', 'C2', '--words', 'drugie tak'], /It holds now as "title: totals · for the owner: Totals are rounded\. · criterion: \[see\] the total is right", agreed by the owner \("pierwsze tak"\); nothing is recorded/);
+}));
+
+test('a replacement that has run out with its tag is not named as the rule that holds now', withEnv({}, (e) => {
+  board(e);
+  e.ok(['tag', 'spring', '--title', 'Spring', '--words', 'w']);
+  e.ok(['decide', 'round once per line', '--scope', 'worker', '--replaces', 'D1', '--until', 'tag:spring', '--words', 'tak']);
+  e.ok(['tag', 'spring', '--close', '--why', 'over', '--words', 'koniec']);
+  refused(e, ['decide', 'round at the end', '--scope', 'worker', '--replaces', 'D1', '--words', 'tak'], /nothing holds in its place, since D2, which replaced it, by the owner \("tak"\), has run out; nothing is recorded/);
+}));

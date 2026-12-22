@@ -2964,7 +2964,7 @@ function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   const text = agreedText(parts);
   // a tick on the text agreed again unchanged still stands: the text has read so since the agreement that first gave it
   const since = card.agreed && card.agreed.text === text ? card.agreed.since ?? card.agreed.n : e.n;
-  card.agreed = { text, parts, by: e.by, n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
+  card.agreed = { text, parts, by: e.by, ...(e.by === 'owner' && e.words ? { words: e.words } : {}), n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
 }
 
 // what the product does under a requirement: its agreed text without the title and the line for the owner

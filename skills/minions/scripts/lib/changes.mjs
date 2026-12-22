@@ -195,6 +195,7 @@ const whose = (x) => `by ${x.by === 'owner' ? 'the owner' : x.by}${x.words ? ` (
 export function replacedText(b, old) {
   const heir = b.heirOf(old);
   if (heir === old) return `D${old.no} is not in force: no rule holds in its place`;
+  if (!b.endsWithNothing(heir) && !b.decisionInForce(heir)) return `D${old.no} is no longer in force: nothing holds in its place, since D${heir.no}, which replaced it, ${whose(heir)}, has run out`;
   if (b.endsWithNothing(heir)) return `D${old.no} is no longer in force: nothing holds in its place, since D${heir.no} ended it, ${whose(heir)}`;
   return `D${old.no} is no longer in force: D${heir.no} holds now in its place: "${heir.text}", ${whose(heir)}`;
 }
@@ -763,7 +764,8 @@ function applyEdit(ctx, ch) {
   const b = ctx.board();
   const card = b.cards.get(ch.on);
   if (!card || !live(card)) throw new Refusal(`the requirement C${ch.no} changes is no longer on the board; ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
-  if (ch.base != null && agreedText(card) !== ch.base) throw new Refusal(`requirement ${card.no} changed since C${ch.no} was proposed: applied now, it would undo that change without a word; ${NONE}`, `do: drop it and propose the change again on the text as it reads now: ${ctx.cmd(`change drop C${ch.no} --why "requirement ${card.no} changed since"`)}`);
+  const agreed = card.agreed ?? card.accepted;
+  if (ch.base != null && agreedText(card) !== ch.base) throw new Refusal(`requirement ${card.no} changed since C${ch.no} was proposed: applied now, it would undo that change without a word. It holds now as "${agreedText(card).split('\n').join(' · ')}"${agreed ? `, agreed ${whose(agreed)}` : ''}; ${NONE}`, `do: drop it and propose the change again on the text as it reads now: ${ctx.cmd(`change drop C${ch.no} --why "requirement ${card.no} changed since"`)}`);
   openAccount(ctx, ch, 'applied');
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
