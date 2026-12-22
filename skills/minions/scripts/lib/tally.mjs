@@ -1,0 +1,194 @@
+// What a batch's past adds up to, as values the board keeps: no reader of them searches past entries, runs or agents.
+import { resultKey } from './lasts.mjs';
+
+export function newTally() {
+  return {
+    workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false,
+    conflicts: 0, conflicted: new Set(), said: null, criteria: new Map(), wording: new Map(), readAgain: [], ruled: null,
+    stuckSaid: new Set(), askedStuck: new Map(),
+    rounds: new Set(), verdict: null, lastTo: undefined, probed: null, approvedTwins: new Set(), greens: new Map(),
+  };
+}
+
+const NOTED = new Set(['criteria', 'wording', 'readagain']);
+export const notedBack = (kind) => NOTED.has(kind);
+export const twinKey = (t) => JSON.stringify([t.probe, t.cmd, t.at, t.files]);
+export const conflictFiles = (fail) => (fail.files ?? (fail.detail ?? '').split(', ')).filter(Boolean);
+export const greenKey = (commit, check) => `${commit}\0${check}`;
+
+// the counts that start over when another worker takes the batch
+function takenOver(t) {
+  Object.assign(t, { rounds: new Set(), workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false });
+}
+
+// tries: the workers raised since the last takeover, less those the batch came back to for nothing its worker caused
+export function triesUsed(batch, attempt) {
+  const t = batch.tally;
+  let count = 0;
+  let free = 0;
+  let pending = null;
+  for (const w of t.workers) {
+    pending = w.freeBefore ?? pending;
+    if (!attempt(w)) continue;
+    count++;
+    if (pending != null) {
+      free++;
+      pending = null;
+    }
+  }
+  pending = t.unfollowed ?? pending;
+  const owed = count && pending != null && pending === batch.lastBack?.n ? 1 : 0;
+  return count - free - owed;
+}
+
+export const backsCharged = (batch) => batch.tally.charged - batch.tally.newConflicts + (batch.tally.lastNewConflict ? 1 : 0);
+
+// a back that costs no try when a worker is raised after it: every kind the free set names, and a conflict at a commit not met before
+function came(t, f, freeKinds) {
+  const fresh = f.kind === 'conflict' && !!f.commit && !t.commits.has(f.commit);
+  if (f.kind === 'conflict' && f.commit) t.commits.add(f.commit);
+  if (freeKinds.has(f.kind) || fresh) t.unfollowed = f.n;
+  if (freeKinds.has(f.kind)) return;
+  t.charged++;
+  t.lastNewConflict = fresh;
+  if (fresh) t.newConflicts++;
+}
+
+function keepKnown(b, batch, f) {
+  if (!f.card) return;
+  const probe = f.probe ?? null;
+  const check = probe ? null : f.check ?? b.runs.get(f.run)?.check ?? null;
+  if (!probe && !check) return;
+  const repo = batch.repo ?? null;
+  const key = probe ? `probe:${probe}` : `check:${check}`;
+  b.lasts.known.set(`${repo ?? ''}\0${key}\0${f.card}`, { repo, key, check, probe, card: f.card, run: f.run, commit: f.commit, n: f.n, batch: batch.id });
+}
+
+function keepFail(b, batch, e, freeKinds) {
+  const t = batch.tally;
+  const f = batch.fails[batch.fails.length - 1];
+  if (f.kind === 'known' || f.kind === 'waits') keepKnown(b, batch, f);
+  if (f.kind === 'ruling') t.ruled = { commit: f.commit, n: f.n, detail: f.detail };
+  if (f.kind === 'question') {
+    for (const q of f.questions ?? []) t.askedStuck.set(q, new Set([...(t.askedStuck.get(q) ?? []), ...t.stuckSaid]));
+  }
+  // the latest change, with the criteria as the worker was sent them: those before the first change since its last report
+  if (f.kind === 'criteria' && f.card) t.criteria.set(f.card, { ...f, was: t.criteria.has(f.card) ? t.criteria.get(f.card).was : f.was });
+  if (f.kind === 'wording' && f.card) t.wording.set(f.card, f);
+  if (f.kind === 'readagain') t.readAgain.push(f);
+  if (batch.lastBack !== f) return;
+  if (f.run) {
+    const run = b.runs.get(f.run);
+    f.ran = { label: b.label(f.run), no: run?.no, tail: run?.tail ?? '' };
+  }
+  if (f.kind === 'conflict') {
+    t.conflicts++;
+    for (const file of conflictFiles(f)) t.conflicted.add(file);
+  }
+  if (!notedBack(f.kind)) t.said = f;
+  came(t, f, freeKinds);
+}
+
+// the tip a batch that passed its probes stood on after a verdict: the first report not sent back by a probe on the batch, or the mark before it
+function probedByReport(t, tip) {
+  if (!t.probed || t.probed.done) return;
+  if (t.probed.held) t.probed.done = true;
+  else t.probed = { held: true, done: false, tip };
+}
+
+function probedByMark(t, tip) {
+  if (!t.probed || t.probed.done) return;
+  t.probed = t.probed.held ? { ...t.probed, done: true } : { held: true, done: true, tip };
+}
+
+const KEEP = {
+  'batch.report'(b, batch, e) {
+    const t = batch.tally;
+    Object.assign(t, { said: null, criteria: new Map(), wording: new Map(), readAgain: [] });
+    for (const [card, r] of Object.entries(e.cards ?? {})) if (r?.state === 'stuck') t.stuckSaid.add(card);
+    probedByReport(t, e.tip ?? null);
+  },
+  'batch.mark'(b, batch, e) {
+    probedByMark(batch.tally, e.tip ?? null);
+  },
+  'batch.fail'(b, batch, e, freeKinds) {
+    const f = batch.fails[batch.fails.length - 1];
+    const probed = batch.tally.probed;
+    if (probed?.held && !probed.done && f.kind === 'probe' && b.runs.get(f.run)?.where === 'batch') batch.tally.probed = { held: false, done: false, tip: null };
+    keepFail(b, batch, e, freeKinds);
+  },
+  'batch.takeover'(b, batch) {
+    takenOver(batch.tally);
+  },
+};
+
+function keepVerdict(b, e, freeKinds) {
+  const r = b.reviews.get(e.review);
+  const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
+  if (!batch) return;
+  const t = batch.tally;
+  const findings = r.verdict.findings.filter((f) => f.confirmed);
+  if (e.verdict === 'approve') {
+    t.rounds.delete(r.id);
+    for (const twin of batch.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []) t.approvedTwins.add(twinKey(twin));
+  }
+  if (!t.verdict || batch.reviews.indexOf(r.id) >= batch.reviews.indexOf(t.verdict.id)) {
+    t.verdict = { id: r.id, no: r.no, n: r.n, to: r.to, verdict: { n: e.n, verdict: e.verdict, findings } };
+    t.probed = { held: false, done: false, tip: null };
+  }
+  if (e.verdict === 'changes') {
+    const f = batch.lastBack;
+    f.v = { label: b.label(r.id), no: r.no, findings };
+    t.said = f;
+    came(t, f, freeKinds);
+  }
+}
+
+function keepGreen(b, r) {
+  const batch = r?.batch ? b.batches.get(r.batch) : null;
+  if (!batch || r.probe || !r.configured || r.state !== 'done' || r.dirty || r.tampered || (r.detached && r.endCommit !== r.commit)) return;
+  const key = greenKey(r.commit, r.check);
+  batch.tally.greens.set(key, batch.tally.greens.get(key) || r.exit === 0);
+}
+
+function keepWorker(b, e) {
+  const a = b.agents.get(e.do === 'agent.start' ? e.id : e.agent);
+  const t = a?.role === 'worker' ? b.batches.get(a.ref)?.tally : null;
+  if (!t) return;
+  if (e.do === 'agent.start') {
+    t.workers.push({ id: a.id, n: a.n, state: a.state, freeBefore: t.unfollowed });
+    t.unfollowed = null;
+    return;
+  }
+  const w = t.workers.find((x) => x.id === a.id);
+  if (w) w.state = a.state;
+}
+
+export function keepTally(b, e, freeKinds) {
+  if (e.do === 'agent.start' || e.do === 'agent.end' || e.do === 'agent.resume') return keepWorker(b, e);
+  if (e.do === 'run') return keepGreen(b, b.runs.get(e.id));
+  if (e.do === 'run.end') return keepGreen(b, b.runs.get(e.run));
+  if (e.do === 'review.open') {
+    const r = b.reviews.get(e.id);
+    const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
+    if (batch) {
+      batch.tally.rounds.add(r.id);
+      batch.tally.lastTo = r.to;
+    }
+    return;
+  }
+  if (e.do === 'review.verdict') return keepVerdict(b, e, freeKinds);
+  const batch = KEEP[e.do] ? b.batches.get(e.batch) : null;
+  if (batch) KEEP[e.do](b, batch, e, freeKinds);
+}
+
+export function knownByChecks(b, repo, fixing) {
+  const out = new Map();
+  for (const k of b.lasts.known.values()) {
+    if (!b.sameRepo(k.repo, repo)) continue;
+    const card = fixing(k.card);
+    if (card && !(out.get(k.key)?.n >= k.n)) out.set(k.key, { key: k.key, check: k.check, probe: k.probe, card, run: k.run, commit: k.commit, n: k.n, batch: k.batch });
+  }
+  return [...out.values()].sort((p, q) => p.n - q.n);
+}
+
