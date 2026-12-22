@@ -9,6 +9,7 @@
 //   e.wrote(() => …)                whether the call changed the files of the record of any board under e.base; it throws for a command run outside
 //   e.thing(id)                     what show says of one entry, as data
 //   e.round()                       one pass of the engine; what it printed
+//   askTheRealDocker()              for a file about containers, after its imports; other files are told there are none
 //   e.clock.shift(ms)               moves the clock, which a test does only here: when every command is a process the call ends it as skipped
 //
 // criteria is one text or a list, each with its [run] or [see]; [see] ok when none is given. A card and a matter get the owner's words, so they are
