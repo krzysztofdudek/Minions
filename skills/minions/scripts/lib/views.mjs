@@ -27,7 +27,7 @@ import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
-import { partsJson, partsLines, lookLine, scopeLine } from './asked.mjs';
+import { exhibitAt, partsJson, partsLines, lookLine, scopeLine } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
@@ -805,7 +805,7 @@ export function cmdShow(ctx) {
       if (c.after.length) out.push(`after: ${b.cardsOf(c.after).map((x) => x.no).join(' ')}`);
       out.push(...linkLines(b, c, { tree: ctx.args.bool('tree') }));
       out.push(...decisionsAboutLines(b, c));
-      for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''}`);
+      for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''} · ${exhibitAt(ctx, e)}`);
       for (const f of c.findings ?? []) out.push(`added by a finding of ${f.from ? b.label(f.from) : f.by} (${f.by}): ${f.title}${f.why ? `: ${f.why}` : ''}${f.requirement ? ` · about requirement ${b.label(f.requirement)}` : ''}${breaksText(b, f) ? ` · ${breaksText(b, f)}` : ''}`);
       for (const r of c.returns) out.push(r.by === 'owner' ? `returned by the owner: "${r.words ?? r.why}"` : `sent back: ${r.why}`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}${c.markBy === 'owner' ? ` · by owner${c.markWords ? ` ("${cut(c.markWords, 200)}")` : ''} on ${localDay(c.markAt)}` : ''}`);

@@ -7,12 +7,12 @@ import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE, track }
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
 import { makeLeadSender } from '../lib/leadthread.mjs';
-import { DIES, setup, tick, of, settle, coming, matters } from './engine-kit.mjs';
+import { DIES, hubUntilUrl, setup, tick, of, settle, coming, matters } from './engine-kit.mjs';
 
-test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
+test('engine: a ready card is dispatched, worked, reported and landed under a running hub with no other command', withEnv({}, async (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  const srv = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
+  const hub = await hubUntilUrl(e);
   try {
     const end = Date.now() + PATIENCE;
     for (;;) {
@@ -22,7 +22,7 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
       await new Promise((r) => setTimeout(r, 200));
     }
   } finally {
-    await stopServer(e, srv);
+    await stopServer(e, hub);
   }
   const start = of(e, 'agent.start')[0];
   assert.deepEqual([start.by, start.role, start.attempt], ['engine', 'worker', 1]);

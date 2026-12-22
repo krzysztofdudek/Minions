@@ -143,7 +143,7 @@ test('the engine lands a batch that only replaces a probe of its own card togeth
   e.ok(['engine', 'on', '--words', 'drive']);
   const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
   writeFile(path.join(lock, 'owner'), `${process.pid}\n${new Date().toISOString()}\nengine\n`);
-  writeFile(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'serve', url: null, parent: null }));
+  writeFile(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: null }));
   e.ok(['add', '--tag', 'feature:work', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
   const other = wtOf(e.ok(['dispatch', '2']));
   commitFile(other, 'contact.txt', 'contact\n', '2: contact page');

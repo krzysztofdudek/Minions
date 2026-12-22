@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
-import { act } from '../lib/server.mjs';
-import { hubState } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -173,9 +171,6 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   e.ok(['later', 'Q1', '--words', 'w']);
   assert.deepEqual(putOff(e), [['Q1', `until ${tomorrow()}`, 'w'], ['1', 'until 2999-01-01', 'next century']]);
   assert.match(e.ok(['owner']), /^put off by you:\n- Q1 which way\? · until .*later Q1 --back --words "…" \(he says Q1: now\)\n- 1 sign the paper · until 2999-01-01 .*later 1 --back --words "…" \(he says 1: now\)$/m);
-  const hub = hubState([e.dir]);
-  assert.deepEqual(hub.later.map((x) => [x.item, x.kind, x.text, x.tags]), [['Q1', 'question', `until ${tomorrow()}`, []], ['1', 'task', 'until 2999-01-01', ['rel']]]);
-  assert.ok(hub.boards.every((b) => !('later' in b)));
 
   const agent = e.run(['later', 'Q1', '--back']);
   assert.equal(agent.code, 1);
@@ -184,7 +179,6 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   assert.match(e.ok(['later', 'Q1', '--back', '--words', 'now after all']), /^Q1 is back on your list$/m);
   assert.deepEqual(waiting(e), ['question:Q1']);
   assert.match(e.run(['later', 'Q1', '--back', '--words', 'w']).all, /Q1 is not put off/);
-  assert.equal((await act(e.dir, { do: 'later', item: '1', back: true })).ok, false, 'the page brings nothing back');
   e.ok(['later', '1', '--back', '--words', 'Bring back']);
   assert.deepEqual(waiting(e), ['question:Q1', 'task:1']);
   assert.deepEqual(putOff(e), []);

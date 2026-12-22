@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, git, wtOf } from './helpers.mjs';
-import { act } from '../lib/server.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 
 function board(e) {
@@ -18,7 +17,6 @@ test('no card can be moved to considering, and the column is gone from next, sho
   const r = e.run(['consider', '1', '--note', 'worth a look']);
   assert.notEqual(r.code, 0);
   assert.equal(e.events().filter((x) => x.do === 'card.consider').length, 0);
-  assert.equal((await act(e.dir, { do: 'consider', cards: '1' })).ok, false, 'no act takes anything into consideration');
   assert.match(e.ok(['next']), /^cards: 1 ideas · 2 ready /m);
   for (const args of [['next'], ['show', '1'], ['show', '2'], ['board'], ['list', 'cards'], ['help', 'kinds']]) assert.doesNotMatch(e.ok(args), /consider/i, args.join(' '));
   assert.deepEqual(Object.keys(e.json(['board']).columns), ['ideas', 'ready', 'doing', 'carried', 'checking', 'done', 'parked']);

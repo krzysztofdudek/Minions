@@ -194,7 +194,7 @@ test('engine: a takeover with the engine on and nothing driving it says so and n
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   const out = e.ok(['takeover', 'B1', '--why', 'the server stopped']);
-  assert.match(out, /^the engine is on, but no server or hub drives it now: its worker w1-2 starts only once one does \(.+ serve, or .+ hub\): raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead$/m);
+  assert.match(out, /^the engine is on, but no hub drives it now: its worker w1-2 starts only once one does \(.+ hub\): raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead$/m);
   assert.doesNotMatch(out, /on its next round/);
 }));
 
@@ -223,10 +223,10 @@ test('engine: a takeover of a reported batch reopens it: the engine starts its n
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
-test('engine: next says the engine waits for a server or hub when nothing drives it, and names how to start one', withEnv({}, async (e) => {
+test('engine: next says the engine waits for a hub when nothing drives it, and names how to start one', withEnv({}, async (e) => {
   setup(e);
   const undriven = e.ok(['next']);
-  assert.match(undriven, /^the engine is on, but no server or hub drives it now: it makes the other moves only once one does \(.+ serve, or .+ hub\)$/m);
+  assert.match(undriven, /^the engine is on, but no hub drives it now: it makes the other moves only once one does \(.+ hub\)$/m);
   assert.doesNotMatch(undriven, /it makes the other moves itself/);
   const server = path.join(e.dir, '.minions', 'local', 'server.json');
   fs.mkdirSync(path.dirname(server), { recursive: true });

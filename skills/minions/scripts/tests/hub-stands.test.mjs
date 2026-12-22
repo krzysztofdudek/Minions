@@ -5,9 +5,13 @@ import path from 'node:path';
 import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
 import { rootCtx } from '../lib/server.mjs';
 import { standsOn } from '../lib/live.mjs';
+import { engineLockDir } from '../lib/engine.mjs';
 import { machineStands, boardSummary } from '../lib/hub.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
+
+// how many things stand on the owner's list of a board
+const listed = (e, dir) => e.json(['owner'], { cwd: dir }).waiting.length;
 
 test('each board and the machine say in one line what the work stands on now, and stale work is listed with its move', withEnv({ git: false }, async (e) => {
   const ctxOf = (dir) => rootCtx(dir);
@@ -78,7 +82,7 @@ test('each board and the machine say in one line what the work stands on now, an
   assert.equal(m.on, 'credit');
   assert.equal(m.line, 'box stands on credit · holds 1 of 8 boards · also the owner: 3 things, the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
   assert.match(m.head, /^(No agent|\d+ agents?) at work · 5 things wait on you · out of credit/);
-  assert.doesNotMatch(m.head, /box/, 'the head line of the hub page names no machine');
+  assert.doesNotMatch(m.head, /box/, 'the short form names no machine');
   assert.deepEqual(m.stale.map((x) => [x.boardName, x.label]), [['stale', 'B1']]);
   const undriven = board(e, 'undriven');
   e.ok(['add', '--tag', 'feature:work', 'waits for a driver', '--c', 'works', '--area', 'u', '--words', 'w'], { cwd: undriven });
@@ -89,8 +93,10 @@ test('each board and the machine say in one line what the work stands on now, an
   const parked = board(e, 'parked', { engine: false });
   e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: parked });
   assert.equal(machineStands([boardSummary(empty), boardSummary(parked)], 'box').line, 'box stands on the owner: 1 board with work left and the engine off · holds 1 of 2 boards');
-  fs.mkdirSync(path.join(undriven, '.minions', 'local'), { recursive: true });
-  fs.writeFileSync(path.join(undriven, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  const lock = engineLockDir(undriven);
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
   assert.equal(stands(undriven).line, 'nothing: work is starting');
   assert.equal(machineStands([boardSummary(undriven), boardSummary(empty)], 'box').line, 'box stands on nothing: work is starting on 1 board');
 
@@ -118,17 +124,17 @@ test('an engine\'s claim of a shared board fills only a record that names no mac
   assert.deepEqual(machine(), [false, null]);
 }));
 
-test('the machine line and a board count the owner\'s own tasks as the hub\'s list does: one number for what waits on him', withEnv({ git: false }, async (e) => {
+test('the machine line and a board count the owner\'s own tasks as his list does: one number for what waits on him', withEnv({ git: false }, async (e) => {
   const mixed = board(e, 'mixed', { engine: false });
   e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: mixed });
   e.ok(['add', 'Send the letter yourself', '--for', 'owner', '--plain', 'The letter only goes out when you send it.', '--words', 'w'], { cwd: mixed });
   const summary = boardSummary(mixed);
-  assert.equal(summary.waiting, 2, 'the list holds the question and the task');
-  assert.equal(summary.stands.counts.owner, summary.waiting);
+  assert.equal(listed(e, mixed), 2, 'the list holds the question and the task');
+  assert.equal(summary.stands.counts.owner, 2);
   assert.equal(summary.stands.line, 'the owner: the engine is off, 2 things wait on the owner');
   const m = machineStands([summary], 'box');
   assert.match(m.head, /2 things wait on you/);
-  assert.equal(m.counts.owner, summary.items.length);
+  assert.equal(m.counts.owner, 2);
 
   const only = board(e, 'only', { engine: false });
   e.ok(['add', 'Post the cheque', '--for', 'owner', '--plain', 'Only you can post it.', '--words', 'w'], { cwd: only });
@@ -137,7 +143,7 @@ test('the machine line and a board count the owner\'s own tasks as the hub\'s li
   assert.equal(alone.stands.on, 'owner');
 }));
 
-test('a pull request still in care is no thing waiting on the owner: the hub list, its board tile and the machine line count alike, and the gates stay a count of their own', withEnv({ git: false }, async (e) => {
+test('a pull request still in care is no thing waiting on the owner: his list, the board and the machine line count alike, and the gates stay a count of their own', withEnv({ git: false }, async (e) => {
   const care = board(e, 'care');
   const origin = path.join(e.base, 'care-origin.git');
   git(e.base, 'clone', '-q', '--bare', care, origin);
@@ -154,9 +160,8 @@ test('a pull request still in care is no thing waiting on the owner: the hub lis
   const summary = boardSummary(care);
   assert.equal(summary.stands.counts.gates, 1);
   assert.equal(summary.stands.counts.owner, 2);
-  assert.equal(summary.items.length, 2);
-  assert.equal(summary.stops, 1, 'the engine is off with work left, which the first screen lists as a stop');
-  assert.equal(summary.waiting, 3);
+  assert.equal(listed(e, care), 2);
+  assert.equal(summary.stops, 1, 'the engine is off with work left, which is a stop');
   assert.match(machineStands([summary], 'box').head, /3 things wait on you/);
 }));
 
@@ -165,9 +170,8 @@ test("what stops a board is counted by the tool in the board's summary and in th
   e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
   e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: off });
   const summary = boardSummary(off);
-  assert.equal(summary.items.length, 1);
+  assert.equal(listed(e, off), 1);
   assert.equal(summary.stops, 1, 'the engine is off with work left');
-  assert.equal(summary.waiting, 2, 'the question and the engine that is off with work left');
   assert.match(machineStands([summary], 'box').head, /2 things wait on you/);
 }));
 
@@ -177,8 +181,7 @@ test('a board that holds only proposed tasks of the owner says they wait on him 
     e.ok(['add', 'Post the cheque', '--for', 'owner', '--plain', 'Only you can post it.', '--why', 'the account'], { cwd: dir });
     e.ok(['add', 'Sign the lease', '--for', 'owner', '--plain', 'Only you can sign it.', '--why', 'the flat'], { cwd: dir });
     const summary = boardSummary(dir);
-    assert.deepEqual(summary.items.map((x) => [x.kind, x.proposed]), [['task', true], ['task', true]]);
-    assert.equal(summary.waiting, 2);
+    assert.equal(listed(e, dir), 2);
     assert.equal(summary.stands.counts.owner, 2);
     const m = machineStands([summary], 'box');
     assert.equal(m.line, 'box stands on the owner: 2 things', name);

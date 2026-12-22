@@ -54,7 +54,7 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
-const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_engine', '_exec']);
+const KEEPS_RUNNING = new Set(['hub', 'hook', '_engine', '_exec']);
 if (!PROCESSES) await prepareAll();
 
 function setEnv(next) {
@@ -787,7 +787,7 @@ export async function stopByCommand(e, child, args, opts, ms = PATIENCE) {
 
 export async function stopServer(e, child, ms) {
   if (child.exitCode != null || child.signalCode != null) return;
-  await stopByCommand(e, child, ['serve', '--stop'], undefined, ms);
+  await stopByCommand(e, child, ['hub', '--stop'], undefined, ms);
 }
 
 // A shared record started before its folder ignored events/: git still tracks its event files.

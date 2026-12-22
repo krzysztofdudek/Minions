@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile } from './helpers.mjs';
-import { boardSummary } from '../lib/hub.mjs';
+import { engineLockDir } from '../lib/engine.mjs';
 
 const board = (e) => e.json(['board']);
 const started = (e, args) => e.ok(['dispatch', ...args]).match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -18,6 +18,14 @@ function setup(e) {
 function report(e, no, wt, card) {
   commitFile(wt, `f${card}.txt`, 'x\n', `${card}: done`);
   e.ok(['report', `B${no}`, '--done', 'all'], { cwd: wt });
+}
+
+// a live engine of a hub holds the board
+function driven(dir) {
+  const lock = engineLockDir(dir);
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
 }
 
 test('handed out: a batch a session dispatched is running, led by that session, in board --json and in next, and never waits for the engine', withEnv({}, async (e) => {
@@ -71,7 +79,7 @@ test('handed out: a dispatch in the owner\'s words is led by the session that re
   assert.deepEqual(board(e).handed.map((x) => x.session), ['console-a']);
 }));
 
-test('handed out: the engine leads when it is on and a server runs it, and a session\'s batch stays named as its own', withEnv({}, async (e) => {
+test('handed out: the engine leads when it is on and a hub runs it, and a session\'s batch stays named as its own', withEnv({}, async (e) => {
   setup(e);
   started(e, ['1']);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'a stand-in']);
@@ -79,22 +87,8 @@ test('handed out: the engine leads when it is on and a server runs it, and a ses
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.equal(board(e).board.lead.who, 'session');
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid, url: 'http://127.0.0.1:1/' }));
+  driven(e.dir);
   const s = board(e);
   assert.deepEqual(s.board.lead, { who: 'engine', sessions: [] });
   assert.deepEqual(s.handed.map((x) => x.batch), ['B1']);
-}));
-
-test('handed out: the hub says who leads by the same answer as the board page, never by who wrote the last event', withEnv({}, async (e) => {
-  setup(e);
-  const lead = () => boardSummary(e.dir).lead;
-  e.ok(['owed', 'jira', 'enter:ready', 'Select {key}', '--words', 'the table']);
-  e.ok(['add', '--tag', 'feature:work', 'owed', '--plain', 'You would get it.', '--ref', 'jira:A-1'], { env: { MINIONS_BY: 'console' } });
-  e.ok(['accept', '3', '--words', 'take it']);
-  assert.deepEqual([lead().who, lead().line], [null, 'nobody']);
-  const wt = started(e, ['1']);
-  assert.deepEqual([lead().who, lead().line], ['lead', 'lead at the console']);
-  assert.ok(lead().at);
-  report(e, 1, wt, 1);
-  assert.equal(lead().line, 'nobody');
 }));

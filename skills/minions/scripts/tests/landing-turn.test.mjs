@@ -10,7 +10,7 @@ function drive(e) {
   const dir = path.join(e.dir, '.minions', 'local', 'engine.lock');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'owner'), `${process.pid}\n${new Date().toISOString()}\nengine\n`);
-  fs.writeFileSync(path.join(dir, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'serve', url: null, parent: null }));
+  fs.writeFileSync(path.join(dir, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: null }));
 }
 
 function board(e, check = 'process.exit(0)\n') {

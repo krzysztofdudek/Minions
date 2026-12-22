@@ -6,7 +6,7 @@ import { withEnv, explainFailure } from './helpers.mjs';
 import { engineDriver } from '../lib/engine.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 import { boardKey } from '../lib/boards.mjs';
-import { raw, state, startHub, stopHub, until, home, board, column, hubsText } from './hub-drive-kit.mjs';
+import { startHub, stopHub, until, home, board, column, hubsText } from './hub-drive-kit.mjs';
 
 // the ceiling the specification sets for the engine and the hub (13 Tests)
 const CEILING_MB = 500;
@@ -100,7 +100,6 @@ test('the engine and the hub, run through a day\'s worth of work on a test board
   const hubs = [];
   const hub = await startHub(e, h);
   hubs.push({ name: 'of the day', ...hub });
-  const key = boardKey(dir);
   const s = sampler(hub.child.pid, dir);
   try {
     await until('the hub drives the board', () => engineDriver(dir)?.parent === hub.child.pid);
@@ -114,13 +113,11 @@ test('the engine and the hub, run through a day\'s worth of work on a test board
       }
       await until(() => `the work of hour ${hour} lands\n${hubsText(hubs)}`, () => nos.every((no) => column(e, dir, no) === 'done'));
       landed += nos.length;
-      assert.equal((await raw(hub.url, '/state?scan')).status, 200);
-      assert.equal((await raw(hub.url, `/b/${key}/state`)).status, 200);
       await s.one();
     }
     assert.equal(landed, HOURS * LANDINGS_AN_HOUR);
     assert.ok(cards.length >= HOURS * EVENTS_AN_HOUR * 0.3, `the day filed ${cards.length} cards`);
-    assert.equal((await state(hub.url)).boards.find((x) => x.name === 'day')?.engine?.process, engineDriver(dir)?.pid);
+    assert.equal(engineDriver(dir)?.parent, hub.child.pid);
   } finally {
     s.stop();
     await stopHub(e, h, hub.child);

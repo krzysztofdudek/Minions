@@ -111,14 +111,18 @@ export function scopeLine(b, q) {
   return q.scope ? `the answer will hold for: ${b.scopeCardNumbers(q.scope).join(' ')}` : null;
 }
 
-// what a question gives him to look at, an exhibit with where its file lies on this machine
+// where the file of an exhibit lies on this machine: its own copy, or the one a sync brought
+export function exhibitAt(ctx, x) {
+  const file = exhibitFile(ctx.root, x);
+  return file ? `at ${file}` : 'not on this machine';
+}
+
 export function lookLine(ctx, q) {
   const cards = [...ctx.board().cards.values()];
   const at = (l) => {
     if (!l.exhibit) return lookWords(l);
     const x = cards.flatMap((c) => c.exhibits).findLast((y) => y.file === l.exhibit);
-    const file = x && exhibitFile(ctx.root, x);
-    return `${lookWords(l)}, ${file ? `at ${file}` : 'not on this machine'}`;
+    return `${lookWords(l)}, ${x ? exhibitAt(ctx, x) : 'not on this machine'}`;
   };
   return `to look at: ${q.look.map(at).join(' · ')}`;
 }

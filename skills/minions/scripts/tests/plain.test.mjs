@@ -5,7 +5,6 @@ import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, parts, probeScript } from './helpers.mjs';
 import { plainProblem, readsEnglish, ownerReadsEnglish } from '../lib/plain.mjs';
 import { append } from '../lib/store.mjs';
-import { boardSummary } from '../lib/hub.mjs';
 
 const PLAIN = 'Twoje zdjęcia znikają po powrocie do listy, więc ich szukasz od nowa.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -147,23 +146,20 @@ test("the worker and reviewer briefs say how to write the plain line and quote t
   assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
 }));
 
-test("an idea waiting for the owner carries its plain line to the owner's list, the board and the hub's items", withEnv({ git: false }, (e) => {
+test("an idea waiting for the owner carries its plain line to the owner's list and the board", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
-  assert.deepEqual(boardSummary(e.dir).items.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  assert.deepEqual(e.json(['board']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 
-test("an idea on For you carries the reason its agent gave, from the owner list to the hub's items", () => {
+test("an idea on For you carries the reason its agent gave, from the owner list to the state", () => {
   const root = path.join(import.meta.dirname, '..');
   const views = fs.readFileSync(path.join(root, 'lib', 'views.mjs'), 'utf8');
-  const hub = fs.readFileSync(path.join(root, 'lib', 'hub.mjs'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
   assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
   assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, told, about, gist \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(hub, /lookParts, branch, why, plains, touches, today, will, alters, builds, branches, told, about, gist \}\) => \(/);
-  assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
 });
 
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {

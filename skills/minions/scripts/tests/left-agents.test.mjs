@@ -44,10 +44,10 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
 }
 `;
   try {
-    const left = suite('leaves.test.mjs', `import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\n${leave(['_exec', 'A2'], {})}${leave(['a worker whose wrapper is gone'], { MINIONS_AGENT: 'x-A2' })}${leave(['_engine', '--once'], {})}${leave(['minions.mjs', 'serve'], {})}`);
+    const left = suite('leaves.test.mjs', `import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\n${leave(['_exec', 'A2'], {})}${leave(['a worker whose wrapper is gone'], { MINIONS_AGENT: 'x-A2' })}${leave(['_engine', '--once'], {})}${leave(['minions.mjs', 'hub'], {})}`);
     assert.equal(pids().length, 4, left.all);
     assert.equal(left.code, 1, left.all);
-    assert.match(left.all, /^engines or servers started by this run are still alive in the dev container:$/m);
+    assert.match(left.all, /^engines or hubs started by this run are still alive in the dev container:$/m);
     assert.match(left.all, new RegExp(`^${pids()[2]} .*idle\\.mjs _engine --once$`, 'm'));
     assert.match(left.all, new RegExp(`^${pids()[3]} .*idle\\.mjs minions\\.mjs serve$`, 'm'));
     const [, listed] = left.all.split('agents started by this run are still alive in the dev container:\n');

@@ -148,7 +148,7 @@ import path from 'node:path';
 import { withEnv, script, commitFile } from '../helpers.mjs';
 import { testClock } from '../../lib/clock.mjs';
 test('a card is filed after a while', withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'serve', '--check', \`fast=\${script(e, 'check.mjs', 'process.exit(0)')}\`]);
+  e.ok(['init', 'the goal', '--words', 'hub', '--check', \`fast=\${script(e, 'check.mjs', 'process.exit(0)')}\`]);
   commitFile(e.dir, 'events.md', 'the events of the day');
   fs.writeFileSync(path.join(e.dir, 'asked.jsonl'), '{}');
   testClock.shift(1000);
@@ -158,11 +158,11 @@ test('a card is filed after a while', withEnv({}, async (e) => {
   'programs/planted-clean.test.mjs': `import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { SCRIPT, track } from '../helpers.mjs';
-import { serveUntilUrl } from '../engine-kit.mjs';
-test('a server', async () => {
-  track(spawn(process.execPath, [SCRIPT, 'serve']));
+import { hubUntilUrl } from '../engine-kit.mjs';
+test('a hub', async () => {
+  track(spawn(process.execPath, [SCRIPT, 'hub']));
   await new Promise((r) => setTimeout(r, 5));
-  await serveUntilUrl;
+  await hubUntilUrl;
 });
 `,
   'contracts/planted/clean.test.mjs': `import { test } from 'node:test';

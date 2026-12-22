@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { watchEvents } from '../lib/watch.mjs';
 import { makeLeadSender, sendToThread, LEAD_SEND } from '../lib/leadthread.mjs';
-import { boardSummary } from '../lib/hub.mjs';
 
 
 function ask(e, text, env) {
@@ -244,7 +243,7 @@ test('the lead.silent setting of the board sets the hour: ten minutes of silence
   assert.match(sends[1], /Which font/);
 }));
 
-test("the board's state and the hub's summary show since when the lead is silent and how many things wait for it, and show nothing once the lead runs a command", withEnv({}, async (e) => {
+test("the board's state shows since when the lead is silent and how many things wait for it, and shows nothing once the lead runs a command", withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');
@@ -254,8 +253,6 @@ test("the board's state and the hub's summary show since when the lead is silent
   assert.equal(quiet.waiting, 0, 'the message went, so nothing waits');
   ask(e, 'Which font should the invoice use?');
   assert.equal(e.json(['board']).board.silence.waiting, 1, 'one thing waits for the lead');
-  assert.deepEqual(boardSummary(e.dir).silence, { since: quiet.since, waiting: 1 });
   e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   assert.equal(e.json(['board']).board.silence, null, 'a command of the lead ends the silence');
-  assert.equal(boardSummary(e.dir).silence, null);
 }));

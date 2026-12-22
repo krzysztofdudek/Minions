@@ -44,15 +44,12 @@ test('engine: an agent that runs past its timeout is stopped and recorded as tim
   await settle(e);
 }));
 
-test('engine off: serve --drive needs the owner and a worker runner; engine on is refused without one', withEnv({}, (e) => {
+test('engine off: engine on is refused without a worker runner, and nothing is started', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const r = e.run(['engine', 'on', '--words', 'go']);
   assert.equal(r.code, 1);
   assert.match(r.err, /try: minions runner preset <t3\|t3-workflow>/);
-  const d = e.run(['serve', '--drive', '--words', 'go', '--port', '0']);
-  assert.equal(d.code, 1);
-  assert.match(d.err, /the engine needs a worker runner/);
-  assert.equal(e.run(['serve', '--drive']).code, 1);
+  assert.match(r.err, /the engine needs a worker runner/);
   e.ok(['add', '--tag', 'feature:work', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.equal(tick(e), '');
   assert.equal(of(e, 'batch.open').length, 0);

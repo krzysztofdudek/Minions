@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
 
 const PLAIN = 'You would read the whole analysis on the card.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -74,19 +73,4 @@ test('a brief gives a document whole when it fits its budget, and otherwise its 
   assert.match(third, /^3 · third.*\n {3}document, its first part:\n {3}line 0 of/);
   assert.match(third, /\n {3}… \d+ more characters: minions show 3 --doc\n {3}done when:/);
   assert.doesNotMatch(third.slice(0, third.indexOf('done when')), /line 119/);
-}));
-
-test("the card state carries a card's document as written", withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  const evil = '# Title\n\n<script>alert(1)</script> and <img src=x onerror=alert(2)>\n\n[click](javascript:alert(3)) and [ok](https://example.com/a?b=1&c=2)';
-  e.ok(['add', 'with a document', '--doc', '-', '--words', 'w'], { input: evil });
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  try {
-    const card = (await (await fetch(`http://127.0.0.1:${port}/state?card=1`)).json()).card;
-    assert.equal(card.doc, evil);
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
 }));
