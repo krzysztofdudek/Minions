@@ -297,7 +297,8 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
   }
   for (const card of done) {
     for (const x of broughtCriteria(b, card, along)) {
-      if (hasTest(b, x.owner, x.index) || placed.some((p) => p.owner.id === x.owner.id && p.index === x.index)) continue;
+      // no check reads the outcome of each test, so no name could prove it: a test by command does
+      if (hasTest(b, x.owner, x.index) || placed.some((p) => p.owner.id === x.owner.id && p.index === x.index) || !namingCheck(b, x.owner, x.index)) continue;
       const key = criterionKey(x.owner, x.index);
       refuse(`card ${card.no} brings [run] ${x.index + 1} of requirement ${x.owner.no} ("${x.owner.criteria[x.index].text.slice(0, 80)}"), and no test is named on it: name the tests that prove it under card ${card.no}'s "tests": {"${key}": ["<test>", …]}`);
     }
