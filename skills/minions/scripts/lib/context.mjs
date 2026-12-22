@@ -10,6 +10,7 @@ import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, pro
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
+import { matterBatch } from './ownfolder.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -171,9 +172,11 @@ export class Ctx {
   }
 
   batchHere() {
+    const b = this.board();
+    const matter = b.openBatches().find((x) => matterBatch(x) && !insidePath(this.root, x.worktree) && insidePath(this.cwd, x.worktree));
+    if (matter) return matter;
     const top = topLevel(this.cwd);
     if (!top) return null;
-    const b = this.board();
     return b.openBatches().find((x) => !x.here && x.worktree && samePath(x.worktree, top)) ?? null;
   }
 
@@ -184,7 +187,7 @@ export class Ctx {
     const mark = String(this.env.MINIONS_AGENT ?? '');
     const writer = mark.slice(0, mark.lastIndexOf('-'));
     if (writer && (writer === writerId(this.root) || b.events.some((e) => splitId(e.id)[0] === writer))) return mark.slice(writer.length + 1);
-    const batches = [...b.batches.values()].filter((x) => !x.here);
+    const batches = [...b.batches.values()].filter((x) => !x.here || matterBatch(x));
     const reviews = [...b.reviews.values()];
     const names = this.env.MINIONS_ROOT && !samePath(this.env.MINIONS_ROOT, this.root) ? [] : [this.args.get('by'), this.env.MINIONS_BY].filter((n) => n && !['lead', 'console', 'owner'].includes(n));
     const name = byName ? names.find((n) => batches.some((x) => x.workers.includes(n)) || reviews.some((r) => r.reviewer === n)) : null;

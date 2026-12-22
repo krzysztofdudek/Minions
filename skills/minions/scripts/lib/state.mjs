@@ -918,6 +918,9 @@ export class Board {
         } else if (c.by === 'run' && this.leafUntested(card, i)) {
           ok = false;
           detail = { untested: this.leafUntested(card, i) };
+        } else if (c.by === 'run' && isMatter(card) && ['show', 'record'].includes(card.landed?.result)) {
+          ok = true;
+          detail = { report: this.reportSaid(card) };
         } else if (c.by === 'run') {
           const check = c.check || landCheck;
           const r = this.runOk(card, check);
