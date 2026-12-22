@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, git, commitFile } from './helpers.mjs';
+import { listsResults, withEnv, script, git, commitFile } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 import { breaksOf } from '../lib/breaks.mjs';
 
@@ -220,9 +220,10 @@ test('add --kind requirement --with <card> files a new requirement that holds no
 
 test('the release gate does not read a criterion a partly landed change touches as no longer proven, and a reviewer of its landed card reads the earlier text', withEnv({}, (e) => {
   board(e);
-  commitFile(e.dir, 'tax.txt', 'ok\n', 'the tax line');
+  listsResults(e);
+  commitFile(e.dir, 'results.txt', 'passed the tax\n', 'the tax line');
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Tax.', '--c', '[run] the tax test passes', '--words', 'agreed']);
-  e.ok(['probe', '1', probeScript(e, 'tax.test.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('tax.txt') && fs.readFileSync('tax.txt', 'utf8').trim() === 'ok' ? 0 : 1);\n"), '--criterion', '1']);
+  e.ok(['probe', '1', '--test', 'the tax', '--criterion', '1']);
   e.ok(['add', 'the tax line', '--from', '1', '--plain', 'Line.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
@@ -231,8 +232,8 @@ test('the release gate does not read a criterion a partly landed change touches 
   task(e, 'tax in euro');
   task(e, 'tax in pounds');
   e.ok(['edit', '1', '--replace-c', '[run] the tax test passes in every currency', '--with', '3', '--with', '4', '--words', 'każda waluta']);
-  commitFile(e.dir, 'tax.txt', 'euro\n', 'the tax line in euro');
-  const runs = () => e.events().filter((x) => x.do === 'run' && x.probe).length;
+  commitFile(e.dir, 'results.txt', 'failed the tax\n', 'the tax line in euro');
+  const runs = () => e.events().filter((x) => x.do === 'run' && x.asked).length;
   const ran = runs();
   const before = e.run(['gate']);
   assert.doesNotMatch(before.out, /no longer proven/, before.out);

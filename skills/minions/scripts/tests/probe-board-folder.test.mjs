@@ -68,33 +68,26 @@ test('a standing probe that names a script of the board folder by its full path 
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 0);
 }));
 
-test('a reviewer finding whose probe names a script of the board folder by its full path becomes a card without the probe, and no probe is recorded', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  writeProbeFile(e, 'V1/safe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('safe.txt') ? 0 : 1);\n");
-  const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: `node ${path.join(e.dir, '.minions', 'probes', 'V1', 'safe.mjs')}` }], covered: 'everything' }));
-  const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
-  assert.match(out, /"unsafe": the probe names a file of the board's folder/);
-  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
-}));
-
-test('a reviewer finding whose probe names a script of the board folder by a relative path outside the probes folder runs from the board root, and a script that exits 0 confirms nothing', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'check.mjs'), 'process.exit(0)\n');
-  const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: 'node .minions/check.mjs' }], covered: 'everything' }));
-  const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
-  assert.match(out, /"unsafe": its probe passes \(R\d+\): it becomes a card, not a blocker/);
-  assert.doesNotMatch(out, /confirmed finding/);
-}));
+for (const [what, inFolder] of [['by its full path', (e) => path.join(e.dir, '.minions', 'probes', 'V1', 'safe.mjs')], ['by a relative path', () => '.minions/check.mjs']]) {
+  test(`a blocking reviewer finding whose command names a script of the board folder ${what} is refused, whatever the script would say, and nothing is recorded`, withEnv({}, (e) => {
+    e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+    e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+    const wt = wtOf(e.ok(['dispatch', '1']));
+    commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+    e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+    const v1 = e.ok(['review', 'B1']);
+    for (const exit of [0, 1]) {
+      writeProbeFile(e, 'V1/safe.mjs', `process.exit(${exit})\n`);
+      fs.writeFileSync(path.join(e.dir, '.minions', 'check.mjs'), `process.exit(${exit})\n`);
+      fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ done: ['[see] it is settled'], plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, breaks: { card: 1, quote: 'it is safe' }, probe: `node ${inFolder(e)}` }], covered: 'everything' }));
+      const before = e.events().length;
+      const out = e.run(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
+      assert.equal(out.code, 1, out.all);
+      assert.match(out.err, /"unsafe" blocks, and its command (names|runs) .*(safe|check)\.mjs, (a file outside the checkout it judges|which cannot be found)/);
+      assert.equal(e.events().length, before);
+    }
+  }));
+}
 
 test('a standing probe that names a script of the board folder outside the probes folder, by a relative or a full path, is refused on the probe command and on filing, and records no file', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
@@ -115,18 +108,4 @@ test('a standing probe that names a script of the board folder outside the probe
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
   writeProbeFile(e, 'x-red.mjs', 'process.exit(1)\n');
   assert.match(e.ok(['probe', '1', 'node {probes}/x-red.mjs']), /^P1 guards card 1: red now/m);
-}));
-
-test('a confirmed reviewer finding whose probe names a script of the board folder outside the probes folder is filed without a guard probe, even when that probe fails', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'check.mjs'), 'process.exit(1)\n');
-  const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ done: ['[see] it is settled'], plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, breaks: { card: 1, quote: 'it is safe' }, probe: 'node .minions/check.mjs' }], covered: 'everything' }));
-  const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
-  assert.match(out, /"unsafe": the probe names a file of the board's folder, .*it is filed without its probe/);
-  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
 }));

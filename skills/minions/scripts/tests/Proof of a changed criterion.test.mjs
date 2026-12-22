@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, wtOf, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, codeOf } from './helpers.mjs';
 import { standing } from '../lib/rebase.mjs';
 
 const words = ['--words', 'tak'];
@@ -71,17 +71,16 @@ test('the result named on the earlier text of a criterion is named on the new on
   assert.match(e.ok(['show', '2']), /^ {2}1\. seen: .* · named again on the changed text: it compares cents already$/m);
 }));
 
-test('a test that is a command, set aside when its criterion changed, proves the new text once it is given again with why', withEnv({}, (e) => {
+test('the result of a check itself, set aside when its criterion changed, proves the new text once it is given again with why', withEnv({}, (e) => {
   board(e, ['[run] the tax file is there']);
-  commitFile(e.dir, 'tax.txt', 'ok\n', 'the tax');
-  const cmd = probeScript(e, 'tax.test.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('tax.txt') ? 0 : 1);\n");
-  e.ok(['probe', '2', cmd, '--criterion', '1']);
+  e.ok(['probe', '2', '--test', 'fast', '--criterion', '1']);
+  e.ok(['run', 'fast']);
   assert.equal(column(e, 2), 'delivered');
   owner(e, ['edit', '2', ...text(['[run] the tax file is there and is not empty'])]);
-  e.run(['gate']);
+  e.ok(['run', 'fast']);
   assert.equal(met(e, 2), '0 of 1 · 1 not met');
-  assert.match(e.run(['probe', '2', cmd, '--criterion', '1']).err, /P1 was named on the earlier text of \[run\] 1/);
-  assert.match(e.ok(['probe', '2', cmd, '--criterion', '1', '--why', 'it reads the file']), /^P1 is the test of \[run\] 1 of requirement 2: green on the target now/m);
+  assert.match(e.run(['probe', '2', '--test', 'fast', '--criterion', '1']).err, /"fast" was named on the earlier text of \[run\] 1/);
+  e.ok(['probe', '2', '--test', 'fast', '--criterion', '1', '--why', 'it reads the file']);
   assert.match(e.ok(['show', '2']), /^ {2}1\. seen: .* · named again on the changed text: it reads the file$/m);
   assert.equal(column(e, 2), 'delivered');
 }));

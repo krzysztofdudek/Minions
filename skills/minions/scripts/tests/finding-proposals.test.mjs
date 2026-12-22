@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, inlineScript } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -33,7 +33,7 @@ const leadNos = (o) => o.to_write_up.flatMap((x) => x.cards ?? []);
 
 test("a reviewer's finding that names what it breaks, with a probe that fails now or without one, is a defect that waits on the list of findings, not for the lead or the owner", withEnv({}, (e) => {
   const d = landedUnderRequirement(e);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, 'V1', { covered: 'all', findings: [
     finding({ probe: fail, breaks: { card: 2, quote: 'adds up every line' } }),
     finding({ title: 'a rounding cent', breaks: { requirement: 1, quote: 'its total is the sum of its lines' } }),
@@ -51,7 +51,7 @@ test("a reviewer's finding that names what it breaks, with a probe that fails no
 
 test('a beyond finding is no requirement: it becomes a task under its branch on the list of findings, and starts no work and no question', withEnv({}, (e) => {
   const d = landedUnderRequirement(e);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement', probe: fail })] });
   const out = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.match(out, /^V1 findings: 1 batch leaves the debt · 1 card filed \(3\)$/m);
@@ -79,7 +79,7 @@ test('a found entry of a worker follows the same rule: named with a failing prob
   assert.doesNotMatch(brief, /straight to Ready/);
   assert.match(brief, /^4\. Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   const out = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [
     { title: 'a credit note on a paid invoice is lost', plain: PLAIN, kind: 'defect', probe: fail, breaks: { card: 3, quote: 'a credit note lowers the total' } },
     { criteria: ['[see] it is settled'], title: 'credit notes could be printed', plain: PLAIN, kind: 'requirement', beyond: true },

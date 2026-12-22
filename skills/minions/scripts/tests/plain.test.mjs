@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, parts, probeScript } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, parts, inlineScript } from './helpers.mjs';
 import { plainProblem, readsEnglish, ownerReadsEnglish } from '../lib/plain.mjs';
 import { append } from '../lib/store.mjs';
 import { boardSummary } from '../lib/hub.mjs';
@@ -115,7 +115,7 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   commitFile(wt, 'auth.txt', 'open\n', '1: auth');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, 'V1', { findings: [{ done: ['[see] it is settled'], beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { breaks: { card: 1, quote: 'works' }, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1 }] });
   const before = e.events().length;
   const bad = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, PATIENCE, parts, probeScript } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE, parts, inlineScript } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
@@ -42,8 +42,8 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   assert.match(land(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
   assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit\.$/m);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
+  const fail = inlineScript('process.exit(1)\n');
+  const pass = inlineScript('process.exit(0)\n');
   inbox(e, 'V1', { findings: [{ breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false }] });
   assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)]).all, /finding 1 \("a vague worry"\) has no \[run\] or \[see\] criterion; give it "done": .*, or a "probe" that fails now; nothing is recorded/);
   inbox(e, 'V1', { findings: [
@@ -51,10 +51,10 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
-    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node checks/none.mjs' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
-  assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
+  assert.match(v, /"shown by nothing": its command passes \(R\d+\): it becomes a card without it/);
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the worry is answered'], unshaped: false });
   assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
   assert.equal(card(e, 4).column, 'ideas');
@@ -71,8 +71,8 @@ test('a found entry of a report arrives shaped and waits in ideas, a failing pro
   const wt = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
+  const fail = inlineScript('process.exit(1)\n');
+  const pass = inlineScript('process.exit(0)\n');
   for (const [entry, said] of [
     [{ breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye' }, /found entry 1 \("seen by eye"\) has no \[run\] or \[see\] criterion; give it "criteria": .*, or a "probe" that fails now; nothing is recorded/],
     [{ breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] }, /found entry 1 \("has criteria"\) has no \[run\] or \[see\] criterion: an \[owner\] criterion is ticked by the owner alone;/],
