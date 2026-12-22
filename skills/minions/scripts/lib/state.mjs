@@ -3112,7 +3112,7 @@ function followAll(b, e) {
 }
 
 // the writes after which a requirement may read otherwise, or a card whose work was in may be open again
-const MOVES_LEAVES = new Set(['card.edit', 'card.mark', 'card.accept', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'change', 'change.agree', 'change.hold', 'change.cut', 'change.join', 'change.part', 'change.apply', 'change.drop', 'change.rewrite']);
+export const MOVES_LEAVES = new Set(['card.edit', 'card.mark', 'card.accept', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'change', 'change.agree', 'change.hold', 'change.cut', 'change.join', 'change.part', 'change.apply', 'change.drop', 'change.rewrite']);
 
 // the tests a card named on a criterion its change brings are the requirement's once that criterion is in force
 function giveTests(b, ch, card) {
@@ -4255,7 +4255,7 @@ const HANDLERS = {
     if (!batch) return;
     batch.remote = false;
     if (e.kind !== 'busy' && e.kind !== 'waits' && e.kind !== 'known') batch.landing = null;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, ...(e.was ? { was: e.was } : {}), n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
