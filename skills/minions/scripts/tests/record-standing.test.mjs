@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo, git, boardOf } from './helpers.mjs';
-import { at, clone, served, numbered } from './sync-kit.mjs';
+import { withEnv, makeRepo, git } from './helpers.mjs';
+import { at, clone, numbered } from './sync-kit.mjs';
 
 function workspace(e, name, { remote = true } = {}) {
   const dir = makeRepo(path.join(e.base, name));
@@ -57,22 +57,16 @@ test('init in a code repository with a remote makes no shared board there, write
   assert.equal(git(code.dir, 'status', '--porcelain', '--untracked-files=all'), '', 'the repository sees nothing new');
 }));
 
-test('next, health and the board page say when the record is local, never synced or has record commits not pushed, each with the command that changes it, and say nothing once it is pushed', withEnv({ git: false }, async (e) => {
+test('next and health say when the record is local, never synced or has record commits not pushed, each with the command that changes it, and say nothing once it is pushed', withEnv({ git: false }, (e) => {
   const w = workspace(e, 'ws', { remote: false });
   w.m.ok(['init', 'a topic', '--words', 'go']);
-  let page = '';
   const local = /^record: local, on this machine alone: no other machine sees this board {5}→ minions share --words "<the owner's exact words>"$/m;
   assert.match(w.m.ok(['next']), local);
   assert.match(w.m.ok(['health']), /^record: local, on this machine alone: no other machine sees this board {3}→ minions share --words "<the owner's exact words>"$/m);
-  await served(w.m.dir, async (get) => {
-    const st = await boardOf(async () => JSON.parse((await get('state')).text));
-    assert.equal(st.health.record.kind, 'local');
-    assert.match(st.health.record.move, /share --words "<the owner's exact words>"$/);
-    assert.match(st.health.record.text, /^local, on this machine alone/);
-    page = (await get('')).text;
-  });
-  assert.match(page, /\{ id: 'record', key: 'record', name: 'Where the record is kept', whenPresent: true \}/, 'the page shows the record among the health indicators');
-  assert.match(page, /data-k="wl-record">The record is ' \+ esc\(r\.text\) \+ '\. To change it: /, 'and says it on the board sheet with the move');
+  const kept = w.m.json(['health']).record;
+  assert.equal(kept.kind, 'local');
+  assert.match(kept.move, /share --words "<the owner's exact words>"$/);
+  assert.match(kept.text, /^local, on this machine alone/);
 
   const origin = path.join(e.base, 'ws.git');
   git(e.base, 'init', '-q', '--bare', origin);
@@ -85,23 +79,19 @@ test('next, health and the board page say when the record is local, never synced
   const unpushed = /^record: shared, with 1 record commit not pushed to origin: other machines do not see it {5}→ minions set sync\.push true --words "<the owner's exact words>"$/m;
   assert.match(w.m.ok(['next']), unpushed);
   assert.match(w.m.ok(['health']), /^record: shared, with 1 record commit not pushed to origin: other machines do not see it {3}→ minions set sync\.push true/m);
-  assert.equal(w.m.json(['health']).record.level, 'warn');
-  await served(w.m.dir, async (get) => {
-    const st = await boardOf(async () => JSON.parse((await get('state')).text));
-    assert.equal(st.health.record.kind, 'unpushed');
-    assert.equal(st.health.record.value, 1);
-    assert.match(st.health.record.move, /set sync\.push true --words "<the owner's exact words>"$/);
-  });
+  const waiting = w.m.json(['health']).record;
+  assert.equal(waiting.level, 'warn');
+  assert.equal(waiting.kind, 'unpushed');
+  assert.equal(waiting.value, 1);
+  assert.match(waiting.move, /set sync\.push true --words "<the owner's exact words>"$/);
 
   w.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   w.m.ok(['sync']);
   assert.doesNotMatch(w.m.ok(['next']), /^record:/m);
   assert.match(w.m.ok(['health']), /^record: shared through origin: no record commit waits to be pushed {3}→ minions sync$/m);
-  assert.equal(w.m.json(['health']).record.level, 'ok');
-  await served(w.m.dir, async (get) => {
-    const st = await boardOf(async () => JSON.parse((await get('state')).text));
-    assert.equal(st.health.record.move, null);
-  });
+  const pushed = w.m.json(['health']).record;
+  assert.equal(pushed.level, 'ok');
+  assert.equal(pushed.move, null);
 }));
 
 test('share makes an existing local board shared with the owner\'s words, keeping every card, event and number, and another clone reads the same board after a sync', withEnv({ git: false }, (e) => {

@@ -7,6 +7,11 @@ const HELPERS = new Set(['agreedBySession', 'ruledByLead', 'beforeTracing', 'tra
 const METHODS = new Set(['events', 'older', ...[...HELPERS].filter((name) => !['of', 'started', 'workers', 'gates'].includes(name))]);
 const RECORD_PATH = /(^|[^\w.-])(\.minions\/(local\/shared\/)?events(?![\w.-])|(shared\/)?events\/[^\s/]*\.jsonl)/;
 
+// helpers.mjs's boards lose entries after init (withEnv and the Env behind it), so only board.mjs hands a test its board
+const BOARD_NAMES = new Set(['withEnv', 'Env']);
+const BOARD = /(^|\/)board\.mjs$/;
+const PLAIN_HELPERS = /(^|\/)helpers\.mjs$/;
+
 const ASK = 'ask the tool instead: show, list, or whether the call wrote';
 
 export async function check({ files: [file] }) {
@@ -20,6 +25,8 @@ export async function check({ files: [file] }) {
     if (RECORD_MODULE.test(source.name)) flag(source, `imports ${source.name.split('/').pop()}, which reads the files of the record`);
     if (source.name.startsWith('.') && !/(^|\/)lib\//.test(source.name)) {
       for (const one of source.taken) if (HELPERS.has(one.name)) flag(one, `takes the helper ${one.name}, which reads or writes the files of the record`);
+      if (!BOARD.test(source.name)) for (const one of source.taken) if (BOARD_NAMES.has(one.name)) flag(one, `takes ${one.name} from ${source.name.split('/').pop()}, whose boards lose entries after init; take withEnv from '../board.mjs'`);
+      if (PLAIN_HELPERS.test(source.name) && !source.taken.length) flag(source, 'takes the whole of helpers.mjs, which holds helpers that write into a record; name what you take');
     }
   }
   for (const { node, parent } of walk(root)) {
