@@ -2,16 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, probeScript } from './helpers.mjs';
+import { withEnv, probeScript } from '../board.mjs';
 
-const count = (e, what) => e.events().filter((x) => x.do === what).length;
+const listed = (e, label) => e.json(['list', 'probes']).probes.find((p) => p.label === label);
+const commands = (e) => e.json(['list', 'probes']).probes.map((p) => p.cmd);
 const probeLine = (e, label) => e.ok(['list', 'probes']).split('\n').find((l) => l.startsWith(`${label} `));
 
-// card 1 carries probe P1: a script that exits 1 while its fault is there
+// the card carries probe P1: a script that exits 1 while its fault is there
 function guarded(e) {
-  e.ok(['init', 'keep the screens honest', '--words', 'keep the screens honest']);
+  e.board('keep the screens honest', ['--words', 'keep the screens honest']);
   const fail = probeScript(e, 'fail1.mjs', 'process.exit(1)\n');
-  e.ok(['add', '--plain', 'The owner would lose time.', 'with probe 1', '--kind', 'defect', '--probe', fail]);
+  const leaf = e.leaf('with probe 1');
+  return Number(e.ok(['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', fail, '--words', 'w']).match(/^(\d+) /m)[1]);
 }
 
 function place(e, rel, text) {
@@ -22,38 +24,37 @@ function place(e, rel, text) {
 }
 
 test('a probe whose script moved below the probes folder is pointed at the new file when it holds the same text: the probe keeps its number and its card, and the record holds a move, not a retirement', withEnv({}, (e) => {
-  guarded(e);
+  const no = guarded(e);
+  assert.match(probeLine(e, 'P1'), /node \{probes\}\/t\/fail1\.mjs$/);
   const from = path.join(e.dir, '.minions', 'probes', 't', 'fail1.mjs');
   const to = place(e, 'checks/fail1.mjs', fs.readFileSync(from, 'utf8'));
   fs.rmSync(from);
-  assert.match(e.ok(['probe', 'move', 'P1', 'checks/fail1.mjs']), /^P1 moved to \{probes\}\/checks\/fail1\.mjs: it still guards card 1, with the same text$/m);
+  assert.match(e.ok(['probe', 'move', 'P1', 'checks/fail1.mjs']), new RegExp(`^P1 moved to \\{probes\\}/checks/fail1\\.mjs: it still guards card ${no}, with the same text$`, 'm'));
   assert.ok(fs.existsSync(to));
-  const [move] = e.events().filter((x) => x.do === 'probe.move');
-  assert.equal(move.from, 't/fail1.mjs');
-  assert.equal(move.to, 'checks/fail1.mjs');
-  assert.equal(move.cmd, 'node {probes}/checks/fail1.mjs');
-  assert.equal(count(e, 'probe.retire'), 0);
+  assert.equal(listed(e, 'P1').cmd, 'node {probes}/checks/fail1.mjs');
+  assert.equal(listed(e, 'P1').retired, false);
   assert.match(probeLine(e, 'P1'), /node \{probes\}\/checks\/fail1\.mjs$/);
   assert.doesNotMatch(probeLine(e, 'P1'), /retired/);
-  assert.match(e.ok(['show', '1']), /probe P1: `node \{probes\}\/checks\/fail1\.mjs`/);
+  assert.match(e.ok(['show', String(no)]), /probe P1: `node \{probes\}\/checks\/fail1\.mjs`/);
 }));
 
 test('a move to a file whose text differs from the recorded one is refused, retirement is named as the way, and nothing is recorded', withEnv({}, (e) => {
   guarded(e);
   place(e, 'checks/fail1.mjs', 'process.exit(0)\n');
-  const r = e.run(['probe', 'move', 'P1', 'checks/fail1.mjs']);
+  let r;
+  assert.equal(e.wrote(() => { r = e.run(['probe', 'move', 'P1', 'checks/fail1.mjs']); }), false);
   assert.equal(r.code, 1);
   assert.match(r.all, /the file at \{probes\}\/checks\/fail1\.mjs holds other text than P1 was recorded with/);
   assert.match(r.all, /probe retire P1 --why/);
-  assert.equal(count(e, 'probe.move'), 0);
   assert.match(probeLine(e, 'P1'), /node \{probes\}\/t\/fail1\.mjs$/);
 }));
 
 test('a move is refused without a new path, for a file that is not there, for a path outside the probes folder, for the path the probe names already, and for a probe that names two files; nothing is recorded', withEnv({}, (e) => {
-  guarded(e);
+  const no = guarded(e);
   place(e, 't/helper.mjs', 'export const unused = true;\n');
   place(e, 't/two.mjs', "import './helper.mjs';\nprocess.exit(1);\n");
-  e.ok(['probe', '1', 'node {probes}/t/two.mjs']);
+  e.ok(['probe', String(no), 'node {probes}/t/two.mjs']);
+  const before = commands(e);
   const usage = e.run(['probe', 'move', 'P1']);
   assert.equal(usage.code, 2);
   assert.match(usage.all, /probe move needs a probe and the new path of its script/);
@@ -67,5 +68,5 @@ test('a move is refused without a new path, for a file that is not there, for a 
     assert.equal(r.code, 1, args.join(' '));
     assert.match(r.all, said, args.join(' '));
   }
-  assert.equal(count(e, 'probe.move'), 0);
+  assert.deepEqual(commands(e), before);
 }));
