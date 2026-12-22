@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { testClock } from '../../lib/clock.mjs';
+import { readBoard } from '../../lib/boards.mjs';
+import { failuresOf } from '../../lib/failures.mjs';
 import { withEnv, commitFile, wtOf, script } from '../board.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -42,4 +44,29 @@ test('once log.days have passed the log of that day is gone, the open batch goes
   assert.ok(fs.existsSync(path.join(e.dir, '.minions', 'local', 'exhibits', String(card), 'shot.png')));
   const days = path.join(e.dir, '.minions', 'local', 'log');
   assert.deepEqual(fs.readdirSync(days).filter((n) => n !== 'swept'), []);
+}));
+
+test('the failing tests a run named are still known after its log went', withEnv({}, (e) => {
+  e.board('g', ['--check', `fast=${script(e, 'red.mjs', "console.log('not ok 1 - the sum adds up');\nfor (let i = 0; i < 60; i++) console.log('noise ' + i);\nprocess.exit(1);\n")}`]);
+  const card = e.card('one', '[see] ok');
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  e.run(['run', 'fast'], { cwd: wt });
+  testClock.shift(15 * DAY);
+  assert.match(e.ok(['show', 'R1']), /^its log went after 14 days$/m);
+  const run = [...readBoard(e.dir).runs.values()][0];
+  assert.deepEqual([...failuresOf(e.dir, run)], ['not ok the sum adds up']);
+}));
+
+test('the log of a verdict goes by the day of the verdict, not of the review\'s opening', withEnv({}, (e) => {
+  e.board('g', e.passing());
+  const card = e.card('one', '[run] ok', ['--class', 'critical']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const code = /--code (\S+)/.exec(e.ok(['review', 'B1']))[1].replace(/[^a-z0-9]+$/i, '');
+  testClock.shift(3 * DAY);
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'all of it', not_covered: 'none' }));
+  e.ok(['verdict', 'V1', '--code', code]);
+  testClock.shift(12 * DAY);
+  assert.match(e.ok(['show', 'V1']), /^log:$/m);
 }));

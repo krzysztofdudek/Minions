@@ -1069,7 +1069,7 @@ export async function cmdHub(ctx) {
   const sweep = () => {
     for (const root of hub.boards()) {
       try {
-        sweepLogs(root, rootCtx(root).board().config.get('log.days'));
+        sweepLogs(root, rootCtx(root).board());
       } catch (e) {
         say(`${path.basename(root)}: the logs were not cleared: ${e.message.split('\n')[0]}`);
       }

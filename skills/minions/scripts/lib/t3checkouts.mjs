@@ -1,4 +1,4 @@
-import { agentLogPath, findLog } from './logs.mjs';
+import { agentLogPath, agentText } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, worktreeList, dirtyFiles } from './git.mjs';
@@ -12,15 +12,6 @@ import { realMs } from './clock.mjs';
 const T3_CHECKOUT = /^t3-[0-9a-f]+-[0-9a-f]+$/;
 // a T3 agent's log is a few short lines that end with its thread; a longer log belongs to another runner
 const LOG_LIMIT = 256 * 1024;
-
-function logText(file) {
-  try {
-    if (fs.statSync(file).size > LOG_LIMIT) return '';
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return '';
-  }
-}
 
 function finalHere(text) {
   return text.split('\n').some((l) => l.includes('"minions":"checkout"') && /"state":"(removed|none)"/.test(l));
@@ -133,7 +124,7 @@ function lineOf(a, r) {
 export function endedCheckout(ctx, a) {
   // a visit's checkout is the visit's own, and dropVisitCheckout removes it
   if (a.checkout) return null;
-  const text = logText(agentLogPath(ctx.root, a));
+  const text = agentText(ctx.root, a, LOG_LIMIT);
   if (finalHere(text)) return null;
   const r = dropEnded(ctx, a, text);
   if (!r) return null;
@@ -146,9 +137,9 @@ export function sweepT3Checkouts(ctx) {
   let removed = 0;
   let stays = 0;
   for (const a of b.agents.values()) {
-    if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a) || !findLog(ctx.root, `A${a.first}.log`)) continue;
-    const text = logText(agentLogPath(ctx.root, a));
-    if (finalHere(text)) continue;
+    if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a)) continue;
+    const text = agentText(ctx.root, a, LOG_LIMIT);
+    if (!text || finalHere(text)) continue;
     const r = dropEnded(ctx, a, text);
     if (!r) continue;
     writeOutcome(ctx, a, r, text);

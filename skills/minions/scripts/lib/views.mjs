@@ -1,7 +1,7 @@
 
 import { runLogFile } from './carried.mjs';
 import { readText } from './util.mjs';
-import { agentLogPath, findLog, goneText, logOf, reportLog, siftLog } from './logs.mjs';
+import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend } from './shipping.mjs';
@@ -746,7 +746,7 @@ function logLines(ctx, batches, cards = []) {
   const reviews = batches.flatMap((x) => b.batchReviews(x));
   const refs = new Set([...ids, ...reviews.map((r) => r.id)]);
   const entries = [
-    ...[...b.runs.values()].filter((r) => ids.has(r.batch) || refs.has(r.review)).map((r) => [r, `R${r.first}.log`, `R${r.no}`]),
+    ...[...b.runs.values()].filter((r) => ids.has(r.batch) || refs.has(r.review) || r.group?.some((id) => ids.has(id))).map((r) => [r, `R${r.first}.log`, `R${r.no}`]),
     ...[...b.agents.values()].filter((a) => refs.has(a.ref)).map((a) => [a, `A${a.first}.log`, `A${a.no}`]),
     ...reviews.filter((r) => r.verdict).map((r) => [r, `V${r.first}.log`, `V${r.no}`]),
     ...batches.flatMap((x) => x.reports.map((r) => [r, reportLog(x, r), `report of B${x.no}`])),
@@ -2250,7 +2250,6 @@ export function feedLine(b, e) {
       break;
     }
     case 'agent.gone': text = `${L(e.agent)}: T3 no longer has its thread, so a fresh worker takes its batch once something new comes`; level = 'warn'; break;
-    case 'agent.settle': text = `${L(e.agent)} ${e.ok ? 'thread settled' : `thread not settled${e.said ? `: ${cut(e.said, 120)}` : ''}`}`; level = e.ok ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;

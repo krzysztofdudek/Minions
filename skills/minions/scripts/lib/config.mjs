@@ -106,7 +106,6 @@ export const PATTERNS = [
   [/^runner\.(worker|reviewer)\.timeout$/, { def: 7200, type: 'int' }],
   [/^runner\.(worker|reviewer)\.session$/, { def: 'local', values: ['local', 'remote'] }],
   [/^runner\.(worker|reviewer)\.limit$/, {}],
-  [/^runner\.(worker|reviewer)\.settle$/, {}],
   [/^runner\.(worker|reviewer)\.stop$/, {}],
 ];
 

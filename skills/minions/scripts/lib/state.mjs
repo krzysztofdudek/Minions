@@ -4380,7 +4380,7 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, machine: e.machine ?? null,
+      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
       asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
@@ -4396,6 +4396,7 @@ const HANDLERS = {
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;
     r.log = e.log ?? r.log;
+    r.failing = Array.isArray(e.failing) ? e.failing : r.failing;
     r.endN = e.n;
     r.endAt = e.at;
     r.endCommit = e.commit ?? null;
@@ -4422,7 +4423,7 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
+    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
     // an older verdict left its drift entries and doubts to the calls opened after it, or asked them of the owner at once
     if (e.entries) {
       r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
@@ -4643,10 +4644,6 @@ const HANDLERS = {
   'agent.gone'(b, e) {
     const a = b.agents.get(e.agent);
     if (a) a.gone = { thread: e.thread ?? null, n: e.n, at: e.at };
-  },
-  'agent.settle'(b, e) {
-    const a = b.agents.get(e.agent);
-    if (a) a.settled = { ok: !!e.ok, thread: e.thread ?? null, said: e.said ?? null, n: e.n, at: e.at };
   },
   'remote.down'(b, e) {
     const key = e.repo ?? '';
