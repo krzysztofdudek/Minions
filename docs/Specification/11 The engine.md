@@ -149,13 +149,13 @@ The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name), `MINION
 The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those three variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
 An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/agents/` whose agent is no longer running.
 The end of that agent is still recorded as before.
-Output goes to `local/agents/<A>.log`.
+Output goes to `local/log/<day>/<A>.log`.
 An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
 Before the engine starts an agent again for the same batch or review, it stops what is left of the earlier one's process tree.
 On Windows, where a `.cmd` or `.bat` program goes through `cmd.exe`, a value that holds `"`, `%`, `^`, `&`, `|`, `<`, `>`, `!` or a line break is refused with the key it came from: no escaping of those is safe there.
 
 **What an agent's output is.**
-It is whatever the agent's program printed, kept in `local/agents/<A>.log`.
+It is whatever the agent's program printed, kept in `local/log/<day>/<A>.log`.
 It is not the record's events.
 T3 Code prints one JSON object per line: the thread and its run as they start, and at the end the status with the reply or the error.
 `runner.<role>.output` names the reader that turns those lines into messages for people; each message keeps its raw line. The readers are `t3-json` and `text`, and `text` shows each line as it is.

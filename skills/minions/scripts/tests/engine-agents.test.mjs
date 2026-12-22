@@ -7,6 +7,7 @@ import { engineCtx } from '../lib/engine.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { watchEvents } from '../lib/watch.mjs';
 import { HEAD, GO, SLOW, go, setup, tick, of, settle, budgetOfOne, openQuestions } from './engine-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
@@ -39,7 +40,7 @@ test('engine: an agent that runs past its timeout is stopped and recorded as tim
   tick(e);
   await settle(e);
   assert.match(tick(e), /A1 ended: timeout/);
-  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /stopped after 1 s \(timeout\)/);
+  assert.match(fs.readFileSync(logPath(e.dir, 'A1.log'), 'utf8'), /stopped after 1 s \(timeout\)/);
   e.ok(['engine', 'off']);
   await settle(e);
 }));
@@ -87,7 +88,7 @@ test('engine: an agent the tool stopped ends lost, even when its wrapper handed 
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const agents = path.join(e.dir, '.minions', 'local', 'agents');
   // the stop is on the agent's log before its processes are killed; a process killed on Windows can hand in exit 1 first
-  fs.appendFileSync(path.join(agents, 'A1.log'), `${JSON.stringify({ minions: 'stop', agent: 'A1', part: 'wrapper', pid: 1, why: 'B1 was cancelled: not now', under: 'test', at: new Date().toISOString() })}\n`);
+  fs.appendFileSync(logPath(e.dir, 'A1.log'), `${JSON.stringify({ minions: 'stop', agent: 'A1', part: 'wrapper', pid: 1, why: 'B1 was cancelled: not now', under: 'test', at: new Date().toISOString() })}\n`);
   fs.writeFileSync(path.join(agents, 'A1.result.json'), `${JSON.stringify({ exit: 1, signal: null, timedOut: false, secs: 0.5 })}\n`);
   e.ok(['engine', 'off']);
   assert.match(tick(e), /A1 ended: lost/);

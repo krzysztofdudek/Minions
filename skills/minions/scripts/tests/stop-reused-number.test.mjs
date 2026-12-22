@@ -7,6 +7,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { NEXT } from '../lib/store.mjs';
 import { stopAgentTree, agentPidFile } from '../lib/runners.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 function idle() {
   return spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
@@ -38,7 +39,7 @@ test('stop: a process that got the number of an agent which had already ended is
     stopAgentTree(before.ctx, before.a, 'the test stops it', { run: false });
     await new Promise((r) => setTimeout(r, 500));
     assert.ok(!ended(stranger), 'a process started after the agent\'s record was written was stopped');
-    assert.ok(!fs.existsSync(before.ctx.local('agents', `A${before.a.first}.log`)), 'no stop was recorded for a process the agent did not start');
+    assert.ok(!fs.existsSync(logPath(before.ctx.root, `A${before.a.first}.log`)), 'no stop was recorded for a process the agent did not start');
 
     const now = agentOf(e, wrapperByNumber ? own.pid : null);
     fs.writeFileSync(agentPidFile(now.ctx, now.a), String(own.pid));

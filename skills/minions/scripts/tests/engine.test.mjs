@@ -7,6 +7,7 @@ import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
 import { makeLeadSender } from '../lib/leadthread.mjs';
 import { DIES, hubUntilUrl, setup, tick, of, settle, coming, matters } from './engine-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed under a running hub with no other command', withEnv({}, async (e) => {
   setup(e);
@@ -30,7 +31,7 @@ test('engine: a ready card is dispatched, worked, reported and landed under a ru
   assert.equal(of(e, 'batch.land').length, 1);
   assert.equal(of(e, 'batch.land')[0].by, 'engine');
   assert.equal(of(e, 'agent.end')[0].state, 'done');
-  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 reported: the engine lands it with the other batches that are ready\. Your part is done\./);
+  assert.match(fs.readFileSync(logPath(e.dir, 'A1.log'), 'utf8'), /B1 reported: the engine lands it with the other batches that are ready\. Your part is done\./);
 }));
 
 test('engine: a reported batch that nothing lands is landed on the next round, once its worker has ended', withEnv({}, async (e) => {

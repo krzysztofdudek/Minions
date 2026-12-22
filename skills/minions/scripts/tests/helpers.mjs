@@ -698,17 +698,23 @@ function stopsText(started) {
 function runLogs(dir) {
   const local = path.join(dir, '.minions', 'local');
   const parts = [];
-  for (const sub of ['runs', 'agents']) {
-    let names = [];
-    try {
-      names = fs.readdirSync(path.join(local, sub)).filter((n) => n.endsWith('.log')).sort();
-    } catch {}
-    for (const n of names) {
-      let text = '';
+  let days = [];
+  try {
+    days = fs.readdirSync(path.join(local, 'log'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  } catch {}
+  for (const [sub, of] of [['runs', /(^R|^\.log-).*\.log$/], ['agents', /^A.*\.log$/]]) {
+    for (const folder of [path.join(local, sub), ...days.map((day) => path.join(local, 'log', day))]) {
+      let names = [];
       try {
-        text = fs.readFileSync(path.join(local, sub, n), 'utf8');
+        names = fs.readdirSync(folder).filter((n) => of.test(n)).sort();
       } catch {}
-      parts.push(`--- ${sub}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
+      for (const n of names) {
+        let text = '';
+        try {
+          text = fs.readFileSync(path.join(folder, n), 'utf8');
+        } catch {}
+        parts.push(`--- ${sub}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
+      }
     }
   }
   return parts;
