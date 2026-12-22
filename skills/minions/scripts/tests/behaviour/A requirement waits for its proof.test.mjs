@@ -86,3 +86,56 @@ test('show and requirements name each [run] criterion with no result named on it
   assert.match(show(e, 2), /no test of its own: \[run\] 1, \[run\] 3$/m);
   assert.match(e.ok(['requirements']), /^ {2}2 · invoices add up · .*no test of its own: \[run\] 1, \[run\] 3/m);
 }));
+
+// whether a requirement under another is agreed, only proposed, put away or retired
+function under(e, how, parent) {
+  const plain = ['--kind', 'requirement', '--from', String(parent), '--plain', 'Dates show.', '--c', '[run] a date shows'];
+  if (how === 'proposed') return void e.ok(['add', `dates under ${parent}`, ...plain]);
+  const no = Number(owner(e, ['add', `dates under ${parent}`, ...plain]).match(/^(\d+) /m)[1]);
+  if (how === 'put away') owner(e, ['defer', String(no), '--why', 'later']);
+  if (how !== 'retired') return;
+  requirement(e, `the change under ${parent}`, 1, '[see] it reads well');
+  const changed = no + 1;
+  const card = Number(owner(e, ['add', '--under', `${changed}.1`, '--again']).match(/^(\d+) /m)[1]);
+  owner(e, ['edit', String(changed), '--replace-c', '[see] it reads well', '--replace-c', '[see] it reads better', '--with', String(card)]);
+  e.ok(['edit', String(card), '--under', `${changed}.2`]);
+  owner(e, ['retire', String(no), '--in', 'C1']);
+  e.ok(['done', String(card), '--note', 'built']);
+  assert.equal(column(e, no), 'dropped', show(e, no));
+}
+
+const behind = (e, no) => {
+  owner(e, ['set', 'engine.tags', 'go']);
+  return Number(owner(e, ['add', 'print the totals', '--result', 'record', '--tag', 'go', '--after', String(no), '--c', '[see] ok']).match(/^(\d+) /m)[1]);
+};
+const holder = (e, no) => show(e, no).match(/^(held by:|waiting for) .*$/gm)?.join('\n') ?? show(e, no);
+
+for (const how of ['agreed', 'proposed', 'put away', 'retired']) {
+  test(`A requirement with criteria of its own that lacks only a test says so with one ${how} under it, and so does a card that waits behind it`, withEnv({}, (e) => {
+    board(e);
+    requirement(e, 'totals add up', 1, '[run] every total adds up');
+    under(e, how, 2);
+    assert.match(waits(e, 2) ?? show(e, 2), /^waits for a test named on criterion 1 → .* probe 2 --test/);
+    assert.match(holder(e, behind(e, 2)), /probe 2 --test/);
+  }));
+
+  test(`A requirement with no criteria waits for the agreed requirements under it, with one ${how} beside the one that lacks its test`, withEnv({}, (e) => {
+    board(e);
+    owner(e, ['add', 'invoices', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices work.']);
+    requirement(e, 'totals add up', 2, '[run] every total adds up');
+    under(e, how, 2);
+    assert.equal(waits(e, 2), null);
+    const card = holder(e, behind(e, 2));
+    assert.match(card, how === 'agreed' ? /probe \d+ --test/ : /probe 3 --test/);
+    assert.doesNotMatch(card, /the owner/);
+  }));
+}
+
+test('A card behind a requirement three levels above the missing test is given the move for that test', withEnv({}, (e) => {
+  board(e);
+  owner(e, ['add', 'sales', '--kind', 'requirement', '--from', '1', '--plain', 'Sales work.']);
+  owner(e, ['add', 'invoices', '--kind', 'requirement', '--from', '2', '--plain', 'Invoices work.']);
+  requirement(e, 'totals add up', 3, '[run] every total adds up');
+  assert.match(waits(e, 4), /probe 4 --test/);
+  assert.match(holder(e, behind(e, 2)), /probe 4 --test/);
+}));

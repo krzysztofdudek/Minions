@@ -123,13 +123,18 @@ export class Holders {
     return held('the owner, whose own task it is');
   }
 
+  // the cards that hold a requirement: for one that holds others the agreed requirements under it, else the open work that brings its criteria, never a requirement under it
+  holdingRequirement(card, st) {
+    if (st.holds) return st.openUnder;
+    const work = st.cut.filter((c) => c.kind !== 'requirement' && !this.b.isDone(c));
+    return work.length ? work : this.b.bringingChanges(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+  }
+
   in_agreed(card) {
     const st = this.b.requirementState(card);
-    const open = st.cut.filter((c) => !this.b.isDone(c));
     if (st.changed) return held('the owner, whose agreement it waits for');
-    const waits = open.length ? open : this.b.bringingChanges(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+    const waits = this.holdingRequirement(card, st);
     if (waits.length) return this.all(waits.map((c) => this.behindCard(c)));
-    if (st.holds && st.openUnder.length) return this.all(st.openUnder.map((c) => this.behindCard(c)));
     if (card.criteria.length) return this.proofWait(card, st);
     return none('a card that brings the code to it', { move: this.ctx.cmd(`${cutForm(this.b, card.no, '…')}`) });
   }
@@ -145,12 +150,6 @@ export class Holders {
     const n = x.index + 1;
     const run = (h) => ({ ...h, move: h.move ?? this.ctx.cmd(`run ${x.check}`) });
     if (x.named) return run(this.runWait(card, x.named.check, x.named.every ? null : x.named.tests));
-    if (x.tests?.length) {
-      const red = (x.runs ?? []).filter((y) => !y.run).map((y) => y.probe);
-      const probes = red.length ? red : x.tests;
-      const h = this.due(`a green run of its test ${probes.map((p) => `P${p.no}`).join(' and ')} on ${this.b.branchOf(card.repo ?? null)}`, [this.iso(this.since(card))]);
-      return { ...h, move: this.ctx.cmd(`show P${probes[0].no}`) };
-    }
     if (x.suite) return run(this.runWait(card, x.check));
     if (x.earlier) return none(`a result named on the text of criterion ${n} as it reads now`, { move: renameMove(this.ctx.m, card, x.index) });
     return none(`a test named on criterion ${n}`, { move: this.ctx.cmd(`probe ${card.no} --test "<test name>" --criterion ${n}`) });

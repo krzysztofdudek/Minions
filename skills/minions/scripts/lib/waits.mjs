@@ -151,8 +151,10 @@ export function proofLine(ctx, card, nowMs = clockMs()) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || b.column(card) !== 'agreed') return null;
   const st = b.requirementState(card);
-  if (st.changed || st.holds || !st.lacks.length || st.cut.some((c) => !b.isDone(c)) || b.bringingChanges(card).length || b.holdsNoText(card)) return null;
-  const h = new Holders(ctx, { nowMs }).of(card);
+  if (st.changed || st.holds || !st.lacks.length || b.holdsNoText(card)) return null;
+  const holders = new Holders(ctx, { nowMs });
+  if (holders.holdingRequirement(card, st).length) return null;
+  const h = holders.of(card);
   return `waits for ${h.text}${h.move ? ` → ${h.move}` : ''}`;
 }
 
