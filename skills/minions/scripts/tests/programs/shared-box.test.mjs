@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { SCRIPT, withEnv, git, linkTool } from '../helpers.mjs';
+import { spawn, spawnSync } from 'node:child_process';
+import { SCRIPT, withEnv, git, linkTool, until } from '../helpers.mjs';
+import { pidAlive } from '../../lib/util.mjs';
+import { ownerOf } from '../../lib/marks.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
@@ -11,7 +13,7 @@ const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev
 // both stand-ins keep the containers in one file each: a container holds the labels and mounts it was made with, and sees only what lies in them
 const COMMON = `const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const state = STATE;
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(state, 'calls'), [NAME, ...args].join(' ') + '\\n');
@@ -46,8 +48,10 @@ else if (args[0] === 'ps' && args.some((a) => a.startsWith('label=suite-run'))) 
   else if (args[2].includes('Source')) console.log(box.mounts.join('\\n'));
   else console.log('2999-01-01T00:00:00Z');
 } else if (args[0] === 'start') save({ ...box, running: true });
+else if (args[0] === 'exec' && args[4].includes('SUITE_RUN')) run(args.slice(2));
 else if (args[0] === 'exec') process.exit(args.slice(6).every((p) => fs.existsSync(p) && box.mounts.some((m) => p === m || p.startsWith(m + '/'))) ? 0 : 1);
-else if (args[0] === 'rm') fs.rmSync(path.join(boxes, box.id));
+else if (args[0] === 'rm' && box) fs.rmSync(path.join(boxes, box.id));
+else if (args[0] === 'rm') fs.writeFileSync(path.join(state, 'things'), things.filter((t) => !args.includes(t[1])).map((t) => t.join(' ') + '\\n').join(''));
 else if (args[0] === 'top') {
   console.log('UID PID CMD\\nroot 1 sleep 1');
   if (fs.existsSync(path.join(state, 'busy-' + box.id))) console.log('me 42 node --test');
@@ -57,6 +61,10 @@ else if (args[0] === 'top') {
 const DEVCONTAINER = `
 if (args[0] === 'build') fs.writeFileSync(path.join(images, valuesOf('--image-name')[0]), '');
 else if (args[0] === 'up') {
+  // the real command leaves the client that started the container, which ends by no other signal than a kill
+  const client = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { detached: true, stdio: 'ignore' });
+  client.unref();
+  fs.appendFileSync(path.join(state, 'clients'), client.pid + '\\n');
   const folder = fs.realpathSync(valuesOf('--workspace-folder')[0]);
   const given = valuesOf('--id-label');
   const labels = given.length ? given : ['devcontainer.local_folder=' + folder];
@@ -99,8 +107,9 @@ function setup(e) {
     return dir;
   };
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined, GITHUB_ACTIONS: undefined });
-  const run = (dir, args = ['where.test.mjs']) => new Promise((done) => {
+  const run = (dir, args = ['where.test.mjs'], started = () => {}) => new Promise((done) => {
     const child = spawn('sh', [path.join(dir, 'scripts', 'test.sh'), ...args], { cwd: dir, env });
+    started(child);
     let all = '';
     child.stdout.on('data', (d) => { all += d; });
     child.stderr.on('data', (d) => { all += d; });
@@ -249,4 +258,128 @@ test('scripts/test.sh --program: a program of the repository runs in the same de
     assert.equal(refused.code, 2, refused.all);
     assert.match(refused.all, /^usage: scripts\/test\.sh --program /m);
   }
+}));
+
+// a test that leaves a process of its own beside it and waits until the file `go` is there
+const HANGS = `import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import { test } from 'node:test';
+test('hangs', async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+  fs.writeFileSync('started.part', JSON.stringify({ run: process.env.SUITE_RUN, folder: process.env.TMPDIR, pids: [process.pid, child.pid] }));
+  fs.renameSync('started.part', 'started');
+  while (!fs.existsSync('go')) await new Promise((r) => setTimeout(r, 50));
+  child.kill();
+});
+`;
+
+test('scripts/test.sh: the processes, the containers and the temporary folder of a run that was killed outright end with the next run in the shared dev container, and a run that still goes keeps its own', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const { state, main, copy, run, uses } = setup(e);
+  const [killed, going, next] = ['killed', 'going', 'next'].map((n) => copy(n));
+  const startedIn = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'started'), 'utf8'));
+  for (const dir of [killed, going]) fs.writeFileSync(path.join(dir, 'hangs.test.mjs'), HANGS);
+  let shell;
+  const pids = [];
+  try {
+    run(killed, ['hangs.test.mjs'], (child) => { shell = child; });
+    const goes = run(going, ['hangs.test.mjs']);
+    for (const dir of [killed, going]) {
+      await until(`the test in ${dir}`, () => fs.existsSync(path.join(dir, 'started')));
+      pids.push(...startedIn(dir).pids);
+    }
+    const [dead, living] = [startedIn(killed), startedIn(going)];
+    fs.writeFileSync(path.join(state, 'things'), `container 5ee busybox dead ${dead.run}\ncontainer 6ff busybox living ${living.run}\n`);
+    shell.kill('SIGKILL');
+    await until('the end of the shell', () => !pidAlive(shell.pid));
+    assert.ok(dead.pids.every(pidAlive), 'the processes ended with the shell, so this test shows nothing');
+
+    const r = await run(next);
+    assert.equal(r.code, 0, r.all);
+    await until('the end of the killed run', () => !dead.pids.some(pidAlive));
+    assert.equal(fs.existsSync(dead.folder), false, dead.folder);
+    assert.ok(living.pids.every(pidAlive), 'a process of the run that goes was ended');
+    assert.ok(fs.existsSync(living.folder));
+    assert.deepEqual(fs.readFileSync(path.join(state, 'things'), 'utf8'), `container 6ff busybox living ${living.run}\n`);
+    assert.equal(uses().length, 1, main);
+
+    fs.writeFileSync(path.join(state, 'things'), '');
+    fs.writeFileSync(path.join(going, 'go'), '');
+    const ended = await goes;
+    assert.equal(ended.code, 0, ended.all);
+  } finally {
+    for (const pid of pids.filter(pidAlive)) process.kill(pid, 'SIGKILL');
+  }
+}));
+
+// a process that belongs to the run `made`, with the note that run left; the owner of a run that is gone has the number of this process and another start
+const idle = (made) => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', env: { ...process.env, SUITE_RUN: made } });
+const runNumber = (n) => `${process.pid}${process.hrtime.bigint()}-${n}`;
+const noteOf = (main, pid, made, owner) => fs.writeFileSync(path.join(main, '.git', 'minions-dev-box-uses', `c1.${pid}`), JSON.stringify({ run: made, owner }));
+const goneOwner = () => {
+  const [ns, pid, start, boot] = ownerOf(process.pid).split('.');
+  return [ns, pid, Number(start) + 1, boot].join('.');
+};
+
+test('scripts/test.sh: a run whose process cannot be seen from here, as one on another machine or in another container, keeps its processes, and the next run says so; a process number taken by another process since does not count as the run', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const { main, copy, run, uses } = setup(e);
+  const one = copy('one');
+  assert.equal((await run(one)).code, 0);
+  const [ns, pid, start, boot] = ownerOf(process.pid).split('.');
+  const ended = spawnSync(process.execPath, ['-e', '']).pid;
+  const unsure = [
+    [1, [Number(ns) + 1, 1, start, boot].join('.')],
+    [2, [ns, ended, start, 'another-boot'].join('.')],
+    [ended, null],
+  ].map(([number, owner], i) => ({ number, owner, made: runNumber(i) }));
+  const taken = runNumber(9);
+  const kept = unsure.map((x) => idle(x.made));
+  const old = idle(taken);
+  try {
+    for (const x of unsure) noteOf(main, x.number, x.made, x.owner);
+    noteOf(main, pid, taken, goneOwner());
+    const r = await run(one);
+    assert.equal(r.code, 0, r.all);
+    await until('the end of the run whose number was taken', () => !pidAlive(old.pid));
+    unsure.forEach((x, i) => {
+      assert.ok(pidAlive(kept[i].pid), `a process of a run that may live was ended: ${x.owner}`);
+      assert.ok(r.all.includes(`cannot tell whether run ${x.made} still goes in the shared dev container: its processes are left alone`), r.all);
+    });
+    assert.deepEqual(uses(), ['c1.1', 'c1.2']);
+  } finally {
+    for (const child of [...kept, old]) child.kill('SIGKILL');
+  }
+}));
+
+test('scripts/test.sh: a folder of a killed run that cannot be removed is named and stops no later run', { skip: SKIP || (process.getuid?.() === 0 && 'root empties every folder') }, withEnv({ git: false }, async (e) => {
+  const { main, copy, run, uses } = setup(e);
+  const [one, two] = [copy('one'), copy('two')];
+  assert.equal((await run(one)).code, 0);
+  const made = runNumber(1);
+  const folder = `/tmp/minions-suite-${made}`;
+  const closed = path.join(folder, 'closed');
+  fs.mkdirSync(closed, { recursive: true });
+  fs.writeFileSync(path.join(closed, 'file'), '');
+  fs.chmodSync(closed, 0o500);
+  try {
+    noteOf(main, process.pid, made, goneOwner());
+    const first = await run(one);
+    assert.equal(first.code, 0, first.all);
+    assert.ok(first.all.includes(`the folder ${folder} of a killed run could not be removed: remove it by hand`), first.all);
+    assert.deepEqual(uses(), []);
+    const second = await run(two);
+    assert.equal(second.code, 0, second.all);
+    assert.doesNotMatch(second.all, /killed run/);
+  } finally {
+    fs.chmodSync(closed, 0o700);
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}));
+
+test('scripts/test.sh: the docker client that devcontainer up leaves behind ends with the start of the dev container, a shared one and one of its own', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const { state, main, copy, run } = setup(e);
+  assert.equal((await run(main)).code, 0);
+  assert.equal((await run(copy('one'))).code, 0);
+  const clients = fs.readFileSync(path.join(state, 'clients'), 'utf8').trim().split('\n').map(Number);
+  assert.equal(clients.length, 2);
+  await until('the end of the clients', () => !clients.some(pidAlive));
 }));

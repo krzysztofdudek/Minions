@@ -25,6 +25,8 @@ if [ -z "$program" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
   done
   [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: it runs in groups on the board's pushes of next, so a branch is not pushed for a run of its own; read the runs of next there (gh run list --branch next, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
+# every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
+run="$(date +%s)-$$"
 shared=
 note=
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
@@ -46,13 +48,13 @@ import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
 import { enterSharedBox } from './skills/minions/scripts/lib/shared-box.mjs';
 const dir = process.cwd();
 try {
-  const box = enterSharedBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: Number(process.argv[1]) });
+  const box = enterSharedBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: Number(process.argv[1]), run: process.argv[2] });
   if (box) console.log([box.id, box.here, box.note].join('\n'));
 } catch (e) {
   console.error(e.message);
   process.exitCode = 1;
 }
-" "$$") || exit 1
+" "$$" "$run") || exit 1
 fi
 # inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
@@ -83,7 +85,8 @@ console.log(outsideFolders(locateRoot({ cwd, env: process.env })?.root ?? null, 
     done <<EOF
 $folders
 EOF
-    devcontainer up "$@" >/dev/null
+    MINIONS_RUN="$run" devcontainer up "$@" >/dev/null
+    node --input-type=module -e "import { endClients } from './skills/minions/scripts/lib/shared-box.mjs'; endClients(process.argv[1]);" "$run"
   }
   here=$(pwd -P)
   # devcontainer exec looks its container up again on every call, and nothing in that lookup reads which folder the container holds: the run picks the running container that holds this folder once, and every later call goes to it, so its result is of this checkout's code
@@ -127,8 +130,6 @@ fi
 inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || { echo "the end of /tmp/dockerd.log, the log of the dev container'"'"'s Docker:" >&2; tail -n 60 /tmp/dockerd.log >&2 || :; exit 1; }; sleep 1; done;docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
 before=$(in_container --workspace-folder . sh -c "$inner") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
 status=0
-# every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
-run="$(date +%s)-$$"
 # the tests of this run take this folder for their temporary files, and the run removes it when it ends, so a test that fails or is stopped leaves nothing in the dev container's /tmp
 suite="/tmp/minions-suite-$run"
 # a file of this run in the machine's temporary folder, at the same path in the dev container (its /tmp is the machine's, see devcontainer.json): a probe's board there is seen inside
