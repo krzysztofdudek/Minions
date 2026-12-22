@@ -35,7 +35,7 @@ function filesOf(ctx, repo, shas) {
 }
 
 function namedOf(card) {
-  return Object.entries(card.named ?? {}).map(([k, n]) => ({ criterion: Number(k) + 1, tests: n.tests ?? [], check: n.check ?? null }));
+  return Object.entries(card.named ?? {}).map(([k, n]) => ({ criterion: Number(k) + 1, tests: n.every ? [`every item ${n.check} lists`] : n.tests ?? [], check: n.check ?? null }));
 }
 
 const changeName = (ch) => `C${ch.no}`;

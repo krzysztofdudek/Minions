@@ -41,12 +41,15 @@ function pointsOf(x) {
 
 const numbers = (ns) => (ns.length > 1 ? `criteria ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}` : `criterion ${ns[0]}`);
 
+const SHOWN = 5;
+const forItems = (about) => (about.length ? ` for ${about.slice(0, SHOWN).map((x) => `"${x}"`).join(', ')}${about.length > SHOWN ? ` and ${about.length - SHOWN} more` : ''}` : '');
+
 // what the card reads as, and for each criterion where it comes from: a criterion of a requirement, or the failing test of a defect
 export function textBrought(card, leaves) {
   const all = leaves.map((x) => ({ ...x, points: pointsOf(x) }));
   const said = all.filter((x) => x.points.length);
   const use = said.length ? said : all;
-  const names = use.map((x) => `${x.text.title ?? ''} (${x.points.length ? numbers(x.points.map((p) => p.n)) : 'no criterion yet'})`).join('; ');
+  const names = use.map((x) => `${x.text.title ?? ''} (${x.points.length ? numbers(x.points.map((p) => p.n)) : 'no criterion yet'})`).join('; ') + forItems(card.about ?? []);
   const test = card.kind === 'defect' ? card.redTest?.test ?? null : null;
   const each = use.flatMap((x) => x.points.map((p) => ({ c: p.c, from: { ref: x.ref, point: p } })));
   if (test) {

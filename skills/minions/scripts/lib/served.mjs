@@ -51,7 +51,7 @@ function endsWith(b, card, r, along) {
   return s.cut.filter((c) => c.kind !== 'requirement' && c.id !== card.id && !along.has(c.id)).every((c) => b.isDone(c));
 }
 
-const hasTest = (b, owner, index) => !!(b.namedTests(owner, index)?.tests?.length || b.testsOf(owner, index).length);
+const hasTest = (b, owner, index) => !!(b.namedTests(owner, index) || b.testsOf(owner, index).length);
 
 // the [run] criteria a card brings: those of each requirement it builds, when its landing is the one that brings the requirement into force
 export function broughtCriteria(b, card, along = new Set()) {
@@ -259,7 +259,7 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
   const placedNames = new Set(placed.flatMap((p) => p.tests.map(ownName)));
   for (const n of added) {
     if (placedNames.has(n) || renamedTo.has(n) || named.some((x) => ownName(x.test) === n)) continue;
-    const hits = pool.filter((x) => namedByText(x.owner.criteria[x.index]?.text) === n);
+    const hits = pool.filter((x) => !b.namedTests(x.owner, x.index)?.every && namedByText(x.owner.criteria[x.index]?.text) === n);
     if (!hits.length) continue;
     for (const x of hits) placed.push({ card: x.card, owner: x.owner, index: x.index, tests: [n] });
     placedNames.add(n);
@@ -278,6 +278,7 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     const check = namingCheck(b, p.owner, p.index);
     if (!check) continue;
     const before = b.namedTests(p.owner, p.index);
+    if (before?.every) refuse(`criterion ${criterionKey(p.owner, p.index)} is measured by check ${before.check} over every item of its scope, so no single test stands on it: leave ${p.tests.map((t) => `"${t}"`).join(', ')} out of "tests"`);
     const tests = [...new Set([...(before?.check === check ? before.tests : []), ...p.tests])];
     if (before?.check === check && tests.length === before.tests.length) continue;
     naming.push({ do: 'criterion.tests', card: p.owner.id, criterion: p.index, check, tests, batch: batch.id });

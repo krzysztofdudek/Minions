@@ -8,7 +8,7 @@ import { parseRef, refSystem } from './refs.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
 import { sameLine } from './state.mjs';
 import { treeIndex } from './tree.mjs';
-import { meets, canBack } from './backing.mjs';
+import { meets, canBack, measuredBy } from './backing.mjs';
 import { isTestFile } from './served.mjs';
 import { placesByFile } from './requirements.mjs';
 import { WORDS } from './sources.mjs';
@@ -58,10 +58,10 @@ function placeOf(b, ids) {
   return { top, sub: sub || null };
 }
 
-// the last run of a check that read every test's outcome, of the whole suite, on the target
+// the last run of a check that read every test's outcome, of the whole suite, on the target; what a check measures over a scope are items of it, not tests
 export function lastWholeRun(b, repo = null) {
   let last = null;
-  for (const c of b.config.checks().filter((x) => x.outcomes)) {
+  for (const c of b.config.checks().filter((x) => x.outcomes && !measuredBy(b, x.name, repo).length)) {
     for (const r of b.runsOfCheck(c.name)) {
       if (r.asked || !r.tests?.length || !b.outcomeRun(r, c.name) || (r.repo ?? null) !== (repo ?? null) || !b.onTarget(r)) continue;
       if (!last || r.n > last.n) last = r;
