@@ -26,6 +26,7 @@ import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
 import { doorOn } from './door.mjs';
+import { matterBatch } from './ownfolder.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
 import { criterionText } from './input.mjs';
@@ -419,16 +420,18 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
-  const plainOwn = batch.own && !(batch.worktree && topLevel(batch.worktree));
+  const matter = matterBatch(batch);
+  const plainOwn = matter || (batch.own && !(batch.worktree && topLevel(batch.worktree)));
   const out = [`# Worker brief · batch B${batch.no}`];
   const from = resultFrom(b, batch);
   let where = batch.branch ? `Work only in ${batch.worktree}, on branch ${batch.branch}.` : `Work only in ${batch.worktree}, a copy of ${from} as it stands.`;
-  if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
+  if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product. A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
+  else if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
-  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on a branch of its own for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
-  else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
+  if (batch.result === 'show') out.push(`Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`);
+  else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
   const catchUp = catchUpOf(ctx, batch);
   section(out, 'Catch up first', catchUp ? [catchUpText(ctx, batch, catchUp)] : []);
   const dec = decisions(b, 'worker', cards);
@@ -512,7 +515,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
-  section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  if (!matter) section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Resources your cards need', resourceLines(ctx, cards, batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), { workers: true }));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
@@ -528,7 +531,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   let k = 3;
   out.push('', '## How you work',
     ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
-    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
+    matter ? '2. A matter runs no check of the product: your report is the proof of its [run] criteria, so say in "proof" how each one is met.' : `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
     ...(holdsTool(batch) ? [`   Your checkout holds the code of this tool, and this brief names another copy of it: run every command of this brief as it stands, from your checkout, never with your checkout's own copy (${shown(copyIn(batch.worktree))}). A check runs on the code of the folder it starts in, and while an engine runs this board, a write from a copy whose code differs is refused.`] : []),
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
@@ -725,9 +728,10 @@ function knownAlready(b, cards) {
 
 function folderScope(ctx, review, batch) {
   const { changed, over } = review.folder;
-  if (over) return `${ctx.root} is too large for the tool to name what changed in it`;
-  if (!changed) return `the tool kept no record of ${ctx.root} when B${batch.no} was dispatched, so it does not name what changed in it`;
-  return changed.length ? `what changed in ${ctx.root} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${ctx.root} changed since B${batch.no} was dispatched`;
+  const dir = matterBatch(batch) ? batch.worktree : ctx.root;
+  if (over) return `${dir} is too large for the tool to name what changed in it`;
+  if (!changed) return `the tool kept no record of ${dir} when B${batch.no} was dispatched, so it does not name what changed in it`;
+  return changed.length ? `what changed in ${dir} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${dir} changed since B${batch.no} was dispatched`;
 }
 
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
