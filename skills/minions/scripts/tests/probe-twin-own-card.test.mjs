@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf, inlineScript } from './helpers.mjs';
 import { tick, of } from './engine-kit.mjs';
 import { prBoard } from './deliver-pr-kit.mjs';
 import { SAYS, writeFile, faultyProbe, otherLands, judge, standingAbout } from './probe-twin-kit.mjs';
@@ -125,8 +125,7 @@ test("a worker that replaces a reviewer's probe does not land on it: the swap an
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
   const seen = git(wt, 'rev-parse', 'HEAD');
   report([twin]);
-  writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'phone.mjs'), SAYS('phone'));
-  assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, title: 'no phone', plain: 'The page gives no phone.', why: 'nobody can call', blocks: true, probe: 'node {probes}/p/phone.mjs' }]).out, /^V1 changes: B1 back to w1/m);
+  assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, title: 'no phone', plain: 'The page gives no phone.', why: 'nobody can call', blocks: true, probe: inlineScript(SAYS('phone')) }]).out, /^V1 changes: B1 back to w1/m);
   commitFile(wt, 'contact.txt', 'contact\n', '1: contact');
   const second = { ...twin, replaces: 'P2', why: 'the phone is elsewhere' };
   assert.match(report([twin, second]).out, /^B1 reported: waits for a review/m);

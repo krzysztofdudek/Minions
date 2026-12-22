@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 import { tenseOf } from '../lib/tree.mjs';
 import { partlyLanded, textInForce } from '../lib/shipping.mjs';
@@ -59,18 +59,19 @@ test('a card is done only when every criterion it names is met: one no test stan
   assert.equal(column(e, 3), 'done');
 }));
 
-test('a card that names a criterion whose test is a command is done once that command passes on the target', withEnv({}, (e) => {
+test('a card that names a criterion proven by the result of the check itself is done once a whole run of that check ends green on the target', withEnv({}, (e) => {
   board(e);
-  results(e, ['totals passed']);
-  e.ok(['probe', '2', probeScript(e, 'tax.test.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('tax.txt') ? 0 : 1);\n"), '--criterion', '2']);
+  results(e, ['totals passed', 'rounding failed']);
+  e.run(['run', 'fast']);
+  e.ok(['probe', '2', '--test', 'fast', '--criterion', '2']);
   owner(e, ['add', '--under', '2.2']);
   e.ok(['done', '3', '--note', 'built']);
-  e.ok(['run', 'fast']);
+  e.run(['run', 'fast']);
   assert.equal(column(e, 3), 'checking');
-  assert.match(e.ok(['show', '3']), /^ {2}1\. pending: \[run\] the tax is rounded once: its test P1 green on the target$/m);
-  commitFile(e.dir, 'tax.txt', 'ok\n', 'the tax line');
-  e.run(['gate']);
-  assert.equal(column(e, 3), 'done', 'the test runs where a waiting probe of a card does');
+  assert.match(e.ok(['show', '3']), /^ {2}1\. failed: \[run\] the tax is rounded once: the result of check fast itself: failed in R\d+/m);
+  results(e, ['totals passed', 'rounding passed']);
+  e.ok(['run', 'fast']);
+  assert.equal(column(e, 3), 'done');
   assert.equal(met(e, 2), 'met on the target: 1 of 2 · 1 not met · 2 met');
 }));
 

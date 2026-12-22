@@ -776,6 +776,17 @@ export function probeScript(env, name, code, root = env.dir) {
   return `node {probes}/t/${name}`;
 }
 
+// a check then lists the results that results.txt of its folder holds, one on each line: passed, failed or skipped, then the name
+export function listsResults(env, check = 'fast') {
+  const read = script(env, 'results.mjs', "import fs from 'node:fs';\nif (fs.existsSync('results.txt')) process.stdout.write(fs.readFileSync('results.txt', 'utf8'));\n");
+  env.ok(['set', `checks.${check}.outcomes`, `command ${read}`, '--words', 'its results are read from a file']);
+}
+
+// a command that carries its whole script, as a finding of a review gives it: no file of the board or of this machine, and no quote inside that a shell would read
+export function inlineScript(code) {
+  return `node -e "import('data:text/javascript;base64,${Buffer.from(code).toString('base64')}')"`;
+}
+
 export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
 }
