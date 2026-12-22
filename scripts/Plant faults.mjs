@@ -163,7 +163,7 @@ function writeGitCounter(scratch) {
 }
 
 // Node writes its own reports when a run ends, so a run cut short would leave none: this one writes each test as it is heard of.
-// The file is run by itself, not under node --test, whose parent can give the whole file the time of one test and keep nothing of it
+// The file is run by itself, not under node --test, whose parent in Node 22 gives the whole file the time of one test and keeps nothing of it
 function writeReporter(scratch) {
   const file = path.join(scratch, 'reporter.mjs');
   fs.writeFileSync(file, `import fs from 'node:fs';
@@ -181,6 +181,40 @@ export default async function* report(events) {
 }
 `);
   return pathToFileURL(file).href;
+}
+
+// Node 22 has no limit for one test: --test-timeout is ignored for a file run by itself, and under node --test it cuts the whole file and
+// reports none of its tests. So each test is given its limit where it is declared, and its subtests take it from it
+function writeTestLimiter(scratch) {
+  const names = Object.keys(process.getBuiltinModule('node:test')).filter((k) => k !== 'default');
+  const limited = pathToFileURL(path.join(scratch, 'limited.mjs')).href;
+  fs.writeFileSync(path.join(scratch, 'limited.mjs'), `const real = process.getBuiltinModule('node:test');
+const timeout = Number(process.env.PLANTED_FAULTS_LIMIT);
+const DECLARES = new Set(['test', 'it', 'only']);
+const wrapped = new Map();
+const limited = (fn) => {
+  if (!wrapped.has(fn)) wrapped.set(fn, new Proxy(fn, {
+    apply(target, self, args) {
+      const body = args.find((a) => typeof a === 'function');
+      const name = typeof args[0] === 'string' ? [args[0]] : [];
+      const options = args.find((a) => a && typeof a === 'object');
+      return Reflect.apply(target, self, [...name, { timeout, ...options }, ...(body ? [body] : [])]);
+    },
+    get(target, key) { const v = Reflect.get(target, key); return DECLARES.has(key) ? limited(v) : v; },
+  }));
+  return wrapped.get(fn);
+};
+${names.map((n) => `export const ${n}_ = ${['test', 'it', 'only'].includes(n) ? `limited(real.${n})` : `real.${n}`};`).join('\n')}
+export { ${names.map((n) => `${n}_ as ${n}`).join(', ')} };
+export default limited(real);
+`);
+  const register = path.join(scratch, 'limit.mjs');
+  fs.writeFileSync(register, `import { registerHooks } from 'node:module';
+registerHooks({ resolve(specifier, context, next) {
+  return /^(?:node:)?test$/.test(specifier) ? { url: ${JSON.stringify(limited)}, shortCircuit: true } : next(specifier, context);
+} });
+`);
+  return pathToFileURL(register).href;
 }
 
 // the tests of a tool start processes that outlive them in groups of their own; each inherits the mark of its run, and Linux shows it
@@ -214,7 +248,7 @@ let runs = 0;
 
 const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
 
-function runTests({ scratch, dir, file, limit, env = {} }) {
+function runTests({ scratch, dir, file, limit, tests = 0, env = {} }) {
   const mark = `${process.pid}-${++runs}`;
   const report = path.join(scratch, `report-${runs}.jsonl`);
   const tmp = path.join(scratch, 'tmp', String(runs));
@@ -224,28 +258,26 @@ function runTests({ scratch, dir, file, limit, env = {} }) {
   const reporter = pathToFileURL(path.join(scratch, 'reporter.mjs')).href;
   const started = process.hrtime.bigint();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [`--test-timeout=${limit}`, `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
+    const child = spawn(process.execPath, [`--test-reporter=${reporter}`, '--test-reporter-destination=stdout', `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
     live.add({ child, mark });
     let killed = false;
-    let heard = 0;
-    let timer;
-    // the run is cut after a silence, not after a total: each test that waits for something a fault broke takes its whole limit, and those behind it still have to run
-    const wait = () => {
-      timer = setTimeout(() => {
-        const size = sizeOf(report);
-        if (size > heard) {
-          heard = size;
-          wait();
-          return;
-        }
+    let size = 0;
+    let silent = 0;
+    // the run is cut after a silence, not after a total: each test that waits for something a fault broke takes its whole limit, and those behind it
+    // still have to run. With as many results as the file has tests, only what a broken test left behind keeps the process, so the silence is short
+    const timer = setInterval(() => {
+      const now = sizeOf(report);
+      silent = now > size ? 0 : silent + 1;
+      size = now;
+      const all = silent >= 3 && tests && size && fs.readFileSync(report, 'utf8').split('\n').length > tests;
+      if (all || silent * 1000 >= limit * 2) {
         killed = true;
         killGroup(child.pid);
-      }, limit * 2);
-    };
-    wait();
+      }
+    }, 1000);
     child.on('error', reject);
     child.on('close', () => {
-      clearTimeout(timer);
+      clearInterval(timer);
       killGroup(child.pid);
       sweep(mark);
       for (const entry of live) if (entry.child === child) live.delete(entry);
@@ -298,6 +330,7 @@ async function baseline(scratch, gitDir, register, side) {
   return {
     names: [...passes.keys()],
     passes,
+    results: plain.tests.length,
     seconds: plain.seconds,
     gitStarts: lines(gitLog).length,
     assertions: lines(assertions).reduce((sum, n) => sum + Number(n), 0),
@@ -353,12 +386,13 @@ export function chooseFaults(faults, count, seed) {
   return [...shuffled(sorted.filter((f) => f.refusal)), ...shuffled(sorted.filter((f) => !f.refusal))].slice(0, count);
 }
 
-async function underFault(scratch, fault, side, limit) {
+async function underFault(scratch, fault, side, { limit, tests }, limiter) {
   const target = path.join(side.dir, fault.file);
   const text = fs.readFileSync(target, 'utf8');
   fs.writeFileSync(target, text.slice(0, fault.at) + fault.to + text.slice(fault.at + fault.was.length));
   try {
-    return await runTests({ scratch, dir: side.dir, file: side.file, limit });
+    const env = { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${limiter}`.trim(), PLANTED_FAULTS_LIMIT: String(limit) };
+    return await runTests({ scratch, dir: side.dir, file: side.file, limit, tests, env });
   } finally {
     fs.writeFileSync(target, text);
   }
@@ -379,6 +413,7 @@ async function compare(options, scratch) {
   const gitDir = writeGitCounter(scratch);
   const register = writeAssertionCounter(scratch);
   writeReporter(scratch);
+  const limiter = writeTestLimiter(scratch);
   const lanes = Array.from({ length: options.lanes }, (_, i) => {
     const sides = [{ name: 'old', file: old, dir: path.join(scratch, `${i}o`) }, { name: 'new', file, dir: path.join(scratch, `${i}n`) }];
     for (const side of sides) {
@@ -401,13 +436,13 @@ async function compare(options, scratch) {
   const faults = chooseFaults(spots, options.faults, options.seed);
   if (!faults.length) throw new Cannot(`no place to plant a fault: ${old} runs no code of the repository that a fault fits`);
 
-  const limitOf = (b) => Math.max(20_000, Math.round(b.seconds * 5000));
+  const runOf = (b) => ({ limit: Math.max(20_000, Math.round(b.seconds * 5000)), tests: b.results });
   const results = new Array(faults.length);
   let next = 0;
   await Promise.all(lanes.map(async ([a, b]) => {
     while (next < faults.length) {
       const i = next++;
-      results[i] = { old: await underFault(scratch, faults[i], a, limitOf(before)), new: await underFault(scratch, faults[i], b, limitOf(after)) };
+      results[i] = { old: await underFault(scratch, faults[i], a, runOf(before), limiter), new: await underFault(scratch, faults[i], b, runOf(after), limiter) };
     }
   }));
 
@@ -420,13 +455,13 @@ async function compare(options, scratch) {
   let caught = 0;
   faults.forEach((fault, i) => {
     const { old: o, new: n } = results[i];
-    if (o.killed && n.killed) aside.push(fault);
     const was = readUnderFault(before.passes, o);
     const now = readUnderFault(after.passes, n);
+    const heard = (state, names) => names.every((name) => state.red.has(name) || state.green.has(name));
+    if (o.killed && n.killed && !heard(was, before.names) && !heard(now, after.names)) aside.push(fault);
     for (const name of now.red) caughtByNew.add(name);
     for (const name of was.red) caughtByOld.add(name);
     if (was.red.size) caught += 1;
-    const heard = (state, names) => names.every((name) => state.red.has(name) || state.green.has(name));
     const ranAll = heard(now, after.names);
     if (o.killed && !n.killed && !heard(was, before.names) && ranAll && !now.red.size) lost.push(`lost: no test of the new version turns red, and the old version never ended: ${spot(fault)}`);
     const nothing = [];
