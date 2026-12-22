@@ -3,19 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, markRunnable, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT } from './helpers.mjs';
+import { containerStandIns } from './container-stand-ins.mjs';
 import { CONTAINER_DOWN } from '../lib/runs.mjs';
 
 // stand-ins for the dev container's command and for Docker: each call is written to a log, and nothing starts
 function stubs(e) {
-  const bin = path.join(e.base, 'container-bin');
-  const log = path.join(e.base, 'container-calls.log');
-  fs.mkdirSync(bin, { recursive: true });
-  for (const name of ['devcontainer', 'docker']) {
-    fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, [${JSON.stringify(name)}, ...process.argv.slice(2)].join(' ') + '\\n');\n`, { mode: 0o755 });
-    markRunnable(path.join(bin, name));
-  }
-  return { bin, log };
+  const stand = containerStandIns(path.join(e.base, 'containers'));
+  return { bin: stand.bin, log: path.join(stand.state, 'calls'), stand };
 }
 
 // a test runs inside its dev container, where /.dockerenv tells the tool it is inside one already: the file is hidden for the tool here
@@ -151,10 +146,9 @@ test('a board that turns its probes\' container off runs a probe of a checkout w
 
 // the stand-ins of a dev container whose `up` fails: Docker is not there to bring it up
 function brokenStubs(e) {
-  const { bin, log } = stubs(e);
-  fs.writeFileSync(path.join(bin, 'devcontainer'), `#!${process.execPath}\nconst fs = require('node:fs');\nfs.appendFileSync(${JSON.stringify(log)}, ['devcontainer', ...process.argv.slice(2)].join(' ') + '\\n');\nprocess.exit(process.argv[2] === 'up' ? 1 : 0);\n`, { mode: 0o755 });
-  markRunnable(path.join(bin, 'devcontainer'));
-  return { bin, log };
+  const made = stubs(e);
+  made.stand.set('up-fails');
+  return made;
 }
 
 // a scene with one card whose probe runs in the checkout's dev container, which cannot be brought up: the card is dispatched and its work committed
