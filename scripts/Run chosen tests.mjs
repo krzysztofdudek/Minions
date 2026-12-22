@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Runs only the named tests of the suite, in the dev container through scripts/test.sh, and writes their outcomes as a JUnit report:
 //   node "scripts/Run chosen tests.mjs" <test name>...
-// Only the test files that declare one of the names run, each name matched whole. A name that no test file declares, or that the run's report
-// does not list, fails the run: a check of chosen tests never passes on a test that did not run.
+// Only the test files that declare one of the names run, each name matched whole. A name no file writes out is looked for among the names built
+// from parts, such as `${side} store: ${line}`, where a part stands for any text. A name that no test file declares, or that the run's report does
+// not list, fails the run: a check of chosen tests never passes on a test that did not run.
 // Exit codes: the exit code of the tests, 1 when a name matches no test or the report cannot be read, 2 on a wrong call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,15 +14,53 @@ import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPORT = 'junit-chosen.xml';
 const USAGE = 'usage: node "scripts/Run chosen tests.mjs" <test name>...';
-const DECLARATION = /\b(?:test|it)(?:\.only|\.skip|\.todo)?\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])+)\1/g;
+const DECLARATION = /\b(?:test|it)(?:\.only|\.skip|\.todo)?\s*\(\s*(?:(['"])((?:\\.|(?!\1)[^\\])+)\1|`)/g;
+
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 const fail = (line, code = 1) => {
   console.error(line);
   return code;
 };
 
+// where a template literal ends, and the texts between its ${…}; at is the place after its first backtick
+function templateAt(text, at) {
+  const texts = [''];
+  for (let i = at; i < text.length; i++) {
+    if (text[i] === '`') return { texts, end: i + 1 };
+    if (text[i] === '\\') texts[texts.length - 1] += text[++i];
+    else if (text.startsWith('${', i)) {
+      i = expressionEnd(text, i + 2) - 1;
+      texts.push('');
+    } else texts[texts.length - 1] += text[i];
+  }
+  return { texts: [], end: text.length };
+}
+
+function expressionEnd(text, at) {
+  let depth = 0;
+  for (let i = at; i < text.length; i++) {
+    if (text[i] === '`') i = templateAt(text, i + 1).end - 1;
+    else if (text[i] === "'" || text[i] === '"') {
+      const quote = text[i];
+      while (++i < text.length && text[i] !== quote) if (text[i] === '\\') i++;
+    } else if (text[i] === '{') depth += 1;
+    else if (text[i] === '}' && depth-- === 0) return i + 1;
+  }
+  return text.length;
+}
+
+// written: the names a file writes out whole; built: for each name with ${…} in it, what a whole name made from it reads like
 export function declaredTests(text) {
-  return [...String(text).matchAll(DECLARATION)].map((m) => m[2].replace(/\\(.)/g, '$1'));
+  const written = [];
+  const built = [];
+  for (const m of String(text).matchAll(DECLARATION)) {
+    const texts = m[1] ? [m[2].replace(/\\(.)/g, '$1')] : templateAt(m.input, m.index + m[0].length).texts;
+    if (texts.length === 1) written.push(texts[0]);
+    // a name with no word of its own could be any name, so it declares none
+    else if (/\p{L}/u.test(texts.join(''))) built.push(new RegExp(`^${texts.map(escaped).join('[^]*')}$`));
+  }
+  return { written, built };
 }
 
 export function filesHolding(names, root = ROOT) {
@@ -29,19 +68,19 @@ export function filesHolding(names, root = ROOT) {
   if (listed.error || listed.status !== 0) {
     throw new Error(`cannot list the test files of the repository: ${(listed.stderr || listed.error?.message || '').trim()}`);
   }
-  const files = [];
-  const found = new Set();
-  for (const file of listed.stdout.split('\0').filter(Boolean)) {
-    const declared = new Set(declaredTests(fs.readFileSync(path.join(root, file), 'utf8')));
-    const held = names.filter((name) => declared.has(name));
-    if (!held.length) continue;
-    files.push(file);
-    held.forEach((name) => found.add(name));
+  const declared = listed.stdout.split('\0').filter(Boolean).map((file) => ({ file, ...declaredTests(fs.readFileSync(path.join(root, file), 'utf8')) }));
+  const files = new Set();
+  const unknown = [];
+  for (const name of names) {
+    let held = declared.filter(({ written }) => written.includes(name));
+    if (!held.length) held = declared.filter(({ built }) => built.some((like) => like.test(name)));
+    if (!held.length) unknown.push(name);
+    for (const { file } of held) files.add(file);
   }
-  return { files, unknown: names.filter((name) => !found.has(name)) };
+  return { files: declared.map(({ file }) => file).filter((file) => files.has(file)), unknown };
 }
 
-export const patternOf = (name) => `^${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`;
+export const patternOf = (name) => `^${escaped(name)}$`;
 
 export function testArgs(names, files) {
   return [
