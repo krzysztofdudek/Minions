@@ -30,7 +30,7 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText } from './state.mjs';
-import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
+import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
@@ -1992,6 +1992,7 @@ export function cmdAccept(ctx) {
   const brought = ctx.isOwner ? broughtWith(ctx, ok) : { reqs: [], changes: [] };
   refuseOpenNew(ctx, brought.reqs);
   brought.changes.forEach((ch) => readyToAgree(ctx, ch));
+  refuseSameRule(ctx, brought.changes);
   const todo = [...ok, ...brought.reqs];
   const workTags = todo.flatMap((c) => {
     const tags = findingWorkTags(b, c);
@@ -2689,15 +2690,14 @@ export function cmdDecide(ctx) {
     }
   }
   const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
+  if (part) refuseReplacedInPart(ctx, part, replaces);
+  else refuseReplaced(ctx, replaces, asProposal ? { held: true, yes: false } : {});
   if (asProposal) {
-    const ended = replaces.filter((x) => !b.decisionInForce(x));
-    if (ended.length) throw new Refusal(`${ended.map((x) => 'D' + x.no).join(' ')} ${ended.length > 1 ? 'are' : 'is'} not in force, so there is no rule to propose a change of; nothing is recorded`, ctx.cmd('list decisions'));
     proposeChange(ctx, { what: 'rule', rules: replaces.map((x) => x.id), scope, argv: replayArgv(ctx), summary: `replace ${replaces.map((x) => 'D' + x.no).join(' ')} with "${cut(text, 100)}"` });
     return;
   }
   const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' };
   if (part) {
-    for (const x of replaces) if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so a part of C${part.no} has nothing to replace; nothing is recorded`, ctx.cmd('list decisions'));
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
   }
@@ -2717,12 +2717,13 @@ export function cmdOverturn(ctx) {
   if (!ctx.isOwner && !ctx.isSession) ctx.requireOwner('rule', `overturning D${old.no}`);
   if (a.has('in')) {
     const ch = inChange(ctx);
-    if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force, so a part of C${ch.no} has nothing to end; nothing is recorded`, ctx.cmd('list decisions'));
+    refuseReplacedInPart(ctx, ch, [old]);
     const instead = rest.join(' ').trim();
     addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
     return;
   }
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (old.ended || ctx.isOwner) refuseReplaced(ctx, [old]);
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   if (!ctx.isOwner) {
     const instead = rest.join(' ').trim();
     proposeChange(ctx, { what: 'rule', rules: [old.id], argv: replayArgv(ctx), summary: `overturn D${old.no}${instead ? `, with "${cut(instead, 100)}" in its place` : ''}` });

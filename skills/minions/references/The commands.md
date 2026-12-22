@@ -619,6 +619,7 @@ minions answer <Q> --read keeps|against --note "…"
 - `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: no decision is recorded, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 - `--read keeps|against --note "…"`: reads an answer the tool could not compare with the question's default, such as one in another language. `keeps` sends nothing back. `against` prints the line to file what must be undone and holds the batches built under the default. The lead, or his words; never a worker or a reviewer. An answer already read is refused.
+- `--note "…"`: with `--read`, how his words say it: the reason the default holds or falls. Required there.
 - When the question had a default and the answer does not keep it, the tool prints the command to file a defect for what must be undone and holds the batches built under that default.
 
 #### `withdraw`
