@@ -91,6 +91,8 @@ export function runInside(args, { cwd, env, input }) {
   } finally {
     out.restore();
     err.restore();
+    // a process that ends takes its memory with it, and the test may call the tool's functions next in this one
+    forgetProcessCaches();
     setEnv(was.env);
     process.chdir(was.cwd);
   }
