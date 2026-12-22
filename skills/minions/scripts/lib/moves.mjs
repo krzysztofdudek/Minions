@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { earlierText, renameMove } from './rewording.mjs';
 import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
@@ -300,7 +301,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
-    for (const c of st.earlier) add(`card ${c.no} was built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now`, `${m} confirm ${c.no} --note "…"`, { engine: false });
+    if (!st.changed) for (const x of st.own.items.filter((y) => y.earlier)) add(`the text of [run] ${x.index + 1} of requirement ${r.no} changed, and ${earlierText(x.earlier)}, named on its earlier text, proves it no longer: name a result on the text as it reads now, the same one with why it still covers it (--why "…") or a new one`, renameMove(m, r, x.index), { engine: false });
   }
   for (const r of b.cards.values()) {
     const above = b.staleAbove(r);
@@ -474,7 +475,7 @@ function namedShape(s, named, command) {
     named.push({ kind: k, no: Number(no) });
     return `${k}…`;
   });
-  const numbers = command ? /\b(show|edit|confirm|accept|dispatch)((?: \d+)+)/g : /\b(cards?|requirements?)((?: \d+)+)/g;
+  const numbers = command ? /\b(show|edit|accept|dispatch)((?: \d+)+)/g : /\b(cards?|requirements?)((?: \d+)+)/g;
   return masked.replace(numbers, (_, word, list) => {
     const nos = list.trim().split(' ');
     for (const no of nos) named.push({ kind: 'card', no: Number(no) });

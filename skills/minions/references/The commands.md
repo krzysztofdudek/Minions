@@ -387,7 +387,7 @@ Console. Attaches a probe to a card: a command that exits 1 while the defect exi
 minions probe <card> "<command>" [--at <commit>]
 minions probe <card>
 minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
-minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]
+minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>] [--why "<why it still covers the changed text>"]
 minions probe <requirement> --every [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
 minions probe retire <P> --why "…"
@@ -398,6 +398,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
+- `--why "<…>"` with a result that was named on the earlier text of a criterion (a test, a command or `--every`): why it still covers the text as it reads now. Without it naming the same result again is refused.
 - `--every`: the criterion holds over a whole scope, such as every read-only command, and one check measures it: each result a whole run of the check lists is one item of the scope. It is met when there is at least one item and every one passes, and `requirements` shows how many do. The check needs `checks.<name>.outcomes`. Nothing runs now: `run <check>` takes the first measure.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
 - `probe retire <P> --why "…"`: takes a probe off its card, with no words: a probe of a done card guards nothing.
@@ -606,7 +607,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 
 #### `answer`
 
-His words for a question to him: then every form runs with `--words "<his exact words>"`, `--read` is the console's, or anyone's with his words. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
+His words for a question to him: then every form runs with `--words "<his exact words>"`, `--read` is the console's, or anyone's with his words. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question with the option picked and who answered. The owner's answer, given with his words, also records a rule: it reaches the scope `--scope` names, else the cards the question holds and the one it was asked about with `--card`, else the tag it was asked about with `--tag`, else it is recorded `once`. Any other answer records no rule: the next brief of each of those cards, and `show` of the card and of the question, print the question with the answer.
 
 ```
 minions answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
@@ -616,9 +617,9 @@ minions answer <Q> --read keeps|against --note "…"
 
 - `--pick <n>`: his pick of option `<n>`. The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
 - `--who "<who gave it>"`: who answered a question to someone outside. It is required there and refused elsewhere.
-- `--scope <s>`: whom the recorded decision reaches, written as in `decide`.
+- `--scope <s>`: whom the recorded rule reaches, written as in `decide`. Only on the owner's answer; refused on any other.
 - `--about`, `--decided`, `--means`: the write-up for him, required when the lead or another agent settles in his place a question to the lead that the decision model read as his. Each part is one to three sentences. Refused on his own answer.
-- `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: no decision is recorded, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
+- `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: nothing is answered yet, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 - `--read keeps|against --note "…"`: reads an answer the tool could not compare with the question's default, such as one in another language. `keeps` sends nothing back. `against` prints the line to file what must be undone and holds the batches built under the default. The lead, or his words; never a worker or a reviewer. An answer already read is refused.
 - `--note "…"`: with `--read`, how his words say it: the reason the default holds or falls. Required there.
@@ -1076,15 +1077,6 @@ Anyone but the card's author. Records that you looked at the card's result, whic
 
 - `<cards>`: the cards you looked at.
 - `--note "<…>"`: what you looked at.
-
-#### `confirm`
-
-Anyone but the card's author. Confirms that a card built to a requirement's earlier text still holds to the text as it reads now.
-
-`minions confirm <cards> --note "<what you compared>"`
-
-- `<cards>`: the cards to confirm.
-- `--note "<…>"`: what you compared.
 
 #### `tick`
 

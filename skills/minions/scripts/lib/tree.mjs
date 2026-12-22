@@ -94,7 +94,7 @@ export function tenseOf(b, card, req) {
   if (b.onItsWay(req).some((w) => w.ch.cards.includes(card.id))) return 'builds';
   const s = b.requirementState(req);
   const at = linkN(card, req);
-  if (!req.accepted || s.changed || s.earlier?.length) return 'builds';
+  if (!req.accepted || s.changed) return 'builds';
   if (s.ticked && req.tickedDelivered.n < at) return 'restores';
   const done = s.cutFinished;
   if (!done || done.n >= at) return provenBefore(b, card, req, s, at) ? 'restores' : 'builds';

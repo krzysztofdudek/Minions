@@ -95,6 +95,18 @@ function namesFailures(e) {
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
+test('a batch whose check fails tests the run on the target\'s tip does not goes back, though no defect was filed for the red target before', withEnv({}, (e) => {
+  namesFailures(e);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(e.dir, 'broken-a.txt', 'from outside\n', 'someone breaks main');
+  const tip = git(e.dir, 'rev-parse', 'main');
+  commitFile(wt, 'broken-b.txt', 'the batch breaks another test\n', '1: footer');
+  const back = e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all;
+  assert.match(back, /^B1 back to you: landing check fast RED \(R\d+\): main is red too \(R\d+\), but it fails more here than on main: not ok broken-b\.txt; main was not touched$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+}));
+
 test('while the landing check is known red, a batch that fails more in it than the target does goes back for what it added, and lands once it adds nothing', withEnv({}, (e) => {
   namesFailures(e);
   for (const [t, a] of [['menu', 'ui'], ['footer', 'web']]) e.ok(['add', t, '--c', '[run] green', '--area', a, '--words', t]);

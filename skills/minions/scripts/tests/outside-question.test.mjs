@@ -57,13 +57,13 @@ test('an answer from outside is recorded by anyone with who gave it, and against
   assert.equal(refused.code, 1);
   assert.match(refused.all, /say who gave the answer/);
   const out = e.ok(['answer', 'Q1', 'no, keep it', '--who', 'Anna, finance']);
-  assert.match(out, /^Q1 answered by Anna, finance: “no, keep it” · recorded as D1$/m);
+  assert.match(out, /^Q1 answered by Anna, finance: “no, keep it” · no rule$/m);
   assert.match(out, /^the default was in force since .+: file what must be undone \(minions add … --kind defect --from Q1\)$/m);
   const answer = e.events().find((x) => x.do === 'answer');
   assert.equal(answer.who, 'Anna, finance');
   assert.equal(answer.by, 'lead');
   assert.equal(e.json(['show', 'Q1']).answer.who, 'Anna, finance');
-  assert.equal(e.events().find((x) => x.do === 'decision').text, 'may the template change? Answer from Anna, finance: no, keep it');
+  assert.equal(e.events().find((x) => x.do === 'decision'), undefined);
   assert.equal(e.run(['answer', 'Q1', 'again', '--who', 'Anna, finance']).code, 1);
 }));
 
@@ -89,7 +89,7 @@ test('--who goes only with a question to someone outside, both when asking and w
   const onLead = e.run(['answer', 'Q2', 'yes', '--who', 'Anna']);
   assert.equal(onLead.code, 1);
   assert.match(onLead.all, /--who goes with an answer from outside: Q2 is asked to the lead/);
-  assert.match(e.ok(['answer', 'Q2', 'yes']), /^Q2 answered: “yes” · recorded as D1$/m);
+  assert.match(e.ok(['answer', 'Q2', 'yes']), /^Q2 answered: “yes” · no rule$/m);
 }));
 
 test('the release check lists a question to someone outside and holds no release for it; one to the owner or the lead that blocks a card holds it', withEnv({}, (e) => {

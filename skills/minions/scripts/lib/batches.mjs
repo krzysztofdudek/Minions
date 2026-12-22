@@ -22,7 +22,7 @@ import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, pruned
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
-import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
+import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
@@ -1124,8 +1124,10 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     const back = [];
     fresh.forEach((r, i) => {
       const t = onTarget[i];
-      if (t && t.exit === 0 && !t.tampered) back.push(r);
-      else out.found.push({ key: r.key, check: r.item.check ?? null, probe: r.item.probe ?? null, run: t ?? null, merged: r.red.run });
+      if (t && t.exit === 0 && !t.tampered) return back.push(r);
+      out.found.push({ key: r.key, check: r.item.check ?? null, probe: r.item.probe ?? null, run: t ?? null, merged: r.red.run });
+      const extra = t && r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
+      if (extra.length) back.push({ ...r, red: { ...r.red, text: `${r.red.text}: ${target} is red too (R${t.no}), but it fails more here than on ${target}: ${failText(extra)}` } });
     });
     return back[0]?.red ?? null;
   };
@@ -1177,17 +1179,31 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   return out;
 }
 
+// the failing tests a run names: the outcomes it recorded, else the lines of its output
+function failingIn(root, run) {
+  const failed = (run.tests ?? []).filter((t) => t.outcome === 'failed').map((t) => t.name);
+  return failed.length ? new Set(failed) : failuresOf(root, run);
+}
+
 // the failures of a red run of a known check against the target's own last run: those the target does not have, and those the check's defect was filed for;
 // null when either run names no failing test, and then nothing tells them apart
 function sortFailures(ctx, k, run) {
   const b = ctx.board();
   const base = b.knownBase(k);
   if (!base) return null;
-  const mine = [...failuresOf(ctx.root, run)];
-  const theirs = failuresOf(ctx.root, base);
+  const mine = [...failingIn(ctx.root, run)];
+  const theirs = failingIn(ctx.root, base);
   if (!mine.length || !theirs.size) return null;
-  const filed = failuresOf(ctx.root, b.runs.get(k.run) ?? base);
-  return { base, mine, beyond: mine.filter((x) => !theirs.has(x)), fixed: mine.filter((x) => filed.has(x)), fixes: filed.size > 0 };
+  const filed = failingIn(ctx.root, b.runs.get(k.run) ?? base);
+  // a defect filed for one test is not what the other tests of that red run broke: each has a defect of its own
+  const one = run.tests?.length ? k.card.redTest?.test : null;
+  return { base, mine, beyond: mine.filter((x) => !theirs.has(x)), fixed: mine.filter((x) => (one ? sameTest(x, one) : filed.has(x))), fixes: !!one || filed.size > 0 };
+}
+
+// the failing tests of a run that the target's run does not name; none when the target's run names none, as nothing tells them apart then
+function beyondTarget(root, run, onTarget) {
+  const theirs = failingIn(root, onTarget);
+  return theirs.size ? [...failingIn(root, run)].filter((x) => !theirs.has(x)) : [];
 }
 
 function failText(failing) {
