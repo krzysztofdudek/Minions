@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { REPORT, ROOT, declarations, declaredTests, filesHolding, holdsByVariable, patternOf, scanFile, testArgs, unlisted } from './Run chosen tests.mjs';
 
@@ -75,6 +77,16 @@ test('the strings of a file are read outside comments, quotes unescaped, and a t
 });
 
 test('a chosen name that only a variable brings is found in the file of its table and run there', () => {
-  const name = 'the gate is ready with a requirement not delivered on the board, and prints a line for it';
-  assert.deepEqual(filesHolding([name]), { files: ['skills/minions/scripts/tests/gate-proof.test.mjs'], unknown: [] });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chosen-table-'));
+  try {
+    const name = 'the gate is ready with a requirement not delivered on the board, and prints a line for it';
+    const table = `const FORMER = [['${name}', () => {}]];\nfor (const [title, make] of FORMER) test(title, make);\n`;
+    fs.writeFileSync(path.join(root, 'table.test.mjs'), table);
+    fs.writeFileSync(path.join(root, 'other.test.mjs'), "test('an unrelated test', () => {});\n");
+    assert.equal(spawnSync('git', ['-C', root, 'init', '-q'], { encoding: 'utf8' }).status, 0);
+    assert.equal(spawnSync('git', ['-C', root, 'add', '-A'], { encoding: 'utf8' }).status, 0);
+    assert.deepEqual(filesHolding([name], root), { files: ['table.test.mjs'], unknown: [] });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
