@@ -52,7 +52,7 @@ test('a debt reviewer clears a change to what protects with a reason; health lis
   const d = e.ok(['review', '--debt']);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^## What the tool saw$/m);
-  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- B1: deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)$/m);
   assert.match(brief, /Changes to what protects: judge each one listed under What the tool saw/);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
@@ -342,6 +342,6 @@ test('with review.clears on, a debt review opens for a change to what protects w
   e.ok(['probe', 'retire', 'P1', '--why', 'the screen is gone']);
   assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 0 batches/m);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- P1: retired/m);
 }));

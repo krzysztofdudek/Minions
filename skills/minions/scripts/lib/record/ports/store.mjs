@@ -6,6 +6,8 @@
 //                           changes is a Map from path to text, null for a file that goes. lines holds
 //                           { id, person, machine, at, act, words } for each act. null when the store holds no tip from.
 // move(from, to)         -> 'moved' when from was the newest tip, and to is now; the write that made to is then there whole.
+//                           Also 'moved' when to went in before: it is the newest tip, or in the line and not under from. So a
+//                           write that is in is never made again, whoever moved the tip to it.
 //                           'late' when from is not the newest any more or to is not held: read again and make it again.
 //                           'locked' when another write holds the tip at this moment: the same move can be tried again.
 //                           to may be any tip held, also an earlier one: what was above it leaves the line.
@@ -18,8 +20,10 @@
 //                           { tip, text, lines }, with text null where the file went.
 // changedBetween(a, b)   -> the paths whose text differs between two tips, those that came and those that went among them.
 // sweep()                -> takes away what belongs to nobody alive: a lock older than the age it is given for locks, and a write
-//                           outside the line that was made, and left the line, longer ago than the age it is given for writes.
+//                           outside the line that was made, and left the line, longer ago than the age it is given for writes. A
+//                           lock dated ahead by more than that age was left before the clock was set back, and is as old.
 //
 // A write outside the line, made and not moved to or taken off by a move, is held until a sweep takes it: read, lines and
 // changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
+// A record whose tip or newest write is damaged is not an empty one: read, lines, versions and sweep throw then, and change nothing.
 export const STORE = Object.freeze(['make', 'move', 'read', 'lines', 'versions', 'changedBetween', 'sweep']);

@@ -118,7 +118,7 @@ function withBoard(e) {
     older: undefined,
     board(goal = 'the goal', flags = [], opts = {}) {
       const out = e.ok(['init', goal, ...(flags.includes('--words') ? flags : [...flags, '--words', 'go'])], opts);
-      if (report) inside(['set', `checks.${CHECK}.outcomes`, `command ${report.cmd}`], opts);
+      if (report) inside(['set', `checks.${CHECK}.outcomes`, `command ${report.cmd}`, '--words', 'go'], opts);
       return out;
     },
     leaf(title, criteria = '[see] ok', flags = [], opts = {}) {
