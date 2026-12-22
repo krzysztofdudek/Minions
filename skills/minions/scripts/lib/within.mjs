@@ -1,3 +1,4 @@
+import { namesOnly } from './bring.mjs';
 import { createHash } from 'node:crypto';
 import { partOn } from './state.mjs';
 import { siftOn, ask } from './sift.mjs';
@@ -170,7 +171,7 @@ export function withinMend(ctx, card, hold) {
   const first = hold.parts[0];
   return [
     'two ways to mend it:',
-    `  1. edit the card so it promises only what ${reqsText(hold.reqs)} says, which asks the decision model again: ${first?.id === 'plain' ? ctx.cmd(`edit ${n} --plain "…"`) : ctx.cmd(`edit ${n} --replace-c "<each criterion as it should read>"`)}`,
+    `  1. ${namesOnly(ctx.board(), card) ? `name the criteria of ${reqsText(hold.reqs)} it brings the code to, so it reads as they do: ${ctx.cmd(`edit ${n} --under ${req}.<n>`)}` : `edit the card so it promises only what ${reqsText(hold.reqs)} says, which asks the decision model again: ${first?.id === 'plain' ? ctx.cmd(`edit ${n} --plain "…"`) : ctx.cmd(`edit ${n} --replace-c "<each criterion as it should read>"`)}`}`,
     `  2. bring the change to the requirement it needs with it, which the owner's yes agrees with the card: ${ctx.cmd(`edit ${req} --add-c "<criterion>" --with ${n}`)}`,
   ];
 }
