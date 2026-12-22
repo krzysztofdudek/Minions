@@ -102,7 +102,7 @@ One table holds his acts, and these always need his words:
 - moving another board's requirements and cards onto this one, rewriting commits, and the table of what is owed outside (6.8);
 - agreeing what goes out from a matter, for exactly its text, and taking back an item he agreed (6.8);
 - his tick, sending back what he did not tick, and removing or changing an `[owner]` criterion of an accepted card;
-- his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them), the board's first question on tracing its work (`trace`), and what the lead does with an event of the watch (`watch react`).
+- his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them), and the board's first question on tracing its work (`trace`).
 
 Every other act that once took his words is the console's: the session that leads the board does it without them, and the record says `by: lead`.
 That covers every other configuration key, turning the engine on, accepting any other card, dropping, putting away or reopening an accepted card, starting a new tag and every change to a tag, dropping a proposed pruning, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
