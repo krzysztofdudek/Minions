@@ -321,12 +321,12 @@ function waitingProbes(b, wanted, { oneEach = false } = {}) {
 function waitingTests(b, card) {
   if (b.column(card) !== 'agreed') return [];
   const r = b.requirementState(card);
-  if (r.changed || b.holdsNoText(card) || r.done.length !== r.cut.length || r.earlier.length) return [];
+  if (r.changed || b.holdsNoText(card) || r.done.length !== r.cut.length) return [];
   return r.own.items.filter((x) => !x.ok && x.tests?.length).flatMap((x) => x.runs.filter((y) => !y.run).map((y) => y.probe));
 }
 
 // a requirement's test is a probe that runs only the test(s) standing for one of its [run] criteria; the whole suite, a configured check, stands for none of them
-export function registerTest(ctx, card, cmd, index) {
+export function registerTest(ctx, card, cmd, index, again = null) {
   const b = ctx.board();
   const check = b.config.checks().find((c) => String(c.cmd).trim() === String(cmd).trim());
   if (check) throw new Refusal(`the command is the check ${check.name}, which runs the whole suite: a requirement's [run] criterion is proven only by its own test, a command that runs just the test file or the filtered test name standing for it; nothing is recorded`, `do: ${ctx.m} probe ${card.no} "<a command that runs only the test of [run] ${index + 1}>" --criterion ${index + 1}`);
@@ -346,6 +346,12 @@ export function registerTest(ctx, card, cmd, index) {
   if (writes) throw recordingRefusal(ctx.root, writes);
   const outside = fileOutside(ctx.root, cmd, [dir]);
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
+  if (again) {
+    const run = runProbe(ctx, again.probe, dir, { expect: 'pass', where: 'target' });
+    if (run.exit !== 0 && !showsFault(run)) return { unrun: true, run };
+    ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, probes: [again.probe.id], why: again.why }]);
+    return { probe: again.probe, run, green: run.exit === 0 && !run.tampered };
+  }
   const files = recordedFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: 'target', cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'pass' });
   if (run.exit !== 0 && !showsFault(run)) return { unrun: true, run };

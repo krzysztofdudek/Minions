@@ -119,3 +119,32 @@ function weave(base, ours, theirs) {
   out.push(...base.slice(pos));
   return out;
 }
+
+export const sameWords = (x, y) => x.text === y.text && (x.by ?? null) === (y.by ?? null);
+
+// How the criteria of one list stand in another that replaces it: from[j] is where the j-th one stood before with the same words, or null;
+// took[j] says, for one with new words, where those stood whose place it took
+export function standing(was, now) {
+  const from = now.map(() => null);
+  const kept = new Set();
+  const keep = (j, i) => {
+    from[j] = i;
+    kept.add(i);
+  };
+  now.forEach((c, j) => { if (was[j] && sameWords(was[j], c)) keep(j, j); });
+  now.forEach((c, j) => {
+    const i = from[j] == null ? was.findIndex((x, k) => !kept.has(k) && sameWords(x, c)) : -1;
+    if (i >= 0) keep(j, i);
+  });
+  const took = now.map(() => []);
+  const share = (gone, fresh) => gone.forEach((i, k) => { if (fresh.length) took[fresh[Math.min(k, fresh.length - 1)]].push(i); });
+  const isGone = (i) => !kept.has(i) && !took.some((list) => list.includes(i));
+  let shift = 0;
+  for (const h of stretches(was, now)) {
+    const at = h.i + shift;
+    share(was.map((_, i) => i).filter((i) => i >= h.i && i < h.j && isGone(i)), h.items.map((_, k) => at + k).filter((j) => from[j] == null));
+    shift += h.items.length - (h.j - h.i);
+  }
+  share(was.map((_, i) => i).filter(isGone), now.map((_, j) => j).filter((j) => from[j] == null && !took[j].length));
+  return { from, took };
+}
