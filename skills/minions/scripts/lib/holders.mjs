@@ -139,7 +139,7 @@ export class Holders {
     const x = st.own.items.find((i) => !i.ok);
     if (!x || x.c.by === 'owner') return held('the owner, whose tick it waits for');
     if (x.c.by === 'see') return this.look(card);
-    if (x.named) return this.runWait(card, x.named.check, x.named.tests);
+    if (x.named) return this.runWait(card, x.named.check, x.named.every ? null : x.named.tests);
     if (x.tests?.length) {
       const open = (x.runs ?? []).filter((y) => !y.run).map((y) => y.probe);
       return this.due(`a green run of its test ${(open.length ? open : x.tests).map((p) => `P${p.no}`).join(' and ')} on ${this.b.branchOf(card.repo ?? null)}`, [this.iso(this.since(card))]);

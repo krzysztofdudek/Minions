@@ -15,7 +15,7 @@ import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
 import { firstDay, doorOn, workedUnbacked, isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
-import { notMetText } from './outcomes.mjs';
+import { notMetText, itemsText } from './outcomes.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -338,7 +338,7 @@ export function cmdRequirements(ctx) {
   const cardNode = (c) => {
     const again = seen.has(c.id);
     seen.add(c.id);
-    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, children: [] };
+    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, ...measuresOf(b, c), children: [] };
     if (again) return { ...node, again: true };
     node.children = below(c).map(cardNode);
     return node;
@@ -384,7 +384,7 @@ export function cmdRequirements(ctx) {
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
-    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.delivery?.notMet ? 'in force, not met' : n.stage === 'proposed' ? WAITS : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.delivery?.notMet ? 'in force, not met' : n.stage === 'proposed' ? WAITS : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}${itemsWords(n.items)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
     for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
@@ -493,6 +493,14 @@ function deliveredWords(d) {
   const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
   return ` on ${at(d.delivered)}`;
 }
+
+// how many items of its scope each measured criterion holds for
+function measuresOf(b, c) {
+  const items = c.kind === 'requirement' ? b.criteriaMet(c).filter((x) => x.items).map((x) => ({ criterion: x.index + 1, ...x.items })) : [];
+  return items.length ? { items } : {};
+}
+
+const itemsWords = (items) => (items ?? []).map((x) => ` · [run] ${x.criterion}: ${itemsText(x)}`).join('');
 
 function testsWords(d) {
   const untested = (d?.tests ?? []).filter((x) => !x.tests.length && !x.named);

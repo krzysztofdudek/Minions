@@ -69,10 +69,26 @@ export function failingTest(ctx, name, brings, { repo = null, where = '' } = {})
   const b = ctx.board();
   const test = typeof name === 'string' ? name.trim() : '';
   if (!hasWords(test)) throw new UsageError(`${where}--test names one failing test, as the run of its check lists it`, ctx.retry('--test "<test name>"', { drop: ['test'] }));
-  const check = checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
+  const lists = (name) => b.runsOfCheck(name).some((r) => b.outcomeRun(r, name) && b.onTarget(r) && namedOutcomes(r, [test])[0].outcome !== 'missing');
+  const measure = measured(b, brings).map((x) => x.req.named[x.n - 1].check).find(lists);
+  const check = measure ?? checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
   const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && (r.repo ?? null) === (repo ?? null)).pop() : null;
   if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (R${run.no}): it shows nothing broken; ${NONE}`, ctx.cmd(`show R${run.no}`));
   return { test, check };
+}
+
+// the criteria a card names that one check measures over every item of a scope
+const measured = (b, brings) => brings.flatMap((x) => x.criteria.map((n) => ({ req: b.cards.get(x.ref), n }))).filter((x) => x.req?.named?.[x.n - 1]?.every);
+
+// --about "<item>", one or more: the items of a measured criterion's scope the card brings the code to, by the names its check gives them; the card is done once those pass
+function itemsNamed(ctx, value, brings, { where = '', fix } = {}) {
+  const items = [...new Set([value].flat().map((x) => (typeof x === 'string' ? x.trim() : '')))];
+  if (items.length === 1 && items[0] === 'none') return [];
+  if (!items.length || !items.every(hasWords)) throw new UsageError(`${where}--about names an item of the scope a criterion holds over, as its check lists it`, fix());
+  const over = measured(ctx.board(), brings);
+  if (!over.length) throw new Refusal(`${where}--about names items of a scope, and no criterion this card names is measured over one; ${NONE}`, `do: leave the items out, or first say which check measures the criterion: ${ctx.cmd('probe <requirement> --every --check <check> --criterion <n>')}`);
+  if (over.length > 1) throw new Refusal(`${where}--about says which items of one scope the card is about, and it names ${over.length} criteria measured over one (${over.map((x) => `${x.req.no}.${x.n}`).join(', ')}): give each a card of its own; ${NONE}`, fix());
+  return items;
 }
 
 export function brokenAt(b, brings) {
@@ -126,6 +142,8 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
       return;
     }
     const text = textOfInput(inp);
+    const about = [inp.about ?? []].flat().length > 0;
+    if (!names && about) throw new Refusal(`${where}--about goes with --under, the criterion whose items it names; ${NONE}`, list ? inList('"under": ["<requirement>.<n>"]')() : ctx.retry('--under <requirement>.<n>'));
     if (!names) {
       if (!doorOn(b)) {
         if (given(inp.test)) throw new Refusal(`${where}--test goes with --under, the criterion the failing test shows broken; ${NONE}`, list ? inList('"under": ["<requirement>.<n>"]')() : ctx.retry('--under <requirement>.<n>'));
@@ -135,6 +153,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     }
     if (text.length) throw new Refusal(`${where}${HOLDS_NONE}; this one gives ${listed(text)} beside what it names; ${NONE}`, `do: leave the text out; ${waysToName(ctx)}`);
     inp.brings = leavesNamed(ctx, inp.under, { where, ...(list ? { fix: inList('"under": ["<requirement>.<n>"]') } : {}) });
+    if (about) inp.about = itemsNamed(ctx, inp.about, inp.brings, { where, fix: list ? inList('"about": ["<item>"]') : () => ctx.retry('--about "<item>"', { drop: ['about'] }) });
     const defect = inp.kind === 'defect';
     if (defect && !given(inp.test) && !given(inp.probe)) throw new Refusal(`${where}a defect names the requirement it breaks and what shows it broken: the failing test, or a command that exits 1 while the fault is there; ${NONE}`, list ? inList('"test": "<test name>" or "probe": "<command>"')() : ctx.retry('--test "<test name>"'));
     if (!defect && given(inp.test)) throw new Refusal(`${where}--test names the failing test of a defect: give --kind defect, or leave it out; ${NONE}`, list ? inList('"kind": "defect"')() : ctx.retry('--kind defect', { drop: ['kind'] }));
@@ -142,7 +161,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
       if (given(inp.test)) inp.redTest = failingTest(ctx, inp.test, inp.brings, { repo: inp.repo, where });
       Object.assign(inp, brokenBy(ctx, inp.brings));
     } else inp.under = null;
-    inp.title = b.readsAs({ kind: inp.kind ?? 'task', redTest: inp.redTest ?? null }, inp.brings).title;
+    inp.title = b.readsAs({ kind: inp.kind ?? 'task', redTest: inp.redTest ?? null, about: inp.about ?? [] }, inp.brings).title;
   });
 }
 
@@ -170,6 +189,11 @@ export function bringsEdit(ctx, card, set) {
   }
   const names = set.brings ?? (card.brings ? asNamed(card.brings) : null);
   if (names && (kind === 'requirement' || isMatter({ ...card, ...set }))) throw new Refusal(`${no} brings the code to a requirement and holds no text: ${kind === 'requirement' ? 'a requirement' : 'a matter'} has words of its own, so file it as one and drop this card; ${NONE}`, ctx.cmd(kind === 'requirement' ? 'add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…"' : 'add "<title>" --result show --plain "…"'));
+  if (a.has('about')) {
+    if (!names) throw new Refusal(`--about names items of the scope a criterion holds over, and ${no} names no criterion; ${NONE}`, ctx.cmd(`edit ${card.no} --under <requirement>.<n> --about "<item>"`));
+    if (card.landed || card.done) throw new Refusal(`${no} ${card.landed ? 'has landed' : 'is done'}: the items it brought the code to stand; ${NONE}`, ctx.cmd(`show ${card.no}`));
+    set.about = itemsNamed(ctx, a.all('about'), names, { fix: () => ctx.retry('--about "<item>"', { drop: ['about'] }) });
+  } else if (set.brings && card.about.length && JSON.stringify(measured(b, set.brings).map((x) => [x.req.id, x.n])) !== JSON.stringify(measured(b, asNamed(card.brings ?? [])).map((x) => [x.req.id, x.n]))) set.about = [];
   if (a.has('test')) {
     if (!names || kind !== 'defect') throw new Refusal(`--test names the failing test of a defect that names the criterion it breaks, and ${no} is none; ${NONE}`, ctx.cmd(`edit ${card.no} --kind defect --under <requirement>.<n> --test "<test name>"`));
     set.red_test = failingTest(ctx, a.get('test'), names, { repo: card.repo });
@@ -193,7 +217,7 @@ export function bringsText(b, card) {
     const ns = x.criteria.length ? x.criteria : card.brings[i].points.map((p) => p.n);
     return `${ns.length ? `${ns.length > 1 ? 'criteria' : 'criterion'} ${ns.join(', ')} of ` : ''}requirement ${b.cards.get(x.ref)?.no ?? '?'}${ns.length ? '' : ', with no criterion named'}`;
   });
-  return `brings the code to ${at.join('; ')}${card.redTest ? ` · shown broken by the test "${cut(card.redTest.test, 200)}"` : ''}`;
+  return `brings the code to ${at.join('; ')}${card.about.length ? ` · for the items ${card.about.map((x) => `"${x}"`).join(', ')} of its scope, and done once those pass` : ''}${card.redTest ? ` · shown broken by the test "${cut(card.redTest.test, 200)}"` : ''}`;
 }
 
 // what a card that names no criterion in force yet waits for

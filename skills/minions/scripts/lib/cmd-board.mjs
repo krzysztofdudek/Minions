@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { notMetJson, notMetText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
+import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { setLeadThread } from './watch.mjs';
@@ -405,6 +405,7 @@ function normalizeInputCard(raw, defaults) {
     window: c.window ?? null,
     under: c.under ?? null,
     test: c.test ?? null,
+    about: c.about ?? null,
   };
 }
 
@@ -645,7 +646,7 @@ export function testsJson(r) {
 
 // the tests a criterion names, the check they are tests of, and how each went in the run that settles them
 export function namedJson(x) {
-  return { check: x.check, tests: x.tests, run: x.run ? `R${x.run.no}` : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
+  return { check: x.check, tests: x.tests, ...(x.every ? { every: true, items: itemsMet(x) } : {}), run: x.run ? `R${x.run.no}` : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
 }
 
 export function testsParts(r) {
@@ -736,7 +737,7 @@ export function missingText(ctx, card) {
   for (const it of st.items) {
     if (it.ok) continue;
     if (it.type === 'probe') parts.push(`probe P${it.probe.no} not green`);
-    else if (it.c.by === 'run' && it.detail?.named) parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a run of ${it.detail.named.check} that lists ${quotedNames(it.detail.named.tests)} as passed`);
+    else if (it.c.by === 'run' && it.detail?.named) parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a run of ${it.detail.named.check} that lists ${it.detail.named.every ? 'every item of its scope' : quotedNames(it.detail.named.tests)} as passed`);
     else if (it.c.by === 'run') parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a green run${it.detail?.check ? ` of ${it.detail.check}` : ': no landing check'}`);
     else if (it.type === 'look') parts.push('someone who is not its author looks at what it shows');
     else if (it.c.by === 'see') parts.push('[see] needs someone else to look');
@@ -860,6 +861,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.under?.agreed ? { under: true } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
+      ...(brings && inp.about?.length ? { about: inp.about } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
@@ -1197,7 +1199,7 @@ export function addCards(ctx, shape = () => {}) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'),
+      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'), about: a.all('about'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   const filer = inputs.some((inp) => inp.kind === 'requirement' && !(inp.remark && doorOn(ctx.board()))) ? ctx.agentHere() : null;
@@ -1352,7 +1354,7 @@ function refuseIntoMatter(ctx, card, set) {
   if (card.accepted && card.accepted.rule !== 'owner' && !ctx.isOwner && !matterRule(b, next)) throw new Refusal(`card ${card.no} went into work without the owner's words, and a matter takes his yes or a rule of his own words: making it one waits for him; nothing is recorded`, ctx.retry('--words "<his exact words>"'));
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window', 'under', 'test'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window', 'under', 'test', 'about'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -1598,7 +1600,7 @@ function editCard(ctx, card) {
   else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
-  const said = { brings: 'what it brings the code to', red_test: 'its failing test' };
+  const said = { brings: 'what it brings the code to', red_test: 'its failing test', about: 'the items it is about' };
   ctx.out(`${card.no} edited${shown.length ? `: ${shown.map((k) => said[k] ?? k).join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   const waits = set.brings ? unnamedLine(ctx, ctx.board().cards.get(card.id)) : null;
   if (waits) ctx.out(waits);
@@ -1733,8 +1735,8 @@ function aboveLines(ctx, card, staleBefore) {
 // how a card that names requirements reads once an edit of what it names, of its failing test or of its kind is in, or null when the edit is none of these
 function readsAfter(b, card, set) {
   const brings = set.brings ?? (card.brings ? asNamed(card.brings) : null);
-  if (!brings || !['brings', 'red_test', 'kind'].some((k) => k in set)) return null;
-  return b.readsAs({ ...card, kind: set.kind ?? card.kind, redTest: set.red_test ?? card.redTest }, brings);
+  if (!brings || !['brings', 'red_test', 'kind', 'about'].some((k) => k in set)) return null;
+  return b.readsAs({ ...card, kind: set.kind ?? card.kind, redTest: set.red_test ?? card.redTest, about: set.about ?? card.about }, brings);
 }
 
 // its worker was sent with the criteria as they read then, and only a batch sent back reaches it
@@ -1940,8 +1942,8 @@ function redAtTip(ctx, card) {
   const tip = dir ? revParse(dir, `refs/heads/${b.branchOf(repo)}`) : null;
   if (!tip) return false;
   return named.some((n) => {
-    const run = b.runsOfCheck(n.check).filter((r) => b.outcomeRun(r, n.check) && coversNames(r, n.tests) && b.onTarget(r) && r.commit === tip && (r.repo ?? null) === repo).pop();
-    return !!run && namedVerdict(namedOutcomes(run, n.tests)) === 'red';
+    const run = b.runsOfCheck(n.check).filter((r) => b.outcomeRun(r, n.check) && speaksFor(r, n) && b.onTarget(r) && r.commit === tip && (r.repo ?? null) === repo).pop();
+    return !!run && namedVerdict(outcomesFor(run, n)) === 'red';
   });
 }
 
@@ -2317,7 +2319,7 @@ export function cmdProbe(ctx) {
   if (a.pos[0] === 'move') return probeMove(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
-  if (cardText && (a.has('test') || a.has('check'))) {
+  if (cardText && (a.has('test') || a.has('check') || a.has('every'))) {
     if (cmd) throw new UsageError('a test of a criterion is a command or the names of tests of a check, not both', `${ctx.m} probe ${cardText} --test "<test name>" --criterion <n>`);
     return probeNamed(ctx, parseCards(ctx, [cardText], { what: 'card' })[0]);
   }
@@ -2387,7 +2389,10 @@ function probeNamed(ctx, card) {
   const what = ofCard(card);
   const names = [...new Set(a.all('test').map((t) => String(t).trim()).filter(Boolean))];
   const usage = `${ctx.m} probe ${card.no} --test "<test name>" [--test "<another>"] [--check <check>] --criterion <n>`;
-  if (!names.length) throw new UsageError('--test names a test of the check, as its run records it; give it once for each test', usage);
+  const every = a.bool('every');
+  if (every && names.length) throw new UsageError('a criterion holds over every item a check lists, or is proven by the tests named to it: give --every or --test, not both', ctx.retry('', { drop: ['test'] }));
+  if (every && card.kind !== 'requirement') throw new Refusal(`--every measures a criterion of a requirement over its whole scope, and ${what} is none: a card says which items of the scope it is about; nothing is recorded`, ctx.cmd(`edit ${card.no} --about "<item>"`));
+  if (!every && !names.length) throw new UsageError('--test names a test of the check, as its run records it; give it once for each test', usage);
   if (a.has('at')) throw new UsageError('named tests are read from the runs of a check: --at is for a probe that is a command', usage);
   if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing is proven on it any more; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   const runs = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
@@ -2403,6 +2408,8 @@ function probeNamed(ctx, card) {
     if (runs.length > 1 && bare.length !== 1) throw new UsageError(`${what} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one these tests stand for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
     index = (bare[0] ?? runs[0]).i;
   }
+  const measure = every ? null : b.namedTests(b.leafAt(card, index)?.req ?? card, b.leafAt(card, index)?.index ?? index);
+  if (measure?.every && card.kind !== 'requirement') throw new Refusal(`[run] ${index + 1} of ${what} is measured by check ${measure.check} over every item of its scope: a card says which of them it is about; nothing is recorded`, ctx.cmd(`edit ${card.no} --about "<item>"`));
   const crit = card.criteria[index];
   const check = a.get('check') ?? crit.check ?? b.config.landCheck();
   if (!check) throw new UsageError(`[run] ${index + 1} of ${what} names no check and no check lands work: say whose tests these are`, usage.replace('[--check <check>]', '--check <check>'));
@@ -2410,7 +2417,15 @@ function probeNamed(ctx, card) {
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
   if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
-  ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names }]);
+  ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names, ...(every ? { every: true } : {}) }]);
+  if (every) {
+    const now = ctx.board().cards.get(card.id);
+    const { items } = ctx.board().criteriaMet(now)[index];
+    ctx.out(`[run] ${index + 1} of ${what} is measured by ${check}: each result of a whole run is one item of its scope, and it is met when there is at least one and all pass`);
+    ctx.out(items.all ? `${itemsText(items)} on the target` : `nothing runs now: ${itemsText(items)} (${ctx.cmd(`run ${check}`)})`);
+    ctx.out(`requirement ${card.no}: ${ctx.board().column(now)} · ${requirementText(ctx.board(), now)}`);
+    return;
+  }
   ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
   const nb = ctx.board();
   const now = nb.cards.get(card.id);

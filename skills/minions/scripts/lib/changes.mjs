@@ -544,7 +544,7 @@ function unplacedRefusal(ctx, b, ch, p, cards) {
 function testLines(b, ch, req, into) {
   const out = [];
   req.criteria.forEach((c, k) => {
-    const named = [...req.probes.map((id) => b.probes.get(id)).filter((x) => x && !x.retired && x.criterion === k).map((x) => `P${x.no}`), ...(req.named?.[k]?.tests ?? [])];
+    const named = [...req.probes.map((id) => b.probes.get(id)).filter((x) => x && !x.retired && x.criterion === k).map((x) => `P${x.no}`), ...(req.named?.[k]?.every ? [`every item ${req.named[k].check} lists`] : req.named?.[k]?.tests ?? [])];
     if (!named.length) return;
     const to = into.map((s) => ({ s, j: s.criteria.findIndex((x) => x.text === c.text && x.by === c.by) })).find((x) => x.j >= 0);
     out.push(to ? `the tests of criterion ${k + 1} of requirement ${req.no} (${named.join(', ')}) go with it to criterion ${to.j + 1} of requirement ${to.s.no} when C${ch.no} comes into force` : `the tests of criterion ${k + 1} of requirement ${req.no} (${named.join(', ')}) stay with it: no requirement it is replaced by carries that criterion word for word`);
