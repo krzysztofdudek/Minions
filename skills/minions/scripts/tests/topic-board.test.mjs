@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay, withoutWindowStarts } from './helpers.mjs';
 import { quote } from '../lib/util.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Board per topic'];
@@ -39,6 +39,14 @@ function topicIn(workspace) {
 }
 
 const trees = (repo) => path.join(path.dirname(repo), `${path.basename(repo)}.trees`);
+
+function strip(state) {
+  const s = JSON.parse(JSON.stringify(state));
+  delete s.at;
+  for (const b of s.columns.doing) delete b.secs;
+  for (const a of s.agents) delete a.secs;
+  return withoutWindowStarts(s);
+}
 
 test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land and review, each card in its own repository', oneLocalDay(withEnv({ git: false }, async (e) => {
   const workspace = checked(e, path.join(e.base, 'Workspace'), 'workspace');
