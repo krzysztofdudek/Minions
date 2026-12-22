@@ -24,7 +24,7 @@ No user reads you: a skill that says to ask one before picking a reading (such a
    document:                               (only when the card has one)
    <the card's document, each line indented by three spaces>
    exhibits, look at each:                 (only when the card has one)
-   - <full path of the file> (<caption>) · from another board
+   - <full path of the file> (<caption>)
    done when:
    1. [run:fast] <text>
    2. [see] <text>

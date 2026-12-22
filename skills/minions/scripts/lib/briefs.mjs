@@ -185,7 +185,7 @@ function exhibitLines(ctx, c) {
   const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
   return ['   exhibits, look at each:', ...[...last.values()].map((x) => {
     const file = ctx.local('exhibits', ...x.file.split('/'));
-    return `   - ${file}${x.caption ? ` (${oneLine(x.caption)})` : ''}${x.board ? ' · from another board' : ''}${fs.existsSync(file) ? '' : ' · not on this machine'}`;
+    return `   - ${file}${x.caption ? ` (${oneLine(x.caption)})` : ''}${fs.existsSync(file) ? '' : ' · not on this machine'}`;
   })];
 }
 

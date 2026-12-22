@@ -166,7 +166,6 @@ export class Holders {
       if (x.kind === 'after') return this.behindCard(x.card);
       if (x.kind === 'requirement') return held(`the owner, who agrees requirement ${x.card.no} again`);
       if (x.kind === 'pruned') return held(`the owner, who lifts X${x.pruning.no}, unless it ends first`);
-      if (x.kind === 'sent') return held('the board it was sent to');
       if (x.kind === 'release') return held('the release');
       if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);
       if (x.kind === 'unbacked') return held(x.why.kind === 'unagreed' ? `the owner, whose yes agrees ${x.why.changes.map((ch) => `C${ch.no}`).join(' ')} with it` : 'the session that leads the board, which puts it under the agreed requirement it builds or keeps, or files the requirement it needs for the owner\'s yes');
