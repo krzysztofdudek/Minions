@@ -28,7 +28,9 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
     notes: { ui: 'pages live in shots/' },
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
-  const [, first, second] = out.match(/filed (\d+) ideas \(waits for the owner: minions accept \1 --words "…"\) · (\d+) ideas/).map(Number);
+  const filed = /filed (\d+) ideas \(waits for the owner: minions accept \1 --words "…"\) · (\d+) ideas/;
+  assert.match(out, filed);
+  const [, first, second] = out.match(filed).map(Number);
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [first, second]);
   assert.match(out, /P1 registered: red now/);
   assert.match(out, /B1 landed at/);
