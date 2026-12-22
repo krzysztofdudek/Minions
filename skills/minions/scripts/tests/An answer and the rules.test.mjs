@@ -80,3 +80,17 @@ test('a question to the owner that holds no card is refused without the scope it
   e.ok(['answer', 'Q1', 'short', '--words', 'short']);
   assert.deepEqual(rules(e).map((d) => d.scope.join(' ')), ['area:menu']);
 }));
+
+test('a card the question holds gets the owner\'s answer as a rule also when the question was asked with a scope that does not reach it', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'api', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'menu', '--words', 'w']);
+  const ask = ['ask', 'Which title for the menu?', '--context', 'The page has a title, and two are possible.', '--option', 'long => it says more', '--option', 'short => it fits the menu', '--recommend', '2', '--because', 'the menu is narrow', '--blocks', '1'];
+  assert.notEqual(e.run([...ask, '--scope', ' ']).code, 0);
+  assert.deepEqual(e.json(['list', 'questions']).questions, []);
+  e.ok([...ask, '--scope', 'area:menu']);
+  e.ok(['answer', 'Q1', 'zebra title', '--words', 'zebra title']);
+  assert.deepEqual(rules(e).map((d) => d.scope.join(' ')), ['area:menu', 'card:1']);
+  e.ok(['dispatch', '1']);
+  assert.match(e.ok(['brief', 'B1']), /zebra title/);
+}));

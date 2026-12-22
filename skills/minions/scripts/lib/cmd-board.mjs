@@ -2880,6 +2880,7 @@ export function cmdAsk(ctx) {
 
 function askedScope(ctx, b, list) {
   const scope = parseScopes(ctx, list);
+  if (!scope.length) throw new Refusal(`--scope names whom and what the answer will hold for, and it is empty. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
   const dead = scope.filter((f) => f.startsWith('tag:')).map((f) => f.slice(4)).find((t) => b.tagInClosedBranch(t));
   if (dead) throw new Refusal(`the tag ${dead} is closed or stands under a closed one: a rule scoped to it would reach nobody; nothing is recorded`, ctx.retry('--scope <an open tag, an area or card:<cards>>', { drop: ['scope'] }));
   return scope;
@@ -3060,7 +3061,8 @@ export function cmdAnswer(ctx) {
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
   const rules = ctx.isOwner;
   if (!rules && a.has('scope')) throw new Refusal(`--scope names where a rule of the owner's holds, and this answer is not his: it reaches the cards Q${q.no} holds and records no rule`, ctx.retry('', { drop: ['scope'] }));
-  const scope = !rules ? undefined : a.has('scope') ? parseScopes(ctx, a.all('scope')) : q.scope ? q.scope : about.length ? [`card:${about.join(',')}`] : q.series ? [`tag:${q.series}`] : ['once'];
+  const scopes = !rules ? [] : a.has('scope') ? [parseScopes(ctx, a.all('scope'))] : ruleScopes(ctx.board(), q, about);
+  const scope = rules ? [...new Set(scopes.flat())] : undefined;
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
     refuseDoubtToOwner(ctx, q, pointed);
@@ -3076,26 +3078,38 @@ export function cmdAnswer(ctx) {
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined, ...(told ? { told } : {}) },
-    ...(rules ? [{ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id, meets: 'card' }] : []),
+    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);
-  const d = rules ? written[1] : null;
+  const made = written.slice(1, 1 + scopes.length);
   const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
   const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · ${d ? `recorded as D${d.no}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · ${made.length ? `recorded as ${made.map((d) => `D${d.no}`).join(' and ')}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) againstLines(ctx, q, held);
   if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);
-  if (d && !scope.includes('once')) {
+  for (const d of made.filter((x) => !x.scope.includes('once'))) {
     const nb = ctx.board();
     overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
   }
+}
+
+// The scopes the rules of the owner's answer take when he names none at the answer. Grounds of different kinds in one rule narrow it, so a held card
+// the asked scope does not reach takes a rule of its own.
+function ruleScopes(b, q, about) {
+  const onCards = (ids) => [`card:${ids.join(',')}`];
+  if (!q.scope) return [about.length ? onCards(about) : q.series ? [`tag:${q.series}`] : ['once']];
+  if (!about.length) return [q.scope];
+  if (q.scope.includes('once')) return [onCards(about)];
+  const asked = { id: '', n: Infinity, scope: q.scope, boundary: false, meets: 'card' };
+  const left = about.filter((id) => !b.reaches(asked, 'worker', b.cardsOf([id])));
+  return left.length ? [q.scope, onCards(left)] : [q.scope];
 }
 
 function freedAgainLine(ctx, q, freed) {
