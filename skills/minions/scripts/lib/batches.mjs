@@ -43,7 +43,7 @@ import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessa
 import { checkReport, servedRecord } from './served.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
 import { foundForm } from './found.mjs';
-import { worksInOwnFolder, folderSnapshot } from './ownfolder.mjs';
+import { worksInOwnFolder, folderSnapshot, matterFolder, matterBatch } from './ownfolder.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
@@ -187,7 +187,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const b = ctx.board();
   carrier = carrierArg(ctx, carrier);
   if (here && bring) throw new Refusal('--here works in the target checkout and --bring in a checkout the worker brings: pick one', ctx.retry('', { drop: ['bring'] }));
-  const own = worksInOwnFolder(ctx) && cards.every((c) => (c.result ?? 'merge') === 'merge');
+  const matter = cards.every((c) => (c.result ?? 'merge') !== 'merge');
+  const own = matter || (worksInOwnFolder(ctx) && cards.every((c) => (c.result ?? 'merge') === 'merge'));
   if (own) {
     here = true;
     bring = false;
@@ -213,14 +214,13 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   if (results.length > 1) throw new Refusal(`a batch never mixes where results go: ${results.map((r) => `${r} for ${cardsNos(cards.filter((c) => (c.result ?? 'merge') === r))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.result ?? 'merge') === results[0]))}`));
   const result = results[0];
   const ons = [...new Set(cards.map((c) => c.on ?? null))];
-  if (ons.length > 1) throw new Refusal(`a record is made from one copy: the cards name different branches (${ons.map((o) => o ?? b.branchOf(cards[0].repo ?? null)).join(', ')})`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.on ?? null) === ons[0]))}`));
+  if (ons.length > 1) throw new Refusal(`a record reads one branch: the cards name different branches (${ons.map((o) => o ?? b.branchOf(cards[0].repo ?? null)).join(', ')})`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.on ?? null) === ons[0]))}`));
   const copyOf = ons[0];
   const windows = [...new Set(cards.map((c) => b.windowKey(c)))];
   if (windows.length > 1) throw new Refusal(`a batch never mixes cards of different windows: ${windows.map((w) => `${w ? `window ${w}` : 'no window'} for ${cardsNos(cards.filter((c) => b.windowKey(c) === w))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => b.windowKey(c) === windows[0]))}`));
-  if (here && result !== 'merge') throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${result === 'show' ? 'are shown on a branch of their own' : 'are recorded from a copy'}: ${result === 'show' ? 'a batch in place' : 'work in place'} cannot keep that apart from ${b.branchOf(cards[0].repo ?? null)}`, ctx.retry('', { drop: ['here'] }));
-  const repos = new Set(cards.map((c) => c.repo ?? null));
+  const repos = new Set(cards.map((c) => (matter ? null : c.repo ?? null)));
   if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.repo ?? null) === (cards[0].repo ?? null)))}`));
-  const repo = cards[0].repo ?? null;
+  const repo = matter ? null : cards[0].repo ?? null;
   if (!here && deliversPr(b, cards[0].repo ?? null)) refuseMix(ctx, cards);
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} stay${cards.length > 1 ? '' : 's'} in Ready`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
   const lack = ctx.lacks(cards);
@@ -228,7 +228,6 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const st = here ? { on: null } : b.stackFor(cards);
   if (st.two) throw new Refusal(`cards ${cardsNos(cards)} would stand on ${st.two.length} pull requests at once (${st.two.map((x) => `B${x.no} ${x.pr.url}`).join(', ')}): a batch stands on one`, `do: dispatch the cards that wait on B${st.two[0].no} apart from the others, or wait until one of those pull requests is merged`);
   const on = st.on ?? null;
-  if (on && copyOf) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} wait${cards.length > 1 ? '' : 's'} on B${on.no}'s pull request, and a record's copy is made from ${copyOf}: one copy cannot be both`, `do: wait until ${on.pr?.url ?? `B${on.no}`} is merged, or take --on off the card${cards.length > 1 ? 's' : ''}`);
   if (!force) {
     if (st.held) throw new Refusal(`area ${st.area} is held by B${st.held.no}: two batches never share an area${deliversPr(b, repo) ? ', unless the new one stands on the pull request of the one that holds it' : ''}`, retryForce());
     if (st.deep) throw new Refusal(`${st.via ? `card ${st.via.card.no} waits after card ${st.via.after.no}, in` : `area ${st.area} waits on`} B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
@@ -245,7 +244,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   let base = null;
   let worktree;
   let branch = null;
-  if (own) worktree = repoDir ?? ctx.root;
+  if (matter) worktree = matterFolder(ctx, cards[0].no);
+  else if (own) worktree = repoDir ?? ctx.root;
   else if (here) {
     worktree = repoDir ? ctx.targetCheckout(repo) : ctx.root;
     if (repoDir) {
@@ -256,7 +256,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const lines = [];
   const outside = cards.filter((c) => b.outsideEngine(c));
   if (outside.length) lines.push(`this overrides the engine's tags (${b.engineTagsText() ?? 'none'}): card${outside.length > 1 ? 's' : ''} ${cardsNos(outside)} ${outside.length > 1 ? 'are' : 'is'} outside them, and the engine would not take ${outside.length > 1 ? 'them' : 'it'}`);
-  const t = here ? null : copyOf ? onBranch(ctx, repoDir, copyOf) : freshTarget(ctx, repoDir, { repo });
+  const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
@@ -266,19 +266,19 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
       worktree = null;
     } else if (!here) {
       const s = slug(cards[0].title, 24);
-      branch = result === 'record' ? null : branchName(b, repo, workName(cards[0]), repoDir);
+      branch = branchName(b, repo, workName(cards[0]), repoDir);
       worktree = worktreePath(ctx, repoDir, `${b.loop}-B${no}-${s}`);
       const tip = on ? on.tip : t.tip;
       if (fs.existsSync(worktree)) throw new Refusal(`${worktree} exists already`, `do: remove ${worktree} (or point MINIONS_WORKTREES elsewhere), then run the dispatch again`);
       fs.mkdirSync(path.dirname(worktree), { recursive: true });
-      git(repoDir, branch ? ['worktree', 'add', '-q', '-b', branch, worktree, tip] : ['worktree', 'add', '-q', '--detach', worktree, tip]);
+      git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
       worktree = realpath(worktree);
       writeRootPointer(worktree, ctx.root);
       base = tip;
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(matter ? worktree : ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
   }], undefined, { check: (events) => refuseTakenSince(ctx, b, events, cards) });
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -288,7 +288,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const stale = b.staleDecisions(c);
     if (stale.length) lines.push(`${staleDocumentText(c, stale)} · ${ctx.cmd(`show ${c.no}`)}`);
   }
-  if (on) lines.push(`B${batch.no} stands on B${on.no}, which waits in its pull request ${on.pr.url}: it starts from ${on.branch} at ${short(on.tip)}${result === 'merge' ? `, and its own pull request goes into ${on.branch}` : `; its result is ${result === 'show' ? 'shown' : 'recorded'}, so it makes no pull request`}`);
+  if (on) lines.push(`B${batch.no} stands on B${on.no}, which waits in its pull request ${on.pr.url}: it starts from ${on.branch} at ${short(on.tip)}, and its own pull request goes into ${on.branch}`);
   else if (t?.unfetched) lines.push(`git could not fetch ${b.branchOf(repo)} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
@@ -303,12 +303,7 @@ function refuseTakenSince(ctx, b, events, cards) {
   throw new Refusal(`card ${no} was given to B${x.batch} while this batch was being made; nothing is recorded`, ctx.cmd(`show B${x.batch}`));
 }
 
-function onBranch(ctx, repoDir, on) {
-  const tip = revParse(repoDir, `refs/heads/${on}`) ?? revParse(repoDir, `refs/remotes/${ctx.board().config.get('deliver.remote')}/${on}`);
-  return { name: on, tip, remote: null, on: true };
-}
-
-export function keptBranch(b, batch, dir = null) {
+function keptBranch(b, batch, dir = null) {
   return branchName(b, batch.repo ?? null, workName(b.cards.get(batch.cards[0]), 'show-'), dir);
 }
 
@@ -465,6 +460,15 @@ function normReport(ctx, batch, data, docs = {}) {
 }
 
 const STUCK_NOTE_WORDS = 3;
+
+const PRODUCT_KEYS = ['commits', 'landing_message', 'test_rewrites', 'probe_twins'];
+
+function refuseProductChange(ctx, batch, data) {
+  const given = PRODUCT_KEYS.filter((k) => data[k] != null && Object.keys(data[k]).length);
+  if (!given.length) return;
+  throw new Refusal(`B${batch.no} works a matter, and a matter changes no product: its report brings a change of the product (${given.map((k) => `"${k}"`).join(', ')}), which is not taken. A change that is needed is a proposal to the tree, which waits for the owner: put it under "found" or file it, and take ${given.length > 1 ? 'those keys' : 'that key'} out of the report; nothing is recorded`,
+    `do: ${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --plain "…" --c "[run] …"')}`);
+}
 
 // "commits" of a report: for a card of the board, the commits that serve it
 function commitsListed(ctx, batch, raw) {
@@ -760,7 +764,7 @@ function reportBatch(ctx, batch, data) {
     throw new Refusal(`B${batch.no} ${lives}: its report is taken only from there`, `do: run ${ctx.retry()} in ${wt}`);
   }
   const result = batch.result ?? 'merge';
-  if (tracked && result !== 'record') {
+  if (tracked && result === 'merge') {
     const dirty = dirtyFiles(wt, [ctx.rec]);
     if (dirty.length) {
       throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `do: commit them in ${wt}, each message by the repository's own rules, then ${ctx.retry()}`);
@@ -773,6 +777,7 @@ function reportBatch(ctx, batch, data) {
     const described = descriptionFile(b);
     if (described && fileTouched(wt, from, head(wt), described) && guardedDescription(b)) throw new Refusal(`${descriptionRefusal(batch, described)}; nothing is recorded`, `do: ${descriptionUndo(batch, target, described)}`);
   }
+  if (matterBatch(batch)) refuseProductChange(ctx, batch, data);
   let found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
   const noted = noteEntries(ctx, data.notes);
@@ -2775,8 +2780,8 @@ function keepResult(ctx, batch, { repoDir, auto }) {
   }
   const nb = ctx.board().batches.get(batch.id);
   const head = show
-    ? `B${batch.no} shown: ${kept ? `its work is kept on the branch ${kept}` : 'its work stays where it was done'}${nb.links?.length ? `, to look at: ${nb.links.join(' ')}` : ''}; nothing was merged into ${b.branchOf(batch.repo ?? null)}`
-    : `B${batch.no} recorded: nothing was merged into ${b.branchOf(batch.repo ?? null)}`;
+    ? `B${batch.no} shown: ${kept ? `its work is kept on the branch ${kept}` : 'its work stays where it was done'}${nb.links?.length ? `, to look at: ${nb.links.join(' ')}` : ''}; ${repoDir ? `nothing was merged into ${b.branchOf(batch.repo ?? null)}` : 'nothing lands'}`
+    : `B${batch.no} recorded: ${repoDir ? `nothing was merged into ${b.branchOf(batch.repo ?? null)}` : 'nothing lands'}`;
   return { lines: [`${head} · ${doneLine(ctx, nb)}`, ...lines], batch: nb, landed: true };
 }
 
@@ -2848,7 +2853,6 @@ export function freshTarget(ctx, repoDir, { repo = null, batch } = {}) {
 
 export function noTarget(ctx, t, repoDir) {
   const b = ctx.board();
-  if (t.on) return new Refusal(`there is no branch ${t.name} in ${repoDir} to make the record from`, `do: name a branch that exists (edit <card> --on <branch>), or fetch ${t.name} into ${repoDir}`);
   if (!t.remote) return new Refusal(`the target branch ${t.branch} does not exist in ${repoDir}`, targetHint(ctx, t.repo));
   if (t.unfetched) return new Refusal(`git could not fetch ${t.branch} from ${t.remote}, and ${repoDir} has no ${t.name} fetched before: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then run the command again`);
   return new Refusal(`${t.remote} has no branch ${t.branch}`, targetHint(ctx, t.repo));

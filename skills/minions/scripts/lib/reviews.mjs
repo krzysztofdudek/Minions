@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
-import { folderSnapshot, changedFiles } from './ownfolder.mjs';
+import { folderSnapshot, changedFiles, matterBatch } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
 import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, namesBoardFolder, boardFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
@@ -93,7 +93,7 @@ function reissue(ctx, r, head, model, cards) {
 // the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the review says so
 function folderChanges(ctx, batch) {
   if (!batch.snapshot) return { unknown: true };
-  const now = folderSnapshot(ctx.root);
+  const now = folderSnapshot(matterBatch(batch) ? batch.worktree : ctx.root);
   if (batch.snapshot.over || now.over) return { over: true };
   return { changed: changedFiles(batch.snapshot.files, now.files) };
 }
