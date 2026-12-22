@@ -10,7 +10,7 @@ const DEFAULT_LINE = { owner: 'the lead tells the owner', stuck: 'the lead acts 
 const UNAGREED = (event) => `no reaction agreed with the owner yet: by default ${DEFAULT_LINE[event]}`;
 
 function ask(e, text) {
-  e.ok(['ask', text, '--context', 'The invoice page is plain grey today.',
+  e.ok(['ask', '--scope', 'once', text, '--context', 'The invoice page is plain grey today.',
     '--option', 'gold => the page matches the logo', '--option', 'bone => the page is easy to print',
     '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits']);
 }

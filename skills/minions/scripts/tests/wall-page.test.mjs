@@ -523,7 +523,7 @@ test('A lead raised on a question about a card counts in the pill of who is at w
 
 test('The list of what waits on the owner lists each question\'s options and marks only the one its agent recommends', { skip }, withEnv({}, async (e) => {
   e.ok(['init', 'An invoicing shop', ...words]);
-  e.ok(['ask', 'Should the receipt print in colour?', '--context', 'Receipts print in grey today.', '--option', 'colour => the receipt matches the logo', '--option', 'grey => the receipt stays as it is', '--recommend', '2', '--because', 'grey prints cleanly on every printer', '--nothing-waits']);
+  e.ok(['ask', '--scope', 'once', 'Should the receipt print in colour?', '--context', 'Receipts print in grey today.', '--option', 'colour => the receipt matches the logo', '--option', 'grey => the receipt stays as it is', '--recommend', '2', '--because', 'grey prints cleanly on every printer', '--nothing-waits']);
   const { child, url } = await serve(e);
   const { browser, page, errors } = await open(url);
   try {

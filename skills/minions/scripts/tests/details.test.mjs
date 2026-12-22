@@ -68,7 +68,7 @@ test('own name: outputs of several lines name the long form once; counts take si
 
 test('ask --option keeps the choices on the question for show, owner and the board JSON', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  assert.match(e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]), /Q1 asked to the owner/);
+  assert.match(e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]), /Q1 asked to the owner/);
   const show = e.ok(['show', 'Q1']);
   assert.match(show, /^option 1: gold => the work goes on that way$/m);
   assert.match(show, /^option 2: bone => the work goes on that way$/m);

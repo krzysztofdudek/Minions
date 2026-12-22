@@ -1116,7 +1116,7 @@ function wlFamily(D, no, depth, seen, out) {
 const WL_FAMILY = 10;
 function wlTold(w) {
   if (w.about && w.about.length) return w.about;
-  if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return [w.parts.context, w.title];
+  if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return [w.parts.context, w.title].concat(w.parts.scope ? ['The answer will hold for: ' + w.parts.scope.join(' ')] : []);
   return [itemTitle(w)];
 }
 const wlReading = (s) => String(s.text || '').replace(/; the same matter as .*$/, '');

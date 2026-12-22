@@ -2809,6 +2809,8 @@ export function cmdAsk(ctx) {
   const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
   if (tag && !b.series.has(tag)) throw new Refusal(`there is no tag ${a.get('tag')} with criteria: --tag names the tag whose tick the question is about; nothing is recorded`, ctx.cmd('list tags'));
   const look = lookArg(ctx, a.all('look'));
+  if (a.has('scope') && to !== 'owner') throw new Refusal(`--scope names where the rule made of the owner's answer will hold: this question is to the ${to}`, ctx.retry('', { drop: ['scope'] }));
+  const scope = a.has('scope') ? askedScope(ctx, b, a.all('scope')) : null;
   const parts = {
     text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
     recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
@@ -2820,6 +2822,7 @@ export function cmdAsk(ctx) {
   const notBefore = notBeforeRaw != null ? parseUntil(ctx, notBeforeRaw, 'not-before') : undefined;
   const extra = [
     ...(notBeforeRaw != null ? ['--not-before', quote(notBeforeRaw)] : []),
+    ...(scope ? a.all('scope').flatMap((s) => ['--scope', quote(s)]) : []),
     ...(card ? ['--card', String(card.no)] : []), ...(tag ? ['--tag', tag] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
   ];
   if (strict) {
@@ -2845,6 +2848,7 @@ export function cmdAsk(ctx) {
   if (b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
   if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
   const about = card?.id ?? null;
+  if (to === 'owner' && !scope && !blocks.length && !refs.length && !about && !tag) throw new Refusal(`a question to the owner that holds no card says with --scope whom and what his answer will hold for, since the answer becomes a rule. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
   const told = toldArg(ctx, to !== 'lead' ? `this question is to ${to === 'outside' ? 'someone outside' : `the ${to}`}` : ctx.isOwner ? 'the owner asks this question himself' : null);
   const draft = { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: ev.recommend, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs };
   const leadRead = to === 'lead' && !ctx.isOwner ? readLead(ctx, draft) : null;
@@ -2861,7 +2865,7 @@ export function cmdAsk(ctx) {
     throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
   }
   const unclear = read && reading.unclear.length ? reading.unclear : null;
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
   const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
@@ -2876,6 +2880,13 @@ export function cmdAsk(ctx) {
     if (!fallback && writeUpOwed(ctx.board(), ctx.board().questions.get(q.id))) ctx.out(`it reads as the owner's: whoever answers it in his place writes it up for him, ${ctx.cmd(`answer Q${q.no} "…" ${TOLD_FLAGS}`)}, or passes it to him`);
   }
   return q;
+}
+
+function askedScope(ctx, b, list) {
+  const scope = parseScopes(ctx, list);
+  const dead = scope.filter((f) => f.startsWith('tag:')).map((f) => f.slice(4)).find((t) => b.tagInClosedBranch(t));
+  if (dead) throw new Refusal(`the tag ${dead} is closed or stands under a closed one: a rule scoped to it would reach nobody; nothing is recorded`, ctx.retry('--scope <an open tag, an area or card:<cards>>', { drop: ['scope'] }));
+  return scope;
 }
 
 const STRANGER_TRIES = 3;
@@ -3053,7 +3064,7 @@ export function cmdAnswer(ctx) {
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
   const rules = ctx.isOwner;
   if (!rules && a.has('scope')) throw new Refusal(`--scope names where a rule of the owner's holds, and this answer is not his: it reaches the cards Q${q.no} holds and records no rule`, ctx.retry('', { drop: ['scope'] }));
-  const scope = !rules ? undefined : a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : q.series ? [`tag:${q.series}`] : ['once'];
+  const scope = !rules ? undefined : a.has('scope') ? parseScopes(ctx, a.all('scope')) : q.scope ? q.scope : about.length ? [`card:${about.join(',')}`] : q.series ? [`tag:${q.series}`] : ['once'];
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
     refuseDoubtToOwner(ctx, q, pointed);
