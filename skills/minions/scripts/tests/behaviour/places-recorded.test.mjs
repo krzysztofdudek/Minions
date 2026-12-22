@@ -327,7 +327,7 @@ test('a commit cherry-picked to the target by hand and dropped from the branch c
   assert.equal(e.thing('B1').state, 'back');
   commitFile(w.shop, 'other.mjs', '1\n', 'Work of somebody else');
   git(w.shop, 'cherry-pick', picked);
-  git(wt, 'reset', '-q', '--hard', 'main');
+  git(wt, 'reset', '-q', '--hard', w.before);
   commitFile(wt, 'second.mjs', '1\n', 'Total the invoice');
   report(w, wt);
   land(w);
