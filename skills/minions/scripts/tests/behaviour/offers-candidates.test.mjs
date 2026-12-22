@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script } from '../board.mjs';
 
 // Picks by the words a question shares with each option. It refuses for size a question of more than three options to choose from,
 // and a call of more than two questions with the four picks of a change, as a model with a small window would.
@@ -42,14 +42,14 @@ const asked = (e) => {
 
 // requirement 1 is the top; 2, 3 and 4 its branches; 5 hangs under 3; card 6 is cut from 3; D1 stands on 3, D2 on 2
 function tree(e, cmd) {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'the shop sells with invoices']);
   e.ok(['add', 'invoice totals', '--kind', 'requirement', '--from', '1', '--plain', 'Totals add up.', '--c', '[run] the total adds up every line', '--c', '[run] the tax shows on every invoice', '--words', 'the totals must be right']);
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'Credit notes cancel invoices.', '--c', '[run] a credit note cancels an invoice', '--c', '[run] refunds follow the `refund.currency` setting', '--words', 'credit notes as the client asked']);
   e.ok(['add', 'e-mail delivery', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices go by e-mail.', '--c', '[run] the e-mail names the `refund.currency` of a refund', '--words', 'e-mail it to the customers']);
   e.ok(['add', 'partial refunds', '--kind', 'requirement', '--from', '3', '--plain', 'A credit note can cancel part of an invoice.', '--c', '[run] a partial refund cancels some lines', '--words', 'partial refunds too please']);
-  e.older(['add', 'credit note screen', '--from', '3', '--c', '[see] shown', '--words', 'w']);
+  e.ok(['add', '--under', '3.1', '--words', 'w']);
   e.ok(['decide', 'refunds go back the way they came', '--scope', 'card:3', '--words', 'zwrot tą samą drogą']);
   e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'zaokrąglaj fakturę']);
 }
@@ -73,10 +73,10 @@ test('a change lists its candidates with no model: the requirements under the ch
   assert.match(e.ok(['show', 'C1']), /^ {2}changes on their way to the same criterion: C2 \(the criteria of requirement 3 \(credit notes\)\)$/m);
   assert.deepEqual(e.json(['show', 'C3']).candidates.changes, [], 'a change to the plain line meets no change to a criterion');
 
-  const filed = e.older(['add', 'the tax is missing on long invoices', '--plain', 'Long invoices lose their tax, so a business customer cannot deduct it.', '--c', '[run] a long invoice shows its tax']);
-  assert.match(filed, /^7 ideas/m, 'with the model off, filing works');
+  const filed = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a long invoice shows its tax']);
+  assert.match(filed, /^7 ready/m, 'with the model off, filing works');
   assert.doesNotMatch(filed + e.ok(['show', '7']) + e.ok(['show', 'C1']), /sifted|offered|decision model/);
-  assert.equal(e.events().filter((x) => x.do === 'sift').length, 0, 'nothing is asked');
+  assert.equal(e.json(['stats']).sift, undefined, 'nothing is asked');
 }));
 
 test('with the decision model on, each of the likeliest criteria and rules of a change gets one pick: the same, contradicts, narrows or unrelated; a call refused for its size is halved and nothing is linked or applied', withEnv({}, (e) => {

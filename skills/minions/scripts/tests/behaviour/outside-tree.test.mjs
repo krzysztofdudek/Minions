@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, wtOf, git } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, git } from '../board.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
 function board(e) {
@@ -13,14 +13,17 @@ const cases = named.length ? all.filter((c) => named.includes(c.n)) : all;
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
 `);
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${cmd}`]);
+  e.board('g', ['--check', `fast=${cmd}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   e.ok(['set', 'checks.fast.only', `${cmd} {tests}`, '--words', 'w']);
   commitFile(e.dir, '.gitignore', 'out/\nresults.txt\n', 'reports stay out of git');
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'invoices show the tax: invoice --tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax test passes', '--words', 'agreed']);
-  e.older(['add', 'build the tax line', '--from', '2', '--c', '[see] the tax line shows', '--words', 'w']);
+  return underTax(e);
 }
+
+const underTax = (e) => no(e.ok(['add', '--under', '2.1', '--words', 'w']));
+const no = (out) => Number(out.match(/^(\d+) /m)[1]);
 
 const TAX = `import { test } from 'node:test';
 
@@ -51,12 +54,12 @@ function copy(e, ref, text, more = []) {
   }
 }
 
-function landTax(e) {
-  const wt = wtOf(e.ok(['dispatch', '3']));
+function landTax(e, card) {
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
   write(wt, { 'src/tax.mjs': 'export const rate = 23;\n', 'tests/tax.test.mjs': TAX }, 'the tax line and its test');
-  const r = report(e, 'B1', wt, { cards: { 3: { state: 'done', proof: 'the tax line shows', tests: { '2.1': ['the tax line shows the rate'] } } } });
+  const r = report(e, 'B1', wt, { cards: { [card]: { state: 'done', proof: 'the tax line shows', tests: { '2.1': ['the tax line shows the rate'] } } } });
   assert.equal(r.code, 0, r.all);
-  e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
+  e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
   return r;
 }
@@ -65,24 +68,25 @@ const entry = (o, handle) => o.branches.flatMap((b) => b.entries).find((x) => x.
 const branch = (o, no) => o.branches.find((b) => (no == null ? b.branch == null : b.branch?.no === no));
 
 test('the state gives per branch, in outside and at the gate, the source lines and the owner\'s words not decided, the tests and the surface no requirement names and the code no requirement claims, each entry with its two ways out; no landing takes the lists', withEnv({}, (e) => {
-  board(e);
+  const card = board(e);
   copy(e, 'jira:INV-1', 'Invoices show the tax.\nInvoices go out by e-mail.\n', ['--day', '2026-12-01']);
   e.ok(['quote', '2', 'jira:INV-1#1']);
   e.ok(['source', 'words', '--file', '-'], { input: 'Credit notes cancel an invoice.\n' });
   fs.writeFileSync(path.join(e.dir, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
-  const first = landTax(e);
+  const first = landTax(e, card);
   assert.doesNotMatch(first.all + e.ok(['show', 'B1']), /not in the tree/);
   e.ok(['run', 'fast']);
 
   commitFile(e.dir, 'src/export.mjs', 'export const out = 1;\n', 'an export no card brought');
-  e.older(['add', 'the tax line rounds', '--from', '2', '--c', '[see] it rounds', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '4']));
+  const rounds = underTax(e);
+  const wt = wtOf(e.ok(['dispatch', String(rounds)]));
   write(wt, { 'src/round.mjs': 'export const round = Math.round;\n' }, 'rounding');
-  const r = report(e, 'B2', wt, { cards: { 4: { state: 'done', proof: 'it rounds' } } });
+  const r = report(e, 'B2', wt, { cards: { [rounds]: { state: 'done', proof: 'it rounds' } } });
   assert.equal(r.code, 0, r.all);
-  e.ok(['see', '4', '--note', 'looked', '--by', 'tester']);
+  e.ok(['see', String(rounds), '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B2']).state !== 'landed') e.ok(['land', 'B2']);
-  assert.ok(!e.events().some((x) => x.do === 'outside.taken'), 'no landing takes the lists');
+  e.ok(['run', 'fast']);
+  assert.deepEqual(e.json(['outside']).branches.flatMap((b) => b.entries).filter((x) => x.opened), [], 'no landing takes the lists');
 
   const o = e.json(['outside']);
   assert.deepEqual(Object.keys(o.totals), ['source', 'words', 'test', 'surface', 'code']);
@@ -132,37 +136,38 @@ test('a board setting names the command that prints the surface, one item per li
 }));
 
 test('a message of the owner that asks for something is kept as a source of its own, each line ends as a change, a rule, a pruning or context, a bare yes makes no entry, and nothing about it is asked of him', withEnv({}, (e) => {
-  board(e);
-  const before = e.events().length;
-  for (const yes of ['Tak', 'Kontynuuj.', 'go on', '1']) assert.match(e.ok(['source', 'words', '--file', '-'], { input: `${yes}\n` }), /is a bare yes, a pick or a go on: it is context and makes no entry; nothing is recorded/);
-  assert.equal(e.events().length, before, 'a bare yes records nothing');
+  const card = board(e);
+  const wrote = e.wrote(() => {
+    for (const yes of ['Tak', 'Kontynuuj.', 'go on', '1']) assert.match(e.ok(['source', 'words', '--file', '-'], { input: `${yes}\n` }), /is a bare yes, a pick or a go on: it is context and makes no entry; nothing is recorded/);
+  });
+  assert.equal(wrote, false, 'a bare yes records nothing');
   const waits = () => e.json(['owner']).waiting.map((x) => x.name);
   const waited = waits();
   const kept = e.ok(['source', 'words', '--file', '-', '--day', '2026-12-10'], { input: 'Credit notes cancel an invoice.\nNever push to main.\nNo paper invoices.\nThanks for today.\n' });
   assert.match(kept, /^words:2026-12-10\.1: the owner's message of 2026-12-10 is kept, 4 lines; each line ends as a change or a requirement .*; nothing about deciding them is asked of him$/m);
   const ref = 'words:2026-12-10.1';
-  e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--from', '1', '--c', '[see] a credit note cancels', '--words', 'agreed']);
-  e.ok(['quote', '4', `${ref}#1`]);
+  const credit = no(e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--from', '1', '--c', '[see] a credit note cancels', '--words', 'agreed']));
+  e.ok(['quote', String(credit), `${ref}#1`]);
   e.ok(['decide', 'never push to main', '--scope', 'lead', '--words', 'w']);
   e.ok(['quote', 'D1', `${ref}#2`]);
   e.ok(['prune', '1', 'paper invoices', '--why', 'all invoices are sent by e-mail', '--words', 'w']);
   e.ok(['quote', 'X1', `${ref}#3`]);
   e.ok(['quote', 'context', `${ref}#4`]);
-  assert.deepEqual(e.json(['show', 'source', ref]).lines.map((l) => [l.state, l.by]), [['quoted', [4]], ['quoted', ['D1']], ['pruned', ['X1']], ['context', []]]);
+  assert.deepEqual(e.json(['show', 'source', ref]).lines.map((l) => [l.state, l.by]), [['quoted', [credit]], ['quoted', ['D1']], ['pruned', ['X1']], ['context', []]]);
   assert.equal(e.json(['outside']).totals.words, 0);
   assert.deepEqual(waits(), waited, 'nothing was asked of him');
 
   e.ok(['source', 'words', '--file', '-', '--day', '2026-12-10'], { input: 'Refunds go back the same day.\n' });
-  e.ok(['edit', '2', '--add-c', '[see] refunds go back the same day', '--with', '3']);
-  const c = e.events().filter((x) => x.do === 'change').at(-1);
-  e.ok(['quote', `C${c.no}`, 'words:2026-12-10.2#1']);
-  assert.deepEqual(e.json(['show', 'source', 'words:2026-12-10.2']).lines.map((l) => l.by), [[`C${c.no}`]], 'a change quotes his line');
+  e.ok(['edit', '2', '--add-c', '[see] refunds go back the same day', '--with', String(card)]);
+  const c = e.json(['list', 'changes']).changes.at(-1);
+  e.ok(['quote', c.label, 'words:2026-12-10.2#1']);
+  assert.deepEqual(e.json(['show', 'source', 'words:2026-12-10.2']).lines.map((l) => l.by), [[c.label]], 'a change quotes his line');
 }));
 
 test('an entry closes by a test named on a criterion, by a requirement the owner agreed, or by a cut whose reason is the owner\'s; entries that need him are one item per branch', withEnv({}, (e) => {
-  board(e);
+  const card = board(e);
   fs.writeFileSync(path.join(e.dir, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
-  landTax(e);
+  landTax(e, card);
   e.ok(['run', 'fast']);
   commitFile(e.dir, 'src/export.mjs', 'export const out = 1;\n', 'an export');
   commitFile(e.dir, 'src/print.mjs', 'export const print = 1;\n', 'printing');
@@ -171,12 +176,12 @@ test('an entry closes by a test named on a criterion, by a requirement the owner
   e.ok(['probe', '2', '--test', 'an orphan test', '--criterion', '1']);
   assert.equal(entry(e.json(['outside']), 'test:s > an orphan test'), undefined, 'named on a criterion, it is in the tree');
 
-  assert.match(e.run(['outside', 'take', 'code:src/export.mjs', '--by', '3']).err, /card 3 is no agreed requirement in force/);
+  assert.match(e.run(['outside', 'take', 'code:src/export.mjs', '--by', String(card)]).err, new RegExp(`card ${card} is no agreed requirement in force`));
   assert.match(e.run(['outside', 'take', 'code:src/export.mjs']).err, /--by <requirement>/);
-  e.ok(['add', 'invoices can be exported', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices can be exported.', '--c', '[see] an export holds every invoice']);
-  assert.equal(e.run(['accept', '4', '--note', 'the product exports already']).code, 1, 'the session only proposes it');
-  e.ok(['accept', '4', '--words', 'tak, eksport jest']);
-  assert.match(e.ok(['outside', 'take', 'code:src/export.mjs', '--by', '4']), /^requirement 4 \(invoices can be exported\) holds code:src\/export\.mjs: it is in the tree$/m);
+  const exported = no(e.ok(['add', 'invoices can be exported', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices can be exported.', '--c', '[see] an export holds every invoice']));
+  assert.equal(e.run(['accept', String(exported), '--note', 'the product exports already']).code, 1, 'the session only proposes it');
+  e.ok(['accept', String(exported), '--words', 'tak, eksport jest']);
+  assert.match(e.ok(['outside', 'take', 'code:src/export.mjs', '--by', String(exported)]), new RegExp(`^requirement ${exported} \\(invoices can be exported\\) holds code:src\\/export\\.mjs: it is in the tree$`, 'm'));
   assert.equal(entry(e.json(['outside']), 'code:src/export.mjs'), undefined);
 
   assert.match(e.run(['outside', 'cut', 'code:src/print.mjs']).err, /give --why/);
@@ -184,7 +189,7 @@ test('an entry closes by a test named on a criterion, by a requirement the owner
   const asked = e.ok(['outside', 'cut', 'code:src/print.mjs', '--why', 'printing is no part of the product']);
   assert.match(asked, /^X1 proposed: 1 file that no promise of the product holds are cut from requirement 2 .*one item for the branch$/m);
   e.ok(['outside', 'cut', 'code:notes.txt', '--on', '2', '--why', 'notes are no part of the product']);
-  assert.equal(e.events().filter((x) => x.do === 'prune').length, 1, 'a second entry of the same branch joins the proposed cut');
+  assert.equal(e.json(['list', 'prunings']).prunings.length, 1, 'a second entry of the same branch joins the proposed cut');
   const o = e.json(['outside']);
   assert.deepEqual(entry(o, 'code:src/print.mjs').cut, { pruning: 'X1', proposed: true }, 'proposed, it stays open');
   const items = e.json(['owner']).waiting.filter((x) => x.name === 'X1');
