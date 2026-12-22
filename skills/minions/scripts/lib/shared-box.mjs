@@ -191,7 +191,7 @@ function sees(box, paths) {
 }
 
 // devcontainer up leaves the docker client that started the container, which only passes on its output: the container runs on without it, and the client ends by no other signal
-export function endClients(mark) {
+function endClients(mark) {
   signalMarked(mark, 'SIGKILL');
 }
 

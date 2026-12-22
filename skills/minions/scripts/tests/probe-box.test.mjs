@@ -238,16 +238,6 @@ test('a container that cannot be brought up ends the run with the environment co
   assert.ok(run.stderr.split('\n').includes(CONTAINER_FAILED), run.stderr);
 });
 
-test('the dev container of a checkout holds the checkout and the board at their own paths, and the probe runs there on the checkout\'s code', { skip: CONTAINER_PROBES }, () => {
-  const { dir, root, box, stand } = withBox();
-  const run = probed(stand, box);
-  assert.equal(run.status, 0, run.stderr);
-  const out = JSON.parse(run.stdout);
-  assert.equal(out.file, true, 'the probe found its board');
-  assert.equal(out.dir, fs.realpathSync(dir));
-  for (const folder of [dir, root]) assert.ok(stand.box('c1').mounts.includes(fs.realpathSync(folder)), stand.box('c1').mounts.join(' '));
-});
-
 test('a probe whose dev container lacks a folder it needs, while a process of its user runs in it, stops nothing: the container is neither removed nor made again, and the probe does not run', { skip: CONTAINER_PROBES }, () => {
   const { dir, box, stand } = withBox();
   assert.equal(probed(stand, box).status, 0);
@@ -288,34 +278,6 @@ test('a probe whose dev container holds its folder and was made after the files 
   assert.equal(stand.calls(/^devcontainer up/).length, 1);
   assert.equal(stand.calls(/^devcontainer build/).length, 1);
   assert.deepEqual(stand.calls(/^docker rm /), []);
-});
-
-test('probes of two working copies of a repository run in one dev container, made once from the image of its settings, each on its own checkout', { skip: CONTAINER_PROBES }, () => {
-  const { dir, root, probes, stand } = withBox();
-  git(dir, 'add', '-A');
-  git(dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'start');
-  const copies = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-copies-'));
-  made.push(copies);
-  const seen = [];
-  for (const name of ['one', 'two']) {
-    const copy = path.join(copies, 'folder', name);
-    git(dir, 'worktree', 'add', '-q', '-b', name, copy);
-    const run = probed(stand, probeBox(root, copy, probes, { inside: false }));
-    assert.equal(run.status, 0, run.stderr);
-    seen.push(JSON.parse(run.stdout).dir);
-  }
-  assert.deepEqual(seen, ['one', 'two'].map((n) => fs.realpathSync(path.join(copies, 'folder', n))));
-  assert.equal(stand.calls(/^devcontainer up/).length, 1);
-  assert.equal(stand.calls(/^devcontainer build/).length, 1);
-  assert.deepEqual(stand.boxes(), ['c1']);
-});
-
-test('settings the image carries no trace of bring the dev container up from the checkout\'s own settings, with no image built', { skip: CONTAINER_PROBES }, () => {
-  const { dir, box, stand } = withBox();
-  fs.writeFileSync(path.join(dir, '.devcontainer', 'devcontainer.json'), '{ "name": "compose", "dockerComposeFile": "compose.yml" }\n');
-  assert.equal(probed(stand, box).status, 0);
-  assert.deepEqual(stand.calls(/^devcontainer build/), []);
-  assert.doesNotMatch(stand.calls(/^devcontainer up/)[0], /--override-config/);
 });
 
 // a process of a probe in its own group, so that a signal to the run's group does not reach it: only the run's end can

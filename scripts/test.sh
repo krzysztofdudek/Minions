@@ -42,9 +42,8 @@ if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
     fi
   done
   # an image named by the content of .devcontainer serves every checkout of that content, a clone too; GitHub builds with devcontainer up
-  image=
   if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    image=$(node scripts/dev-image.mjs) || exit 1
+    node scripts/dev-image.mjs >/dev/null || exit 1
   fi
   # the dev container of this checkout, found or made as the tool does it for its own commands: the main checkout and its working copies
   # share one for each content of .devcontainer, at the paths they have on the machine
