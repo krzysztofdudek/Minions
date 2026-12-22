@@ -239,7 +239,7 @@ test('a moved requirement arrives with the owner\'s words and the day he agreed 
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[run] the total is the sum', '--words', 'every invoice adds up, I want that']);
   e.ok(['probe', '1', '--test', 'a total of two lines', '--criterion', '1']);
-  e.ok(['add', 'totals are bold', '--kind', 'requirement', '--plain', 'The total stands out.', '--c', '[see] the total is bold', '--words', 'bold totals please, always']);
+  e.ok(['add', 'totals are bold', '--kind', 'requirement', '--plain', 'The total stands out.', '--c', '[owner] the total is bold', '--words', 'bold totals please, always']);
   e.ok(['edit', '2', '--difficulty', 'hard', '--area', 'print']);
   e.ok(['tick', '2', '--words', 'seen it']);
   e.ok(['release', '0.1.0', '--write', '--words', 'release it']);
