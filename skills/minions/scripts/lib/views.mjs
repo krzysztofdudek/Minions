@@ -1924,10 +1924,12 @@ function heldByWork(ctx, b, inScope) {
   // a requirement agreed with its cards whose cards have all landed lacks only its proof, and is told as not proven alone
   const named = new Set(unproven.map((x) => x.req.id));
   const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !named.has(x.req.id));
+  // a change and the unproven requirement it is on are one entry: his words let it out only when they cover the gaps of both
+  const over = (x) => releasedOver(b, x) && unproven.filter((u) => u.req.id === x.req?.id).every((u) => releasedOver(b, u));
   return {
     rows,
     unproven,
-    changes: { holding: partly.filter((x) => !releasedOver(b, x)), over: partly.filter((x) => releasedOver(b, x)) },
+    changes: { holding: partly.filter((x) => !over(x)), over: partly.filter(over) },
     loose: notIntegrated(ctx),
   };
 }
@@ -1968,8 +1970,9 @@ function releaseOver(ctx, tag) {
   const items = new Map();
   for (const x of [...changes, ...unproven]) {
     const item = items.get(x.key) ?? { key: x.key, landed: [] };
+    if (x.live) item.open = x.live.filter((c) => !x.landed.includes(c) && c.mark !== 'dropped').map((c) => c.id);
     item.landed = [...new Set([...item.landed, ...x.landed.map((c) => c.id)])];
-    if (x.unproven) item.unproven = x.unproven.map((u) => u.text);
+    if (x.unproven) item.unproven = x.unproven.map((u) => ({ text: u.text, fails: u.fails || undefined }));
     items.set(x.key, item);
   }
   ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: [...items.values()], commits: commits.length ? commits : undefined }]);
