@@ -78,11 +78,15 @@ async function landCard(e, title) {
   return e.ok(['_engine', '--once']);
 }
 
-// the engine's commands run as child processes, which do not see a moved clock: this ticks the engine in this process, past the window of a new push
+// one tick of the engine past the window of a new push: it runs in this process whatever the commands run as, and what comes after it works at the time of the machine again
 function passWindow(e) {
   testClock.shift(3 * 60 * 1000);
   forgetProcessCaches();
-  return engineTick(engineCtx(e.dir, e.env())).done;
+  try {
+    return engineTick(engineCtx(e.dir, e.env())).done;
+  } finally {
+    testClock.reset();
+  }
 }
 
 test('GitHub CI: the ready script answers passed, red with the jobs and tests that failed, not answering while a run goes or GitHub has not listed it, and exits 1 with one line when it cannot answer', withEnv({}, (e) => {
