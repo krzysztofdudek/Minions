@@ -185,8 +185,8 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since }) {
   return [{
     part: named[0],
     spec: {
-      ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : []), tail].join('; '),
-      criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: `R${run.no}`,
+      ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed, sorted.measured)] : []), tail].join('; '),
+      criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: [`R${run.no}`, ...backingCards(sorted.measured).map((c) => String(c.no))],
     },
   }, ...tests];
 }

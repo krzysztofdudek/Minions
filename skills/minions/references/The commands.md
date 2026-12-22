@@ -220,7 +220,7 @@ Anyone. Prints the usage of every command, or of one with what that command is f
 Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that does not trace its work. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
-minions add --under <requirement>.<n>… [--kind defect --test "<failing test>"|--probe "<command>"] [the flags below but the text]
+minions add --under <requirement>.<n>… [--about "<item>"]… [--kind defect --test "<failing test>"|--probe "<command>"] [the flags below but the text]
 minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again] [--words "…"]
 minions add --file <path>
 minions add -
@@ -229,6 +229,7 @@ minions add -
 - `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks filed with his words need none.
 - `--why "…"`: the reason, for agents.
 - `--under <requirement>.<n>`: a criterion of a requirement the card brings the code to; several as a list (`12.1,12.3`) or one flag for each. `--under 12` names the requirement alone, for a card that travels with a change that brings the criterion (`edit 12 --add-c "…" --with <card>`). With it the card takes no title, `--why`, `--plain`, `--c` or `--doc`, and on a board that traces its work no card that changes the product is filed without it. When no requirement says it yet, propose the requirement first.
+- `--about "<item>"`: with `--under` a criterion that one check measures over a whole scope (`probe --every`), an item of that scope the card brings the code to, by the name the check gives it; once for each. The card is done once those items pass, however the rest of the scope stands. Without it the card is about every item. `edit <card> --about` sets other items, and `--about none` takes them off.
 - `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards, each card standing under it; when it comes into force: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--in C<n>`: with `--kind requirement`, brings the new requirement into the change `C<n>` on its way, as one of its parts. It is agreed by the yes on that change, never by the words it was filed with. A change he agreed takes a part only with his words.
@@ -387,6 +388,7 @@ minions probe <card> "<command>" [--at <commit>]
 minions probe <card>
 minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
 minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]
+minions probe <requirement> --every [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
 minions probe retire <P> --why "…"
 minions probe exclusive <P> [--off] --why "…"
@@ -396,6 +398,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
+- `--every`: the criterion holds over a whole scope, such as every read-only command, and one check measures it: each result a whole run of the check lists is one item of the scope. It is met when there is at least one item and every one passes, and `requirements` shows how many do. The check needs `checks.<name>.outcomes`. Nothing runs now: `run <check>` takes the first measure.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
 - `probe retire <P> --why "…"`: takes a probe off its card, with no words: a probe of a done card guards nothing.
 - `probe exclusive <P> --why "…"`: makes the probe run alone at a landing and in a gate; `--off` ends that. Use it for a probe that holds something others share, such as a port, a database or a fixed file, and goes red or flaky beside other probes; it costs landing time, since nothing runs beside it.

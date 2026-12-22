@@ -8,7 +8,7 @@ import { lookEntry } from './lookplan.mjs';
 import { inEnglish } from './english.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
-import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcomes.mjs';
+import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, rebase } from './rebase.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
@@ -1125,7 +1125,7 @@ export class Board {
         const last = this.lastRun((r) => r.state === 'done' && !r.dirty && !notRunOf(r) && this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null), this.runsOfProbe(p.id));
         return !!last && (last.exit !== 0 || !!last.tampered);
       });
-      return { index: x.index, c: x.c, met: !!x.ok && !red };
+      return { index: x.index, c: x.c, met: !!x.ok && !red, items: itemsMet(x.named) };
     }));
   }
 
@@ -1142,7 +1142,7 @@ export class Board {
     const hit = own.items.filter((x) => !x.ok && x.named?.broken && (ticked || x.named.kept) && (x.runs ?? []).every((y) => y.run));
     if (!hit.length) return { unmet: [], standing: own };
     const changing = this.changingCriteria(card);
-    const unmet = hit.filter((x) => !changing.has(x.index)).map((x) => ({ index: x.index, check: x.named.check, run: x.named.broken.run, outcomes: x.named.broken.outcomes.filter((o) => o.outcome === 'failed' || o.outcome === 'missing') }));
+    const unmet = hit.filter((x) => !changing.has(x.index)).map((x) => ({ index: x.index, check: x.named.check, run: x.named.broken.run, outcomes: x.named.broken.outcomes.filter((o) => o.outcome === 'failed' || o.outcome === 'missing' || (x.named.every && o.outcome !== 'passed')) }));
     const kept = (x) => (x.named.kept ? { ...x, ok: true, run: x.named.kept.run, first: [x.named.kept.first, ...(x.runs ?? []).map((y) => y.first)].filter(Boolean).sort((p, q) => p.n - q.n).pop() } : x);
     const items = own.items.map((x) => (hit.includes(x) ? kept(x) : x));
     return { unmet, standing: { ...own, items, ok: own.checkable && items.every((x) => x.ok) } };
@@ -1259,10 +1259,14 @@ export class Board {
     return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired && p.card === card.id && p.criterion === index);
   }
 
-  // the tests a [run] criterion names by name, all of one check, instead of a command of its own
+  // the tests a [run] criterion names by name, all of one check, instead of a command of its own; every: no names, since the check gives one result for each item
+  // of the scope the criterion holds over. A card that says which items it is about is proven by those alone, and a defect by the item it shows broken
   namedTests(card, index) {
     const at = this.leafAt(card, index);
-    return at?.req.named?.[at.index] ?? card.named?.[index] ?? null;
+    const named = at?.req.named?.[at.index] ?? card.named?.[index] ?? null;
+    if (!named?.every || card.kind === 'requirement') return named;
+    const items = card.about.length ? card.about : card.redTest?.check === named.check ? [card.redTest.test] : [];
+    return items.length ? { check: named.check, tests: items } : named;
   }
 
   // where a criterion of a card that names requirements stands in their text as it reads now, or null while only a change on its way says it
@@ -1312,15 +1316,15 @@ export class Board {
     let kept = null;
     let broken = null;
     for (const r of this.runsOfCheck(named.check)) {
-      if (!this.outcomeRun(r, named.check) || !coversNames(r, named.tests) || !counts(r)) continue;
+      if (!this.outcomeRun(r, named.check) || !speaksFor(r, named) || !counts(r)) continue;
       if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
-      last = { run: r, outcomes: namedOutcomes(r, named.tests) };
+      last = { run: r, outcomes: outcomesFor(r, named) };
       if (namedVerdict(last.outcomes) === 'green') {
         green = last;
         first ??= r;
         kept = null;
         broken = null;
-      } else if (breaksNamed(last.outcomes)) {
+      } else if (breaksProof(last.outcomes, named)) {
         if (green) kept = { run: green.run, first };
         green = null;
         first = null;
@@ -1328,16 +1332,16 @@ export class Board {
       }
     }
     const shown = green ?? last;
-    return { check: named.check, tests: named.tests, run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first, kept: green ? null : kept, broken: green ? null : broken };
+    return { check: named.check, tests: named.tests, ...(named.every ? { every: true } : {}), run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first, kept: green ? null : kept, broken: green ? null : broken };
   }
 
   // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went
   namedAt(card, named) {
-    const runs = this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && coversNames(r, named.tests)).reverse();
-    const run = this.greenAt(card, (r) => namedVerdict(namedOutcomes(r, named.tests)) === 'green', runs) ?? this.greenAt(card, () => true, runs);
-    const outcomes = run ? namedOutcomes(run, named.tests) : null;
+    const runs = this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && speaksFor(r, named)).reverse();
+    const run = this.greenAt(card, (r) => namedVerdict(outcomesFor(r, named)) === 'green', runs) ?? this.greenAt(card, () => true, runs);
+    const outcomes = run ? outcomesFor(run, named) : null;
     const verdict = namedVerdict(outcomes);
-    return { check: named.check, tests: named.tests, run, outcomes, verdict, ok: verdict === 'green' };
+    return { check: named.check, tests: named.tests, ...(named.every ? { every: true } : {}), run, outcomes, verdict, ok: verdict === 'green' };
   }
 
   // a criterion with named tests and tests by command needs both proven
@@ -3003,7 +3007,7 @@ function followTitle(b, c, e) {
 
 const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick', 'window'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
-const CARD_LISTS = ['refs'];
+const CARD_LISTS = ['refs', 'about'];
 
 // who made each link a card came from and when: home marks the one it made
 function relink(card, e) {
@@ -4076,7 +4080,7 @@ const HANDLERS = {
   'criterion.tests'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !Number.isInteger(e.criterion)) return;
-    const tests = Array.isArray(e.tests) && e.tests.length && e.check ? { check: e.check, tests: e.tests, n: e.n, at: e.at, by: e.by } : null;
+    const tests = Array.isArray(e.tests) && (e.tests.length || e.every) && e.check ? { check: e.check, tests: e.tests, ...(e.every ? { every: true } : {}), n: e.n, at: e.at, by: e.by } : null;
     const at = b.leafAt(c, e.criterion);
     const from = at ? null : c.whence?.[e.criterion];
     if (from?.point) from.point.named = tests;

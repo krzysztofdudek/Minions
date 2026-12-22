@@ -238,8 +238,37 @@ export function coversNames(run, names) {
 // a run takes a proof away when it lists one of the tests as failed or does not list it; a skipped one only leaves it unproven
 export const breaksNamed = (outcomes) => (outcomes ?? []).some((x) => x.outcome === 'failed' || x.outcome === 'missing');
 
+// What a criterion names in a run: its tests by name, or, for one measured over a whole scope, every result of its check, one for each item of the scope.
+// A run of chosen tests says nothing of the items it was not asked for, so only a whole run speaks for a scope.
+export const speaksFor = (run, named) => (named.every ? !run.asked : coversNames(run, named.tests));
+export const outcomesFor = (run, named) => (named.every ? everyOutcome(run) : namedOutcomes(run, named.tests));
+
+// an item listed twice takes the worse of its results, and one whose name ends with another's is still an item of its own
+function everyOutcome(run) {
+  const out = new Map();
+  for (const { name, outcome } of run?.tests ?? []) {
+    const was = out.get(name);
+    if (was === undefined || WORST.indexOf(outcome) > WORST.indexOf(was)) out.set(name, outcome);
+  }
+  return [...out].map(([name, outcome]) => ({ name, outcome }));
+}
+const WORST = ['passed', 'skipped', 'failed'];
+
+// an item skipped is an item the run does not show to pass, so in a scope it takes the proof away as a failed one does
+export const breaksProof = (outcomes, named) => (named.every ? namedVerdict(outcomes) !== 'green' : breaksNamed(outcomes));
+
+// how many items of its scope a measured criterion holds for, in the run that settles it
+export function itemsMet(x) {
+  if (!x?.every) return null;
+  const all = x.outcomes ?? [];
+  return { met: all.filter((y) => y.outcome === 'passed').length, all: all.length, check: x.check };
+}
+
+export const itemsText = (n) => (n.all ? `${n.met} of ${n.all} items meet it` : `no whole run of ${n.check} has listed its items yet`);
+
 export function namedVerdict(outcomes) {
   if (!outcomes) return 'unrun';
+  if (!outcomes.length) return 'unproven';
   if (outcomes.some((x) => x.outcome === 'failed')) return 'red';
   return outcomes.every((x) => x.outcome === 'passed') ? 'green' : 'unproven';
 }
@@ -251,11 +280,22 @@ export function notMetJson(list) {
 }
 
 export function notMetText(list) {
-  return `${list.map((x) => `[run] ${x.criterion}: ${x.tests.map((t) => `"${t.name}" ${t.outcome === 'failed' ? 'failed' : 'gone'}`).join(', ')} in ${x.run}${x.commit ? ` at ${x.commit.slice(0, 7)}` : ''}`).join('; ')}`;
+  return `${list.map((x) => `[run] ${x.criterion}: ${some(x.tests.map((t) => `"${t.name}" ${t.outcome === 'missing' ? 'gone' : t.outcome}`))} in ${x.run}${x.commit ? ` at ${x.commit.slice(0, 7)}` : ''}`).join('; ')}`;
+}
+
+const SHOWN = 10;
+const some = (list) => (list.length > SHOWN ? `${list.slice(0, SHOWN).join(', ')} and ${list.length - SHOWN} more` : list.join(', '));
+
+function everyText(x) {
+  if (!x.run) return `measured by ${x.check} over every item of its scope: no whole run of ${x.check} has listed them yet`;
+  const n = itemsMet(x);
+  const open = x.outcomes.filter((y) => y.outcome !== 'passed').map((y) => `"${y.name}" ${y.outcome}`);
+  return `measured by ${x.check} over every item of its scope: ${itemsText(n)} in R${x.run.no}${open.length ? `; not yet ${some(open)}` : ''}`;
 }
 
 // how the named tests of one criterion stand in the run that settles them: which passed, which failed, which that run does not list or skipped
 export function namedText(x) {
+  if (x.every) return everyText(x);
   const names = x.tests.map((t) => `"${t}"`).join(', ');
   if (!x.run) return `its tests ${names} of ${x.check}: no run of ${x.check} has listed them yet`;
   const by = (o) => x.outcomes.filter((y) => y.outcome === o).map((y) => `"${y.name}"`);

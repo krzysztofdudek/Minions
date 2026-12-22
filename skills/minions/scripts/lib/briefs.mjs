@@ -125,6 +125,16 @@ function resourceLines(ctx, cards, dir, { workers = false } = {}) {
   ]);
 }
 
+// a criterion that holds over a whole scope asks a card only for the items it is about
+function scopeLines(b, card) {
+  return card.criteria.flatMap((c, i) => {
+    const whole = c.by === 'run' ? b.leafAt(card, i)?.req.named?.[b.leafAt(card, i).index] : null;
+    if (!whole?.every) return [];
+    const mine = b.namedTests(card, i);
+    return [`   criterion ${i + 1} holds over a scope, and check ${whole.check} gives one result for each item of it: this card is done when ${mine.every ? 'every one of them passes' : `${mine.tests.map((t) => `"${t}"`).join(', ')} ${mine.tests.length > 1 ? 'pass' : 'passes'}`}`];
+  });
+}
+
 function critText(b, c) {
   if (c.by === 'run') return `[run:${c.check || b.config.landCheck() || 'none'}] ${c.text}`;
   return `[${c.by}] ${c.text}`;
@@ -432,6 +442,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
     if (items.length) {
       cl.push('   done when:');
       items.forEach((t, i) => cl.push(`   ${i + 1}. ${t}`));
+      cl.push(...scopeLines(b, c));
     }
   }
   section(out, 'Cards', cl);
@@ -625,6 +636,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
   if (items.length) {
     lines.push('   done when:');
     items.forEach((t, i) => lines.push(`   ${i + 1}. ${t}`));
+    lines.push(...scopeLines(b, c));
   }
   return lines;
 }
