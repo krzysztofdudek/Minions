@@ -20,6 +20,18 @@ export function worksInOwnFolder(ctx) {
   return !top || carriesRecord(top, ctx.rec);
 }
 
+// A matter changes no product, so it is worked with no copy of one, in the board's folder. A record folder that sits in a repository
+// which does not carry it sits among product files, so there the place is inside the record.
+export function matterFolder(ctx, card) {
+  const top = topLevel(ctx.root);
+  if (!top || carriesRecord(top, ctx.rec)) return ctx.root;
+  const dir = path.join(ctx.rec, 'matters', String(card));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export const matterBatch = (batch) => !!batch.own && batch.result !== 'merge';
+
 export const FOLDER_FILES_MAX = 2000;
 const FOLDER_BYTES_MAX = 64 * 1024 * 1024;
 
