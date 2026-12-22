@@ -220,6 +220,15 @@ fs.writeFileSync(gitConfig, '[user]\n\tname = Test\n\temail = test@example.com\n
 process.env.GIT_CONFIG_GLOBAL = gitConfig;
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 
+// the folders the tool and git fall back to when no variable of theirs is set lie in the tests' own folder, so no command a test starts reaches the settings of the user who runs the suite
+function ownHome(dir) {
+  return { HOME: dir, USERPROFILE: dir, XDG_CONFIG_HOME: path.join(dir, '.config'), APPDATA: path.join(dir, 'AppData', 'Roaming') };
+}
+
+Object.assign(process.env, ownHome(path.join(own, 'user')));
+delete process.env.CLAUDE_CONFIG_DIR;
+delete process.env.T3CODE_WORKFLOWS;
+
 let template = null;
 
 function templateRepo() {
@@ -484,7 +493,7 @@ export class Env {
     delete base.MINIONS_HUB_KEY;
     // init takes the T3 thread of the session that runs it as the board's lead thread: a board of a test has none unless the test gives one
     delete base.T3CODE_THREAD_ID;
-    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
+    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
