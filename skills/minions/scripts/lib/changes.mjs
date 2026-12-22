@@ -246,6 +246,7 @@ export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv
   accountLines(ctx, ctx.board(), ch).forEach((l) => ctx.out(l));
   holdIfOpen(ctx, ch.id).forEach((l) => ctx.out(l));
   const now = ctx.board().changes.get(ch.id);
+  if (now.travels && !now.inForce) lackNext(ctx, ctx.board(), now).forEach((l) => ctx.out(l));
   ctx.out(now.travels ? travelNext(ctx, ctx.board(), now) : nextLine(ctx, now));
   return now;
 }
@@ -372,7 +373,7 @@ function lackNext(ctx, b, ch) {
   if (!x) return [];
   const n = (x.part.what === 'new' ? x.req.criteria : leaves(partBase(x.req, x.part) ?? textOf(x.req), x.part.set).criteria).indexOf(x.c) + 1;
   const test = x.c.by === 'run' ? `, or name the tests that prove it already: ${ctx.cmd(`probe ${x.req.no} --test "<test name>" --criterion ${n}${x.part.what === 'new' ? '' : ` --in C${ch.no}`}`)}` : '';
-  return [`it lacks criterion ${n} of requirement ${x.req.no} as it will read: put a card that names it into the change: ${ctx.cmd(`edit ${x.req.no} --with <card>`)}, then ${ctx.cmd(`edit <card> --under ${x.req.no}.${n}`)}${test}`];
+  return [`no card names criterion ${n} of requirement ${x.req.no} as it will read: name it on a card of C${ch.no}: ${ctx.cmd(`edit <card> --under ${x.req.no}.${n}`)} (another card joins first: ${ctx.cmd(`edit ${x.req.no} --with <card>`)})${test}`];
 }
 
 const nosOf = (cards) => cards.map((c) => c.no).join(' ');

@@ -74,12 +74,12 @@ test('a card of a change that names none of the criteria it adds or rewords does
 test('a criterion no card names keeps the change on its way until a test named on it passes on the target, or a card that names it lands', withEnv({}, (e) => {
   board(e);
   cards(e, 2);
-  owner(e, ['edit', '2', ...text([ADDS, TAX, CENTS, DATE]), '--with', '3']);
+  assert.match(owner(e, ['edit', '2', ...text([ADDS, TAX, CENTS, DATE]), '--with', '3']), /^no card names criterion 3 of requirement 2 as it will read: /m, 'the answer to the filing says it at once');
   e.ok(['edit', '3', '--under', '2.4']);
   done(e, 3);
   assert.equal(way(e), 'on its way: 1 of 1 card landed, no card names the criterion "a total shows cents" of requirement 2, and nothing proves it on the target yet');
   assert.deepEqual(e.json(['show', 'C1']).travels.lacks, [{ requirement: 2, criterion: CENTS }]);
-  assert.match(e.ok(['show', 'C1']), /it lacks criterion 3 of requirement 2 as it will read: put a card that names it into the change: minions edit 2 --with <card>, then minions edit <card> --under 2\.3, or name the tests that prove it already: minions probe 2 --test "<test name>" --criterion 3 --in C1/);
+  assert.match(e.ok(['show', 'C1']), /no card names criterion 3 of requirement 2 as it will read: name it on a card of C1: minions edit <card> --under 2\.3 \(another card joins first: minions edit 2 --with <card>\), or name the tests that prove it already: minions probe 2 --test "<test name>" --criterion 3 --in C1/);
   assert.match(e.ok(['show', '2']), /being changed, 1 of 1 cards of C1 landed, no card names the criterion/);
   const old = e.run(['probe', '2', '--test', 'cents', '--criterion', '1', '--in', 'C1']);
   assert.equal(old.code, 1, old.all);
