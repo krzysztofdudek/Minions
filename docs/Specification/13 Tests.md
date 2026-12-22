@@ -17,6 +17,7 @@ On Linux it also ends every process started with that folder's environment, such
 It knows the engines, servers and agents of its own run by the variable `SUITE_RUN`, which every process of the run inherits: one that another run started, earlier or at the same time in the same container, does not turn it red.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
+A run by hand is started on a commit whose push run has ended, and whoever starts it reads it and files a defect for what is red.
 `scripts/fetch-junit.mjs` reads the run a push started; on `main` it refuses a run that lacks the tests of one of the systems.
 
 A test file lies in the folder of its kind (2), and the repository's law (`.lawcheck/law.yaml`) holds each folder to its rules:
