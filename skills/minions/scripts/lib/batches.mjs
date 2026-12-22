@@ -22,7 +22,7 @@ import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, pruned
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
-import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
+import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
@@ -1190,7 +1190,9 @@ function sortFailures(ctx, k, run) {
   const theirs = failingIn(ctx.root, base);
   if (!mine.length || !theirs.size) return null;
   const filed = failingIn(ctx.root, b.runs.get(k.run) ?? base);
-  return { base, mine, beyond: mine.filter((x) => !theirs.has(x)), fixed: mine.filter((x) => filed.has(x)), fixes: filed.size > 0 };
+  // a defect filed for one test is not what the other tests of that red run broke: each has a defect of its own
+  const one = run.tests?.length ? k.card.redTest?.test : null;
+  return { base, mine, beyond: mine.filter((x) => !theirs.has(x)), fixed: mine.filter((x) => (one ? sameTest(x, one) : filed.has(x))), fixes: !!one || filed.size > 0 };
 }
 
 // the failing tests of a run that the target's run does not name; none when the target's run names none, as nothing tells them apart then

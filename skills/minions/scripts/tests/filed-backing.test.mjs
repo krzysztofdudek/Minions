@@ -169,3 +169,50 @@ test('an interval check red on the target files the card of each failed test a c
   assert.deepEqual(cameFrom(e, tax.no), [1]);
   assert.equal(cardTitled(e, /^Check slow is red/).length, 0);
 }));
+
+const red = (e) => cards(e).filter((c) => c.red_test).map((c) => e.json(['show', String(c.no)]));
+
+test('a red result whose only open defect an agent filed, waiting on the list of findings, lets that defect into Ready and files no other', withEnv({}, (e) => {
+  board(e);
+  results(e, ['tax passed', 'other passed']);
+  requirement(e, 'invoices show the tax', ['tax']);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'menu', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  results(e, ['tax failed', 'other passed']);
+  e.run(['run', 'fast']);
+  e.ok(['add', '--kind', 'defect', '--under', '1.1', '--test', 'tax'], { cwd: wt });
+  assert.deepEqual(red(e).map((c) => c.column), ['ideas'], 'SETUP: the finding waits');
+  commitFile(wt, 'menu.txt', 'menu\n', 'menu');
+  e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.deepEqual(red(e).map((c) => c.column), ['ready']);
+}));
+
+test('the batch that mends one of two tests red on the target lands while the other still fails there', withEnv({}, (e) => {
+  board(e);
+  results(e, ['tax passed', 'rounding passed']);
+  requirement(e, 'invoices show the tax', ['tax']);
+  requirement(e, 'invoices round each line', ['rounding']);
+  results(e, ['tax failed', 'rounding failed']);
+  landCard(e, 'menu');
+  const known = e.events().find((x) => x.do === 'batch.fail' && x.kind === 'known').card;
+  const mine = cards(e).find((c) => c.id === known);
+  const out = e.ok(['dispatch', String(mine.no)]);
+  const wt = wtOf(out);
+  const tax = mine.red_test.test.endsWith('tax');
+  commitFile(wt, 'results.txt', `tax ${tax ? 'passed' : 'failed'}\nrounding ${tax ? 'failed' : 'passed'}\n`, 'mend one');
+  commitFile(e.dir, 'elsewhere.txt', 'x\n', 'main moved on');
+  const b2 = out.match(/^(B\d+) open: /m)[1];
+  e.run(['report', b2, '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', b2]).state, 'landed');
+}));
+
+test('a red result a defect already names by the name its criterion gives the test files no second defect', withEnv({}, (e) => {
+  board(e);
+  results(e, ['tax passed', 'other passed']);
+  requirement(e, 'invoices show the tax', ['tax']);
+  results(e, ['tax failed', 'other passed']);
+  e.run(['run', 'fast']);
+  e.ok(['add', '--kind', 'defect', '--under', '1.1', '--test', 'tax']);
+  landCard(e, 'menu');
+  assert.equal(red(e).length, 1);
+}));

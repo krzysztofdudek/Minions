@@ -76,7 +76,28 @@ function lastWholeRun(b, run, repo) {
 // the open card filed for a red or gone test: one per test while it is open, as a check red on the target keeps one defect. A card in Checking
 // (landed, something still missing) or put away is open too: only a card that is done or dropped lets the test have a card again
 export function openTestCard(b, name, repo) {
-  return [...b.cards.values()].find((c) => c.redTest?.test === name && (c.repo ?? null) === (repo ?? null) && !['done', 'dropped'].includes(b.column(c))) ?? null;
+  const open = [...b.cards.values()].filter((c) => c.redTest && sameTest(c.redTest.test, name) && (c.repo ?? null) === (repo ?? null) && !['done', 'dropped'].includes(b.column(c)));
+  return open.find((c) => !waitsAsFinding(b, c)) ?? open[0] ?? null;
+}
+
+// one test under the two names it goes by: the one a criterion gives it and the one a run records
+export const sameTest = (a, b) => meets(a, b) || meets(b, a);
+
+export const waitsAsFinding = (b, card) => !!card.finding && !card.accepted && b.column(card) === 'ideas';
+
+// a red result is mended by somebody: the open defect an agent filed for it leaves the list of findings and enters Ready, with what a defect the tool files would carry
+export function letHeldIn(ctx, { test, card }, common) {
+  const b = ctx.board();
+  const now = b.cards.get(card.id);
+  const backer = test.backers?.find((x) => x.card.kind === 'requirement');
+  if (!backer || !waitsAsFinding(b, now) || b.config.get('intake') === 'closed') return;
+  const broken = Number.isInteger(now.breaks?.criterion) ? [] : [{ do: 'card.under', card: now.id, on: backer.card.id, criterion: backer.index + 1, quote: backer.card.criteria[backer.index].text }];
+  ctx.append([
+    ...broken,
+    { do: 'card.edit', card: now.id, set: { tags: [...new Set([...now.tags, ...common.tags])] } },
+    ...(common.priority == null ? [] : [{ do: 'card.priority', card: now.id, priority: common.priority, rank: b.minRank() - 1 }]),
+    { do: 'card.accept', cards: [now.id], under: true },
+  ]);
 }
 
 export function backersText(backers) {
@@ -145,7 +166,10 @@ export function sortRedTests(b, tests, { repo = null, check = null } = {}) {
 // files the card of each red or gone test a criterion names, or finds the open one that holds it
 export function fileTestCards(ctx, tests, opts) {
   return testCardSpecs(ctx.board(), tests, opts).map((x) => {
-    if (x.card) return { test: x.test, card: x.card, filed: false };
+    if (x.card) {
+      letHeldIn(ctx, x, opts.common);
+      return { test: x.test, card: x.card, filed: false };
+    }
     const [res] = fileCards(ctx, [x.spec], { silent: true, titleLine: true });
     return { test: x.test, card: res.card, filed: true };
   });
