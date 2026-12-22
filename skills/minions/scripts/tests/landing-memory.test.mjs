@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import v8 from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { commitFile, withEnv } from './helpers.mjs';
+import { commitFile, withEnv } from './board.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { land } from '../lib/batches.mjs';
 import { forgetEvents } from '../lib/store.mjs';
@@ -24,41 +22,22 @@ const heapAfterGc = () => {
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
-const MB = 1024 * 1024;
 
 function work(e, card, batch, change, probe) {
-  const no = e.ok(['add', `card ${card}`, '--c', '[run] green', '--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']).match(/^(\d+) /m)[1];
+  const no = String(e.card(`card ${card}`, '[run] green', ['--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']));
   const wt = wtOf(e.ok(['dispatch', no]));
   change(wt);
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });
 }
 
-// a long board in a few events: runs whose output fills the heap the way 80,000 events do
-function lengthen(e, count = 24) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  const file = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.jsonl')));
-  const events = fs.readFileSync(file, 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l));
-  let last = events.at(-1);
-  let no = Math.max(...events.filter((x) => x.do === 'run').map((x) => x.no));
-  const writer = last.id.slice(0, last.id.lastIndexOf('.'));
-  let seq = Number(last.id.slice(last.id.lastIndexOf('.') + 1));
-  const lines = [];
-  for (let i = 0; i < count; i++) {
-    last = { id: `${writer}.${++seq}`, n: last.n + 1, at: last.at, by: 'engine', do: 'run', no: ++no, check: 'fast', cmd: 'node -e 0', repo: null, where: 'other', commit: null, dirty: false, state: 'done', exit: 0, secs: 0, tail: `${i} ${'x'.repeat(MB)}`, expect: 'pass' };
-    lines.push(JSON.stringify(last));
-  }
-  fs.appendFileSync(file, lines.join('\n') + '\n');
-}
-
 // a board with probes of landed cards and batches reported, ready to land
 function ready(e, batches) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.board('the goal', e.passing('node -e 0'));
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'wip', '9']);
   work(e, 1, 'B1', (wt) => commitFile(wt, 'keep.txt', 'x\n', 'add keep.txt'), has('keep.txt'));
   e.ok(['land', 'B1']);
   for (let i = 2; i < 2 + batches; i++) work(e, i, `B${i}`, (wt) => commitFile(wt, `keep${i}.txt`, 'x\n', `add keep${i}.txt`), has(`keep${i}.txt`));
-  lengthen(e);
 }
 
 // the board and its record are counted as live objects, not measured in heap bytes: on Node 20 a heap reading came out at zero or below for a board that holds tens of megabytes

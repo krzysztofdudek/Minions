@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, git, commitFile, wtOf, stubDocker, until, track, script, SCRIPT, askTheRealDocker } from './helpers.mjs';
-import { killTree } from '../lib/runs.mjs';
-import { containerLeftovers } from '../lib/leftovers.mjs';
-import { pidAlive } from '../lib/util.mjs';
+import { withEnv, git, commitFile, wtOf, stubDocker, until, track, script, SCRIPT, askTheRealDocker } from '../board.mjs';
+import { killTree } from '../../lib/runs.mjs';
+import { containerLeftovers } from '../../lib/leftovers.mjs';
+import { pidAlive } from '../../lib/util.mjs';
 
 askTheRealDocker();
 
@@ -17,7 +17,7 @@ const DAY = 24 * HOUR;
 // the engine puts the time before each line it writes
 const AT = '^(?:\\d\\d:\\d\\d:\\d\\d )?';
 
-const opened = (e, no) => e.events().find((x) => x.do === 'batch.open' && x.no === no);
+const opened = (e, no) => e.json(['show', `B${no}`]);
 const branchesOf = (e) => git(e.dir, 'branch', '--format=%(refname:short)').split('\n').filter(Boolean).sort();
 
 function leftBehind(e, no, at) {
@@ -42,21 +42,21 @@ function idle(env, cwd) {
 
 // a board with what ended work leaves: a landed batch's checkout and branch, two cancelled ones holding work, an open one still at work
 function board(e) {
-  e.ok(['init', 'g', '--words', 'go']);
-  for (const [title, area] of [['one', 'a'], ['two', 'b'], ['three', 'c'], ['four', 'd']]) e.ok(['add', title, '--c', '[see] ok', '--area', area, '--words', 'w']);
-  const wt1 = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt1, 'one.txt', '1\n', '1: one');
+  e.board('g');
+  const [c1, c2, c3, c4] = [['one', 'a'], ['two', 'b'], ['three', 'c'], ['four', 'd']].map(([title, area]) => String(e.card(title, '[see] ok', ['--area', area, '--words', 'w'])));
+  const wt1 = wtOf(e.ok(['dispatch', c1]));
+  commitFile(wt1, 'one.txt', '1\n', `${c1}: one`);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
   const b1 = leftBehind(e, 1, git(e.dir, 'rev-parse', 'main'));
-  const wt2 = wtOf(e.ok(['dispatch', '2']));
-  const made = commitFile(wt2, 'two.txt', '2\n', '2: two');
+  const wt2 = wtOf(e.ok(['dispatch', c2]));
+  const made = commitFile(wt2, 'two.txt', '2\n', `${c2}: two`);
   e.ok(['cancel', 'B2', '--why', 'not now']);
   const b2 = leftBehind(e, 2, made);
-  wtOf(e.ok(['dispatch', '3']));
+  wtOf(e.ok(['dispatch', c3]));
   e.ok(['cancel', 'B3', '--why', 'not now']);
   const b3 = leftBehind(e, 3, git(e.dir, 'rev-parse', 'main'));
   fs.writeFileSync(path.join(b3.worktree, 'scratch.txt'), 'so far\n');
-  const wt4 = wtOf(e.ok(['dispatch', '4']));
+  const wt4 = wtOf(e.ok(['dispatch', c4]));
   return { b1, b2, b3, wt4 };
 }
 
@@ -124,17 +124,18 @@ test('leftovers: one pass of the engine removes what ended work left, keeps work
 }));
 
 test('leftovers: a cancelled batch whose card landed in another batch goes on the next pass, its commit kept under a reference of the record and its dev container with it', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  const w1 = wtOf(e.ok(['dispatch', '1']));
-  const made = commitFile(w1, 'one.txt', '1\n', '1: one');
+  const card = String(e.card('one', '[see] works', ['--area', 'a', '--words', 'w']));
+  const w1 = wtOf(e.ok(['dispatch', card]));
+  const made = commitFile(w1, 'one.txt', '1\n', `${card}: one`);
   e.ok(['cancel', 'B1', '--why', 'not now']);
   const b1 = leftBehind(e, 1, made);
-  const w2 = wtOf(e.ok(['dispatch', '1']));
-  commitFile(w2, 'one.txt', '1 again\n', '1: one again');
+  const w2 = wtOf(e.ok(['dispatch', card]));
+  commitFile(w2, 'one.txt', '1 again\n', `${card}: one again`);
   e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
   e.ok(['land', 'B2']);
+  e.ok(['see', card, '--note', 'looked', '--by', 'tester']);
   const tmp = path.join(e.base, 'tmp');
   fs.mkdirSync(tmp);
   const docker = DOCKER ? stubDocker(e, { c1: fs.realpathSync(b1.worktree) }) : null;
@@ -149,15 +150,15 @@ test('leftovers: a cancelled batch whose card landed in another batch goes on th
 }));
 
 test('leftovers: a landed batch whose checkout holds a commit made after its report goes on the next pass, the commit kept under a reference of the record and its dev container with it', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  const w1 = wtOf(e.ok(['dispatch', '1']));
-  const reported = commitFile(w1, 'one.txt', '1\n', '1: one');
+  const card = String(e.card('one', '[see] works', ['--area', 'a', '--words', 'w']));
+  const w1 = wtOf(e.ok(['dispatch', card]));
+  const reported = commitFile(w1, 'one.txt', '1\n', `${card}: one`);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 });
   e.ok(['land', 'B1']);
   const b1 = leftBehind(e, 1, reported);
-  const late = commitFile(b1.worktree, 'late.txt', 'late\n', '1: late');
+  const late = commitFile(b1.worktree, 'late.txt', 'late\n', `${card}: late`);
   const tmp = path.join(e.base, 'tmp');
   fs.mkdirSync(tmp);
   const docker = DOCKER ? stubDocker(e, { c1: fs.realpathSync(b1.worktree) }) : null;
@@ -172,7 +173,7 @@ test('leftovers: a landed batch whose checkout holds a commit made after its rep
 }));
 
 test('leftovers: the standing check fails while a leftover stays on the machine, and names it', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const tmp = path.join(e.base, 'tmp');
   fs.mkdirSync(tmp);
   const env = { TMPDIR: tmp, TMP: tmp, TEMP: tmp };
@@ -195,7 +196,7 @@ for (const k of ['readdirSync', 'readlinkSync', 'readFileSync']) {
 }`)}`;
 
 test('leftovers: where the processes cannot be seen, a test folder goes only once nothing in it was touched for a day', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const tmp = path.join(e.base, 'tmp');
   const gone = oldFolder(path.join(tmp, 'minions-test-gone'));
   const held = oldFolder(path.join(tmp, 'minions-probe-held'), 2 * HOUR);
@@ -220,7 +221,7 @@ test('leftovers: where the processes cannot be seen, a test folder goes only onc
 }));
 
 test('leftovers: a check whose wrapper and starter were both killed outright leaves a command, and the next pass of the engine stops it', { skip: !LINUX }, withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const tmp = path.join(e.base, 'tmp');
   fs.mkdirSync(tmp);
   const pids = path.join(e.base, 'pids');
