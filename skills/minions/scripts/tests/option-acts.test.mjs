@@ -178,7 +178,7 @@ test('hub: an option shows its act as text, and nothing sent to the hub does it'
   makeRepo(dir);
   e.ok(['init', 'g', '--words', 'go'], at);
   e.ok(['add', 'invoice page', '--plain', 'The invoice page.', '--c', '[see] it has a colour'], { ...at, ...AGENT });
-  e.ok(['ask', 'Should the invoice work come in now?', '--context', 'One idea about invoices waits for you.', '--option', 'take it => it goes to work', '--option', 'leave it => it waits',
+  e.ok(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'One idea about invoices waits for you.', '--option', 'take it => it goes to work', '--option', 'leave it => it waits',
     '--recommend', '1', '--because', 'customers asked for it', '--nothing-waits', '--act', '1 accept 1'], { ...at, ...AGENT });
   e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
   const hub = makeHub({ env: e.env(), syncEvery: 0 });
