@@ -271,7 +271,7 @@ test('a take for a resource the machine does not name, or for one that names a k
   }
 }));
 
-test('the hub\'s state names for each resource what uses it and what waits, each with its machine', withEnv({ git: false }, async (e) => {
+test("the hub's state names for each resource what uses it and what waits, each with its machine", withEnv({ git: false }, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   e.ok(['hub', 'key', '--new']);
   const key = settingsOf(e).hub.key;

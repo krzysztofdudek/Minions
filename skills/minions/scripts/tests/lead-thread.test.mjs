@@ -244,7 +244,7 @@ test('the lead.silent setting of the board sets the hour: ten minutes of silence
   assert.match(sends[1], /Which font/);
 }));
 
-test('the board\'s state and the hub\'s summary show since when the lead is silent and how many things wait for it, and show nothing once the lead runs a command', withEnv({}, async (e) => {
+test("the board's state and the hub's summary show since when the lead is silent and how many things wait for it, and show nothing once the lead runs a command", withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');

@@ -155,7 +155,7 @@ test('server: on a small board a card\'s details show a change once the server\'
   }
 }));
 
-test('server: the engine switch is the one act of a board\'s server, and every other act answers 404 without a record', withEnv({}, async (e) => {
+test("server: the engine switch is the one act of a board's server, and every other act answers 404 without a record", withEnv({}, async (e) => {
   e.ok(['init', 'act on it', '--words', 'go']);
   e.ok(['set', 'wip', '0']);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
@@ -361,7 +361,7 @@ test('serve --stop stops a server too busy to answer its first ping in time', wi
   }
 }));
 
-test('an address of a page answers like any unknown address, on a board\'s server and on the hub', withEnv({ git: false }, async (e) => {
+test("an address of a page answers like any unknown address, on a board's server and on the hub", withEnv({ git: false }, async (e) => {
   e.ok(['init', 'no pages', '--words', 'go']);
   e.ok(['hub', 'find', 'add', e.dir]);
   const own = await inProcess(e.dir);

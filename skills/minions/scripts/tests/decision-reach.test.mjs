@@ -186,7 +186,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));
 
-test('the board\'s state lists the rulings agents made, and counts none since the last visit', withEnv({ git: false }, (e) => {
+test("the board's state lists the rulings agents made, and counts none since the last visit", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   ruledByLead(e, 'keep it', ['card:1']);

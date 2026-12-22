@@ -34,7 +34,7 @@ function request(url, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-test('an answer of a board\'s server cannot be framed by a page of another site', withEnv({ git: false }, async (e) => {
+test("an answer of a board's server cannot be framed by a page of another site", withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const { child, url } = await startServer(e);
   try {

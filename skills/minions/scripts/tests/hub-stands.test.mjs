@@ -160,7 +160,7 @@ test('a pull request still in care is no thing waiting on the owner: the hub lis
   assert.match(machineStands([summary], 'box').head, /3 things wait on you/);
 }));
 
-test('what stops a board is counted by the tool in the board\'s summary and in the machine line alike', withEnv({ git: false }, async (e) => {
+test("what stops a board is counted by the tool in the board's summary and in the machine line alike", withEnv({ git: false }, async (e) => {
   const off = board(e, 'off', { engine: false });
   e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
   e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: off });

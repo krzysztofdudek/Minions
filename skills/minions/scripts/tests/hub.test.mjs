@@ -161,7 +161,7 @@ test('hub: each board answers under its own address with its own state, the Host
   }
 }));
 
-test('hub: the state carries the five parts of a question, the owner\'s tasks and what a stopped board needs', withEnv({ git: false }, async (e) => {
+test("hub: the state carries the five parts of a question, the owner's tasks and what a stopped board needs", withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });

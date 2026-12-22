@@ -147,14 +147,14 @@ test("the worker and reviewer briefs say how to write the plain line and quote t
   assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
 }));
 
-test('an idea waiting for the owner carries its plain line to the owner\'s list, the board and the hub\'s items', withEnv({ git: false }, (e) => {
+test("an idea waiting for the owner carries its plain line to the owner's list, the board and the hub's items", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   assert.deepEqual(boardSummary(e.dir).items.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 
-test('an idea on For you carries the reason its agent gave, from the owner list to the hub\'s items', () => {
+test("an idea on For you carries the reason its agent gave, from the owner list to the hub's items", () => {
   const root = path.join(import.meta.dirname, '..');
   const views = fs.readFileSync(path.join(root, 'lib', 'views.mjs'), 'utf8');
   const hub = fs.readFileSync(path.join(root, 'lib', 'hub.mjs'), 'utf8');

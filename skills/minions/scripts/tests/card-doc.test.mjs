@@ -76,7 +76,7 @@ test('a brief gives a document whole when it fits its budget, and otherwise its 
   assert.doesNotMatch(third.slice(0, third.indexOf('done when')), /line 119/);
 }));
 
-test('the card state carries a card\'s document as written', withEnv({ git: false }, async (e) => {
+test("the card state carries a card's document as written", withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const evil = '# Title\n\n<script>alert(1)</script> and <img src=x onerror=alert(2)>\n\n[click](javascript:alert(3)) and [ok](https://example.com/a?b=1&c=2)';
   e.ok(['add', 'with a document', '--doc', '-', '--words', 'w'], { input: evil });
