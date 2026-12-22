@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { gitStore, newRecord } from '../../lib/record/adapters/store/git.mjs';
 import { act } from '../../lib/record/use-cases/act.mjs';
@@ -171,7 +172,9 @@ test('an act goes through within its two minutes when a killed command left a lo
   assert.deepEqual(cardsOf(record.open().read().files).map(({ title }) => title), ['the next one']);
 });
 
-test('the objects of a write are flushed to the disk before the branch moves to it, also by a git that knows only the setting from before 2.36', () => {
+test('the objects of a write are flushed to the disk before the branch moves to it, also by a git that knows only the setting from before 2.36', (t) => {
+  const [major, minor] = git(tmpdir(), '--version').match(/(\d+)\.(\d+)/).slice(1).map(Number);
+  if (major === 2 && minor < 36) return t.skip('git tells what it flushes from 2.36 on');
   const record = make(OLD);
   const trace = path.join(tmpDir('minions-flush-'), 'trace');
   const flushed = (setting) => {
