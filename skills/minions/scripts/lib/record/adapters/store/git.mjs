@@ -21,14 +21,14 @@ const SETTINGS = Object.entries({
   'core.logAllRefUpdates': 'always',
   // git leaves loose objects and branches to the disk's own time, and a machine that loses power then keeps a branch without its write
   'core.fsync': 'all',
+  // one flush for all the objects of a write: with one for each, a first write of 900 files took half a minute on a busy disk
+  'core.fsyncMethod': 'batch',
   'core.ignoreCase': 'false',
   'core.precomposeUnicode': 'false',
   'core.autocrlf': 'false',
   'core.eol': 'lf',
   'core.attributesFile': '/dev/null',
   'core.hooksPath': '/dev/null',
-  // a small write stays outside a pack, where git gives each object an age of its own
-  'fastimport.unpackLimit': '1000',
   // packs with ages inside them came with git 2.37, and packed refs and the commit graph only add locks a stopped git leaves behind
   'gc.cruftPacks': 'false',
   'gc.packRefs': 'false',
