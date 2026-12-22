@@ -82,6 +82,7 @@ test('a test that is a command, set aside when its criterion changed, proves the
   assert.equal(met(e, 2), '0 of 1 · 1 not met');
   assert.match(e.run(['probe', '2', cmd, '--criterion', '1']).err, /P1 was named on the earlier text of \[run\] 1/);
   assert.match(e.ok(['probe', '2', cmd, '--criterion', '1', '--why', 'it reads the file']), /^P1 is the test of \[run\] 1 of requirement 2: green on the target now/m);
+  assert.match(e.ok(['show', '2']), /^ {2}1\. seen: .* · named again on the changed text: it reads the file$/m);
   assert.equal(column(e, 2), 'delivered');
 }));
 
@@ -106,7 +107,8 @@ test('a criterion whose earlier words come back has the results named on them ag
   board(e);
   proven(e);
   owner(e, ['edit', '2', ...text(['[run] every total adds up to the cent', TAX])]);
-  owner(e, ['edit', '2', ...text([ADDS, TAX])]);
+  owner(e, ['edit', '2', ...text([ADDS, TAX.replace('[run]', '[run:fast]')])]);
+  assert.equal(met(e, 2).split(' · ')[2], '2 met', 'the check named is the one its tests are of');
   assert.doesNotMatch(e.ok(['show', '2']), /its text changed/);
   e.ok(['run', 'fast']);
   assert.equal(column(e, 2), 'delivered');

@@ -27,7 +27,7 @@ export function reword(b, req, was, e) {
     const left = j < 0 ? x : otherCheck(x.named, now[j]) ? { ...x, probes: [] } : null;
     if (!left || (!left.named && !left.probes.length)) return;
     aside.push({ c: x.c, named: left.named, probes: left.probes.map((p) => p.id), now: now[j < 0 ? took.findIndex((list) => list.includes(i)) : j] ?? null });
-    for (const p of left.probes) p.criterion = null;
+    for (const p of left.probes) Object.assign(p, { criterion: null, covers: null });
   });
   req.named = {};
   now.forEach((c, j) => {
@@ -35,7 +35,7 @@ export function reword(b, req, was, e) {
     if (x) {
       if (x.named && !otherCheck(x.named, c)) req.named[j] = x.named;
       for (const p of x.probes) p.criterion = j;
-      return;
+      if (req.named[j] || x.probes.length) return;
     }
     const k = aside.findIndex((y) => sameWords(y.c, c) && !otherCheck(y.named, c));
     if (k < 0) return;
