@@ -26,7 +26,7 @@ import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } fro
 import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
-import { doorOn } from './door.mjs';
+import { doorOn, holdsMatters } from './door.mjs';
 import { matterBatch } from './ownfolder.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
@@ -375,7 +375,7 @@ function landedWaitLines(b, batch, stopped) {
   for (const c of stopped) {
     for (const id of c.after ?? []) {
       const w = b.cards.get(id);
-      if (!w || seen.has(id) || batch.active.includes(id) || (w.repo ?? null) !== (batch.repo ?? null)) continue;
+      if (!w || seen.has(id) || batch.active.includes(id) || !b.sameRepo(w.repo, batch.repo)) continue;
       seen.add(id);
       if (b.column(w) !== 'done' || !w.landed?.commit || isAncestor(batch.worktree, w.landed.commit, head)) continue;
       lines.push(`- card ${w.no} landed in ${t.name}, and this checkout does not hold its work yet: ${t.remote ? `git fetch ${t.remote}, then ` : ''}merge ${t.name} into your branch (git merge ${t.name}), then go on with card ${c.no}`);
@@ -433,13 +433,13 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   const out = [`# Worker brief · batch B${batch.no}`];
   const from = resultFrom(b, batch);
   let where = batch.branch ? `Work only in ${batch.worktree}, on branch ${batch.branch}.` : `Work only in ${batch.worktree}, a copy of ${from} as it stands.`;
-  if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product. A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
+  if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product.${holdsMatters(b) ? '' : ' A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".'}${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
   else if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
   if (batch.result === 'show') out.push(`Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`);
-  else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
+  else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card, or write the result in the folder and name it in "proof".`);
   const catchUp = catchUpOf(ctx, batch);
   section(out, 'Catch up first', catchUp ? [catchUpText(ctx, batch, catchUp)] : []);
   const dec = decisions(b, 'worker', cards);
@@ -594,7 +594,7 @@ export function visitBrief(ctx, batch) {
   section(out, 'Boundaries', dec.boundaries);
   const pr = [batch.pr ? `${batch.pr.url} into ${base}` : `not open yet: it goes into ${base}`];
   pr.push(`cards: ${b.cardsOf(batch.active).map((c) => `${c.no} ${cut(c.title, 60)}`).join('; ')}`);
-  pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(batch.repo)})`);
+  pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(b, batch.repo)})`);
   if (batch.pr) pr.push(`last look: ${lookText(b, b.lastLook(batch))}`);
   if (blindSince(b, batch)) pr.push(`${blindText(blindSince(b, batch))}: look with the forge's own means and record it with --seen`);
   const joined = b.cardsOf(b.joinedUnreported(batch));
@@ -670,8 +670,8 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
 }
 
 function alsoInRange(b, review) {
-  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && (r.repo ?? null) === (review.repo ?? null) && (r.area ?? null) === (review.area ?? null)).pop();
-  return [...b.batches.values()].filter((x) => x.state === 'landed' && (x.repo ?? null) === (review.repo ?? null) && x.landed.n < review.n
+  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && b.sameRepo(r.repo, review.repo) && (r.area ?? null) === (review.area ?? null)).pop();
+  return [...b.batches.values()].filter((x) => x.state === 'landed' && b.sameRepo(x.repo, review.repo) && x.landed.n < review.n
     && (!last || x.landed.n > last.n) && !review.covered.includes(x.id)).sort((x, y) => x.landed.n - y.landed.n);
 }
 

@@ -26,6 +26,7 @@ const out = (e, no, ...more) => e.ok(['duty', 'done', `O${no}`, '--where', 'http
 // 1 the shop holds requirement 2, which card 3 builds; 4 is a matter for an agent and 5 one for the owner
 function board(e) {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints']);
   owner(e, ['add', '--under', '2.1']);

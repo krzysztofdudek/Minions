@@ -13,7 +13,7 @@ export function carriesRecord(top, rec) {
 // a board that names no repository and sits in a plain folder, or in a workspace that carries its record, has no code to land: its cards are worked in its own folder and finished by their reports
 export function worksInOwnFolder(ctx) {
   const b = ctx.board();
-  if (b.config.get('product')) return false;
+  if (b.product) return false;
   if ([...b.cards.values()].some((c) => c.repoGiven || c.repo)) return false;
   if (Object.keys(readJson(ctx.local('repos.json'), {})).length) return false;
   const top = topLevel(ctx.root);
@@ -62,4 +62,12 @@ export function folderSnapshot(root) {
 export function changedFiles(before, after) {
   const names = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...names].filter((n) => before[n] !== after[n]).sort().map((n) => (Object.hasOwn(after, n) ? n : `${n} (removed)`));
+}
+
+// the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the answer says so
+export function folderChanges(ctx, batch) {
+  if (!batch.snapshot) return { unknown: true };
+  const now = folderSnapshot(matterBatch(batch) ? batch.worktree : ctx.root);
+  if (batch.snapshot.over || now.over) return { over: true };
+  return { changed: changedFiles(batch.snapshot.files, now.files) };
 }

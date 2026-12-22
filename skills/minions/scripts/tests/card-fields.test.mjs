@@ -9,6 +9,7 @@ const words = ['--words', 'tak'];
 // 1 the shop, 2 invoices add up (two criteria), 3 receipts print (one criterion); 4 to 6 are cards to link to
 function shop(e) {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   const web = path.join(e.base, 'web');
   makeRepo(web);
   e.ok(['repo', 'add', 'web', web]);

@@ -99,7 +99,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   for (const repo of b.debtRepos()) {
     const away = ctx.noCheckout(repo) ? `a checkout of ${repo} here` : null;
-    const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
+    const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo));
     if (open) {
       if (away) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), away);
       else if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), reviewerWait);

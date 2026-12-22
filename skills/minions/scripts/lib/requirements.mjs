@@ -525,7 +525,7 @@ export function placesByFile(ctx, repo = null, at = null, { subjects = true } = 
   for (const [id, delivered] of deliverersOf(b)) {
     const r = b.cards.get(id);
     if (!r || r.kind !== 'requirement' || !r.accepted || r.mark) continue;
-    const own = delivered.filter((c) => (c.repo ?? null) === (repo ?? null));
+    const own = delivered.filter((c) => b.sameRepo(c.repo, repo));
     if (!own.length) continue;
     for (const f of placesWith(b, r, own, logs).files) {
       if (!out.has(f)) out.set(f, new Set());
@@ -565,12 +565,12 @@ function placesWith(b, r, delivered, logs) {
   const files = new Set();
   const cards = [];
   const byRepo = new Map();
-  for (const repo of new Set(delivered.map((c) => c.repo ?? null))) {
+  for (const repo of new Set(delivered.map((c) => c.repo ?? b.product))) {
     const byNo = logs(repo);
     if (!byNo) continue;
     const own = new Set();
     for (const c of delivered) {
-      if ((c.repo ?? null) !== repo || !byNo.has(Number(c.no))) continue;
+      if (!b.sameRepo(c.repo, repo) || !byNo.has(Number(c.no))) continue;
       cards.push(c.no);
       for (const f of byNo.get(Number(c.no))) {
         files.add(f);
@@ -587,7 +587,7 @@ function filesByCard(b, repo, dir, branch, landing, subjects = true) {
   const byNo = subjects ? filesByNumber(dir, branch) : new Map();
   const shas = new Map();
   for (const x of b.batches.values()) {
-    if ((x.repo ?? null) !== (repo ?? null)) continue;
+    if (!b.sameRepo(x.repo, repo)) continue;
     if (x.id !== landing?.id && (!x.landed?.commit || x.reverted)) continue;
     for (const [sha, ids] of servesOf(x)) {
       for (const id of ids) {

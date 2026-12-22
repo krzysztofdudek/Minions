@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
-import { folderSnapshot, changedFiles, matterBatch } from './ownfolder.mjs';
+import { revParse, git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
+import { folderChanges } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
 import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, namesBoardFolder, boardFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
@@ -22,7 +22,7 @@ import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
-import { isMatter, matterNames, requirementsNamed, doorOn } from './door.mjs';
+import { isMatter, matterNames, requirementsNamed, doorOn, holdsMatters } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
@@ -79,7 +79,7 @@ function takenText(r) {
 }
 
 function againCmd(ctx, review) {
-  return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${review.repo ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
+  return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${ctx.board().otherRepo(review.repo) ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
 }
 
 function reissue(ctx, r, head, model, cards) {
@@ -88,14 +88,6 @@ function reissue(ctx, r, head, model, cards) {
   ensureDir(ctx.local('inbox'));
   const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
   return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
-}
-
-// the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the review says so
-function folderChanges(ctx, batch) {
-  if (!batch.snapshot) return { unknown: true };
-  const now = folderSnapshot(matterBatch(batch) ? batch.worktree : ctx.root);
-  if (batch.snapshot.over || now.over) return { over: true };
-  return { changed: changedFiles(batch.snapshot.files, now.files) };
 }
 
 export function openReview(ctx, batch, { reviewer, model, engine = false } = {}) {
@@ -173,7 +165,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (!engine) refuseWorker(ctx, [...d.batches, ...d.looks.map((c) => b.batchOf(c)).filter(Boolean)]);
   if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: its debt cannot be reviewed on this machine`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
-  const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
+  const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo) && (r.area ?? null) === (area ?? null));
   if (open && !engine) {
     const live = liveAgent(b, open.id);
     if (live) throw new Refusal(`V${open.no} is open on the debt and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
@@ -183,13 +175,13 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (!engine) refuseWorker(ctx, flags.flatMap((f) => flagBatches(b, f)));
   if (!d.batches.length && !d.looks.length && !flags.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
-  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
+  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && b.sameRepo(r.repo, repo) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
-  const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first?.base ?? null;
+  const from = last?.to ?? (b.sameRepo(repo, null) && repoDir && b.init?.commit && revParse(repoDir, b.init.commit) ? b.init.commit : null) ?? first?.base ?? null;
   const t = repoDir && b.target ? freshTarget(ctx, repoDir, { repo: repo ?? null }) : null;
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const to = t?.tip ?? null;
-  const paths = (repo ?? null) === null && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
+  const paths = b.sameRepo(repo, null) && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
   const workers = new Set([...d.batches.flatMap((x) => x.workers), ...d.looks.flatMap((c) => b.buildersOf(c)), ...flagAuthors(b, flags)]);
   // with the engine on and a reviewer runner set, the engine starts this review's reviewer and makes its code; a code printed to the opener here would be refused once it does
   const byEngine = engine || (b.engine.on && !!runnerOf(b, 'reviewer'));
@@ -286,7 +278,7 @@ function joinableProbe(b, repo, cmd) {
     const c = b.cards.get(id);
     return !!c && !['dropped', 'parked'].includes(b.column(c));
   });
-  const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && (b.cards.get(p.card)?.repo ?? null) === (repo ?? null) && open(p));
+  const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && b.sameRepo(b.cards.get(p.card)?.repo, repo) && open(p));
   return same.sort((x, y) => x.no - y.no)[0] ?? null;
 }
 
@@ -506,7 +498,7 @@ export function verdict(ctx, review, data, code) {
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.brings ? [] : f.done, fallback: !guarded && !f.brings, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result ?? (holdsMatters(b) ? 'record' : null), on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
       after: [], caused_by: offered || f.brings ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
       brings: f.brings ?? undefined, redTest: f.redTest ?? undefined,

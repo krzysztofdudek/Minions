@@ -94,7 +94,7 @@ export function rebasedPairs(dir, oldRange, newRange) {
 // Rewrites the target's commits that no remote holds yet, made since the board started, so that they carry no mark of the board: a landing gets the message of its report or git's own for a merge of its branch, a revert git's own, and a commit loses the card numbers its subject starts with and the board's lines in its body. Their trees, authors and dates stay; the record learns the new commit of each old one.
 export function cmdScrub(ctx) {
   const b = ctx.board();
-  const repo = ctx.args.get('repo') ?? null;
+  const repo = ctx.args.get('repo') ?? ctx.board().product;
   const dry = ctx.args.bool('dry');
   if (!dry) ctx.requireOwner('rewrite');
   const dir = ctx.repoDir(repo);
@@ -119,7 +119,7 @@ export function cmdScrub(ctx) {
       if (plan.changed.length > 10) ctx.out(`… and ${plan.changed.length - 10} more`);
       return;
     }
-    const busy = [...ctx.board().batches.values()].filter((x) => ctx.board().isOpenBatch(x) && (x.repo ?? null) === repo && !x.here && x.base && rows.some(([sha]) => sha === x.base || (x.tip && sha === x.tip)));
+    const busy = [...ctx.board().batches.values()].filter((x) => ctx.board().isOpenBatch(x) && ctx.board().sameRepo(x.repo, repo) && !x.here && x.base && rows.some(([sha]) => sha === x.base || (x.tip && sha === x.tip)));
     if (busy.length) throw new Refusal(`nothing was rewritten: ${busy.map((x) => `B${x.no}`).join(' ')} started from commits this rewrites, and ${busy.length > 1 ? 'their branches' : 'its branch'} would bring the old ones back`, `do: let ${busy.length > 1 ? 'them' : 'it'} land or cancel ${busy.length > 1 ? 'them' : 'it'}, then ${ctx.retry()}`);
     const map = rewrite(dir, rows, plan.messages);
     const now = map.get(tip) ?? tip;
@@ -137,7 +137,7 @@ export function cmdScrub(ctx) {
 }
 
 function startOfBoard(b, repo, dir) {
-  const first = [...b.batches.values()].filter((x) => (x.repo ?? null) === repo && x.base && revParse(dir, x.base)).sort((x, y) => x.n - y.n)[0];
+  const first = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo) && x.base && revParse(dir, x.base)).sort((x, y) => x.n - y.n)[0];
   return first?.base ?? (repo ? null : b.init?.commit && revParse(dir, b.init.commit) ? b.init.commit : null);
 }
 

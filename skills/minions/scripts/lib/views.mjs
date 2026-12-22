@@ -569,6 +569,10 @@ export function evidence(ctx, card) {
       ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
       continue;
     }
+    if (it.type === 'close') {
+      ev.push(it.ok ? { level: 'said', text: `closed by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` } : { level: 'pending', text: `it names no criterion, so the lead reads its report and closes it: ${ctx.cmd(`done ${card.no} --note "…"`)}` });
+      continue;
+    }
     if (it.type === 'probe') {
       const p = it.probe;
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
@@ -848,7 +852,7 @@ export function cmdShow(ctx) {
       const lower = x.on ? b.batches.get(x.on) : null;
       if (lower && b.isOpenBatch(x)) out.push(`stands on B${lower.no}${x.onTip ? ` at ${short(x.onTip)}` : ''}${b.belowMoved(x) ? `, an older state: B${lower.no} was reported again at ${short(lower.tip)}` : lower.state === 'landed' ? `, which landed at ${short(lower.landed.commit)}` : ''}`);
       if (b.prWaits(x)) {
-        out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
+        out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(b, x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
         if (blindSince(b, x)) out.push(blindText(blindSince(b, x)));
         const waits = waitsOnPerson(b, x);
         if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
@@ -1096,7 +1100,7 @@ function areaRows(b) {
   const areas = new Map();
   for (const c of b.cards.values()) {
     if (!c.area) continue;
-    const key = `${c.repo ?? ''}\0${c.area}`;
+    const key = `${b.repoKey(c.repo)}\0${c.area}`;
     if (!areas.has(key)) areas.set(key, { area: c.area, repo: c.repo ?? null, cards: [] });
     areas.get(key).cards.push(c);
   }
@@ -1104,7 +1108,7 @@ function areaRows(b) {
   return [...areas.keys()].sort().map((key) => {
     const { area, repo, cards } = areas.get(key);
     const columns = perColumn(b, cards);
-    const batches = open.filter((x) => (x.repo ?? null) === repo && x.area === area).map((x) => b.label(x));
+    const batches = open.filter((x) => b.sameRepo(x.repo, repo) && x.area === area).map((x) => b.label(x));
     return {
       line: `${area}${repo ? ` in ${repo}` : ''} · ${columnsText(columns)} · ${batches.length ? `batch ${batches.join(' ')} open` : 'no batch open'}`,
       json: { area, repo, columns, batches },
@@ -1666,7 +1670,7 @@ export function gate(ctx, tag) {
     if (open.length) lines.push(`not delivered, holding nothing: ${plural(open.length, 'requirement')}`);
   }
   if (hasTree(b)) {
-    const o = outsideTree(ctx, { repo: null });
+    const o = outsideTree(ctx, { repo: b.product });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
     // which entries a landing opened was known only while landings took the lists; a record with no take has one report, the counts above
@@ -1727,7 +1731,7 @@ export function gate(ctx, tag) {
   const checkout = () => {
     if (tc === undefined) {
       tc = null;
-      try { tc = ctx.targetCheckout(null); } catch {}
+      try { tc = ctx.targetCheckout(b.product); } catch {}
     }
     return tc;
   };
@@ -1796,7 +1800,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
   const missing = [];
   const testAtTip = (p) => b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
   for (const x of requirementRows(b)) {
-    if (!inScope(x.card) || (x.card.repo ?? null) !== null) continue;
+    if (!inScope(x.card) || !b.sameRepo(x.card.repo, null)) continue;
     const items = x.state.own.items.filter((y) => y.c.by === 'run');
     if (!items.length) continue;
     const bare = items.filter((y) => !ownTested(y));
@@ -1843,9 +1847,9 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
 
 function behindRemote(ctx, tip) {
   const b = ctx.board();
-  const dir = ctx.repoDir(null, { quiet: true });
+  const dir = ctx.repoDir(b.product, { quiet: true });
   if (!dir || !tip) return null;
-  const t = freshTarget(ctx, dir);
+  const t = freshTarget(ctx, dir, { repo: b.product });
   const note = t.unfetched ? `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): ${t.tip ? `judged against ${t.name} as fetched before, at ${short(t.tip)}` : `there is no ${t.name} fetched before`}` : null;
   const then = b.config.checks().length ? `, then ${ctx.m} gate there` : '';
   const text = t.tip && !isAncestor(dir, t.tip, tip) ? `${b.target} at ${short(tip)} does not hold ${t.name} at ${short(t.tip)}, where the work lands: pull it in the checkout of ${b.target}${then}` : null;
@@ -1888,6 +1892,7 @@ function checkingWaits(b, c) {
   if (!item) return !st.reviewOk ? [{ text: 'a review' }] : [];
   if (item.type === 'probe') return [{ text: `probe P${item.probe.no} to pass` }];
   if (item.type === 'look') return [{ text: 'a look by someone else' }];
+  if (item.type === 'close') return [{ text: 'the lead to close it' }];
   if (item.c.by === 'owner') return [{ text: 'your tick' }];
   if (item.c.by === 'see') return [{ text: 'a look by someone else' }];
   return [{ text: `a green run of ${item.detail?.check ?? 'the check'}` }];
@@ -2007,7 +2012,7 @@ export function boardJson(ctx) {
   const parked = b.cardsIn('parked');
   const h = health(ctx);
   const words = wordsJson(b);
-  const outside = hasTree(b) ? outsideTree(ctx, { repo: null }) : null;
+  const outside = hasTree(b) ? outsideTree(ctx, { repo: b.product }) : null;
   return {
     n: b.n, at: nowIso(),
     board: {

@@ -72,7 +72,7 @@ export function failingTest(ctx, name, brings, { repo = null, where = '' } = {})
   const lists = (name) => b.runsOfCheck(name).some((r) => b.outcomeRun(r, name) && b.onTarget(r) && namedOutcomes(r, [test])[0].outcome !== 'missing');
   const measure = measured(b, brings).map((x) => x.req.named[x.n - 1].check).find(lists);
   const check = measure ?? checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
-  const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && (r.repo ?? null) === (repo ?? null)).pop() : null;
+  const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && b.sameRepo(r.repo, repo)).pop() : null;
   if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (R${run.no}): it shows nothing broken; ${NONE}`, ctx.cmd(`show R${run.no}`));
   return { test, check };
 }

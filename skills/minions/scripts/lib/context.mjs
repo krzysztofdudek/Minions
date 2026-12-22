@@ -349,6 +349,12 @@ export class Ctx {
     }
   }
 
+  // the repository a board lies at the top of, which is the one it works on; a shared board, or one in a folder below, never lies in its product
+  repoAround() {
+    const top = topLevel(this.root);
+    return top && this.board().mode !== 'shared' && samePath(top, this.root) ? top : null;
+  }
+
   repoDir(name, { quiet = false } = {}) {
     if (!name) {
       const top = topLevel(this.root);
@@ -357,6 +363,8 @@ export class Ctx {
     }
     const repos = readJson(this.local('repos.json'), {});
     if (repos[name] && fs.existsSync(repos[name])) return realpath(repos[name]);
+    const top = !repos[name] && name === this.board().product ? this.repoAround() : null;
+    if (top) return top;
     if (quiet) return null;
     if (repos[name]) throw new Refusal(`no checkout of ${name} here: its folder ${repos[name]} is gone`, `do: tell the record where ${name} is checked out now: ${this.cmd(`repo add ${name} <its folder>`)}`);
     throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);

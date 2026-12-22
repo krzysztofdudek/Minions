@@ -144,7 +144,7 @@ function redEvents(ctx, b) {
   const out = [];
   const last = new Map();
   for (const g of b.gateRuns) {
-    const k = `${g.repo ?? ''}\0${g.gate}`;
+    const k = `${b.repoKey(g.repo)}\0${g.gate}`;
     const runs = last.get(k) ?? [];
     runs.push(g);
     last.set(k, runs);

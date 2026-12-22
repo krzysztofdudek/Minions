@@ -74,6 +74,7 @@ test('a card with no agreed requirement behind it is held at the hand-out, whoev
 
 test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: reopen, return, cancel, revert, a sync from an older tool, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
+  e.ok(['set', 'product', 'repo']);
   const dropped = early(e, 'dropped card');
   const returned = early(e, 'returned card');
   const cancelled = early(e, 'cancelled card');

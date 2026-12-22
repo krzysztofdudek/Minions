@@ -99,7 +99,7 @@ export function newsSince(b, ids, since, { ctx = null } = {}) {
   for (const { x, n, files: landed, how } of landings(b, since)) {
     if (on.has(x.id)) return { kind: 'target', n, text: `B${x.no}, which it stands on, ${how}` };
     for (const y of batches) {
-      if ((x.repo ?? null) !== (y.repo ?? null) || x.id === y.id) continue;
+      if (!b.sameRepo(x.repo, y.repo) || x.id === y.id) continue;
       const touched = landed ? landed.find((f) => files.get(y.id).has(f)) : null;
       if (landed ? touched : true) return { kind: 'target', n, text: `B${x.no} ${how}${touched ? `, which touches ${touched}` : ''}` };
     }

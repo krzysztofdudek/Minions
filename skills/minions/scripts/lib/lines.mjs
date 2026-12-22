@@ -42,7 +42,7 @@ function bringersOf(b, repo, dir, tip, parents) {
       next.push(...parents.get(sha));
     }
   };
-  const own = [...b.batches.values()].filter((x) => (x.repo ?? null) === repo);
+  const own = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo));
   const first = own.filter((x) => parents.has(x.base)).sort((x, y) => x.n - y.n)[0]?.base;
   const start = [repo ? null : b.init?.commit, first].find((x) => parents.has(x));
   if (start) claim(start, BEFORE);
@@ -193,7 +193,7 @@ class LineMap {
     this.named = new Map();
     this.back = new Map();
     for (const x of this.b.batches.values()) {
-      if ((x.repo ?? null) !== repo || !x.landed?.commit) continue;
+      if (!this.b.sameRepo(x.repo, repo) || !x.landed?.commit) continue;
       if (x.reverted?.commit) this.back.set(x.reverted.commit, x);
       for (const [sha, ids] of servesOf(x)) if (!this.named.has(sha) || by.get(sha) === x) this.named.set(sha, { batch: x, ids: [...ids] });
     }
@@ -370,7 +370,7 @@ function planOf(ctx, r, only) {
   const b = ctx.board();
   const under = (q) => q.id === r.id || b.lineage(q).has(r.id);
   const landed = [...b.batches.values()].filter((x) => x.landed?.commit && !x.reverted && (x.active ?? x.cards).some((id) => b.cards.get(id) && b.lineage(b.cards.get(id)).has(r.id) || (x.landed.served?.[id]?.requirements ?? []).some((q) => b.cards.get(q.requirement) && under(b.cards.get(q.requirement)))));
-  const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? null))];
+  const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? b.product))];
   const targets = [];
   const maps = [];
   for (const repo of repos) {

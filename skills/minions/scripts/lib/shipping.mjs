@@ -17,7 +17,7 @@ const byNo = (x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x
 // the last release of a repository, other than the version written again
 export function lastRelease(b, repo = null, version = null) {
   let last = null;
-  for (const r of b.releases.values()) if ((r.repo ?? null) === (repo ?? null) && r.version !== version && (!last || r.n > last.n)) last = r;
+  for (const r of b.releases.values()) if (b.sameRepo(r.repo, repo) && r.version !== version && (!last || r.n > last.n)) last = r;
   return last;
 }
 
@@ -143,7 +143,7 @@ export function olderTrend(b, count) {
 export function releaseNote(b, { version = null, repo = null } = {}) {
   const last = lastRelease(b, repo, version);
   const since = last?.n ?? 0;
-  const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
+  const all = changes(b).filter((x) => b.sameRepo(x.req?.repo, repo));
   const inForce = all.filter((x) => x.inForce != null && x.inForce > since).sort((x, y) => x.inForce - y.inForce);
   const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
   // a requirement about the form of the code gives the note no line, and a release names it among those it left out
@@ -279,7 +279,7 @@ export function formLeftOut(b, events, { version = null, repo = null } = {}) {
 function allLeafEntries(b, events, { version = null, repo = null } = {}) {
   const since = lastRelease(b, repo, version)?.n ?? 0;
   const past = since ? boardAt(b, events, since) : null;
-  const here = (c) => (c.repo ?? null) === (repo ?? null);
+  const here = (c) => b.sameRepo(c.repo, repo);
   const inForce = inForceTest(b);
   const served = servedBy(b);
   const pastInForce = past && inForceTest(past);
@@ -315,7 +315,7 @@ function allLeafEntries(b, events, { version = null, repo = null } = {}) {
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null } = {}) {
   const since = lastRelease(b, repo, version)?.n ?? 0;
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(byNo);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && b.sameRepo(c.repo, repo)).sort(byNo);
 }
 
 export function entryText(x) {

@@ -8,6 +8,7 @@ const files = (dir) => Object.fromEntries(fs.readdirSync(dir).sort().map((f) => 
 
 function tree(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'product', 'repo']);
   fs.writeFileSync(path.join(e.dir, 'abc-1.txt'), 'Invoices\nEvery invoice shows the tax.\nThe total adds the lines.\nCredit notes lower the total.\n');
   e.ok(['source', 'jira:ABC-1', '--file', 'abc-1.txt']);
   e.ok(['tag', 'feature:x', '--title', 'invoices', '--words', 'x']);

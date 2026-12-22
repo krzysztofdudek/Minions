@@ -27,7 +27,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 `minions add --under <requirement>.<n> --ref jira:ABC-12 --once` (a defect also `--kind defect` with `--test "<failing test>"` or `--probe "<command>"`)
 
 - A card that changes the product holds no text: it names the criteria of a requirement it brings the code to. When none says it, propose the requirement: `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
-- A matter (`--for owner`, or `--result show|record`), and every card on a board that does not trace its work, has its own words: `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
+- A matter (`--for owner`, or `--result show|record`), and every card on a board that names no product or does not trace its work, has its own words: `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
 - `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` keeps you from filing it twice (`add` in [The commands](<The commands.md>)).
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
 - `--doc <file>` (or `-` for standard input) holds what the title and the why do not say, on a requirement or a matter.
