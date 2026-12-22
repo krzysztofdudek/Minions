@@ -218,7 +218,7 @@ test('an agent\'s question to the owner is written for him: each of its parts; t
   assert.equal(e.events().length, before);
   e.ok(['ask', 'Is the part in views.mjs frozen?', '--to', 'lead']);
   e.ok(['ask', 'Does card 3 matter to the bank?', '--to', 'outside', '--who', 'Anna', '--default', 'no']);
-  e.ok(['ask', 'Zostawić #3?', '--words', 'zapytaj o #3']);
+  e.ok(['ask', '--scope', 'once', 'Zostawić #3?', '--words', 'zapytaj o #3']);
 }));
 
 test('a question to the owner is refused for a card number after a word of his language, a label, a file, a command or a setting in any part, and the refusal lists every one', withEnv({ git: false }, (e) => {
@@ -238,7 +238,7 @@ test('a question to the owner is refused for a card number after a word of his l
     ['Run git push first.', /a command \("git push"\)/], ['Set engine.tags there.', /a setting name \("engine\.tags"\)/], ['It came from R1003.', /a label such as B12 or V3 \("R1003"\)/],
   ]) assert.match(plainProblem(text), what, text);
   for (const text of ['Wydanie 0.5.0 wychodzi w grudniu 2026 roku, z 56 gałęziami.', 'Ta karta trzyma 3 pytania.', 'Zostało 12 kart do sprawdzenia.', 'Pick the example.com address, e.g. the old one.', 'Minions shows your list.', 'Version 2.1 keeps your page.']) assert.equal(plainProblem(text), null, text);
-  e.ok(['ask', 'Czy zatwierdzasz zmianę?', '--context', 'Chodzi o jedną zmianę, która zmienia 3 ekrany.', '--option', 'Tak => praca rusza', '--option', 'Nie => nic się nie zmienia', '--recommend', '1', '--because', 'Tak jest bezpieczniej.', '--meanwhile', '1']);
+  e.ok(['ask', '--scope', 'once', 'Czy zatwierdzasz zmianę?', '--context', 'Chodzi o jedną zmianę, która zmienia 3 ekrany.', '--option', 'Tak => praca rusza', '--option', 'Nie => nic się nie zmienia', '--recommend', '1', '--because', 'Tak jest bezpieczniej.', '--meanwhile', '1']);
 }));
 
 test('the labels a clone that does not drive the board gives are refused as a number is', () => {
