@@ -104,7 +104,7 @@ const CLEAN = {
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile } from '../helpers.mjs';
+import { withEnv, script, commitFile } from '../board.mjs';
 import { testClock } from '../../lib/clock.mjs';
 test('a card is filed after a while', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'serve', '--check', \`fast=\${script(e, 'check.mjs', 'process.exit(0)')}\`]);
@@ -157,7 +157,7 @@ const FAULTS = {
     'starts the engine': "export const n = (e) => e.ok(['_engine', '--once']);",
     'starts the hub on another folder': "export const n = (e) => e.ok(['--root', e.dir, 'hub', '--stop']);",
     'reads the lines of a requirement': "export const n = (e) => e.ok(['impact', '4', '--lines']);",
-    'runs its commands as processes': "import { withEnv } from '../helpers.mjs';\ntest('one', withEnv({ processes: true }, () => {}));",
+    'runs its commands as processes': "import { withEnv } from '../board.mjs';\ntest('one', withEnv({ processes: true }, () => {}));",
     'takes the kit of the engine': "import { settle } from '../engine-kit.mjs';\nsettle({});",
     'has a check that calls the tool': "import { TOOL } from '../helpers.mjs';\nexport const n = `${TOOL} show 1`;",
     'asks a server': "export const n = () => fetch('http://127.0.0.1:1/');",
@@ -202,4 +202,20 @@ test('the Lawcheck law fails a file under tests that no folder of a kind takes, 
   const r = lawcheck(copy, ['check', ...lost, ...sides, '--json']);
   assert.equal(r.code, 1, `the planted files pass:\n${r.out}\n${r.err}`);
   assert.deepEqual(errorsOf(r), [...lost.map((file) => `known-place ${file}`), ...sides.map((file) => `forbidden-use ${file}`)].sort());
+});
+
+test('the Lawcheck law fails a moved test that takes its board past the helper of boards as init makes them', () => {
+  const faults = {
+    'takes withEnv': "import { withEnv } from '../helpers.mjs';\nwithEnv({}, () => {});",
+    'takes withEnv under another name': "import { withEnv as world } from '../helpers.mjs';\nworld({}, () => {});",
+    'takes Env': "import { Env } from '../helpers.mjs';\nnew Env();",
+    'takes withEnv of a kit': "import { withEnv } from '../engine-kit.mjs';\nwithEnv({}, () => {});",
+    'takes all the helpers': "import * as all from '../helpers.mjs';\nall.script;",
+    'takes the helpers inside a function': "export const n = async () => (await import('../helpers.mjs')).withEnv;",
+    'hands the helpers on': "export * from '../helpers.mjs';",
+  };
+  const files = Object.entries(faults).flatMap(([what, text]) => ['behaviour', 'programs'].map((folder) => plant(`${T}/${folder}/planted ${what}.test.mjs`, `${RUNS_NOTHING}${text}\n`)));
+  const r = lawcheck(copy, ['check', ...files, '--json']);
+  assert.equal(r.code, 1, `the planted faults pass:\n${r.out}\n${r.err}`);
+  assert.deepEqual([...new Set(errorsOf(r))], files.map((file) => `tests-ask-the-tool ${file}`).sort());
 });
