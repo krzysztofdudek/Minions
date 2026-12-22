@@ -41,9 +41,8 @@ export function exhibitFile(root, x) {
 }
 
 export function runLogFile(root, r) {
-  if (splitId(r.id)[0] !== writerId(root)) return null;
   const own = findLog(root, runLogName(r));
-  return own && holds(own, r.log) ? own : null;
+  return own && splitId(r.id)[0] === writerId(root) && holds(own, r.log) ? own : null;
 }
 
 export function probeRoot(root, probe) {
