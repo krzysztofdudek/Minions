@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS } from './runs.mjs';
+import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -28,6 +28,7 @@ export function cannotLook(run) {
 export function unrunText(run) {
   if (probeNotRun(run)) return containerNote(run);
   if (run.tampered) return `a file of it changed (${run.tampered})`;
+  if (run.exit === CUT_OFF) return 'it was cut off at its time limit, so it says nothing';
   if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
 }

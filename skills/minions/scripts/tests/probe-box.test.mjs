@@ -53,7 +53,7 @@ function shimPath() {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-bin-'));
   made.push(bin);
   const file = path.join(bin, 'devcontainer');
-  fs.writeFileSync(file, '#!/bin/sh\ncase "$1" in\n  up) [ -n "$UP_FAILS" ] && exit 1; exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n');
+  fs.writeFileSync(file, '#!/bin/sh\ncase "$1" in\n  up) [ -n "$UP_FAILS" ] && exit 1; exit 0 ;;\n  exec) [ -n "$EXEC_FAILS" ] && exit 1; shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n');
   markRunnable(file);
   // the container's timeout(1) bounds a probe there; a macOS host has none, so this stand-in only runs the command
   const limit = path.join(bin, 'timeout');
@@ -206,6 +206,17 @@ test('a container that cannot be brought up ends the run with the environment co
   assert.equal(run.status, CONTAINER_DOWN, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
   assert.ok(run.stderr.split('\n').includes(CONTAINER_FAILED), run.stderr);
+});
+
+test('a container that takes no command ends the run with the environment code, though its client exits 1 as a probe that shows its fault does; what a probe exits with in the container comes back as it is', { skip: CONTAINER_PROBES }, () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  const ends = (command, more = {}) => spawnSync(POSIX_SHELL, ['-c', containerCommand(box, command, {}, 60, newTag())], { encoding: 'utf8', env: { ...process.env, [PATH_KEY]: shimPath(), ...more } });
+  const none = ends('node -e "process.exit(1)"', { EXEC_FAILS: '1' });
+  assert.equal(none.status, CONTAINER_DOWN, none.stderr);
+  assert.ok(none.stderr.split('\n').includes(CONTAINER_FAILED), none.stderr);
+  for (const code of [0, 1, 2, 3, 127]) assert.equal(ends(`node -e "process.exit(${code})"`).status, code);
+  assert.notEqual(ends('node -e "process.exit(171)"').status, 1, 'only a 1 of its own shows a fault');
 });
 
 // stand-ins for docker and devcontainer, so the tests need no Docker. docker lists one container for the checkout, made at SHIM_CREATED; it

@@ -91,7 +91,6 @@ function strayHolding(dir, commit, name) {
 
 // why a command given to show a finding cannot show it, before it is run, or null
 export function commandProblem(cmd, dir, commit) {
-  if (typeof cmd !== 'string' || !cmd.trim()) return 'its command is not one string';
   if (BOARD_FOLDER.test(cmd)) return 'its command names the board\'s own folder ({probes}/ or {root}), where nothing of it is kept any more: a command stands whole as text';
   const at = commit ? short(commit) : 'the judged work';
   let base = dir;

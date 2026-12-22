@@ -166,14 +166,15 @@ export function containerCommand(box, template, env = {}, timeout, tag = randomB
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
   const mounts = box.mounts.map((m) => `--mount ${shq(`type=bind,source=${m},target=${m}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && cd "${folders.dir}" && exec ${limit}sh -c "$1"`;
+  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && cd "${folders.dir}" || exit ${CONTAINER_DOWN}; ${limit}sh -c "$1"; s=$?; case $s in 1) s=${RAN_RED};; ${RAN_RED}) s=${RAN_RED + 1};; esac; exit $s`;
+  // the client of the container exits 1 when it could not run the command at all, as a command that shows its fault does: the command's own 1 comes back as another code
   // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there
   // the container's /tmp is the machine's /tmp, so the run's own temporary folder is made there, and the run that started the probe removes it
   const work = probeFolderOf(tag);
   const into = `devcontainer exec --workspace-folder ${shq(box.top)}`;
   const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
   const temp = [`TMPDIR=${work}`, `TMP=${work}`, `TEMP=${work}`].map((kv) => `--remote-env ${shq(kv)} `).join('');
-  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || { echo ${shq(CONTAINER_FAILED)} >&2; exit ${CONTAINER_DOWN}; }; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
+  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || { echo ${shq(CONTAINER_FAILED)} >&2; exit ${CONTAINER_DOWN}; }; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; case $s in 1) echo ${shq(CONTAINER_FAILED)} >&2; s=${CONTAINER_DOWN};; ${RAN_RED}) s=1;; esac; exit $s`;
 }
 
 // dev-container probes are not supported on Windows, where a Linux container cannot hold a Windows checkout at its own path.
@@ -187,6 +188,7 @@ export const CONTAINER_WAITS = "the dev container of this checkout waits for the
 export const CONTAINER_FAILED = 'the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe';
 // the code a probe ends with when its dev container could not be brought up or made again: sysexits' EX_UNAVAILABLE. Not 125, which the Windows refusal ends with, and a refusal is a red probe
 export const CONTAINER_DOWN = 69;
+const RAN_RED = 171;
 
 // the command a probe runs, and the folder its dev container holds for the probe, which the run that started it removes once the probe ends.
 // A probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 69, as when the container cannot be brought up

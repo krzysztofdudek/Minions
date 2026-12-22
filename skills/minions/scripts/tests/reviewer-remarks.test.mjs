@@ -63,7 +63,7 @@ test('a verdict of changes is refused unless each change it asks names an unmet 
   assert.equal(e.events().length, before, 'a refusal records nothing');
 
   inbox(e, 'V1', { covered: 'all', findings: [
-    { title: 'a rounding remark', plain: PLAIN, why: 'a total rounds per line', beyond: true, done: ['[see] a total rounds to the cent'] },
+    { blocks: false, title: 'a rounding remark', plain: PLAIN, why: 'a total rounds per line', beyond: true, done: ['[see] a total rounds to the cent'] },
     { title: 'a refund remark', plain: PLAIN, why: 'a refund shows the wrong total', blocks: false, breaks: { requirement: 2, quote: 'every invoice total adds up' }, test: 'a refund total adds up' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', code]);

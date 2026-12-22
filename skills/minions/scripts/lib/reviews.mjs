@@ -28,6 +28,7 @@ import { isMatter, matterNames, requirementsNamed, doorOn } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
+import { verdictProblem } from './verdictform.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -236,9 +237,12 @@ export const FLAGS_HOW = 'give "flags" one entry for each change listed under Wh
 function flagJudgments(ctx, review, given) {
   const b = ctx.board();
   const listed = review.flags ?? [];
-  if (!listed.length || !b.config.get('review.clears')) return [];
+  const entries = given ?? [];
+  if (!listed.length || !b.config.get('review.clears')) {
+    if (entries.length) throw new Refusal(`the verdict judges ${plural(entries.length, 'change')} to what protects under "flags", and the brief of V${review.no} lists none to judge; nothing is recorded`, `do: leave "flags" out and give what you doubt as a finding, then ${ctx.retry()}`);
+    return [];
+  }
   const fix = `do: ${FLAGS_HOW}, then ${ctx.retry()}`;
-  const entries = Array.isArray(given) ? given : [];
   const byRef = new Map();
   entries.forEach((j, i) => {
     const label = j && typeof j === 'object' ? String(j.flag ?? '').trim() : '';
@@ -372,7 +376,7 @@ function leafOf(ctx, review, raw, named, at, fix) {
   return { brings, redTest: failingTest(ctx, raw.test, brings, { repo: review.repo ?? null, where: `${at}: ` }), breaks: brokenAt(b, brings) };
 }
 
-export function verdict(ctx, review, data, code) {
+export function verdict(ctx, review, data, code, text) {
   let b = ctx.board();
   const tree = doorOn(b);
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
@@ -382,6 +386,8 @@ export function verdict(ctx, review, data, code) {
   const batch = review.kind === 'batch' ? b.batches.get(review.batch) : null;
   const critical = !!batch && b.cardsOf(batch.active).some((c) => c.class === 'critical');
   const swaps = !!batch && b.swaps(batch).length > 0;
+  const unread = verdictProblem(data, text);
+  if (unread) throw new Refusal(`${unread}; nothing is recorded`, `do: write it as the brief of V${review.no} gives it (${ctx.cmd(`brief V${review.no}`)}), then ${ctx.retry()}`);
   if (data.changelog != null) throw new Refusal(`"changelog" in the verdict: ${noCardLine}; nothing is recorded`, `do: take "changelog" out of the verdict, then ${ctx.retry()}`);
   const dir = reviewCheckout(ctx, review);
   const lines = [];
@@ -389,18 +395,21 @@ export function verdict(ctx, review, data, code) {
   const addsTo = new Map();
   const breaks = new Map();
   const leaves = new Map();
-  (Array.isArray(data.findings) ? data.findings : []).forEach((raw, i) => {
-    if (!raw || !raw.title) return;
+  data.findings.forEach((raw, i) => {
     const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
     if (problem) throw plainRefusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"), which becomes a card unless it is confirmed,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
-    if (raw.difficulty && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}`, ctx.retry());
+    if (raw.difficulty != null && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}; nothing is recorded`, ctx.retry());
     const at = `finding ${i + 1} ("${cut(String(raw.title), 50)}")`;
     const fix = `do: fix it in the verdict, then ${ctx.retry()}`;
     if (remarksOnLines(raw)) throw new Refusal(`${at} reads ${CHANGELOG}: ${changelogHow()}; nothing is recorded`, `do: take it out of "findings", then ${ctx.retry()}`);
-    if (raw.probe != null && (typeof raw.probe !== 'string' || /\{probes\}/.test(raw.probe))) throw new Refusal(`${at}: ${commandProblem(raw.probe, dir, review.to)}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, then ${ctx.retry()}`);
-    if (raw.blocks && raw.test != null && (typeof raw.test !== 'string' || !hasWords(raw.test))) throw new Refusal(`${at}: "test" is one string, the exact name of a result that fails now; nothing is recorded`, fix);
+    if (raw.probe != null && (/\{probes\}/.test(raw.probe))) throw new Refusal(`${at}: ${commandProblem(raw.probe, dir, review.to)}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, then ${ctx.retry()}`);
+    if (raw.check != null && !b.config.check(raw.check)) throw new Refusal(`${at}: there is no check named ${raw.check}; nothing is recorded`, fix);
+    if (raw.about != null && !b.cardOf(raw.about)) throw new Refusal(`${at}: "about" names a card that exists, got ${JSON.stringify(raw.about)}; nothing is recorded`, fix);
     const named = breaksOf(b, raw);
     if (named.problem) throw new Refusal(`${at}: ${named.problem}; nothing is recorded`, fix);
+    const said = raw.breaks ?? raw.argues;
+    const req = said?.requirement != null && said.criterion != null ? b.cards.get((named.breaks ?? named.argues).ref) : null;
+    if (req && criterionOf(req, named.breaks ?? named.argues) !== said.criterion) throw new Refusal(`${at} names criterion ${said.criterion} of requirement ${req.no}, and its quote is not in that criterion; nothing is recorded`, fix);
     const under = prunedOf(b, raw);
     if (under.problem) throw new Refusal(`${at}: ${under.problem}; nothing is recorded`, fix);
     if (under.pruning && raw.blocks) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and blocks nothing: give it "blocks": false, or leave "pruned" out; nothing is recorded`, fix);
@@ -411,6 +420,7 @@ export function verdict(ctx, review, data, code) {
       if (raw.kind != null && raw.kind !== 'defect') throw new Refusal(`${at} breaks a criterion of a requirement, so it is a defect: its kind is defect or left out; nothing is recorded`, fix);
       leaves.set(raw, leafOf(ctx, review, raw, named, at, `do: write it in one of the forms that block nothing (${LEAF_HOW}), then ${ctx.retry()}`));
     }
+    if (raw.test != null && !raw.blocks && !leaves.has(raw)) throw new Refusal(`${at} blocks nothing and gives "test", which is read only of a finding that blocks or breaks a criterion of an agreed requirement: leave it out and name the test in "why"; nothing is recorded`, fix);
     if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, named.breaks.test, at);
     if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
     if (raw.kind != null && !KINDS.includes(raw.kind)) throw new Refusal(`${at}: kind is ${KINDS_TEXT}, got ${raw.kind}; nothing is recorded`, fix);
@@ -440,15 +450,14 @@ export function verdict(ctx, review, data, code) {
       if (missing) throw new Refusal(`${at} ${missing}; nothing is recorded`, fix);
     }
   });
-  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map((d) => (d && typeof d === 'object' ? driftParts(d) : { text: String(d) }));
+  const drift = (data.drift ?? []).map(driftParts);
   drift.forEach((p, i) => {
     if (p.held) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") holds cards: a drift entry holds none, so give "meanwhile": <n> or "nothing_waits": true; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
     const problem = partsProblem(p);
     if (problem) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") may reach the owner, and ${problem.part} does not stand: ${problem.problem}. ${DRIFT_HOW}; nothing is recorded`, `do: write that entry in the verdict, then ${ctx.retry()}`);
   });
   const judgments = flagJudgments(ctx, review, data.flags);
-  for (const raw of Array.isArray(data.findings) ? data.findings : []) {
-    if (!raw || !raw.title) continue;
+  for (const raw of data.findings) {
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
     const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
