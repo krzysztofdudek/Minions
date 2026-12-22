@@ -89,6 +89,7 @@ export function backReason(b, batch) {
   const f = batch.lastBack;
   if (!f) return 'came back';
   if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
+  if (f.kind === 'tests') return `${f.detail}${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
   if (f.kind === 'conflict') return `conflict with ${b.deliversPr(batch.repo ?? null) ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
