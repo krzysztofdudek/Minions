@@ -307,6 +307,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (above.length && b.suspended(r)) add(`requirement ${r.no} is stale, agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}: suspended until it is agreed again, rewritten or pruned`, `${m} show ${r.no}`, { owner: true, engine: false });
   }
   for (const ch of b.pendingChanges().filter((x) => !b.laterOf(`change:${x.id}`))) {
+    if (b.overtaken(ch)) {
+      add(`C${ch.no} cannot be applied, the rule it would change has ended since: ${cut(ch.summary, 100)}`, `${m} change drop C${ch.no} --why "…"`, { engine: false });
+      continue;
+    }
     const left = unanswered(b, ch).length;
     if (ch.held) add(`C${ch.no} waits for its account: ${cut(ch.summary, 100)}; ${plural(left, 'candidate')} unanswered, and the owner's words it was filed with agree it once each is answered`, `${m} show C${ch.no}`, { engine: false });
     else add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${left ? `its account leaves ${plural(left, 'candidate')} unanswered, written before he is asked; then ` : ''}it is the owner's: one question to him`, `${m} show C${ch.no}`, { owner: true, engine: false });

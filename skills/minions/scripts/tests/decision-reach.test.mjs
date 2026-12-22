@@ -104,7 +104,7 @@ test("a rule without the owner's words is refused to the lead, a session and an 
   assert.match(e.ok(['show', 'D3']), /^D3 \(owner: "tak, z linią"\): reviews name the line$/m);
   const late = e.run(['decide', 'reviews name both', '--scope', 'reviewer', '--replaces', 'D2']);
   assert.equal(late.code, 1, late.all);
-  assert.match(late.err, /D2 is not in force, so there is no rule to propose a change of; nothing is recorded/);
+  assert.match(late.err, /D2 is no longer in force: D3 holds now in its place: "reviews name the line", by the owner \("tak, z linią"\); nothing is recorded/);
 }));
 
 test("only the owner's words end a rule of his: an agent is refused with nothing recorded, the session that leads the board only proposes it, and his words end it and record what holds instead", withEnv({}, (e) => {
