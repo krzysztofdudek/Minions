@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, git, linkTool, until } from '../helpers.mjs';
+import { SCRIPT, withEnv, git, linkTool, until } from '../board.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { ownerOf } from '../../lib/marks.mjs';
 

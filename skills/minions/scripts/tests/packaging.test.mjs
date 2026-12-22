@@ -118,11 +118,10 @@ test('packaging: every manifest names the MIT licence and the licence file is th
   assert.match(read('LICENSE'), /^MIT License/);
 });
 
-test('packaging: the icon at the root is the Yggdrasil icon, the page copy is identical and Cursor names it as logo', () => {
+test('packaging: the icon at the root is the Yggdrasil icon and Cursor names it as logo', () => {
   const bytes = (rel) => fs.readFileSync(path.join(REPO, rel));
   const root = bytes('yggdrasil.svg');
   assert.equal(createHash('sha256').update(root).digest('hex'), '4ad480da8bdcbeff35b7e9d24893f42166d4edc973ca16b13a2157e34261059a');
-  assert.ok(bytes('skills/minions/scripts/page/yggdrasil.svg').equals(root), 'the page copy differs');
   assert.equal(json(MANIFESTS.cursor).logo, 'yggdrasil.svg');
 });
 

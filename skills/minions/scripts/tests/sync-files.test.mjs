@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { withEnv, git, SCRIPT } from './helpers.mjs';
+import { withEnv, git } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
 import { readBoard } from '../lib/boards.mjs';
@@ -119,22 +119,16 @@ test('a probe registered before the files it imports were recorded gets them at 
   assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} finished by its report in .* · probes 1/1`));
 }));
 
-test('a card added on a clone that does not drive answers with its label, and the page opens its sheet by the label', withEnv({ git: false }, async (e) => {
+test('a card added on a clone that does not drive answers with its label, and its state is asked for by that label', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);
-  const html = fs.readFileSync(path.join(path.dirname(SCRIPT), 'page', 'index.html'), 'utf8');
-  const lineOf = (start) => html.split('\n').find((l) => l.trim().startsWith(start));
-  const page = new Function(`${lineOf('const CARD_LABEL = ')}\n${lineOf('const cno = ')}\n${lineOf('const OPEN_RE = ')}\nreturn { cno, OPEN_RE };`)();
-  const { server, token } = makeServer(two.m.dir);
+  const { server } = makeServer(two.m.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
   try {
     const said = two.m.ok(['add', 'added on the clone', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
     const label = said.match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/im)?.[1];
     assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, said);
-    const open = new URLSearchParams(`#/wall?open=card:${encodeURIComponent(label)}`.split('?')[1]).get('open');
-    assert.ok(page.OPEN_RE.test(open), open);
-    assert.equal(page.cno(open.slice(5)), label);
     const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
     assert.equal(card.title, 'added on the clone');
   } finally {

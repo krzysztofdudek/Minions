@@ -8,6 +8,14 @@
         "powershell": "node skills/minions/scripts/minions.mjs hook session-start --platform copilot",
         "timeoutSec": 10
       }
+    ],
+    "preCompact": [
+      {
+        "type": "command",
+        "bash": "node skills/minions/scripts/minions.mjs hook summary --platform copilot",
+        "powershell": "node skills/minions/scripts/minions.mjs hook summary --platform copilot",
+        "timeoutSec": 10
+      }
     ]
   }
 }
