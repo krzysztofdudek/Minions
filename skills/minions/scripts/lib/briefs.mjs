@@ -344,7 +344,7 @@ function leftLines(b, batch) {
 function answeredLines(b, batch, f) {
   const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
   const qs = [...b.questions.values()].filter((q) => q.n >= first && q.blocks.some((id) => batch.active.includes(id))).sort((x, y) => x.n - y.n);
-  const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${cut(q.answer.text, 400)}"` : 'Not answered yet.'}`);
+  const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${q.answer.text}"` : 'Not answered yet.'}`);
   for (const c of b.cardsOf(batch.active)) {
     if (c.kind === 'defect' && qs.some((q) => q.answer && q.blocks.includes(c.id))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }

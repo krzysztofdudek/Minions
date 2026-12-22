@@ -49,3 +49,14 @@ test("answer records who answered and the option picked, and only the owner's be
   assert.match(e.ok(['show', 'D2']), /area:menu|area menu/);
   assert.match(e.ok(['show', 'D3']), /tag feature:work/);
 }));
+
+test('a long answer of the lead to a stopped card is printed whole, in its brief and on the card', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  card(e, 'one');
+  const long = `${'the rows go into the file in the order they were read, '.repeat(30)}and the last word is kept`;
+  e.ok(['dispatch', '1']);
+  e.ok(['report', 'B1', '-'], { cwd: e.json(['show', 'B1']).worktree, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which order?' } } }) });
+  e.ok(['answer', 'Q1', long]);
+  assert.ok(e.ok(['brief', 'B1']).includes(long));
+  assert.ok(e.ok(['show', '1']).includes(long));
+}));

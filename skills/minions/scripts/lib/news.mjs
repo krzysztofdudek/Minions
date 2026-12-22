@@ -39,7 +39,7 @@ export function rulelessLines(b, cards, qs = ruleless(b, cards)) {
   return qs.map((q) => {
     const on = cards.filter((c) => q.card === c.id || b.heldAll(q).some((x) => x.id === c.id)).map((c) => c.no);
     const who = `${q.answer.by === 'lead' ? 'the lead' : q.answer.by}${q.answer.who ? `, given by ${q.answer.who}` : ''}`;
-    return `- card ${on.join(' ')} · Q${q.no}: "${cut(q.text, 300)}" answered by ${who}: "${cut(q.answer.text, 1200)}"`;
+    return `- card ${on.join(' ')} · Q${q.no}: "${cut(q.text, 300)}" answered by ${who}: "${q.answer.text}"`;
   });
 }
 
