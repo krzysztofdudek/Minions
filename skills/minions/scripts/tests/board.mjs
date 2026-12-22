@@ -1,0 +1,129 @@
+// The boards of the tests as a person gets them: a board is what init made, and everything on it came through the commands of the tool. Nothing is
+// taken out of a record and nothing is written into one here.
+//
+//   e.board(goal, flags)            init, with the owner's words; what it printed
+//   e.leaf(title, criteria, flags)  a requirement he agreed, under the board's one top, which the first call files; its number
+//   e.card(title, criteria, flags)  such a requirement and the card that brings the code to its criteria; the card's number
+//   e.matter(title, flags)          work that does not change the product, with words of its own; its number
+//   e.passing(check)                flags for e.board: a landing check fast that reports the test of each [run] criterion of a leaf as passed
+//   e.wrote(() => …)                whether the call changed the files of the record
+//   e.thing(id)                     what show says of one entry, as data
+//   e.round()                       one pass of the engine; what it printed
+//
+// criteria is one text or a list, each with its [run] or [see]; [see] ok when none is given. A card and a matter get the owner's words, so they are
+// Ready; --words among the flags puts others in their place. For a card in another state give its criteria to e.leaf and file it with add --under.
+//
+// To move a test file here:
+//   1. git mv it into behaviour/, or into programs/ when it starts a second process: a server, the hub, a hook, e.round(), a kit that starts one.
+//   2. Take withEnv and the rest from '../board.mjs', and lib from '../../lib/…'. A name this file does not hand on writes into a record: do without it.
+//   3. init becomes e.board. Each add of a card with words of its own becomes e.card, or e.matter when it changes no product. Keep the flags.
+//   4. Keep the number each call returns and use it wherever the test named a literal one: the requirements take numbers too. A card reads as the
+//      criteria it names, so its title is "<title> (criterion 1)".
+//   5. A [run] criterion is met only by a named test: start the board with e.passing(), and give it the test's own check when that has a say.
+//   6. e.events() goes: a count of events that must not change becomes e.wrote, one entry becomes e.thing, a list becomes list --json. What none of
+//      them can say stays as it is, the file stays in tests/ with this helper, and the report lists the line.
+//   7. No test name changes and no assertion is dropped. Run the file, then lawcheck check.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { prepareAll } from '../lib/cli.mjs';
+import { runInside, script, withEnv as withFolder } from './helpers.mjs';
+
+export {
+  BIN, PATIENCE, POSIX_SHELL, PROCESSES, SCRIPT, TOOL,
+  boardOf, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, jsonWhenWhole, linkTool, makeRepo, markRunnable, midday, node,
+  oneLocalDay, pagePiece, parts, pidsWhenWhole, probeScript, readSpec, readingOf, script, shellPath, skillPart, stopByCommand, stopServer, stubDocker,
+  tmpDir, track, until, waitForGo, withoutWindowStarts, wtOf,
+} from './helpers.mjs';
+
+// the calls that set a board up run inside the test's process also when the suite starts a process for each command
+await prepareAll();
+
+const TOP = ['the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'this is what I build'];
+const CHECK = 'fast';
+
+const listOf = (criteria) => [criteria].flat();
+const spoken = (flags) => (flags.includes('--words') ? flags : [...flags, '--words', 'do it']);
+
+// the record of the board in this folder: all of .minions but what is this machine's own, and the lines a shared board keeps on this machine until it sends them
+function recordFiles(dir) {
+  const rec = path.join(dir, '.minions');
+  const files = new Map();
+  const read = (at) => {
+    for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
+      const file = path.join(at, entry.name);
+      if (file === path.join(rec, 'local')) continue;
+      if (entry.isDirectory()) read(file);
+      else files.set(file, crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'));
+    }
+  };
+  for (const at of [rec, path.join(rec, 'local', 'shared', 'events')]) if (fs.existsSync(at)) read(at);
+  return files;
+}
+
+const differ = (a, b) => a.size !== b.size || [...a].some(([file, digest]) => b.get(file) !== digest);
+
+function withBoard(e) {
+  const tops = new Map();
+  let report = null;
+
+  const inside = (args, { cwd = e.dir, env = {} } = {}) => {
+    const r = runInside(args, { cwd, env: e.env(env) });
+    if (r?.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r?.code}\n${r?.all ?? `no folder ${cwd}`}`);
+    return r.out;
+  };
+  const filed = (args, opts) => {
+    const out = inside(['add', ...args], opts);
+    const no = out.match(/^(\d+) /m);
+    if (!no) throw new Error(`minions add ${args.join(' ')} named no card\n${out}`);
+    return Number(no[1]);
+  };
+
+  return Object.assign(e, {
+    older: undefined,
+    board(goal = 'the goal', flags = [], opts = {}) {
+      const out = e.ok(['init', goal, ...(flags.includes('--words') ? flags : [...flags, '--words', 'go'])], opts);
+      if (report) inside(['set', `checks.${CHECK}.outcomes`, `command ${report.cmd}`], opts);
+      return out;
+    },
+    leaf(title, criteria = '[see] ok', flags = [], opts = {}) {
+      const at = opts.cwd ?? e.dir;
+      if (!tops.has(at)) tops.set(at, filed(TOP, opts));
+      const texts = listOf(criteria);
+      const no = filed([title, '--kind', 'requirement', '--from', String(tops.get(at)), '--plain', `${title}.`, ...texts.flatMap((c) => ['--c', c]), ...spoken(flags)], opts);
+      texts.forEach((text, i) => {
+        if (!report || !text.startsWith('[run]')) return;
+        const name = `${title}: ${text.replace(/^\[run\]\s*/, '')}`;
+        fs.appendFileSync(report.names, `passed ${name}\n`);
+        inside(['probe', String(no), '--test', name, '--criterion', String(i + 1)], opts);
+      });
+      return no;
+    },
+    card(title, criteria = '[see] ok', flags = [], opts = {}) {
+      const leaf = e.leaf(title, criteria, [], opts);
+      return filed([...listOf(criteria).flatMap((_, i) => ['--under', `${leaf}.${i + 1}`]), ...spoken(flags)], opts);
+    },
+    matter(title, flags = [], opts = {}) {
+      const marked = flags.includes('--result') || flags.includes('--for');
+      return filed([title, ...(marked ? [] : ['--result', 'record']), ...spoken(flags)], opts);
+    },
+    passing(check = script(e, 'passes.mjs', '')) {
+      const names = path.join(e.base, 'scripts', 'passed tests.txt');
+      report = { names, cmd: script(e, 'passed tests.mjs', `import fs from 'node:fs';\nprocess.stdout.write(fs.readFileSync(${JSON.stringify(names)}, 'utf8'));\n`) };
+      fs.writeFileSync(names, '');
+      return ['--check', `${CHECK}=${check}`];
+    },
+    wrote(act, { cwd = e.dir } = {}) {
+      const before = recordFiles(cwd);
+      const changed = () => differ(before, recordFiles(cwd));
+      const r = act();
+      return typeof r?.then === 'function' ? r.then(changed) : changed();
+    },
+    thing: (id, opts) => e.json(['show', String(id)], opts),
+    round: (opts) => e.ok(['_engine', '--once'], opts),
+  });
+}
+
+export function withEnv(opts, fn) {
+  return withFolder({ ...opts, traces: true }, (e, t) => fn(withBoard(e), t));
+}

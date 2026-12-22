@@ -2,7 +2,7 @@
 // Prints the test files of one CI shard, NUL-separated:
 //   node "scripts/Shard tests.mjs" <linux|macos|windows> <shard>/<count>
 // The files are cut by the seconds each took on that system ("Test times per file.csv"): the slowest first, each to the shard with the least
-// time so far. A test file the list does not name takes the median of its system. Two test files run in jobs of their own and are not cut.
+// time so far. A test file that moved to another folder keeps the time of its name, and one the list does not name takes the median of its system. Two test files run in jobs of their own and are not cut.
 // Exit codes: 0 when the shard is printed, 1 when the files cannot be cut, 2 on a wrong call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,7 +64,8 @@ export function cutShards(files, times, system, count) {
   if (!SYSTEMS.includes(system)) throw new Error(`no such system: ${system}`);
   if (times.size === 0) throw new Error('the times file names no test file');
   const fallback = median([...times.values()].map((seconds) => seconds[system]));
-  const weighted = files.map((file) => ({ file, seconds: times.get(file)?.[system] ?? fallback }));
+  const byName = new Map([...times].map(([file, seconds]) => [path.posix.basename(file), seconds]));
+  const weighted = files.map((file) => ({ file, seconds: (times.get(file) ?? byName.get(path.posix.basename(file)))?.[system] ?? fallback }));
   weighted.sort((a, b) => b.seconds - a.seconds || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   const shards = Array.from({ length: count }, () => ({ seconds: 0, files: [] }));
   for (const { file, seconds } of weighted) {
