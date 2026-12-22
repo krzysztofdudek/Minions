@@ -2198,7 +2198,6 @@ export function feedLine(b, e) {
       break;
     }
     case 'agent.gone': text = `${L(e.agent)}: T3 no longer has its thread, so a fresh worker takes its batch once something new comes`; level = 'warn'; break;
-    case 'agent.settle': text = `${L(e.agent)} ${e.ok ? 'thread settled' : `thread not settled${e.said ? `: ${cut(e.said, 120)}` : ''}`}`; level = e.ok ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;

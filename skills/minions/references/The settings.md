@@ -91,22 +91,20 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `worktrees` | `<repo parent>/{repo}.minions/{name}` | Where batch checkouts go: `{repo}` is the repository's folder name and `{name}` the checkout's name the tool gives it (from the board and the batch); a leading `~` is the home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | Every batch is opened for a checkout the platform makes, as `dispatch --bring` |
 | `agents.<role>.<difficulty>` | written by `runner preset`: `mechanical` = `claude-haiku-5-5 provider=claudeAgent effort=medium`, `ordinary` = `claude-haiku-5-5 provider=claudeAgent effort=max`, `hard` = `claude-opus-5-5 provider=claudeAgent effort=high`, `hardest` = `claude-opus-5-5 provider=claudeAgent effort=xhigh`; a line he set himself is kept | What to start for a role at a difficulty when a card has no pick: a model and `name=value` options, such as `provider=<id> effort=<level>`. The tool passes them to the runner as written and checks no list: take the model, provider and effort from the skill `model-choice` (efforts such as `low`, `medium`, `high`, `xhigh`, `max`) |
-| `models.<role>.<class>` | none | The older model table, by class instead of difficulty: text passed to the runner as the model. Read only where no `agents` line answers |
 | `budget.agents.day` | none | The most agents the engine starts in one day |
 
 ### The runners (how the engine starts agents)
 
-`minions runner preset <t3|t3-workflow> --words "…"` writes these for every role; set one by hand only on his request.
+`minions runner preset t3-workflow --words "…"` writes these for every role; set one by hand only on his request.
 
 | Key | Default | What it changes |
 |---|---|---|
 | `runner.<role>.cmd` | none | The command the engine starts an agent with, written by `runner preset`: split at spaces (double quotes keep an argument together) and run in the agent's folder without a shell, with these filled in: `{prompt}` the brief's prompt (else it comes on standard input), `{dir}` the agent's folder (its checkout), `{root}` the record's folder, `{model}`, `{provider}` and `{effort}` from the card's pick or `agents.<role>.<difficulty>`, `{options}` the other `name=value` options of that line, each as its own argument (after a flag, the flag is repeated before each), `{log}` the file the agent's output goes to, `{usage}` the file its usage is written to, `{repo}` the repository's folder, `{ref}` the target or the batch's branch, `{title}` the thread's title, and `{agent}` the agent's name; `{model}` or `{effort}` with no value drops its argument, and `{<key>:<text>}` gives `<text>` when the key has none |
-| `runner.<role>.output` | `text` | How the agent's output is read for the agent's log that people see: `t3-json` (T3's own JSON lines, which the T3 presets write) or `text` (shown as it is) |
+| `runner.<role>.output` | `text` | How the agent's output is read for the agent's log that people see: `t3-json` (T3's own JSON lines, which the T3 preset writes) or `text` (shown as it is) |
 | `runner.<role>.timeout` | `7200` | Seconds an agent may run |
-| `runner.<role>.session` | `local` | `local` (the runner's command runs as a child of the engine, with its environment; the T3 presets still start the agent in T3 from there) or `remote` (the agent lives in another program's session, such as a T3 thread, and gets none of the engine's environment); `runner preset` sets it |
+| `runner.<role>.session` | `local` | `local` (the runner's command runs as a child of the engine, with its environment; the T3 preset still starts the agent in T3 from there) or `remote` (the agent lives in another program's session, such as a T3 thread, and gets none of the engine's environment); `runner preset` sets it |
 | `runner.<role>.limit` | written by `runner preset`: `Claude API rate limit reached\|You've hit your \w+ limit`; none without a preset | A regular expression for what the platform prints when credit or a usage limit ran out |
 | `runner.<role>.stop` | from the preset | The command that stops an agent that lives on in another program, with `{run}` for its run id |
-| `runner.<role>.settle` | from the preset | The command that settles a finished agent's thread once its work is in, with `{thread}` |
 | `credit.pause` | `30` | Minutes the engine waits after an agent hit a credit or usage limit before it tries one again |
 
 ### Remotes, a shared record and the decision model

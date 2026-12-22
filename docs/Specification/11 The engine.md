@@ -92,7 +92,7 @@ Then, in order:
    The edits, placements and siftings of the tool do not count.
    Meanwhile what is coming next lists its worker as waiting for `something new: an answer that decides, a landed commit it waits on or that touches its files, or an edit of the criteria or why of one of its cards by the owner or the lead`, that is its holder (9.1), and it is held, so it is no wait nobody holds (step 7a).
    **The same worker goes on in its own thread.**
-   When the last worker's runner is `t3`, it was started on this machine and T3 still has its thread, the engine sends that thread one message instead of starting a worker (`agent.resume` with `again`, and `answered`, `back` and `news`): the answers to the questions it stopped on, the return (any kind but markers and a question) and what came new since its turn started; the worker goes on in the same checkout, and what is coming next lists `worker <name> goes on with B3 in its own thread`.
+   When the last worker's runner is a T3 one, it was started on this machine and T3 still has its thread, the engine sends that thread one message instead of starting a worker (`agent.resume` with `again`, and `answered`, `back` and `news`): the answers to the questions it stopped on, the return (any kind but markers and a question) and what came new since its turn started; the worker goes on in the same checkout, and what is coming next lists `worker <name> goes on with B3 in its own thread`.
    One worker hears a return at most `attempts` times; after that the batch waits for something new.
    When T3 no longer has the thread, the engine records `agent.gone` and starts a fresh worker on the batch only once something new came; the return that worker never heard does not count.
    With any other runner a worker has no thread the engine reaches, and something new starts a fresh worker.
@@ -166,9 +166,9 @@ The page's Output tab shows the messages, lets each one open to its raw line, an
 It hides the service rows behind one quiet control beside its tabs that counts them and shows them on a press.
 
 Minions starts agents only through T3 Code.
-`runner preset <t3|t3-workflow> [--role <role>] --words "…"` writes T3's template and its `usage` and `output` readers.
+`runner preset t3-workflow [--role <role>] --words "…"` writes T3's template and its `usage` and `output` readers.
 Each preset also holds its table of what to start and the date it was looked at.
-The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then.
+The preset table lives in one module.
 The presets `claude`, `codex`, `copilot` and `cursor` are gone: `runner preset` refuses each with the command that switches the board, `runner preset t3-workflow --words "…"`, and records nothing.
 A runner whose program is one of those platforms' (`claude`, `codex`, `copilot`, `cursor-agent`), as a board that took such a preset before still holds, starts no agent: the engine raises none and says once in its run `the <role> runner starts <program>, and Minions runs agents only through T3 Code: no agent is started until the owner switches the board: minions runner preset t3-workflow --words "<the owner's exact words>"`, the engine's status on the board carries the same line, and `engine on` and `serve --drive` are refused with it.
 The owner asks nothing: the line names the one command.
@@ -188,8 +188,7 @@ A lead takes the hardest card of its situation, `ordinary` with none.
 The line `agents.<role>.<difficulty>` answers for that role and difficulty.
 It holds words separated by spaces: `name=value`, and a word without `=` is the model.
 `model` and `provider` are read as such, every other name is an option of the platform, for example `effort=high`.
-Without that line the tool reads `models.<role>.<class>` for the highest class of the same cards, so a board that has only those keys works as before.
-Without either, the choice is the caller's.
+Without that line, the choice is the caller's.
 `dispatch`, `takeover` and `review` print `model: opus · effort=high · from agents.worker.hard, as no card has a worker pick`; a `--model` given to them is printed instead.
 The engine ends its line about a started agent with the same, and says what the runner command has no placeholder for.
 `runner test <role>` starts what an `ordinary`, `standard` card would get.
@@ -201,7 +200,6 @@ A `{model}` or `{effort}` with no value drops its argument, and with it the flag
 `runner preset` also writes the four `agents` lines of each role it sets, from the preset's own table, and prints them with the date the table was looked at.
 They are defaults, to be replaced with the user's own choice.
 A line the user changed is kept and named.
-A role that has `models.<role>.*` keys and no `agents` line gets no table.
 
 **Stopping an agent that lives on.**
 An agent in another program goes on when its command is killed.
@@ -210,7 +208,6 @@ When the tool stops an agent (`minions stop`, a new start on the same batch or r
 T3's command line cannot stop a thread: when an agent's T3 run has ended while its thread still works, `stop` is refused and `cancel` leaves the agent running; both say to stop the thread in T3, and the agent ends when the thread does.
 A lead's answer sent to such a thread can start a later run on it, which T3 numbers by ordinal (`latestRunId`, `…:ordinal:2`).
 The tool follows the thread then: `log` ends with that run, its ordinal, the thread's status and its newest words, the thread's last change counts as the agent's sign for silence (a thread that changed in the last ten minutes is never silent), and `stop` is refused while the thread works.
-A preset without a stop command clears one left by another.
 
 **Where the agent runs.**
 `runner.<role>.session` says whether the runner's agent is a child of the engine (`local`, the default) or lives in another program's session that does not inherit the engine's environment (`remote`, such as a T3 thread).
@@ -223,7 +220,7 @@ The id is made of the record folder's name and a hash of its path.
 The tool writes the path under that id into `minions-records/` in the git common directory of the agent's repository, so every checkout of that repository reads it.
 With no such checkout on this machine the agent is not started and the owner is asked.
 A brief read with `--root` or `--record` prints every command it names with the same flag.
-`runner preset t3` and `runner preset t3-workflow` set `remote` for the roles they write.
+`runner preset t3-workflow` sets `remote` for the roles it writes.
 
 Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
 
@@ -239,7 +236,7 @@ That is not the work failing, and it is not an attempt.
   A log of either kind with no such record is matched on its lines that are not JSON.
   With `t3-json`, an end that says `the agent's turn was cut short` also counts as `limit` when no record of the log names a thread: that is how T3 ends a turn that ran out of credit under it, before it had a thread.
   With any other output the last 16 KiB are matched as they are.
-  The `t3` and `t3-workflow` presets ship `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
+  The `t3-workflow` preset ships `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
   A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes T3's when its output is `t3-json`, and none otherwise; a limit set to nothing means none.
 - An agent that ended `limit` is no attempt for its batch or review, and it does not count toward `budget.agents.day`: no batch escalates and no review stalls because of it.
 - Agents **cannot run** from the first such end until the hold lifts.

@@ -98,14 +98,12 @@ export const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.when$/, { type: 'when' }],
   [/^checks\.[A-Za-z0-9_-]+\.outcomes$/, { type: 'outcomes' }],
   [/^checks\.[A-Za-z0-9_-]+\.only$/, { type: 'only' }],
-  [/^models\.(worker|reviewer)\.(routine|standard|critical)$/, {}],
   [/^agents\.(worker|reviewer)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
   [/^runner\.(worker|reviewer)\.cmd$/, {}],
   [/^runner\.(worker|reviewer)\.output$/, { def: 'text', values: OUTPUTS }],
   [/^runner\.(worker|reviewer)\.timeout$/, { def: 7200, type: 'int' }],
   [/^runner\.(worker|reviewer)\.session$/, { def: 'local', values: ['local', 'remote'] }],
   [/^runner\.(worker|reviewer)\.limit$/, {}],
-  [/^runner\.(worker|reviewer)\.settle$/, {}],
   [/^runner\.(worker|reviewer)\.stop$/, {}],
 ];
 

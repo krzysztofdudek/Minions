@@ -16,10 +16,9 @@ No session was run on Windows or macOS. The tool's own tests pass on both. On Wi
 
 T3 gives a thread a checkout of its own, a new worktree on a new branch. Minions needs nothing installed in T3 itself. The plugin of the agent that the thread runs is enough.
 
-The engine starts agents with one of two runners. Choosing one is the owner's:
+The engine starts agents with one runner. Choosing it is the owner's:
 
 - `minions runner preset t3-workflow --words "…"` starts each agent as a step of a T3 workflow, so its thread stays off your thread list. T3 groups it under its run on the Workflows page.
-- `minions runner preset t3 --words "…"` starts each agent as a thread of its own, on your thread list.
 
 A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot` or `cursor`) starts no agent. The engine and the board page name the command that switches it, and turning the engine on is refused until then.
 
@@ -34,7 +33,6 @@ A thread as the console, its child threads as the crew, without the engine:
 | a child thread takes its own checkout for a batch, and the batch lands from it | verified live, on Linux, with Claude Code threads |
 | a reviewer thread hands in its verdict with the code from its prompt, and the batch lands | verified live |
 | a remark from a worker or a reviewer arrives on the board of the thread that leads | verified live |
-| `minions runner preset t3`, with which the engine starts threads by itself | verified live, on Linux: an engine run as a service started three workers and one reviewer as threads, and their batches landed |
 | `minions runner preset t3-workflow`, with which the engine starts each agent as a step of a T3 workflow, off the thread list | verified live, on Linux, on a T3 server of its own with workflows on: an agent ran in a new worktree and its reply came back; a step that failed came back with T3's reason. The engine's part is verified by the tool's own tests, with a stand-in for T3 |
 
 Pull requests in care. With `deliver pr` a batch that is green waits for its pull request, and nobody stays with it in a living thread: the record holds its state. The engine starts a short caretaking visit for it with the worker runner, whatever runner that is: it opens the pull request when it is not open, fixes a red gate, files each remark as a card or as a question for you, records what it saw, and ends. The engine starts the first visit for a recorded pull request. With `pr.status` the tool looks by itself, and a visit starts only for what the look asks; while that command cannot answer, visits look after the pull request every `pr.visit` minutes. Without `pr.status`, nothing starts another visit on a clock: a card that joins the pull request brings the next one, and so does a wake. What a platform adds is the wake: when it can watch a pull request, it tells the board that something changed there, and the next visit comes at once.

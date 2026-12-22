@@ -59,7 +59,6 @@ Configuration is the fold of `config` events over these defaults.
 | `branches` | `{name}` | pattern for the names of the branches the tool makes (a batch's, a shown result's, a revert's), with `{name}` where the name of the work goes, such as `feature/{name}`; `branches.<name>` says it for the repository `repo add` named so; a pattern without `{name}`, or one that makes no valid branch name, is refused; no name carries the tool's name, a label or the loop (7.4) |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
-| `models.<role>.<class>` | none | the older way, still read where no `agents` line answers: text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`; a `runner.lead.*`, `agents.lead.*` or `models.lead.*` setting is refused as no setting any more, since no agent is raised to decide one thing for the lead (11.5), and one an older record holds is read as nothing |
 | `runner.<role>.output` | `text` | how the agent's output is read for people: `t3-json`, `text` (11.2); the readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.timeout` | `7200` | seconds |

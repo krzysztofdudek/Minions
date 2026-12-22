@@ -75,7 +75,7 @@ test('his acts are refused without his words and recorded with them; the acts of
   }
   const consoleCases = [
     ['set', 'intake', 'open'], ['mode', 'fast'], ['set', 'review.critical', 'none'], ['tag', 'rel', '--c', '[owner] it ships'], ['accept', '1'], ['set', 'runner.worker.cmd', 'x'], ['set', 'budget.agents.day', '4'],
-    ['engine', 'on'], ['set', 'checks.fast.cmd', 'node -e 0'], ['set', 'land.parallel', '2'], ['set', 'models.worker.standard', 'any'], ['tag', 'rel', '--park'],
+    ['engine', 'on'], ['set', 'checks.fast.cmd', 'node -e 0'], ['set', 'land.parallel', '2'], ['tag', 'rel', '--park'],
   ];
   const quiet = e.events().length;
   for (const args of consoleCases) {

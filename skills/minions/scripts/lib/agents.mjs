@@ -1,5 +1,4 @@
 export const DIFFICULTIES = ['mechanical', 'ordinary', 'hard', 'hardest'];
-const CLASS_ORDER = ['routine', 'standard', 'critical'];
 
 function highest(order, values, none) {
   let best = null;
@@ -74,8 +73,6 @@ export function chooseAgent(b, role, cards) {
     const { entry } = parseEntry(b.config.get(line));
     if (entry) return { ...entry, from: line, unpicked };
   }
-  const old = `models.${role}.${highest(CLASS_ORDER, cards.map((c) => c.class), 'routine')}`;
-  if (b.config.has(old)) return { model: String(b.config.get(old)), provider: null, options: {}, from: old, unpicked };
   return { model: null, provider: null, options: {}, from: null, unpicked };
 }
 

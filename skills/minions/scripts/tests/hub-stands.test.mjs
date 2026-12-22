@@ -64,7 +64,7 @@ test('each board and the machine say in one line what the work stands on now, an
 
   const broke = board(e, 'broke', { worker: LIMITED });
   e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w'], { cwd: broke });
-  e.ok(['set', 'runner.worker.limit', PRESETS.t3.limit, '--words', 'w'], { cwd: broke });
+  e.ok(['set', 'runner.worker.limit', PRESETS['t3-workflow'].limit, '--words', 'w'], { cwd: broke });
   e.ok(['set', 'attempts', '1', '--words', 'w'], { cwd: broke });
   e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'c', '--words', 'w'], { cwd: broke });
   e.ok(['_engine', '--once'], { cwd: broke });
