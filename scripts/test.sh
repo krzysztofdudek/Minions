@@ -42,6 +42,11 @@ if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
       done
     fi
   done
+  # an image named by the content of .devcontainer serves every checkout of that content, a clone too; GitHub builds with devcontainer up
+  image=
+  if [ "${GITHUB_ACTIONS:-}" != true ]; then
+    image=$(node scripts/dev-image.mjs) || exit 1
+  fi
   # the main checkout and its working copies share one dev container for each content of .devcontainer; a clone, or a copy in a folder that is not shared, has its own
   shared=$(node --input-type=module -e "
 import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
@@ -79,6 +84,7 @@ console.log(outsideFolders(locateRoot({ cwd, env: process.env })?.root ?? null, 
 ") || { echo "cannot read the board's folders of this checkout" >&2; exit 1; }
   up() {
     set -- --workspace-folder .
+    [ -z "$image" ] || set -- "$@" --override-config "$config/devcontainer.json"
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       set -- "$@" --mount "type=bind,source=$f,target=$f"
@@ -88,6 +94,12 @@ EOF
     MINIONS_RUN="$run" devcontainer up "$@" >/dev/null
     node --input-type=module -e "import { endClients } from './skills/minions/scripts/lib/shared-box.mjs'; endClients(process.argv[1]);" "$run"
   }
+  config=
+  if [ -n "$image" ]; then
+    config=$(mktemp -d)
+    trap 'rm -rf "$config"' EXIT
+    printf '{"image":"%s"}\n' "$image" > "$config/devcontainer.json"
+  fi
   here=$(pwd -P)
   # devcontainer exec looks its container up again on every call, and nothing in that lookup reads which folder the container holds: the run picks the running container that holds this folder once, and every later call goes to it, so its result is of this checkout's code
   holding() {
@@ -124,6 +136,8 @@ EOF
     echo "no running dev container holds this checkout, $here: its tests would run on another folder's copy of the code, so they do not run" >&2
     exit 1
   fi
+  [ -z "$config" ] || rm -rf "$config"
+  trap - EXIT
   in_container() { devcontainer exec --container-id "$box" "$@"; }
 fi
 # the dev container's own Docker starts with it; what the tests start there must be gone when they end

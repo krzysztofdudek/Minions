@@ -25,6 +25,7 @@ test('requirements export writes one file per requirement; an import files an ed
     '---', 'no: 2', `board: ${e.events().find((x) => x.do === 'init').loop}`, 'title: the total adds the lines', 'stage: agreed', 'parent: 1', '---',
     '', '## For the owner', '', 'The total is the sum of the lines.',
     '', '## Criteria', '', '- [owner] every total is the sum of its lines',
+    '', '## Agreed', '', `- ${new Date().toLocaleDateString('sv')} "agreed"`,
     '', '## Quotes', '', '- jira:ABC-1#3 · The total adds the lines.', '',
   ].join('\n'));
   assert.match(e.ok(['requirements', 'import', dir, '--dry']), /^2 files read: the files and the board agree$/m);
