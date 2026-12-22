@@ -4523,7 +4523,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [], react: e.react && typeof e.react.event === 'string' && ['act', 'tell'].includes(e.react.how) ? { event: e.react.event, how: e.react.how } : null,
+      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
       pending: e.change ?? null, change: e.change ?? null,
     });
     // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force
