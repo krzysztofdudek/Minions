@@ -685,9 +685,10 @@ The look counts for the work as it was finished when the review opened: a card f
 - Debt scope: `from` the `to` of the last debt review (else the commit the first batch started from), `to` the target's tip (with `deliver pr` the fetched `<remote>/<target>`, 7.7.1).
   The tool creates a detached worktree at `to` for the reviewer and removes it after the verdict.
 - Only a review that did not approve spends a round: an open one and one that asked for changes.
-  A review beyond `rounds` spent rounds on one batch is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
+  The rounds are counted since the batch's last takeover: the worker who takes it over has all of them again.
+  A review beyond `rounds` spent rounds on one batch since its last takeover is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
   A review of new commits after a pass on probes (below) is not refused for it.
-  A review's number of round is the rounds spent before it, plus one.
+  A review's number of round is the rounds spent since the last takeover before it, plus one.
 - Prints a spawn prompt in the same form as `dispatch`, with a one-time code of twelve characters: `… run: minions brief V2 --code k3f9qa7m2x1d. …`.
   The record keeps only a hash of the code, salted with the review's id.
   The brief prints the verdict command with the code, and `verdict` is refused without it.

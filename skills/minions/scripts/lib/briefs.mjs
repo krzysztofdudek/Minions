@@ -1,3 +1,4 @@
+import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
 import { ruleless, rulelessLines } from './news.mjs';
 import path from 'node:path';
@@ -249,8 +250,8 @@ const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).s
 const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name for it on the card: "tests": {"<card>.<n>": ["<test>"]}, or on the one whose text is its exact name. A [run] criterion of a requirement your card brings into force needs its tests named so. A criterion whose text changed since a test was named on it needs one named again; a test that stood on the earlier text covers the new one only with a word why: {"test": "<test>", "why": "…"} in place of its name. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve stands on no criterion, and nothing asks for it.';
 
 // the criteria the worker was sent with that read otherwise now: the first change since its last report holds them
-function readThen(b, batch, id, since) {
-  const was = batch.fails.find((f) => f.kind === 'criteria' && f.n > since && f.card === id)?.was;
+function readThen(b, batch, id) {
+  const was = batch.tally.criteria.get(id)?.was;
   if (!was) return '';
   const now = b.cards.get(id).criteria.map(criterionText);
   const then = was.map(criterionText);
@@ -475,17 +476,14 @@ export function workerBrief(ctx, batch) {
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const since = batch.reports.at(-1)?.n ?? 0;
-    const noted = (kind) => kind === 'criteria' || kind === 'wording' || kind === 'readagain';
-    const f = noted(batch.lastBack.kind) ? [...batch.backList].reverse().find((x) => !noted(x.kind) && x.n > since) : batch.lastBack;
+    const f = notedBack(batch.lastBack.kind) ? batch.tally.said : batch.lastBack;
     const back = [];
     if (f?.kind === 'changes') {
-      const r = b.reviews.get(f.review);
-      for (const x of r?.verdict?.findings ?? []) {
-        if (!x.confirmed) continue;
-        back.push(`- V${r.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
+      for (const x of f.v?.findings ?? []) {
+        back.push(`- V${f.v.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
       }
     } else if (f) {
-      const run = f.run ? b.runs.get(f.run) : null;
+      const run = f.ran;
       const tail = run?.tail ? `: ${cutTail(run.tail, 600)}` : '';
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} failed after this change${tail}`);
@@ -499,8 +497,8 @@ export function workerBrief(ctx, batch) {
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
-    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card, since)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
-    for (const x of batch.fails.filter((y) => y.kind === 'readagain' && y.n > since && batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
+    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
+    for (const x of batch.tally.readAgain.filter((y) => batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
@@ -791,8 +789,9 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
   if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
-  const prev = debt ? null : b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict && r.n < review.n).pop();
-  const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes' && !review.passed;
+  const last = debt ? null : b.lastVerdict(batch);
+  const prev = last && last.id !== review.id && last.n < review.n ? last : null;
+  const delta = !debt && prev?.verdict.verdict === 'changes' && !review.passed;
   if (delta) {
     section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
   }
@@ -816,7 +815,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
   } else {
-    const passed = review.passed ? b.reviews.get(review.passed.review) : prev?.verdict.verdict === 'approve' ? prev : null;
+    const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
     if (passed && review.passed?.swaps) how.push(`V${passed.no} ${review.passed.probes ? 'asked for changes' : 'approved this batch'} at ${short(at)}, and no reviewer has approved the probe replacement as it stands now. Judge it, and the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a probe, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);

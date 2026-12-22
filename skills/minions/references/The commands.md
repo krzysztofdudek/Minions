@@ -1045,7 +1045,7 @@ minions review --debt [--area <a>] [--repo <name>]
 - `--debt`: reviews the debt: the batches that landed since the last debt review and still need one, and cards outside them that wait for a look. It can open for the cards alone.
 - `--area <a>`, `--repo <name>`: with `--debt`, narrow it to one area or one repository.
 
-A review that did not approve spends a round. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval or a pass on probes (a batch that landed because every confirmed finding had a probe and all passed) spends none.
+A review that did not approve spends a round. The rounds are counted since the batch's last takeover. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval or a pass on probes (a batch that landed because every confirmed finding had a probe and all passed) spends none.
 
 #### `verdict`
 
@@ -1328,11 +1328,12 @@ Console. Removes the checkouts and branches of finished batches. Run it when `do
 
 #### `hook`
 
-The platform. What a platform's session start runs to print the board's state. The plugin sets it up; do not run it by hand. It never fails a session, and prints nothing when there is no board.
+The platform. What a platform's session start runs to print the board's state, and what it runs when it announces a summary of its conversation. The plugin sets it up; do not run it by hand. It never fails a session, and prints nothing when there is no board.
 
-`minions hook session-start --platform <claude|codex|copilot|cursor|antigravity>`
+`minions hook session-start|summary --platform <claude|codex|copilot|cursor|antigravity>`
 
-- `session-start`: the one hook. It reads the platform's JSON on standard input and prints that platform's JSON.
+- `session-start`: reads the platform's JSON on standard input and prints that platform's JSON.
+- `summary`: prints nothing and marks the board's console as summarised, so its next command prints the state first.
 - `--platform <…>`: the platform whose envelope it prints.
 
 ### Set up and close

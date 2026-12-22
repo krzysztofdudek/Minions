@@ -123,7 +123,7 @@ function happened(b, upTo) {
     if (d && d.n > upTo && b.isDone(c)) out.push({ no: c.no, kind: 'done', n: d.n, at: d.at });
   }
   const back = new Map();
-  for (const x of b.batches.values()) for (const f of x.backList ?? []) if (f.n > upTo) for (const id of x.cards) back.set(id, f);
+  for (const x of b.batches.values()) if (x.lastBack?.n > upTo) for (const id of x.cards) back.set(id, x.lastBack);
   for (const [id, f] of back) {
     const c = b.cards.get(id);
     if (c) out.push({ no: c.no, kind: 'back', n: f.n, at: f.at });
