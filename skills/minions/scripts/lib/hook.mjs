@@ -6,6 +6,7 @@ import { digest, consoleRules, openTagRules, movesText, movesEntryLines } from '
 import { groupMoves } from './moves.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync, localDir } from './store.mjs';
+import { BACKGROUND } from './sync.mjs';
 import { parseArgs } from './args.mjs';
 import { stopIntents } from './live.mjs';
 import { realMs } from './clock.mjs';
@@ -233,8 +234,9 @@ function clearSummary(root, cwd, env, source) {
 
 export function pageAfterSummary(ctx) {
   const mark = summaryMark(ctx.root);
-  if (!fs.existsSync(mark)) return;
-  const by = ctx.args.get('by');
+  if (!fs.existsSync(mark) || ctx.env[BACKGROUND]) return;
+  // plan's --by names a grouping, not a caller
+  const by = ctx.command === 'plan' ? null : ctx.args.get('by');
   const hctx = hookCtx(ctx.root, ctx.cwd, ctx.env);
   if ((by && !['lead', 'console', 'owner'].includes(by)) || !isConsole(hctx)) return;
   process.stdout.write(`${toolLine(hctx)} ${pageBody(hctx)}\n\n`);

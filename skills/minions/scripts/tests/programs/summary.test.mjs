@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { withEnv } from '../board.mjs';
+import { git, withEnv } from '../board.mjs';
+import { syncInBackground } from '../../lib/sync.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const HOOK_FILES = {
@@ -58,4 +59,29 @@ test('summary: the console\'s next command prints the start page before its own 
 
   summary(e, { env: { MINIONS_BY: 'w1' } });
   assert.equal(e.ok(['list', 'decisions']), answer);
+}));
+
+test('summary: a sync the hub runs in the background leaves the page to the console', withEnv({}, async (e) => {
+  const remote = path.join(e.base, 'remote.git');
+  git(e.base, 'init', '-q', '--bare', remote);
+  git(e.dir, 'remote', 'add', 'origin', remote);
+  const at = { cwd: path.join(e.dir, 'topic') };
+  fs.mkdirSync(at.cwd);
+  e.board('the goal', ['--shared'], at);
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-qm', 'board');
+  git(e.dir, 'push', '-q', 'origin', 'HEAD');
+  e.ok(['sync'], at);
+
+  e.ok(['hook', 'summary', '--platform', 'copilot'], { ...at, input: JSON.stringify(at) });
+  const synced = await syncInBackground(at.cwd, e.env());
+  assert.equal(synced.code, 0, synced.out);
+  assert.doesNotMatch(synced.out, /Minions board at /);
+  assert.match(e.ok(['next'], at), PAGE);
+}));
+
+test('summary: a grouping named with --by is no caller, so that command prints the page', withEnv({}, (e) => {
+  e.board('the goal');
+  summary(e);
+  assert.match(e.ok(['plan', '--by', 'area']), PAGE);
 }));
