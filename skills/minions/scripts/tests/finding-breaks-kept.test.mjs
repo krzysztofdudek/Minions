@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, inlineScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
@@ -37,7 +37,7 @@ const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last
 
 test("a finding that does not block waits on the list of findings whether or not its probe fails now; only the owner's words take it in, and the lead's note does not", withEnv({}, (e) => {
   const d = landedOwnerCard(e);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, 'V1', { findings: [finding({ probe: fail, breaks: { card: 1, criterion: 1, quote: 'the total of an invoice adds up every line' } }), finding({ title: 'a credit line is counted twice', breaks: { card: 1, quote: 'adds up every line' } })], covered: 'all' });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /V1 findings: 1 batch leaves the debt · 2 cards filed \(2 3\)/);
   assert.equal(col(e, 2), 'ideas', 'named, and shown by a probe that fails now, it is still a finding');

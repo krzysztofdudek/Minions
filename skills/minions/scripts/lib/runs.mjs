@@ -19,7 +19,9 @@ import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
-import { readerOf, readOutcomes, fillTests } from './outcomes.mjs';
+import { readerOf, readOutcomes, fillTests, CUT_OFF, couldNotStart } from './outcomes.mjs';
+
+export { CUT_OFF };
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -44,10 +46,12 @@ export function probesDir(root) {
 }
 
 export function substitute(cmd, vars) {
-  return String(cmd).replace(/(["']?)\{(probes|dir|root)\}([^\s"']*)/g, (all, q, name, rest) => {
+  return String(cmd).replace(/(["']?)\{(probes|dir|root)\}((?:\\\s|[^\s"'])*)/g, (all, q, name, rest) => {
     const v = vars[name];
     if (v == null) return all;
     const token = v + rest;
+    // a space the command escapes itself stays escaped: only the folder is quoted
+    if (!q && /\\\s/.test(rest)) return /[\s\\]/.test(v) ? `"${v}"${rest}` : token;
     if (q || !/[\s\\]/.test(token)) return q + token;
     return `"${token}"`;
   });
@@ -108,9 +112,17 @@ export function probeNotRun(run) {
   return run.check === 'probe' && !run.tampered && (!!run.waits || run.exit === CONTAINER_DOWN);
 }
 
-// a run that shows no result: stopped at its time limit, or a probe its dev container kept from running
+// a run that shows no result: stopped at its time limit, a check whose command could not start, or a probe its dev container kept from running
 export function notRunOf(run) {
-  return run.exit === CUT_OFF || probeNotRun(run);
+  return run.exit === CUT_OFF || couldNotStart(run) || probeNotRun(run);
+}
+
+// why such a run shows none, the last line of its output named when its command could not start
+export function notRunReason(run) {
+  if (probeNotRun(run)) return containerNote(run);
+  if (run.exit === CUT_OFF) return 'stopped at its time limit';
+  const said = String(run.tail ?? '').trim().split('\n').at(-1).trim();
+  return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}`;
 }
 
 // the line that says why a probe did not run for its dev container, or null for any other run
@@ -163,14 +175,15 @@ export function containerCommand(box, template, env = {}, timeout, tag = randomB
   const cmd = substitute(template, folders);
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && { ${OWN_HOME}; ${OWN_DOCKER}; cd "${folders.dir}"; } && exec ${limit}sh -c "$1"`;
+  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && { ${OWN_HOME}; ${OWN_DOCKER}; cd "${folders.dir}"; } || exit ${CONTAINER_DOWN}; ${limit}sh -c "$1"; s=$?; case $s in 1) s=${RAN_RED};; ${RAN_RED}) s=${RAN_RED + 1};; esac; exit $s`;
+  // the client of the container exits 1 when it could not run the command at all, as a command that shows its fault does: the command's own 1 comes back as another code
   // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there.
   // The container serves other runs at the same moment, so only what carries the tag is ended
   const work = probeFolderOf(tag);
   const into = `devcontainer exec --container-id ${shq(box.id)}`;
   const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
   const temp = [`TMPDIR=${work}`, `TMP=${work}`, `TEMP=${work}`].map((kv) => `--remote-env ${shq(kv)} `).join('');
-  return `reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
+  return `reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; case $s in 1) echo ${shq(CONTAINER_FAILED)} >&2; s=${CONTAINER_DOWN};; ${RAN_RED}) s=1;; esac; exit $s`;
 }
 
 // dev-container probes are not supported on Windows, where a Linux container cannot hold a Windows checkout at its own path.
@@ -184,6 +197,7 @@ export const CONTAINER_WAITS = "the dev container of this checkout waits for the
 export const CONTAINER_FAILED = 'the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe';
 // the code a probe ends with when its dev container could not be brought up or made again: sysexits' EX_UNAVAILABLE. Not 125, which the Windows refusal ends with, and a refusal is a red probe
 export const CONTAINER_DOWN = 69;
+const RAN_RED = 171;
 
 // the command a probe runs, and what the run that started it ends once the probe has ended. Called by the process that runs the command:
 // the dev container is noted as used by it. A probe whose dev container cannot be had does not run: exit 69
@@ -445,7 +459,7 @@ export async function execMain(arg, parent = null) {
     release = adoptLock(spec.lock, spec.handover);
     if (!release) {
       fs.appendFileSync(spec.log, `minions: could not take over the exclusive lock of check ${spec.check} from the command that started it: the check did not run\n`);
-      writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
+      writeResult(spec.result, { exit: 127, signal: null, timedOut: false, secs: 0 });
       return 0;
     }
   } else if (spec.lock) {
@@ -487,7 +501,7 @@ export async function execMain(arg, parent = null) {
       fs.writeSync(fd, `minions: could not make the folder the check runs in: ${e.message}\n`);
       fs.closeSync(fd);
       await free();
-      writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
+      writeResult(spec.result, { exit: 127, signal: null, timedOut: false, secs: 0 });
       return 0;
     }
   }
@@ -731,8 +745,6 @@ function commandOf(ctx, o, dir) {
 }
 
 const GAP_RERUNS = 2;
-// the exit code of a run the tool stopped at its time limit, as timeout(1) gives it
-export const CUT_OFF = 124;
 
 export function runCommand(ctx, o) {
   const cwd = o.cwd;
@@ -797,7 +809,7 @@ export function runCommand(ctx, o) {
       fs.appendFileSync(tmpLog, '\nminions: cut off by its time limit: run once more\n');
       continue;
     }
-    sawRed = true;
+    if (!couldNotStart({ check: o.check, exit: r.exit })) sawRed = true;
   }
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog, waits });
 }
@@ -1001,9 +1013,9 @@ export function reconcileRuns(ctx) {
   }
 }
 
-// the word a run's verdict is shown with: a run its time limit stopped did not finish, so it is not run
-export function verdictWord(exit) {
-  return exit === 0 ? 'green' : exit === CUT_OFF ? 'not run' : 'RED';
+// the word a run's verdict is shown with: a run its time limit stopped or that could not start is not run
+export function verdictWord(run) {
+  return run.exit === 0 ? 'green' : notRunOf(run) ? 'not run' : 'RED';
 }
 
 export function runLine(b, r) {
@@ -1016,6 +1028,6 @@ export function runLine(b, r) {
   if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
   if (r.tampered) return `R${r.no} ${name} TAMPERED: ${r.tampered} changed since registration${where}`;
   const flaky = r.flaky ? ' · flaky' : '';
-  if (notRunOf(r)) return `R${r.no} ${name} not run: ${containerNote(r) ?? 'stopped at its time limit'} · ${secs(r.secs)}${where}${dirty}`;
+  if (notRunOf(r)) return `R${r.no} ${name} not run: ${notRunReason(r)} · ${secs(r.secs)}${where}${dirty}`;
   return r.exit === 0 ? `R${r.no} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `R${r.no} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
 }

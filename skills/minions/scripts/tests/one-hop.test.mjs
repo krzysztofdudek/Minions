@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript, inlineScript } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -14,13 +14,6 @@ function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
-}
-
-function probeFile(e, rel, code) {
-  const f = path.join(e.dir, '.minions', 'probes', ...rel.split('/'));
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, code);
-  return `node {probes}/${rel}`;
 }
 
 const until = (file) => `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(file)}) ? 0 : 1);\n`;
@@ -38,7 +31,7 @@ function ownerCardFound(e) {
   e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
   work(e, 1, 'B1');
   const d = e.ok(['review', '--debt']);
-  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  const probe = inlineScript(until('card-2.txt'));
   inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }], covered: 'all' });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
 }
@@ -51,7 +44,7 @@ function ownerCardFixed(e, { see = false } = {}) {
   const d = e.ok(['review', '--debt']);
   inbox(e, 'V1', { findings: [], covered: 'all' });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  const probe = inlineScript(until('card-2.txt'));
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'one misses a case', '--kind', 'defect', '--caused-by', '1', '--probe', probe, ...(see ? ['--c', '[see] the case reads right'] : [])]), /^2 ready \(defect caused by 1\)/m);
 }
 
@@ -76,7 +69,7 @@ test('one hop: a proven defect found in the fix of a defect waits in ideas, by c
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'the fix broke the list', '--kind', 'defect', '--caused-by', '2', '--probe', fail]), /^4 ideas/m);
   const d = e.ok(['review', '--debt']);
   assert.match(d, /V2 open: the debt of 1 batch \(1 card/);
-  const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
+  const probe = inlineScript(until('more.txt'));
   inbox(e, 'V2', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'charged to nobody', why: 'x', blocks: false, probe }, { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'charged to the fix', why: 'y', blocks: false, probe, about: 2 }] });
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /V2 findings: 1 batch leaves the debt · 2 cards filed \(5 6\)/);
   assert.deepEqual([col(e, 5), col(e, 6)], ['ideas', 'ideas']);
@@ -89,7 +82,7 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   work(e, 2, 'B2');
   assert.match(e.ok(['health']), /debt: 1 card/);
   const d = e.ok(['review', '--debt']);
-  const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
+  const probe = inlineScript(until('more.txt'));
   inbox(e, 'V2', { findings: [{ breaks: { card: 2, quote: 'the case reads right' }, plain: 'The owner would lose time.', title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits on the list of findings the owner reads at the release$/m);
   assert.equal(col(e, 3), 'ideas');
@@ -109,7 +102,7 @@ test('one hop: under closed intake a blocker of a debt review holds the release 
   work(e, 1, 'B1');
   e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
   const d = e.ok(['review', '--debt']);
-  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  const probe = inlineScript(until('card-2.txt'));
   inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits on the list of findings the owner reads at the release/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
@@ -121,7 +114,7 @@ test('one hop: a defect charged to a critical card is critical', withEnv({}, (e)
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make it safe']);
   assert.match(work(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
-  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  const probe = inlineScript(until('card-2.txt'));
   inbox(e, 'V1', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'a side door', why: 'anyone gets in', blocks: false, probe, about: 1 }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /V1 approve: B1 · 1 card filed \(2\)/);
   assert.equal(col(e, 2), 'ideas', 'a finding that does not block waits as an idea, even with a probe that fails');
@@ -143,7 +136,7 @@ test('one hop: an about outside the review\'s scope counts as none', withEnv({},
   e.ok(['set', 'land.auto', 'false', '--words', 'I land']);
   assert.match(work(e, 2, 'B2'), /B2 reported/);
   const rv = e.ok(['review', 'B2']);
-  const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
+  const probe = inlineScript(until('more.txt'));
   inbox(e, 'V2', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'blamed on the owner card', why: 'x', blocks: false, probe, about: 1 }] });
   const v = e.ok(['verdict', 'V2', '--code', codeOf(rv)]);
   assert.match(v, /^"blamed on the owner card": card 1 is outside this review: charged to no card$/m);
@@ -191,15 +184,11 @@ git('add', '-A');
 git('commit', '-q', '-m', 'work ' + label);
 m('report', label, '--done', 'all');
 `;
+const fixedBy = (gap) => inlineScript(`// ${gap} gap\nimport fs from 'node:fs';\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('work-') && f !== 'work-B1.txt') ? 0 : 1);\n`);
 const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
-const dir = path.join(root, '.minions', 'probes', label);
-fs.mkdirSync(dir, { recursive: true });
-const fixed = "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('work-') && f !== 'work-B1.txt') ? 0 : 1);\\n";
-fs.writeFileSync(path.join(dir, 'a.mjs'), fixed);
-fs.writeFileSync(path.join(dir, 'b.mjs'), fixed);
 fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [
-  { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'first gap', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/a.mjs', about: 1 },
-  { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'second gap', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/b.mjs', about: 1 },
+  { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'first gap', why: 'users hit it', blocks: true, probe: ${JSON.stringify(fixedBy('first'))}, about: 1 },
+  { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'second gap', why: 'users hit it', blocks: true, probe: ${JSON.stringify(fixedBy('second'))}, about: 1 },
 ], covered: 'all', drift: [] }));
 m('verdict', label);
 `;

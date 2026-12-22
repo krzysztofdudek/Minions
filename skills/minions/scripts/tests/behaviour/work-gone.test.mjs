@@ -2,20 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
-import { rootCtx } from '../lib/server.mjs';
-import { standsOn } from '../lib/live.mjs';
+import { withEnv, script, commitFile, git, wtOf } from '../board.mjs';
+import { rootCtx } from '../../lib/server.mjs';
+import { standsOn } from '../../lib/live.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
+  e.board('the goal of the board', ['--check', `fast=${chk}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  const out = e.ok(['dispatch', '1']);
+  const card = String(e.card('make it', 'it works', ['--area', 'a']));
+  const out = e.ok(['dispatch', card]);
   const wt = wtOf(out);
   const branch = git(wt, 'branch', '--show-current');
   commitFile(wt, 'a.txt', 'a\n', 'add a');
-  return { wt, branch };
+  return { wt, branch, card };
 }
 
 function removeWork(e, { wt, branch }) {
@@ -33,10 +33,10 @@ test('a refused report, done or takeover of a batch whose working copy and branc
   const work = setup(e);
   removeWork(e, work);
   fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done' } }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { [work.card]: 'done' } }));
   const gone = new RegExp(`its working copy ${work.wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} and its branch ${work.branch} are gone`);
   const tries = [];
-  for (const args of [['report', 'B1'], ['done', '1'], ['takeover', 'B1', '--hand', '--why', 'fresh worker']]) {
+  for (const args of [['report', 'B1'], ['done', work.card], ['takeover', 'B1', '--hand', '--why', 'fresh worker']]) {
     const r = e.run(args);
     assert.equal(r.code, 1, `${args.join(' ')} exits 1:\n${r.all}`);
     assert.match(r.all, gone, args.join(' '));
@@ -45,14 +45,14 @@ test('a refused report, done or takeover of a batch whose working copy and branc
   }
   e.ok(['set', 'stale', '0']);
   const next = e.ok(['next']);
-  assert.match(next, /B1 \(cards 1\) gets no worker until you decide, and its working copy .* are gone, and its work with them: no worker can take it over; cancel it, and its cards go back to Ready → \S+ cancel B1 --why "its working copy and branch are gone"\n/);
+  assert.match(next, new RegExp(`B1 \\(cards ${work.card}\\) gets no worker until you decide, and its working copy .* are gone, and its work with them: no worker can take it over; cancel it, and its cards go back to Ready → \\S+ cancel B1 --why "its working copy and branch are gone"\\n`));
   assert.doesNotMatch(next, /takeover B1/);
   const page = standsOn(rootCtx(e.dir)).stale;
   assert.match(page[0].text, /^B1 is stale, and its working copy .* are gone/);
   assert.match(page[0].move, / cancel B1 --why "its working copy and branch are gone"$/);
   const out = e.ok(tries[0]);
-  assert.match(out, /B1 cancelled: cards 1 back in Ready/);
-  e.ok(['done', '1', '--note', 'made elsewhere']);
+  assert.match(out, new RegExp(`B1 cancelled: cards ${work.card} back in Ready`));
+  e.ok(['done', work.card, '--note', 'made elsewhere']);
 }));
 
 test('a takeover of a batch whose working copy is gone but whose branch stays makes the working copy again from the branch', withEnv({}, (e) => {

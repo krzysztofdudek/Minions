@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, boardOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, boardOf, inlineScript } from './helpers.mjs';
 import { keepRef } from '../lib/git.mjs';
 
 const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
@@ -178,10 +178,8 @@ test('bring: a reviewer hands in its verdict from a checkout of its own at the r
   fs.writeFileSync(path.join(rdir, 'MARK'), 'only in the reviewer\'s checkout\n');
   const brief = e.ok(['brief', 'V1', '--code', code], { cwd: rdir });
   assert.ok(brief.includes(`..${tip.slice(0, 7)} in ${rdir} (`), brief);
-  const probe = path.join(e.dir, '.minions', 'probes', 'V1', 'mark.mjs');
-  fs.mkdirSync(path.dirname(probe), { recursive: true });
-  fs.writeFileSync(probe, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('MARK') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'works' }, plain: 'The owner would lose time.', title: 'the mark is there', why: 'a user sees it', blocks: true, probe: 'node {probes}/V1/mark.mjs', about: 1 }], covered: 'auth.txt' });
+  const probe = inlineScript("import fs from 'node:fs';\nprocess.exit(fs.existsSync('MARK') ? 1 : 0);\n");
+  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'works' }, plain: 'The owner would lose time.', title: 'the mark is there', why: 'a user sees it', blocks: true, probe, about: 1 }], covered: 'auth.txt' });
   const v = e.ok(['verdict', 'V1', '--code', code], { cwd: rdir });
   assert.match(v, /^V1 changes: B1 back to w1 · 1 confirmed finding \(P1\)$/m);
   const run = of(e, 'run').filter((r) => r.review).pop();

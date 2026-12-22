@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, wtOf, probeScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, wtOf, inlineScript } from './helpers.mjs';
 
 const PLAIN = 'A customer would pay the wrong amount.';
 const words = ['--words', 'tak'];
@@ -37,7 +37,7 @@ function reviewed(e) {
   return { wt, code: codeOf(e.ok(['review', 'B1'])) };
 }
 
-const blocking = (e, breaks, more = {}) => ({ title: 'the last line is dropped', plain: PLAIN, why: 'twelve lines or more', blocks: true, about: 4, kind: 'defect', done: ['[see] every line is counted'], probe: probeScript(e, 'red.mjs', 'process.exit(1)\n'), breaks, ...more });
+const blocking = (e, breaks, more = {}) => ({ title: 'the last line is dropped', plain: PLAIN, why: 'twelve lines or more', blocks: true, about: 4, kind: 'defect', done: ['[see] every line is counted'], probe: inlineScript('process.exit(1)\n'), breaks, ...more });
 
 test('a verdict of changes is refused unless each change it asks names an unmet criterion of a card in the batch or of an agreed requirement the batch touches, or a test the change broke; a remark that blocks nothing waits in Ideas as the reviewer\'s, as a defect on a criterion of an agreed requirement with its failing test or as a proposed requirement, and does not send the batch back', withEnv({}, (e) => {
   const { code } = reviewed(e);
@@ -48,7 +48,7 @@ test('a verdict of changes is refused unless each change it asks names an unmet 
     assert.equal(r.code, 1, what);
     assert.match(r.all, new RegExp(`finding 1 \\("the last line is dropped"\\) sends the batch back for ${what}, which this batch does not owe: a change is asked only for an unmet criterion of a card in the batch or of an agreed requirement it touches, a test the change broke, or a boundary of the owner; any other remark waits in Ideas as the reviewer's, and the batch goes on; nothing is recorded`));
     assert.match(r.all, /do: give it "blocks": false, then /);
-    assert.equal(e.events().length, before, 'a refusal records nothing');
+    assert.deepEqual(e.events().slice(before).filter((x) => x.do !== 'run'), [], 'a refusal records nothing but the run that shows why');
   };
   refused({ owner: 'D1', quote: 'nikt nie płaci więcej niż wynika z pozycji' }, "the owner's words in D1");
   refused({ card: 5, quote: 'a refund lowers the total' }, 'card 5');
@@ -63,7 +63,7 @@ test('a verdict of changes is refused unless each change it asks names an unmet 
   assert.equal(e.events().length, before, 'a refusal records nothing');
 
   inbox(e, 'V1', { covered: 'all', findings: [
-    { title: 'a rounding remark', plain: PLAIN, why: 'a total rounds per line', beyond: true, done: ['[see] a total rounds to the cent'] },
+    { blocks: false, title: 'a rounding remark', plain: PLAIN, why: 'a total rounds per line', beyond: true, done: ['[see] a total rounds to the cent'] },
     { title: 'a refund remark', plain: PLAIN, why: 'a refund shows the wrong total', blocks: false, breaks: { requirement: 2, quote: 'every invoice total adds up' }, test: 'a refund total adds up' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', code]);
@@ -92,7 +92,7 @@ for (const [what, breaks] of [
   }));
 }
 
-test('a change that names a test sends the batch back only when the repository held that test where the batch started and a probe that fails at the tip comes with it', withEnv({}, (e) => {
+test('a change that names a test sends the batch back only when the repository held that test where the batch started and its result, or a command, fails at the tip', withEnv({}, (e) => {
   const { code } = reviewed(e);
   const refused = (finding, why) => {
     inbox(e, 'V1', { findings: [finding], covered: 'all' });
@@ -100,14 +100,13 @@ test('a change that names a test sends the batch back only when the repository h
     const r = e.run(['verdict', 'V1', '--code', code]);
     assert.equal(r.code, 1);
     assert.match(r.all, why);
-    assert.match(r.all, /do: name a test of the repository that the change broke, with the probe that runs it, or give it "blocks": false, then /);
-    assert.equal(e.events().length, before, 'a refusal records nothing');
+    assert.match(r.all, /do: name a test of the repository that the change broke, or give it "blocks": false, then |do: show it with "probe": /);
+    assert.deepEqual(e.events().slice(before).filter((x) => x.do !== 'run'), [], 'a refusal records nothing but the run that shows why');
   };
   refused(blocking(e, { test: 'a test nobody ever wrote' }), /finding 1 \("the last line is dropped"\) sends the batch back for the test "a test nobody ever wrote", which no file held at [0-9a-f]{7}, where the batch started: only a test the change broke sends it back; nothing is recorded/);
   refused(blocking(e, { test: 'a total of a new kind adds up' }), /sends the batch back for the test "a total of a new kind adds up", which no file held at /);
-  refused(blocking(e, { test: 'an invoice of twelve lines adds up' }, { probe: undefined }), /sends the batch back for the test "an invoice of twelve lines adds up" with no probe: the probe that runs that test and fails at the tip shows the change broke it; nothing is recorded/);
-  inbox(e, 'V1', { findings: [blocking(e, { test: 'an invoice of twelve lines adds up' }, { probe: probeScript(e, 'green.mjs', 'process.exit(0)\n') })], covered: 'all' });
-  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1 · 1 card filed \(6\)$/m, 'a probe that passes shows nothing broken');
+  refused(blocking(e, { test: 'an invoice of twelve lines adds up' }, { probe: undefined }), /"the last line is dropped" blocks, and no check of this board says how each test went, so the result "an invoice of twelve lines adds up" can be read nowhere: a command can show the finding instead: nothing shows it at [0-9a-f]{7}; nothing is recorded/);
+  refused(blocking(e, { test: 'an invoice of twelve lines adds up' }, { probe: inlineScript('process.exit(0)\n') }), /"the last line is dropped" blocks, and its command passes \(R\d+\): nothing shows it at [0-9a-f]{7}; nothing is recorded/);
 }));
 
 test('a defect filed by the console under a criterion of an agreed requirement enters Ready with no words; one filed by any agent, or under nothing agreed, waits in Ideas', withEnv({}, (e) => {
@@ -155,7 +154,7 @@ test('a decision of the owner with scope reviewer that names an aspect reaches t
   const code = codeOf(e.ok(['review', 'B1']));
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^- D1 \(owner: "recenzenci patrzą na wydajność: strona faktury otwiera się w sekundę"\): reviewers also look at speed: an invoice page opens within a second$/m);
-  assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a probe fails now\./m);
+  assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and it is shown so\./m);
   assert.match(brief, /"breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\}, \{"owner": "D<n>", "quote": "…"\} or \{"test": "<name>"\}; if it breaks nothing written/);
   inbox(e, 'V1', { covered: 'all', findings: [{ title: 'the invoice page takes three seconds', plain: 'An invoice opens slowly.', why: 'a long invoice', blocks: false, about: 1, kind: 'defect', done: ['[see] it opens within a second'], breaks: { owner: 'D1', quote: 'strona faktury otwiera się w sekundę' } }] });
   assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1 · 1 card filed \(2\)$/m);
