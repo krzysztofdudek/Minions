@@ -148,6 +148,9 @@ test('a card that names criteria moves with them and no text: it names the same 
   assert.deepEqual([show(4).brings, reads(4)], [[{ requirement: 2, criteria: [1] }], ['the total is the sum', 'the test "a total of two lines" passes']]);
   e.ok(['edit', '2', '--title', 'the total sums', ...words], { cwd: neu });
   assert.deepEqual([3, 4].map((no) => show(no).title), ['the total sums (criterion 2)', 'the total sums (criterion 1): the test "a total of two lines" fails'], 'the moved cards hold no text of their own');
+  e.ok(['edit', '2', '--plain', 'The total is one sum.', ...words], { cwd: neu });
+  assert.deepEqual([3, 4].map((no) => show(no).plain), ['The total is one sum.', 'The total is one sum.'], 'nor a plain line of their own');
+  assert.deepEqual([3, 4].map((no) => [show(no).why, show(no).doc]), [[null, null], [null, null]], 'nor a why or a document');
 }));
 
 test('a moved requirement arrives with the owner\'s words and the day he agreed it, the tests its criteria name and the version it first worked in, and an open defect with the command that shows it', withEnv({}, (e) => {
