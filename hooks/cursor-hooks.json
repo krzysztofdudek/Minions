@@ -5,6 +5,11 @@
       {
         "command": "node skills/minions/scripts/minions.mjs hook session-start --platform cursor"
       }
+    ],
+    "preCompact": [
+      {
+        "command": "node skills/minions/scripts/minions.mjs hook summary --platform cursor"
+      }
     ]
   }
 }

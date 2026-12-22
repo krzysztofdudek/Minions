@@ -19,7 +19,7 @@ After it starts, `minions serve --status` prints the board's address and `minion
 
 **Otherwise it has to outlive your session.** A process started from your shell can end with the session, also behind `nohup` or `setsid`, so do not start the engine there. Take the first way you can.
 
-1. **A service of the user** (Linux with systemd). In the project folder, in this order: `minions serve --stop` (a board page already served there would take the service's place), `minions engine on --words "<his words>"`, then:
+1. **A service of the user** (Linux with systemd). In the project folder, in this order: `minions serve --stop` (a server already running there would take the service's place), `minions engine on --words "<his words>"`, then:
 
    `systemd-run --user --collect --unit=minions-<project> --working-directory="$PWD" --setenv=PATH="$PATH" "$(command -v node)" "<this skill's folder>/scripts/minions.mjs" serve`
 
@@ -36,7 +36,7 @@ Run `minions serve --stop` first, so no server of yours holds the board and noth
 
 ## When the engine is silent
 
-`minions next` and the board page say when the engine made no round for `engine.gap` minutes. Find where it should run (`minions hub --status`, or `minions serve --status`), read what it did (`journalctl --user -u minions-<project>` for the service, `minions doctor` for the machine and the record), and start it again the way it was started above; `minions engine on` again needs his words only when the record says the engine is off. When it is refused for another cause than a missing runner, the refusal names it.
+`minions next` says when the engine made no round for `engine.gap` minutes. Find where it should run (`minions hub --status`, or `minions serve --status`), read what it did (`journalctl --user -u minions-<project>` for the service, `minions doctor` for the machine and the record), and start it again the way it was started above; `minions engine on` again needs his words only when the record says the engine is off. When it is refused for another cause than a missing runner, the refusal names it.
 
 ## Taking the board back
 

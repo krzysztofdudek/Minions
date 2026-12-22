@@ -7,10 +7,7 @@ import path from 'node:path';
 import { watchEvents } from '../lib/watch.mjs';
 import { makeLeadSender, sendToThread, LEAD_SEND } from '../lib/leadthread.mjs';
 import { boardSummary } from '../lib/hub.mjs';
-import { fileURLToPath } from 'node:url';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const readPage = (name) => fs.readFileSync(path.join(REPO, 'skills', 'minions', 'scripts', 'page', name), 'utf8');
 
 function ask(e, text, env) {
   e.ok(['ask', '--scope', 'once', text, '--context', 'The invoice page is plain grey today.',
@@ -89,11 +86,11 @@ test('the send hands the message to T3 on its input, for the thread named', { sk
   }
 });
 
-test('naming a lead thread sends it no message for anything that waited before, and the answer says how many things wait and names the page', withEnv({}, async (e) => {
+test('naming a lead thread sends it no message for anything that waited before, and the answer says how many things wait', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   ask(e, 'Which colour should the invoice use?');
   const said = e.ok(['watch', 'thread', 'thread-lead']);
-  assert.match(said, /^the hub sends each event of the watch to the T3 thread thread-lead, once, also across its restarts; 1 thing waits for the lead and is not sent to it: the board's page is not served now/m);
+  assert.match(said, /^the hub sends each event of the watch to the T3 thread thread-lead, once, also across its restarts; 1 thing waits for the lead and is not sent to it$/m);
   const sends = [];
   let at = 0;
   const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at });
@@ -247,7 +244,7 @@ test('the lead.silent setting of the board sets the hour: ten minutes of silence
   assert.match(sends[1], /Which font/);
 }));
 
-test('the page of the board and the hub show since when the lead is silent and how many things wait for it, and show nothing once the lead runs a command', withEnv({}, async (e) => {
+test("the board's state and the hub's summary show since when the lead is silent and how many things wait for it, and show nothing once the lead runs a command", withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');
@@ -258,8 +255,6 @@ test('the page of the board and the hub show since when the lead is silent and h
   ask(e, 'Which font should the invoice use?');
   assert.equal(e.json(['board']).board.silence.waiting, 1, 'one thing waits for the lead');
   assert.deepEqual(boardSummary(e.dir).silence, { since: quiet.since, waiting: 1 });
-  assert.match(readPage('index.html'), /data-k="lead-silence"/);
-  assert.match(readPage('hub.html'), /data-k="lead-silence"/);
   e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   assert.equal(e.json(['board']).board.silence, null, 'a command of the lead ends the silence');
   assert.equal(boardSummary(e.dir).silence, null);

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Ctx, SCRIPT } from './context.mjs';
 import { git } from './git.mjs';
 import { settingsFile } from './machine.mjs';
-import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
+import { encodingOf, packed, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { newestEventN, keepEventsElsewhere } from './store.mjs';
 import { sweepOwed, itemMark, cmdDuty } from './owed.mjs';
@@ -21,12 +21,9 @@ import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 import { clockShift, realMs } from './clock.mjs';
 
-export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
-export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
-export const FONTS_DIR = path.join(PAGE_DIR, 'fonts');
 export const FIRST_PORT = 4517;
 
-export const TYPES = {
+const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.log': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp',
@@ -69,26 +66,10 @@ function sendState(res, body, encoding, rebuilding = false) {
   send(res, 200, body, 'application/json; charset=utf-8', headers);
 }
 
-export function sendStill(res, name, file, type = typeOf(file)) {
-  let data;
-  try {
-    data = fs.readFileSync(file);
-  } catch {
-    return send(res, 404, 'not found');
-  }
-  sendAsset(res, asset(name ?? file, data), type, NO_FRAMES);
-}
-
 function pathUnder(dir, rel) {
   const base = path.resolve(dir);
   const file = path.resolve(base, ...rel.split('/').filter(Boolean).map((p) => decodeURIComponent(p)));
   return file === base || file.startsWith(base + path.sep) ? file : null;
-}
-
-export function sendFont(res, rel) {
-  const file = pathUnder(FONTS_DIR, rel);
-  if (!file) return send(res, 404, 'not found');
-  sendStill(res, null, file);
 }
 
 export function sendFileUnder(res, dir, rel, extra = NO_FRAMES) {
@@ -133,10 +114,6 @@ export function actAllowed(req, token) {
     if (o.host.toLowerCase() !== String(req.headers.host ?? '').toLowerCase()) return 'the request comes from another site';
   }
   return null;
-}
-
-export function pageWithToken(token, file = PAGE_FILE) {
-  return fs.readFileSync(file, 'utf8').split('__MINIONS_TOKEN__').join(token);
 }
 
 export function rootCtx(root, command = 'board', argv = [], stdin = '') {
@@ -651,9 +628,6 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
       if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id });
-      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendAsset(res, asset(`page:${token}`, Buffer.from(pageWithToken(token))), TYPES['.html'], NO_FRAMES);
-      if (req.method === 'GET' && p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
-      if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
         if (!['tag', 'card', 'health', 'requirements', 'impact'].some((k) => url.searchParams.has(k))) {
           const since = url.searchParams.has('since') ? Date.parse(url.searchParams.get('since')) : null;
