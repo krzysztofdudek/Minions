@@ -855,7 +855,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
-function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?', more = '') {
+function ownerAsk(ctx, waits = '--blocks <cards or references>|--nothing-waits', question = '<one question>?', more = '') {
   return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${more}`);
 }
 

@@ -105,7 +105,7 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   commitFile(lwt, 'login.txt', 'login\n', '6: login');
   e.ok(['report', 'B3', '--done', 'all'], { cwd: lwt });
   const rv = e.ok(['review', 'B3']);
-  inbox(e, 'V1', { findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke', nothing_waits: true }] });
+  inbox(e, 'V1', { findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] });
   e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
   assert.deepEqual(kinds(e), ['drift', 'escalated', 'stuck', 'tick', 'wait'].sort());
   assert.ok(MATTERS.every((k) => ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'].includes(k)) && MATTERS.length === 10, 'the kinds of matter are the situations calls were raised for');
@@ -133,7 +133,7 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   e.ok(['cancel', 'B2', '--why', 'its carrier stopped']);
   e.ok(['drift', 'V1', '1', '--left', '--note', 'nobody sees it']);
   e.ok(['reach', 'vpn']);
-  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', '1 tick 2', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '2']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', '1 tick 2', '--recommend', '1', '--because', 'only you can see it', '--blocks', '2']);
   assert.deepEqual(leadMatters(libCtx(e)).filter((m) => before.includes(m.key)).map((m) => m.line), [], 'every matter the lead settled leaves');
   assert.deepEqual(e.events().filter((x) => x.do === 'lead.open'), []);
 }));

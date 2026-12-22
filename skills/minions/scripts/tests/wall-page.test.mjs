@@ -472,7 +472,7 @@ test('A lead raised on a question about a card counts in the pill of who is at w
   e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
   e.ok(['ask', 'Should invoice numbers restart every year?', '--context', 'Each invoice gets a number, and the shop has to choose whether numbering starts again at 1 each January.',
     '--option', 'restart each year => numbers start at 1 in January', '--option', 'never restart => one number line for ever',
-    '--recommend', '1', '--because', 'most shops restart each year', '--meanwhile', '1', '--card', '1'], { env: { MINIONS_BY: 'w1' } });
+    '--recommend', '1', '--because', 'most shops restart each year', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend', '--blocks', '1'], { env: { MINIONS_BY: 'w1' } });
   const q = e.events().find((x) => x.do === 'question');
   append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: NEXT, situation: 'stuck', ref: q.id }]);
   const lead = e.events().filter((x) => x.do === 'lead.open').pop();

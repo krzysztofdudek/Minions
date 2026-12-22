@@ -168,12 +168,12 @@ test('a matter decided only before the period is left out of it, and stays in a 
 test('with no decision model, or one that gives no answer, questions to the lead are asked and answered as today', withEnv({}, (e) => {
   board(e, false);
   assert.equal(e.ok(['ask', '[hard] publish now?', '--to', 'lead', '--default', 'publish it']).trim(), 'Q1 asked to the lead: holds nothing; meanwhile: publish it');
-  assert.match(e.ok(['answer', 'Q1', 'publish it']), /^Q1 answered: “publish it” · no rule/m);
+  assert.match(e.ok(['answer', 'Q1', 'publish it', '--pick', '1']), /^Q1 answered: “publish it” · no rule/m);
   assert.equal(sifts(e).length, 0);
   assert.doesNotMatch(e.ok(['owner']), /decided without you/);
 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
   assert.equal(e.ok(['ask', '[hard] publish today?', '--to', 'lead', '--default', 'publish it']).trim(), 'Q2 asked to the lead: holds nothing; meanwhile: publish it');
   assert.equal(sifts(e).at(-1).failed, 'the command ended with 3: the gateway is off');
-  assert.match(e.ok(['answer', 'Q2', 'publish it']), /^Q2 answered: “publish it” · no rule/m);
+  assert.match(e.ok(['answer', 'Q2', 'publish it', '--pick', '1']), /^Q2 answered: “publish it” · no rule/m);
 }));

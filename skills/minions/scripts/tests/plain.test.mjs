@@ -224,7 +224,7 @@ test('an agent\'s question to the owner is written for him: each of its parts; t
 test('a question to the owner is refused for a card number after a word of his language, a label, a file, a command or a setting in any part, and the refusal lists every one', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const before = e.events().length;
-  const r = e.run(['ask', 'Czy zatwierdzasz zmianę z X3?', '--context', 'Chodzi o jedną zmianę w review.clears i w pliku views.mjs.', '--option', 'Tak => praca rusza, minions report', '--option', 'Nie => C7 zostaje', '--recommend', '1', '--because', 'Tak jest bezpieczniej, jak zapisaliśmy w karcie 1482 i w partii 12.', '--meanwhile', '1']);
+  const r = e.run(['ask', 'Czy zatwierdzasz zmianę z X3?', '--context', 'Chodzi o jedną zmianę w review.clears i w pliku views.mjs.', '--option', 'Tak => praca rusza, minions report', '--option', 'Nie => C7 zostaje', '--recommend', '1', '--because', 'Tak jest bezpieczniej, jak zapisaliśmy w karcie 1482 i w partii 12.', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend']);
   assert.equal(r.code, 1);
   assert.match(r.err, /the question does not stand: it holds a label such as B12 or V3 \("X3"\): the owner reads it, not an agent/);
   assert.match(r.err, /the context does not stand: it holds a setting name \("review\.clears"\), a file name \("views\.mjs"\)/);
@@ -238,7 +238,7 @@ test('a question to the owner is refused for a card number after a word of his l
     ['Run git push first.', /a command \("git push"\)/], ['Set engine.tags there.', /a setting name \("engine\.tags"\)/], ['It came from R1003.', /a label such as B12 or V3 \("R1003"\)/],
   ]) assert.match(plainProblem(text), what, text);
   for (const text of ['Wydanie 0.5.0 wychodzi w grudniu 2026 roku, z 56 gałęziami.', 'Ta karta trzyma 3 pytania.', 'Zostało 12 kart do sprawdzenia.', 'Pick the example.com address, e.g. the old one.', 'Minions shows your list.', 'Version 2.1 keeps your page.']) assert.equal(plainProblem(text), null, text);
-  e.ok(['ask', '--scope', 'once', 'Czy zatwierdzasz zmianę?', '--context', 'Chodzi o jedną zmianę, która zmienia 3 ekrany.', '--option', 'Tak => praca rusza', '--option', 'Nie => nic się nie zmienia', '--recommend', '1', '--because', 'Tak jest bezpieczniej.', '--meanwhile', '1']);
+  e.ok(['ask', '--scope', 'once', 'Czy zatwierdzasz zmianę?', '--context', 'Chodzi o jedną zmianę, która zmienia 3 ekrany.', '--option', 'Tak => praca rusza', '--option', 'Nie => nic się nie zmienia', '--recommend', '1', '--because', 'Tak jest bezpieczniej.', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend']);
 }));
 
 test('the labels a clone that does not drive the board gives are refused as a number is', () => {

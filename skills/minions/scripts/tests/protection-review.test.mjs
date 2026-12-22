@@ -154,7 +154,7 @@ test('health protection lists a change the lead kept, as the one who settled it'
   assert.equal(e.run(['health', 'protection']).code, 0);
 }));
 
-const ASK = ['Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1'];
+const ASK = ['Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend'];
 const DOUBT = 'Three checks of the import were removed, and nothing in the work asked for it.';
 
 test('a doubt is never handed to the owner: doubt --asked is refused with nothing recorded and the doubt stays with the lead, and the restore option of his own question still files its card', withEnv({}, (e) => {

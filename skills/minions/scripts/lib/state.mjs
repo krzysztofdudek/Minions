@@ -5,7 +5,6 @@ import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
-import { inEnglish } from './english.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet } from './outcomes.mjs';
@@ -1464,14 +1463,22 @@ export class Board {
   }
 
   holdsOn(card) {
-    return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
+    return this.questionsOpen().filter((q) => q.waits !== 'option' && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))
+      || (!!q.series && !card.landed && !card.done && card.mark !== 'dropped' && this.tagCards(q.series).includes(card))));
   }
 
-  heldCards(q) {
-    const byRef = q.refs.length
-      ? [...this.cards.values()].filter((c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo)
-      : [];
-    return [...this.cardsOf(q.blocks), ...byRef];
+  // a question whose work goes on holds nothing
+  heldCards(q, { tag = true } = {}) {
+    if (q.waits === 'option') return [];
+    const later = (c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id);
+    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => later(c) && q.refs.some((r) => c.refs.includes(r))) : [];
+    const byTag = tag && q.series ? this.tagCards(q.series).filter((c) => later(c) && !byRef.includes(c)) : [];
+    return [...this.cardsOf(q.blocks), ...[...byRef, ...byTag].sort(byNo)];
+  }
+
+  // the cards a question is about: those it holds, and those its work goes on over
+  cardsAbout(q) {
+    return q.waits === 'option' ? this.heldAll(q) : this.heldCards(q);
   }
 
   answerWait(batch) {
@@ -2138,7 +2145,7 @@ export class Board {
     const lines = cards.map((c) => this.lineage(c));
     const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
     const byRef = (q) => q.refs.some((r) => cards.some((c) => c.refs.includes(r)));
-    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q)));
+    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q) || (!!q.series && about(this.tagCards(q.series).map((c) => c.id)))));
   }
 
   builtUnder(id) {
@@ -2319,32 +2326,34 @@ export class Board {
       if (q.answer) return null;
       const held = this.heldAll(q);
       if (q.withdrawn) return { cards: held.map((c) => c.no), why: q.withdrawn.why, final: true };
-      if (this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
-      return this.decidedOnCard(q) ?? this.decidedOnTag(q);
+      const decided = this.decidedOnCard(q) ?? this.decidedOnTag(q);
+      if (decided) return decided;
+      if (q.waits !== 'option' && this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+      return null;
     });
   }
 
   decidedOnTag(q) {
-    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
+    const s = q.waits !== 'option' && q.series && !q.blocks.length && !q.refs.length ? this.series.get(q.series) : null;
     if (!s) return null;
     const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
     const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
     const whole = (s.tickN?.all ?? 0) > q.n;
     const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
-    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` } : null;
+    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked`, final: true } : null;
   }
 
-  // a question about one card that nothing waits on leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
+  // a question to the owner about one card whose work was already in leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
   decidedOnCard(q) {
-    const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
+    const c = q.to === 'owner' && q.waits !== 'option' && q.card && !q.refs.length ? this.cards.get(q.card) : null;
     if (!c) return null;
-    if (c.mark === 'dropped') return { cards: [c.no], why: `card ${c.no} was dropped` };
-    if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
-    if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
+    const gone = (why) => ({ cards: [c.no], why: `card ${c.no} was ${why} after the question was asked`, final: true });
+    if (c.returns.some((r) => r.n > q.n)) return gone('sent back');
+    if (c.tickN?.all > q.n) return gone('ticked');
     const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
     if (!owed.length || !owed.every((x) => x.ok)) return null;
     const last = Math.max(...owed.map((x) => c.tickN?.[x.index] ?? 0));
-    return last > q.n ? { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` } : null;
+    return last > q.n ? gone('ticked') : null;
   }
 
   allFinished(cards) {
@@ -2366,13 +2375,6 @@ export class Board {
     let at = q;
     while (at?.answer?.rewritten && this.questions.get(at.answer.rewritten)) at = this.questions.get(at.answer.rewritten);
     return at;
-  }
-
-  defaultRead(q) {
-    if (!q?.default || !q.answer || q.answer.rewritten || q.answer.by === 'engine') return null;
-    if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
-    const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
-    return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
   }
 
   ownerQuestions() {
@@ -2926,63 +2928,10 @@ function workBuildsUnder(b, at) {
   for (const x of work) buildsUnder(b, x, at, near);
 }
 
-const KEEP_WORDS = /(?<!\p{L})(?:(?:do not|don'?t|should not|must not|not|never|no) (?:change|touch)\p{L}*|(?:not|un)changed|without changes?|leave\p{L}*|keep\p{L}*|stay\p{L}*|let it be|as (?:it is|they are|is))(?!\p{L})/giu;
-const ASKS_OTHER = /(?<!\p{L})(?:but|except|instead|only|however|though|although|rather|not|no|don'?t|switch|swap|pick|choose|revert\p{L}*|restore\p{L}*|undo|back|again|was|were|before|earlier|old|original|former|previous\p{L}*|change\p{L}*|remove\p{L}*|delete\p{L}*|add|fix\p{L}*|rename\p{L}*|rewrite\p{L}*|move\p{L}*|drop\p{L}*|put|make|replace\p{L}*|update\p{L}*|edit\p{L}*|correct\p{L}*|redo)(?!\p{L})/iu;
-
-function saysKeep(s) {
-  const left = s.replace(KEEP_WORDS, ' ');
-  return left !== s && !ASKS_OTHER.test(left);
-}
-
-const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
-
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
-const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
 const nameWords = (s) => String(s ?? '').toLowerCase().replace(/[:_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 const mentionedIn = (words, name) => (/^\d+$/.test(name) ? new RegExp(`(?<![\\p{L}\\d.])${name}(?![\\p{L}\\d]|\\.\\d)`, 'u') : sayingRe(name, 'iu')).test(words);
-
-// one clause in another language may hold the change he asks for
-function addsNothing(rest, said, others) {
-  const left = withoutSaid(rest, said);
-  return !ASKS_OTHER.test(left) && !namesOther(left, others) && left.split(CLAUSE).every((c) => !c.trim() || inEnglish(c, true));
-}
-
-function namesOther(s, others) {
-  return others.map(plainWords).some((o) => !!o && sayingRe(o, 'iu').test(s));
-}
-
-export function keepsDefault(fallback, answer, choice = null, others = []) {
-  if (choice != null) return plainWords(choice) === plainWords(fallback);
-  const text = plainWords(answer);
-  const said = plainWords(fallback);
-  if (said && text === said) return true;
-  const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (yes) return addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others));
-  const no = /^no(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (no && said && withoutSaid(no[1], said) !== no[1] && addsNothing(no[1], said, others)) return true;
-  if (said && text.startsWith(said)) {
-    const rest = text.slice(said.length);
-    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
-  }
-  const clauses = text.split(CLAUSE);
-  const [head, ...more] = clauses[0] === 'no' && clauses.length > 1 ? clauses.slice(1) : clauses;
-  const [saidHead] = said.split(CLAUSE);
-  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said, others);
-}
-
-const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
-
-// words are weighed only when both the answer and the default are in English: "leave it" may be just what a default in another language says
-export function readsDefault(fallback, answer, choice = null, others = []) {
-  if (keepsDefault(fallback, answer, choice, others)) return 'keeps';
-  if (choice != null) return 'against';
-  const text = plainWords(answer);
-  if (others.some((o) => plainWords(o) === text)) return 'against';
-  if (!inEnglish([fallback, ...others].join(' ')) || !inEnglish(text, true)) return null;
-  return ASKS_OTHER.test(text) || KEEP_WORD.test(text) ? 'against' : null;
-}
 
 const AGREED_PARTS = ['title', 'plain', 'criteria', 'doc'];
 
@@ -4537,7 +4486,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
@@ -4582,18 +4531,6 @@ const HANDLERS = {
     if (l && e.by !== 'engine') {
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
-    }
-  },
-  'answer.read'(b, e) {
-    const q = b.questions.get(e.question);
-    if (!q?.answer || q.answer.ruled) return;
-    q.answer.ruled = { keeps: !!e.keeps, by: e.by, words: e.words, note: e.note ?? null, n: e.n, at: e.at };
-    for (const l of b.leads.values()) {
-      if (l.state !== 'open' || l.situation !== 'keeps' || l.ref !== q.id) continue;
-      l.state = 'closed';
-      l.note = e.note ?? `Q${q.no}'s answer ${e.keeps ? 'keeps' : 'goes against'} its default`;
-      l.closedAt = e.at;
-      l.closedN = e.n;
     }
   },
   'answer.act'(b, e) {

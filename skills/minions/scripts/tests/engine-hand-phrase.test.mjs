@@ -24,7 +24,7 @@ test('engine: no call is opened only to write the line of a card for the owner, 
   setup(e);
   e.ok(['add', 'faster invoices', '--kind', 'idea', '--why', 'slow', '--plain', 'Die Rechnungsseite lädt schneller.']);
   e.ok(['ask', '--scope', 'once', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
-  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  e.ok(['answer', 'Q1', 'niech tak zostanie', '--pick', '1', '--words', 'niech tak zostanie']);
   for (let i = 0; i < 2; i++) {
     tick(e);
     await settle(e);
@@ -33,24 +33,9 @@ test('engine: no call is opened only to write the line of a card for the owner, 
   assert.equal(of(e, 'question').length, 1, 'the engine asks nothing of its own');
   const idea = e.json(['owner']).waiting.find((w) => w.kind === 'idea');
   assert.deepEqual(idea.told.slice(0, 2), ['A new idea, not agreed yet: Die Rechnungsseite lädt schneller.', 'Nobody works on it until you take it.'], 'what waits on him is told in English at once, not held back for a phrase');
-  assert.match(e.ok(['next']), /Q1 was answered in words the tool does not read against its default/, 'whoever leads the board reads the answer');
+  assert.doesNotMatch(e.ok(['next']), /answer Q1/, 'whoever heard the answer named the option, so nothing of it waits to be read');
   assert.doesNotMatch(e.ok(['help']), /\bphrase\b/);
   assert.notEqual(e.run(['phrase']).code, 0);
-}));
-
-test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, (e) => {
-  setup(e);
-  e.ok(['ask', '--scope', 'once', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
-  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
-  const waits = e.ok(['next']);
-  assert.doesNotMatch(waits, /answered against its default/);
-  assert.match(waits, /Q1 was answered in words the tool does not read against its default/);
-  tick(e);
-  assert.deepEqual(of(e, 'lead.open'), [], 'no call is opened to read it');
-  assert.equal(e.json(['show', 'Q1']).answer.ruled, undefined, 'nothing is read meanwhile');
-  e.ok(['answer', 'Q1', '--read', 'keeps', '--note', 'niech tak zostanie means leave it as it is']);
-  assert.equal(e.json(['show', 'Q1']).answer.ruled.keeps, true);
-  assert.doesNotMatch(e.ok(['next']), /answered against its default|does not read against its default/);
 }));
 
 const wtOf =(out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];

@@ -26,7 +26,7 @@ A pull request he merges where it is hosted. The page lists what was answered to
 
 ## Reading an answer against its default
 
-When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it with `minions answer Q<n> --read keeps|against --note "…"` (`answer` in [The commands](<The commands.md>) says what each does and who may run it).
+When the work went on while the question was open, name the option his words mean in `--pick <n>`, or `--pick none`: the tool never guesses it, and refuses the answer without it (`answer` in [The commands](<The commands.md>)).
 
 ## What waits for you before he sees it
 

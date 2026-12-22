@@ -77,7 +77,7 @@ test('a tile reads how many of its requirements are delivered out of how many, w
 
 test('a tile shows a mark only when its count is above zero, as a short word and not a bare symbol: waiting on the owner, at work, red', withEnv({}, (e) => {
   tree(e);
-  e.ok(['ask', 'Is the menu right?', ...parts(), '--card', '2']);
+  e.ok(['ask', 'Is the menu right?', ...parts({ blocks: '2' })]);
   const W = wall(e.json(['board']));
   W.WL.period = 'day';
   const D = W.wlData();

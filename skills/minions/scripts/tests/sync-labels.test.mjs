@@ -240,7 +240,7 @@ test('what a clone that does not drive the board opens takes a label until the d
     assert.equal(m.json(['show', 'Qgaia-q1']).label, 'Q2');
     assert.equal(m.json(['show', 'Q2']).text, 'which colour on gaia?');
   }
-  gaia.ok(['answer', 'Qgaia-q1', 'green', '--words', 'green']);
+  gaia.ok(['answer', 'Qgaia-q1', 'green', '--pick', 'none', '--words', 'green']);
   assert.equal(gaia.json(['show', 'Q2']).answer.text, 'green');
 
   const gaiaRule = gaia.ok(['decide', 'paint it green', '--scope', 'all', '--words', 'w']).match(/^(D[\w-]+) recorded/m)[1];
