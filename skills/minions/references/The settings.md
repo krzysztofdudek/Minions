@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## The settings
 
-`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. His words (`--words "<his words>"`) set `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console sets every other key without them, and anyone sets the free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`, `product`. When he asks for a change of a key of his, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
+`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. Anyone sets the pace of work (`wip`, `batch.max`, `attempts`, `rounds`, `stale`, `engine.gap`, `remote.pause`, `pr.open`, `pr.visit`, `pr.visit.max`) and `product`, without his words. Every other key takes his words (`--words "<his words>"`), from the console as from anyone, and nothing is recorded without them; an agent of the board is refused. When the words you give are those of a rule in force, the answer names the rule. When he asks for a change, show him the line you would run and use his words; never set a key to get past a refusal. A key the tool no longer has is refused with the reason.
 
 In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker` or `reviewer`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
 

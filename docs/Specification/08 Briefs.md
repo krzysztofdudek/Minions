@@ -181,7 +181,7 @@ Guarded already, not yours to check again: the check fast on every landing
 ## What the tool saw
 R12 fast green · 41 s · <commit>
 Not covered, as the worker said: <text>
-Changes to what protects, not cleared (1); you judge each one:   (only with review.clears on, 7.6)
+Changes to what protects, not cleared (1); you judge each one, on his words "<the words that turned review.clears on>" (rule D4):   (only with review.clears on, 7.6; the rule is named when those words are a rule's)
 - B3: deleted test lines: tests/parse.test.js (-12 +2)
 
 ## Known already                         (only when there is one)

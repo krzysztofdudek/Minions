@@ -163,7 +163,7 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   e.ok(['mode', 'strict', '--words', 'w']);
   const r = e.run(['mode', 'fast', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /setting mode is the console's: this call comes from agentA/);
+  assert.match(r.err, /setting mode is the owner's: it needs his exact words/);
   e.ok(['mode', 'fast', '--words', 'fast is fine']);
   assert.equal(e.json(['config'])['review.standard'], 'none');
   assert.equal(e.run(['set', 'review.critical', 'checkpoint', '--by', 'agentA']).code, 1);

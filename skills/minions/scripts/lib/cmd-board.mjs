@@ -8,6 +8,7 @@ import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { setLeadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
+import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
@@ -124,7 +125,7 @@ export function cmdInit(ctx) {
   if (ownRepo) ctx.out(`local, though ${top} has the remote ${remote}: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository), started there with ${ctx.m} init and pointed at this repository with ${ctx.m} repo add <name> ${top}`);
   if (!shared) ctx.out(localText(ctx));
   if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
-  if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
+  if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>" --words "<the owner\'s exact words>")`);
   ctx.next(ctx.cmd('add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"'));
 }
 
@@ -133,12 +134,18 @@ export function setConfig(ctx, key, raw, extra = {}) {
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
   const old = b.config.get(key);
-  const act = keyAct(key);
-  if (act === 'owner') ctx.requireOwner('setting', `setting ${key}`);
-  else if (act === 'console') ctx.requireConsole(`setting ${key}`);
+  const signed = keyAct(key) === 'owner';
+  if (signed) ctx.requireOwner('setting', `setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
   ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
+  if (signed) sayRule(ctx, ctx.args.get('words'));
   return written;
+}
+
+function sayRule(ctx, words) {
+  const b = ctx.board();
+  const rule = ruleOfWords(b, words);
+  if (rule) ctx.out(`on his words of rule ${b.label(rule.id)}`);
 }
 
 function engineTagNotes(ctx, cards) {
@@ -169,8 +176,9 @@ export function cmdConfig(ctx) {
   const eff = b.config.effective();
   const wt = worktreePattern(ctx);
   eff.worktrees = wt.pattern;
-  if (ctx.json) return wt.fromEnv ? { ...eff, 'worktrees.from': 'MINIONS_WORKTREES' } : eff;
-  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}`);
+  if (ctx.json) return { ...eff, ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
+  const ground = clearsGround(b);
+  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}`);
 }
 
 export function cmdGoal(ctx) {
@@ -340,7 +348,7 @@ export function cmdRepo(ctx) {
   const by = b.config.mergeBy(name);
   ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
   const branch = b.branchOf(name);
-  if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch>`)}`);
+  if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch> --words "<the owner's exact words>"`)}`);
 }
 
 export function cmdReach(ctx) {
