@@ -9,6 +9,7 @@ import { SCRIPT, track, until, withEnv } from '../board.mjs';
 import { BEAT_MS, engineDriver, engineLockDir } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { home, startHub, stopHub } from '../hub-drive-kit.mjs';
+import { changedHub, hubPid } from '../hub-restart-kit.mjs';
 import { TAG, driven, slowPush } from '../hub-programs-kit.mjs';
 
 const IDLE = 'setInterval(() => {}, 1000)';
@@ -61,6 +62,20 @@ test('hub --stop returns only once the hub and its engines are gone: it waits fo
     assert.ok(!fs.existsSync(engineLockDir(slow.dir)), 'and let go of its lock');
   } finally {
     push.go();
+    await stopHub(e, h, hub.child);
+  }
+}));
+
+test('hub --stop of a hub that restarted on new code returns only once the process that ran the restart is gone too', withEnv({ git: false }, async (e) => {
+  const { h, code, hub } = await changedHub(e);
+  try {
+    fs.appendFileSync(path.join(code, 'lib', 'engine.mjs'), '\n');
+    await until(() => `the hub restarts\n${hub.out()}`, () => hubPid(h) && hubPid(h) !== hub.child.pid);
+    const restarted = hubPid(h);
+    await until('the restarted hub answers', async () => (await fetch(new URL('/ping', hub.url)).catch(() => null))?.status === 200);
+    e.ok(['hub', '--stop'], { cwd: e.base, env: { MINIONS_HOME: h } });
+    assert.deepEqual([restarted, hub.child.pid].map(pidAlive), [false, false]);
+  } finally {
     await stopHub(e, h, hub.child);
   }
 }));

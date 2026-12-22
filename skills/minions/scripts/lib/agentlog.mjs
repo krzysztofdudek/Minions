@@ -45,17 +45,15 @@ export function readLine(reader, raw, line) {
   return [message(['other', '', raw])];
 }
 
-export function readMessages(reader, text, { open = false } = {}) {
+export function readMessages(reader, text) {
   const lines = String(text ?? '').split(/\r?\n/);
-  // while the writer is alive, a line with no newline yet may be half of one: reading it would skip its rest for good
-  if (open || lines[lines.length - 1] === '') lines.pop();
+  if (lines[lines.length - 1] === '') lines.pop();
   const items = [];
   for (let i = 0; i < lines.length; i++) {
     let end = i;
     let found;
     if (WHOLE.has(reader) && lines[i].trim().startsWith('{') && !parses(lines[i])) {
       const whole = objectEnd(lines, i);
-      if (!whole && open) break;
       if (whole) {
         end = whole.end;
         found = readLine(reader, whole.raw, end + 1);

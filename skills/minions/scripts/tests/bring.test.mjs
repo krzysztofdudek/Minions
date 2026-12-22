@@ -522,10 +522,8 @@ test('bring: the t3-json reader turns the one object T3 prints into an ends mess
   const pretty = JSON.stringify({ threadId: 'th2', runId: 'ru2', status: 'failed', reply: null, error: 'the provider refused' }, null, 2);
   const b = readMessages('t3-json', `starting\n${pretty}\n`);
   assert.deepEqual(b.items.map(({ kind, text }) => [kind, text]), [['other', 'starting'], ['ends', 'the provider refused']]);
-  assert.equal(b.next, pretty.split('\n').length + 1);
+  assert.equal(b.items[1].line, pretty.split('\n').length + 1);
   assert.equal(b.items[1].raw, pretty);
-  const half = readMessages('t3-json', '{\n  "threadId": "th3",\n', { open: true });
-  assert.deepEqual([half.next, half.items.length], [0, 0]);
 });
 
 test('bring: the board, show and the brief read well for a batch that waits for its worker\'s checkout', withEnv({}, (e) => {

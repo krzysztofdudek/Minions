@@ -18,7 +18,7 @@ const reqs = (b, c) => b.cardsOf(c.from_cards).filter((x) => x.kind === 'require
 const OTHER = { config: 'settings', decision: 'rules', engine: 'engine' };
 
 // The cards as the owner last saw them: the record folded up to his last `seen` from the board, or up to `init` when he has none yet.
-// Folding the record up to that moment took up to a second on a long board, and the page builds its state again at every change:
+// Folding the record up to that moment took up to a second on a long board, and a process may ask for it again at every change:
 // what the comparison needs of each card is kept for as long as the events up to the moment stay the same. A whole folded board
 // with its events would hold over 100 MB on a long board.
 const baselines = [];

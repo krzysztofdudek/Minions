@@ -1,4 +1,4 @@
-## 10. The server and the hub
+## 10. The hub
 
 ### 10.1 What the hub answers
 

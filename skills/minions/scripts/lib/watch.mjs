@@ -228,7 +228,7 @@ export function silentSince(state, thread, look) {
   return state.thread === thread && state.last != null && state.last.look === look ? state.last.at : null;
 }
 
-// the page and the hub show the silence: since when the lead has run no command since its last message, and how many events of the watch wait for it
+// the state shows the silence: since when the lead has run no command since its last message, and how many events of the watch wait for it
 export function leadSilence(ctx) {
   const thread = leadThread(ctx);
   const state = readJson(ctx.local(SENT_FILE), {});

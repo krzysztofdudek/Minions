@@ -15,8 +15,7 @@ const T3 = jsonl(
 );
 
 test('t3-json: a run still going is other, its end is ends with the status, the thread and the reply; each message keeps its raw line', () => {
-  const { items, next, more } = readMessages('t3-json', T3);
-  assert.deepEqual([next, more], [2, false]);
+  const { items } = readMessages('t3-json', T3);
   assert.deepEqual(brief(items), [
     [1, 'other', 'run r1 · running', ''],
     [2, 'ends', 'completed · thread th1', 'The check is green.'],
@@ -46,17 +45,11 @@ test('text: each line as it is, a line of JSON too', () => {
 test('readers: a broken line is other with the line as text, an empty log has no messages, no shape makes a reader throw', () => {
   const odd = ['not json {', '{"type":"assistant","message":{"content":[null,7,{"type":"text"}]}}', '{"type":"user","message":{"content":[null]}}', '{"type":"item.completed","item":null}', '{"type":"item.completed","item":{"type":"file_change","changes":[null]}}', 'null', '[1]', '"s"', '{}', '{"type":"result"}'];
   for (const reader of [...OUTPUTS, 'unknown']) {
-    assert.deepEqual(readMessages(reader, ''), { next: 0, items: [], more: false });
+    assert.deepEqual(readMessages(reader, ''), { items: [] });
     assert.doesNotThrow(() => readMessages(reader, odd.join('\n')));
     const first = readMessages(reader, 'not json {\n').items;
     assert.deepEqual(brief(first), [[1, 'other', '', 'not json {']]);
   }
-});
-
-test('readers: a half-written line waits for its end', () => {
-  const half = 'one\ntwo\nthree\nfou';
-  assert.deepEqual(brief(readMessages('text', half, { open: true }).items).map((x) => x[3]), ['one', 'two', 'three']);
-  assert.deepEqual(brief(readMessages('text', half).items).at(-1), [4, 'other', '', 'fou']);
 });
 
 test('a printed message is one or two lines', () => {
@@ -163,9 +156,7 @@ test('an agent\'s output: log prints its messages, --raw the lines, the state sh
     const state = e.json(['board']);
     assert.equal(state.agents[0].line, 'green');
     assert.equal(state.columns.doing[0].line, 'green');
-    fs.appendFileSync(log, 'half a');
-    assert.deepEqual(brief(e.json(['log', 'A1']).items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']], 'half a line waits for its end while the agent runs');
-    fs.writeFileSync(log, lines);
+    assert.deepEqual(brief(e.json(['log', 'A1']).items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']]);
     assert.equal(e.ok(['log', 'A1']), lines);
     assert.equal(e.ok(['log', 'A1', '--raw']), lines);
     assert.equal(e.ok(['log', 'A1', '--grep', 'minions run']), 'minions run fast\n');

@@ -29,7 +29,7 @@ export function inGate(b, card) {
   return !redFix(b, card);
 }
 
-// no agreed requirement behind a card in work's way: what dispatch, the engine and the page hold a card for, read from the record alone
+// no agreed requirement behind a card in work's way: what dispatch and the engine hold a card for, read from the record alone
 export function doorHold(b, card) {
   if (!doorOn(b) || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card) || redFix(b, card)) return null;
   return unbacked(b, card, { light: true });

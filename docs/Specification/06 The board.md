@@ -610,7 +610,7 @@ The owner's table says when such a change is owed and in what words; the board r
   `duty done <n> --note "<what was done outside>"` and `duty skip <n> --why "…"` close one; anybody may, with no words, since the one who has access does it.
   The tool closes a duty by itself only to replace or withdraw it, as above, and never contacts the system.
   An open duty stays open when its line is taken off.
-- An open duty of the table never waits on the owner: `next`, `owner`, the session start and `board --json` show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+- An open duty of the table never waits on the owner: `next`, `owner`, the session start and `board --json` show the duties apart from what waits on him (7.3, 10.2, 12).
 
 **What goes out from a matter.** A matter (6.1) from which something goes out, such as a message, a comment or a post, holds one item for each thing. An item is a duty too, with a number of the same kind (`O3`), and the tool sends none of them.
 
