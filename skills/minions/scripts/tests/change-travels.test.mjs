@@ -232,14 +232,16 @@ test('the release gate does not read a criterion a partly landed change touches 
   task(e, 'tax in euro');
   task(e, 'tax in pounds');
   e.ok(['edit', '1', '--replace-c', '[run] the tax test passes in every currency', '--with', '3', '--with', '4', '--words', 'każda waluta']);
-  commitFile(e.dir, 'results.txt', 'failed the tax\n', 'the tax line in euro');
+  commitFile(e.dir, 'other.txt', 'x\n', 'another commit');
   const runs = () => e.events().filter((x) => x.do === 'run' && x.asked).length;
   const ran = runs();
   const before = e.run(['gate']);
   assert.doesNotMatch(before.out, /no longer proven/, before.out);
   assert.equal(runs(), ran, 'the gate runs no test of a delivered requirement again');
   landHere(e, 3, 'euro.txt');
+  commitFile(e.dir, 'results.txt', 'failed the tax\n', 'the tax line in euro');
   const gate = e.run(['gate']);
+  assert.match(gate.out, /^fast .*: green at /m, 'the check ran at the tip and lists the result as failed');
   assert.doesNotMatch(gate.out, /no longer proven/, gate.out);
 
   const review = e.ok(['review', '--debt', '--by', 'console']);
