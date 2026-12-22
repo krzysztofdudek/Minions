@@ -89,13 +89,14 @@ test('the repository passes its Lawcheck law, and a change that breaks one of it
 
 test('a change that only takes away a side or the contract of a border fails the test of the law, though the check of that change passes', () => {
   const S = 'skills/minions/scripts';
-  const [port, sim, contract] = [`${S}/lib/record/ports/store.mjs`, `${T}/sim/record/store.mjs`, `${T}/contracts/record/store.test.mjs`];
+  const [port, real, sim, contract] = [`${S}/lib/record/ports/store.mjs`, `${S}/lib/record/adapters/store/git.mjs`, `${T}/sim/record/store.mjs`, `${T}/contracts/record/store.test.mjs`];
   const programs = ['gh', 'world'].map((name) => `${T}/sim/github/${name}.mjs`);
   const suite = `${T}/contracts/github/github.test.mjs`;
   const gone = [
+    [[real], [`${port}: the port record/store has no real side in ${path.posix.dirname(real)}/`]],
     [[sim], [`${port}: the port record/store has no simulated side ${sim}`]],
     [[contract], [`${port}: the port record/store has no contract ${contract}`]],
-    [[port], [`${contract}: the port record/store has a contract and does not exist`]],
+    [[port], [`${real}: the port record/store does not exist; an adapter's folder is named after its port`, `${contract}: the port record/store has a contract and does not exist`]],
     [[suite], programs.map((file) => `${file}: the program github has a simulated side and no contract in ${T}/contracts/github/`)],
   ];
   // what another test planted is no part of these changes
