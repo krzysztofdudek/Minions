@@ -195,9 +195,9 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria.
-3. Hunt for what the proof does not show, inside What you check. Write what you try in the system's temporary folder.
-   Show a finding by "test", the exact name of a check's result that fails now, or by "probe", one whole command that exits 1 while the defect exists and another code when it cannot look. It names only files of abc1234, quoted when a path has a space: a script of yours goes inside it (node -e "…"). The tool runs it first and refuses a verdict with a blocking finding it does not show.
-4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.`)
+3. Hunt for what the proof does not show, inside What you check. Keep what you write in the temp folder.
+   Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect, another code when it cannot look. It names only files of abc1234; a script goes inside it (node -e "…"). A verdict whose blocking finding it does not show is refused.
+4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and it is shown so.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and it is shown so.`)
    A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.
    A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.

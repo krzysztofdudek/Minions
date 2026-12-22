@@ -154,7 +154,7 @@ test('a decision of the owner with scope reviewer that names an aspect reaches t
   const code = codeOf(e.ok(['review', 'B1']));
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^- D1 \(owner: "recenzenci patrzą na wydajność: strona faktury otwiera się w sekundę"\): reviewers also look at speed: an invoice page opens within a second$/m);
-  assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it\./m);
+  assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and it is shown so\./m);
   assert.match(brief, /"breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\}, \{"owner": "D<n>", "quote": "…"\} or \{"test": "<name>"\}; if it breaks nothing written/);
   inbox(e, 'V1', { covered: 'all', findings: [{ title: 'the invoice page takes three seconds', plain: 'An invoice opens slowly.', why: 'a long invoice', blocks: false, about: 1, kind: 'defect', done: ['[see] it opens within a second'], breaks: { owner: 'D1', quote: 'strona faktury otwiera się w sekundę' } }] });
   assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1 · 1 card filed \(2\)$/m);

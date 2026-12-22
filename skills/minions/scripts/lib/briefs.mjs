@@ -807,11 +807,11 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.first}`;
-  let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.';
+  let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and it is shown so.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and it is shown so.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
-  const showing = `   Show a finding by "test", the exact name of a check's result that fails now, or by "probe", one whole command that exits 1 while the defect exists and another code when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}, quoted when a path has a space: a script of yours goes inside it (node -e "…"). The tool runs it first and refuses a verdict with a blocking finding it does not show.`;
+  const showing = `   Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect, another code when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A verdict whose blocking finding it does not show is refused.`;
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
@@ -824,7 +824,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.`,
-      `3. Hunt for what the proof does not show, inside What you check. Write what you try in the system's temporary folder.`,
+      `3. Hunt for what the proof does not show, inside What you check. Keep what you write in the temp folder.`,
       showing,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
