@@ -103,11 +103,11 @@ test('a card landed with land --here and not yet looked at adds none of its file
 const LINES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const linesWith = (at, text) => LINES.map((l, i) => (i === at ? text : l)).join('\n').concat('\n');
 
-// a requirement and a card that brings the code of the repository shop to it; the landing check is green while `gate` is not there, or there with `second.mjs`
+// a requirement and a card that brings the code of the repository shop to it; the landing check is red with first.mjs and no second.mjs, until the folder `open` is made
 function shopBoard(e, join = 'merge') {
   const shop = makeRepo(path.join(e.base, 'shop'));
   commitFile(shop, 'both.mjs', linesWith(-1), 'Start the shop');
-  e.board('the goal', e.passing(script(e, 'gate.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('first.mjs') && !fs.existsSync('second.mjs') ? 1 : 0);\n`)));
+  e.board('the goal', e.passing(script(e, 'gate.mjs', `import fs from 'node:fs';\nprocess.exit(!fs.existsSync(${JSON.stringify(path.join(e.base, 'open'))}) && fs.existsSync('first.mjs') && !fs.existsSync('second.mjs') ? 1 : 0);\n`)));
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['repo', 'add', 'shop', shop]);
   if (join !== 'merge') e.ok(['set', 'land.join.shop', join, '--words', 'w']);
@@ -202,6 +202,7 @@ test('a revert takes back the places the landing brought and leaves those that s
   const w = shopBoard(e);
   WAYS['merged by hand between two reports'](w);
   see(w);
+  fs.mkdirSync(path.join(e.base, 'open'));
   e.ok(['revert', 'B1', '--why', 'not wanted']);
   assert.deepEqual(e.thing(w.leaf).places, { files: [], cards: [] });
   const wt = start(w);

@@ -124,6 +124,8 @@ export function landedAccount(b, batch, dir, { commit, from = null, made = null 
       else for (const [other, its] of loose) if (its === sign) put(other, ids);
     }
   }
+  // a commit the landing made that nobody could match to a reported one
+  for (const sha of made && from ? map.keys() : []) if (!before.has(sha) && !known.has(sha)) for (const id of batch.active) untold[id] ??= notTold(batch, sha);
   // work that was on the target before any report named it, on the target's own line: nobody can tell it from what the branch took over
   const first = known.size || !batch.base || !batch.tip || b.broughtNothing(batch) ? null : h.ask(['rev-list', '--no-merges', '--max-count=1', `${batch.base}..${batch.tip}`], { blank: true });
   if (first && (first.why || first.out)) for (const id of batch.active) untold[id] = first.why ?? notTold(batch, first.out.trim());

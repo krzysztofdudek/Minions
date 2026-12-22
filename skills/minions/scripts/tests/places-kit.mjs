@@ -66,22 +66,23 @@ export function readsAll(w, { subjects = false } = {}) {
   assert.equal(typeof e.json(['outside', '--repo', 'shop']).totals.code, 'number');
 }
 
-export function saysUnread(w, name, reason) {
+export function saysUnread(w, name, reason, { subjects = false } = {}) {
   const { e, leaf, card, files } = w;
-  const has = (text, line) => {
+  const has = (text, line, why = reason) => {
     const found = text.split('\n').find((l) => l.startsWith(line));
     assert.ok(found, `${name}: no line "${line}" in\n${text}`);
-    assert.match(found, reason, name);
+    assert.match(found, why, name);
   };
+  const recorded = subjects ? /the record kept no commits of the landing of B1/ : reason;
   const shown = e.ok(['show', String(leaf)]);
   has(shown, 'places: unread, ');
   assert.doesNotMatch(shown, /^places: none yet$/m, name);
   for (const no of [leaf, card]) {
     const text = e.ok(['impact', String(no)]);
-    has(text, '  places: unread, ');
+    has(text, '  places: unread, ', recorded);
     assert.doesNotMatch(text, /places: none/, name);
   }
-  has(e.ok(['impact', `file:${files[0]}`, '--repo', 'shop']), 'requirements that have it among their places: unread, ');
+  has(e.ok(['impact', `file:${files[0]}`, '--repo', 'shop']), 'requirements that have it among their places: unread, ', recorded);
   const outside = e.ok(['outside', '--repo', 'shop']);
   has(outside, 'code: not measured, ');
   assert.match(outside, /^not in the tree.* · files no requirement claims not measured$/m, name);
@@ -94,7 +95,7 @@ export function readTable(w, opts = {}) {
   fs.cpSync(w.shop, kept, { recursive: true, verbatimSymlinks: true });
   for (const [name, { reason, during, posix }] of Object.entries(CANNOT_READ)) {
     if (posix && process.platform === 'win32') continue;
-    during(w, () => saysUnread(w, name, reason));
+    during(w, () => saysUnread(w, name, reason, opts));
     fs.rmSync(w.shop, { recursive: true, force: true });
     fs.cpSync(kept, w.shop, { recursive: true, verbatimSymlinks: true });
   }

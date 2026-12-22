@@ -21,10 +21,11 @@ export function placesReader(ctx, { subjects = true, at = null } = {}) {
     if (!works.has(key)) works.set(key, workByCard(b, key, history(key), subjects));
     return works.get(key).get(c.id) ?? null;
   };
-  let delivered = null;
+  let kept = null;
+  const delivered = () => (kept ??= deliverersOf(b));
   const reader = {
     history,
-    deliverers: (r) => (delivered ??= deliverersOf(b)).get(r.id) ?? [],
+    deliverers: (r) => delivered().get(r.id) ?? [],
     ofRequirement: (r) => reader.ofCards(reader.deliverers(r)),
     // the files the cards changed, the commits that changed them, and why some are unread
     ofCards(cards) {
@@ -48,17 +49,19 @@ export function placesReader(ctx, { subjects = true, at = null } = {}) {
       const byNumber = (x, y) => x - y;
       return { files: [...files].sort(), cards: read.sort(byNumber), commits: [...commits], ...(unread ? { unread, unreadCards: unreadCards.sort(byNumber) } : {}) };
     },
-    // every file of a repository that a requirement has among its places, with the requirements that have it; `unread` on the map says why some are not known
+    // every file of a repository that a requirement has among its places, with the requirements that have it, the nearest to the card first; `unread` on the map
+    // says why some are not known
     byFile(repo) {
       const out = new Map();
       out.unread = null;
-      for (const r of b.cards.values()) {
-        if (r.kind !== 'requirement' || !r.accepted || r.mark) continue;
-        const own = reader.ofCards(reader.deliverers(r).filter((c) => (c.repo ?? null) === (repo ?? null)));
+      for (const [id, cards] of delivered()) {
+        const r = b.cards.get(id);
+        if (r?.kind !== 'requirement' || !r.accepted || r.mark) continue;
+        const own = reader.ofCards(cards.filter((c) => (c.repo ?? null) === (repo ?? null)));
         out.unread ??= own.unread ?? null;
         for (const f of own.files) {
           if (!out.has(f)) out.set(f, new Set());
-          out.get(f).add(r.id);
+          out.get(f).add(id);
         }
       }
       return out;
