@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, makeRepo, wtOf } from './helpers.mjs';
-import { Config, parseValue } from '../lib/config.mjs';
-import { pushBranch } from '../lib/pushes.mjs';
-import { deliversPr } from '../lib/batches.mjs';
+import { withEnv, script, git, commitFile, makeRepo, wtOf } from '../board.mjs';
+import { Config, parseValue } from '../../lib/config.mjs';
+import { pushBranch } from '../../lib/pushes.mjs';
+import { deliversPr } from '../../lib/batches.mjs';
 
 const words = ['--words', 'go'];
 const board = (raw) => ({ config: new Config(Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { value: v }]))) });
@@ -47,7 +47,7 @@ test('deliver is set per repository: its batch waits for its pull request, the b
   git(other, 'remote', 'add', 'origin', origin);
   git(other, 'fetch', '-q', 'origin');
   const check = script(e, 'check.mjs', 'process.exit(0);\n');
-  e.ok(['init', 'two repositories', ...words, '--check', `fast=${check}`]);
+  e.board('two repositories', [...words, ...e.passing(check)]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.run(['repo', 'add', 'remote', other]).err, /^minions: a repository cannot be named remote: deliver\.remote is the name of the remote/m);
   assert.equal(fs.existsSync(path.join(e.dir, '.minions', 'local', 'repos.json')), false);
@@ -60,12 +60,12 @@ test('deliver is set per repository: its batch waits for its pull request, the b
   assert.equal(config['push.branch.other'], 'next');
   assert.equal(config.deliver, 'local');
 
-  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] the page is in the repository', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
-  const here = wtOf(e.ok(['dispatch', '1']));
-  const there = wtOf(e.ok(['dispatch', '2']));
-  commitFile(here, 'page.txt', 'the page\n', '1: a page');
-  commitFile(there, 'other.txt', 'the other page\n', '2: other page');
+  const page = e.card('a page', '[run] the page is in the repository', ['--tag', 'feature:work', '--area', 'pages', '--words', 'w']);
+  const otherPage = e.card('other page', '[run] the page is in the repository', ['--tag', 'feature:work', '--area', 'ui', '--repo', 'other', '--words', 'w']);
+  const here = wtOf(e.ok(['dispatch', String(page)]));
+  const there = wtOf(e.ok(['dispatch', String(otherPage)]));
+  commitFile(here, 'page.txt', 'the page\n', `${page}: a page`);
+  commitFile(there, 'other.txt', 'the other page\n', `${otherPage}: other page`);
   const mainBefore = git(e.dir, 'rev-parse', 'main');
   const otherBefore = git(other, 'rev-parse', 'main');
 
