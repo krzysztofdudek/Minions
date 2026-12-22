@@ -124,3 +124,9 @@ test('`watch events` prints each event of the watch with what it covers', withEn
   assert.deepEqual(WATCH_EVENTS.map((x) => x.name), ['owner', 'stuck', 'red', 'delivery', 'decide']);
   assert.deepEqual(e.json(['watch', 'events']).events, WATCH_EVENTS.map((x) => ({ event: x.name, what: eventCovers(x) })));
 }));
+
+test('on a fresh board no event of the watch says act or tell', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  for (const row of e.json(['watch', 'events']).events) assert.deepEqual(Object.keys(row), ['event', 'what']);
+  assert.doesNotMatch(e.ok(['watch', 'events']), VERDICT);
+}));
