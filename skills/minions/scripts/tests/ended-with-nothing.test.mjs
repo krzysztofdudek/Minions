@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, commitFile } from './helpers.mjs';
 
 function board(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -59,4 +59,17 @@ test('a record written before this, whose ruling only says that an earlier rule 
   assert.doesNotMatch(e.ok(['brief', 'B1']), /one invoice per mail|no longer holds/);
   assert.match(e.ok(['show', 'D1']), /^ended with the owner's words "no rule, drop it"$/m);
   assert.match(e.ok(['show', 'D2']), /^ended · /m);
+}));
+
+test("a reviewer's brief does not hold the text of the ended rule on how rare a case is not worth filing", withEnv({}, (e) => {
+  e.ok(['init', 'the goal of the board', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'invoices go out', '--c', '[see] an invoice goes out', '--area', 'a', '--words', 'make it']);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'card-1.txt', 'x\n', '1: work');
+  e.ok(['report', 'B1', '--done', 'all', '--note', 'card-1.txt'], { cwd: wt });
+  e.ok(['review', '--debt']);
+  const brief = e.ok(['brief', 'V1']);
+  assert.match(brief, /File only what a person using the product would plausibly hit\./);
+  assert.doesNotMatch(brief, /once a year|one in a thousand/);
 }));
