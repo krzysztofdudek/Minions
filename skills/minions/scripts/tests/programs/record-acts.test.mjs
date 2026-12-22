@@ -178,7 +178,7 @@ test('the objects of a write are flushed to the disk before the branch moves to 
     fs.rmSync(trace, { force: true });
     const start = (argv, options) => spawnSync('git', setting(argv), { ...options, env: { ...options.env, GIT_TRACE2_EVENT: trace } });
     const store = gitStore(record.dir, { start });
-    const tip = store.make({ from: store.read().tip, changes: new Map([[`${setting.name}.json`, 'x']]), lines: [line('writes')] });
+    const tip = store.make({ from: store.read().tip, changes: new Map([[`${setting.name}.json`, setting.name]]), lines: [line('writes')] });
     const flushes = fs.readFileSync(trace, 'utf8').split('\n').filter((one) => one.includes('hardware-flush')).map((one) => JSON.parse(one));
     assert.equal(store.move(store.read().tip, tip), 'moved');
     return flushes.reduce((sum, one) => sum + Number(one.value ?? one.count), 0);
