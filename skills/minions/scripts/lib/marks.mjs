@@ -8,6 +8,10 @@ export const RUN_MARK = 'MINIONS_RUN';
 const PREFIX = `${RUN_MARK}=`;
 const MARK = /^([^.@]+)\.(\d+)\.([^.@]+)\.[a-z0-9]+@([\s\S]*)$/;
 
+// a shell function that adds to the processes it is given all that descend from them: one started with an environment of its own (sudo, env -i)
+// has lost the variable that ties it to its run, and is found through its parent only while that parent lives
+export const FAMILY = `family() { grep -H ^PPid: /proc/[0-9]*/status 2>/dev/null | awk -F '[/:\\t]+' -v given="$*" 'BEGIN { n = split(given, g, " "); for (i = 1; i <= n; i++) run[g[i]] = 1 } { parent[$3] = $6 } END { do { more = 0; for (p in parent) if (!(p in run) && (parent[p] in run)) { run[p] = 1; more = 1 } } while (more); for (p in run) print p }'; }`;
+
 function statOf(pid) {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
