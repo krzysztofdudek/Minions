@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
-import { groupMoves } from '../lib/moves.mjs';
+import { withEnv } from '../board.mjs';
+import { groupMoves } from '../../lib/moves.mjs';
 
 const ctx = { cmd: (rest) => `minions ${rest}` };
 const move = (text, cmd, extra = {}) => ({ text, cmd, ...extra });
@@ -54,11 +54,11 @@ test('moves stay apart when they differ in anything but the number they name, or
 });
 
 test('cards that wait for the same machine print as one move on next and on the session start page, and the JSON still lists each move', withEnv({}, (e) => {
-  e.ok(['init', 'ship the board', '--words', 'ship it']);
+  e.board('ship the board', ['--words', 'ship it']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  for (const area of ['one', 'two', 'three']) e.ok(['add', '--tag', 'feature:work', `a task in ${area}`, '--c', '[run] it works', '--needs', 'vpn', '--area', area, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'a task for a lab', '--c', '[run] it works', '--needs', 'lab', '--area', 'four', '--words', 'w']);
+  for (const area of ['one', 'two', 'three']) e.matter(`a task in ${area}`, ['--tag', 'feature:work', '--c', '[run] it works', '--needs', 'vpn', '--area', area, '--words', 'w']);
+  e.matter('a task for a lab', ['--tag', 'feature:work', '--c', '[run] it works', '--needs', 'lab', '--area', 'four', '--words', 'w']);
   const same = /^\d+\. card … stays in Ready: it needs vpn, which this machine cannot reach · 3 cards +→ minions list cards 1 2 3$/m;
   const lab = /^\d+\. card \d+ stays in Ready: it needs lab, which this machine cannot reach +→ minions reach lab/m;
   const next = e.ok(['next']);
@@ -69,11 +69,11 @@ test('cards that wait for the same machine print as one move on next and on the 
 }));
 
 test('the command a group of moves names prints exactly the items it counts, and list takes numbers only of cards, batches and questions', withEnv({}, (e) => {
-  e.ok(['init', 'ship the board', '--words', 'ship it']);
+  e.board('ship the board', ['--words', 'ship it']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  for (const area of ['one', 'two', 'three']) e.ok(['add', '--tag', 'feature:work', `a task in ${area}`, '--c', '[run] it works', '--needs', 'vpn', '--area', area, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'a task for a lab', '--c', '[run] it works', '--needs', 'lab', '--area', 'four', '--words', 'w']);
+  for (const area of ['one', 'two', 'three']) e.matter(`a task in ${area}`, ['--tag', 'feature:work', '--c', '[run] it works', '--needs', 'vpn', '--area', area, '--words', 'w']);
+  e.matter('a task for a lab', ['--tag', 'feature:work', '--c', '[run] it works', '--needs', 'lab', '--area', 'four', '--words', 'w']);
   const command = e.ok(['next']).match(/^\d+\. card … stays in Ready: it needs vpn.* → (minions list cards [\d ]+)$/m)?.[1];
   assert.ok(command, 'the vpn cards print as one line with the command that lists them');
   const group = e.ok(command.split(' ').slice(1));
