@@ -8,7 +8,7 @@
 //   e.passing(check)                flags for e.board: a landing check fast that reports the test of each [run] criterion of a leaf as passed
 //   e.wrote(() => …)                whether the call changed the files of the record of any board under e.base; it throws for a command run outside
 //   e.thing(id)                     what show says of one entry, as data
-//   e.round()                       one pass of the engine; what it printed
+//   e.round()                       one pass of the engine, inside the test's process as any command that ends; what it printed
 //   e.clock.shift(ms)               moves the clock, which a test does only here: when every command is a process the call ends it as skipped
 //
 // criteria is one text or a list, each with its [run] or [see]; [see] ok when none is given. A card and a matter get the owner's words, so they are
@@ -22,7 +22,7 @@
 // assertion reads that card, and the report says so. What a rule let in: show D<n>. What an interval check did: the output of land and list runs.
 // That a defect holds no words of its own: edit the title of its requirement and read the defect again. Never assert one thing twice to keep the
 // count. A test that files its own top keeps it; e.leaf and e.card add a second one. Take out imports and helpers the file no longer uses.
-//   1. git mv it into behaviour/, or into programs/ when it starts a second process: a server, the hub, a hook, e.round(), a kit that starts one.
+//   1. git mv it into behaviour/, or into programs/ when it starts a second process: a server, the hub, a hook, the engine's loop, a kit that starts one.
 //   2. Take withEnv and the rest from '../board.mjs', and lib from '../../lib/…'; the law refuses withEnv or Env from anywhere else. A helper this file
 //      does not hand on takes something out of a record or writes into one: do without it. Env is not handed on either, since its boards lose entries
 //      after init: a file that cannot do with withEnv stays in tests/.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script } from '../board.mjs';
 
 // The decision model reads a criterion about the tax as contradicted by the change, however unsure, and everything else as unrelated.
 // Its first steps, which offer the likeliest criteria, pick by the words a question shares with each option.
@@ -28,26 +28,27 @@ process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 100, outpu
 
 // requirement 1 is the top; 2, 3 and 4 its branches; 5 hangs under 3; card 6 is cut from 3; D1 stands on 3, D2 on 2
 function tree(e, cmd = null) {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'the shop sells with invoices']);
   e.ok(['add', 'invoice totals', '--kind', 'requirement', '--from', '1', '--plain', 'Totals add up.', '--c', '[run] the total adds up every line', '--c', '[run] the tax shows on every invoice', '--words', 'the totals must be right']);
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'Credit notes cancel invoices.', '--c', '[run] a credit note cancels an invoice', '--c', '[run] refunds follow the `refund.currency` setting', '--words', 'credit notes as the client asked']);
   e.ok(['add', 'e-mail delivery', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices go by e-mail.', '--c', '[run] the e-mail names the `refund.currency` of a refund', '--words', 'e-mail it to the customers']);
   e.ok(['add', 'partial refunds', '--kind', 'requirement', '--from', '3', '--plain', 'A credit note can cancel part of an invoice.', '--c', '[run] a partial refund cancels some lines', '--words', 'partial refunds too please']);
-  e.older(['add', 'credit note screen', '--from', '3', '--c', '[see] shown', '--words', 'w']);
+  e.ok(['add', '--under', '3.1', '--words', 'w']);
   e.ok(['decide', 'refunds go back the way they came', '--scope', 'card:3', '--words', 'zwrot tą samą drogą']);
   e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'zaokrąglaj fakturę']);
 }
 
-const task = (e, title) => e.older(['add', title, '--plain', `The ${title} works.`, '--c', '[see] ok']);
+// a card that names no criterion takes those its change brings; it reads as its requirement
+const task = (e, requirement) => e.ok(['add', '--under', String(requirement)]);
 const account = (e, label) => e.json(['show', label]).account;
 const open = (e, label) => account(e, label).filter((x) => !x.answer).map((x) => x.candidate);
 const stage = (e, no) => e.ok(['show', String(no)]).match(/^requirement: (\S+)/m)[1];
 
 test('a change is not agreed while a candidate stands unanswered, and a pick of the decision model other than unrelated is one, however unsure', withEnv({}, (e) => {
   tree(e, script(e, 'model.cjs', MODEL));
-  task(e, 'e-mail tax line');
+  task(e, 4);
   const filed = e.ok(['edit', '4', '--add-c', '[run] the e-mail shows the tax of every invoice', '--with', '7']);
   assert.match(filed, /^its account: 0 candidates answered, \d+ unanswered: nothing agrees it until each is answered changed, narrowed, retired, or untouched with why$/m);
   const two = account(e, 'C1').find((x) => x.candidate === 2);
@@ -56,14 +57,14 @@ test('a change is not agreed while a candidate stands unanswered, and a pick of 
   assert.match(e.ok(['show', 'C1']), /^ {2}requirement 2 \(invoice totals\): unanswered · the decision model reads criterion 2: contradicts it$/m);
   assert.deepEqual(account(e, 'C1').find((x) => x.candidate === 3)?.from, ['named', ...(account(e, 'C1').find((x) => x.candidate === 3).from.includes('model') ? ['model'] : [])]);
 
-  const before = e.events().length;
-  const agree = e.run(['change', 'agree', 'C1', '--words', 'tak']);
+  let agree;
+  const wrote = e.wrote(() => { agree = e.run(['change', 'agree', 'C1', '--words', 'tak']); });
   assert.equal(agree.code, 1, agree.all);
   assert.match(agree.err, /C1 cannot be agreed while its account leaves \d+ candidates? unanswered: requirement 2, requirement 3/);
   assert.match(agree.err, /do: write its account, then ask him with it: minions change account C1 2 3/);
   assert.match(e.ok(['show', 'C1']), /^next: answer every candidate of its account: /m, 'show asks for the account, not for his yes');
   assert.equal(e.json(['owner']).waiting.find((x) => x.name === 'C1'), undefined, 'the owner is not asked for a yes that its account refuses');
-  assert.equal(e.events().length, before, 'nothing is recorded');
+  assert.equal(wrote, false, 'nothing is recorded');
 
   assert.match(e.run(['change', 'account', 'C1', '1', '--as', 'untouched', '--why', 'x']).err, /1 is no candidate of C1: its account answers what its lookups and the decision model name \(requirement 2, requirement 3/);
   assert.match(e.run(['change', 'account', 'C1', '2', '--as', 'untouched']).err, /a candidate answered untouched says why: --why "…"; one reason may answer a group/);
@@ -82,8 +83,8 @@ test('a change is not agreed while a candidate stands unanswered, and a pick of 
 
 test('the parts of a change answer what they change, narrow or retire; words it was filed with agree it once its account answers the rest', withEnv({}, (e) => {
   tree(e);
-  task(e, 'refund days');
-  task(e, 'totals currency');
+  task(e, 3);
+  task(e, 2);
   const filed = e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']);
   assert.match(filed, /^C1 is not agreed yet: its account leaves 3 candidates unanswered \(requirement 4, requirement 5, D1\); the owner's words it was filed with are kept, and they agree it in the write that answers the last one$/m);
   assert.match(e.ok(['show', 'C1']), /waits for its account: the owner's words it was filed with agree it once every candidate is answered/);
@@ -106,7 +107,7 @@ test('the parts of a change answer what they change, narrow or retire; words it 
 
 test('a requirement its change answers keeps its agreement under the new text; only the owner\'s own edit of a text above leaves one stale', withEnv({}, (e) => {
   tree(e);
-  task(e, 'refund days');
+  task(e, 3);
   e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']);
   e.ok(['change', 'account', 'C1', '4', '5', 'D1', '--as', 'untouched', '--why', 'the days are only shown']);
   e.ok(['accept', '7', '--words', 'tak']);
@@ -129,7 +130,7 @@ test('a requirement its change answers keeps its agreement under the new text; o
 
 test('the owner\'s list holds one item per change: what the product promises today, what it will promise, what else it alters and the cards under it', withEnv({}, (e) => {
   tree(e);
-  task(e, 'refund days');
+  task(e, 3);
   e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7']);
   e.ok(['add', 'refund days screen', '--kind', 'requirement', '--from', '3', '--plain', 'The credit note screen shows the days of a refund.', '--c', '[see] the screen shows the days', '--in', 'C1']);
   e.ok(['decide', 'refunds go back the way they came, within their days', '--scope', 'card:3', '--replaces', 'D1', '--in', 'C1']);
@@ -148,13 +149,13 @@ test('the owner\'s list holds one item per change: what the product promises tod
   assert.match(it.line, / · also: requirement 8 is new; D1 is replaced by D3: .* · built by cards 7$/);
   assert.ok(it.told.includes('A change to a requirement you agreed: Credit notes cancel invoices.'), it.told.join('\n'));
   assert.ok(it.told.includes('It also changes 1 other promise and 1 rule of yours.'), it.told.join('\n'));
-  assert.ok(it.told.includes('The work that builds it: The refund days works.'), it.told.join('\n'));
+  assert.ok(it.told.includes('The work that builds it: Credit notes cancel invoices.'), it.told.join('\n'));
   assert.ok(it.told.includes('It comes into force once all of that work has landed.'), it.told.join('\n'));
 }));
 
 test('a change that brings a new requirement is one item that takes his words, and a new branch at the two top levels is never agreed by the session', withEnv({}, (e) => {
   tree(e);
-  task(e, 'return form');
+  task(e, 1);
   const filed = e.ok(['add', 'returns', '--kind', 'requirement', '--from', '1', '--plain', 'Customers can return what they bought.', '--c', '[see] a return is taken in', '--with', '7']);
   assert.match(filed, /^C1 filed: requirement 8 is new/m);
   e.ok(['add', 'return labels', '--kind', 'requirement', '--from', '8', '--plain', 'A return comes with a label to print.', '--c', '[see] the label prints', '--in', 'C1']);
@@ -181,7 +182,7 @@ test('a change that brings a new requirement is one item that takes his words, a
 
 test('a requirement a change brings is not accepted while the change\'s account leaves a candidate unanswered', withEnv({}, (e) => {
   tree(e);
-  task(e, 'refund note');
+  task(e, 3);
   e.ok(['add', 'refund notes', '--kind', 'requirement', '--from', '3', '--plain', 'A refund comes with a note in its currency.', '--c', '[see] the note shows the `refund.currency`', '--with', '7']);
   assert.deepEqual(open(e, 'C1'), [3, 4, 'D1'], 'the requirement above it and the one beside it name the same setting, and the rule on its branch reaches it');
   const refused = e.run(['accept', '8', '--words', 'tak']);

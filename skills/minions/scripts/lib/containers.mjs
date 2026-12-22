@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
-import { dirLock, insidePath, realpath } from './util.mjs';
+import { dirLock, insidePath, processCache, realpath } from './util.mjs';
 import { launchSpec } from './runners.mjs';
 import { localDir } from './store.mjs';
 
@@ -18,7 +18,7 @@ export function devcontainerSync(args, opts) {
   return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
 }
 
-const boxesChecked = new Map();
+const boxesChecked = processCache();
 // a check never stops a process of the dev container's user (a test, a probe, an agent or a shell). A container that lacks a folder the box
 // mounts, or was made before the files that set it changed, is made again only when no such process runs in it. False tells the caller that
 // the probe cannot run there; when a process of the user is the reason, the answer is not kept, so a later check asks again
