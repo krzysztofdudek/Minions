@@ -77,8 +77,8 @@ test('a criterion that a card the owner returned names reads not met until that 
   assert.equal(column(e, 6), 'delivered');
 
   land(e, 7, 'export-2.txt');
-  assert.deepEqual([2, 3, 5].map((no) => column(e, no)), Array(3).fill('agreed'), 'a look, a test and a tick given before it landed again were at the work he returned');
-  assert.equal(column(e, 4), 'delivered', 'the check of the new landing ran at the new code');
+  assert.deepEqual([2, 5].map((no) => column(e, no)), Array(2).fill('agreed'), 'a look and a tick given before it landed again were at the work he returned');
+  assert.deepEqual([3, 4].map((no) => column(e, no)), Array(2).fill('delivered'), 'the new landing ran the checks its card names, at the new code');
   prove(e);
   e.ok(['run', 'fast']);
   e.run(['gate']);
