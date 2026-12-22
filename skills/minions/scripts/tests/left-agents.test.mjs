@@ -49,7 +49,7 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
     assert.equal(left.code, 1, left.all);
     assert.match(left.all, /^engines or hubs started by this run are still alive in the dev container:$/m);
     assert.match(left.all, new RegExp(`^${pids()[2]} .*idle\\.mjs _engine --once$`, 'm'));
-    assert.match(left.all, new RegExp(`^${pids()[3]} .*idle\\.mjs minions\\.mjs serve$`, 'm'));
+    assert.match(left.all, new RegExp(`^${pids()[3]} .*idle\\.mjs minions\\.mjs hub$`, 'm'));
     const [, listed] = left.all.split('agents started by this run are still alive in the dev container:\n');
     assert.ok(listed, left.all);
     assert.match(listed, new RegExp(`^${pids()[0]} .*idle\\.mjs _exec A2$`, 'm'));

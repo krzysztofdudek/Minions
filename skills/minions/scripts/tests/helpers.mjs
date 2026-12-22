@@ -785,6 +785,15 @@ export async function stopByCommand(e, child, args, opts, ms = PATIENCE) {
   return r.out;
 }
 
+// the board as it stands while the hub drives it: a live process, this test's own, holds the engine's lock until the call it returns
+export function heldByHub(dir) {
+  const lock = path.join(dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
+  return () => fs.rmSync(lock, { recursive: true });
+}
+
 export async function stopServer(e, child, ms) {
   if (child.exitCode != null || child.signalCode != null) return;
   await stopByCommand(e, child, ['hub', '--stop'], undefined, ms);

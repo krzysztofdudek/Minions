@@ -373,25 +373,18 @@ export function cmdEngine(ctx) {
     ctx.out('engine off');
     return;
   }
-  const r = engineOnHere(ctx);
-  ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub runs`);
-  if (r.sweptText) ctx.out(r.sweptText);
-  if (r.day) ctx.out(r.day);
+  const machine = machineName(ctx.env);
+  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
+  if (!b.engine.on || b.engine.machine !== machine) ctx.append([{ do: 'engine', on: true, machine }]);
+  const day = markDoorStart(ctx);
+  const swept = sweepT3Checkouts(ctx);
+  ctx.out(`engine on${moved ? `: moved here from ${moved}` : ''}${b.mode === 'shared' ? ` · driven on ${machine}` : ''}: it runs while ${ctx.m} hub runs`);
+  if (swept && (swept.removed || swept.stays)) ctx.out(sweptText(swept));
+  if (day) ctx.out(day);
 }
 
 function sweptText(s) {
   return `removed ${plural(s.removed, 'T3 checkout')} that finished agents left on this machine${s.stays ? ` · ${plural(s.stays, 'checkout')} stay: uncommitted changes or commits that exist nowhere else` : ''}`;
-}
-
-export function engineOnHere(ctx) {
-  const b = ctx.board();
-  const machine = machineName(ctx.env);
-  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
-  const was = b.engine.on && b.engine.machine === machine;
-  if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
-  const day = markDoorStart(ctx);
-  const swept = sweepT3Checkouts(ctx);
-  return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null, day };
 }
 
 function normalizeInputCard(raw, defaults) {

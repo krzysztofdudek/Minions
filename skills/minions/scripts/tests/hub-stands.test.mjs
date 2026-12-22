@@ -2,10 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, heldByHub } from './helpers.mjs';
 import { rootCtx } from '../lib/server.mjs';
 import { standsOn } from '../lib/live.mjs';
-import { engineLockDir } from '../lib/engine.mjs';
 import { machineStands, boardSummary } from '../lib/hub.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
@@ -93,10 +92,7 @@ test('each board and the machine say in one line what the work stands on now, an
   const parked = board(e, 'parked', { engine: false });
   e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: parked });
   assert.equal(machineStands([boardSummary(empty), boardSummary(parked)], 'box').line, 'box stands on the owner: 1 board with work left and the engine off · holds 1 of 2 boards');
-  const lock = engineLockDir(undriven);
-  fs.mkdirSync(lock, { recursive: true });
-  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
-  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
+  heldByHub(undriven);
   assert.equal(stands(undriven).line, 'nothing: work is starting');
   assert.equal(machineStands([boardSummary(undriven), boardSummary(empty)], 'box').line, 'box stands on nothing: work is starting on 1 board');
 

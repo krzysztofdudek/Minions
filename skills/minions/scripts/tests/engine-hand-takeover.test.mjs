@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git } from './helpers.mjs';
+import { withEnv, script, codeOf, commitFile, git, heldByHub } from './helpers.mjs';
 import { watchEvents } from '../lib/watch.mjs';
 import { HEAD, WORKER, GO, go, DIES, runner, setup, tick, of, settle, coming, started, stallReview, libCtx } from './engine-kit.mjs';
 
@@ -96,10 +96,9 @@ test('engine: a batch that came back to a session goes to the engine once it is 
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'stale', '0']);
-  const server = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const letGo = heldByHub(e.dir);
   const driven = e.ok(['next']);
-  fs.rmSync(server);
+  letGo();
   assert.doesNotMatch(driven, /B1 came back/);
   assert.doesNotMatch(tick(e), /started on B1/, 'stale, it waits for a lead');
   e.ok(['takeover', 'B1', '--why', 'the lead gives it to the engine']);
@@ -123,9 +122,9 @@ test('engine: a takeover with --hand keeps the batch with the session that took 
   assert.match(coming.text, /^worker mine on B1/);
   assert.equal(coming.hand, true);
   assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  const letGo = heldByHub(e.dir);
   const plain = e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
-  fs.rmSync(path.join(e.dir, '.minions', 'local', 'server.json'));
+  letGo();
   assert.match(plain, /^B1 taken over by w1-3 · cards 1 · /m);
   assert.match(plain, /^the engine starts its worker w1-3 on its next round: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead$/m);
   assert.doesNotMatch(plain, /Raise a fresh agent/);
@@ -205,10 +204,9 @@ test('engine: a takeover of a reported batch reopens it: the engine starts its n
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
-  const server = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const letGo = heldByHub(e.dir);
   const out = e.ok(['takeover', 'B1', '--why', 'the ruling: it does not land as it is']);
-  fs.rmSync(server);
+  letGo();
   assert.match(out, /^the engine starts its worker w1-2 on its next round/m);
   assert.equal(e.json(['show', 'B1']).state, 'open');
   e.ok(['set', 'land.auto', 'true', '--words', 'land it once it is reported again']);
@@ -228,25 +226,21 @@ test('engine: next says the engine waits for a hub when nothing drives it, and n
   const undriven = e.ok(['next']);
   assert.match(undriven, /^the engine is on, but no hub drives it now: it makes the other moves only once one does \(.+ hub\)$/m);
   assert.doesNotMatch(undriven, /it makes the other moves itself/);
-  const server = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.mkdirSync(path.dirname(server), { recursive: true });
-  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const letGo = heldByHub(e.dir);
   const driven = e.ok(['next']);
-  fs.rmSync(server);
+  letGo();
   assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
 }));
 
-test('engine: with nothing driving it, next lists the moves the engine would make; a server or hub leaves them to the engine', withEnv({}, async (e) => {
+test('engine: with nothing driving it, next lists the moves the engine would make; a hub leaves them to the engine', withEnv({}, async (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const undriven = e.ok(['next']);
   assert.match(undriven, /^\d+\. 1 ready card in area a .* dispatch 1$/m);
   assert.doesNotMatch(undriven, /nothing needs a move/);
-  const server = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.mkdirSync(path.dirname(server), { recursive: true });
-  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const letGo = heldByHub(e.dir);
   const driven = e.ok(['next']);
-  fs.rmSync(server);
+  letGo();
   assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
   assert.doesNotMatch(driven, /dispatch 1$/m);
 }));

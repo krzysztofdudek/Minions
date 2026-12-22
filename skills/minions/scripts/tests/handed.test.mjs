@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile } from './helpers.mjs';
-import { engineLockDir } from '../lib/engine.mjs';
+import { withEnv, commitFile, heldByHub } from './helpers.mjs';
 
 const board = (e) => e.json(['board']);
 const started = (e, args) => e.ok(['dispatch', ...args]).match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -18,14 +17,6 @@ function setup(e) {
 function report(e, no, wt, card) {
   commitFile(wt, `f${card}.txt`, 'x\n', `${card}: done`);
   e.ok(['report', `B${no}`, '--done', 'all'], { cwd: wt });
-}
-
-// a live engine of a hub holds the board
-function driven(dir) {
-  const lock = engineLockDir(dir);
-  fs.mkdirSync(lock, { recursive: true });
-  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
-  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
 }
 
 test('handed out: a batch a session dispatched is running, led by that session, in board --json and in next, and never waits for the engine', withEnv({}, async (e) => {
@@ -87,7 +78,7 @@ test('handed out: the engine leads when it is on and a hub runs it, and a sessio
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.equal(board(e).board.lead.who, 'session');
-  driven(e.dir);
+  heldByHub(e.dir);
   const s = board(e);
   assert.deepEqual(s.board.lead, { who: 'engine', sessions: [] });
   assert.deepEqual(s.handed.map((x) => x.batch), ['B1']);
