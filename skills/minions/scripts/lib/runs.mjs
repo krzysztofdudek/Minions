@@ -1,3 +1,5 @@
+import { logPath, newLog, sweepLogs } from './logs.mjs';
+import { failingLines } from './failures.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -670,7 +672,7 @@ export function runCommand(ctx, o) {
   if (o.detach) {
     const [ev] = ctx.append([(prev, nextNo) => {
       const no = nextNo('run');
-      const log = path.join(runsDir, `R${no}.log`);
+      const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
       writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
@@ -729,13 +731,14 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
   const uncaught = (r.uncaught ?? endsUncaught(output)) || undefined;
+  const failing = r.exit === 0 ? undefined : failingLines(output);
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log, waits: waits || undefined,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, failing, log, waits: waits || undefined,
     asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
-  fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
+  fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
   return ev;
 }
@@ -875,6 +878,7 @@ export function reconcileRuns(ctx) {
   } catch {
     return;
   }
+  sweepLogs(ctx.root, b);
   const writer = writerId(ctx.root);
   removeOldStartFiles(ctx.local('agents'), /^A[a-z0-9-]+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
@@ -884,7 +888,7 @@ export function reconcileRuns(ctx) {
     if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
     const resultFile = ctx.local('runs', `R${r.first}.result.json`);
     const res = readJson(resultFile, null);
-    const logFile = ctx.local('runs', `R${r.first}.log`);
+    const logFile = logPath(ctx.root, `R${r.first}.log`);
     const specFile = ctx.local('runs', `R${r.first}.json`);
     const spec = readJson(specFile, null);
     if (res) {
@@ -893,7 +897,7 @@ export function reconcileRuns(ctx) {
       const gap = cutByGap(r, spec, res.exit === 0);
       // a run the time limit stopped runs once more, unless it is the run once more already
       const limit = !gap && res.exit === CUT_OFF && !spec?.limitRerun && !!spec?.cwd;
-      ends.push({ r, spec, cut: gap || limit, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: gap ? 'gap' : limit ? 'cut' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined, tests: res.tests ?? undefined, tests_note: res.testsNote ?? undefined } });
+      ends.push({ r, spec, cut: gap || limit, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: gap ? 'gap' : limit ? 'cut' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), failing: res.exit === 0 ? undefined : failingLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined, tests: res.tests ?? undefined, tests_note: res.testsNote ?? undefined } });
     } else if (!pidAlive(r.pid)) {
       const cut = cutByGap(r, spec, false);
       ends.push({ r, spec, cut, files: [], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'lost', exit: null, secs: null, tail: '' } });

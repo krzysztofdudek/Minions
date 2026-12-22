@@ -6,6 +6,7 @@ import { withEnv, script, tmpDir, SCRIPT, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { OUTPUTS, readMessages, printMessage, lastLine } from '../lib/agentlog.mjs';
 import { PRESETS } from '../lib/presets.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 const jsonl = (...lines) => lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n';
 const brief = (items) => items.map((m) => [m.line, m.kind, m.title, m.text]);
@@ -179,7 +180,7 @@ test('an agent\'s output: the route answers messages after a line, log prints th
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['_engine', '--once']);
-  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const log = logPath(e.dir, 'A1.log');
   try {
     const end = Date.now() + PATIENCE;
     while (!(fs.existsSync(log) && fs.readFileSync(log, 'utf8').split('\n').length > 3)) {
