@@ -3012,8 +3012,14 @@ const actText = (c) => agreedText({ title: '', criteria: c.criteria, doc: c.doc 
 // before the text of a requirement changes: the product goes on doing the text that is in it, until the new one comes in
 function keepsDoing(b, req) {
   if (!req.agreed || changedSinceAgreed(req)) return;
-  const did = b.provenOnce(req) ? req.agreed.text : b.settled(() => productText(b, req));
-  if (did != null) req.did = did;
+  if (b.provenOnce(req)) req.did = req.agreed.text;
+  else if (!req.criteria.length || hasLanded(b, req)) req.did = b.settled(() => productText(b, req)) ?? req.did;
+}
+
+// a text not proven came into the product only with a card or a change of its requirement; asked first, since most edits of one meet neither
+function hasLanded(b, req) {
+  for (const c of b.cards.values()) if (workIn(c) && c.from_cards.includes(req.id)) return true;
+  return b.travellingOn(req).some((ch) => ch.inForce);
 }
 
 function accept(b, card, e) {
