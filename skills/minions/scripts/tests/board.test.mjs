@@ -109,7 +109,7 @@ test('his acts are refused without his words and recorded with them; the acts of
 test('questions: a default holds nothing, blocks holds exactly those cards, an answer closes it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] looks right', '--words', 'w']);
-  assert.match(e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'blue' })]), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
+  assert.match(e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'blue' })]), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
   assert.equal(e.json(['show', '1']).blocked, false);
   assert.match(e.ok(['ask', 'which size?', ...parts({ blocks: '1,2' })]), /holds cards 1 2/);
   assert.equal(e.json(['show', '1']).blocked, true);

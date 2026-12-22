@@ -88,6 +88,7 @@ export function partsJson(b, q) {
     waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null }
       : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no) }
       : q.waits === 'nothing' ? { kind: 'nothing' } : null,
+    scope: q.scope ? b.scopeCardNumbers(q.scope) : null,
     look: q.look.map((l) => lookJson(b, l)),
     complete: partsComplete(q),
   };
@@ -105,6 +106,10 @@ export function waitsText(b, q) {
   return null;
 }
 
+export function scopeLine(b, q) {
+  return q.scope ? `the answer will hold for: ${b.scopeCardNumbers(q.scope).join(' ')}` : null;
+}
+
 export function partsLines(b, q) {
   const out = [];
   if (q.context) out.push(`context: ${q.context}`);
@@ -112,6 +117,8 @@ export function partsLines(b, q) {
   if (q.recommend) out.push(`recommended: option ${q.recommend}${q.because ? `, because ${q.because}` : ''}`);
   const w = waitsText(b, q);
   if (w) out.push(w);
+  const s = scopeLine(b, q);
+  if (s) out.push(s);
   if (q.look.length) out.push(`to look at: ${q.look.map(lookWords).join(' · ')}`);
   return out;
 }
