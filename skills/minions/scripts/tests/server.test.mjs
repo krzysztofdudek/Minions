@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { makeServer, listenFree } from '../lib/server.mjs';
+import { makeHub } from '../lib/hub.mjs';
+import { boardKey } from '../lib/boards.mjs';
 import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf, until, readingOf } from './helpers.mjs';
 
 function startServer(e) {
@@ -57,10 +60,16 @@ function events(url) {
   };
 }
 
-const tokenOf = async (url) => (await (await fetch(url)).text()).match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
-const post = async (url, body) => (await fetch(new URL('act', url), {
-  method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': await tokenOf(url) }, body: JSON.stringify(body),
-})).json();
+// the token of a server is handed out by nothing it serves, so a test that acts makes the server itself
+async function inProcess(root) {
+  const { server, token } = makeServer(root);
+  const port = await listenFree(server, '127.0.0.1', 0);
+  const close = () => {
+    server.closeAllConnections?.();
+    return new Promise((r) => server.close(r));
+  };
+  return { url: `http://127.0.0.1:${port}/`, token, close };
+}
 
 const strip = readingOf;
 
@@ -149,7 +158,7 @@ test('server: on a small board a card\'s details show a change once the server\'
   }
 }));
 
-test('server: the engine switch is the one act the page makes, and every other act answers 404 without a record', withEnv({}, async (e) => {
+test('server: the engine switch is the one act of a board\'s server, and every other act answers 404 without a record', withEnv({}, async (e) => {
   e.ok(['init', 'act on it', '--words', 'go']);
   e.ok(['set', 'wip', '0']);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
@@ -158,8 +167,7 @@ test('server: the engine switch is the one act the page makes, and every other a
   e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
   e.ok(['add', 'ready a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'] })]);
-  const { child, url } = await startServer(e);
-  const token = await tokenOf(url);
+  const { url, token, close } = await inProcess(e.dir);
   const send = (body) => fetch(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) });
   const gone = [
     { do: 'answer', q: 'Q1', text: 'gold' }, { do: 'keep', q: 'Q1' }, { do: 'tick', card: 1, index: 0 },
@@ -177,7 +185,7 @@ test('server: the engine switch is the one act the page makes, and every other a
     }
     assert.equal(e.events().length, before);
     for (const on of [false, true]) {
-      const r = await post(url, { do: 'engine', on });
+      const r = await (await send({ do: 'engine', on })).json();
       assert.equal(r.ok, true, r.said);
       const ev = e.events().at(-1);
       assert.equal(ev.do, 'engine');
@@ -192,7 +200,7 @@ test('server: the engine switch is the one act the page makes, and every other a
     e.ok(['drop', '3', '--why', 'no need', '--words', 'drop it']);
     assert.equal(e.json(['show', '3']).column, 'dropped');
   } finally {
-    await stopServer(e, child);
+    await close();
   }
 }));
 
@@ -259,27 +267,9 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     const port = new URL(url).port;
     const foreignHost = await raw(url, { path: '/state', headers: { host: `pages.example:${port}` } });
     assert.equal(foreignHost.status, 403);
-    assert.equal((await raw(url, { path: '/', headers: { host: `localhost:${port}` } })).status, 200);
-    const home = await raw(url);
-    assert.equal(home.headers['access-control-allow-origin'], undefined);
-    const token = home.body.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
-    assert.ok(token.length >= 16);
-    const seen = JSON.stringify({ do: 'engine', on: false });
-    const json = { 'content-type': 'application/json' };
-    const count = () => e.events().filter((x) => x.do === 'engine').length;
-    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: json, body: seen })).status, 403);
-    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': 'guessed' }, body: seen })).status, 403);
-    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { 'content-type': 'text/plain', 'x-minions-token': token }, body: seen })).status, 403);
-    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token, origin: 'http://pages.example' }, body: seen })).status, 403);
-    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token, host: `pages.example:${port}` }, body: seen })).status, 403);
-    assert.equal(count(), 0);
-    const own = await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: seen });
-    assert.equal(own.status, 200, own.body);
-    assert.equal(JSON.parse(own.body).ok, true);
-    assert.equal(count(), 1);
-    const probe = await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'nice', probe: 'node -e "process.exit(1)"' }) });
-    assert.equal(probe.status, 404);
-    assert.ok(!e.events().some((x) => x.do === 'card.add' && x.title === 'nice'));
+    const local = await raw(url, { path: '/state', headers: { host: `localhost:${port}` } });
+    assert.equal(local.status, 200);
+    assert.equal(local.headers['access-control-allow-origin'], undefined);
     const ex = await raw(url, { path: '/exhibit/1/pricing.html' });
     assert.equal(ex.status, 200);
     assert.equal(ex.headers['content-security-policy'], "sandbox allow-scripts; frame-ancestors 'self'");
@@ -291,29 +281,30 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
   } finally {
     await stopServer(e, child);
   }
-}));
-
-test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host and frame rules of the page, and the page links it', withEnv({}, async (e) => {
-  e.ok(['init', 'show the icon', '--words', 'go']);
-  const { child, url } = await startServer(e);
+  const own = await inProcess(e.dir);
   try {
-    const port = new URL(url).port;
-    const icon = await fetch(new URL('/icon.svg', url));
-    assert.equal(icon.status, 200);
-    assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
-    const file = fs.readFileSync(new URL('../../../../yggdrasil.svg', import.meta.url));
-    assert.ok(Buffer.from(await icon.arrayBuffer()).equals(file), 'the bytes differ from yggdrasil.svg');
-    const home = await raw(url);
-    for (const name of ['x-frame-options', 'content-security-policy', 'x-content-type-options', 'cache-control']) {
-      assert.ok(home.headers[name], name);
-      assert.equal(icon.headers.get(name), home.headers[name], name);
-    }
-    assert.equal((await raw(url, { path: '/icon.svg', headers: { host: `pages.example:${port}` } })).status, 403);
-    assert.equal((await raw(url, { path: '/icon.svg', headers: { host: `localhost:${port}` } })).status, 200);
-    const head = home.body.slice(0, home.body.indexOf('</head>'));
-    assert.match(head, /<link rel="icon" type="image\/svg\+xml" href="icon\.svg">/);
+    const { url: at, token } = own;
+    const port = new URL(at).port;
+    assert.ok(token.length >= 16);
+    const seen = JSON.stringify({ do: 'engine', on: false });
+    const json = { 'content-type': 'application/json' };
+    const count = () => e.events().filter((x) => x.do === 'engine').length;
+    const act = (headers, body = seen) => raw(at, { method: 'POST', path: '/act', headers, body });
+    assert.equal((await act(json)).status, 403);
+    assert.equal((await act({ ...json, 'x-minions-token': 'guessed' })).status, 403);
+    assert.equal((await act({ 'content-type': 'text/plain', 'x-minions-token': token })).status, 403);
+    assert.equal((await act({ ...json, 'x-minions-token': token, origin: 'http://pages.example' })).status, 403);
+    assert.equal((await act({ ...json, 'x-minions-token': token, host: `pages.example:${port}` })).status, 403);
+    assert.equal(count(), 0);
+    const done = await act({ ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` });
+    assert.equal(done.status, 200, done.body);
+    assert.equal(JSON.parse(done.body).ok, true);
+    assert.equal(count(), 1);
+    const probe = await act({ ...json, 'x-minions-token': token }, JSON.stringify({ do: 'add', title: 'nice', probe: 'node -e "process.exit(1)"' }));
+    assert.equal(probe.status, 404);
+    assert.ok(!e.events().some((x) => x.do === 'card.add' && x.title === 'nice'));
   } finally {
-    await stopServer(e, child);
+    await own.close();
   }
 }));
 
@@ -370,5 +361,31 @@ test('serve --stop stops a server too busy to answer its first ping in time', wi
     busy.kill('SIGKILL');
     fake.closeAllConnections();
     fake.close();
+  }
+}));
+
+test('an address of a page answers like any unknown address, on a board\'s server and on the hub', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'no pages', '--words', 'go']);
+  e.ok(['hub', 'find', 'add', e.dir]);
+  const own = await inProcess(e.dir);
+  const hub = makeHub({ env: e.env(), syncEvery: 0 });
+  try {
+    const port = await listenFree(hub.server, '127.0.0.1', 0);
+    const at = `http://127.0.0.1:${port}/`;
+    const key = boardKey(hub.boards()[0]);
+    const pages = ['/', '/index.html', '/icon.svg', '/fonts/inter.woff2'];
+    const asked = [[own.url, pages], [at, [...pages, `/b/${key}`, ...pages.map((p) => `/b/${key}${p}`)]]];
+    for (const [url, paths] of asked) {
+      const unknown = await raw(url, { path: '/nothing' });
+      assert.equal(unknown.status, 404);
+      for (const p of paths) {
+        const r = await raw(url, { path: p });
+        assert.deepEqual([r.status, r.body], [unknown.status, unknown.body], `${url}${p}`);
+      }
+    }
+  } finally {
+    hub.server.closeAllConnections?.();
+    await new Promise((r) => hub.server.close(r));
+    await own.close();
   }
 }));

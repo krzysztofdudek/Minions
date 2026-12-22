@@ -21,7 +21,7 @@ The engine starts agents with one of two runners. Choosing one is the owner's:
 - `minions runner preset t3-workflow --words "…"` starts each agent as a step of a T3 workflow, so its thread stays off your thread list. T3 groups it under its run on the Workflows page.
 - `minions runner preset t3 --words "…"` starts each agent as a thread of its own, on your thread list.
 
-A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot` or `cursor`) starts no agent. The engine and the board page name the command that switches it, and turning the engine on is refused until then.
+A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot` or `cursor`) starts no agent. The engine names the command that switches it, and turning the engine on is refused until then.
 
 A thread as the console, its child threads as the crew, without the engine:
 

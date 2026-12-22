@@ -7,7 +7,6 @@ skills/minions/SKILL.md                   the console's skill, its core (written
 skills/minions/references/*.md            the skill's parts, which the core names with when to open each
 skills/minions/scripts/minions.mjs        CLI entry
 skills/minions/scripts/lib/*.mjs          modules
-skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
 skills/minions/scripts/tests/*.test.mjs   node:test suites
 docs/spec.md                              this file
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)

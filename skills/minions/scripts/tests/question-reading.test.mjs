@@ -2,17 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { withEnv, script, parts } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
-
-const chromium = (() => {
-  try {
-    return createRequire(import.meta.url)('playwright').chromium;
-  } catch {
-    return null;
-  }
-})();
 
 const NOT_PROOF = 'not proof: it creates, closes and changes nothing; the lead or the owner decides';
 
@@ -161,31 +151,6 @@ test('with no decision model, with one that gives no answer, and for a question 
   assert.match(e.ok(['show', 'Q4']), /^ {2}the decision model gave no answer: the command ended with 3: the gateway is off · /m);
 }));
 
-test('the wall\'s sheet of what waits on him shows the reading under each waiting question, the ones that are his and hard to undo first', { skip: chromium ? false : 'Playwright is not installed here', timeout: 300000 }, withEnv({}, async (e) => {
-  board(e, script(e, 'model.cjs', MODEL));
-  e.ok(['ask', '[tech] which library for the totals?', ...parts({ blocks: '1' })]);
-  e.ok(['ask', '[hard] publish the release notes now?', ...parts({ meanwhile: 'go on as planned' })]);
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const browser = await chromium.launch();
-  try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-    await page.goto(`http://127.0.0.1:${port}/#/wall?open=wait`);
-    await page.waitForSelector('[data-k="wl-w-Q1"] [data-k="wl-w-read"]');
-    const order = await page.$$eval('.wl-sheet .wl-row[data-k^="wl-w-Q"]', (xs) => xs.map((x) => x.dataset.k));
-    assert.deepEqual(order, ['wl-w-Q2', 'wl-w-Q1'], 'Q2, his and hard to undo, comes first, before Q1 that holds a card');
-    const row = (k) => page.$eval(`[data-k="${k}"]`, (x) => x.innerText.replace(/\s+/g, ' ').trim());
-    assert.match(await row('wl-w-Q2'), /^Q2 hard to undo .*The decision model read it as yours and hard to undo · outward: it goes out or cannot be taken back/);
-    assert.match(await row('wl-w-Q1'), /^Q1 .*which library for the totals\?.*The decision model read it as an agent could decide this · technical: a choice of how to build, test or repair/);
-    const shot = process.env.MINIONS_SHOT_DIR;
-    if (shot) await page.screenshot({ path: path.join(shot, 'waits-on-you.png'), fullPage: true });
-  } finally {
-    await browser.close();
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
-}));
-
 test('a question about who may decide in his place is his and hard to undo, whatever the model answers on differ and undo', withEnv({}, (e) => {
   board(e, script(e, 'model.cjs', MODEL));
   const quiet = e.ok(['ask', '[authority] [quiet] may the session agree the tax wording by itself?', ...parts({ meanwhile: 'go on as planned' })]);
@@ -272,28 +237,4 @@ test('with a decision model that does not read the parts, a question a stranger 
   const q = e.events().find((x) => x.do === 'question');
   assert.deepEqual([q.read, q.refused, q.unclear], [undefined, undefined, undefined]);
   assert.doesNotMatch(e.ok(['stats']), /read as a stranger would/);
-}));
-
-test('the wall\'s sheet of what waits on him marks a question filed as hard to follow and says what to do', { skip: chromium ? false : 'Playwright is not installed here', timeout: 300000 }, withEnv({}, async (e) => {
-  board(e, script(e, 'model.cjs', STRANGER));
-  for (let i = 0; i < 2; i++) e.run(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
-  e.ok(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
-  e.ok(['ask', 'print the total in bold?', ...parts({ meanwhile: 'go on as planned' })]);
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const browser = await chromium.launch();
-  try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-    await page.goto(`http://127.0.0.1:${port}/#/wall?open=wait`);
-    await page.waitForSelector('[data-k="wl-w-unclear"]');
-    const marked = await page.$$eval('[data-k="wl-w-murky"]', (xs) => xs.map((x) => x.closest('.wl-row').dataset.k));
-    assert.deepEqual(marked, ['wl-w-1'], 'only the murky question, named by its card, carries the mark');
-    assert.match(await page.$eval('[data-k="wl-w-unclear"]', (x) => x.innerText.replace(/\s+/g, ' ').trim()), /^After three tries the decision model still read the context, the reason as not understandable to someone who has read nothing of the board\. Ask the agent what it means before you pick\.$/);
-    const shot = process.env.MINIONS_SHOT_DIR;
-    if (shot) await page.screenshot({ path: path.join(shot, 'waits-on-you-hard-to-follow.png'), fullPage: true });
-  } finally {
-    await browser.close();
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
 }));

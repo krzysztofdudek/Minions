@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, probeScript } from './helpers.mjs';
 import fs from 'node:fs';
-import { act, PAGE_FILE } from '../lib/server.mjs';
-import { HUB_PAGE } from '../lib/hub.mjs';
+import { act } from '../lib/server.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
@@ -170,21 +169,6 @@ test('the page keeps no default: picking the option the work goes on with throug
   const parts = e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.parts.options.map((o) => o.act?.weighty ?? null));
   assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
 }));
-
-test('hub: an option shows its act as text, and nothing on its first list or on the board page does it', () => {
-  assert.doesNotMatch(fs.readFileSync(PAGE_FILE, 'utf8'), /do: 'answer'|do: 'keep'/, 'the board page posts no answer');
-  const html = fs.readFileSync(HUB_PAGE, 'utf8');
-  const code = (name) => {
-    const lines = html.split('\n');
-    const at = lines.findIndex((l) => l.startsWith(`function ${name}(`));
-    assert.ok(at >= 0, `the page has no ${name}`);
-    return lines.slice(at, lines.findIndex((l, i) => i > at && l === '}') + 1).join('\n');
-  };
-  const opts = code('optionsHtml');
-  assert.match(opts, /'<small class="qact">Picking it ' \+ esc\(p\.options\[i\]\.act\.text\)/, 'each option shows the act it carries');
-  assert.doesNotMatch(opts, /<button|data-act=/, 'an option is text, not a control');
-  assert.doesNotMatch(html, /do: 'answer'|do: 'keep'/, 'the page posts no answer');
-});
 
 test('an option that holds a card until another is done records that wait at his pick: the card stays out of every dispatch until the other card is done or dropped, and no question about it is left open', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);

@@ -79,15 +79,15 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 
 #### `board`
 
-Anyone. Prints every card by column (ideas, ready, his own, doing, checking, the last ten done, parked, and the requirements with the cards cut from them), or the JSON the board page reads. Use it for the whole picture in text or for a script; `next` gives the moves, `plan` the order.
+Anyone. Prints every card by column (ideas, ready, his own, doing, checking, the last ten done, parked, and the requirements with the cards cut from them), or the state as JSON. Use it for the whole picture in text or for a script; `next` gives the moves, `plan` the order.
 
 `minions board [--json]`
 
-- `--json`: prints the page's JSON instead of text.
+- `--json`: prints the state as JSON instead of text.
 
 #### `plan`
 
-Anyone. Prints the outline of the work as the board page shows it: cards grouped by tag family, request or area, in the order work would take them. Use it to speak of the same groups and cards the owner sees.
+Anyone. Prints the outline of the work: cards grouped by tag family, request or area, in the order work would take them. Use it to speak of the same groups and cards the owner sees.
 
 ```
 minions plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]
@@ -98,7 +98,7 @@ minions plan --changes [--tag <tag>]
 - `--tag <tag>`: keeps the cards that carry the tag, in the outline and in `--changes`.
 - `--done`: lists the done cards; by default each group shows them as one line.
 - `--changes`: prints what changed in the plan since the start of today, each changed row with its marks (reworded, moved, accepted, new, dropped). Takes no `--by` or `--done`.
-- `--json`: prints what the page reads.
+- `--json`: prints the outline as data.
 
 #### `rules`
 
@@ -168,7 +168,7 @@ Anyone. Prints the counts and medians of the board's work: cards by column and k
 
 #### `pace`
 
-Anyone. Prints how much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. A card counts as done at the moment it landed, or was declared done when it never landed. The board page shows the same line at the top of its wall, for the whole board.
+Anyone. Prints how much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. A card counts as done at the moment it landed, or was declared done when it never landed.
 
 `minions pace [--tag <tag>] [--json]`
 
@@ -502,7 +502,7 @@ His words. Changes the board's goal, the sentence every brief and the session st
 
 #### `trace`
 
-His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` and the board page say the work cannot be traced. Nothing is held until he answers.
+His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` says the work cannot be traced. Nothing is held until he answers.
 
 ```
 minions trace
@@ -1201,7 +1201,7 @@ Console, with no words, also `serve --stop` and `hub --stop`. Turns the engine o
 
 #### `serve`
 
-Console. Serves the board page for this record and runs until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
+Console. Serves the state of this record as JSON until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
 
 ```
 minions serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]
@@ -1210,14 +1210,14 @@ minions serve --stop | --status
 
 - `--port <n>`: the port. Default the first free one from 4517.
 - `--host <h>`: the host to bind. Default `127.0.0.1`.
-- `--allow-host <name>`: another name the page may be reached by. Give it once per name.
+- `--allow-host <name>`: another name the server may be reached by. Give it once per name.
 - `--drive`: also turns the engine on.
 - `--stop`: stops the server and its engine, and records the engine as off.
 - `--status`: prints the URL, or `not running`.
 
 #### `hub`
 
-Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its screen To release lists what goes out from every board, and he agrees or turns down each item there.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One server and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its state lists what goes out from every board.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]
@@ -1316,7 +1316,7 @@ Console. Carries a shared record between clones of its git repository: it fetche
 
 `minions sync`
 
-It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next`, `health` (the `record` line) and the board page say so with the command that changes it. When it stops:
+It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next` and `health` (the `record` line) say so with the command that changes it. When it stops:
 
 - no remote: add one (`git remote add origin <address>`); a local record is refused (`share` makes it shared);
 - fetching failed: settle what git says, then `sync` again;

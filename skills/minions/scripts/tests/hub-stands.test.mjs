@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo, git, commitFile, pagePiece } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
 import { rootCtx } from '../lib/server.mjs';
 import { standsOn } from '../lib/live.mjs';
-import { machineStands, boardSummary, stopCount, HUB_PAGE } from '../lib/hub.mjs';
+import { machineStands, boardSummary } from '../lib/hub.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
@@ -160,34 +160,14 @@ test('a pull request still in care is no thing waiting on the owner: the hub lis
   assert.match(machineStands([summary], 'box').head, /3 things wait on you/);
 }));
 
-test('what stops a board is counted by the tool as the first screen lists it: a board tile, the machine line and the first screen give one number', withEnv({ git: false }, async (e) => {
-  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
-  const stopItems = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
-  const ready = [{ no: 1, title: 'a', blocked: false, unshaped: false }];
-  const doing = [{ no: 2, title: 'b' }];
-  const hold = (kind, stops) => ({ kind, stops });
-  const cases = [
-    { engine: { on: false }, lead: null, ready, doing: [], holds: [] },
-    { engine: { on: false }, lead: null, ready: [], doing, holds: [] },
-    { engine: { on: false }, lead: null, ready: [], doing: [], holds: [] },
-    { engine: { on: false }, lead: null, ready: [{ ...ready[0], blocked: true }, { ...ready[0], unshaped: true }], doing: [], holds: [] },
-    { engine: { on: false }, lead: 'session', ready, doing, holds: [] },
-    { engine: { on: true }, lead: 'engine', ready, doing, holds: [] },
-    { engine: { on: true }, lead: 'engine', ready, doing, holds: [hold('credit', true)] },
-    { engine: { on: true }, lead: 'engine', ready, doing, holds: [hold('credit', false), hold('remote', true)] },
-    { engine: { on: false }, lead: null, ready, doing, holds: [hold('credit', true)] },
-  ];
-  for (const t of cases) {
-    const L = { st: { board: { engine: t.engine, engineAt: null, holds: t.holds } }, lead: { who: t.lead }, ready: t.ready, doing: [{ cards: t.doing }] };
-    assert.equal(stopCount(t), stopItems(L).length, JSON.stringify(t));
-  }
-
+test('what stops a board is counted by the tool in the board\'s summary and in the machine line alike', withEnv({ git: false }, async (e) => {
   const off = board(e, 'off', { engine: false });
   e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
   e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: off });
   const summary = boardSummary(off);
   assert.equal(summary.items.length, 1);
-  assert.equal(summary.waiting, 2, 'the question and the engine that is off with work left, as the first screen lists them');
+  assert.equal(summary.stops, 1, 'the engine is off with work left');
+  assert.equal(summary.waiting, 2, 'the question and the engine that is off with work left');
   assert.match(machineStands([summary], 'box').head, /2 things wait on you/);
 }));
 

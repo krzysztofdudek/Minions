@@ -65,7 +65,7 @@ test('the engine has no lead call of any kind: a round that meets every matter o
   assert.doesNotMatch(texts, /brief L<n>|minions lead L|lead L<n>|\*\*Lead call\.\*\*|raises a lead agent|calls a lead agent/, 'the skill, its parts, the README and the guide describe no lead call');
 }));
 
-test("init records the T3 thread of the session that runs it as the board's lead thread, and a board with none set shows setting it as the first move of next and on its page", withEnv({}, (e) => {
+test("init records the T3 thread of the session that runs it as the board's lead thread, and a board with none set shows setting it as the first move of next", withEnv({}, (e) => {
   const out = e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-of-the-console' } });
   assert.match(out, /^lead thread: thread-of-the-console, the T3 thread of this session, which leads the board/m);
   assert.equal(e.json(['watch', 'thread']).thread, 'thread-of-the-console');
@@ -79,10 +79,6 @@ test("init records the T3 thread of the session that runs it as the board's lead
   assert.match(e.ok(['next']), /^moves:\n1\. this board has no lead thread[^\n]*→ minions watch thread here$/m);
   assert.equal(e.run(['next', '--check']).code, 3, 'setting the thread is no work of the board that a loop waits on');
   assert.equal(e.json(['board']).board.leadThread, null);
-  const page = read('skills/minions/scripts/page/index.html');
-  assert.match(page, /return bsec\('The engine', null, leadThreadHtml\(b\) \+ '<div class="wl-eng"/, 'the page puts it first in The engine');
-  assert.match(page, /if \(b\.leadThread !== null\) return '';/);
-  assert.match(page, /This board has no lead thread, so what waits for the lead reaches no session\. First set the T3 thread of the session that leads it: <code>' \+ esc\('minions watch thread here'\)/);
   e.ok(['watch', 'thread', 'here'], { env: { T3CODE_THREAD_ID: 'thread-again' } });
   assert.equal(e.json(['board']).board.leadThread, 'thread-again');
 }));
