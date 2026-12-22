@@ -18,44 +18,20 @@ export function devcontainerSync(args, opts) {
   return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
 }
 
-const boxesChecked = new Map();
-// a check never stops a process of the dev container's user (a test, a probe, an agent or a shell). A container that lacks a folder the box
-// mounts, or was made before the files that set it changed, is made again only when no such process runs in it. False tells the caller that
-// the probe cannot run there; when a process of the user is the reason, the answer is not kept, so a later check asks again
-export function ensureDevBox(box) {
-  // no probe runs in a container on Windows (see windowsRefusal), so none is made there
-  if (process.platform === 'win32') return false;
-  const key = JSON.stringify([box.top, box.mounts, settingsChangedAt(box.top)]);
-  if (boxesChecked.has(key)) return boxesChecked.get(key);
-  noteDevBox(box);
-  devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
-  let ids = devContainersOf(box.top);
-  let ok = true;
-  if (ids.length && !devBoxCurrent(box, ids[0])) {
-    if (userRunning(ids[0])) return false;
-    removeDevContainers(ids);
-    devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
-    ids = devContainersOf(box.top);
-    ok = ids.length > 0 && devBoxHolds(box, ids[0]);
-  }
-  boxesChecked.set(key, ok);
-  return ok;
-}
-
 // every folder the tool brings a dev container up for is noted on this machine, so that its container and images go once the folder is gone,
 // also a folder an agent made by hand and removed: the devcontainer CLI names an image after a hash of its folder, which cannot be read back
 function devBoxesDir(root) {
   return localDir(root, 'dev-boxes');
 }
 
-function noteDevBox(box) {
+export function noteDevBox(root, folder) {
   // a board that is gone gets no note again: writing one would bring its folders back after the removal
-  if (!box.root || !fs.existsSync(box.root)) return;
-  const file = path.join(devBoxesDir(box.root), `${createHash('sha256').update(box.top).digest('hex').slice(0, 32)}.json`);
+  if (!root || !fs.existsSync(root)) return;
+  const file = path.join(devBoxesDir(root), `${createHash('sha256').update(folder).digest('hex').slice(0, 32)}.json`);
   if (fs.existsSync(file)) return;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `${JSON.stringify({ folder: box.top })}\n`);
+    fs.writeFileSync(file, `${JSON.stringify({ folder })}\n`);
   } catch {}
 }
 
@@ -76,42 +52,6 @@ export function notedDevBoxes(root) {
       return [];
     }
   });
-}
-
-function upArgs(box) {
-  return ['--workspace-folder', box.top, ...box.mounts.flatMap((m) => ['--mount', `type=bind,source=${m},target=${m}`])];
-}
-
-function devBoxHolds(box, id) {
-  const seen = dockerSync(['inspect', '-f', '{{range .Mounts}}{{.Destination}}\n{{end}}', id], { encoding: 'utf8', timeout: 60000 });
-  const have = String(seen.stdout ?? '').split('\n');
-  return box.mounts.every((m) => have.includes(m));
-}
-
-function devBoxCurrent(box, id) {
-  if (!devBoxHolds(box, id)) return false;
-  const made = madeAt(id);
-  return made === null || made >= settingsChangedAt(box.top);
-}
-
-function madeAt(id) {
-  const r = dockerSync(['inspect', '-f', '{{.Created}}', id], { encoding: 'utf8', timeout: 60000 });
-  const t = Date.parse(String(r.stdout ?? '').trim().replace(/(\.\d{3})\d+Z$/, '$1Z'));
-  return Number.isNaN(t) ? null : t;
-}
-
-function settingsChangedAt(top) {
-  let newest = 0;
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else newest = Math.max(newest, fs.statSync(p).mtimeMs);
-    }
-  };
-  if (fs.existsSync(path.join(top, '.devcontainer'))) walk(path.join(top, '.devcontainer'));
-  if (fs.existsSync(path.join(top, '.devcontainer.json'))) newest = Math.max(newest, fs.statSync(path.join(top, '.devcontainer.json')).mtimeMs);
-  return newest;
 }
 
 // the container's own system (its init and its Docker) runs as root; the processes of its user do not
@@ -149,6 +89,7 @@ export function containersOf() {
       out.push({
         id,
         folder: JSON.parse(labels)?.['devcontainer.local_folder'] ?? null,
+        main: JSON.parse(labels)?.['minions.dev-box.main'] ?? null,
         binds: (JSON.parse(mounts) ?? []).filter((m) => m.Type === 'bind' && m.Source).map((m) => m.Source),
       });
     } catch {}

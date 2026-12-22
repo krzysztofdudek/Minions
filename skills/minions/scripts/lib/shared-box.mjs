@@ -2,14 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { devcontainerSync, dockerSync, userRunning } from './containers.mjs';
+import { devcontainerSync, dockerSync, noteDevBox, userRunning } from './containers.mjs';
 import { commonDir, topLevel, worktreeList } from './git.mjs';
 import { RUN_MARK, ownerLives, ownerOf, runMarkFor, signalMarked } from './marks.mjs';
 import { outsideFolders } from './runs.mjs';
 import { dirLock, insidePath, pidAlive, readJson, realpath } from './util.mjs';
 
 // one dev container serves every working copy of a repository that lies in the same folder. It is labelled as the dev container of that
-// folder, which outlives each copy: what removes the containers of a copy, or of a folder that is gone, leaves it alone
+// folder, which outlives each copy: what removes the containers of a copy, or of a folder that is gone, leaves it alone. A checkout that
+// cannot share (a clone, a copy in a folder that holds more than copies) has one of its own, labelled with its folder
 const FOLDER = 'devcontainer.local_folder';
 const MAIN = 'minions.dev-box.main';
 const CONTENT = 'minions.dev-box.content';
@@ -38,20 +39,42 @@ export function sharedPlace(dir) {
   return folder ? { here, main: main.path, folder, checkouts: [main.path, ...copies.map((x) => x.path)] } : null;
 }
 
+const SETTINGS = '.devcontainer';
+
 export function devContent(checkout) {
-  const top = path.join(checkout, '.devcontainer');
+  const top = path.join(checkout, SETTINGS);
+  const file = path.join(checkout, `${SETTINGS}.json`);
   const hash = createHash('sha256');
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((p, q) => (p.name < q.name ? -1 : 1))) {
-      const file = path.join(dir, e.name);
-      if (e.isDirectory()) walk(file);
-      else hash.update(JSON.stringify([path.relative(top, file).split(path.sep).join('/'), (fs.statSync(file).mode & 0o111) !== 0, fs.readFileSync(file, 'base64')]));
+      const at = path.join(dir, e.name);
+      if (e.isDirectory()) walk(at);
+      else hash.update(JSON.stringify([path.relative(top, at).split(path.sep).join('/'), (fs.statSync(at).mode & 0o111) !== 0, fs.readFileSync(at, 'base64')]));
     }
   };
-  if (!fs.existsSync(top)) return null;
-  walk(top);
+  if (fs.existsSync(top)) walk(top);
+  else if (fs.existsSync(file)) hash.update(fs.readFileSync(file));
+  else return null;
   return hash.digest('hex').slice(0, 32);
 }
+
+// an image holds no trace of these settings, so a checkout that names one is brought up from its own settings, in a container of its own
+const OUTSIDE_IMAGE = /"(dockerComposeFile|runArgs|workspaceMount)"\s*:/;
+
+function imageCarriesSettings(checkout) {
+  return [path.join(checkout, SETTINGS, 'devcontainer.json'), path.join(checkout, `${SETTINGS}.json`)]
+    .every((f) => !fs.existsSync(f) || !OUTSIDE_IMAGE.test(fs.readFileSync(f, 'utf8')));
+}
+
+function placeOf(dir, image) {
+  const here = realpath(topLevel(dir) ?? dir);
+  const shared = image && imageCarriesSettings(here) ? sharedPlace(dir) : null;
+  if (shared) return shared;
+  return { here, main: (topLevel(dir) && worktreeList(dir)[0]?.path) || here, folder: here, checkouts: [here] };
+}
+
+// where the notes and the lock of a repository's containers lie: its git folder, shared by its working copies; a folder with no git has one in the temporary folder
+const stateDir = (main) => commonDir(main) ?? path.join(os.tmpdir(), `minions-dev-box-${createHash('sha256').update(main).digest('hex').slice(0, 16)}`);
 
 const ask = (args) => {
   const r = dockerSync(args, { encoding: 'utf8', timeout: FIND_MS });
@@ -67,7 +90,19 @@ function boxesOf(place) {
 }
 
 // a run notes the container it is in under its own process number: between two of its commands no process of it runs there
-const usesDir = (place) => path.join(commonDir(place.main), 'minions-dev-box-uses');
+const usesDir = (place) => path.join(stateDir(place.main), 'minions-dev-box-uses');
+
+function notedRun(file, pid) {
+  const { run, owner } = readJson(file, null) ?? {};
+  return { run, owner, lives: owner ? ownerLives(owner) : pidAlive(Number(pid)) || null };
+}
+
+// whether a run noted in the container may still go, for what removes containers on the word of their folder alone
+export function usedByRun(main, id) {
+  const dir = fs.existsSync(main) ? usesDir({ main }) : null;
+  if (!dir || !fs.existsSync(dir)) return false;
+  return fs.readdirSync(dir).some((n) => n.startsWith(`${id}.`) && notedRun(path.join(dir, n), n.split('.')[1]).lives !== false);
+}
 
 function noteUse(place, id, pid, run) {
   const file = path.join(usesDir(place), `${id}.${pid}`);
@@ -82,7 +117,7 @@ const END_RUN = `i=0
 while :; do
   found=
   for f in /proc/[0-9]*/environ; do
-    grep -qazxF "SUITE_RUN=$1" "$f" 2>/dev/null || continue
+    grep -qazxF -e "SUITE_RUN=$1" -e "MINIONS_RUN=$1" "$f" 2>/dev/null || continue
     p=\${f#/proc/}
     kill -9 "\${p%/environ}" 2>/dev/null
     found=1
@@ -96,7 +131,7 @@ made=$(docker ps -a -q --filter "label=suite-run=$1" 2>/dev/null)
 [ -z "$made" ] || docker rm -f -v $made >/dev/null 2>&1
 made=$(docker images -a -q --filter "label=suite-run=$1" 2>/dev/null)
 [ -z "$made" ] || docker rmi -f $made >/dev/null 2>&1
-rm -rf "/tmp/minions-suite-$1" "/tmp/minions-machine-$1" || exit 2`;
+rm -rf "/tmp/minions-suite-$1" "/tmp/minions-machine-$1" "/tmp/minions-probe-$1" || exit 2`;
 
 const say = (line) => process.stderr.write(`${line}\n`);
 
@@ -116,14 +151,14 @@ function dropEndedUses(place, boxes) {
     const file = path.join(usesDir(place), n);
     const [id, pid] = n.split('.');
     const box = boxes.find((x) => x.id === id && x.running);
-    const { run, owner } = readJson(file, null) ?? {};
-    const lives = owner ? ownerLives(owner) : pidAlive(Number(pid)) || null;
+    const { run, owner, lives } = notedRun(file, pid);
     if (lives) continue;
     if (box && lives === null) {
       say(`cannot tell whether run ${run ?? `with the process number ${pid}`} still goes in the shared dev container: its processes are left alone`);
       if (owner) continue;
     }
-    if (box && lives === false && /^\d+-\d+$/.test(run ?? '') && !endRun(box, run)) continue;
+    // a test run's number, or the tag of a command that shows a defect
+    if (box && lives === false && /^(\d+-\d+|[a-z0-9]{12})$/.test(run ?? '') && !endRun(box, run)) continue;
     fs.rmSync(file, { force: true });
   }
 }
@@ -163,42 +198,50 @@ function devcontainer(args) {
   const mark = runMarkFor('');
   const r = devcontainerSync(args, { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, [RUN_MARK]: mark } });
   endClients(mark);
-  if (r.error || r.status !== 0) throw new Error(`the shared dev container could not be brought up${r.error ? `: ${r.error.message}` : ''}`);
+  if (r.error || r.status !== 0) throw new Error(`the dev container could not be brought up${r.error ? `: ${r.error.message}` : ''}`);
 }
 
 // the devcontainer command takes a feature kept beside the settings only from the folder it starts the container for, so the image is
-// built for the checkout, and the container of the shared folder starts from that image, which carries the settings
-function bringUp(place, content, folders) {
+// built for the checkout, and the container starts from that image, which carries the settings
+function bringUp(place, content, folders, fromImage) {
   const image = devImage(content);
-  if (dockerSync(['image', 'inspect', image], { stdio: 'ignore', timeout: FIND_MS }).status !== 0) devcontainer(['build', '--workspace-folder', place.here, '--image-name', image]);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-dev-box-'));
+  if (fromImage && dockerSync(['image', 'inspect', image], { stdio: 'ignore', timeout: FIND_MS }).status !== 0) devcontainer(['build', '--workspace-folder', place.here, '--image-name', image]);
+  const dir = fromImage ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-dev-box-')) : null;
   try {
-    const config = path.join(dir, 'devcontainer.json');
-    fs.writeFileSync(config, `${JSON.stringify({ image })}\n`);
+    const override = [];
+    if (dir) {
+      const config = path.join(dir, 'devcontainer.json');
+      fs.writeFileSync(config, `${JSON.stringify({ image })}\n`);
+      override.push('--override-config', config);
+    }
     const labels = [[FOLDER, place.folder], [MAIN, place.main], [CONTENT, content]].flatMap(([k, v]) => ['--id-label', `${k}=${v}`]);
     const mounts = folders.flatMap((f) => ['--mount', `type=bind,source=${f},target=${f}`]);
-    devcontainer(['up', '--workspace-folder', place.folder, '--override-config', config, ...labels, ...mounts]);
+    devcontainer(['up', '--workspace-folder', place.folder, ...override, ...labels, ...mounts]);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
 const outermost = (folders) => folders.filter((f, i) => folders.indexOf(f) === i && !folders.some((g) => g !== f && insidePath(f, g)));
 
-// Finds, starts or makes the dev container a checkout shares, and notes that `run`, whose process is `pid`, uses it; null when the checkout has its own.
+// Finds, starts or makes the dev container of a checkout, and notes that `run`, whose process is `pid`, uses it; null when the checkout has no
+// settings of one. `extra` are folders it must hold besides the board's, and `image` off brings it up from the checkout's own settings.
 // The caller removes the note when it is done.
-export function enterSharedBox({ dir, root, pid, run }) {
-  const place = sharedPlace(dir);
-  if (!place) return null;
+export function enterBox({ dir, root, pid, run, extra = [], image = true }) {
+  const place = placeOf(dir, image);
   const content = devContent(place.here);
   if (!content) return null;
-  const folders = outermost([place.folder, place.main, ...outsideFolders(root, place.here)]);
-  const needed = [path.join(place.here, '.git'), ...folders];
-  const release = dirLock(path.join(commonDir(place.main), 'minions-dev-box.lock'), {
+  const own = place.folder === place.here;
+  const fromImage = image && imageCarriesSettings(place.here);
+  const folders = outermost([place.folder, ...(own ? [] : [place.main]), ...outsideFolders(root, place.here), ...extra]);
+  const needed = [path.join(place.here, '.git'), ...folders].filter((f) => fs.existsSync(f));
+  fs.mkdirSync(stateDir(place.main), { recursive: true });
+  const release = dirLock(path.join(stateDir(place.main), 'minions-dev-box.lock'), {
     waitMs: null, staleMs: null, pidCheck: true,
-    onWait: (holder) => process.stderr.write(`waiting for the shared dev container, which another run brings up${holder ? ` (pid ${holder})` : ''}\n`),
+    onWait: (holder) => process.stderr.write(`waiting for the dev container, which another run brings up${holder ? ` (pid ${holder})` : ''}\n`),
   });
   try {
+    if (own) noteDevBox(root, place.here);
     const boxes = boxesOf(place);
     dropEndedUses(place, boxes);
     dropUnwanted(place, boxes);
@@ -209,15 +252,15 @@ export function enterSharedBox({ dir, root, pid, run }) {
     let box = find();
     if (box && !box.running) box.running = dockerSync(['start', box.id], { stdio: 'ignore', timeout: 120000 }).status === 0;
     if (box && !(box.running && sees(box, needed))) {
-      if (inUse(place, box)) throw new Error(`the shared dev container does not hold ${place.here} or a folder its tests need, but a run or a process of the dev container's user is in it: it is not made again until that ends`);
-      process.stderr.write(`the shared dev container does not hold ${place.here} or a folder its tests need: making it again\n`);
+      if (inUse(place, box)) throw new Error(`the dev container does not hold ${place.here} or a folder it needs, but a run or a process of the dev container's user is in it: it is not made again until that ends`);
+      process.stderr.write(`the dev container does not hold ${place.here} or a folder it needs: making it again\n`);
       remove(box);
       box = null;
     }
     if (!box) {
-      bringUp(place, content, folders);
+      bringUp(place, content, folders, fromImage);
       box = find();
-      if (!box?.running || !sees(box, needed)) throw new Error(`no running dev container holds this checkout, ${place.here}: its tests would run on another folder's copy of the code, so they do not run`);
+      if (!box?.running || !sees(box, needed)) throw new Error(`no running dev container holds this checkout, ${place.here}: what runs there would work on another folder's copy of the code, so it does not run`);
     }
     return { id: box.id, here: place.here, note: noteUse(place, box.id, pid, run) };
   } finally {

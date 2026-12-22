@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
 import { containersOf, devImageRefs, devImagesOf, notedDevBoxes, removeDevContainers, removeImages } from './containers.mjs';
+import { usedByRun } from './shared-box.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
@@ -242,6 +243,7 @@ export function containerLeftovers(ctx) {
   for (const c of containersOf()) {
     if (c.folder) {
       if (fs.existsSync(c.folder) || !(parents.has(path.dirname(c.folder)) || noted.has(c.folder))) continue;
+      if (c.main && usedByRun(c.main, c.id)) continue;
       out.push({ id: c.id, folder: c.folder, gone: true, dev: true });
       continue;
     }

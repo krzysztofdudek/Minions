@@ -9,7 +9,8 @@ import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
 import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
-import { devcontainerSync, ensureDevBox, imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
+import { dockerSync, imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
+import { enterBox } from './shared-box.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -58,7 +59,7 @@ const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 const TAGGED = 'tagged() { if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null && { p=${f#/proc/}; echo "${p%/environ}"; }; done; else ps -axEww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\'; fi; }';
 // a killed process can still run for a moment after the kill, so the run waits until each one it killed is gone or a zombie
 const STATE = 'state() { if [ -d /proc/self ]; then awk \'/^State:/ { print substr($2, 1, 1) }\' "/proc/$1/status" 2>/dev/null; else ps -o stat= -p "$1" 2>/dev/null | tr -d \' \' | cut -c1; fi; }';
-// no removal here: the run that started a probe removes the folder the probe made (removeProbeFolder), because a session's removal guard refuses a command as printed when it deletes
+// no removal here: the run that started a probe removes the folder the probe made (endProbeRun), because a session's removal guard refuses a command as printed when it deletes
 const REAP = `${TAGGED}; ${STATE}; killed=; i=0; while :; do now=$(tagged "$1"); for p in $killed; do s=$(state "$p"); if [ -n "$s" ] && [ "$s" != Z ]; then now="$now $p"; fi; done; [ -n "$now" ] || break; i=$((i+1)); [ "$i" -le 50 ] || break; for p in $now; do kill -9 "$p" 2>/dev/null; done; killed="$killed $now"; sleep 0.1; done`;
 
 // a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link.
@@ -148,20 +149,20 @@ export function commandInContainer(box, template) {
   return cmd.includes('$MINIONS_WS') ? `export MINIONS_WS="$PWD"; ${cmd}` : cmd;
 }
 
+// box: probeBox's, with the container `id` and the checkout `here` in it
 export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12)) {
   const folders = containerFolders(box, '$MINIONS_WS');
   const cmd = substitute(template, folders);
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
-  const mounts = box.mounts.map((m) => `--mount ${shq(`type=bind,source=${m},target=${m}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && cd "${folders.dir}" && exec ${limit}sh -c "$1"`;
-  // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there
-  // the container's /tmp is the machine's /tmp, so the run's own temporary folder is made there, and the run that started the probe removes it
+  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && cd "${folders.dir}" && exec ${limit}sh -c "$1"`;
+  // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there.
+  // The container serves other runs at the same moment, so only what carries the tag is ended
   const work = probeFolderOf(tag);
-  const into = `devcontainer exec --workspace-folder ${shq(box.top)}`;
+  const into = `devcontainer exec --container-id ${shq(box.id)}`;
   const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
   const temp = [`TMPDIR=${work}`, `TMP=${work}`, `TEMP=${work}`].map((kv) => `--remote-env ${shq(kv)} `).join('');
-  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || { echo ${shq(CONTAINER_FAILED)} >&2; exit ${CONTAINER_DOWN}; }; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
+  return `reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
 // dev-container probes are not supported on Windows, where a Linux container cannot hold a Windows checkout at its own path.
@@ -176,36 +177,44 @@ export const CONTAINER_FAILED = 'the dev container of this checkout could not be
 // the code a probe ends with when its dev container could not be brought up or made again: sysexits' EX_UNAVAILABLE. Not 125, which the Windows refusal ends with, and a refusal is a red probe
 export const CONTAINER_DOWN = 69;
 
-// the command a probe runs, and the folder its dev container holds for the probe, which the run that started it removes once the probe ends.
-// A probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 69, as when the container cannot be brought up
+// the command a probe runs, and what the run that started it ends once the probe has ended. Called by the process that runs the command:
+// the dev container is noted as used by it. A probe whose dev container cannot be had does not run: exit 69
 export function probeRun(box, cmd, env = {}, timeout, { waits = false } = {}) {
   if (process.platform === 'win32') return { cmd: windowsRefusal(), folder: null };
   if (waits) return { cmd: `echo ${shq(CONTAINER_WAITS)} >&2; exit 125`, folder: null };
-  if (ensureDevBox(box)) {
-    const tag = randomBase36(12);
-    return { cmd: containerCommand(box, cmd, env, timeout, tag), folder: { top: box.top, tag } };
+  const tag = randomBase36(12);
+  const failed = (why) => ({ cmd: `echo ${shq(CONTAINER_FAILED)} >&2; echo ${shq(why)} >&2; exit ${CONTAINER_DOWN}`, folder: null });
+  let entered;
+  try {
+    entered = enterBox({ dir: box.top, root: box.root, extra: box.mounts, pid: process.pid, run: tag });
+  } catch (e) {
+    return failed(e.message);
   }
-  return { cmd: `echo ${shq('the dev container of this checkout is out of date (it lacks a folder this probe needs, or was made before its settings changed) and could not be made again now: a process may be using it, or it could not be brought up')} >&2; exit ${CONTAINER_DOWN}`, folder: null };
+  if (!entered) return failed('the checkout has no settings of a dev container');
+  return { cmd: containerCommand({ ...box, id: entered.id, here: entered.here }, cmd, env, timeout, tag), folder: { id: entered.id, tag, note: entered.note } };
 }
 
 export function probeCommand(box, cmd, env = {}, timeout) {
   return probeRun(box, cmd, env, timeout).cmd;
 }
 
-// the run removes the folder through the container, after the probe and its processes have ended; the removal is the tool's own, not a command an agent types
-export function removeProbeFolder({ top, tag }) {
-  const r = devcontainerSync(['exec', '--workspace-folder', top, 'rm', '-rf', '--', probeFolderOf(tag)], { encoding: 'utf8', timeout: 120000 });
+// the run removes the folder through the container, after the probe and its processes have ended; the removal is the tool's own, not a command an agent types.
+// The note goes last: while it stays, the next run ends what this one left
+export function endProbeRun({ id, tag, note }) {
+  const r = dockerSync(['exec', id, 'rm', '-rf', '--', probeFolderOf(tag)], { encoding: 'utf8', timeout: 120000 });
   if (r.error || r.status !== 0) throw new Error((r.error?.message || r.stderr || `exit ${r.status}`).trim());
+  fs.rmSync(note, { force: true });
 }
 
-// the command of a probe that runs in a check copy: the copy's own folder is its dev container's folder, so the box is found only once that folder exists
-export function copyProbeRun(probeOnCopy, wt, options) {
-  const box = probeBox(probeOnCopy.root, wt, probeOnCopy.probes, { container: probeOnCopy.container !== false, ...options });
-  return box ? probeRun(box, probeOnCopy.cmd, probeOnCopy.env, probeOnCopy.timeout, { waits: !!probeOnCopy.waits }) : null;
+// the command of a probe that runs in a dev container. A check copy's folder exists only once the process that runs the probe made it,
+// so the box is found there, for a copy and for a checkout alike
+export function boxedProbeRun(spec, dir, options) {
+  const box = probeBox(spec.root, dir, spec.probes, { container: spec.container !== false, ...options });
+  return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits }) : null;
 }
 
-export function copyProbeCommand(probeOnCopy, wt, options) {
-  return copyProbeRun(probeOnCopy, wt, options)?.cmd ?? null;
+export function boxedProbeCommand(spec, dir, options) {
+  return boxedProbeRun(spec, dir, options)?.cmd ?? null;
 }
 
 export function exclusiveLockDir(name) {
@@ -396,8 +405,8 @@ export async function execMain(arg, parent = null) {
     }
   }
   let probeFolder = spec.probeFolder ?? null;
-  if (copy && spec.probeOnCopy) {
-    const run = copyProbeRun(spec.probeOnCopy, copy.wt);
+  if (spec.boxed) {
+    const run = boxedProbeRun(spec.boxed, copy ? copy.wt : spec.cwd);
     if (run) {
       spec.cmd = run.cmd;
       probeFolder = run.folder;
@@ -483,7 +492,7 @@ export async function execMain(arg, parent = null) {
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
   if (probeFolder) {
     try {
-      removeProbeFolder(probeFolder);
+      endProbeRun(probeFolder);
     } catch (err) {
       fs.writeSync(fd, `minions: could not remove the folder ${probeFolderOf(probeFolder.tag)} of the probe in its dev container: ${err.message}\n`);
     }
@@ -558,9 +567,8 @@ function batchWorktree(ctx, o, top) {
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
 }
 
-// the folder of a check copy does not exist where the run is set up, and a dev container is found from a folder that exists: so the
-// process that runs the probe makes the folder (execMain) and finds the container there, from what it is given here
-function copyProbe(ctx, o, waits = false) {
+// the process that runs the probe (execMain) finds or makes its dev container, from what it is given here
+function boxedProbe(ctx, o, waits = false) {
   const env = Object.fromEntries(Object.entries(inherited(ctx)).filter(([k, v]) => /^MINIONS_/.test(k) && v != null));
   return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout, waits, container: probeContainer(ctx) };
 }
@@ -585,7 +593,7 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, suite, probeOnCopy, probeFolder, outcomes }) {
+function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, suite, boxed, outcomes }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -593,7 +601,7 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, su
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, probeOnCopy, probeFolder, suite, outcomes }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, boxed, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
@@ -648,11 +656,9 @@ export function runCommand(ctx, o) {
   const runDir = copy ? copy.wt : cwd;
   const box = o.check === 'probe' && !copy ? probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
   const waits = probeWaits(ctx, o, { top, box, copy });
-  const run = box ? probeRun(box, o.cmd, inherited(ctx), o.timeout, { waits }) : null;
-  const cmd = run ? run.cmd : commandOf(ctx, o, runDir);
-  const probeFolder = run?.folder ?? undefined;
+  const cmd = commandOf(ctx, o, runDir);
   const outcomes = readerFor(ctx, o);
-  const onCopy = copy && o.check === 'probe' ? copyProbe(ctx, o, waits) : undefined;
+  const boxed = o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits) : undefined;
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -664,7 +670,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -686,7 +692,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes });
+    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, boxed, suite, outcomes });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -744,7 +750,7 @@ export function runTogether(ctx, jobs, limit) {
     const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
     const waits = probeWaits(ctx, o, { top, box, copy });
     return {
-      o, alone: !!alone, top, copy, box, waits, probeOnCopy: copy && o.check === 'probe' ? copyProbe(ctx, o, waits) : undefined,
+      o, alone: !!alone, top, copy, waits, boxed: o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits) : undefined,
       commit: top ? head(top) : null,
       dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
@@ -752,12 +758,6 @@ export function runTogether(ctx, jobs, limit) {
       result: path.join(runsDir, `.x-${token}-${i}.result.json`),
     };
   });
-  const made = new Set();
-  for (const x of prepared) {
-    if (!x.box || x.waits || made.has(JSON.stringify([x.box.top, x.box.mounts]))) continue;
-    made.add(JSON.stringify([x.box.top, x.box.mounts]));
-    ensureDevBox(x.box);
-  }
   const many = path.join(runsDir, `.x-${token}.json`);
   try {
     return together(ctx, prepared, limit, many);
@@ -771,10 +771,9 @@ export function runTogether(ctx, jobs, limit) {
 function together(ctx, prepared, limit, many) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
-    const run = x.box ? probeRun(x.box, x.o.cmd, inherited(ctx), x.o.timeout, { waits: x.waits }) : null;
-    const cmd = run ? run.cmd : commandOf(ctx, x.o, dir);
+    const cmd = commandOf(ctx, x.o, dir);
     fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, probeOnCopy: x.probeOnCopy, probeFolder: run?.folder ?? undefined, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
+    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, boxed: x.boxed, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
   });
   writeJson(many, { limit: Math.max(1, limit), parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   ctx.beforeWait?.();
