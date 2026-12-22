@@ -751,9 +751,13 @@ export class Board {
     return this.batchReviews(b).find((r) => !r.verdict) ?? null;
   }
 
+  isOpenReview(r) {
+    const batch = this.batches.get(r.batch);
+    return !r.verdict && (r.kind !== 'batch' || (!!batch && this.isOpenBatch(batch)));
+  }
+
   openReviews() {
-    const open = new Set(this.openBatches().map((x) => x.id));
-    return [...this.reviews.values()].filter((r) => !r.verdict && (r.kind !== 'batch' || open.has(r.batch)));
+    return [...this.reviews.values()].filter((r) => this.isOpenReview(r));
   }
 
   landCheckName() {
