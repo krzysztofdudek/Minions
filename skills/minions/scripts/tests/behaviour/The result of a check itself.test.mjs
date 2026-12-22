@@ -38,7 +38,7 @@ test('a run of a check records each result its reader lists as passed, failed or
   assert.match(e.ok(['show', 'R2']), /^result fast: failed$/m);
 }));
 
-test('a check that could not start or was cut off at its time limit has no result under its own name', withEnv({}, (e) => {
+test('a check that could not start or was cut off at its time limit has no result under its own name', { skip: process.platform === 'win32' && 'cmd.exe exits 1 for a missing program, as a failed check does' }, withEnv({}, (e) => {
   board(e, ['--check', 'gone=no-such-program-here --all', '--check', 'long=node -e "setTimeout(() => {}, 60000)"']);
   e.ok(['set', 'checks.long.timeout', '1', ...words]);
   assert.equal(run(e, 'gone').own, undefined);
@@ -75,7 +75,7 @@ test('a command kept in the record is refused as the proof of a requirement, and
   assert.doesNotMatch(shown, /command that runs only/);
 }));
 
-test('a check whose command cannot start holds the work as not run with its reason and sends no batch back, and the work lands once it can', withEnv({}, (e) => {
+test('a check whose command cannot start holds the work as not run with its reason and sends no batch back, and the work lands once it can', { skip: process.platform === 'win32' && 'cmd.exe exits 1 for a missing program, as a failed check does' }, withEnv({}, (e) => {
   const tool = path.join(e.base, 'the-checker');
   e.board('a shop', ['--check', `fast="${tool}"`]);
   const no = e.card('the page opens');

@@ -10,9 +10,7 @@ function landCard(e, no, change) {
   return { batch, out: e.run(['report', batch, '--done', 'all'], { cwd: wt }).all, wt };
 }
 
-const targetRuns = (e) => e.events().filter((x) => x.do === 'run' && x.where === 'target');
-
-test('a check that cannot start, on the merge as on the target, holds the batch as not run: it is never the batch\'s fault, and no defect is filed for it', withEnv({}, (e) => {
+test('a check that cannot start, on the merge as on the target, holds the batch as not run: it is never the batch\'s fault, and no defect is filed for it', { skip: process.platform === 'win32' && 'cmd.exe exits 1 for a missing program, as a failed check does' }, withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=minions-no-such-tool-anywhere']);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   const b1 = landCard(e, 1, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '1: menu'));
