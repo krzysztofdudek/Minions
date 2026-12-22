@@ -99,6 +99,32 @@ jobs:
         with:
           name: junit-law
           path: ${{ runner.temp }}/law-results/
+  # The one job that asks GitHub itself: it holds the simulated gh of the tests to the real one, on this repository's finished runs and only reading.
+  # Its token can write nothing.
+  contracts:
+    name: test (ubuntu-latest, 22, contracts)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir test-results
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MINIONS_REAL_GITHUB: '1'
+        run: node --test --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-contracts.xml skills/minions/scripts/tests/contracts/github/github.test.mjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-contracts
+          path: test-results/
   # Every push to next and every pull request is tested on Linux only, with Node 22. The jobs below that test Node 20, macOS and Windows run on a push to
   # main, the release run, and on a run started by hand; scripts/fetch-junit.mjs refuses a release run that lacks one of the jobs, told by its name.
   # They run the tests on the runner itself: the Linux dev container cannot run on macOS or Windows.
