@@ -240,6 +240,7 @@ test('a moved requirement arrives with the owner\'s words and the day he agreed 
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[run] the total is the sum', '--words', 'every invoice adds up, I want that']);
   e.ok(['probe', '1', '--test', 'a total of two lines', '--criterion', '1']);
   e.ok(['add', 'totals are bold', '--kind', 'requirement', '--plain', 'The total stands out.', '--c', '[see] the total is bold', '--words', 'bold totals please, always']);
+  e.ok(['edit', '2', '--difficulty', 'hard', '--area', 'print']);
   e.ok(['tick', '2', '--words', 'seen it']);
   e.ok(['release', '0.1.0', '--write', '--words', 'release it']);
   e.older(['add', 'a rounding bug', '--kind', 'defect', '--from', '1', '--plain', 'Totals round twice.', '--words', 'w', '--probe', cmd]);
@@ -258,6 +259,7 @@ test('a moved requirement arrives with the owner\'s words and the day he agreed 
   assert.equal(show(1).match(/^ordered by: .*$/m)[0], agreed.replace(/\d{4}-\d\d-\d\d/, '2026-11-03'));
   assert.match(show(1), /a total of two lines/);
   assert.match(show(2), /^first worked in: 0\.1\.0, on the board it moved from$/m);
+  assert.match(show(2), / · difficulty hard · .*area print · /);
   const defect = e.json(['list', 'cards'], { cwd: neu });
   assert.ok(defect);
   const moved = fs.readFileSync(path.join(neu, '.minions', 'events', fs.readdirSync(path.join(neu, '.minions', 'events'))[0]), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));

@@ -19,7 +19,7 @@ import { cmdMove } from './reqmove.mjs';
 import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
-const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels', 'changed'];
+const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels', 'changed', 'difficulty', 'area'];
 const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
@@ -119,6 +119,8 @@ export function fileText(b, card, version = card.firstVersion) {
     ...linkLines(b, card, heldBy(b)),
     ...(travels.length ? [`travels: ${travels.join(' ')}`] : []),
     ...(changedSinceAgreed(card) ? ['changed: since agreed'] : []),
+    ...(card.difficulty !== 'ordinary' ? [`difficulty: ${card.difficulty}`] : []),
+    ...(card.area ? [`area: ${card.area}`] : []),
   ];
   const out = ['---', ...head, '---'];
   const section = (name, body) => out.push('', `## ${name}`, '', body);
