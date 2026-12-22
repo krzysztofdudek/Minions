@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from '../helpers.mjs';
+import { withEnv } from '../board.mjs';
 import { world } from '../sync-kit.mjs';
 
 test('on another machine show of the card names the machine that holds the log and the day it goes', withEnv({ git: false }, (e) => {
