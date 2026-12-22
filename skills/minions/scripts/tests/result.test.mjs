@@ -31,7 +31,7 @@ test('--result is merge, show or record; --on goes with record; a batch never mi
   assert.match(e.run(['edit', '2', '--result', 'merge', '--by', 'agentA']).err, /changing where the result of card 2 goes is the console's: this call comes from agentA/);
 }));
 
-test('show: the work is kept on a branch the card names, nothing is merged and no landing check runs; a report with nothing to look at is refused; someone not the author, and the owner for his criterion, finish it; done removes the branch unless the console keeps it', withEnv({}, (e) => {
+test('show: no branch is made for the work, nothing is merged and no landing check runs; a report with nothing to look at is refused; someone not the author, and the owner for his criterion, finish it; his look and tick close the card', withEnv({}, (e) => {
   setup(e, 'node -e "process.exit(1)"');
   e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--c', '[owner] I like it', '--words', 'w']);
   const tip = git(e.dir, 'rev-parse', 'main');
