@@ -393,9 +393,9 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
   });
 }
 
-const TOOL_SOURCE = /skills[\\/]minions[\\/]scripts[\\/](?:lib|page)(?![\w.-])/;
+const TOOL_SOURCE = /skills[\\/]minions[\\/]scripts[\\/]lib(?![\w.-])/;
 
-// a probe that reads or slices the tool's own lib or page folder breaks at every refactor of it, while what people see stays right
+// a probe that reads or slices the tool's own lib folder breaks at every refactor of it, while what people see stays right
 export function readsToolSource(root, cmd) {
   const texts = [String(cmd)];
   for (const f of probeFiles(root, cmd)) {
@@ -408,7 +408,7 @@ export function readsToolSource(root, cmd) {
 
 export function toolSourceRefusal() {
   return new Refusal(
-    "the probe reads a file of the tool's own source (skills/minions/scripts/lib or skills/minions/scripts/page): a refactor of the tool fails it while what people see stays right, so a probe drives a command of the tool instead",
+    "the probe reads a file of the tool's own source (skills/minions/scripts/lib): a refactor of the tool fails it while what people see stays right, so a probe drives a command of the tool instead",
     'do: write the probe to run a command of the tool, then record it again',
   );
 }
