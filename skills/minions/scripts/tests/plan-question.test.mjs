@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv, readSpec, pagePiece } from './helpers.mjs';
-import { PAGE_FILE } from '../lib/server.mjs';
-import { hubPage, HUB_PAGE } from '../lib/hub.mjs';
+import { withEnv, readSpec } from './helpers.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 // cards a worker files are findings, and a finding carries no release tag, so the cards of a branch are filed by the board's lead session
@@ -64,29 +62,6 @@ test('picking an option accepts exactly the cards it named when it was asked, an
   assert.deepEqual([2, 3, 4, 5].map(col), ['ready', 'ready', 'ready', 'ideas']);
 }));
 
-test('the question stage of the hub opens a branch in place, with a link to its tag on the board\'s wall', withEnv({ git: false }, (e) => {
-  board(e);
-  ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
-  const look = e.json(['show', 'Q1']).parts.look;
-  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many ?? `${one}s`}`;
-  const lookItem = new Function('esc', 'plural', `${pagePiece(source, 'lookItem')}\nreturn lookItem;`)(esc, plural);
-  const html = lookItem(look[0], { boardUrl: '/b/x/' }, () => '');
-  assert.match(html, /<details open>/);
-  assert.match(html, /The branch release:0\.2/);
-  assert.match(html, /4 cards · 1 already accepted/);
-  for (const n of [1, 2, 3, 4]) assert.match(html, new RegExp(`data-k="look-card-${n}"`));
-  assert.match(html, /href="#\/b\/x\/wall\?open=tag:release:0\.2"/);
-  const changes = lookItem(look[1], {}, () => '');
-  assert.match(changes, /What changed on the board/);
-  assert.match(changes, /4 cards changed since the board started/);
-  assert.match(changes, /href="#\/wall"/);
-  assert.ok(hubPage('t').includes('function lookItem('), 'the hub page carries it');
-  assert.doesNotMatch(fs.readFileSync(PAGE_FILE, 'utf8'), /function lookItem\(/, 'the board page has no question stage');
-  assert.match(pagePiece(source, 'lookHtmlOf'), /lookItem\(l, w, exUrl\)/);
-}));
-
 test('the skill and the spec say how a plan made without the owner is closed', () => {
   const root = new URL('../../../../', import.meta.url);
   const skill = fs.readFileSync(new URL('skills/minions/references/Shaping the board.md', root), 'utf8');
@@ -97,5 +72,4 @@ test('the skill and the spec say how a plan made without the owner is closed', (
   const spec = readSpec();
   assert.match(spec, /`plan:<tag>`, a tag's cards, or `plan-changes`/);
   assert.match(spec, /picking the option accepts exactly those: a card filed after that is not let in by it/);
-  assert.match(spec, /a branch \(`--look plan:<tag>`\) and the changes \(`--look plan-changes`\) open in place/);
 });

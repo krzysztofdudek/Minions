@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { makeServer, listenFree } from '../lib/server.mjs';
 import { withEnv, SCRIPT, stopServer, track } from './helpers.mjs';
 
 function startServer(e, extra = []) {
@@ -33,11 +34,11 @@ function request(url, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-test('the board page cannot be framed by a page of another site', withEnv({ git: false }, async (e) => {
+test("an answer of a board's server cannot be framed by a page of another site", withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const { child, url } = await startServer(e);
   try {
-    const res = await request(url);
+    const res = await request(new URL('state', url));
     assert.equal(res.status, 200);
     const xfo = String(res.headers['x-frame-options'] ?? '').toLowerCase();
     const csp = String(res.headers['content-security-policy'] ?? '').toLowerCase();
@@ -75,14 +76,19 @@ test('host forms, cross-site reads and exhibits: what the server refuses and how
       assert.equal(r.headers['x-content-type-options'], 'nosniff', f);
       if (!f.endsWith('.svg')) assert.equal(r.headers['content-type'], 'application/octet-stream', f);
     }
-    const page = await request(url);
-    const token = page.body.match(/name="minions-token" content="([a-z0-9]+)"/)[1];
-    const viaQuery = await request(new URL(`act?token=${token}`, url), { method: 'POST', headers: { 'content-type': 'application/json', cookie: `token=${token}` }, body: JSON.stringify({ do: 'engine', on: false }) });
-    assert.equal(viaQuery.status, 403);
-    const foreign = await request(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: 'null' }, body: JSON.stringify({ do: 'engine', on: false }) });
-    assert.equal(foreign.status, 403);
   } finally {
     await stopServer(e, child);
+  }
+  const { server, token } = makeServer(e.dir);
+  const own = `http://127.0.0.1:${await listenFree(server, '127.0.0.1', 0)}/`;
+  try {
+    const viaQuery = await request(new URL(`act?token=${token}`, own), { method: 'POST', headers: { 'content-type': 'application/json', cookie: `token=${token}` }, body: JSON.stringify({ do: 'engine', on: false }) });
+    assert.equal(viaQuery.status, 403);
+    const foreign = await request(new URL('act', own), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: 'null' }, body: JSON.stringify({ do: 'engine', on: false }) });
+    assert.equal(foreign.status, 403);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
   }
   assert.ok(!e.events().some((x) => x.do === 'seen' && x.via === 'board'));
 }));

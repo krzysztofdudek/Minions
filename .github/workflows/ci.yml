@@ -17,7 +17,7 @@ env:
 jobs:
   # Each job writes the JUnit report of its tests into test-results/ and keeps it as an artifact whose name starts with junit-: scripts/fetch-junit.mjs
   # fetches the reports of a commit's push run on main. Node writes a report only into a folder that exists, so each job makes that folder first.
-  # Linux runs the tests in the dev container through scripts/test.sh, as on a developer's machine: its browser tests need the Playwright and Chromium the dev container installs.
+  # Linux runs the tests in the dev container through scripts/test.sh, as on a developer's machine.
   # Each dev container job runs the files of its shard, cut by scripts/Shard tests.mjs from the times in scripts/Test times per file.csv.
   dev-container:
     name: test (ubuntu-latest, dev container, ${{ matrix.shard }})
