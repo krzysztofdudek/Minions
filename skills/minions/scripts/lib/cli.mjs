@@ -4,7 +4,7 @@ import { Ctx, ownName } from './context.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
-const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs'];
+const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs', './hook.mjs'];
 // the engine and a server write through their own process; the copy check is for the commands an agent or a person runs beside them
 const OWN_WRITERS = new Set(['_engine', 'serve']);
 
@@ -114,6 +114,8 @@ export function cli(argv, { cwd, env, stdin }) {
       loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);
       loadedModule('./watch.mjs').noteLook(ctx, command);
+      // --json is read by a program, which the page would break
+      if (!ctx.json && !OWN_WRITERS.has(command) && !command.startsWith('_')) loadedModule('./hook.mjs').pageAfterSummary(ctx);
     }
     const result = spec.run(ctx);
     if (typeof result?.then === 'function') return result.then(finish, fail);

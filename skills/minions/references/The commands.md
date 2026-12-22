@@ -1343,11 +1343,12 @@ Console. Removes the checkouts and branches of finished batches. Run it when `do
 
 #### `hook`
 
-The platform. What a platform's session start runs to print the board's state. The plugin sets it up; do not run it by hand. It never fails a session, and prints nothing when there is no board.
+The platform. What a platform's session start runs to print the board's state, and what it runs when it announces a summary of its conversation. The plugin sets it up; do not run it by hand. It never fails a session, and prints nothing when there is no board.
 
-`minions hook session-start --platform <claude|codex|copilot|cursor|antigravity>`
+`minions hook session-start|summary --platform <claude|codex|copilot|cursor|antigravity>`
 
-- `session-start`: the one hook. It reads the platform's JSON on standard input and prints that platform's JSON.
+- `session-start`: reads the platform's JSON on standard input and prints that platform's JSON.
+- `summary`: prints nothing and marks the board's console as summarised, so its next command prints the state first.
 - `--platform <…>`: the platform whose envelope it prints.
 
 ### Set up and close
