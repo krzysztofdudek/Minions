@@ -45,6 +45,19 @@ export function servesOf(batch, extra = null) {
   return out;
 }
 
+// The commits of a batch the target is meant to hold: those the landing made, else those of the last report that names any. Earlier ones are replaced.
+export function standingCommits(batch) {
+  const named = [batch.landed?.commits, ...[...(batch.reports ?? [])].reverse().map((r) => r.commits)].find((m) => m && Object.values(m).some((list) => list.length));
+  const out = new Map();
+  for (const [id, list] of Object.entries(named ?? {})) {
+    for (const sha of list) {
+      if (!out.has(sha)) out.set(sha, new Set());
+      out.get(sha).add(id);
+    }
+  }
+  return out;
+}
+
 // a report made before the record kept commits tells its work only by the card numbers its commits start with
 export function keptCommits(batch) {
   return (batch.reports ?? []).some((r) => r.commits) || !!batch.landed?.commits;
