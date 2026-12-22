@@ -1248,7 +1248,7 @@ Then `minions use gpu -- <command>` on any of them, or on the host, runs one com
 
 #### `runner`
 
-Console. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
+His words to choose a preset; anyone runs `runner test`. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
 
 ```
 minions runner preset t3-workflow [--role <role>]
@@ -1359,7 +1359,7 @@ In a linked worktree whose main checkout holds a record, `init` is refused. Make
 
 #### `set`
 
-His words for `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console's for every other key, and the free keys [The settings](<The settings.md>) names are anyone's. Changes one setting; use it when he changes one, or for a free key when the work needs it. `minions config` lists every setting in force.
+His words for every key but the pace of work and `product`, which anyone sets ([The settings](<The settings.md>) names them). Changes one setting; use it when he changes one, or for a pace setting when the work needs it. `minions config` lists every setting in force.
 
 `minions set <key> <value>`
 
