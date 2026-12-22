@@ -708,8 +708,10 @@ export function batchLine(ctx, x) {
 }
 
 function placesLines(p) {
-  if (!p.files.length) return ['places: none yet'];
-  return [`places: ${plural(p.files.length, 'file')}, changed by the commits of ${p.cards.length === 1 ? 'card' : 'cards'} ${p.cards.join(' ')}`, ...p.files.map((f) => `  ${f}`)];
+  const of = (cards) => `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}`;
+  const unread = p.unread ? [`places: unread, git could not read the commits of ${of(p.unreadCards)}: ${p.unread}`] : [];
+  if (!p.files.length) return p.unread ? unread : ['places: none yet'];
+  return [...unread, `${p.unread ? 'places git could read' : 'places'}: ${plural(p.files.length, 'file')}, changed by the commits of ${of(p.cards)}`, ...p.files.map((f) => `  ${f}`)];
 }
 
 function logLine(log) {
