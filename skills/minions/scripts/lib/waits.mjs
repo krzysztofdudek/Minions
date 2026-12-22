@@ -1,3 +1,4 @@
+import { agentLogPath } from './logs.mjs';
 import fs from 'node:fs';
 import { liveAgent } from './moves.mjs';
 import { reportInFlight, landingRuns } from './batches.mjs';
@@ -69,7 +70,7 @@ function silentAgents(ctx, b, nowMs) {
     // a command that waits for or uses a resource of this machine writes to no file while it waits: the table shows it at work
     const rv = b.reviews.get(a.ref);
     if ([x?.worktree, rv?.worktree].some((dir) => folderHolds(ctx.env, dir).length)) continue;
-    const signs = [Date.parse(a.at), mtime(ctx.local('agents', `A${a.first}.log`))];
+    const signs = [Date.parse(a.at), mtime(agentLogPath(ctx.root, a))];
     if (x) {
       signs.push(Date.parse(x.lastEventAt ?? x.at));
       if (x.worktree && !x.here) signs.push(checkoutSign(x.worktree));

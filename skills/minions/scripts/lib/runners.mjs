@@ -1,3 +1,4 @@
+import { agentLogPath, agentText, logPath } from './logs.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -192,10 +193,7 @@ export function openRun(reader, text) {
 export function stopRun(ctx, a) {
   const runner = runnerOf(ctx.board(), a.role);
   if (!runner?.stop) return null;
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
+  const text = agentText(ctx.root, a);
   const run = openRun(runner.output, text);
   if (!run) return null;
   const argv = buildArgv(runner.stop, { run });
@@ -203,7 +201,7 @@ export function stopRun(ctx, a) {
   const launch = launchSpec(argv, env);
   const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, encoding: 'utf8', timeout: 30000, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
   const ok = !r.error && r.status === 0;
-  if (ok) fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ runId: run, status: 'cancelled', error: 'stopped by Minions' })}\n`);
+  if (ok) fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ runId: run, status: 'cancelled', error: 'stopped by Minions' })}\n`);
   return { run, ok };
 }
 
@@ -244,10 +242,7 @@ function openRunOf(ctx, a) {
 function runOfAgent(ctx, a, pick) {
   const runner = runnerOf(ctx.board(), a.role);
   if (!runner || !usesWorkflows(runner.cmd)) return null;
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
+  const text = agentText(ctx.root, a);
   return pick(runner.output, text) ?? null;
 }
 
@@ -271,7 +266,7 @@ function outlivesLimit(ctx, a, runner) {
     return false;
   }
   outliving.set(a.id, now);
-  const log = ctx.local('agents', `A${a.first}.log`);
+  const log = agentLogPath(ctx.root, a);
   let text = '';
   try {
     text = readText(log);
@@ -380,7 +375,7 @@ function recordStop(ctx, a, part, pid, why, under) {
   // the moment of a stop is the real one: a test that moves the tool's clock must not move the stops it writes
   const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date(realMs()).toISOString() })}\n`;
   try {
-    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), line);
+    fs.appendFileSync(agentLogPath(ctx.root, a), line);
   } catch {}
   const shared = stopsFile();
   if (shared) {
@@ -443,7 +438,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
   const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
-    const log = path.join(dir, `A${no}.log`);
+    const log = logPath(ctx.root, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
     const agent = `${writerId(ctx.root)}-A${no}`;
     const text = prompt.replaceAll(AGENT_TOKEN, `A${no}`);
@@ -514,10 +509,7 @@ const RESUMED = '{"minions":"resume",';
 
 // what the agent's log holds since its last resume: a stop or a pause before it belongs to the wait that was lost
 function sinceResume(ctx, a) {
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
+  const text = agentText(ctx.root, a);
   const at = text.lastIndexOf(RESUMED);
   return at < 0 ? text : text.slice(at);
 }
@@ -544,10 +536,7 @@ export const START_MESSAGE = 'Minions here. The board was stopped while you work
 export function agentThread(ctx, a) {
   const runner = runnerOf(ctx.board(), a.role);
   if (!runner || !isT3Runner(runner.cmd)) return null;
-  let text = '';
-  try {
-    text = readText(ctx.local('agents', `A${a.first}.log`));
-  } catch {}
+  const text = agentText(ctx.root, a);
   return threadOfLog({ ...process.env, ...ctx.env }, runner, text);
 }
 
@@ -565,7 +554,7 @@ export function stopNotice(ctx) {
 function tellThread(ctx, a, thread, message, what) {
   const r = t3(['thread', 'send', thread, '-', '--json'], { ...process.env, ...ctx.env }, message);
   try {
-    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ minions: what, agent: `A${a.first}`, thread, sent: r.ok, said: r.ok ? undefined : r.said.split('\n')[0], at: new Date(realMs()).toISOString() })}\n`);
+    fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ minions: what, agent: `A${a.first}`, thread, sent: r.ok, said: r.ok ? undefined : r.said.split('\n')[0], at: new Date(realMs()).toISOString() })}\n`);
   } catch {}
   return r;
 }
@@ -589,18 +578,16 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   const spec = readJson(specFile, null);
   if (!spec?.log || !spec?.result) return null;
   const env = { ...process.env, ...ctx.env };
-  let text = '';
-  try {
-    text = readText(spec.log);
-  } catch {}
+  const text = agentText(ctx.root, a);
   const thread = threadOfLog(env, runner, text);
   if (!thread || threadInfo(env, thread).state !== 'found') return null;
   stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
   const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
   const { cmd, ...kept } = spec;
-  writeJson(specFile, { ...kept, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
+  const log = agentLogPath(ctx.root, a);
+  writeJson(specFile, { ...kept, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
   fs.rmSync(spec.result, { force: true });
-  fs.appendFileSync(spec.log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
+  fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
   const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
   child.unref();
   return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
@@ -635,7 +622,7 @@ export function resumeTold(ctx, a, told, batch) {
   }
   const dir = ownerOnlyDir(ctx.local('agents'));
   const no = a.first;
-  const log = path.join(dir, `A${no}.log`);
+  const log = logPath(ctx.root, `A${no}.log`);
   const result = path.join(dir, `A${no}.result.json`);
   const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
   const where = batch.worktree && fs.existsSync(batch.worktree) ? batch.worktree : ctx.root;
@@ -664,7 +651,7 @@ export function resumeStopped(ctx, a) {
 // written into the agent's log before its stop, so its end reads as a pause, which uses up no attempt
 export function markPaused(ctx, a, { soft = false } = {}) {
   try {
-    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ minions: 'pause', agent: `A${a.first}`, at: new Date(realMs()).toISOString(), ...(soft ? { soft: true } : {}) })}\n`);
+    fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ minions: 'pause', agent: `A${a.first}`, at: new Date(realMs()).toISOString(), ...(soft ? { soft: true } : {}) })}\n`);
   } catch {}
 }
 
@@ -690,8 +677,8 @@ export function reconcileAgents(ctx) {
     if (res) {
       const runner = runnerOf(b, a.role);
       if (res.timedOut && outlivesLimit(ctx, a, runner)) continue;
-      const spec = readJson(specFile, null) ?? { log: ctx.local('agents', `A${a.first}.log`) };
-      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
+      const spec = readJson(specFile, null) ?? { log: agentLogPath(ctx.root, a) };
+      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? agentLogPath(ctx.root, a), runnerOf(b, a.role)) : null;
       // an agent a stop asked to end ends its turn as it was told, without a report: that end is the stop's, not a finished attempt
       const paused = pausedByTool(ctx, a) && (res.exit !== 0 || !leftWork(b, a));
       const state = res.timedOut ? 'timeout' : limit ? 'limit' : paused ? 'paused' : res.exit === 0 ? 'done' : stoppedByTool(ctx, a) || resumeRefused(ctx, a, res) ? 'lost' : 'failed';
