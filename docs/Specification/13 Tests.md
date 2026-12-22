@@ -34,6 +34,7 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 - `known-place` refuses a file under `tests/` that none of these folders takes.
 
 A new test goes straight into its folder. The rules hold only there, so a file takes them on when it moves in, and the files left in `tests/` itself are the ones not moved yet.
+
 An area of the tool, `lib/<area>/`, meets what lies outside it through ports. Three rules hold its borders:
 
 - `port-has-two-sides`: a port `lib/<area>/ports/<port>.mjs` has its real side in `lib/<area>/adapters/<port>/`, its simulated side in `tests/sim/<area>/<port>.mjs`, and one contract, `tests/contracts/<area>/<port>.test.mjs`, that runs `contract('simulated', …)` and `contract('real', …)`. The law names whichever is missing.

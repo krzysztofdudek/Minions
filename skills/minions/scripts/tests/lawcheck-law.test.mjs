@@ -180,7 +180,7 @@ const FAULTS = {
   },
 };
 
-// faults in an area, its port, its contract and its simulated side: what is wrong, the file and its text; the port, where another file shows it
+// faults in an area, its port, its contract and its simulated side: what is wrong, the file, its text, and any other rule it breaks
 const AREA_FAULTS = {
   'nothing-from-outside': [
     ['the rules read a file', 'lib/planted/domain/reads-a-file.mjs', "import fs from 'node:fs';\nexport const n = fs.readFileSync;"],
