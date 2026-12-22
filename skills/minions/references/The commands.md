@@ -1097,16 +1097,17 @@ Console. The protection change is fine. The flag clears. On a batch that came ba
 
 Console; `--over` his words. Checks release readiness, and holds only on proof: open cards and a blocker waiting in ideas, a check red or with no run at the tip, debt, his ticks waiting, and an open question that blocks an open card. A check with no run at the tip runs then, unless a green run of the push branch's CI at the tip counts for it: the gate never starts a check that reads CI. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
-Beside them it prints, holding nothing: the requirements not delivered, a delivered one no longer proven at the tip, what is not in the tree (`outside`), work landed with no requirement behind it, each card of the release the decision model reads as promising beyond its requirement (with the model on, every card of the tag that went into work and is not released is read, one call for each card with no reading for its texts as they stand), and the questions that block no card. A probe of a done card runs at no gate.
+It counts the release's requirements waiting for work, in work and delivered, and names those waiting for work and those in work with nothing in the product. Beside them it prints, holding nothing: the requirements not delivered that hold nothing, a delivered one no longer proven at the tip (one with work in the product is also held as built and not proven), what is not in the tree (`outside`), work landed with no requirement behind it, each card of the release the decision model reads as promising beyond its requirement (with the model on, every card of the tag that went into work and is not released is read, one call for each card with no reading for its texts as they stand), and the questions that block no card. A probe of a done card runs at no gate.
 
-Since the rule that work stands under a requirement took hold it also holds the release for:
-- a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
-- commits on the target that no card brought (`not integrated`, with the `land --here <card> --since <commit>` that adopts them).
+It also holds the release for these, each until it is settled or his words release over it (`--over`):
+- a change partly landed: some of its cards are in the product and its text is not in force yet, counting only landings made after the rule that work stands under a requirement took hold. Each change stands with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words, after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
+- a requirement with work in the product (a landed batch not reverted, whatever became of its card) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
+- commits on the target that no card brought, since that rule took hold (`not integrated`); `minions land --here <card> --since <commit>` adopts them.
 
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over every change partly landed as the gate shows it now, as one item. A card of one of them that lands after his words holds the release again, and so does every one after the next release.
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. Work that lands after his words, another criterion that loses its proof, a new commit no card brought or the next release holds it again.
 
 #### `release`
 
