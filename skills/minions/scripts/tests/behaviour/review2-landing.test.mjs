@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf } from '../board.mjs';
 
 function probeFile(e, rel, code) {
   const f = path.join(e.dir, '.minions', 'probes', ...rel.split('/'));
@@ -11,23 +11,23 @@ function probeFile(e, rel, code) {
 }
 
 test('a probe that writes an output file into the working folder does not leave a landed card in checking', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'export button', '--c', '[run] green', '--words', 'add an export button']);
+  e.board('the goal', e.passing(script(e, 'ok.mjs', 'process.exit(0)\n')));
+  const card = e.card('export button', '[run] green', ['--words', 'add an export button']);
   probeFile(e, 'p/export.mjs', "import fs from 'node:fs';\nfs.writeFileSync('probe-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n");
-  e.ok(['probe', '1', 'node {probes}/p/export.mjs']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['probe', String(card), 'node {probes}/p/export.mjs']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
   fs.rmSync(path.join(wt, 'probe-output.txt'), { force: true });
   commitFile(wt, 'export.txt', 'export\n', '1: export button');
   const rep = e.ok(['report', 'B1', '--done', 'all', '--note', 'added'], { cwd: wt });
   assert.match(rep, /B1 landed at/);
-  assert.equal(e.json(['show', '1']).column, 'done', rep);
+  assert.equal(e.thing(card).column, 'done', rep);
 }));
 
 test('a red landing leaves the worker\'s worktree on its branch with its commits, and the target where it was', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('README.md', 'scribbled by the check\\n');\nprocess.exit(fs.existsSync('target.txt') && fs.existsSync('work.txt') ? 1 : 0);\n");
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.board('the goal', e.passing(check));
+  const card = e.card('work', '[run] green', ['--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
   const branch = git(wt, 'rev-parse', '--abbrev-ref', 'HEAD');
   const tip = commitFile(wt, 'work.txt', 'work\n', '1: work');
   const target = commitFile(e.dir, 'target.txt', 'target\n', 'side work on the target');
@@ -42,15 +42,15 @@ test('a red landing leaves the worker\'s worktree on its branch with its commits
 test('a landing whose target moved under it merges again on the new tip and never moves the target past unchecked work', withEnv({}, (e) => {
   const marker = path.join(e.base, 'moved');
   const mover = script(e, 'move.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (!fs.existsSync(${JSON.stringify(marker)})) {\n  fs.writeFileSync(${JSON.stringify(marker)}, 'x');\n  fs.writeFileSync(${JSON.stringify(path.join(e.dir, 'other.txt'))}, 'other\\n');\n  spawnSync('git', ['-C', ${JSON.stringify(e.dir)}, 'add', 'other.txt']);\n  spawnSync('git', ['-C', ${JSON.stringify(e.dir)}, 'commit', '-q', '-m', 'other work lands meanwhile']);\n}\nprocess.exit(0);\n`);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${mover}`]);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.board('the goal', e.passing(mover));
+  const card = e.card('work', '[run] green', ['--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   const rep = e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });
   assert.match(rep, /main moved while B1 was checked: merging again/);
-  const land = e.events().find((x) => x.do === 'batch.land');
+  const land = e.thing('B1').landed;
   assert.ok(land, rep);
-  const runs = e.events().filter((x) => x.do === 'run' && x.check === 'fast' && x.commit === land.commit && x.exit === 0);
+  const runs = e.json(['list', 'runs']).runs.filter((x) => x.check === 'fast' && x.commit === land.commit && x.exit === 0);
   assert.equal(runs.length, 1, rep);
   assert.equal(git(e.dir, 'rev-parse', 'HEAD'), land.commit);
   const other = git(e.dir, 'log', '--format=%H', '-n', '1', '--grep', 'other work lands meanwhile');
@@ -58,12 +58,12 @@ test('a landing whose target moved under it merges again on the new tip and neve
 }));
 
 test('land --here while the owner has an untracked file in his checkout leaves the card done, not stuck in checking', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', e.passing(script(e, 'ok.mjs', 'process.exit(0)\n')));
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'fix.txt', 'fixed\n', 'fix the footer');
   fs.writeFileSync(path.join(e.dir, 'todo.txt'), 'the owner\'s own notes\n');
-  e.ok(['add', 'footer fix', '--c', '[run] green', '--words', 'attach the footer fix']);
-  const out = e.ok(['land', '--here', '1', '--since', start]);
+  const card = e.card('footer fix', '[run] green', ['--words', 'attach the footer fix']);
+  const out = e.ok(['land', '--here', String(card), '--since', start]);
   assert.match(out, /B1 landed at/);
-  assert.equal(e.json(['show', '1']).column, 'done', out);
+  assert.equal(e.thing(card).column, 'done', out);
 }));
