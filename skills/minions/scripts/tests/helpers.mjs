@@ -443,6 +443,9 @@ async function endStarted(base) {
   }
 }
 
+// a signal's handler runs only when the event loop polls, which a row of synchronous tests never lets it do: two immediates cross one poll
+const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+
 // a test file told to stop reaches neither a test's finally nor after(): it ends what its folders started, then stops as it was told
 for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
@@ -617,6 +620,7 @@ export class Env {
       try {
         fs.rmSync(this.base, { recursive: true, force: true });
         liveEnvs.delete(this);
+        await turn();
         return;
       } catch (err) {
         if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw failing(err, left);
@@ -634,6 +638,7 @@ process.env.SUITE_LOAD ||= '0';
 
 export function withEnv(opts, fn) {
   return async (t) => {
+    await turn();
     const started = Date.now();
     const e = new Env(opts);
     try {

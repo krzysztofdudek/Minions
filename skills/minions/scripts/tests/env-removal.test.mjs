@@ -131,3 +131,27 @@ setInterval(() => {}, 1000);
     if (running(pid)) process.kill(pid, 'SIGKILL');
   }
 }));
+
+test('cleanup: a test file told to stop between synchronous tests starts none of the rest, and stops by that signal', { skip: process.platform === 'win32' && 'signals' }, withEnv({ git: false }, async (e) => {
+  const log = path.join(e.base, 'started');
+  const script = path.join(e.base, 'row.test.mjs');
+  fs.writeFileSync(script, `import { test } from 'node:test';
+import fs from 'node:fs';
+import { withEnv } from ${JSON.stringify(new URL('./helpers.mjs', import.meta.url).href)};
+const pause = new Int32Array(new SharedArrayBuffer(4));
+for (let i = 0; i < 20; i++) test('t' + i, withEnv({ git: false }, () => {
+  fs.appendFileSync(${JSON.stringify(log)}, i + '\\n');
+  Atomics.wait(pause, 0, 0, 300);
+}));
+`);
+  const env = e.env({ TMPDIR: e.base });
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawn(process.execPath, [script], { env, stdio: 'ignore' });
+  const ended = new Promise((r) => run.once('exit', (code, signal) => r(signal)));
+  const started = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0);
+  await until('the third test runs', () => started() >= 3);
+  const before = started();
+  run.kill('SIGTERM');
+  assert.equal(await ended, 'SIGTERM');
+  assert.ok(started() <= before + 1, `${started() - before} tests started after the signal`);
+}));
