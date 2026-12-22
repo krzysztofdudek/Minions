@@ -3287,15 +3287,18 @@ export function changeCards(b, ch) {
   return { all, live, landed: live.filter(workIn) };
 }
 
-// the criteria a change adds or rewords, each on its requirement; one whose words stay as they were is neither
+// the criteria a change adds or rewords, each on its requirement; one whose words stay as they were is neither, nor one a requirement takes over word for word
+// from one the change retires into it
 export function newCriteria(b, ch) {
-  return changeParts(ch).flatMap((p) => {
+  const parts = changeParts(ch);
+  const takenOver = (req, c) => parts.some((p) => p.what === 'retire' && p.into?.includes(req.id) && b.cards.get(p.on)?.criteria.some((x) => sameWords(x, c)));
+  return parts.flatMap((p) => {
     const req = p.what === 'new' || p.what === 'edit' ? b.cards.get(p.on) : null;
     if (!req) return [];
-    if (p.what === 'new') return req.criteria.map((c) => ({ req, part: p, c }));
+    if (p.what === 'new') return req.criteria.filter((c) => !takenOver(req, c)).map((c) => ({ req, part: p, c }));
     if (!p.set || !('criteria' in p.set)) return [];
     const base = partBase(req, p) ?? textOf(req);
-    return leaves(base, p.set).criteria.filter((c) => !base.criteria.some((x) => sameWords(x, c))).map((c) => ({ req, part: p, c }));
+    return leaves(base, p.set).criteria.filter((c) => !base.criteria.some((x) => sameWords(x, c)) && !takenOver(req, c)).map((c) => ({ req, part: p, c }));
   });
 }
 
@@ -3324,10 +3327,13 @@ export function changeWaits(b, ch, along = new Set()) {
     const c = b.cards.get(id);
     if (c.accepted && c.mark !== 'dropped' && !ch.cards.includes(id) && c.brings.some((x) => brought.has(x.ref))) cards.push(c);
   }
-  const naming = cards.filter((c) => fresh.some((x) => namesCriterion(c, x.req, x.c)));
+  // when every card of the change has words of its own, none says which part it builds, so they build all of it together
+  const whole = cards.every((c) => !c.brings);
+  const names = (c, x) => whole || namesCriterion(c, x.req, x.c);
+  const naming = cards.filter((c) => fresh.some((x) => names(c, x)));
   const open = naming.filter((c) => !workIn(c) && !along.has(c.id));
   // no card can name a criterion of a requirement dropped meanwhile, so the change does not wait for one
-  const unnamed = fresh.filter((x) => x.req.mark !== 'dropped' && !naming.some((c) => namesCriterion(c, x.req, x.c)));
+  const unnamed = fresh.filter((x) => x.req.mark !== 'dropped' && !naming.some((c) => names(c, x)));
   return { fresh, open, unnamed, get lacking() { return unnamed.filter((x) => !metAhead(b, ch, x)); } };
 }
 

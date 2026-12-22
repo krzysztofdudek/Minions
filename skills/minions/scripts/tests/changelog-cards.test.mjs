@@ -127,8 +127,9 @@ test("the release section holds one line for each requirement the version's work
   finish(e, add(e, 'half of the sheet', '--from', String(partly), '--c', '[see] ok'));
   add(e, 'the other half', '--from', String(partly), '--c', '[see] ok');
   const rate = add(e, 'the rate', '--from', String(tax), '--c', '[see] ok');
-  e.ok(['edit', String(tax), '--title', 'An invoice shows the tax and its rate', '--with', String(rate), ...words]);
-  e.ok(['retire', String(old), '--in', 'C1', '--into', String(total), ...words]);
+  e.ok(['edit', String(tax), '--title', 'An invoice shows the tax and its rate', '--with', String(rate)]);
+  e.ok(['retire', String(old), '--in', 'C1', '--into', String(total)]);
+  e.ok(['change', 'agree', 'C1', ...words]);
   finish(e, rate);
   for (const t of ['off by a cent', 'off by two cents']) finish(e, add(e, t, '--kind', 'defect', '--from', String(total), '--c', '[see] ok'));
   finish(e, add(e, 'tidy the receipt', '--from', String(quiet), '--c', '[see] ok'));

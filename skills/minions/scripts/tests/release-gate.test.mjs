@@ -74,6 +74,7 @@ test('the gate holds on a change partly landed and commits not integrated, and n
   git(wt, 'commit', '-q', '-m', 'mend it');
   e.run(['report', out.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wt });
 
+  e.older(['add', 'the discount', '--from', String(req), '--c', '[see] a discount', '--plain', 'A discount.', ...words]);
   gate = e.run(['gate']).all;
   const reasons = reasonsOf(gate);
   assert.doesNotMatch(reasons, /no requirement|not in the tree/);

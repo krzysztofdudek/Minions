@@ -39,14 +39,17 @@ function entryOf(b, r, cards) {
   const names = (c, i) => namesCriterion(c, r, r.criteria[i]);
   const open = cards.some((c) => !workIn(c) && c.kind !== 'defect' && r.criteria.some((_, i) => names(c, i)));
   const changed = b.travellingOn(r).filter((ch) => ch.inForce);
-  const moments = r.criteria.map((c, i) => {
-    const change = changed.find((ch) => b.saidSince(r, i) <= ch.inForce.n && newCriteria(b, ch).some((x) => x.req.id === r.id && sameWords(x.c, c)));
-    if (change) return change.inForce.n;
+  const broughtBy = r.criteria.map((c, i) => changed.find((ch) => b.saidSince(r, i) <= ch.inForce.n && newCriteria(b, ch).some((x) => x.req.id === r.id && sameWords(x.c, c))));
+  const moments = r.criteria.map((_, i) => {
+    if (broughtBy[i]) return broughtBy[i].inForce.n;
     const landed = cards.filter((c) => workIn(c) && names(c, i) && (c.brings || workN(c) > b.saidSince(r, i)));
     return landed.length ? Math.max(...landed.map(workN)) : items[i].once?.n ?? null;
   });
   const lacking = moments.flatMap((n, i) => (n == null ? [i] : []));
-  return { n: open || lacking.length || !moments.length ? null : Math.max(...moments), lacking };
+  if (open || lacking.length || !moments.length) return { n: null, lacking };
+  // a criterion a change brought came in with that change, which has its own moment
+  const own = moments.filter((_, i) => !broughtBy[i]);
+  return { n: Math.max(...(own.length ? own : moments)), lacking };
 }
 
 const travellingCards = (b) => new Set([...b.changes.values()].filter((ch) => ch.travels && !ch.dropped && !ch.applied).flatMap((ch) => ch.cards));

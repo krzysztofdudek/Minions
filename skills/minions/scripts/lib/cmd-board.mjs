@@ -713,11 +713,8 @@ export function requirementText(b, card) {
   if (r.cut.length) parts.push(r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
   else if (!cutWay.length) parts.push('nothing cut from it yet');
   if (!r.delivered && !r.notMet?.length && card.accepted && !r.changed) {
-    if (cutWay.length) {
-      const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
-      if (waits.length) parts.push(`waits for ${waits.map((c) => c.no).join(' ')}`);
-    }
-    parts.push(lacksText(r));
+    const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+    parts.push(waits.length ? `waits for ${waits.map((c) => c.no).join(' ')}` : lacksText(r));
   }
   parts.push(...testsParts(r));
   return parts.join(' · ');

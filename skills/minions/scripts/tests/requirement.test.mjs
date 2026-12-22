@@ -19,7 +19,7 @@ test('a requirement moves from ideas to agreed; only the owner\'s words agree it
   assert.equal(e.json(['show', '1']).column, 'ideas');
   assert.match(e.ok(['accept', '1', '--words', 'agreed with the client']), /^accepted 1: agreed/m);
   assert.equal(e.json(['show', '1']).column, 'agreed');
-  assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · no criterion of its own: nothing says when it is delivered$/m);
   e.ok(['decide', 'agreed requirements come in', '--scope', 'lead', '--accepts', 'kind:requirement', '--words', 'let them in']);
   assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 ideas \(waits for the owner/m, 'no rule agrees a requirement for an agent');
   assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
@@ -107,14 +107,14 @@ test('a worker\'s brief carries the title, the document and the rules of the req
   assert.match(e.ok(['brief', 'B2']), /^ {3}came from the requirement 4 · a long requirement: its document does not fit here: minions show 4$/m);
 }));
 
-test('a requirement with no criteria of its own waits on the cards of its change once that change is cut: its line names them, and its holder asks for no cuts', withEnv({ git: false }, (e) => {
+test('a requirement with no criteria of its own waits on the cards of its change once that change is agreed: its line names them, and its holder asks for no cuts', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN, '--words', 'agreed']);
   e.ok(['add', 'the rate', '--plain', 'The rate is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '2']);
   e.ok(['change', 'agree', 'C1', '--words', 'tak']);
-  assert.match(e.ok(['show', '1']), /^requirement: agreed · a change on its way: C1, 0 of 1 cards landed: the earlier text holds · waits for 2 · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
-  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: a change on its way: C1, 0 of 1 cards landed: the earlier text holds · waits for 2 · no \[run\]/m);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · a change on its way: C1, 0 of 1 cards landed: the earlier text holds · waits for 2$/m);
+  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: a change on its way: C1, 0 of 1 cards landed: the earlier text holds · waits for 2$/m);
   const req = [...libCtx(e).board().cards.values()].find((c) => c.no === 1);
   assert.match(new Holders(libCtx(e)).of(req).text, /^card 2\b/);
 }));
