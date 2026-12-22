@@ -110,5 +110,6 @@ test('the release gate proves every delivered requirement\'s [run] criteria agai
   assert.equal(fastRuns(), before + 1, 'one run of fast at the new tip, none added for the requirements');
   assert.equal(probeRuns(), probesBefore, 'no test of a delivered requirement runs again');
   assert.match(red.out, /^not ready: fast red at the tip$/m);
-  assert.doesNotMatch(red.out, /proven again|no longer proven/);
+  assert.doesNotMatch(red.out, /proven again/);
+  assert.match(red.out, /^no longer proven at [0-9a-f]{7}, holding nothing: 2, a test or check of their own red there$/m, 'both name the result of the check that is red there');
 }));
