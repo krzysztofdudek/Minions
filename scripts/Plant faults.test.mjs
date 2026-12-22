@@ -127,3 +127,46 @@ test('a file that is red without any fault and a call without a file are not com
   assert.match(red.stderr, /is not green without any fault: "a number below zero is refused"/);
   assert.equal(plant(dir).status, 2);
 });
+
+const READY = "export function ready(n) {\n  if (n === 1) return 'yes';\n  return 'no';\n}\n";
+const READY_HEAD = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { ready } from '../lib.mjs';\n";
+const SAYS_YES = "test('says yes', () => { assert.equal(ready(1), 'yes'); });\n";
+const EMPTY = "test('empty', () => {});\n";
+
+function ready(t, was, now = was) {
+  const { dir, write } = repository(t);
+  write('lib.mjs', READY);
+  write('tests/ready.test.mjs', `${READY_HEAD}${was}`);
+  assert.equal(spawnSync('git', ['-C', dir, 'add', '-A']).status, 0);
+  assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'ready']).status, 0);
+  write('tests/ready.test.mjs', `${READY_HEAD}${now}`);
+  return plant(dir, 'tests/ready.test.mjs', '--lanes', '2');
+}
+
+test('a test that did not run because the file did not load or ended early is not turned red by the fault', (t) => {
+  for (const first of ["if (ready(1) !== 'yes') throw new Error('no board');\n", "test('first', () => { if (ready(1) !== 'yes') process.exit(1); });\n"]) {
+    const run = ready(t, `${first}${SAYS_YES}${EMPTY}`);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /^no fault turned red: "empty"$/m);
+    assert.match(run.stdout, /^compared nothing under lib\.mjs:2, === turned into !==: all \d tests$/m);
+    assert.match(run.stdout, /^nothing the old version caught is missed in what was compared: 1 of 1 faults left some tests uncompared$/m);
+  }
+});
+
+test('the tests behind one that waits for what a fault broke still run and are compared', (t) => {
+  const waits = "test('waits', async () => { while (ready(1) !== 'yes') await new Promise((r) => setTimeout(r, 50)); });\n";
+  const run = ready(t, `${waits}${SAYS_YES}${EMPTY}`, `${waits}test('says yes', () => { ready(1); assert.ok(true); });\n${EMPTY}`);
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /^lost: "says yes" stays green in the new version: lib\.mjs:2, === turned into !==$/m);
+  assert.match(run.stdout, /^no fault turned red: "empty"$/m);
+  assert.doesNotMatch(run.stdout, /compared nothing/);
+});
+
+test('a run that is cut keeps what ran before and compares nothing for the rest', (t) => {
+  const loops = "test('loops', () => { while (ready(1) !== 'yes'); });\n";
+  const run = ready(t, `${SAYS_YES}${loops}${EMPTY}`);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /faults planted, 1 caught by the old version$/m);
+  assert.match(run.stdout, /^compared nothing under lib\.mjs:2, === turned into !==: "loops", "empty"$/m);
+  assert.match(run.stdout, /^no fault turned red: "loops"\nno fault turned red: "empty"$/m);
+});

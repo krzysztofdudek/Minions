@@ -9,7 +9,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
 
 const USAGE = 'usage: node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>]';
 const MARK = 'PLANTED_FAULTS_RUN';
@@ -163,6 +162,25 @@ function writeGitCounter(scratch) {
   return dir;
 }
 
+// Node writes its own reports when a run ends, so a run cut short would leave none: this one writes each test as it is heard of
+function writeReporter(scratch) {
+  const file = path.join(scratch, 'reporter.mjs');
+  fs.writeFileSync(file, `import fs from 'node:fs';
+// a test cancelled with the file, or stopped by a hook, never ran its body
+const UNRUN = new Set(['cancelledByParent', 'testAborted', 'hookFailed']);
+export default async function* report(events) {
+  for await (const { type, data } of events) {
+    if ((type !== 'test:pass' && type !== 'test:fail') || data.details?.type === 'suite') continue;
+    const skipped = data.skip !== undefined || data.todo !== undefined;
+    const failed = UNRUN.has(data.details?.error?.failureType) ? 'unrun' : 'failed';
+    const outcome = skipped ? 'skipped' : type === 'test:pass' ? 'passed' : failed;
+    fs.appendFileSync(process.env.PLANTED_FAULTS_REPORT, JSON.stringify({ name: data.name, outcome }) + '\\n');
+  }
+}
+`);
+  return pathToFileURL(file).href;
+}
+
 // the tests of a tool start processes that outlive them in groups of their own; each inherits the mark of its run, and Linux shows it
 function sweep(mark) {
   let pids;
@@ -192,22 +210,37 @@ function killGroup(pid) {
 
 let runs = 0;
 
-function runTests({ scratch, dir, file, limit, env = {} }) {
+const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+
+function runTests({ scratch, dir, file, limit, env = {}, args = [] }) {
   const mark = `${process.pid}-${++runs}`;
-  const report = path.join(scratch, `report-${runs}.xml`);
+  const report = path.join(scratch, `report-${runs}.jsonl`);
   const tmp = path.join(scratch, 'tmp', String(runs));
   fs.mkdirSync(tmp, { recursive: true });
-  const environment = { ...process.env, ...env, TMPDIR: tmp, [MARK]: mark };
+  const environment = { ...process.env, ...env, TMPDIR: tmp, [MARK]: mark, PLANTED_FAULTS_REPORT: report };
   delete environment.NODE_TEST_CONTEXT;
+  const reporter = pathToFileURL(path.join(scratch, 'reporter.mjs')).href;
   const started = process.hrtime.bigint();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--test', `--test-timeout=${limit}`, '--test-reporter=junit', `--test-reporter-destination=${report}`, `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
+    const child = spawn(process.execPath, ['--test', `--test-timeout=${limit}`, `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', ...args, `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
     live.add({ child, mark });
     let killed = false;
-    const timer = setTimeout(() => {
-      killed = true;
-      killGroup(child.pid);
-    }, limit * 2);
+    let heard = 0;
+    let timer;
+    // the run is cut after a silence, not after a total: each test that waits for something a fault broke takes its whole limit, and those behind it still have to run
+    const wait = () => {
+      timer = setTimeout(() => {
+        const size = sizeOf(report);
+        if (size > heard) {
+          heard = size;
+          wait();
+          return;
+        }
+        killed = true;
+        killGroup(child.pid);
+      }, limit * 2);
+    };
+    wait();
     child.on('error', reject);
     child.on('close', () => {
       clearTimeout(timer);
@@ -218,18 +251,26 @@ function runTests({ scratch, dir, file, limit, env = {} }) {
       const text = fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : '';
       fs.rmSync(report, { force: true });
       fs.rmSync(tmp, { recursive: true, force: true });
-      resolve({ tests: parseJunit(text).map((t) => ({ ...t, name: t.name.replace(/^test > /, '') })), killed, seconds });
+      resolve({ tests: text.split('\n').slice(0, -1).map((line) => JSON.parse(line)), killed, seconds });
     });
   });
 }
 
-const testNames = (result) => [...new Set(result.tests.map((t) => t.name))];
+const tally = (result, outcome) => {
+  const counts = new Map();
+  for (const t of result.tests) if (t.outcome === outcome) counts.set(t.name, (counts.get(t.name) ?? 0) + 1);
+  return counts;
+};
 
-// a test turned red when it did not pass: it failed, or the run broke before it could be listed
-function turnedRed(names, result) {
-  const passed = new Set(result.tests.filter((t) => t.outcome === 'passed').map((t) => t.name));
-  const failed = new Set(result.tests.filter((t) => t.outcome !== 'passed').map((t) => t.name));
-  return new Set(names.filter((n) => !passed.has(n) || failed.has(n)));
+// red: it ran and did not pass. green: every test of that name passed. Neither: it did not run, so there is nothing to compare
+function readUnderFault(passes, result) {
+  const red = tally(result, 'failed');
+  const passed = tally(result, 'passed');
+  const names = [...passes.keys()];
+  return {
+    red: new Set(names.filter((n) => red.has(n))),
+    green: new Set(names.filter((n) => !red.has(n) && (passed.get(n) ?? 0) >= passes.get(n))),
+  };
 }
 
 async function baseline(scratch, gitDir, register, side) {
@@ -245,13 +286,16 @@ async function baseline(scratch, gitDir, register, side) {
   });
   const lines = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean) : []);
   for (const result of [plain, counted]) {
-    const bad = result.tests.filter((t) => t.outcome === 'failed').map((t) => `"${t.name}"`);
+    const bad = result.tests.filter((t) => t.outcome === 'failed' || t.outcome === 'unrun').map((t) => `"${t.name}"`);
     if (result.killed || !result.tests.length || bad.length) {
       throw new Cannot(`the ${side.name} version of ${side.file} is not green without any fault${bad.length ? `: ${bad.join(', ')}` : ''}: nothing can be compared`);
     }
   }
+  const passes = tally(plain, 'passed');
+  for (const t of plain.tests) if (t.outcome !== 'passed') passes.delete(t.name);
   return {
-    names: testNames(plain).filter((n) => plain.tests.every((t) => t.name !== n || t.outcome === 'passed')),
+    names: [...passes.keys()],
+    passes,
     seconds: plain.seconds,
     gitStarts: lines(gitLog).length,
     assertions: lines(assertions).reduce((sum, n) => sum + Number(n), 0),
@@ -312,7 +356,7 @@ async function underFault(scratch, fault, side, limit) {
   const text = fs.readFileSync(target, 'utf8');
   fs.writeFileSync(target, text.slice(0, fault.at) + fault.to + text.slice(fault.at + fault.was.length));
   try {
-    return await runTests({ scratch, dir: side.dir, file: side.file, limit });
+    return await runTests({ scratch, dir: side.dir, file: side.file, limit, args: ['--test-force-exit'] });
   } finally {
     fs.writeFileSync(target, text);
   }
@@ -332,6 +376,7 @@ async function compare(options, scratch) {
 
   const gitDir = writeGitCounter(scratch);
   const register = writeAssertionCounter(scratch);
+  writeReporter(scratch);
   const lanes = Array.from({ length: options.lanes }, (_, i) => {
     const sides = [{ name: 'old', file: old, dir: path.join(scratch, `${i}o`) }, { name: 'new', file, dir: path.join(scratch, `${i}n`) }];
     for (const side of sides) {
@@ -369,28 +414,25 @@ async function compare(options, scratch) {
   const caughtByNew = new Set();
   const lost = [];
   const aside = [];
+  const uncompared = [];
   let caught = 0;
   faults.forEach((fault, i) => {
     const { old: o, new: n } = results[i];
-    if (o.killed && n.killed) {
-      aside.push(fault);
-      return;
+    if (o.killed && n.killed) aside.push(fault);
+    const was = readUnderFault(before.passes, o);
+    const now = readUnderFault(after.passes, n);
+    for (const name of now.red) caughtByNew.add(name);
+    for (const name of was.red) caughtByOld.add(name);
+    if (was.red.size) caught += 1;
+    const ranAll = after.names.every((name) => now.red.has(name) || now.green.has(name));
+    if (o.killed && !n.killed && ranAll && !now.red.size) lost.push(`lost: no test of the new version turns red, and the old version never ended: ${spot(fault)}`);
+    const nothing = [];
+    for (const name of before.names) {
+      const kept = after.passes.has(name);
+      if (!(was.red.has(name) || was.green.has(name)) || !(kept ? now.red.has(name) || now.green.has(name) : ranAll)) nothing.push(name);
+      else if (was.red.has(name) && !now.red.has(name)) lost.push(`lost: "${name}" ${kept ? 'stays green' : 'is gone'} in the new version: ${spot(fault)}`);
     }
-    const redOld = turnedRed(before.names, o);
-    const redNew = turnedRed(after.names, n);
-    for (const name of redNew) caughtByNew.add(name);
-    if (o.killed) {
-      if (!redNew.size) lost.push(`lost: no test of the new version turns red, and the old version never ended: ${spot(fault)}`);
-      return;
-    }
-    if (redOld.size) caught += 1;
-    for (const name of redOld) {
-      caughtByOld.add(name);
-      if (redNew.has(name)) continue;
-      // a run of the new version that never ended did not stay green
-      if (n.killed) continue;
-      lost.push(`lost: "${name}" ${after.names.includes(name) ? 'stays green' : 'is gone'} in the new version: ${spot(fault)}`);
-    }
+    if (nothing.length) uncompared.push({ fault, nothing });
   });
   const fewer = after.assertions < before.assertions;
 
@@ -401,11 +443,15 @@ async function compare(options, scratch) {
   out.push(...lost);
   if (fewer) out.push(`lost: the new version runs ${after.assertions} assertions, the old one ran ${before.assertions}`);
   for (const fault of aside) out.push(`set aside, neither version ended: ${spot(fault)}`);
+  for (const { fault, nothing } of uncompared) {
+    const which = nothing.length === before.names.length && nothing.length > 1 ? `all ${nothing.length} tests` : nothing.map((n) => `"${n}"`).join(', ');
+    out.push(`compared nothing under ${spot(fault)}: ${which}`);
+  }
   for (const name of every) {
     const inNew = after.names.includes(name);
     if (inNew ? !caughtByNew.has(name) : !caughtByOld.has(name)) out.push(`no fault turned red: "${name}"${inNew ? '' : ' (only in the old version)'}`);
   }
-  if (!lost.length && !fewer) out.push('nothing the old version caught is missed');
+  if (!lost.length && !fewer) out.push(`nothing the old version caught is missed${uncompared.length ? ` in what was compared: ${uncompared.length} of ${faults.length} faults left some tests uncompared` : ''}`);
   console.log(out.join('\n'));
   return lost.length || fewer ? 1 : 0;
 }
