@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, wtOf } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, wtOf } from '../board.mjs';
 
 const PLAIN = 'A customer would be charged a wrong total.';
 const words = ['--words', 'tak'];
@@ -18,12 +18,12 @@ function inbox(e, label, data) {
 
 // a tree: the shop, under it invoices add up with one criterion, and card 3 cut from that, carrying the engine tag epic:shop
 function shop(e) {
-  e.ok(['init', 'a shop that sells', ...words]);
+  e.board('a shop that sells', words);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
   e.ok(['tag', 'epic:shop', '--title', 'epic:shop', ...words]);
   e.ok(['set', 'engine.tags', 'epic:shop', ...words]);
-  e.older(['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.', '--tag', 'epic:shop', ...words]);
+  owner(e, ['add', '--under', '2.1', '--tag', 'epic:shop']);
 }
 
 // card 3 is dispatched, its work committed and reported as batch B1, which lands at once: its review is the debt review
@@ -54,11 +54,10 @@ test('a finding that proposes a requirement is filed as one proposed requirement
   reported(e);
   const d = e.ok(['review', '--debt']);
   inbox(e, 'V1', { covered: 'all', findings: [{ title: 'a total drops a cent', plain: PLAIN, why: 'w', blocks: false, breaks: CRITERION }] });
-  const before = e.events().length;
-  const refused = e.run(['verdict', 'V1', '--code', codeOf(d)]);
+  let refused;
+  assert.equal(e.wrote(() => { refused = e.run(['verdict', 'V1', '--code', codeOf(d)]); }), false, 'a refused verdict records nothing');
   assert.equal(refused.code, 1);
   assert.match(refused.all, /finding 1 \("a total drops a cent"\) names no failing test: give "test": "<the failing test that shows it, by its exact name>", as one string; nothing is recorded/);
-  assert.equal(e.events().length, before, 'a refused verdict records nothing');
 
   inbox(e, 'V1', { covered: 'all', findings: [
     { title: 'a receipt names the cashier', plain: PLAIN, why: 'w', blocks: false, beyond: true, done: ['[see] the cashier is named'] },
@@ -71,7 +70,7 @@ test('a finding that proposes a requirement is filed as one proposed requirement
   assert.equal(e.json(['show', '5']).kind, 'defect');
   assert.equal(column(e, 5), 'ideas');
 
-  const more = Number(e.older(['add', 'piece two', '--from', '2', '--c', '[see] piece two is there', '--plain', 'Piece two.', '--tag', 'epic:shop', ...words]).match(/^(\d+)\b/m)[1]);
+  const more = e.card('piece two', '[see] piece two is there', ['--tag', 'epic:shop', ...words]);
   const out2 = e.ok(['dispatch', String(more)]);
   commitFile(wtOf(out2), 'piece.txt', 'piece\n', 'piece');
   e.ok(['report', out2.match(/^(B\d+) open/m)[1], '-'], { cwd: wtOf(out2), input: JSON.stringify({ cards: { [more]: { state: 'done', proof: 'piece.txt' } } }) });

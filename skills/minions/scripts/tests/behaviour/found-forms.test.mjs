@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
-import { fold } from '../lib/state.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 
 const words = ['--words', 'tak'];
 const PLAIN = 'A customer gets a receipt by mail and need not keep the paper one.';
-const read = (e) => fold(e.events().sort((x, y) => x.n - y.n));
-const card = (e, no) => read(e).find('card', no);
 
 // 1 the shop holds 2 invoices, with two criteria, and 3 receipts, with one; 4 is proposed and not agreed; card 5 brings the code to the receipts and is in work in B1, in the area till
 function shop(e) {
@@ -15,7 +12,7 @@ const all = fs.existsSync('results.txt') ? fs.readFileSync('results.txt', 'utf8'
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + all.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
 `);
-  e.ok(['init', 'a shop that sells', ...words, '--check', `fast=${cmd}`]);
+  e.board('a shop that sells', [...words, '--check', `fast=${cmd}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', ...words]);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   commitFile(e.dir, 'results.txt', 'totals failed\nrounding passed\n', 'results');
@@ -66,14 +63,13 @@ test('a report whose found entry neither names an agreed criterion with a failin
     [none({ requirement: 5 }), /card 5 is no requirement/],
     [none({ class: 'urgent' }), /class is routine, standard or critical/],
   ];
-  const before = e.events().length;
   for (const [entry, said] of bad) {
-    const r = report(e, wt, [BROKEN, entry]);
+    let r;
+    assert.equal(e.wrote(() => { r = report(e, wt, [BROKEN, entry]); }), false, `${JSON.stringify(entry)} records nothing`);
     assert.notEqual(r.code, 0, JSON.stringify(entry));
     assert.match(r.err, said);
     assert.match(r.err, /found entry 2/, 'the refusal names the entry');
     assert.match(r.err, /nothing is recorded/);
-    assert.equal(e.events().length, before, `${JSON.stringify(entry)} records nothing`);
   }
   assert.equal(report(e, wt, [BROKEN]).code, 0);
 }));
