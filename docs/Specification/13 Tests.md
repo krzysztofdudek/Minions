@@ -16,6 +16,8 @@ On Linux it also ends every process started with that folder's environment, such
 `scripts/test.sh` also lists any agent of its own run that is still alive in the dev container and fails the run.
 It knows the engines, servers and agents of its own run by the variable `SUITE_RUN`, which every process of the run inherits: one that another run started, earlier or at the same time in the same container, does not turn it red.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
+CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
+`scripts/fetch-junit.mjs` reads the run a push started; on `main` it refuses a run that lacks the tests of one of the systems.
 
 Scenarios the suite must hold, each as its own test.
 They carry no numbers, and git merges this file by keeping the lines both sides added (`merge=union` in `.gitattributes`), so two batches that each add a scenario at the same place both land without a conflict.

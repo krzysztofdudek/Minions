@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
-import { mergeOutcomes, reportXml } from './fetch-junit.mjs';
+import { mergeOutcomes, missingSystems, reportXml } from './fetch-junit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
 const COMMIT = 'a'.repeat(40);
@@ -21,7 +21,10 @@ const args = process.argv.slice(2);
 if (args[0] === 'run' && args[1] === 'list') {
   const runs = JSON.parse(fs.readFileSync(path.join(here, 'runs.json'), 'utf8'));
   const branch = args.indexOf('--branch') < 0 ? null : args[args.indexOf('--branch') + 1];
-  process.stdout.write(JSON.stringify(branch === null ? runs : runs.filter((r) => r.headBranch === branch)));
+  const event = args.indexOf('--event') < 0 ? null : args[args.indexOf('--event') + 1];
+  process.stdout.write(JSON.stringify(runs.filter((r) => (branch === null || r.headBranch === branch) && (event === null || r.event === event))));
+} else if (args[0] === 'run' && args[1] === 'view') {
+  process.stdout.write(fs.readFileSync(path.join(here, 'jobs.json'), 'utf8'));
 } else if (args[0] === 'run' && args[1] === 'download') {
   const src = path.join(here, 'artifacts');
   if (!fs.existsSync(src)) {
@@ -35,15 +38,91 @@ if (args[0] === 'run' && args[1] === 'list') {
 }
 `;
 
+const WORKFLOW = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r/g, '');
+
+// an expression of the workflow is read as JavaScript: it compares the event and the ref, and joins them with && and ||
+function valueOf(expression, { event, ref }) {
+  const js = expression
+    .replaceAll('github.event_name', JSON.stringify(event))
+    .replaceAll('github.ref', JSON.stringify(ref))
+    .replaceAll('==', '===')
+    .replaceAll('!=', '!==');
+  return new Function('fromJSON', `return (${js});`)(JSON.parse);
+}
+
+// the names of the jobs a run of the event starts, each matrix written out
+function startedJobs(on) {
+  const jobs = WORKFLOW.slice(WORKFLOW.indexOf('\njobs:\n')).split(/\n(?=  [a-z][\w-]*:\n)/).slice(1);
+  return jobs.flatMap((job) => {
+    const condition = /^    if: (.+)$/m.exec(job)?.[1];
+    if (condition && !valueOf(condition, on)) return [];
+    let names = [/^    name: (.+)$/m.exec(job)[1]];
+    const matrix = /^      matrix:\n((?: {8}.+\n)+)/m.exec(job)?.[1] ?? '';
+    for (const [, key, raw] of matrix.matchAll(/^ {8}(\w+): (.+)$/gm)) {
+      const expression = /^\$\{\{ (.+) \}\}$/.exec(raw)?.[1];
+      const values = expression ? valueOf(expression, on) : JSON.parse(raw.replace(/[\w-]+-latest/g, '"$&"'));
+      names = names.flatMap((name) => values.map((value) => name.replaceAll(`\${{ matrix.${key} }}`, value)));
+    }
+    return names;
+  });
+}
+
+const ON = {
+  pushNext: { event: 'push', ref: 'refs/heads/next' },
+  pullRequest: { event: 'pull_request', ref: 'refs/pull/1/merge' },
+  byHand: { event: 'workflow_dispatch', ref: 'refs/heads/next' },
+  release: { event: 'push', ref: 'refs/heads/main' },
+};
+const ALL_JOBS = startedJobs(ON.release).map((name) => ({ name, conclusion: 'success' }));
+
+test('a push to next and a pull request are tested on Linux with Node 22 only; a run by hand and the release run test all three systems with Node 20 and 22', () => {
+  assert.match(WORKFLOW, /\n  push:\n    branches: \[next, main\]\n  pull_request:\n  workflow_dispatch:\n/);
+  for (const on of [ON.pushNext, ON.pullRequest]) {
+    const names = startedJobs(on);
+    for (const name of names) assert.match(name, /^test \(ubuntu-latest, (dev container, (\d+\/\d+|state)|24, law)\)$/);
+    assert.ok(names.some((name) => /dev container, \d/.test(name)), names.join('; '));
+  }
+  for (const on of [ON.byHand, ON.release]) {
+    const names = startedJobs(on);
+    assert.deepEqual(missingSystems(names.map((name) => ({ name, conclusion: 'success' }))), [], names.join('; '));
+    for (const runner of ['ubuntu', 'macos', 'windows']) {
+      for (const node of [20, 22]) assert.ok(names.includes(`test (${runner}-latest, ${node}, state)`), `${runner} ${node}`);
+    }
+  }
+  assert.match(WORKFLOW, /\n  group: ci-\$\{\{ github\.ref \}\}-\$\{\{ github\.event_name \}\}\n/);
+});
+
+test('a release run whose jobs of a system were skipped or are missing is refused, says which, and writes no report', onPosix, () => {
+  const artifacts = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
+  const jobs = ALL_JOBS.filter((j) => !j.name.startsWith('test (windows-latest'))
+    .map((j) => (/^test \(macos-latest, 20, \d/.test(j.name) ? { ...j, conclusion: 'skipped' } : j));
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'success' }], artifacts, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /CI run 42 of commit aaaaaaa did not test macOS with Node 20, Windows with Node 20, Windows with Node 22:/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
+  }, jobs);
+});
+
+test('the release check never reads a run started by hand', onPosix, () => {
+  withGh([{ databaseId: 41, event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }], {}, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /no CI run of commit aaaaaaa on GitHub for the branch main/);
+  });
+});
+
 // a folder with a gh that answers from the runs and the artifacts given, and a checkout to run the command in
-function withGh(runs, artifacts, fn) {
+function withGh(runs, artifacts, fn, jobs = ALL_JOBS) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-junit-test-'));
   try {
     const bin = path.join(base, 'bin');
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'gh.mjs'), FAKE_GH);
     fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs.map((r) => ({ headBranch: 'main', ...r }))));
+    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs.map((r) => ({ headBranch: 'main', event: 'push', ...r }))));
+    fs.writeFileSync(path.join(bin, 'jobs.json'), JSON.stringify({ jobs }));
     for (const [folder, files] of Object.entries(artifacts)) {
       fs.mkdirSync(path.join(bin, 'artifacts', folder), { recursive: true });
       for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(bin, 'artifacts', folder, file), text);
