@@ -162,19 +162,21 @@ function writeGitCounter(scratch) {
   return dir;
 }
 
-// Node writes its own reports when a run ends, so a run cut short would leave none: this one writes each test as it is heard of
+// Node writes its own reports when a run ends, so a run cut short would leave none: this one writes each test as it is heard of.
+// The file is run by itself, not under node --test, whose parent can give the whole file the time of one test and keep nothing of it
 function writeReporter(scratch) {
   const file = path.join(scratch, 'reporter.mjs');
   fs.writeFileSync(file, `import fs from 'node:fs';
 // a test cancelled with the file, or stopped by a hook, never ran its body
 const UNRUN = new Set(['cancelledByParent', 'testAborted', 'hookFailed']);
+const append = fs.appendFileSync;
 export default async function* report(events) {
   for await (const { type, data } of events) {
     if ((type !== 'test:pass' && type !== 'test:fail') || data.details?.type === 'suite') continue;
     const skipped = data.skip !== undefined || data.todo !== undefined;
     const failed = UNRUN.has(data.details?.error?.failureType) ? 'unrun' : 'failed';
     const outcome = skipped ? 'skipped' : type === 'test:pass' ? 'passed' : failed;
-    fs.appendFileSync(process.env.PLANTED_FAULTS_REPORT, JSON.stringify({ name: data.name, outcome }) + '\\n');
+    append(process.env.PLANTED_FAULTS_REPORT, JSON.stringify({ name: data.name, outcome }) + '\\n');
   }
 }
 `);
@@ -222,7 +224,7 @@ function runTests({ scratch, dir, file, limit, env = {} }) {
   const reporter = pathToFileURL(path.join(scratch, 'reporter.mjs')).href;
   const started = process.hrtime.bigint();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--test', `--test-timeout=${limit}`, `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
+    const child = spawn(process.execPath, [`--test-timeout=${limit}`, `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', `./${file}`], { cwd: dir, env: environment, stdio: 'ignore', detached: true });
     live.add({ child, mark });
     let killed = false;
     let heard = 0;
