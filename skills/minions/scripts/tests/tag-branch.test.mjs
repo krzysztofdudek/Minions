@@ -94,24 +94,24 @@ test('closing a branch lists its rules; they reach no brief afterwards, and one 
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'first page', '--c', '[see] works', '--tag', 'ecom-template:1.0.0', '--area', 'shop', '--words', 'w']);
   branch(e);
-  e.ok(['decide', 'the release keeps its old api', '--scope', 'tag:release:2.2.0']);
-  e.ok(['decide', 'ecom pages stay light', '--scope', 'tag:ecom-template:1.0.0', '--scope', 'worker']);
+  e.ok(['decide', 'the release keeps its old api', '--scope', 'tag:release:2.2.0', '--words', 'his word']);
+  e.ok(['decide', 'ecom pages stay light', '--scope', 'tag:ecom-template:1.0.0', '--scope', 'worker', '--words', 'his word']);
   e.ok(['decide', 'nothing about payments', '--scope', 'lead', '--until', 'tag:release:2.2.0', '--words', 'until the release']);
-  e.ok(['decide', 'every card is small', '--scope', 'all']);
+  e.ok(['decide', 'every card is small', '--scope', 'all', '--words', 'his word']);
   finish(e, 1);
 
   const closed = e.ok(['tag', 'release:2.2.0', '--close', '--words', 'it shipped']).split('\n');
   assert.equal(closed[0], 'tag release:2.2.0 closed');
   assert.equal(closed[1], '3 rules end with it and no longer reach any brief; one that should last moves to an area:');
-  assert.match(closed[2], /^ {2}D1 \(lead\) \[tag release:2\.2\.0\]: the release keeps its old api$/);
+  assert.match(closed[2], /^ {2}D1 \(owner: "his word"\) \[tag release:2\.2\.0\]: the release keeps its old api$/);
   assert.match(closed[3], /decide "the release keeps its old api" --scope area:<area> --replaces D1 --words "<the owner's exact words>"/);
-  assert.match(closed[4], /^ {2}D2 \(lead\) \[tag release:2\.2\.0 › feature:x › ecom-template:1\.0\.0\]: ecom pages stay light$/);
+  assert.match(closed[4], /^ {2}D2 \(owner: "his word"\) \[tag release:2\.2\.0 › feature:x › ecom-template:1\.0\.0\]: ecom pages stay light$/);
   assert.match(closed[5], /decide "ecom pages stay light" --scope area:<area> --scope worker --replaces D2 /);
   assert.match(closed[6], /^ {2}D3 \(owner: "until the release"\).*nothing about payments$/);
   assert.doesNotMatch(closed.join('\n'), /every card is small/);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label), ['D4']);
 
-  assert.match(e.ok(['decide', 'ecom pages stay light', '--scope', 'area:shop', '--scope', 'worker', '--replaces', 'D2']), /^D5 recorded/m);
+  assert.match(e.ok(['decide', 'ecom pages stay light', '--scope', 'area:shop', '--scope', 'worker', '--replaces', 'D2', '--words', 'his word']), /^D5 recorded/m);
   const filed = e.run(['add', 'second page', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--area', 'shop', '--words', 'w']);
   assert.equal(filed.code, 1, filed.all);
   assert.match(filed.err, /the tag ecom-template:1\.0\.0 stands under release:2\.2\.0, which is closed: a card cannot be filed under it/);
@@ -123,7 +123,7 @@ test('closing a branch lists its rules; they reach no brief afterwards, and one 
     assert.doesNotMatch(brief, /the release keeps its old api|nothing about payments|D2 /, `${role} brief carries no rule of the closed branch`);
     assert.match(brief, /every card is small/, `${role} brief still carries the rule for every card`);
   }
-  assert.match(got.worker, /^- D5 \(lead\) \[area shop\]: ecom pages stay light$/m);
+  assert.match(got.worker, /^- D5 \(owner: "his word"\) \[area shop\]: ecom pages stay light$/m);
 
   e.ok(['tag', 'release:2.2.0', '--reopen', '--words', 'one more fix']);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label), ['D1', 'D3', 'D4', 'D5']);

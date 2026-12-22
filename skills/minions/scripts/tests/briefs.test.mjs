@@ -28,13 +28,13 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   e.ok(['add', 'ux card', '--c', 'works', '--area', 'ui', '--tag', 'ux', '--words', 'w']);
   e.ok(['add', 'api card', '--c', 'works', '--area', 'api', '--words', 'w']);
   e.ok(['add', 'gate card', '--c', 'works', '--area', 'gate', '--words', 'w']);
-  assert.match(e.ok(['decide', 'workers only', '--scope', 'worker']), /D1 recorded: reaches workers$/m);
-  assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux']), /D2 recorded: reaches every brief holding tag ux/);
-  e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']);
-  e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2']);
+  assert.match(e.ok(['decide', 'workers only', '--scope', 'worker', '--words', 'his word']), /D1 recorded: reaches workers$/m);
+  assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux', '--words', 'his word']), /D2 recorded: reaches every brief holding tag ux/);
+  e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui', '--words', 'his word']);
+  e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2', '--words', 'his word']);
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie pushuj']);
-  assert.match(e.ok(['decide', 'note to self', '--scope', 'once']), /reaches nobody/);
-  e.ok(['decide', 'lead rule', '--scope', 'lead']);
+  assert.match(e.ok(['decide', 'note to self', '--scope', 'once', '--words', 'his word']), /reaches nobody/);
+  e.ok(['decide', 'lead rule', '--scope', 'lead', '--words', 'his word']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   const w2 = wtOf(e.ok(['dispatch', '2']));
   const b1 = e.ok(['brief', 'B1']);
@@ -58,7 +58,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   const w3 = wtOf(e.ok(['dispatch', '3']));
   assert.ok(fs.existsSync(w3));
   assert.equal(has(e.ok(['brief', 'B3']), 4), false);
-  assert.match(e.ok(['next']), /boundaries and rules for you:\n- D5 \(owner: "nie pushuj"\): never push\n- D7 \(lead\): lead rule/);
+  assert.match(e.ok(['next']), /boundaries and rules for you:\n- D5 \(owner: "nie pushuj"\): never push\n- D7 \(owner: "his word"\): lead rule/);
 }));
 
 test("a stuck card becomes a question to the lead, which goes to the lead's thread with the command that answers it; the answer frees the card", withEnv({}, (e) => {
@@ -103,7 +103,7 @@ test('the budgets of 8.5: the static text of a worker brief under 3300 character
   const f = path.join(e.base, 'many.json');
   fs.writeFileSync(f, JSON.stringify(cards));
   e.ok(['add', '--file', f, '--words', 'all']);
-  for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`, '--scope', 'lead']);
+  for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`, '--scope', 'lead', '--words', 'his word']);
   e.ok(['ask', 'a question?', ...parts({ meanwhile: 'yes' })]);
   const d = e.ok(['next']);
   assert.ok(d.length < 3000, `digest ${d.length}`);
@@ -152,7 +152,7 @@ test('the tool\'s full command single-quotes a path with a space and double-quot
 test('hook session-start: the console\'s page holds the loop, the boundaries, the rules, what waits on the owner, the work and the moves in that order, with no kinds table and no health line', withEnv({}, (e) => {
   setup(e);
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie']);
-  e.ok(['decide', 'a lead rule', '--scope', 'lead']);
+  e.ok(['decide', 'a lead rule', '--scope', 'lead', '--words', 'his word']);
   e.ok(['ask', 'a question?', ...parts({ meanwhile: 'yes' })]);
   const text = JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
   const at = (re) => {
@@ -265,10 +265,10 @@ test('three systems: no shell in the code, a root with a space, placeholders, ru
 
 test('a decision with a scope the tool does not know prints a try line that corrects it', withEnv({}, (e) => {
   setup(e);
-  const r = e.run(['decide', 'ui reviewers', '--scope', 'role:reviewer', '--scope', 'area:ui']);
+  const r = e.run(['decide', 'ui reviewers', '--scope', 'role:reviewer', '--scope', 'area:ui', '--words', 'his word']);
   assert.equal(r.code, 1);
-  assert.equal(r.err, 'minions: scope role:reviewer means nothing: use lead, all, worker, reviewer, once, area:<a>, tag:<t> or card:<cards>\ntry: minions decide "ui reviewers" --scope reviewer --scope area:ui\n');
-  assert.match(e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']), /D1 recorded: reaches reviewers holding area ui/);
+  assert.equal(r.err, 'minions: scope role:reviewer means nothing: use lead, all, worker, reviewer, once, area:<a>, tag:<t> or card:<cards>\ntry: minions decide "ui reviewers" --scope reviewer --scope area:ui --words "his word"\n');
+  assert.match(e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui', '--words', 'his word']), /D1 recorded: reaches reviewers holding area ui/);
 }));
 
 test('the briefs ask for a difficulty: the worker for each found entry, the reviewer for each finding', withEnv({}, (e) => {
@@ -326,7 +326,7 @@ test('a worker brief of a board with a full check says nothing about GitHub, unl
   e.ok(['add', 'first card', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1']);
   assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
-  e.ok(['decide', 'No agent runs the whole test suite on this machine; it runs on GitHub', '--scope', 'all']);
+  e.ok(['decide', 'No agent runs the whole test suite on this machine; it runs on GitHub', '--scope', 'all', '--words', 'his word']);
   e.ok(['add', 'second card', '--c', 'works', '--area', 'b', '--words', 'w']);
   e.ok(['dispatch', '2']);
   const brief = e.ok(['brief', 'B2']);

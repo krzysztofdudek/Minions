@@ -160,7 +160,8 @@ export function changeTold(b, ch, t, say) {
     return pruneTold(b, p ?? { what: '', on: null }, t, say, true);
   }
   const rules = (ch.rules ?? []).map((id) => b.decisions.get(id)).filter(Boolean);
-  const [verb, ...pos] = ch.argv ?? [];
+  const [verb, ...rest] = ch.argv ?? [];
+  const pos = rest.filter((x) => !/^--[a-z-]+(=|$)/.test(x));
   const words = rules.map((d) => d.words ?? d.text);
   const instead = verb === 'decide' ? pos.join(' ').trim() : verb === 'overturn' ? pos.slice(1).join(' ').trim() : '';
   const how = verb === 'narrow' ? (ch.argv.includes('--back') ? 'It would reach again everything it reached before it was narrowed' : 'It would reach less of the work than it does now')

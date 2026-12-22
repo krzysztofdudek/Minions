@@ -534,9 +534,13 @@ Console. Says what this machine reaches, such as a test environment, for cards f
 
 #### `decide`
 
-Console, or a session beside the board, without his words, also for `--accepts`, `--boundary`, `--replaces` and `--over`. Records a rule and says whom it reaches. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
+His words. Records a rule and says whom it reaches, then prints the rules in force over the same ground. Without his words it is refused to anyone, the console included, and nothing is recorded; with `--replaces` it is filed as a change that waits for his yes. Every decision needs at least one `--scope`; without one the call is refused, names the scopes, areas and open tags to choose from, and records nothing.
 
-`minions decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary] [--in C<n>]`
+```
+minions decide "<text>" --scope <s>… --words "…" [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]
+minions decide "<text>" --scope <s>… --replaces <D>
+minions decide "<text>" --scope <s>… --in C<n>
+```
 
 - `--scope <s>`: whom the rule reaches. Repeat the flag for more than one scope. The scopes are:
   - `card:<cards>`: the card and every card that came from it, at any depth.
@@ -547,12 +551,12 @@ Console, or a session beside the board, without his words, also for `--accepts`,
   - `all`: every role.
   - `once`: the text is recorded and reaches nobody. Use it to end a rule or to note a ruling.
 - Several scopes of one kind (roles, areas, tags, cards) mean "or". Scopes of different kinds mean "and", and one and the same card of a brief must meet them all. `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`.
-- `--replaces <D>`: the new rule takes the place of decision `<D>`. Work built under the old one is kept. Without his words, replacing a rule that has requirements under its tags or cards is filed as a change that waits for him.
-- `--over <D>`: the new rule holds over `<D>` where the two contradict each other. Briefs print it below the other. `<D>` must be in force, must be a rule and not a boundary, and must meet this one on a role and a card. Naming a decision of his takes his words.
+- `--replaces <D>`: the new rule takes the place of decision `<D>`. Work built under the old one is kept. Without his words, whoever runs it only proposes: the change `C<n>` waits for his yes, and the old rule holds meanwhile.
+- `--over <D>`: the new rule holds over `<D>` where the two contradict each other. Briefs print it below the other. `<D>` must be in force, must be a rule and not a boundary, and must meet this one on a role and a card.
 - `--accepts "<selector>"`: lets the cards the selector covers into Ready. A rule recorded with his words also lets in the findings it selects as they are filed (`by:r* tag:release:0.6.0`: what reviewers find in the work of that release; `from:review`: every reviewer's remark, such as those on an aspect a rule of his with `--scope reviewer` asks reviewers to look at), counting the release and engine tags of the work each was found in; no rule of yours lets a finding in.
 - `--until <card, tag or date>`: the rule ends when that card is done, when that tag is closed, or at the start of that day (`YYYY-MM-DD`, later than today). A tag written like a date or a card is named `tag:<t>`.
-- `--boundary`: marks a "do not" that every brief and the session digest print first. His words only.
-- `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
+- `--boundary`: marks a "do not" that every brief and the session digest print first.
+- `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`, and without his words now. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
 
 #### `narrow`
 
@@ -569,9 +573,10 @@ minions narrow <D> --back
 
 #### `overturn`
 
-Console. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the ruling only says `D<n> no longer holds`: nothing takes the rule's place, so no rule is in force from it.
+His words; without them the console only proposes it, and an agent is refused with nothing recorded. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the ruling only says `D<n> no longer holds`: nothing takes the rule's place, so no rule is in force from it.
 
 ```
+minions overturn <D> ["<what holds instead>"] --words "…"
 minions overturn <D> ["<what holds instead>"]
 minions overturn <D> --in C<n> ["<what holds instead>"]
 ```
@@ -580,7 +585,7 @@ minions overturn <D> --in C<n> ["<what holds instead>"]
 - `--in C<n>`: ends the rule as a part of the change `C<n>` on its way, without his words now: the yes on the change covers it. The rule holds as written until that change comes into force.
 - `"<what holds instead>"`: the text of his new ruling, which briefs carry from then on.
 - A batch built under the old rule that has landed is listed, with the command to file a defect for what must be undone. A batch that is open or reported is held and sent back with a `ruling` failure (a failure whose cause is the overturned rule) that its brief prints: its worker changes what it built under the old rule, or says in its report why nothing depends on it. A report of the same tip is refused until the worker changes what depended on the old rule, or says in the report why nothing does.
-- Without his words, on a rule with requirements under its tags or cards, it is filed as a change that waits for him. Elsewhere it is refused.
+- Without his words, from the console, it is filed as a change `C<n>` that waits for his yes, and the rule holds meanwhile.
 
 #### `ask`
 
@@ -695,7 +700,7 @@ minions change drop <C> --why "…"
 - `change show <C>`: reads one change back, whether it waits, is applied or is dropped. It prints the text the change proposes as a difference from the text in force (a change already in force is read against the text it stood on), the words it came from, every card it touches by number and title, and, for each card under the requirement it edits, whether the change touches it. `--json` gives the same parts as fields. It changes nothing.
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
-- `change apply <C> --note "…"`: the session applies a change of a rule that alters nothing he gets, saying why in `--note`. A change of what a requirement promises, a lift, and a change of a rule only his words can make are refused to the session: each is his.
+- `change apply <C> --note "…"`: the session applies a narrowing of a rule that alters nothing he gets, saying why in `--note`. A change of what a requirement promises, a lift, a rule replaced or ended, and the narrowing of a boundary are refused to the session: each is his.
 - `change agree <C> --words "…"`: his yes to a change that travels with cards; it comes into force by itself, as Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>), says, which also covers its parts (`--in C<n>`), `--onto` and dropping its cards.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed with his words.
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, parts, probeScript } from './helpers.mjs';
+import { withEnv, script, parts, probeScript, ruledByLead } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
@@ -96,7 +96,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
   e.ok(['init', 'plain goal', '--words', 'go']);
   e.ok(['add', 'write notes', '--c', '[see] readable', '--c', '[owner] I like them', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['decide', 'keep it short', '--scope', 'all']);
+  e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'his word']);
   e.ok(['ask', 'which tone?', ...parts({ meanwhile: 'plain' })]);
   assert.match(e.ok(['done', '1', '--note', 'written']), /1 checking \(\[see\] needs someone else to look, \[owner\] tick 2\)/);
   e.ok(['see', '1', '--note', 'read it', '--by', 'r1']);
@@ -139,7 +139,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
 test('the state the Health screen reads lists what was recorded in the owner\'s name and the rulings made without asking him', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
-  e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
+  ruledByLead(e, 'dates stay as written', ['card:1']);
   e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'short']);
   const st = e.json(['board']);
   assert.deepEqual(st.words.map((w) => w.words), ['short', 'w', 'go']);

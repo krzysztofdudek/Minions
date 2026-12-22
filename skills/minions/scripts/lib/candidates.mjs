@@ -92,6 +92,7 @@ function partsOf(b, ch) {
 }
 
 function meets(b, x, y) {
+  if (x.what === 'rule' && y.what === 'rule') return x.rules.some((id) => y.rules.includes(id));
   if (x.on !== y.on) return false;
   const p = partsOf(b, x);
   const q = partsOf(b, y);

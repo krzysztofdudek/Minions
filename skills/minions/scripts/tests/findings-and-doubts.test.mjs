@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, probeScript, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, probeScript, wtOf, ruledByLead } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { DOUBT_HOW, NO_USER } from '../lib/briefs.mjs';
@@ -109,7 +109,7 @@ test("the worker and reviewer briefs tell the agent that meets a doubt to decide
 
 test('no rule of the lead and no intake lets a finding in: under open intake and a decision of the lead that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['decide', 'every defect goes into work', '--scope', 'all', '--accepts', 'kind:defect']);
+  ruledByLead(e, 'every defect goes into work', ['all'], { accepts: 'kind:defect' });
   e.ok(['add', 'invoice totals', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'totals.txt', 'x\n', 'totals');

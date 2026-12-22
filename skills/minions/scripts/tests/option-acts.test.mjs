@@ -47,7 +47,7 @@ test('ask refuses an act that is not one of the owner\'s acts or acts on nothing
 
 test('an agent only proposes the act: asking records nothing of it, and the owner sees what picking the option does', withEnv({ git: false }, (e) => {
   board(e);
-  e.ok(['decide', 'one invoice per mail', '--scope', 'worker']);
+  e.ok(['decide', 'one invoice per mail', '--scope', 'worker', '--words', 'his word']);
   ask(e, ['--act', '1 accept 1,2', '--act', '2 overturn D1']);
   assert.deepEqual(lastQuestion(e).options.map((o) => o.act), [{ do: 'accept', cards: [acts(e, 'card.add')[0].id, acts(e, 'card.add')[1].id] }, { do: 'overturn', rule: acts(e, 'decision')[0].id }]);
   assert.deepEqual(acts(e, 'card.accept'), []);
@@ -223,7 +223,7 @@ test('an option names the cards it acts on by their own lines, never by their nu
 
 test('an option names a check by the card it guards, a change by the cards it changes and a decision by its text, never by a label', withEnv({ git: false }, (e) => {
   board(e);
-  e.ok(['decide', 'one invoice per mail', '--scope', 'worker']);
+  e.ok(['decide', 'one invoice per mail', '--scope', 'worker', '--words', 'his word']);
   const fail = probeScript(e, 'fail1.mjs', 'process.exit(1)\n');
   e.ok(['add', 'invoice total check', '--plain', 'The invoice total.', '--kind', 'defect', '--probe', fail]);
   assert.equal(ask(e, ['--act', '1 retire P1', '--act', '2 fine P1', '--act', '3 restore P1', '--act', '4 overturn D1'], { options: ['keep it => the check stays', 'fine it => the change is accepted', 'put it back => a card restores the checks', 'drop the decision => the rule ends'] }).code, 0);

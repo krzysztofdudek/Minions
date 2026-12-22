@@ -62,24 +62,28 @@ test('narrow refuses widening, a reach only partly inside and a new text, and a 
     assert.match(r.all, why);
     assert.equal(decisions(e), before, `${args.join(' ')} records nothing`);
   };
-  refused(['narrow', 'D1', '--scope', 'area:api'], /the reach you gave \(every brief holding area api or an area under it\) is wider than it: .*widening a rule is a new rule, recorded over it by the session that leads the board; nothing is recorded/);
+  refused(['narrow', 'D1', '--scope', 'area:api'], /the reach you gave \(every brief holding area api or an area under it\) is wider than it: .*widening a rule is a new rule, recorded over it with the owner's words and only proposed without them; nothing is recorded/);
   refused(['narrow', 'D1', '--scope', 'area:api/auth', '--scope', 'area:api/search'], /is wider than it/);
   refused(['narrow', 'D1', '--scope', 'area:web'], /the reach you gave \(every brief holding area web or an area under it\) is not inside it/);
   refused(['narrow', 'D2', '--scope', 'area:api/auth'], /D2 reaches reviewers holding area api or an area under it, and the reach you gave \(every brief holding area api\/auth or an area under it\) is not inside it/);
   refused(['narrow', 'D2', '--scope', 'reviewer', '--scope', 'area:api/auth', '--scope', 'area:web'], /is not inside it/);
   refused(['narrow', 'D1', '--scope', 'area:api/auth'], /already: that reach narrows nothing/);
   refused(['narrow', 'D1', 'answers stay very short', '--scope', 'area:api/auth/login'], /narrow changes only whom D1 reaches, never its text/);
-  refused(['decide', 'answers stay very short', '--scope', 'area:api/auth/login', '--replaces', 'D1', '--by', 'agentA'], /replacing D1 is the console's: this call comes from agentA, not the session that leads the board/);
   refused(['narrow', 'D1', '--boundary', 'yes', '--scope', 'area:api/auth/login'], /narrow has no option --boundary; nothing is recorded/);
-  refused(['decide', 'answers stay short', '--scope', 'area:api/auth/login', '--replaces', 'D1', '--boundary', '--by', 'agentA'], /is the console's: this call comes from agentA/);
+  refused(['decide', 'answers stay short', '--scope', 'area:api/auth/login', '--boundary', '--by', 'agentA'], /a rule of the board is the owner's: it needs his exact words/);
   refused(['narrow', 'D3', '--scope', 'area:api/auth', '--by', 'agentA'], /narrowing the boundary D3 is the console's: this call comes from agentA/);
-  refused(['decide', 'never touch the payments', '--scope', 'area:api/auth', '--replaces', 'D3', '--by', 'agentA'], /replacing D3 is the console's: this call comes from agentA/);
   refused(['narrow', 'D1', '--scope', 'once'], /ending a rule is not narrowing it/);
 
   const hint = e.run(['decide', 'answers stay short', '--scope', 'area:api/auth/login', '--replaces', 'D1'], LEAD);
   assert.notEqual(hint.code, 0);
   assert.match(hint.all, /a reach inside the one it has now keeps its text and his words: narrow it instead/);
   assert.match(hint.all, /narrow D1 --scope area:api\/auth\/login/);
+  assert.equal(decisions(e), before);
+
+  for (const [args, no] of [[['decide', 'answers stay very short', '--scope', 'area:api/auth/login', '--replaces', 'D1', '--by', 'agentA'], 1], [['decide', 'never touch the payments', '--scope', 'area:api/auth', '--replaces', 'D3', '--by', 'agentA'], 3]]) {
+    assert.match(e.ok(args), new RegExp(`^C\\d+ proposed: replace D${no} with ".*"\\. Nothing of it holds`, 'm'), 'an agent only proposes to replace a rule');
+    assert.equal(e.json(['show', `D${no}`]).inForce, true);
+  }
   assert.equal(decisions(e), before);
 
   e.ok(['decide', 'answers stay short', '--scope', 'area:api', '--replaces', 'D1', '--words', 'jednak w całym api']);

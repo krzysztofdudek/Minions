@@ -6,13 +6,13 @@ const firstLine = (out) => out.split('\n')[0];
 
 test('decide and overturn open with the line that names the decision they recorded, and print the other decisions in force over the same ground below it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  assert.equal(firstLine(e.ok(['decide', 'workers write tests first', '--scope', 'worker'])), 'D1 recorded: reaches workers');
-  const second = e.ok(['decide', 'keep it short', '--scope', 'worker']);
+  assert.equal(firstLine(e.ok(['decide', 'workers write tests first', '--scope', 'worker', '--words', 'his word'])), 'D1 recorded: reaches workers');
+  const second = e.ok(['decide', 'keep it short', '--scope', 'worker', '--words', 'his word']);
   assert.equal(firstLine(second), 'D2 recorded: reaches workers');
-  assert.match(second, /^in force over the same ground:\n- D1 \(lead\): workers write tests first$/m);
+  assert.match(second, /^in force over the same ground:\n- D1 \(owner: "his word"\): workers write tests first$/m);
   const overturned = e.ok(['overturn', 'D2', '--words', 'not short', 'keep it long']);
   assert.equal(firstLine(overturned), 'D2 overturned: D3 in its place, reaches workers');
-  assert.match(overturned, /^in force over the same ground:\n- D1 \(lead\): workers write tests first$/m);
+  assert.match(overturned, /^in force over the same ground:\n- D1 \(owner: "his word"\): workers write tests first$/m);
 }));
 
 test('answer opens with the line that names the question it answered and the answer given, the option\'s text included, and what it recorded', withEnv({ git: false }, (e) => {

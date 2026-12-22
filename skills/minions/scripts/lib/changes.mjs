@@ -114,9 +114,9 @@ export function replayArgv(ctx) {
   return out;
 }
 
-// only a change to a rule may alter nothing the owner gets: a change to what a requirement promises, a pruning or a lift is always his
+// only a narrowing of a rule may alter nothing the owner gets: replacing or ending a rule, a change to what a requirement promises, a pruning or a lift is always his
 export function keepable(ch) {
-  return !ch.owner && ch.what === 'rule';
+  return !ch.owner && ch.what === 'rule' && ch.argv?.[0] === 'narrow';
 }
 
 function nextLine(ctx, ch) {

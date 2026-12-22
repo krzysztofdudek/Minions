@@ -10,6 +10,7 @@ export const OWNER_ACTS = Object.freeze({
   idea: 'taking in an idea of a new feature, or a finding an agent filed',
   promise: 'agreeing a change to what a requirement promises, and who may agree one in a branch',
   window: 'the hours of the day a tag holds every card under it to',
+  rule: 'recording a rule, replacing one or ending one',
   prune: 'putting a pruning in force',
   lift: 'lifting a pruning',
   move: "moving another board's requirements and cards onto this one",
