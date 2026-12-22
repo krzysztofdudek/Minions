@@ -8,6 +8,9 @@ import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords, 
 
 export const NEXT = '+';
 
+// the acts whose whole text stays in the log of the machine that made them
+const LOGGED = new Set(['run', 'agent.start', 'review.open', 'review.verdict', 'batch.report', 'sift']);
+
 export function recDir(root) {
   return path.join(root, REC);
 }
@@ -503,7 +506,8 @@ export function appendWith(root, who, build, env = process.env, { dry = false } 
     };
     const written = [];
     for (const item of items) {
-      const body = typeof item === 'function' ? item(written, nextNo) : item;
+      const made = typeof item === 'function' ? item(written, nextNo) : item;
+      const body = made && LOGGED.has(made.do) ? { ...made, machine: made.machine ?? machineName(env) } : made;
       if (!body) continue;
       const by = body.by ?? who.by;
       const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by, ...(by === 'lead' && who.agent ? { agent: who.agent } : {}) };

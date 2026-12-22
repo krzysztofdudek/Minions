@@ -1,3 +1,4 @@
+import { agentLogPath, findLog } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, worktreeList, dirtyFiles } from './git.mjs';
@@ -49,7 +50,7 @@ function runHere(text) {
 function writeLine(ctx, a, o) {
   const line = `${JSON.stringify({ minions: 'checkout', agent: `A${a.first}`, ...o, at: new Date(realMs()).toISOString() })}\n`;
   try {
-    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), line);
+    fs.appendFileSync(agentLogPath(ctx.root, a), line);
   } catch {}
 }
 
@@ -132,7 +133,7 @@ function lineOf(a, r) {
 export function endedCheckout(ctx, a) {
   // a visit's checkout is the visit's own, and dropVisitCheckout removes it
   if (a.checkout) return null;
-  const text = logText(ctx.local('agents', `A${a.first}.log`));
+  const text = logText(agentLogPath(ctx.root, a));
   if (finalHere(text)) return null;
   const r = dropEnded(ctx, a, text);
   if (!r) return null;
@@ -145,8 +146,8 @@ export function sweepT3Checkouts(ctx) {
   let removed = 0;
   let stays = 0;
   for (const a of b.agents.values()) {
-    if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a)) continue;
-    const text = logText(ctx.local('agents', `A${a.first}.log`));
+    if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a) || !findLog(ctx.root, `A${a.first}.log`)) continue;
+    const text = logText(agentLogPath(ctx.root, a));
     if (finalHere(text)) continue;
     const r = dropEnded(ctx, a, text);
     if (!r) continue;

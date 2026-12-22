@@ -8,6 +8,7 @@ import { HEAD, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { FORMER_T3_CMD } from '../lib/presets.mjs';
 import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, workers } from './t3-workflow-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 // the t3 preset as a board takes it, looking at T3 every second so a test does not wait the half minute a board waits
 const presetThreads = (e) => {
@@ -22,7 +23,7 @@ test('t3: an agent of the t3 preset names its thread in its log as soon as the t
   t.mode('restart work');
   addWork(e);
   e.ok(['_engine', '--once']);
-  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const log = logPath(e.dir, 'A1.log');
   await until('the worker\'s thread started', () => fs.existsSync(log) && /"threadId":"plain-1"/.test(agentLog(e, 1)));
   assert.match(agentLog(e, 1), /^\{"threadId":"plain-1","runId":"run:thread:plain-1:ordinal:1","status":"running"\}$/m, 'the thread is in the log while it still works');
   const [start] = t.calls().filter((c) => c[0] === 'thread' && c[1] === 'start');
@@ -61,7 +62,7 @@ async function twoAtWork(e, t) {
   e.ok(['add', '--tag', 'feature:work', 'make one', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'make two', '--c', 'it works', '--area', 'b', '--words', 'w']);
   e.ok(['_engine', '--once']);
-  await until('both workers\' runs started', () => [1, 2].every((n) => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${n}.log`)) && /"runId"/.test(agentLog(e, n))));
+  await until('both workers\' runs started', () => [1, 2].every((n) => fs.existsSync(logPath(e.dir, `A${n}.log`)) && /"runId"/.test(agentLog(e, n))));
   const agents = of(e, 'agent.start');
   assert.equal(agents.length, 2, 'SETUP: two workers');
   return agents.map((a) => ({ ...a, thread: `workflow:run-minions-${writerOf(e)}-A${a.no}` }));

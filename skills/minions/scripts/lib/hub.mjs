@@ -1,3 +1,6 @@
+import { sweepLogs } from './logs.mjs';
+
+const SWEEP_EVERY = 60 * 60 * 1000;
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1082,6 +1085,17 @@ export async function cmdHub(ctx) {
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
   driver.begin(url);
   driver.pass(hub.boards());
+  const sweep = () => {
+    for (const root of hub.boards()) {
+      try {
+        sweepLogs(root, rootCtx(root).board().config.get('log.days'));
+      } catch (e) {
+        say(`${path.basename(root)}: the logs were not cleared: ${e.message.split('\n')[0]}`);
+      }
+    }
+  };
+  sweep();
+  const sweeps = setInterval(sweep, SWEEP_EVERY);
   const sender = makeLeadSender({ env, say: (root, l) => say(`${path.basename(root)}: ${l}`) });
   const sends = setInterval(() => sender.pass(hub.boards()), SCAN_EVERY);
   ctx.quiet = true;
@@ -1092,6 +1106,7 @@ export async function cmdHub(ctx) {
       stopping = true;
       clearInterval(code);
       clearInterval(sends);
+      clearInterval(sweeps);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();

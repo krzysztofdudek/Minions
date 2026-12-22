@@ -1,3 +1,4 @@
+import { agentLogPath } from './logs.mjs';
 import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
@@ -142,7 +143,7 @@ function handedIn(b, a) {
 
 function agentLog(ctx, a) {
   try {
-    return fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+    return fs.readFileSync(agentLogPath(ctx.root, a), 'utf8');
   } catch {
     return '';
   }

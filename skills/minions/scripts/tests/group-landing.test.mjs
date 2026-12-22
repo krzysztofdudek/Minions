@@ -10,6 +10,7 @@ import { landTogether, checkApart } from '../lib/batches.mjs';
 import { proposals } from '../lib/moves.mjs';
 import { markLanding } from '../lib/store.mjs';
 import { setup, tick, of, settle } from './engine-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 // a live process holds the engine's lock, as a hub or a server driving the engine here does
 function drive(e) {
@@ -62,7 +63,7 @@ test('group landing: with the engine on, workers report while another landing ho
   assert.match(out, /B1 dispatched[\s\S]*B2 dispatched[\s\S]*B3 dispatched/);
   for (const no of [1, 2, 3]) {
     assert.equal(e.json(['show', `B${no}`]).state, 'reported');
-    assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8'), new RegExp(`B${no} reported: the engine lands it with the other batches that are ready\\. Your part is done\\.`));
+    assert.match(fs.readFileSync(logPath(e.dir, `A${no}.log`), 'utf8'), new RegExp(`B${no} reported: the engine lands it with the other batches that are ready\\. Your part is done\\.`));
   }
   assert.equal(of(e, 'batch.land').length, 0);
   const landed = tick(e);

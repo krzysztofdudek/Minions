@@ -1,3 +1,4 @@
+import { findLog } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { localDir, writerId } from './store.mjs';
@@ -40,10 +41,9 @@ export function exhibitFile(root, x) {
 }
 
 export function runLogFile(root, r) {
-  const own = localDir(root, 'runs', runLogName(r));
-  if (holds(own, r.log)) return own;
-  if (r.log && holds(sharedFile(root, r.log), null)) return sharedFile(root, r.log);
-  return null;
+  if (splitId(r.id)[0] !== writerId(root)) return null;
+  const own = findLog(root, runLogName(r));
+  return own && holds(own, r.log) ? own : null;
 }
 
 export function probeRoot(root, probe) {
@@ -77,7 +77,6 @@ export function carriedFiles(root, b) {
   for (const c of b.cards.values()) {
     for (const x of c.exhibits) if (x.sha && !x.board && x.writer === me) add(x.sha, localDir(root, 'exhibits', ...x.file.split('/')));
   }
-  for (const r of b.runs.values()) if (r.log && splitId(r.id)[0] === me) add(r.log, localDir(root, 'runs', runLogName(r)));
   return out;
 }
 
@@ -96,10 +95,6 @@ export function spentFiles(b, now = clockMs()) {
     if (!c.exhibits.length) continue;
     const ended = c.mark === 'dropped' ? c.markAt : b.isDone(c) ? c.landed?.at ?? c.done?.at : null;
     for (const x of c.exhibits) name(x.sha, old(ended) && old(x.at));
-  }
-  for (const r of b.runs.values()) {
-    const busy = r.state === 'running' || (r.batch && b.batches.has(r.batch) && b.isOpenBatch(b.batches.get(r.batch)));
-    name(r.log, !busy && old(r.endAt ?? r.at));
   }
   for (const sha of live) spent.delete(sha);
   return spent;

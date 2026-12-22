@@ -9,6 +9,7 @@ import { setup, of, settle } from './engine-kit.mjs';
 import { createHash } from 'node:crypto';
 import { NEWS_WAIT } from '../lib/news.mjs';
 import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, asked, workers } from './t3-workflow-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('t3-workflow: with workflows off the preset says which setting to turn on and sets nothing', withEnv({}, (e) => {
   const t = fakeT3(e);
@@ -211,7 +212,7 @@ test('t3-workflow: the T3 checkout of an agent stopped before its run ended goes
   const wt = checkoutOf(e, key);
   e.ok(['_engine', '--once']);
   const deadline = Date.now() + PATIENCE;
-  while (!/"runId"/.test(fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log')) ? agentLog(e, 1) : '')) {
+  while (!/"runId"/.test(fs.existsSync(logPath(e.dir, 'A1.log')) ? agentLog(e, 1) : '')) {
     if (Date.now() > deadline) throw new Error('the run never started');
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -284,7 +285,7 @@ async function restartCut(e, t) {
   t.mode('restart work');
   addWork(e);
   e.ok(['_engine', '--once']);
-  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const log = logPath(e.dir, 'A1.log');
   await until('the worker\'s run started', () => fs.existsSync(log) && /"runId"/.test(agentLog(e, 1)));
   const started = of(e, 'agent.start')[0];
   process.kill(started.pid, 'SIGKILL');

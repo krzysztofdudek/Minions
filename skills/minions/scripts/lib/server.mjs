@@ -1,3 +1,4 @@
+import { dayFolders, logPath } from './logs.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -228,16 +229,18 @@ export function recordSignature(root) {
 
 // the logs of the agents are read by the poll and the watchers only: a read never lists them
 export function agentsSignature(root) {
-  const dir = path.join(root, '.minions', 'local', 'agents');
+  const local = path.join(root, '.minions', 'local');
   const parts = [];
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return ''; }
-  for (const n of names.sort()) {
-    if (!/\.(jsonl|log)$/.test(n)) continue;
-    try {
-      const st = fs.statSync(path.join(dir, n));
-      parts.push(`${n}:${st.size}:${st.mtimeMs}`);
-    } catch {}
+  for (const dir of [path.join(local, 'agents'), ...dayFolders(root).map((d) => path.join(local, 'log', d))]) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch {}
+    for (const n of names.sort()) {
+      if (!/\.jsonl$|^A.*\.log$/.test(n)) continue;
+      try {
+        const st = fs.statSync(path.join(dir, n));
+        parts.push(`${n}:${st.size}:${st.mtimeMs}`);
+      } catch {}
+    }
   }
   return parts.join('|');
 }
@@ -675,7 +678,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const kind = m[1].toUpperCase();
         const ent = rootCtx(root).board().findLabel(parseLabel(`${kind}${m[2]}`));
         const own = ent?.kind_ === (kind === 'R' ? 'run' : 'agent') ? ent : null;
-        const file = (own?.kind_ === 'run' && runLogFile(root, own)) || path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${own?.first ?? m[2]}.log`);
+        const file = (own?.kind_ === 'run' && runLogFile(root, own)) || logPath(root, `${kind}${own?.first ?? m[2]}.log`);
         let text;
         try { text = readText(file); } catch { return send(res, 404, 'no log'); }
         if (kind === 'A' && url.searchParams.get('as') === 'messages') return sendJson(res, 200, agentMessages(root, `A${m[2]}`, text, url.searchParams.get('after')));
