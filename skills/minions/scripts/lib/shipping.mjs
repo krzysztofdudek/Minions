@@ -262,8 +262,8 @@ function allLeafEntries(b, events, { version = null, repo = null } = {}) {
   const had = (r) => (past ? productText(past, past.cards.get(r.id), pastInForce) : null);
   const groupOf = (r, cards) => {
     const did = had(r);
-    if (!past || (did == null && cards.some((c) => buildsFirst(b, r, c)))) return 'added';
-    const was = did ?? past.cards.get(r.id)?.agreed?.text ?? null;
+    if (!r.firstVersion && (!past || (did == null && cards.some((c) => buildsFirst(b, r, c))))) return 'added';
+    const was = did ?? past?.cards.get(r.id)?.agreed?.text ?? null;
     const earlier = was != null ? was !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
     if (earlier) return 'changed';
     return cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
@@ -285,6 +285,23 @@ function allLeafEntries(b, events, { version = null, repo = null } = {}) {
     if (group) out.push({ group, leaf: r, cards });
   }
   return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
+}
+
+// the version each requirement first worked in: the first release of the repository that built it, or its own, with the product doing its text
+export function firstWorked(b, events) {
+  const out = new Map();
+  for (const release of [...b.releases.values()].sort((x, y) => x.n - y.n)) {
+    const past = boardAt(b, events, release.n);
+    const inForce = inForceTest(past);
+    const served = servedBy(past);
+    const ofRelease = (c) => b.sameRepo(c.repo, release.repo);
+    for (const r of past.cards.values()) {
+      if (out.has(r.id) || productText(past, r, inForce, served) == null) continue;
+      const built = served(r).filter((c) => c.mark !== 'dropped' && workIn(c));
+      if (built.length ? built.some(ofRelease) : ofRelease(r)) out.set(r.id, release.version);
+    }
+  }
+  return out;
 }
 
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it

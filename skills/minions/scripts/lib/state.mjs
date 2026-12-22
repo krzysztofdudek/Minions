@@ -3744,6 +3744,7 @@ const HANDLERS = {
     card.docN = card.doc ? e.n : null;
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
+    card.firstVersion = e.first_version ?? null;
     card.source = e.source ?? null;
     card.addedAs = e.imported ? e : null;
     card.classGiven = e.class != null;
@@ -3851,10 +3852,12 @@ const HANDLERS = {
       const rule = e.by === 'owner' ? null : e.let_in?.[id];
       if (c && !c.accepted && rule) c.accepted = { rule: 'decision', decision: rule, by: e.by, n: e.n };
       if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
+      // a requirement moved from another board keeps the words and days of his yes there, not those of the move
+      const said = e.said?.[id];
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
-      if (c) pinAgreed(c, e);
+      if (c) pinAgreed(c, said ? { ...e, ...said.text } : e);
     }
   },
   // an agreement that carried no owner's words is taken back: the requirement keeps its place, children, tests and cards, and waits for his yes

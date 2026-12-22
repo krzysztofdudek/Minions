@@ -768,6 +768,7 @@ export function cmdShow(ctx) {
       if (c.brings) out.push(bringsText(b, c));
       if (breaksText(b, c)) out.push(breaksText(b, c));
       if (isProposal(c)) out.push(proposalText(b, c));
+      if (c.firstVersion) out.push(`first worked in: ${c.firstVersion}, on the board it moved from`);
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
       else if (c.demoted && c.kind === 'requirement') out.push(`proposed again on ${localDay(c.demoted.at)}: it was agreed by ${c.demoted.was.by} without the owner's words, and waits for his yes`);
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
