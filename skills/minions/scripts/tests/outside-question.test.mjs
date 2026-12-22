@@ -56,7 +56,7 @@ test('an answer from outside is recorded by anyone with who gave it, and against
   const refused = e.run(['answer', 'Q1', 'no, keep it']);
   assert.equal(refused.code, 1);
   assert.match(refused.all, /say who gave the answer/);
-  const out = e.ok(['answer', 'Q1', 'no, keep it', '--who', 'Anna, finance']);
+  const out = e.ok(['answer', 'Q1', 'no, keep it', '--who', 'Anna, finance', '--pick', 'none']);
   assert.match(out, /^Q1 answered by Anna, finance: “no, keep it” · no rule$/m);
   assert.match(out, /^the default was in force since .+: file what must be undone \(minions add … --kind defect --from Q1\)$/m);
   const answer = e.events().find((x) => x.do === 'answer');
@@ -70,7 +70,7 @@ test('an answer from outside is recorded by anyone with who gave it, and against
 test('a yes against the default prints no undo line, and an owner answer from outside keeps his words', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(ask);
-  const out = e.ok(['answer', 'Q1', 'yes', '--who', 'Anna, finance', '--words', 'yes, go ahead']);
+  const out = e.ok(['answer', 'Q1', 'yes', '--who', 'Anna, finance', '--pick', '1', '--words', 'yes, go ahead']);
   assert.match(out, /^Q1 answered by Anna, finance: “yes” · recorded as D1$/m);
   assert.doesNotMatch(out, /must be undone/);
   const answer = e.events().find((x) => x.do === 'answer');

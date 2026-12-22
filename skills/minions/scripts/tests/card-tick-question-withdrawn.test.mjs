@@ -6,7 +6,7 @@ test('a tick asked as a question about one card leaves the owner\'s list once he
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'One', '--plain', 'One is wanted.', '--c', '[owner] I like it', '--c', '[owner] it reads well', '--words', 'w']);
   e.ok(['done', '1', '--note', 'written']);
-  e.ok(['ask', 'Is it right?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Is it right?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['owner']), /Is it right\?/);
 
   e.ok(['tick', '1', '1', '--words', 'ok']);
@@ -25,7 +25,7 @@ test('a tick asked as a question about one card leaves the owner\'s list once th
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'One', '--plain', 'One is wanted.', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['done', '1', '--note', 'written']);
-  e.ok(['ask', 'Is it right?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Is it right?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['owner']), /Is it right\?/);
 
   e.ok(['return', '1', '--words', 'not yet']);

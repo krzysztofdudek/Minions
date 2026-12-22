@@ -48,13 +48,13 @@ function ownCheckoutAt(ctx, repoDir, commit) {
   return head(top) === commit ? top : null;
 }
 
-export const DRIFT_HOW = 'Each drift entry goes to the lead as a question the owner could be asked, with five parts written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>", and "meanwhile": <n> (the option things stay with until he answers) or "nothing_waits": true}';
+export const DRIFT_HOW = 'Each drift entry goes to the lead as a question the owner could be asked, with five parts written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>"}. It says nothing about what waits: no "meanwhile" and no "nothing_waits"';
 
 function driftParts(d) {
   const str = (v) => (v == null ? undefined : String(v).trim());
   return {
     text: str(d.question) ?? '', context: str(d.context), options: (Array.isArray(d.options) ? d.options : []).map(splitOption), recommend: d.recommend, because: str(d.because),
-    meanwhile: d.meanwhile ?? null, held: Array.isArray(d.blocks) ? d.blocks.length > 0 : !!d.blocks, nothing: d.nothing_waits === true, look: [],
+    meanwhile: d.meanwhile ?? null, held: Array.isArray(d.blocks) ? d.blocks.length > 0 : !!d.blocks, nothing: d.nothing_waits != null, look: [],
   };
 }
 
@@ -65,8 +65,8 @@ export function reviewCheckout(ctx, review) {
 }
 
 function driftEntry(p) {
-  const { text, context, options, recommend, because, meanwhile } = partsEvent(p);
-  return { question: text, context, options, recommend, because, meanwhile };
+  const { text, context, options, recommend, because } = partsEvent(p);
+  return { question: text, context, options, recommend, because };
 }
 
 function codeEvent(code) {
@@ -452,8 +452,8 @@ export function verdict(ctx, review, data, code, text) {
   });
   const drift = (data.drift ?? []).map((d) => (typeof d === 'string' ? { text: d } : driftParts(d)));
   drift.forEach((p, i) => {
-    if (p.held) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") holds cards: a drift entry holds none, so give "meanwhile": <n> or "nothing_waits": true; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
-    const problem = partsProblem(p);
+    if (p.held || p.nothing || p.meanwhile != null) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") says what waits: an entry for work beyond the order carries no "meanwhile", no "nothing_waits" and no "blocks"; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
+    const problem = partsProblem(p, { waits: false });
     if (problem) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") may reach the owner, and ${problem.part} does not stand: ${problem.problem}. ${DRIFT_HOW}; nothing is recorded`, `do: write that entry in the verdict, then ${ctx.retry()}`);
   });
   const judgments = flagJudgments(ctx, review, data.flags);

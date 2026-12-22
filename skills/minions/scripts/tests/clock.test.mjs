@@ -147,16 +147,19 @@ function codeOf(text) {
   return out.join('');
 }
 
+// a test of behaviour/ or programs/ moves the clock through its board, which skips it; an older one says so in its own options
 function movesTheClockUnskipped(dir) {
   return fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.test.mjs')).sort().flatMap((f) => {
+    const file = f.split(path.sep).join('/');
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     const code = codeOf(text);
+    if (/^(behaviour|programs)\//.test(file)) return /\btestClock\b/.test(code) ? [`${file}: takes testClock from lib/clock.mjs`] : [];
     const starts = [...code.matchAll(/^test\(/gm)].map((m) => m.index);
     return starts.flatMap((from, n) => {
       const body = code.slice(from, starts[n + 1]);
       const first = text.slice(from).split('\n')[0];
       const moves = /testClock\.(shift|reset)\(/.test(body) && /\be\.(ok|json|fail)\(/.test(body);
-      return moves && !/^test\(.*\{ skip: PROCESSES && '[^']+' \}/.test(first) ? [`${f.split(path.sep).join('/')}: ${first}`] : [];
+      return moves && !/^test\(.*\{ skip: (PROCESSES && '[^']+'|\(PROCESSES && '[^']+'\) \|\| [^}]+) \}/.test(first) ? [`${file}: ${first}`] : [];
     });
   });
 }
@@ -168,11 +171,13 @@ test('clock: every test that moves the clock and runs commands is skipped under 
     'programs/b.test.mjs': `const half = (1) / 2;\nconst text = \`one \${\`two \${half}\`}\`;\n${moving('after a template', '')}`,
     'behaviour/c.test.mjs': `const sample = \`\n${moving('a sample in a template', '')}\`;\n/*\n${moving('in a comment', '')}*/\n`,
     'd.test.mjs': moving('skipped', `{ skip: PROCESSES && 'the clock' }, `),
+    'e.test.mjs': moving('not skipped', ''),
+    'f.test.mjs': moving('skipped for two reasons', `{ skip: (PROCESSES && 'the clock') || process.platform === 'win32' }, `),
   };
   for (const [file, text] of Object.entries(planted)) {
     fs.mkdirSync(path.dirname(path.join(e.base, file)), { recursive: true });
     fs.writeFileSync(path.join(e.base, file), text);
   }
-  assert.deepEqual(movesTheClockUnskipped(e.base), ["behaviour/a.test.mjs: test('in a folder', () => {", "programs/b.test.mjs: test('after a template', () => {"]);
+  assert.deepEqual(movesTheClockUnskipped(e.base), ['behaviour/a.test.mjs: takes testClock from lib/clock.mjs', "e.test.mjs: test('not skipped', () => {", 'programs/b.test.mjs: takes testClock from lib/clock.mjs']);
   assert.deepEqual(movesTheClockUnskipped(path.dirname(fileURLToPath(import.meta.url))), []);
 }));

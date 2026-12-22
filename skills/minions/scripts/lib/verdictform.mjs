@@ -22,7 +22,9 @@ const FINDING = {
   for: words('owner'), needs: names, result: words('merge, show or record'), on: words('the name of a branch'),
 };
 const QUOTED = { card: number, requirement: number, owner: words('the label of a decision or a question'), test: words('the exact name of a test'), criterion: (x) => (Number.isInteger(x) ? null : 'is the number of a criterion'), quote: words('the words it breaks') };
-const DRIFT = { question: read, context: read, options: list('two to four options'), recommend: number, because: read, meanwhile: number, nothing_waits: flag, blocks: read };
+// what a drift entry says of waiting is refused further on, in words of its own
+const UNSAID = new Set(['changelog', 'meanwhile', 'nothing_waits']);
+const DRIFT = { question: read, context: read, options: list('two to four options'), recommend: number, because: read, meanwhile: read, nothing_waits: read, blocks: read };
 const FLAG = { flag: words('the label of a change'), clear: words('why the change is right'), doubt: words('one plain line for the lead') };
 
 const MEANT = { criteria: 'done', command: 'probe', cmd: 'probe', blocking: 'blocks', blocker: 'blocks', card: 'about', description: 'plain', finding: 'findings' };
@@ -49,7 +51,7 @@ function fieldProblem(x, fields, needed = []) {
   for (const key of Object.keys(x)) {
     if (Object.hasOwn(fields, key)) continue;
     const near = meant(key, fields);
-    return `has a field the tool does not know, "${cut(key, 40)}"${near ? `: did you mean "${near}"?` : `; it takes ${Object.keys(fields).filter((f) => f !== 'changelog').join(', ')}`}`;
+    return `has a field the tool does not know, "${cut(key, 40)}"${near ? `: did you mean "${near}"?` : `; it takes ${Object.keys(fields).filter((f) => !UNSAID.has(f)).join(', ')}`}`;
   }
   for (const key of needed) if (x[key] == null) return `lacks "${key}", which ${fields[key](undefined)}`;
   for (const [key, value] of Object.entries(x)) {
