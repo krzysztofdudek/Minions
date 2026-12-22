@@ -26,9 +26,11 @@
 //   6. e.events() goes. e.wrote says only whether anything at all was written, so it stands only for "no event was written". One entry becomes
 //      e.thing, a list becomes list --json, and a count of one kind of event (exactly one, or none while others are written) is asked of those two.
 //      What none of them can say stays as it is, the file stays in tests/ with the helper it had, and the report lists the line.
-//   7. No test name changes and no assertion is dropped. Run the file with lease cpu --short -- scripts/test.sh <file>, then lawcheck check.
-//   8. Compare the moved file with its old version, in the dev container, and put what it says into the report:
-//        lease cpu -- devcontainer exec --workspace-folder . node "scripts/Plant faults.mjs" <new path> --was <old path> --base <commit before the move>
+//   7. No test name changes and no assertion is dropped. Run the file with lease cpu -- scripts/test.sh <file> (--short only when it ends within a minute),
+//      then lawcheck check.
+//   8. Compare the moved file with its old version and put what it says into the report:
+//        lease cpu -- scripts/test.sh --program "scripts/Plant faults.mjs" <new path> --was <old path> --base <commit before the move>
+//      0: nothing lost; 1: a fault the old file caught passes the new one, or it runs fewer assertions; 2: a wrong call, or the two cannot be compared.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
