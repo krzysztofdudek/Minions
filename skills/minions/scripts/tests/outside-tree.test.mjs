@@ -123,7 +123,7 @@ test('a board setting names the command that prints the surface, one item per li
   assert.equal(e.json(['outside']).totals.surface, 'not measured');
   assert.match(e.ok(['outside']), /^surface: not measured, no surface command is set \(surface\.cmd\)$/m);
   const cmd = script(e, 'surface.mjs', "console.log('invoice --tax');\nconsole.log('invoice --void');\nconsole.log('');\n");
-  assert.match(e.run(['set', 'surface.cmd', cmd, '--by', 'agentA']).all, /console's/i, 'the setting is the console\'s');
+  assert.match(e.run(['set', 'surface.cmd', cmd, '--by', 'agentA']).all, /owner's/i, 'the setting is the owner\'s');
   e.ok(['set', 'surface.cmd', cmd, '--words', 'w']);
   const o = e.json(['outside']);
   assert.equal(o.totals.surface, 1);

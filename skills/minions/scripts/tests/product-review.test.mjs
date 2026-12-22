@@ -21,7 +21,7 @@ test('a sentence a batch adds to the product description reaches the reviewer as
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- B1: new sentence in the product description \(README\.md\): Minions also mails you\.$/m);
   assert.match(brief, /A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way/);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
@@ -36,7 +36,7 @@ test('a standing check a batch files for a card it does not carry reaches the re
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ breaks: { card: 1, quote: 'y' }, plain: PLAIN, title: 'the page jumps', kind: 'defect', area: 'a', probe: fail }] }) });
   e.ok(['review', 'B1']);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- B1: new standing check P1 guards card 2, which this batch does not carry: node \{probes\}\/t\/f\.mjs$/m);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
 }));

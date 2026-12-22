@@ -89,7 +89,7 @@ test('a batch that waits for a review after its conflict keeps a newer one on th
   assert.match(e.ok(['list', 'batches']), /^B3 reported, waits: B1 came back for a conflict in shared\.txt and lands first /m);
   assert.doesNotMatch(e.ok(['health', 'waits']), /B3 reported and not landed/);
 
-  e.ok(['ask', 'which line first?', '--card', '1', '--blocks', '1', '--to', 'lead']);
+  e.ok(['ask', 'which line first?', '--blocks', '1', '--to', 'lead']);
   assert.match(tick(e), /B3 landed at /);
   await settle(e);
   assert.equal(state(e, 1), 'reported');

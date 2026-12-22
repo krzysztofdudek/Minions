@@ -147,7 +147,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Before you propose, say what exists already and from which branch you read it.** The branch is the git branch.
 - **A proposal beyond what he asked is filed as an idea** (a proposed requirement: `minions add … --kind requirement`, without his words) and not argued in the conversation.
 - **Small points that can be undone you decide.** None of them becomes a rule: decide within the rules and list them to him; do not ask.
-- **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) runs on your choice, and is asked**: a question whose `--meanwhile <n>` is your choice, with `--card <card>`. The choice holds at once, and an answer against it sends back what was built under it.
+- **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) is asked**: a question with `--blocks <card>`, and the card waits. Only when a sentence of his lets such work go on does it run on your choice: `--meanwhile <n> --allowed-by "<his sentence>"`, and an answer against it sends back what was built under it.
 - **Not yet.** When he cannot answer yet or says "not yet": Not yet, in Recording his answers.
 
 ## What never bends
@@ -155,8 +155,8 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Nothing is worked that is not in Ready.** File it, and it waits for acceptance.
 - **A repository carries no sign of the board.**
   - What that covers: A repository carries no sign of the board, in Driving by hand.
-- **Agents cannot change what protects.** No agent of the board does an act of yours or of his. His acts, each with his words, are one table, and The commands marks each as his words: starting a board, the goal, sharing, closing, writing a release, the settings `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key, taking in an idea or a finding, agreeing what a requirement promises, recording or ending a rule, a pruning in force or lifted, importing, moving another board's tree, rewriting commits, the owed table, agreeing what goes out from a matter, his tick and his answer. His words sign what he answered, whenever he said them.
-  - Every other act, every setting except his and the free ones The settings names among them, is yours: do it without his words, and it is recorded as the lead's.
+- **Agents cannot change what protects.** No agent of the board does an act of yours or of his. His acts, each with his words, are one table, and The commands marks each as his words: starting a board, the goal, sharing, closing, writing a release, every setting but the pace of work and the product repository, taking in an idea or a finding, agreeing what a requirement promises, recording or ending a rule, a pruning in force or lifted, importing, moving another board's tree, rewriting commits, the owed table, agreeing what goes out from a matter, his tick and his answer. His words sign what he answered, whenever he said them.
+  - The pace settings The settings names and `product` anyone sets. Every other act is yours: do it without his words, and it is recorded as the lead's.
 
   When you need one of his, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.

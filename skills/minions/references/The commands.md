@@ -572,46 +572,42 @@ minions overturn <D> --in C<n> ["<what holds instead>"]
 Anyone. Files a question to the owner, to the lead, or to someone outside. A question to the owner has the five parts the core's model names, one flag each. Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command. A call that lacks a part is refused, records nothing, and prints the command to complete.
 
 ```
-minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--scope <scope>]… [--remark <address> --from <B>]
-minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--blocks <cards or references> | --tag <tag> | --nothing-waits | --meanwhile <n> --allowed-by "<the owner's sentence>" [--blocks <cards or references>]) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--scope <scope>]… [--remark <address> --from <B>]
+minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
 ```
 
 - `"<question>?"`: ends with one question mark and holds no other.
 - `--context`: what he needs to know to answer.
 - `--option "<choice> => <what it leads to>"`: one choice and where it leads. Give two to four.
 - `--recommend <n>`: the number of the option you recommend. `--because` gives the reason.
-- `--meanwhile <n>`: work goes on with option `<n>` until he answers. Its choice is the question's default, and an answer against it sends work back.
-- `--blocks <cards or references>`: exactly those cards, and the cards that carry those references, wait and are neither started nor merged. A token with a colon is a reference, except `tag:<t>`, which means the cards of that tag and the tags under it.
-- `--nothing-waits`: no work waits for the answer.
+- `--meanwhile <n> --allowed-by "<his sentence>"`: work goes on with option `<n>` until he answers, and no card waits. It takes a sentence of his that lets such work go on, word for word; without one `ask` refuses it. The sentence stands with the question. The option's choice is the question's default, and an answer against it sends work back.
+- `--blocks <cards or references>`: the cards the question is about, and the cards that carry those references. They are neither started nor merged until it is answered, unless `--meanwhile` lets the work go on. A token with a colon is a reference, except `tag:<t>`, which means the cards of that tag and the tags under it.
+- `--nothing-waits`: the question is about no card. It is refused when the question is given a card, a tag or a reference, or names one in its own words, in an option's act or in its `--scope`.
 - `--look <card>/<exhibit>|<http address>`: something for him to look at; repeat it. `--look plan:<tag>` opens that tag's cards in place on the question, and `--look plan-changes` what changed in the plan since the start of today (how they are used: Shaping a plan with him, in [Shaping the board](<Shaping the board.md>)).
 - `--not-before <a date, a card or a tag>`: hides the question from him until that date, until that card is done or dropped, or until every card of that tag is. It still holds what it holds and its default is in force meanwhile.
 - `--act "<option> <act> <what it acts on>"`: gives an option an act of his that the board does when he picks it, for example `--act "1 accept 12 13"` or `--act "2 return 12"`. Once per option at most; nothing is recorded until he picks it. Acts are `accept`, `tick`, `return`, `put away` (`defer`, or `tag --park` for `tag:<t>`), `bring back` (`reopen`, or `tag --unpark`), `drop`, `fine`, `retire` (`probe retire`), `overturn`, `rule <scope>` (records the option's choice as a rule reaching that scope), `engine on` and `done`. The call is refused when an act is not one of these or what it names does not exist.
-- `--card <card>` or `--tag <tag>`: the card, or the tag with criteria of its own, the question is about. It holds nothing (`--blocks` does that): the card shows the question as what it waits on and lists its answer, and a question about a card's or a tag's tick settles when he ticks it. Use `--tag` for a question about the tick of a whole line of work; a tag without criteria is refused.
-- `--scope <scope>`: whom and what the rule made of his answer will hold for, written as in `decide`; only on a question to him. A question that names no card (`--blocks`, `--card`), tag (`--tag`) or reference needs it: without it the question is refused, the scopes, areas and open tags are named and nothing is recorded. The scope stands with the question in `owner` and `show`.
+- `--tag <tag>`: the tag with criteria of its own that the question is about. Its cards wait for the answer, and a question about its tick settles when he ticks it. A tag without criteria is refused.
+- `--scope <scope>`: whom and what the rule made of his answer will hold for, written as in `decide`; only on a question to him. A question that names no card (`--blocks`), tag (`--tag`) or reference needs it: without it the question is refused, the scopes, areas and open tags are named and nothing is recorded. The scope stands with the question in `owner` and `show`.
 - `--remark <address> --from <B>`: files the question for one remark on the pull request of batch `<B>` (`--from` names the batch). A remark is filed once, and a pull request holds one question to him at a time: while one filed from its remarks waits for his answer, another is refused.
-- `--to lead|outside`: asks the lead, or someone outside the board. The five-part check does not apply. Only the console or a session beside the board carries a question to someone outside and records the reply; an agent never contacts anyone. Ask the lead about a matter the board or the code settles and that is not his: a session beside the board does, and a worker's stuck card becomes one by itself. The watch sends each such question to the lead's thread as `decide`, and the console answers it with `answer`. With `--default` the work goes on with it until then; without one, the cards named in `--blocks` wait. `--option "<a choice>"` here is a plain choice, with no `=> …` part. `--to outside` needs `--who` and `--default`, and the work goes on with the default; `--who` goes only with `outside`.
-- `--default "<what happens meanwhile>"`: the default of a question to the lead or outside, as text. It does not go with `--meanwhile`.
+- `--to lead|outside`: asks the lead, or someone outside the board. The five-part check does not apply. Only the console or a session beside the board carries a question to someone outside and records the reply; an agent never contacts anyone. Ask the lead about a matter the board or the code settles and that is not his: a session beside the board does, and a worker's stuck card becomes one by itself. The watch sends each such question to the lead's thread as `decide`, and the console answers it with `answer`. The cards named in `--blocks` wait until then, unless `--meanwhile` lets them go. `--option "<a choice>"` here is a plain choice, with no `=> …` part. `--to outside` needs `--who` and `--default`, and the work goes on with the default; `--who` goes only with `outside`.
+- `--default "<what happens meanwhile>"`: the default of a question to the lead or outside, as text: what the work that does not wait goes on with. It does not go with `--meanwhile`.
 - `--about`, `--decided` and `--means`: a write-up for the owner, one to three sentences each: what it was about, what was decided, what it means for him. Give them on a question to the lead that has a default, when the decision model read the matter as his: the work runs on that default without him, so he must be told. They are refused on a question to the owner or someone outside.
 
 #### `answer`
 
-His words for a question to him: then every form runs with `--words "<his exact words>"`, `--read` is the console's, or anyone's with his words. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question with the option picked and who answered. The owner's answer, given with his words, also records a rule: it reaches the scope `--scope` names, else the scope the question was asked with, and a rule on each card the question holds or was asked about that this scope does not reach (with no asked scope, the cards the question holds and the one it was asked about with `--card`, else the tag it was asked about with `--tag`, else it is recorded `once`. Any other answer records no rule: the next brief of each of those cards, and `show` of the card and of the question, print the question with the answer.
+His words for a question to him: then every form runs with `--words "<his exact words>"`. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question with the option picked and who answered. The owner's answer, given with his words, also records a rule: it reaches the scope `--scope` names, else the scope the question was asked with, and a rule on each card the question holds or was asked about that this scope does not reach (with no asked scope, the cards the question holds or goes on over, else the tag it was asked about with `--tag`, else it is recorded `once`. Any other answer records no rule: the next brief of each of those cards, and `show` of the card and of the question, print the question with the answer.
 
 ```
-minions answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions answer <Q> "<text>" [--pick <n>|none] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
 minions answer <Q> --pick <n>|none --words "…"
-minions answer <Q> --read keeps|against --note "…"
 ```
 
-- `--pick <n>`: his pick of option `<n>`. The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
+- `--pick <n>|none`: the option picked, or none of them. A question whose work went on (it had a default) takes no answer without it, from anyone; a default with no options is option 1. Any pick but the one the work went on with prints the command to file what must be undone and holds the batches built under it. His pick of option `<n>`: The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
 - `--who "<who gave it>"`: who answered a question to someone outside. It is required there and refused elsewhere.
 - `--scope <s>`: whom the recorded rule reaches, written as in `decide`. Only on the owner's answer; refused on any other.
 - `--about`, `--decided`, `--means`: the write-up for him, required when the lead or another agent settles in his place a question to the lead that the decision model read as his. Each part is one to three sentences. Refused on his own answer.
 - `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: nothing is answered yet, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
-- `--read keeps|against --note "…"`: reads an answer the tool could not compare with the question's default, such as one in another language. `keeps` sends nothing back. `against` prints the line to file what must be undone and holds the batches built under the default. The lead, or his words; never a worker or a reviewer. An answer already read is refused.
-- `--note "…"`: with `--read`, how his words say it: the reason the default holds or falls. Required there.
-- When the question had a default and the answer does not keep it, the tool prints the command to file a defect for what must be undone and holds the batches built under that default.
 
 #### `withdraw`
 
@@ -1101,16 +1097,17 @@ Console. The protection change is fine. The flag clears. On a batch that came ba
 
 Console; `--over` his words. Checks release readiness, and holds only on proof: open cards and a blocker waiting in ideas, a check red or with no run at the tip, debt, his ticks waiting, and an open question that blocks an open card. A check with no run at the tip runs then, unless a green run of the push branch's CI at the tip counts for it: the gate never starts a check that reads CI. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
-Beside them it prints, holding nothing: the requirements not delivered, a delivered one no longer proven at the tip, what is not in the tree (`outside`), work landed with no requirement behind it, each card of the release the decision model reads as promising beyond its requirement (with the model on, every card of the tag that went into work and is not released is read, one call for each card with no reading for its texts as they stand), and the questions that block no card. A probe of a done card runs at no gate.
+It counts the release's requirements waiting for work, in work and delivered, and names those waiting for work and those in work with nothing in the product. Beside them it prints, holding nothing: the requirements not delivered that hold nothing, a delivered one no longer proven at the tip (one with work in the product is also held as built and not proven), what is not in the tree (`outside`), work landed with no requirement behind it, each card of the release the decision model reads as promising beyond its requirement (with the model on, every card of the tag that went into work and is not released is read, one call for each card with no reading for its texts as they stand), and the questions that block no card. A probe of a done card runs at no gate.
 
-Since the rule that work stands under a requirement took hold it also holds the release for:
-- a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
-- commits on the target that no card brought (`not integrated`, with the `land --here <card> --since <commit>` that adopts them).
+It also holds the release for these, each until it is settled or his words release over it (`--over`):
+- a change partly landed: some of its cards are in the product and its text is not in force yet, counting only landings made after the rule that work stands under a requirement took hold. Each change stands with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words, after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
+- a requirement with work in the product (a landed batch not reverted, whatever became of its card) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
+- commits on the target that no card brought, since that rule took hold (`not integrated`); `minions land --here <card> --since <commit>` adopts them.
 
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over every change partly landed as the gate shows it now, as one item. A card of one of them that lands after his words holds the release again, and so does every one after the next release.
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. Work that lands after his words, another criterion that loses its proof, a new commit no card brought or the next release holds it again.
 
 #### `release`
 
@@ -1248,7 +1245,7 @@ Then `minions use gpu -- <command>` on any of them, or on the host, runs one com
 
 #### `runner`
 
-Console. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
+His words to choose a preset; anyone runs `runner test`. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
 
 ```
 minions runner preset t3-workflow [--role <role>]
@@ -1359,7 +1356,7 @@ In a linked worktree whose main checkout holds a record, `init` is refused. Make
 
 #### `set`
 
-His words for `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console's for every other key, and the free keys [The settings](<The settings.md>) names are anyone's. Changes one setting; use it when he changes one, or for a free key when the work needs it. `minions config` lists every setting in force.
+His words for every key but the pace of work and `product`, which anyone sets ([The settings](<The settings.md>) names them). Changes one setting; use it when he changes one, or for a pace setting when the work needs it. `minions config` lists every setting in force.
 
 `minions set <key> <value>`
 

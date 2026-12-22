@@ -29,7 +29,7 @@ test("answer records who answered and the option picked, and only the owner's be
   card(e, 'one');
   card(e, 'two');
   e.ok(['ask', 'Which colour?', '--to', 'outside', '--who', 'Ann', '--default', 'blue', '--blocks', '1']);
-  e.ok(['answer', 'Q1', 'red', '--who', 'Ann']);
+  e.ok(['answer', 'Q1', 'red', '--who', 'Ann', '--pick', 'none']);
   assert.deepEqual(rules(e), []);
   assert.match(e.ok(['show', 'Q1']), /answered by lead, given by Ann: red/);
   assert.match(e.ok(['show', '1']), /answered by the lead, given by Ann: "red"/);
@@ -38,10 +38,10 @@ test("answer records who answered and the option picked, and only the owner's be
   ask('Which title for the page?', ['--blocks', '1']);
   assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'short']), /with option 2.*recorded as D1/s);
   assert.match(e.ok(['show', 'Q2']), /answered by owner \("short"\): short/);
-  ask('Which title for the menu?', ['--meanwhile', '2', '--card', '2']);
-  e.ok(['answer', 'Q3', 'long', '--words', 'long', '--scope', 'area:menu']);
+  ask('Which title for the menu?', ['--meanwhile', '2', '--allowed-by', 'go on with what you recommend', '--blocks', '2']);
+  e.ok(['answer', 'Q3', 'long', '--pick', '1', '--words', 'long', '--scope', 'area:menu']);
   e.ok(['tag', 'feature:work', '--c', '[owner] the page reads well', '--words', 'w']);
-  ask('Which title for the line of work?', ['--nothing-waits', '--tag', 'feature:work']);
+  ask('Which title for the line of work?', ['--tag', 'feature:work']);
   e.ok(['answer', 'Q4', 'short', '--words', 'short']);
   const scopes = rules(e).map((d) => d.scope.join(' '));
   assert.equal(scopes.length, 3);
