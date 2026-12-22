@@ -6,7 +6,7 @@ export const OWNER_ACTS = Object.freeze({
   share: 'sharing the record',
   close: 'closing the board',
   release: 'writing a release, or releasing over a change partly landed',
-  setting: 'a setting of his: sync.push, engine.tags, and where and how work is pushed, delivered and merged',
+  setting: 'every setting but the pace of work and the product repository',
   idea: 'taking in an idea of a new feature, or a finding an agent filed',
   promise: 'agreeing a change to what a requirement promises, and who may agree one in a branch',
   window: 'the hours of the day a tag holds every card under it to',
@@ -23,12 +23,9 @@ export const OWNER_ACTS = Object.freeze({
   form: 'marking a requirement as being about the form of the code, or taking the mark off',
 });
 
-const OWNER_KEYS = [/^sync\.push$/, /^engine\.tags$/, /^push\./, /^deliver(\.|$)/, /^merge\.by(\.|$)/];
-
-// what any caller sets, an agent too: they only pace the work
-const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
+// what any caller sets, an agent too: they only pace the work, or say which repository the product is
+export const FREE_KEYS = new Set(['wip', 'batch.max', 'attempts', 'rounds', 'stale', 'engine.gap', 'remote.pause', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
 
 export function keyAct(key) {
-  if (OWNER_KEYS.some((r) => r.test(key))) return 'owner';
-  return FREE_KEYS.has(key) ? 'free' : 'console';
+  return FREE_KEYS.has(key) ? 'free' : 'owner';
 }

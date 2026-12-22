@@ -1,5 +1,5 @@
 import { MARKERS_ITEM, coveredBy, doubtJudged, openRepairs } from './state.mjs';
-import { cut } from './util.mjs';
+import { cut, nowIso } from './util.mjs';
 
 export function landedItems(x) {
   return x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
@@ -12,6 +12,20 @@ export function unjudgedItems(b, ref, items) {
 
 export function reviewersClear(b) {
   return !!b.config.get('review.clears');
+}
+
+const collapsed = (text) => String(text).trim().replace(/\s+/g, ' ');
+
+export function ruleOfWords(b, words) {
+  if (words == null) return null;
+  return [...b.decisions.values()].findLast((d) => d.words && collapsed(d.words) === collapsed(words) && b.decisionInForce(d, nowIso())) ?? null;
+}
+
+export function clearsGround(b) {
+  const words = b.config.raw['review.clears']?.words;
+  if (!reviewersClear(b) || !words) return null;
+  const rule = ruleOfWords(b, words);
+  return `on his words "${collapsed(words)}"${rule ? ` (rule ${b.label(rule.id)})` : ''}`;
 }
 
 export function flagSettled(b, ref, items = null) {
