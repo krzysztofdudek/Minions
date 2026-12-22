@@ -174,7 +174,9 @@ test('a card put under a requirement before its text is built builds a change on
   assert.match(e.ok(['home', '7', '3']), /^card 7: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by lead · builds a change on its way$/m);
   e.ok(['accept', '7', ...words]);
   e.ok(['done', '7', '--note', 'built']);
-  e.ok(['probe', '3', 'node -e 0', '--criterion', '1']);
+  e.ok(['set', 'checks.fast.cmd', 'node -e 0', ...words]);
+  e.ok(['probe', '3', '--test', 'fast', '--criterion', '1']);
+  e.ok(['run', 'fast']);
   e.older(['add', 'the receipt prints twice', '--plain', 'The receipt prints twice.', '--kind', 'defect', '--c', '[see] once']);
   e.ok(['home', '8', '3'], { env: { MINIONS_BY: 'w2' } });
   assert.match(e.ok(['show', '8']), /^place in the tree: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by w2 · restores a text in force$/m);

@@ -31,7 +31,7 @@ Tell your agent how careful to be: `fast`, `balanced` or `strict`. A new board i
 
 ## What a review can do
 
-- A finding stops a batch only with a probe: one command that fails while the defect exists. The tool runs the probe itself. If it passes, the finding is an ordinary remark. In a batch with a critical card, or one that replaces a probe of its own card, a blocking finding may come without a probe.
+- A finding stops a batch only when something shows it: a named result of one of your checks that fails now, or one command that fails while the defect exists. The tool runs either one itself. If it shows nothing, the tool refuses the verdict and the reviewer mends it, so the batch does not land on a finding that nobody could check. In a batch with a critical card, or one that replaces a probe of its own card, a blocking finding may come with a description alone.
 - A batch goes back to its worker at most twice. After that the tool asks a lead agent, or you.
 - Every other remark becomes a card, and it waits in Ideas, even with a failing probe. The lead takes into Ready only what a person using the product would really hit, and says who hits it and when. A defect found in the fix of a defect waits for your yes even with a probe, so that reviews cannot keep the work going forever.
 - Every remark, a reviewer's or a worker's, quotes what it breaks: a requirement, a criterion of a card you accepted, or your own words. A remark that breaks nothing written says so. The tool refuses one that does neither.
