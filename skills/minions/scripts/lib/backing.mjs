@@ -1,5 +1,6 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
+import { brokenAt } from './bring.mjs';
 
 // A card the tool files stands under what the record already says it is about, with no person: the requirements and cards whose criteria name its failed tests,
 // the backing of the card a red probe guards, or the criterion a finding names.
@@ -88,6 +89,14 @@ export function unnamedLine(names, measured = []) {
   return `${plural(names.length, 'failing test')} no requirement names: ${cut(names.join('; '), 600)}`;
 }
 
+// a defect under agreed requirements holds no words of its own: it names their criteria and the failed result, and reads as they do
+function namingSpec(b, backers, redTest, common) {
+  const by = new Map();
+  for (const { card, index } of backers) by.set(card.id, [...(by.get(card.id) ?? []), index + 1]);
+  const brings = [...by].map(([ref, criteria]) => ({ ref, criteria }));
+  return { ...common, fallback: false, brings, redTest, breaks: brokenAt(b, brings), under: { agreed: true }, criteria: [], probe: null };
+}
+
 // what to file for each red or gone test that a criterion names: one card per test, standing under every criterion that names it, unless an open card holds it already
 export function testCardSpecs(b, tests, { repo = null, check = null, target, source, from, common }) {
   return tests.map((t) => {
@@ -96,6 +105,9 @@ export function testCardSpecs(b, tests, { repo = null, check = null, target, sou
     const gone = t.outcome === 'missing';
     const shown = cut(t.name, 100);
     const where = check ? `${check} on ${target}` : `the CI of ${target}`;
+    const links = [from].flat().filter(Boolean);
+    const agreed = t.backers.filter((x) => x.card.kind === 'requirement');
+    if (agreed.length) return { test: t, spec: { ...namingSpec(b, agreed, { test: t.name, check: check ?? agreed[0].card.named[agreed[0].index].check, ...(gone ? { gone } : {}) }, common), from: links } };
     return {
       test: t,
       spec: {
@@ -105,7 +117,7 @@ export function testCardSpecs(b, tests, { repo = null, check = null, target, sou
           `it is named on ${backersText(t.backers)}, so this card stands under ${t.backers.length > 1 ? 'them' : 'it'}`,
           'one card is filed for each red or gone test, and it is filed again only once this one is closed'].join('; '),
         criteria: check && !gone ? [`[run:${check}] the test "${t.name}" passes in ${check} on ${target}`] : [],
-        probe: null, from: [...[from].flat().filter(Boolean), ...backingCards(t.backers).map((c) => String(c.no))], redTest: { test: t.name, check: check ?? null },
+        probe: null, from: [...links, ...backingCards(t.backers).map((c) => String(c.no))], redTest: { test: t.name, check: check ?? null },
         namedTest: check && !gone ? { check, test: t.name } : null,
       },
     };

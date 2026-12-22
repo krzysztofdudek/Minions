@@ -114,7 +114,7 @@ test('push: each failing test of a red CI run that a criterion names gets one ca
   const out = e.ok(['_engine', '--once'], { env: ci.env });
   assert.match(out, new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 4: CI fails on next: test \\(windows-latest\\); filed card 3 for the test "hub restarts on a new plugin"`));
   const test3 = e.json(['show', '3']);
-  assert.equal(test3.title, 'Test "hub restarts on a new plugin" fails in the CI of next');
+  assert.equal(test3.title, 'the hub restarts on a new plugin (criterion 1): the test "hub restarts on a new plugin" fails');
   assert.equal(test3.kind, 'defect');
   const ids = Object.fromEntries(of(e, 'card.add').map((x) => [x.no, x.id]));
   assert.deepEqual(of(e, 'card.add').find((x) => x.no === 3).from_cards, [ids[1]], 'it stands under the requirement whose criterion names the test');
@@ -125,7 +125,7 @@ test('push: each failing test of a red CI run that a criterion names gets one ca
   const second = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(second, 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 3 holds it already`));
-  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^Test /.test(c.title)).length, 1, 'one card per test, not one per run');
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => / the test ".*" fails$/.test(c.title)).length, 1, 'one card per test, not one per run');
 }));
 
 test('push: a red test whose card is in Checking, or put away, is still held by that card: a later red run of both tests files no new card for either', withEnv({}, async (e) => {
@@ -142,20 +142,22 @@ test('push: a red test whose card is in Checking, or put away, is still held by 
   firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']));
   await landCard(e, 'make it', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
+  e.ok(['set', 'engine.tags', 'feature:later', '--words', 'file them, start none yet']);
   e.ok(['_engine', '--once'], { env: ci.env });
-  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^Test /.test(c.title));
+  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => / the test ".*" fails$/.test(c.title));
   const no = (name) => String(testCards().find((c) => c.title.includes(name)).no);
   assert.equal(testCards().length, 2, 'SETUP: one card for each red test');
   const hub = no('hub restarts');
   const tip = no('keeps the tip');
   e.ok(['probe', hub, 'test -f {dir}/work-B2.txt']);
   e.ok(['edit', hub, '--class', 'routine', '--difficulty', 'mechanical', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
-  e.ok(['accept', hub, '--note', 'a fault in work the owner accepted']);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /B2 dispatched/);
+  e.ok(['defer', tip, '--why', 'it waits for a later release', '--words', 'put it away']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'start them']);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(e.json(['show', 'B2']).cards.join(), hub, 'SETUP: the card of one test is in work, and only it');
   await settle(e);
   e.ok(['_engine', '--once'], { env: ci.env });
   assert.equal(e.json(['show', hub]).column, 'checking', 'SETUP: the card of one test landed and waits in Checking');
-  e.ok(['defer', tip, '--why', 'it waits for a later release', '--words', 'put it away']);
   assert.equal(e.json(['show', tip]).column, 'parked', 'SETUP: the card of the other test is put away');
   await landCard(e, 'make more', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);

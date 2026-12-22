@@ -46,6 +46,8 @@ function landCard(e, title) {
 const cards = (e) => e.events().filter((x) => x.do === 'card.add');
 const noOf = (e, id) => cards(e).find((x) => x.id === id)?.no;
 const cardTitled = (e, re) => cards(e).filter((x) => re.test(x.title));
+const testCards = (e, name) => cards(e).filter((x) => (name ? x.red_test?.test === name : !!x.red_test));
+const titleOf = (e, card) => e.json(['show', String(card.no)]).title;
 const cameFrom = (e, no) => (cards(e).find((x) => x.no === no).from_cards ?? []).map((id) => Number(noOf(e, id))).sort((x, y) => x - y);
 
 test('a check red on the target files one card per failed test a criterion names, standing under every criterion that names it, and lists the tests nobody names on the check\'s card', withEnv({}, (e) => {
@@ -57,27 +59,29 @@ test('a check red on the target files one card per failed test a criterion names
 
   const out = landCard(e, 'menu');
   assert.match(out, /^B1 not charged for fast: it is red on main by itself too \(R\d+\); filed .*; it holds no landing until it is green on main again$/m);
-  const [tax] = cardTitled(e, /^Test "s > tax" fails in fast on main$/);
-  const [rounding] = cardTitled(e, /^Test "s > rounding" fails in fast on main$/);
+  const [tax] = testCards(e, 's > tax');
+  const [rounding] = testCards(e, 's > rounding');
   assert.ok(tax && rounding, 'each named failed test has a card of its own');
   assert.deepEqual(cameFrom(e, tax.no), [one, two], 'the card stands under every requirement whose criterion names the test');
   assert.deepEqual(cameFrom(e, rounding.no), [two]);
   assert.equal(tax.kind, 'defect');
   assert.deepEqual(tax.red_test, { test: 's > tax', check: 'fast' });
-  const named = e.events().find((x) => x.do === 'criterion.tests' && x.card === tax.id);
-  assert.deepEqual({ check: named.check, tests: named.tests }, { check: 'fast', tests: ['s > tax'] }, 'its own criterion names the test, so its run proves it');
+  assert.deepEqual([tax.title, tax.why, tax.plain, tax.criteria, tax.doc], [undefined, undefined, undefined, undefined, undefined], 'the defect holds no words');
+  assert.deepEqual(tax.brings.map((x) => [Number(noOf(e, x.ref)), x.criteria]), [[one, [1]], [two, [1]]], 'it names the criteria the result proves');
+  assert.equal(titleOf(e, tax), 'invoices show the tax (criterion 1); invoices round each line (criterion 1): the test "s > tax" fails');
+  assert.equal(e.json(['show', String(tax.no)]).column, 'ready');
 
   const [check] = cardTitled(e, /^main is red by itself: fast fails on \w+$/);
   assert.ok(check, 'a failed test nobody names keeps the check\'s own card');
   assert.match(check.why, /1 failing test no requirement names: s > other$/);
   assert.deepEqual(cameFrom(e, check.no), [], 'a test no requirement names backs nothing');
   assert.equal(e.events().find((x) => x.do === 'batch.fail' && x.kind === 'known').card, check.id);
-  assert.equal(cardTitled(e, /^Test /).length, 2, 'one card per test, not one per criterion that names it');
+  assert.equal(testCards(e).length, 2, 'one card per test, not one per criterion that names it');
 
   e.ok(['drop', String(check.no), '--why', 'mended by hand', '--words', 'drop it']);
   const again = landCard(e, 'footer');
   assert.match(again, /cards \d+ \d+ hold tests of it already/);
-  assert.equal(cardTitled(e, /^Test /).length, 2, 'a test red again while its card is open files nothing more: not one card per run');
+  assert.equal(testCards(e).length, 2, 'a test red again while its card is open files nothing more: not one card per run');
   assert.equal(cardTitled(e, /^main is red by itself/).length, 2);
 }));
 
@@ -87,8 +91,8 @@ test('a check whose every failed test a criterion names files no card for itself
   const one = requirement(e, 'invoices show the tax', ['tax']);
   results(e, ['tax failed', 'other passed']);
   const out = landCard(e, 'menu');
-  assert.match(out, /^B1 not charged for fast: it is red on main by itself too \(R\d+\); filed \d+ ready \(defect from R\d+\); it holds no landing/m);
-  const [tax] = cardTitled(e, /^Test "s > tax" fails in fast on main$/);
+  assert.match(out, /^B1 not charged for fast: it is red on main by itself too \(R\d+\); filed \d+ ready \(defect under criterion 1 of requirement 1, which the owner agreed\); it holds no landing/m);
+  const [tax] = testCards(e, 's > tax');
   assert.deepEqual(cameFrom(e, tax.no), [one]);
   assert.equal(cardTitled(e, /^main is red by itself/).length, 0);
   assert.equal(e.events().find((x) => x.do === 'batch.fail' && x.kind === 'known').card, tax.id);
@@ -102,10 +106,10 @@ test('a named test gone from a whole run that lists as many tests as the last on
   e.run(['run', 'fast']);
   results(e, ['taxes passed', 'other failed']);
   landCard(e, 'menu');
-  const [gone] = cardTitled(e, /^Test "tax" is gone from fast on main$/);
+  const [gone] = testCards(e, 'tax');
   assert.ok(gone, 'the renamed test is gone');
   assert.deepEqual(cameFrom(e, gone.no), [one]);
-  assert.match(gone.why, /no longer listed/);
+  assert.equal(titleOf(e, gone), 'invoices show the tax (criterion 1): the test "tax" is gone');
   assert.equal(cardTitled(e, /^main is red by itself/).length, 1, 'the failed test nobody names keeps the check\'s card');
 }));
 
@@ -116,7 +120,7 @@ test('a run that lists fewer tests than the last whole run on the target says no
   e.run(['run', 'fast']);
   results(e, ['other failed']);
   landCard(e, 'menu');
-  assert.equal(cardTitled(e, /^Test /).length, 0);
+  assert.equal(testCards(e).length, 0);
   assert.equal(cardTitled(e, /^main is red by itself/).length, 1);
 }));
 
@@ -161,7 +165,7 @@ test('an interval check red on the target files the card of each failed test a c
   const g = e.events().filter((x) => x.do === 'gate' && x.gate === 'slow').at(-1);
   assert.equal(g.state, 'red');
   assert.deepEqual(g.filed.map((f) => noOf(e, f.card)), [3]);
-  const [tax] = cardTitled(e, /^Test "s > tax" fails in slow on main$/);
+  const [tax] = testCards(e, 's > tax');
   assert.deepEqual(cameFrom(e, tax.no), [1]);
   assert.equal(cardTitled(e, /^Check slow is red/).length, 0);
 }));
