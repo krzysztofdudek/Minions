@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its model h
 
 You are a session of the owner's beside the board: a daily pass over a tracker, a pass over his meetings, an analysis. You feed the board and read it. The console shapes it with him and drives it. From a folder outside the board's, add `--root <the board's folder>` to every command.
 
-**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept <idea> --note … --line …`, `answer --take-back`, `answer --read` without his words, `lead <L>`) are not yours.
+**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept <idea> --note … --line …`, `answer --read` without his words, `lead <L>`) are not yours.
 
 **See what is there**, before you file anything:
 

@@ -92,7 +92,7 @@ function namedOf(b, x, key) {
   if (!ent) return { problem: `"owner" names a decision or a question (D<n> or Q<n>) that holds his words, got ${JSON.stringify(x.owner)}` };
   const texts = p.kind === 'decision'
     ? (ent.words != null || ent.by === 'owner' ? [ent.words, ent.text] : [])
-    : (ent.answer && !ent.answer.takenBack && (ent.answer.by === 'owner' || ent.answer.words != null) ? [ent.answer.text, ent.answer.words] : []);
+    : (ent.answer && (ent.answer.by === 'owner' || ent.answer.words != null) ? [ent.answer.text, ent.answer.words] : []);
   const label = b.label(ent);
   if (!texts.filter(Boolean).length) return { problem: `${label} holds no words of the owner` };
   const q = quoted(x.quote, texts.filter(Boolean));

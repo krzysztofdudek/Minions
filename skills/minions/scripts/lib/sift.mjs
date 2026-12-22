@@ -679,7 +679,7 @@ function agentAnswer(q) {
 // one decision taken without the owner: an agent's answer, or a question to the lead or outside that runs on its default meanwhile
 function decisionsOf(b, q) {
   const a = agentAnswer(q);
-  if (a) return [{ q, by: a.by, at: a.at, how: a.takenBack ? 'taken back' : 'answered' }];
+  if (a) return [{ q, by: a.by, at: a.at, how: 'answered' }];
   if (!q.answer && q.to === 'lead' && q.default && b.awaitsAnswer(q)) return [{ q, by: q.by, at: q.at, how: 'runs on its default' }];
   return [];
 }
@@ -828,7 +828,7 @@ export function questionStats(b) {
     const a = q.answer;
     if (!a) {
       if (!b.withdrawnOf?.(q)) t.open++;
-    } else if (a.by === 'owner' && !a.rewritten && !a.takenBack) {
+    } else if (a.by === 'owner' && !a.rewritten) {
       if (q.recommend != null && a.pick === q.recommend) t.recommended++;
       else t.ownWay++;
     }

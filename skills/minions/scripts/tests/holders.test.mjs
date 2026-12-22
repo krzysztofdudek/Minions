@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, wtOf, commitFile, script } from './helpers.mjs';
-import { HEAD, SLOW, setup, tick, of, settle, runner, go, openQuestions } from './engine-kit.mjs';
+import { HEAD, SLOW, setup, tick, of, settle, go } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { allWaits, cardWaits, holderLine } from '../lib/waits.mjs';
@@ -221,90 +221,6 @@ test('a checking card that waits for a green run of full is held by the open car
   e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
   assert.equal(holder(e, 2, DAYS).held, false);
   assert.match(holder(e, 2, DAYS).text, /a green run of full on main$/);
-}));
-
-// as a version of the tool did that sent the owner every defect a lead could not show
-function askedAsBefore(e) {
-  add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
-  const ask = e.ok(['ask', 'Repair it before a test shows it?', '--context', 'No test shows it.', '--option', 'test first => a test comes first', '--option', 'now => it is repaired now', '--recommend', '1', '--because', 'it is safer', '--blocks', '1', '--by', 'lead']);
-  assert.match(ask, /^Q1 asked/m);
-  const ctx = libCtx(e);
-  const b = ctx.board();
-  const card = cardOf(b, 1);
-  const q = [...b.questions.values()][0];
-  const [l] = ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
-  ctx.append([{ do: 'lead.close', lead: l.id, note: 'asked the owner', outcome: { made: q.id } }]);
-}
-
-test('a question an earlier version had a lead ask the owner about a defect no command shows holds nothing: the lead takes it back, and no call is raised on the defect, which goes to a worker', withEnv({}, async (e) => {
-  setup(e);
-  askedAsBefore(e);
-  assert.match(holder(e, 1).text, /^nobody since \S+: it waits for the lead to take Q1 back and decide it$/);
-  assert.match(e.run(['answer', 'Q1', '--take-back', '--note', 'mine', '--by', 'w7']).err, /taken back by the lead, not by w7/);
-  tick(e);
-  assert.equal(of(e, 'lead.open').length, 1, 'a defect no command shows raises no call');
-  e.ok(['answer', 'Q1', '--take-back', '--note', 'a defect no command shows is worked by its criteria', '--by', 'lead']);
-  assert.equal(e.json(['owner']).waiting.filter((w) => w.kind === 'question').length, 0);
-  assert.match(tick(e), /B1 dispatched: 1 card/);
-  await settle(e);
-}));
-
-test('a product question about a defect no command shows, which a lead of an earlier version left with the owner, stays his and cannot be taken back', withEnv({}, async (e) => {
-  setup(e);
-  askedAsBefore(e);
-  const ctx = libCtx(e);
-  const b = ctx.board();
-  const card = cardOf(b, 1);
-  const [l2] = ctx.append([{ do: 'lead.open', no: 2, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
-  ctx.append([{ do: 'lead.close', lead: l2.id, note: 'it asks what the product should do', outcome: { made: [...b.questions.values()][0].id, product: true } }]);
-  assert.equal(e.json(['show', 'L2']).state, 'closed');
-  assert.deepEqual(holder(e, 1, DAYS), { held: true, text: 'the owner, asked in Q1' });
-  assert.match(e.run(['answer', 'Q1', '--take-back', '--note', 'mine', '--by', 'lead']).err, /Q1 is not the lead's to take back/);
-  tick(e);
-  await settle(e);
-  assert.equal(of(e, 'lead.open').length, 2, 'no further call');
-  assert.equal(e.json(['owner']).waiting.filter((w) => w.kind === 'question').length, 1);
-}));
-
-test('a question that no lead asked about a defect it could not show is never taken back', withEnv({}, (e) => {
-  setup(e);
-  const no = STATES.ready['a question to the owner'][0](e);
-  assert.match(e.run(['answer', 'Q1', '--take-back', '--note', 'mine', '--by', 'lead']).err, /Q1 is not the lead's to take back/);
-  assert.equal(holder(e, no).text, 'the owner, asked in Q1');
-  assert.deepEqual(cardWaits(libCtx(e)), []);
-}));
-
-// card 1 is in batch B1 and its worker has reported it; the question to the owner about card 1, which a lead may take back, holds B1
-function reportedUnderQuestion(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  atOnce(e);
-  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', QUIET), '--words', 'use the script']);
-  e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  add(e, 'the search box jumps', '--c', '[run] it works');
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'search.txt', 'search\n', '1: the search box');
-  assert.match(e.ok(['ask', 'Repair it before a test shows it?', '--context', 'No test shows it.', '--option', 'test first => a test comes first', '--option', 'now => it is repaired now', '--recommend', '1', '--because', 'it is safer', '--blocks', '1', '--by', 'lead']), /^Q1 asked/m);
-  const ctx = libCtx(e);
-  const b = ctx.board();
-  const card = cardOf(b, 1);
-  const q = [...b.questions.values()][0];
-  const [l] = ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
-  ctx.append([{ do: 'lead.close', lead: l.id, note: 'asked the owner', outcome: { made: q.id } }]);
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-}
-
-test('the session that leads the board, sent a batch that waits for a question it may take back, takes it back and decides it', withEnv({}, async (e) => {
-  reportedUnderQuestion(e);
-  tick(e);
-  await settle(e);
-  assert.ok(waitMatters(e).some((m) => /^B1 waits for the lead to take Q1 back and decide it/.test(m.line)), JSON.stringify(waitMatters(e).map((m) => m.line)));
-  e.ok(['answer', 'Q1', '--take-back', '--note', "a defect no command shows is the lead's"]);
-  e.ok(['cancel', 'B1', '--why', 'the lead takes the search box into its own repair']);
-  assert.deepEqual(openQuestions(e), [], 'the lead took Q1 back');
-  assert.equal(e.json(['show', 'B1']).state, 'cancelled');
-  assert.deepEqual(waitMatters(e), []);
 }));
 
 test("the lead's matter on a requirement no card brings the code to names the proof its criteria wait for, and the card to file when it has none of its own", withEnv({}, async (e) => {
