@@ -59,7 +59,7 @@ test('a probe of a check copy runs in a dev container that holds the copy\'s own
   assert.equal(out.dir, shellPath(fs.realpathSync.native(wt)));
   assert.equal(out.probes, shellPath(fs.realpathSync.native(probes)));
   assert.equal(out.file, true);
-  assert.ok(stand.box('c1').mounts.includes(fs.realpathSync(wt)), stand.box('c1').mounts.join(' '));
+  assert.ok(stand.box('c1').mounts.some((m) => fs.realpathSync(wt).startsWith(`${m}${path.sep}`) || m === fs.realpathSync(wt)), stand.box('c1').mounts.join(' '));
 });
 
 test('a copy has no box while its folder is not there, and none where the checkout has no dev container or inside a container', () => {

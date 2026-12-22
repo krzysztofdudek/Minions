@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, substitute, windowsRefusal, WINDOWS_REFUSAL, CONTAINER_DOWN, CONTAINER_FAILED, runLine } from '../lib/runs.mjs';
+import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, endProbeRun, substitute, windowsRefusal, WINDOWS_REFUSAL, CONTAINER_DOWN, CONTAINER_FAILED, runLine } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 
@@ -218,8 +218,8 @@ function withPath(stand, fn) {
 function probed(stand, box, cmd = 'node {probes}/B1/a.mjs') {
   return withPath(stand, () => {
     const run = probeRun(box, cmd, {}, 60);
-    if (run.folder) made.push(probeFolderOf(run.folder.tag));
     const ran = spawnSync(POSIX_SHELL, ['-c', run.cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
+    if (run.folder) endProbeRun(run.folder);
     return { ...ran, folder: run.folder };
   });
 }

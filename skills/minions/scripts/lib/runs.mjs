@@ -209,7 +209,7 @@ export function endProbeRun({ id, tag, note }) {
 // the command of a probe that runs in a dev container. A check copy's folder exists only once the process that runs the probe made it,
 // so the box is found there, for a copy and for a checkout alike
 export function boxedProbeRun(spec, dir, options) {
-  const box = probeBox(spec.root, dir, spec.probes, { container: spec.container !== false, ...options });
+  const box = probeBox(spec.root, dir, spec.probes, { container: spec.container !== false, inside: spec.inside, ...options });
   return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits }) : null;
 }
 
@@ -568,9 +568,10 @@ function batchWorktree(ctx, o, top) {
 }
 
 // the process that runs the probe (execMain) finds or makes its dev container, from what it is given here
-function boxedProbe(ctx, o, waits = false) {
+// `box` is the one already found for the checkout; a check copy has none yet
+function boxedProbe(ctx, o, waits = false, box = null) {
   const env = Object.fromEntries(Object.entries(inherited(ctx)).filter(([k, v]) => /^MINIONS_/.test(k) && v != null));
-  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout, waits, container: probeContainer(ctx) };
+  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout, waits, container: probeContainer(ctx), inside: box ? false : undefined };
 }
 
 // a check copy has no dev container of its own: the one it would start is the checkout's
@@ -658,7 +659,7 @@ export function runCommand(ctx, o) {
   const waits = probeWaits(ctx, o, { top, box, copy });
   const cmd = commandOf(ctx, o, runDir);
   const outcomes = readerFor(ctx, o);
-  const boxed = o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits) : undefined;
+  const boxed = o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits, box) : undefined;
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -750,7 +751,7 @@ export function runTogether(ctx, jobs, limit) {
     const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
     const waits = probeWaits(ctx, o, { top, box, copy });
     return {
-      o, alone: !!alone, top, copy, waits, boxed: o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits) : undefined,
+      o, alone: !!alone, top, copy, waits, boxed: o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits, box) : undefined,
       commit: top ? head(top) : null,
       dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
