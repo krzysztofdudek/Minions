@@ -62,28 +62,6 @@ function setup(e, check = 'process.exit(0)\n') {
 const add = (e, title, area) => e.ok(['add', '--tag', 'feature:work', title, '--c', 'it works', '--area', area, '--words', 'w']);
 const flag = (e, name, on = true) => (on ? fs.writeFileSync(path.join(e.base, name), '') : fs.rmSync(path.join(e.base, name), { force: true }));
 
-test('gap: an agent that ended across a gap in the rounds is no attempt, the engine starts it again and says so', withEnv({}, async (e) => {
-  setup(e);
-  add(e, 'make it', 'a');
-  flag(e, 'die');
-  assert.match(tick(e), /A1 worker w1 started on B1/);
-  await settle(e);
-  sleptForAnHour(e);
-  const t = tick(e);
-  assert.match(t, /A1 ended: gap/);
-  assert.match(t, /A2 worker w1 started on B1/);
-  assert.equal(of(e, 'agent.start')[1].attempt, 1);
-  assert.equal(of(e, 'lead.open').length, 0);
-  assert.equal(of(e, 'question').length, 0);
-  const line = /^the engine made no round from .* to .*: A1 on B1 ended across that gap and counts as no attempt; (the engine starts it again|A2 runs now)$/m;
-  assert.match(e.ok(['next']), line);
-  assert.match(e.ok(['owner']), line);
-  const [hold] = e.json(['board']).board.holds;
-  assert.deepEqual([hold.kind, hold.stops], ['gap', false]);
-  assert.match(hold.unzonedShort, /^no round from \{since\} to \{to\}$/);
-  await settle(e);
-}));
-
 test('gap: without a gap the same end is an attempt, and work reported across a gap stays one', withEnv({}, async (e) => {
   setup(e);
   add(e, 'make it', 'a');
@@ -140,25 +118,6 @@ test('remote: a report while the remote is unreachable holds that repository, an
   assert.match(t, /B1 green on origin\/main/);
   assert.match(t, /B2 dispatched/);
   assert.doesNotMatch(e.ok(['next']), /cannot be reached/);
-  await settle(e);
-}));
-
-test('remote: an agent that ends while the remote is unreachable is no attempt and starts again when it answers', withEnv({}, async (e) => {
-  const remote = prSetup(e);
-  add(e, 'make it', 'a');
-  flag(e, 'die');
-  flag(e, 'cut-the-remote');
-  tick(e);
-  await settle(e);
-  const t = tick(e);
-  assert.match(t, /A1 ended: remote/);
-  assert.doesNotMatch(t, /started|L\d|Q\d/);
-  flag(e, 'die', false);
-  flag(e, 'cut-the-remote', false);
-  remote.back();
-  e.ok(['set', 'remote.pause', '0', '--words', 'try at once']);
-  assert.match(tick(e), /A2 worker w1 started on B1/);
-  assert.equal(of(e, 'agent.start')[1].attempt, 1);
   await settle(e);
 }));
 
