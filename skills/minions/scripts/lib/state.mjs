@@ -3989,7 +3989,7 @@ const HANDLERS = {
   // the owner's words release over what the gate showed them: each change or requirement with the cards of it then in the product and the criteria
   // then not proven, and the commits no card brought
   'gate.over'(b, e) {
-    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])], unproven: [...(x.unproven ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])], unproven: [...(x.unproven ?? [])], open: [...(x.open ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
