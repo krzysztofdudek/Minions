@@ -83,7 +83,7 @@ const FORMER = [
     commitFile(e.dir, 'loose.txt', 'x\n', 'a file no requirement claims');
   }, /^not in the tree at [0-9a-f]{7}: .*[1-9]\d* files? no requirement claims/m],
   ['the gate is ready with a question that blocks no card on the board, and prints a line for it', (e) => {
-    e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'blue' })]);
+    e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'blue' })]);
   }, /^questions that block no card, holding nothing: Q1$/m],
   ['the gate is ready with work landed with no requirement behind it on the board, and prints a line for it', (e) => {
     e.ok(['set', 'land.auto', 'false', '--words', 'w']);

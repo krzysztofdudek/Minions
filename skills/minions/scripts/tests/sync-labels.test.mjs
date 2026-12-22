@@ -228,8 +228,8 @@ test('what a clone that does not drive the board opens takes a label until the d
   fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
   assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);
 
-  assert.match(gaia.ok(['ask', 'which colour on gaia?', ...parts({ meanwhile: 'blue' })]), /^Qgaia-q1\b/m);
-  assert.match(mac.ok(['ask', 'which colour on the mac?', ...parts({ meanwhile: 'red' })]), /^Q1\b/m);
+  assert.match(gaia.ok(['ask', '--scope', 'once', 'which colour on gaia?', ...parts({ meanwhile: 'blue' })]), /^Qgaia-q1\b/m);
+  assert.match(mac.ok(['ask', '--scope', 'once', 'which colour on the mac?', ...parts({ meanwhile: 'red' })]), /^Q1\b/m);
   gaia.ok(['sync']);
   const questions = mac.ok(['sync']);
   assert.doesNotMatch(questions, /^renumbered/m);

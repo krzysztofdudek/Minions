@@ -17,6 +17,7 @@ import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
 import { notRunOf } from './runs.mjs';
+import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what the owner agrees of an item that goes out: the exact text, the place and whom it goes to
@@ -192,8 +193,10 @@ export class Board {
     this.sifts = [];
     this.siftIdx = new Map();
     this.cis = new Map();
+    this.lasts = newLasts();
     this.gateRuns = [];
     this.oracle = null;
+    this.targetMoves = new Map();
     this.memo = new Map();
     this.tree = null;
     this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
@@ -240,6 +243,7 @@ export class Board {
     if (e.by === 'owner') this.ownerActs.push(e);
     const h = HANDLERS[e.do];
     if (h) h(this, e);
+    keepLasts(this, e);
     const follows = this.bringing.size > 0 && MOVES_LEAVES.has(e.do);
     if (follows) followAll(this, e);
     if ((TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size && turnChanges(this, e) && this.bringing.size) followAll(this, e);
@@ -670,8 +674,7 @@ export class Board {
         if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
-      const green = (k) => this.runsOfKnown(k).some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
-        && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
+      const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
         // the gate of standing probes an older version ran is the one gate named probes
@@ -684,21 +687,14 @@ export class Board {
     });
   }
 
-  runsOfKnown(k) {
-    return k.probe ? this.runsOfProbe(k.probe) : this.runsOfCheck(k.check);
-  }
-
-  runOfKnown(k, r) {
-    return k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured;
-  }
-
   // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
     const since = this.runs.get(k.run)?.n ?? 0;
     let last = null;
-    for (const r of this.runsOfKnown(k)) {
-      if (r.n < since || r.state !== 'done' || r.tampered || r.dirty || (r.repo ?? null) !== (k.repo ?? null) || !this.runOfKnown(k, r) || !this.onTarget(r)) continue;
-      if (!last || r.n > last.n) last = r;
+    for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
+      if (r.n < since || (r.repo ?? null) !== (k.repo ?? null) || !this.onTarget(r)) continue;
+      last = r;
+      break;
     }
     return last && last.exit !== 0 ? last : null;
   }
@@ -1134,7 +1130,11 @@ export class Board {
   criteriaMet(card) {
     return this.m(`met:${card.id}`, () => this.ownProof(card).items.map((x) => {
       const red = (x.tests ?? []).some((p) => {
-        const last = this.lastRun((r) => r.state === 'done' && !r.dirty && !notRunOf(r) && this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null), this.runsOfProbe(p.id));
+        let last = null;
+        for (const r of this.runsOfProbe(p.id)) {
+          if (r.state !== 'done' || r.dirty || notRunOf(r) || !this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
+          if (!last || !this.olderCode(r, last)) last = r;
+        }
         return !!last && (last.exit !== 0 || !!last.tampered);
       });
       return { index: x.index, c: x.c, met: !!x.ok && !red, items: itemsMet(x.named) };
@@ -1218,31 +1218,63 @@ export class Board {
     return best?.commit ?? null;
   }
 
-  // the last time work that brought the code to a criterion of a requirement was taken back, by a revert or by the owner's return of its card, and held: the
-  // card he returned, while it has not landed again
-  takenBack(req, index) {
-    let n = 0;
-    let held = null;
+  // whether a run was made at code that holds a move of the target, a landing or a revert. The number of a run says when it was written, not which code it
+  // ran at: one begun before the move and ended after it is numbered after it. Git answers; while the record is read there is only the record, which knows
+  // the commits of the moves it holds. A move with no commit, or in another repository, is told by the numbers alone.
+  heldBy(move, r) {
+    if (!move.commit || !r.commit || move.repo !== (r.repo ?? null)) return r.n > move.n;
+    if (r.commit === move.commit || r.commit === move.checked) return true;
+    if (this.oracle) return this.oracle(move.repo, move.commit, r.commit);
+    const at = this.targetMoves.get(r.commit);
+    return at == null ? r.n > move.n : at >= move.n;
+  }
+
+  // a run at code the target had before the code another run was made at says nothing against that one, whichever was written first
+  olderCode(r, than) {
+    if (!r.commit || !than.commit || r.commit === than.commit) return false;
+    if (this.oracle) return this.oracle(r.repo ?? null, r.commit, than.commit);
+    const [at, other] = [r, than].map((x) => this.targetMoves.get(x.commit));
+    return at != null && other != null && at < other;
+  }
+
+  // What the proof of a criterion must come after: n, for whatever is told by its moment; back, the same without the moment its words were agreed; mended,
+  // the landing that mended a card the owner returned, which a look or a tick waits for; moves, the moves of the
+  // target the code of a run must hold; held, the card the owner returned, while it has not landed again. Work that brought the code to the criterion and
+  // was reverted asks for code that holds the revert; a card he returned, for code that holds its new landing, or, dropped since, for a proof after that.
+  proofSince(req, index, said) {
+    const out = { n: 0, back: req.backN ?? 0, mended: 0, moves: [], held: null };
+    const change = req.said?.[index]?.change ? this.changes.get(req.said[index].change) : null;
+    if (change?.inForce?.do === 'batch.land') out.moves.push(landingMove(this, change.inForce.batch, change.inForce.n));
     for (const x of req.taken ?? []) {
       if (!sameWords(x.c, req.criteria[index])) continue;
-      n = Math.max(n, x.n);
+      out.back = Math.max(out.back, x.n);
+      if (x.move) out.moves.push(x.move);
       const card = x.returned ? this.cards.get(x.card) : null;
-      if (card && !workIn(card) && card.mark !== 'dropped') held = card;
+      if (!card) continue;
+      if (card.mark === 'dropped') {
+        out.back = Math.max(out.back, card.markN ?? 0);
+        continue;
+      }
+      if (!workIn(card)) {
+        out.held = card;
+        continue;
+      }
+      out.mended = Math.max(out.mended, (card.landed ?? card.done).n);
+      out.moves.push(card.landed ? landingMove(this, card.landed.batch, card.landed.n) : { n: card.done.n, commit: null, repo: null });
     }
-    return { n, held };
+    out.n = Math.max(said, out.back);
+    return out;
   }
 
   // the proof of a requirement's own criteria on the target: each counts since it reads as it does, since the owner returned the requirement, or since work
   // that brought the code to it was taken back
   ownProof(card) {
-    const back = card.criteria.map((_, i) => this.takenBack(card, i));
-    const from = (n, i) => Math.max(n, card.backN ?? 0, back[i].n);
     const builders = card.criteria.some((c) => c.by === 'see') ? this.buildersOf(card) : [];
     const landCheck = this.landCheckName();
-    const proven = (c, i) => {
+    const proven = (c, i, since) => {
+      const looked = Math.max(since.n, since.mended);
       if (c.by === 'run') {
-        const since = from(this.saidSince(card, i), i);
-        const counts = (r) => r.n > since;
+        const counts = (r) => r.n > since.n && since.moves.every((m) => this.heldBy(m, r));
         const check = c.check || landCheck;
         if (card.kind === 'requirement') {
           const tests = this.testsOf(card, i);
@@ -1256,26 +1288,25 @@ export class Board {
         let run = null;
         let first = null;
         for (const r of this.runsOfCheck(check)) {
-          if (!counts(r) || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
-          if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
+          if (r.n <= since.n || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
+          if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null) || !counts(r)) continue;
           run = r;
           if (!first || r.n < first.n) first = r;
         }
         return { c, index: i, ok: !!run, run, check, first, once: first, ...(card.kind === 'requirement' ? { tests: [], untested: true, suite: true } : {}) };
       }
       if (c.by === 'see') {
-        const since = from(this.saidSince(card, i), i);
-        const all = [...card.sees.filter((x) => x.n > since && !builders.includes(x.by)), ...this.looksAtCards(card, i, from(0, i), builders)].sort((x, y) => x.n - y.n);
+        const all = [...card.sees.filter((x) => x.n > looked && !builders.includes(x.by)), ...this.looksAtCards(card, i, since, builders)].sort((x, y) => x.n - y.n);
         return { c, index: i, ok: all.length > 0, see: all.at(-1) ?? null, first: all[0] ?? null, once: all[0] ?? null };
       }
-      const since = from(card.agreed?.act ?? card.agreed?.n ?? 0, i);
-      const tick = [card.tickWhen?.[i], card.tickWhen?.all].filter((t) => t && t.n > since).sort((x, y) => x.n - y.n)[0] ?? null;
-      return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since, first: tick, once: tick };
+      const tick = [card.tickWhen?.[i], card.tickWhen?.all].filter((t) => t && t.n > looked).sort((x, y) => x.n - y.n)[0] ?? null;
+      return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > looked, first: tick, once: tick };
     };
     const items = card.criteria.map((c, i) => {
-      const x = proven(c, i);
-      if (!back[i].held) return x;
-      return { ...x, ok: false, first: null, once: null, held: back[i].held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
+      const since = this.proofSince(card, i, c.by === 'owner' ? card.agreed?.act ?? card.agreed?.n ?? 0 : this.saidSince(card, i));
+      const x = proven(c, i, since);
+      if (!since.held) return x;
+      return { ...x, ok: false, first: null, once: null, held: since.held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
     });
     return { items, ok: items.length > 0 && items.every((x) => x.ok) };
   }
@@ -1286,9 +1317,11 @@ export class Board {
   }
 
   // the looks at the finished cards that name a [see] criterion of a requirement, each given to the words the criterion has now; a look given before its card's work
-  // was in counts from the moment that work went in
+  // was in counts from the moment that work went in, but not on a card whose earlier work was taken back: there only the review of the batch that landed it
+  // again saw the new work before
   looksAtCards(req, index, start, builders) {
     if (req.kind !== 'requirement') return [];
+    const back = new Set((req.taken ?? []).filter((x) => sameWords(x.c, req.criteria[index])).map((x) => x.card));
     const said = req.said?.[index] ?? null;
     const brought = said?.change ? this.changes.get(said.change) : null;
     const out = [];
@@ -1296,11 +1329,12 @@ export class Board {
       if (card.mark === 'dropped' || !(card.landed || card.done) || !card.whence) continue;
       const k = card.whence.findIndex((x, i) => x?.ref === req.id && this.leafAt(card, i)?.index === index);
       if (k < 0) continue;
-      const since = Math.max(card.said?.[k]?.n ?? 0, start, brought?.cards.includes(card.id) ? 0 : this.saidSince(req, index));
+      const since = Math.max(card.said?.[k]?.n ?? 0, start.back, brought?.cards.includes(card.id) ? 0 : this.saidSince(req, index));
       const inAt = card.landed ?? card.done;
       for (const x of this.looksGiven(card)) {
         const n = Math.max(x.n, inAt.n);
-        if (x.n > since && !builders.includes(x.by)) out.push({ ...x, n, card: card.id });
+        const sawIt = !back.has(card.id) || (x.review ? x.of === card.landed?.batch || x.opened > inAt.n : x.n > inAt.n);
+        if (x.n > since && n >= start.mended && sawIt && !builders.includes(x.by)) out.push({ ...x, n, card: card.id });
       }
     }
     return out;
@@ -1311,7 +1345,7 @@ export class Board {
     const workers = this.workersOf(card);
     return [
       ...card.sees.filter((x) => x.n > card.resetN && !workers.includes(x.by) && x.by !== card.done?.by).map((x) => ({ by: x.by, note: x.note, n: x.n, at: x.at, commit: x.commit })),
-      ...this.reviewsCovering(card).filter((x) => !x.blocked).map(({ review }) => ({ by: review.reviewer, note: null, review: review.id, n: review.verdict.n, at: review.verdict.at, commit: null })),
+      ...this.reviewsCovering(card).filter((x) => !x.blocked).map(({ review }) => ({ by: review.reviewer, note: null, review: review.id, of: review.batch, opened: review.n, n: review.verdict.n, at: review.verdict.at, commit: null })),
     ];
   }
 
@@ -1380,7 +1414,10 @@ export class Board {
     for (const r of this.runsOfCheck(named.check)) {
       if (!counts(r) || !this.outcomeRun(r, named.check) || !speaksFor(r, named)) continue;
       if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
-      last = { run: r, outcomes: outcomesFor(r, named) };
+      const said = { run: r, outcomes: outcomesFor(r, named) };
+      const decided = (green ?? broken)?.run;
+      if (decided && this.olderCode(r, decided)) continue;
+      last = said;
       if (namedVerdict(last.outcomes) === 'green') {
         green = last;
         first ??= r;
@@ -1619,7 +1656,7 @@ export class Board {
     return this.m(`redTargetFix:${card.repo ?? ''}`, () => new Set([
       ...this.knownFixes(card.repo ?? null).map((k) => k.card.id),
       ...this.gateKnown(card.repo ?? null).map((k) => k.card.id),
-      ...this.events.filter((e) => e.do === 'ci' && e.state === 'red' && e.card && (e.repo ?? null) === (card.repo ?? null)).map((e) => e.card),
+      ...(this.lasts.redCi.get(card.repo ?? '')?.keys() ?? []),
     ])).has(card.id);
   }
 
@@ -3038,14 +3075,26 @@ function keepsDoing(b, req) {
   req.didN = b.n;
 }
 
+function landingMove(b, id, n) {
+  const batch = b.batches.get(id);
+  return { n, commit: batch?.landed?.commit ?? null, checked: batch?.landed?.checked ?? null, repo: batch?.repo ?? null };
+}
+
+function targetMoved(b, e) {
+  for (const commit of [e.commit, e.checked]) if (commit && !b.targetMoves.has(commit)) b.targetMoves.set(commit, e.n);
+}
+
 // Work of a finished card is taken back: what proved the criteria it brought the code to proved other code, and an earlier text it built goes with it.
 // The criteria a change brought turn back with that change, and the text it replaced keeps its proof.
-function takeBack(b, card, e, returned = false) {
+function takeBack(b, card, e, { returned = false, move = null } = {}) {
   if (!workIn(card)) return;
   for (const req of b.requirementsOf(card)) {
     const ch = card.brings ? null : b.travellingOn(req).find((x) => x.cards.includes(card.id));
     const named = ch ? newCriteria(b, ch).filter((x) => x.req.id === req.id).map((x) => x.c) : req.criteria.filter((c) => namesCriterion(card, req, c));
-    req.taken = [...(req.taken ?? []).filter((x) => x.card !== card.id || !named.some((c) => sameWords(c, x.c))), ...named.map((c) => ({ c, card: card.id, returned, n: e.n }))];
+    const was = req.taken ?? [];
+    const mine = (x, c) => x.card === card.id && sameWords(c, x.c);
+    // a revert of the work that mended a card he returned brings back what he returned
+    req.taken = [...was.filter((x) => !named.some((c) => mine(x, c))), ...named.map((c) => ({ c, card: card.id, returned: returned || was.some((x) => mine(x, c) && x.returned), move, n: e.n }))];
     if (!returned && (card.landed ?? card.done).n < (req.didN ?? 0)) req.did = null;
   }
 }
@@ -3943,7 +3992,7 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (!c) return;
     if (c.kind === 'requirement') keepsDoing(b, c);
-    else takeBack(b, c, e, true);
+    else takeBack(b, c, e, { returned: true });
     c.returns.push({ why: e.why ?? e.words ?? null, by: e.by, words: e.words, n: e.n, at: e.at });
     c.landed = null;
     c.done = null;
@@ -4389,6 +4438,7 @@ const HANDLERS = {
     batch.busy = null;
     batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
     batch.landing = null;
+    if (!e.result) targetMoved(b, e);
     for (const r of Array.isArray(e.renames) ? e.renames : []) {
       const named = b.cards.get(r.card)?.named?.[r.criterion];
       if (named?.tests?.includes(r.from)) named.tests = [...new Set(named.tests.map((t) => (t === r.from ? r.to : t)))];
@@ -4493,10 +4543,11 @@ const HANDLERS = {
     batch.reverted = { commit: e.commit ?? null, checked: e.checked ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
     batch.reverting = null;
     batch.state = 'reverted';
+    targetMoved(b, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (c) {
-        takeBack(b, c, e);
+        takeBack(b, c, e, { move: { n: e.n, commit: e.commit ?? null, checked: e.checked ?? null, repo: batch.repo ?? null } });
         c.landed = null;
         c.resetN = e.n;
         c.backN = e.n;
@@ -4652,7 +4703,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },

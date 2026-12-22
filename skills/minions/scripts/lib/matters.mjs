@@ -119,7 +119,7 @@ function entryMatters(ctx, b) {
       // the reviewer wrote the entry as a question to the owner: when it is his, it is asked in its own five parts
       const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, meanwhile: d.meanwhile ?? null, nothing: d.meanwhile == null };
       const settle = (how) => ctx.cmd(`drift ${b.label(r)} ${x.entry} ${how} --note "<why, one line>"`);
-      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts)}, then ${settle('--asked <Q>')}` });
+      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts, cards.length ? ['--scope', `card:${cards.map((c) => c.no).join(',')}`] : [])}, then ${settle('--asked <Q>')}` });
       continue;
     }
     const j = r.verdict?.flags?.[x.entry - 1];

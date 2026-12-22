@@ -8,6 +8,7 @@ import { eventsMark, writerId } from './store.mjs';
 import { cut, short, plural, processCache, dirLock, readJson, writeJson, LockHeld } from './util.mjs';
 import { compareNos } from './ids.mjs';
 import { expandTemplates, readySettings } from './ready.mjs';
+import { delivery, concludedCi } from './lasts.mjs';
 
 const triedAt = processCache();
 const polledAt = processCache();
@@ -71,8 +72,8 @@ export function keepTries(ctx) {
 export function pushesHere(ctx, repo) {
   const b = ctx.board();
   if (b.mode !== 'shared') return true;
-  const last = b.events.findLast((e) => (e.do === 'push' && e.state === 'pushed' && keyOf(e.repo) === keyOf(repo)) || (e.do === 'batch.land' && e.commit && keyOf(b.batches.get(e.batch)?.repo) === keyOf(repo)));
-  return !!last && String(last.id).startsWith(`${writerId(ctx.root)}.`);
+  const last = b.lasts.carriers.get(keyOf(repo));
+  return !!last && String(last).startsWith(`${writerId(ctx.root)}.`);
 }
 
 // work that a later pass may find without a new event in the record: a tip not pushed yet, or a pushed commit whose CI can still answer
@@ -144,7 +145,7 @@ function noteHold(ctx, repo, tip, said) {
 }
 
 function lastPushed(b, repo, branch) {
-  return b.events.findLast((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch) ?? null;
+  return delivery(b, repo, branch).pushes[0] ?? null;
 }
 
 // The branch has one CI run going at a time: while the CI of the last push is not answered as ended, the next push waits, and then carries every landing made meanwhile.
@@ -207,9 +208,8 @@ function parseJson(text) {
 
 // the landings a push carried: those after the push before it, up to its commit
 function groupOf(b, dir, repo, push) {
-  const before = b.events.findLast((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === push.branch && e.n < push.n && e.commit !== push.commit);
   return [...b.batches.values()]
-    .filter((x) => x.landed?.commit && (x.repo ?? null) === (repo ?? null) && x.landed.n < push.n && x.landed.n > (before?.n ?? 0) && isAncestor(dir, x.landed.commit, push.commit))
+    .filter((x) => x.landed?.commit && (x.repo ?? null) === (repo ?? null) && x.landed.n < push.n && x.landed.n > push.prev && isAncestor(dir, x.landed.commit, push.commit))
     .sort((x, y) => x.landed.n - y.landed.n);
 }
 
@@ -288,17 +288,14 @@ function landingName(b, x) {
 }
 
 function landedSinceGreen(b, repo, push) {
-  const green = b.events.findLast((e) => e.do === 'ci' && e.state === 'green' && (e.repo ?? null) === (repo ?? null) && e.branch === push.branch)?.n ?? 0;
+  const { green } = delivery(b, repo, push.branch);
   return [...b.cards.values()].filter((c) => c.landed && c.landed.n > green && c.landed.n < push.n && (b.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)).sort((x, y) => x.no - y.no);
 }
 
+const redOfCards = (b, repo, names) => new Map([...(b.lasts.redCi.get(keyOf(repo)) ?? [])].map(([card, red]) => [card, names(red)]));
+
 function testsNamed(b, repo) {
-  const named = new Map();
-  for (const e of b.events) {
-    if (e.do !== 'ci' || e.state !== 'red' || !e.card || (e.repo ?? null) !== (repo ?? null)) continue;
-    named.set(e.card, new Set([...(named.get(e.card) ?? []), ...(e.tests ?? [])]));
-  }
-  return named;
+  return redOfCards(b, repo, (red) => red.tests);
 }
 
 // A red run of a commit that lacks the landed repair of a card belongs to that card; card 687 files a new one only for a commit that has the repair.
@@ -311,22 +308,13 @@ const jobKey = (job) => String(job).replace(/,\s*\d+\/\d+\s*\)$/, ')');
 
 // The jobs each open defect was filed for, read from the red runs it holds.
 function jobsNamed(b, repo) {
-  const named = new Map();
-  for (const e of b.events) {
-    if (e.do !== 'ci' || e.state !== 'red' || !e.card || (e.repo ?? null) !== (repo ?? null)) continue;
-    named.set(e.card, new Set([...(named.get(e.card) ?? []), ...(e.jobs ?? []).map(jobKey)]));
-  }
-  return named;
+  return redOfCards(b, repo, (red) => new Set([...red.jobs].map(jobKey)));
 }
 
 // a single red result of a test is taken as a flake: it files a card only when the concluded run before it on the branch was red for that test too
-function lastConcluded(b, repo, branch) {
-  return b.events.findLast((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch) ?? null;
-}
-
 // the failing entries that may file or attach a card: a test no open card holds that was not red in the concluded run before it waits for its next red run; a job that failed with no test named always may
 function dueFailures(b, repo, branch, failed, reopened) {
-  const before = lastConcluded(b, repo, branch);
+  const before = delivery(b, repo, branch).concluded;
   const redBefore = new Set(before?.state === 'red' ? before.tests ?? [] : []);
   const named = testsNamed(b, repo);
   const jobNamed = jobsNamed(b, repo);
@@ -421,19 +409,12 @@ function runDefect(ctx, repo, push, failed, tests) {
   return { card: res.card, again: false };
 }
 
-function pushesToFollow(b, repo, branch) {
-  const pushed = b.events.filter((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch).sort((x, y) => y.n - x.n);
-  return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
-}
-
 // a commit is sealed by its last result: a run started again for it is recorded as 'going' (followCi), which unseals it, and it can still pass or fail
 function endedCommits(b, repo, branch) {
-  const state = new Map();
-  for (const e of b.events) {
-    if (e.do === 'ci' && (e.repo ?? null) === (repo ?? null) && e.branch === branch) state.set(e.commit, e.state);
-  }
-  return new Set([...state].filter(([, s]) => s === 'green' || s === 'red').map(([commit]) => commit));
+  return new Set([...delivery(b, repo, branch).commits].filter(([, ci]) => concludedCi(ci.state)).map(([commit]) => commit));
 }
+
+const ciOf = (b, repo, branch, commit) => delivery(b, repo, branch).commits.get(commit);
 
 // Read from the record alone: followCi writes the CI's answers, and a read of the board never asks GitHub. A run that ended without a result, or a check that cannot run on this machine, holds nothing, as in heldBy; a run whose reads failed still holds, as the push waits for it.
 export function ciHoldOf(ctx, repo, landing) {
@@ -443,7 +424,7 @@ export function ciHoldOf(ctx, repo, landing) {
   if (!dir || !ciCommand(b, dir)) return null;
   const last = b.pushes.get(keyOf(repo));
   if (!last || last.state !== 'pushed' || last.branch !== branch || endedCommits(b, repo, branch).has(last.commit)) return null;
-  const seen = b.events.findLast((e) => e.do === 'ci' && e.commit === last.commit && e.branch === branch && (e.repo ?? null) === (repo ?? null));
+  const seen = ciOf(b, repo, branch, last.commit);
   if (seen && (seen.state === 'ended' || (seen.state === 'blind' && seen.absent))) return null;
   const where = `${b.config.get('deliver.remote')}/${branch}`;
   if (b.contains(repo, landing, last.commit)) return `the CI run of ${short(last.commit)} on ${where}, which carries its landing`;
@@ -458,7 +439,7 @@ export function ciRunBrings(ctx, repo, landing) {
   const branch = pushBranch(b, repo);
   const last = branch && landing ? b.pushes.get(keyOf(repo)) : null;
   if (!last || last.state !== 'pushed' || last.branch !== branch) return false;
-  const seen = b.events.findLast((e) => e.do === 'ci' && e.commit === last.commit && e.branch === branch && (e.repo ?? null) === (repo ?? null));
+  const seen = ciOf(b, repo, branch, last.commit);
   return !!seen && ['going', 'green', 'red'].includes(seen.state) && b.contains(repo, landing, last.commit);
 }
 
@@ -497,11 +478,6 @@ export function followCi(ctx, repo) {
   }
 }
 
-// the count lives in the record, so a restart does not ask GitHub again past the limit
-function asksOf(b, repo, branch, commit) {
-  return b.events.reduce((n, e) => (e.do === 'ci' && e.commit === commit && e.branch === branch && (e.repo ?? null) === (repo ?? null) ? Math.max(n, e.asks ?? 0) : n), 0);
-}
-
 function readCi(ctx, repo, branch, dir) {
   const b = ctx.board();
   const ended = endedCommits(b, repo, branch);
@@ -510,7 +486,7 @@ function readCi(ctx, repo, branch, dir) {
     return e;
   };
   const blind = (push, said, absent) => {
-    const seen = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && e.branch === branch && (e.repo ?? null) === (repo ?? null));
+    const seen = ciOf(b, repo, branch, push.commit);
     if (seen?.state === 'blind' && seen.said === said && !seen.absent === !absent) return null;
     record(push, { state: 'blind', said, ...(absent ? { absent: true } : {}) });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
@@ -529,7 +505,7 @@ function readCi(ctx, repo, branch, dir) {
     }
   }
   const unread = [];
-  for (const push of pushesToFollow(b, repo, branch)) {
+  for (const push of delivery(b, repo, branch).pushes) {
     if (ended.has(push.commit)) break;
     unread.push(push);
   }
@@ -548,7 +524,8 @@ function readCi(ctx, repo, branch, dir) {
   for (const push of unread) {
     if (!chosen.has(push)) continue;
     polledAt.set(pollKeyOf(push), realMs());
-    const asks = asksOf(b, repo, branch, push.commit);
+    // the count lives in the record, so a restart does not ask GitHub again past the limit
+    const asks = ciOf(b, repo, branch, push.commit)?.asks ?? 0;
     const ans = askCi(ctx, b, dir, push, asks < MOST_ASKS);
     if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said, ans.state === 'absent');
     if (ans.state === 'not answering') {
@@ -564,7 +541,7 @@ function readCi(ctx, repo, branch, dir) {
         record(push, { state: 'ended', runs: ans.runs, said, asks: n });
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result: ${said}`;
       }
-      const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
+      const last = ciOf(b, repo, branch, push.commit);
       if (!ans.ended) {
         if (last?.state === 'blind' && !last.absent) {
           record(push, { state: 'going', said: ans.said ?? undefined, first: true });
@@ -637,7 +614,7 @@ export function pushHealth(b, m, dir) {
   } else {
     text = `${short(p.commit)} pushed to ${where}`;
     if (ciCommand(b, dir)) {
-      const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
+      const ci = ciOf(b, null, p.branch, p.commit);
       if (c?.state === 'blind') {
         level = 'warn';
         text += ` · CI not followed: ${c.said}`;

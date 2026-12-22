@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, git } from '../helpers.mjs';
+import { withEnv, script, probeScript, commitFile, git, wtOf } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -75,8 +75,126 @@ test('a criterion that a card the owner returned names reads not met until that 
   assert.equal(column(e, 6), 'delivered');
 
   land(e, 7, 'export-2.txt');
+  assert.deepEqual([2, 3, 5].map((no) => column(e, no)), Array(3).fill('agreed'), 'a look, a test and a tick given before it landed again were at the work he returned');
+  assert.equal(column(e, 4), 'delivered', 'the check of the new landing ran at the new code');
   prove(e);
   e.ok(['run', 'fast']);
   e.run(['gate']);
   assert.deepEqual([2, 3, 4, 5].map((no) => column(e, no)), Array(4).fill('delivered'));
+}));
+
+test('a returned card that is put away keeps its criteria not met, and once it is dropped a proof given after that meets them', withEnv({}, (e) => {
+  board(e);
+  owner(e, ['return', '7']);
+  owner(e, ['defer', '7', '--why', 'later']);
+  see(e, 2);
+  e.ok(['run', 'fast']);
+  assert.deepEqual([2, 4].map((no) => column(e, no)), ['agreed', 'agreed'], 'put away, it has not landed again');
+  owner(e, ['drop', '7', '--why', 'he takes it as it is']);
+  assert.deepEqual([2, 4].map((no) => column(e, no)), ['agreed', 'agreed'], 'what was given before he dropped it was at the work he returned');
+  see(e, 2);
+  e.ok(['run', 'fast']);
+  assert.deepEqual([2, 4].map((no) => column(e, no)), ['delivered', 'delivered']);
+  owner(e, ['reopen', '7', '--why', 'not as it is after all']);
+  assert.deepEqual([2, 4].map((no) => column(e, no)), ['agreed', 'agreed'], 'open again, it waits for its landing again');
+}));
+
+test('a revert of the landing that mended a returned card brings back what the owner returned: its criteria read not met until it lands once more', withEnv({}, (e) => {
+  board(e);
+  owner(e, ['return', '7']);
+  land(e, 7, 'export-2.txt');
+  prove(e);
+  assert.deepEqual([2, 4, 5].map((no) => column(e, no)), Array(3).fill('delivered'));
+  owner(e, ['revert', 'B2', '--why', 'worse']);
+  prove(e);
+  e.ok(['run', 'fast']);
+  assert.deepEqual([2, 4, 5].map((no) => column(e, no)), Array(3).fill('agreed'), 'export.txt, which he returned, is what the target holds');
+  assert.match(e.ok(['show', '2']), /not met until card 7, which the owner returned, lands again/);
+}));
+
+test('a card declared done with no landing and returned holds its criteria the same way', withEnv({}, (e) => {
+  board(e);
+  owner(e, ['add', '--under', '6.1']);
+  e.ok(['done', '8', '--note', 'by hand']);
+  owner(e, ['return', '8']);
+  see(e, 6);
+  assert.equal(column(e, 6), 'agreed');
+  e.ok(['done', '8', '--note', 'by hand again']);
+  assert.equal(column(e, 6), 'agreed');
+  see(e, 6);
+  assert.equal(column(e, 6), 'delivered');
+}));
+
+test('a look at a card whose work was taken back counts for the requirement only once it was given to the new work', withEnv({}, (e) => {
+  board(e);
+  owner(e, ['revert', 'B1', '--why', 'not this way']);
+  see(e, 7);
+  land(e, 7, 'export.txt');
+  assert.equal(column(e, 2), 'agreed');
+  see(e, 7);
+  assert.equal(column(e, 2), 'delivered');
+}));
+
+// 8 and 9 build a change that adds a criterion each to 6; done and not landed, so a return is what takes their work back
+function change(e) {
+  for (let i = 0; i < 2; i++) owner(e, ['add', '--under', '6.1', '--again']);
+  owner(e, ['edit', '6', '--add-c', '[see] the list closes', '--add-c', '[see] the list prints', '--with', '8', '--with', '9']);
+  e.ok(['edit', '8', '--under', '6.2']);
+  e.ok(['edit', '9', '--under', '6.3']);
+}
+const state = (e) => e.json(['show', 'C1']).state;
+
+test('a change on its way waits again for a landed card that is returned or reverted, for one put away and for one reopened', withEnv({}, (e) => {
+  board(e);
+  change(e);
+  e.ok(['done', '8', '--note', 'closed']);
+  owner(e, ['return', '8']);
+  e.ok(['done', '9', '--note', 'printed']);
+  assert.match(e.ok(['show', 'C1']), /^on its way: 1 of 2 cards landed \(waits for 8\)$/m);
+  owner(e, ['defer', '8', '--why', 'later']);
+  assert.match(e.ok(['show', 'C1']), /^on its way: 1 of 2 cards landed \(waits for 8\)$/m);
+  owner(e, ['reopen', '8', '--why', 'now']);
+  land(e, 8, 'close.txt');
+  assert.equal(state(e), 'in force');
+  assert.equal(column(e, 6), 'agreed');
+}));
+
+test('a change in force stays in force when the owner returns a card of it, whose criterion reads not met until it lands again', withEnv({}, (e) => {
+  board(e);
+  change(e);
+  for (const no of [8, 9]) e.ok(['done', String(no), '--note', 'built']);
+  see(e, 6);
+  assert.equal(column(e, 6), 'delivered');
+  owner(e, ['return', '9']);
+  see(e, 6);
+  assert.equal(state(e), 'in force');
+  assert.equal(met(e, 6), '2 of 3');
+}));
+
+test('a new requirement whose card was reverted and dropped comes into force once its criterion is proven at code that holds the revert', withEnv({}, (e) => {
+  board(e);
+  owner(e, ['add', '--under', '6.1', '--again']);
+  owner(e, ['add', '--under', '6.1', '--again']);
+  owner(e, ['add', 'the list is tested', '--kind', 'requirement', '--from', '1', '--plain', 'The list is tested.', '--c', '[run] other works', '--c', '[see] the list is there', '--with', '8', '--with', '9']);
+  e.ok(['edit', '8', '--under', '10.1']);
+  e.ok(['edit', '9', '--under', '10.2']);
+  e.ok(['probe', '10', '--test', 'other', '--criterion', '1']);
+  land(e, 8, 'other.txt');
+  owner(e, ['revert', 'B2', '--why', 'not needed']);
+  owner(e, ['drop', '8', '--why', 'the product does it']);
+  e.ok(['done', '9', '--note', 'there']);
+  assert.equal(state(e), 'on its way', 'the green before the revert was at other code');
+  commitFile(e.dir, 'hand.txt', 'by hand\n', 'a commit by hand');
+  e.ok(['run', 'fast']);
+  assert.equal(state(e), 'in force');
+}));
+
+test('a batch that lands in part brings in only the cards it landed: the change waits for the one left out', withEnv({}, (e) => {
+  board(e);
+  change(e);
+  const wt = wtOf(e.ok(['dispatch', '8', '9']));
+  commitFile(wt, 'close.txt', 'x\n', 'the list closes');
+  e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 8: { state: 'done', proof: 'close.txt' }, 9: { state: 'missing', note: 'no printer' } } }) });
+  assert.match(e.ok(['show', 'C1']), /^on its way: 1 of 2 cards landed \(waits for 9\)$/m);
+  assert.equal(column(e, 6), 'delivered', 'the earlier text keeps its proof');
 }));

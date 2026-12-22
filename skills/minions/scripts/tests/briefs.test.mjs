@@ -104,7 +104,7 @@ test('the budgets of 8.5: the static text of a worker brief under 3300 character
   fs.writeFileSync(f, JSON.stringify(cards));
   e.ok(['add', '--file', f, '--words', 'all']);
   for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`, '--scope', 'lead', '--words', 'his word']);
-  e.ok(['ask', 'a question?', ...parts({ meanwhile: 'yes' })]);
+  e.ok(['ask', '--scope', 'once', 'a question?', ...parts({ meanwhile: 'yes' })]);
   const d = e.ok(['next']);
   assert.ok(d.length < 3000, `digest ${d.length}`);
   assert.ok(d.split('\n').length <= 32);
@@ -153,7 +153,7 @@ test('hook session-start: the console\'s page holds the loop, the boundaries, th
   setup(e);
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie']);
   e.ok(['decide', 'a lead rule', '--scope', 'lead', '--words', 'his word']);
-  e.ok(['ask', 'a question?', ...parts({ meanwhile: 'yes' })]);
+  e.ok(['ask', '--scope', 'once', 'a question?', ...parts({ meanwhile: 'yes' })]);
   const text = JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
   const at = (re) => {
     const m = re.exec(text);
@@ -238,7 +238,7 @@ test('close is refused while a batch is open, with his words or without them, an
 
 test('three systems: no shell in the code, a root with a space, placeholders, runner prompts, the cmd shim', withEnv({ name: 'my repo' }, (e) => {
   const libDir = path.resolve(BIN, '..', 'skills', 'minions', 'scripts');
-  for (const f of [...fs.readdirSync(path.join(libDir, 'lib')).map((x) => path.join(libDir, 'lib', x)), path.join(libDir, 'minions.mjs')]) {
+  for (const f of [...fs.readdirSync(path.join(libDir, 'lib'), { recursive: true }).map((x) => path.join(libDir, 'lib', x)).filter((x) => fs.statSync(x).isFile()), path.join(libDir, 'minions.mjs')]) {
     const src = fs.readFileSync(f, 'utf8');
     assert.doesNotMatch(src, /spawn(Sync)?\(\s*['"`](sh|bash|cmd|cmd\.exe|rm|cp|mv|cat|grep|find|kill|xargs|sed|awk)['"`]/, f);
     assert.doesNotMatch(src, /(^|[^.\w])exec(Sync|File|FileSync)?\(/, f);
