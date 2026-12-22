@@ -22,12 +22,10 @@ import { RESOURCE_RE, SUITES, SUITES_DEFAULT, SUITES_WHAT, resourcesOf, setResou
 import { keeperAddress, lookAtKeeper } from './keeper.mjs';
 import { useView, entryText } from './use.mjs';
 import { keyCmd, makeDoor, DOOR_PORT, hubKey } from './peers.mjs';
-import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
+import { patternsOf, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath, lockHolder, sleepSync } from './util.mjs';
 import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
-
-export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
 
 export const HUB_PORT = 4516;
 
@@ -301,7 +299,7 @@ export function makeHub({ env = process.env, id = randomBase36(16), allowHosts =
     clearInterval(scans);
     if (syncs) clearInterval(syncs);
   });
-  return { server, id, boards: () => roots, scan };
+  return { server, id, boards: () => roots };
 }
 
 function hubAt(port) {

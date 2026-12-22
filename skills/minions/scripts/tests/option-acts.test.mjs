@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, probeScript, makeRepo } from './helpers.mjs';
-import fs from 'node:fs';
-import path from 'node:path';
+import { withEnv, probeScript } from './helpers.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, SCRIPT, stopServer, until, PATIENCE, track } from './helpers.mjs';
+import { withEnv, SCRIPT, stopServer, until, track } from './helpers.mjs';
 import { readJson, OWNERLESS_MS, pidAlive } from '../lib/util.mjs';
 import { engineLoop, engineDriver, BEAT_MS, BEAT_LOST_MS } from '../lib/engine.mjs';
 import { S, setup, of, settle, started, hubUntilUrl } from './engine-kit.mjs';

@@ -5,7 +5,6 @@ import http from 'node:http';
 import path from 'node:path';
 import { withEnv, makeRepo, script, git, explainFailure } from './helpers.mjs';
 import { engineDriver, engineLockDir } from '../lib/engine.mjs';
-import { pidAlive } from '../lib/util.mjs';
 import { S, WORKER, WAITS, statusOf, startHub, stopHub, until, home, board, column, eventsOf, agentsDone, hubsText } from './hub-drive-kit.mjs';
 
 test('hub drives every board whose engine is on, each in an engine process of its own; a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, explainFailure(async (e) => {

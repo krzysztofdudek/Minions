@@ -1,14 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track, explainFailure } from './helpers.mjs';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, explainFailure } from './helpers.mjs';
 import { keepRef } from '../lib/git.mjs';
-import { pidAlive } from '../lib/util.mjs';
 
 
 function okCheck(e) {

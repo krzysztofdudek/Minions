@@ -5,7 +5,6 @@ import { execFile } from 'node:child_process';
 import { withEnv, explainFailure } from './helpers.mjs';
 import { engineDriver } from '../lib/engine.mjs';
 import { append, NEXT } from '../lib/store.mjs';
-import { boardKey } from '../lib/boards.mjs';
 import { startHub, stopHub, until, home, board, column, hubsText } from './hub-drive-kit.mjs';
 
 // the ceiling the specification sets for the engine and the hub (13 Tests)

@@ -1979,7 +1979,7 @@ export function cmdPlan(ctx) {
   planText({ plan, titles }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
 }
 
-export function boardJson(ctx) {
+function boardJson(ctx) {
   const b = ctx.board();
   const cfg = b.config;
   const col = (name) => b.cardsIn(name).map((c) => cardJson(ctx, c));
