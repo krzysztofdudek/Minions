@@ -207,6 +207,8 @@ export function letIn(b) {
   return per;
 }
 
+export const RED_LANDINGS = ['red', 'tests', 'probe', 'guard', 'conflict'];
+
 export function landingFail(b, f) {
   if (f.kind !== 'probe') return true;
   const r = f.run ? b.runs.get(f.run) : null;
@@ -305,11 +307,12 @@ export function health(ctx) {
   const looked = protectionLooked(b);
   const defaults = defaultsInForce(b);
   const debt = b.debt(null);
-  const landings = { red: 0, probe: 0, guard: 0, conflict: 0, reverts: 0 };
+  const landings = { ...Object.fromEntries(RED_LANDINGS.map((k) => [k, 0])), reverts: 0 };
   for (const x of b.batches.values()) {
     for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
     if (x.reverted) landings.reverts++;
   }
+  const red = landings.red + landings.tests + landings.probe + landings.guard;
   const stale = [...staleBatches(b), ...b.openReviews().filter((r) => reviewStalled(b, r))];
   const ov = b.debtOver(debt);
   const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
@@ -356,7 +359,7 @@ export function health(ctx) {
     defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
     debt: { value: debt.cards, lines: debt.lines, limit: { cards: b.config.get('checkpoint.cards'), lines: b.config.get('checkpoint.lines') }, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: `${plural(debt.batches.length, 'batch', 'batches')}${debt.looks.length ? ` and ${plural(debt.looks.length, 'card')} outside them` : ''}`, label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
     probes: { value: cost ?? 0, secs: cost, level: 'ok', detail: '', label: 'probes', text: cost != null ? `${cost} s per landing` : 'none run at a landing yet', cmd: `${m} list probes` },
-    landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
+    landings: { value: red, conflicts: landings.conflict, reverts: landings.reverts, level: red ? 'warn' : 'ok', detail: `red ${landings.red}, tests ${landings.tests}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${red}`, cmd: `${m} list batches` },
     waits: {
       value: waits.length, level: waits.some((w) => w.over) ? 'bad' : waits.length ? 'warn' : 'ok', label: 'longest wait without a holder',
       text: longest ? `${longest.what} since ${longest.since} (${longest.long}) → ${longest.move}` : '0', detail: waits.slice(1).map((w) => w.line).join('; '), cmd: `${m} health waits`,
@@ -426,7 +429,7 @@ export function stats(ctx) {
     s.medianSecs = median(s.secs);
     delete s.secs;
   }
-  const landings = { auto: 0, manual: 0, red: 0, probe: 0, guard: 0, conflict: 0, reverted: 0 };
+  const landings = { auto: 0, manual: 0, ...Object.fromEntries(RED_LANDINGS.map((k) => [k, 0])), reverted: 0 };
   for (const x of bs) {
     if (x.landed) landings[x.landed.auto ? 'auto' : 'manual']++;
     for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
@@ -558,7 +561,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'landings') {
     for (const x of b.batches.values()) {
       for (const f of x.fails) {
-        if (!['red', 'probe', 'guard', 'conflict'].includes(f.kind) || !landingFail(b, f)) continue;
+        if (!RED_LANDINGS.includes(f.kind) || !landingFail(b, f)) continue;
         const r = f.run ? b.runs.get(f.run) : null;
         items.push({ label: `B${x.no}`, kind: f.kind, detail: f.detail, run: r ? `R${r.no}` : null, at: f.at, n: f.n, landed: !!(x.landed && x.landed.n > f.n), cards: b.cardsOf(x.cards).map(cardRef) });
       }

@@ -9,50 +9,54 @@ import { testClock } from '../lib/clock.mjs';
 import { engineCtx, engineTick } from '../lib/engine.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
 import { firstRed } from './push-kit.mjs';
+import { simulatedGitHub } from './sim/github/world.mjs';
 
 const TEMPLATES = path.resolve(path.dirname(SCRIPT), 'templates');
 
-const FAKE_GH = `import fs from 'node:fs';
-const a = process.argv.slice(2);
-const mode = process.env.GH_MODE;
-const later = new Date(Date.now() + 3600000).toISOString();
-const out = (x) => process.stdout.write(JSON.stringify(x) + '\\n');
-const run = (conclusion, status = 'completed') => ({ databaseId: 7, name: 'ci', workflowName: 'CI', status, conclusion, url: 'https://github.com/o/r/actions/runs/7' });
-if (mode === 'down') {
-  process.stderr.write('HTTP 502: Bad Gateway\\n');
-  process.exit(1);
-} else if (a[0] === 'run' && a[1] === 'list' && a.includes('--commit')) {
-  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [], behind: [run('failure')], replaced: [run('', 'queued')], superseded: [], unstarted: [run('failure')], 'unstarted-refused': [run('failure')], 'unstarted-newer': [run('failure')], lagging: [run('', 'in_progress')], raced: [run('', 'in_progress')] }[mode] ?? []);
-} else if (a[0] === 'run' && a[1] === 'list') {
-  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : mode === 'behind' ? [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }] : mode === 'replaced' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'queued', createdAt: '2020-01-01T00:00:00Z' }, { databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : mode === 'superseded' || mode === 'unstarted-newer' ? [{ databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : mode === 'raced' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'completed', createdAt: '2020-01-01T00:00:00Z' }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
-} else if (a[0] === 'run' && a[1] === 'view' && a.includes('--json')) {
-  out({ jobs: String(mode).startsWith('unstarted') ? [{ databaseId: 21, name: 'lint', conclusion: 'cancelled', steps: [] }, { databaseId: 22, name: 'build', conclusion: 'timed_out', steps: [] }, { databaseId: 23, name: 'deploy', conclusion: 'failure', steps: [] }, { databaseId: 24, name: 'test (ubuntu)', conclusion: 'success', steps: [{}] }] : [{ databaseId: 1, name: 'test (ubuntu)', conclusion: 'failure', steps: [{}] }, { databaseId: 2, name: 'lint', conclusion: 'cancelled', steps: [] }] });
-} else if (a[0] === 'run' && a[1] === 'view') {
-  if (!String(mode).startsWith('unstarted')) process.stdout.write('test (ubuntu)\\tRun\\t2026-12-13T10:00:00.1Z not ok 2 - hub restarts\\n');
-} else if (a[0] === 'run' && a[1] === 'rerun') {
-  fs.appendFileSync(process.env.GH_LOG, a.join(' ') + '\\n');
-  if (mode === 'unstarted-refused') {
-    process.stderr.write('HTTP 403: This workflow is already running\\n');
-    process.exit(1);
-  }
-} else if (a[0] === 'pr' && a[1] === 'view') {
-  out({ state: 'OPEN', mergeStateStatus: 'CLEAN', statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }] });
-} else if (a[0] === 'api') {
-  out({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ isResolved: false, comments: { nodes: [{ url: 'https://github.com/o/r/pull/3#discussion_r1' }] } }, { isResolved: true, comments: { nodes: [{ url: 'https://github.com/o/r/pull/3#discussion_r2' }] } }] } } } } });
-} else {
-  process.stderr.write('unexpected ' + a.join(' ') + '\\n');
-  process.exit(1);
+const RUN = { databaseId: 7, name: 'ci', workflowName: 'CI', url: 'https://github.com/o/r/actions/runs/7' };
+const run = (conclusion, status = 'completed') => ({ ...RUN, status, conclusion });
+const of7 = (headSha, status, createdAt) => ({ databaseId: 7, headSha, status, createdAt });
+const newer = { databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: new Date(Date.now() + 3600000).toISOString() };
+const job = (databaseId, name, conclusion, steps = []) => ({ databaseId, name, conclusion, steps });
+const UNSTARTED = [job(21, 'lint', 'cancelled'), job(22, 'build', 'timed_out'), job(23, 'deploy', 'failure'), job(24, 'test (ubuntu)', 'success', [{}])];
+const OLD = '2020-01-01T00:00:00Z';
+
+// each scene is what GitHub shows for the run of c0ffee1 and on its branch, chosen by GH_MODE
+function scene(ofCommit, ofBranch = [{ databaseId: 3, headSha: 'abc', status: 'completed' }], jobs = [job(1, 'test (ubuntu)', 'failure', [{}]), job(2, 'lint', 'cancelled')], more = {}) {
+  return { ofCommit: { '*': ofCommit }, ofBranch, jobs: { 7: jobs }, logs: { 7: 'test (ubuntu)\tRun\t2026-12-13T10:00:00.1Z not ok 2 - hub restarts\n' }, ...more };
 }
-`;
+
+const unstarted = (ofBranch, more = {}) => scene([run('failure')], ofBranch, UNSTARTED, { logs: {}, ...more });
+
+const SCENES = {
+  down: { down: 'HTTP 502: Bad Gateway' },
+  red: scene([run('failure')]),
+  green: scene([run('success')]),
+  going: scene([run('', 'in_progress')], [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }]),
+  cancelled: scene([run('cancelled')]),
+  unlisted: scene([]),
+  behind: scene([run('failure')], [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }]),
+  replaced: scene([run('', 'queued')], [of7('c0ffee1', 'queued', OLD), newer]),
+  superseded: scene([], [newer]),
+  unstarted: unstarted(),
+  'unstarted-refused': unstarted(undefined, { refuseRerun: true }),
+  'unstarted-newer': unstarted([newer]),
+  lagging: scene([run('', 'in_progress')]),
+  raced: scene([run('', 'in_progress')], [of7('c0ffee1', 'completed', OLD)]),
+};
+
+const PULL_REQUESTS = {
+  'https://github.com/o/r/pull/3': {
+    state: 'OPEN',
+    mergeStateStatus: 'CLEAN',
+    statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }],
+    threads: [{ isResolved: false, url: 'https://github.com/o/r/pull/3#discussion_r1' }, { isResolved: true, url: 'https://github.com/o/r/pull/3#discussion_r2' }],
+  },
+};
 
 function fakeGh(e) {
-  const dir = path.join(e.base, 'fake-bin');
-  fs.mkdirSync(dir, { recursive: true });
-  const js = path.join(dir, 'gh.mjs');
-  fs.writeFileSync(js, FAKE_GH);
-  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'gh.cmd'), `@node "${js}" %*\r\n`);
-  else fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o755 });
-  return { path: [dir, e.env().PATH].join(path.delimiter) };
+  const gh = simulatedGitHub(path.join(e.base, 'fake-bin'), { scenes: SCENES, pullRequests: PULL_REQUESTS });
+  return { path: [gh.dir, e.env().PATH].join(path.delimiter), reruns: gh.rerunsFile };
 }
 
 function ask(e, onPath, file, env) {
@@ -119,8 +123,8 @@ test('GitHub CI: a push that a newer push took its place before GitHub started i
 
 test('GitHub CI: a job that never ran is not red and is named as not run; asked to run again, the script asks once for its run, and not when a newer push took its commit\'s place', withEnv({}, (e) => {
   const gh = fakeGh(e);
-  const log = path.join(e.base, 'gh-calls.txt');
-  const ci = (mode, rerun = false) => JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: mode, GH_LOG: log, ...(rerun ? { MINIONS_PUSH_RERUN: '1' } : {}), MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() }).out);
+  const log = gh.reruns;
+  const ci = (mode, rerun = false) => JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: mode, ...(rerun ? { MINIONS_PUSH_RERUN: '1' } : {}), MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() }).out);
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
   const ended = ci('unstarted');
   assert.deepEqual([ended.state, ended.ended, ended.said, ended.notRun], ['not answering', true, 'not run: lint, build, deploy', ['lint', 'build', 'deploy']]);
@@ -138,8 +142,8 @@ test('GitHub CI: a job that never ran is not red and is named as not run; asked 
 
 test('GitHub CI: when GitHub refuses the ask, the script answers ended with its jobs under refused, and does not fail', withEnv({}, (e) => {
   const gh = fakeGh(e);
-  const log = path.join(e.base, 'gh-calls.txt');
-  const r = ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: 'unstarted-refused', GH_LOG: log, MINIONS_PUSH_RERUN: '1', MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() });
+  const log = gh.reruns;
+  const r = ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: 'unstarted-refused', MINIONS_PUSH_RERUN: '1', MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() });
   assert.equal(r.code, 0, r.err);
   const answered = JSON.parse(r.out);
   assert.deepEqual([answered.state, answered.ended, answered.refused], ['not answering', true, ['lint', 'build', 'deploy']]);

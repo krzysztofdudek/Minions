@@ -1,6 +1,6 @@
 import { git, revParse } from './git.mjs';
 import { parseLabel } from './ids.mjs';
-import { landLock } from './batches.mjs';
+import { landLock, recoverLanding } from './batches.mjs';
 import { Refusal, slug, short, cut, plural } from './util.mjs';
 
 // The name of a branch the tool makes: the board's pattern for the repository, with the name of the work in it. A name a branch here or an open batch holds already gets a number after it.
@@ -102,6 +102,7 @@ export function cmdScrub(ctx) {
   const ref = `refs/heads/${target}`;
   const release = dry ? () => {} : landLock(ctx, dir);
   try {
+    if (!dry) recoverLanding(ctx, dir, repo).forEach((l) => ctx.out(l));
     const tip = revParse(dir, ref);
     if (!tip) throw new Refusal(`the target branch ${target} does not exist in ${dir}`, ctx.cmd('config'));
     const floor = startOfBoard(ctx.board(), repo, dir);
