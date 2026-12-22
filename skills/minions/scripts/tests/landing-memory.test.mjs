@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { commitFile, withEnv } from '../board.mjs';
-import { engineCtx, Tick } from '../../lib/engine.mjs';
-import { land } from '../../lib/batches.mjs';
-import { forgetEvents } from '../../lib/store.mjs';
-import { forgetProcessCaches } from '../../lib/util.mjs';
-import { Board } from '../../lib/state.mjs';
+import { commitFile, withEnv } from './board.mjs';
+import { engineCtx, Tick } from '../lib/engine.mjs';
+import { land } from '../lib/batches.mjs';
+import { forgetEvents } from '../lib/store.mjs';
+import { forgetProcessCaches } from '../lib/util.mjs';
+import { Board } from '../lib/state.mjs';
 
 v8.setFlagsFromString('--expose-gc');
 const gc = globalThis.gc ?? runInNewContext('gc');
