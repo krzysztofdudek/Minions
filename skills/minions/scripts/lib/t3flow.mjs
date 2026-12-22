@@ -12,6 +12,8 @@ import { realMs } from './clock.mjs';
 export const WORKFLOW = 'minions-agent';
 export const WAITER = '_t3-workflow';
 export const THREAD_WAITER = '_t3-thread';
+// no git ref starts with @, so this value of the workflow's ref stands for the project's own folder, with no worktree
+const ROOT_REF = '@root';
 
 export const WORKFLOW_SOURCE = `const { workflow, agent } = T3;
 
@@ -32,7 +34,7 @@ workflow("${WORKFLOW}", {
     brief: p.prompt,
     title: p.title,
     ...(p.model ? { model: { instanceId: p.provider, model: p.model, options: p.options } } : {}),
-    workspace: p.ref ? { type: "worktree", baseRef: p.ref } : { type: "worktree" },
+    workspace: p.ref === "${ROOT_REF}" ? { type: "root" } : p.ref ? { type: "worktree", baseRef: p.ref } : { type: "worktree" },
   });
   return { reply: r.value, threadId: r.thread.threadId };
 }));
@@ -410,7 +412,7 @@ function waiter(argv, env) {
     return 1;
   }
   const home = path.resolve(project);
-  const input = JSON.stringify({ project: home, prompt, provider: one('provider', 'claudeAgent'), model: one('model'), options, ref: one('ref'), title: one('title') });
+  const input = JSON.stringify({ project: home, prompt, provider: one('provider', 'claudeAgent'), model: one('model'), options, ref: env.MINIONS_WORKSPACE === 'root' ? ROOT_REF : one('ref'), title: one('title') });
   const began = start(env, input, key);
   const run = parsed(began.out)?.run;
   if (!began.ok || !run?.runId) {
@@ -452,6 +454,9 @@ function threadWaiter(argv, env) {
     prompt = fs.readFileSync(0, 'utf8');
   } catch {}
   const home = path.resolve(project);
+  // T3 makes a worktree for a thread only when --worktree names its base
+  const at = env.MINIONS_WORKSPACE === 'root' ? rest.indexOf('--worktree') : -1;
+  if (at >= 0) rest.splice(at, 2);
   const began = t3(['thread', 'start', home, '-', ...rest, '--json'], env, prompt);
   const launched = parsed(began.out);
   if (!began.ok || typeof launched?.threadId !== 'string' || !launched.threadId) {
