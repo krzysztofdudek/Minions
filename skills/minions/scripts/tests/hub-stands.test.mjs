@@ -14,13 +14,13 @@ test('each board and the machine say in one line what the work stands on now, an
   const stands = (dir) => standsOn(ctxOf(dir));
 
   const quiet = board(e, 'quiet', { engine: false });
-  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: quiet });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: quiet });
   assert.equal(stands(quiet).on, 'owner');
   assert.equal(stands(quiet).line, 'the owner: the engine is off, 1 thing waits on the owner');
 
   const asks = board(e, 'asks');
-  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: asks });
-  e.ok(['ask', 'Which size?', '--words', 'w'], { cwd: asks });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: asks });
+  e.ok(['ask', '--scope', 'once', 'Which size?', '--words', 'w'], { cwd: asks });
   assert.equal(stands(asks).line, 'the owner: 2 things');
 
   const outside = board(e, 'outside');
@@ -120,7 +120,7 @@ test('an engine\'s claim of a shared board fills only a record that names no mac
 
 test('the machine line and a board count the owner\'s own tasks as the hub\'s list does: one number for what waits on him', withEnv({ git: false }, async (e) => {
   const mixed = board(e, 'mixed', { engine: false });
-  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: mixed });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: mixed });
   e.ok(['add', 'Send the letter yourself', '--for', 'owner', '--plain', 'The letter only goes out when you send it.', '--words', 'w'], { cwd: mixed });
   const summary = boardSummary(mixed);
   assert.equal(summary.waiting, 2, 'the list holds the question and the task');
@@ -149,7 +149,7 @@ test('a pull request still in care is no thing waiting on the owner: the hub lis
   const wt = e.ok(['dispatch', '1', '--by', 'w1'], { cwd: care }).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'page.txt', 'the page\n', '1: page');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: care });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: care });
   e.ok(['add', 'Send the letter yourself', '--for', 'owner', '--plain', 'The letter only goes out when you send it.', '--words', 'w'], { cwd: care });
   const summary = boardSummary(care);
   assert.equal(summary.stands.counts.gates, 1);
@@ -184,7 +184,7 @@ test('what stops a board is counted by the tool as the first screen lists it: a 
 
   const off = board(e, 'off', { engine: false });
   e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
-  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: off });
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: off });
   const summary = boardSummary(off);
   assert.equal(summary.items.length, 1);
   assert.equal(summary.waiting, 2, 'the question and the engine that is off with work left, as the first screen lists them');

@@ -44,7 +44,7 @@ const CARRY = [
 
 test('no part of the skill, the guide, the specification or the tool tells whoever leads the board to carry a card', () => {
   const folders = [path.join(SKILL_DIR, 'references'), path.join(ROOT, 'docs', 'Specification'), path.join(SKILL_DIR, 'scripts', 'lib')];
-  const files = [path.join(SKILL_DIR, 'SKILL.md'), path.join(ROOT, 'docs', 'guide.md'), ...folders.flatMap((dir) => fs.readdirSync(dir).map((f) => path.join(dir, f)))];
+  const files = [path.join(SKILL_DIR, 'SKILL.md'), path.join(ROOT, 'docs', 'guide.md'), ...folders.flatMap((dir) => fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).filter((f) => fs.statSync(f).isFile()))];
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
     for (const phrase of CARRY) assert.doesNotMatch(text, phrase, `${path.relative(ROOT, file)}: ${phrase}`);

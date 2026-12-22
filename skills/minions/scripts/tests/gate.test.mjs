@@ -42,8 +42,8 @@ test('gate: a question put off until the tag, or a tag under it, holds no releas
   e.ok(['tag', 'part', '--parent', 'rel', '--words', 'w']);
   e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do']);
   e.ok(['add', 'part work', '--c', '[see] ok', '--tag', 'part', '--plain', 'the part work is left to do']);
-  e.ok(['ask', 'Should this wait?', ...parts()]);
-  e.ok(['ask', 'Should that wait?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'Should this wait?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'Should that wait?', ...parts()]);
   e.ok(['later', 'Q1', '--until', 'rel', '--words', 'after the release']);
   e.ok(['later', 'Q2', '--until', 'part', '--words', 'after the part']);
   const rel = e.run(['gate', '--tag', 'rel']);
@@ -60,7 +60,7 @@ test('gate --tag: a question put off until the release is still waiting after it
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
   e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do', '--words', 'w']);
-  e.ok(['ask', 'Should this wait?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'Should this wait?', ...parts()]);
   e.ok(['later', 'Q1', '--until', 'rel', '--words', 'after the release']);
   e.ok(['done', '1', '--note', 'n']);
   e.ok(['see', '1', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
@@ -75,8 +75,8 @@ test('gate: a question put off to a day or to a card holds no release, in the re
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
   e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do']);
-  e.ok(['ask', 'Should this wait for a day?', ...parts()]);
-  e.ok(['ask', 'Should that wait for a card?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'Should this wait for a day?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'Should that wait for a card?', ...parts()]);
   e.ok(['ask', 'Should this hold the release?', ...parts({ blocks: '1' })]);
   e.ok(['later', 'Q1', '--until', '2999-01-01', '--words', 'not yet']);
   e.ok(['later', 'Q2', '--until', '1', '--words', 'after the work']);

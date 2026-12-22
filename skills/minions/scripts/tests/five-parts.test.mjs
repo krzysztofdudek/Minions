@@ -30,9 +30,9 @@ function oldQuestion(e, text, extra = {}) {
 test('a question to the owner records its five parts, each as a field of its own', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
   e.ok(['add', 'invoice page', '--c', '[see] it has a colour', '--words', 'w']);
-  assert.match(e.ok(['ask', ...FULL, '--meanwhile', '2']), /^Q1 asked to the owner: holds nothing; meanwhile: bone$/m);
+  assert.match(e.ok(['ask', '--scope', 'once', ...FULL, '--meanwhile', '2']), /^Q1 asked to the owner: holds nothing; meanwhile: bone$/m);
   assert.match(e.ok(['ask', 'Should the page wait for the new logo?', ...parts({ blocks: '1' })]), /^Q2 asked to the owner: holds card 1$/m);
-  assert.match(e.ok(['ask', 'Should the footer name the shop?', ...parts()]), /^Q3 asked to the owner: holds nothing$/m);
+  assert.match(e.ok(['ask', '--scope', 'once', 'Should the footer name the shop?', ...parts()]), /^Q3 asked to the owner: holds nothing$/m);
   const [q1, q2, q3] = e.events().filter((x) => x.do === 'question');
   assert.equal(q1.text, 'Which colour should the invoice page use?');
   assert.equal(q1.context, 'The invoice page is plain grey today, and customers say it looks unfinished.');
@@ -96,13 +96,13 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
   assert.equal(e.events().length, before);
   e.ok(['ask', 'Is the part in views.mjs frozen?', '--to', 'lead']);
   e.ok(['ask', 'Does card 3 matter to the bank?', '--to', 'outside', '--who', 'Anna', '--default', 'no']);
-  e.ok(['ask', 'Which colour?', '--words', 'I ask myself this']);
+  e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'I ask myself this']);
 }));
 
 test('show, list questions, owner, board json carry the five parts; an older question without them is shown to the owner as it stands', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
   e.ok(['add', 'invoice page', '--c', '[see] it has a colour', '--words', 'w']);
-  e.ok(['ask', ...FULL, '--meanwhile', '1']);
+  e.ok(['ask', '--scope', 'once', ...FULL, '--meanwhile', '1']);
   const show = e.ok(['show', 'Q1']);
   for (const line of [
     'Q1 to the owner: Which colour should the invoice page use?',
@@ -142,7 +142,7 @@ test('a question may name things to look at: an exhibit of a card or a web addre
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
   e.ok(['exhibit', '1', shot, '--caption', 'the page now']);
-  e.ok(['ask', ...FULL, '--nothing-waits', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
+  e.ok(['ask', '--scope', 'once', ...FULL, '--nothing-waits', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
   assert.deepEqual(e.events().find((x) => x.do === 'question').look, ['1/shot.png', 'https://example.com/logo']);
   assert.deepEqual(e.json(['show', 'Q1']).parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
   assert.deepEqual(e.json(['board']).waiting[0].parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);

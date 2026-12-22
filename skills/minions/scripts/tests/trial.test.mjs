@@ -117,7 +117,7 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--words', 'w']);
   e.ok(['ask', 'which colour?', ...parts({ blocks: '1' })]);
-  e.ok(['ask', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
+  e.ok(['ask', '--scope', 'once', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
   fakeServer(e);
   const engine = () => e.json(['board']).board.engine;
   assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });

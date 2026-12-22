@@ -60,3 +60,37 @@ test('a long answer of the lead to a stopped card is printed whole, in its brief
   assert.ok(e.ok(['brief', 'B1']).includes(long));
   assert.ok(e.ok(['show', '1']).includes(long));
 }));
+
+test('a question to the owner that holds no card is refused without the scope its answer will hold for, and his answer is a rule with that scope', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'menu', '--words', 'w']);
+  const ask = ['ask', 'Which title for the menu?', '--context', 'The page has a title, and two are possible.', '--option', 'long => it says more', '--option', 'short => it fits the menu', '--recommend', '2', '--because', 'the menu is narrow', '--nothing-waits'];
+  const before = e.json(['list', 'questions']);
+  const refused = e.run(ask);
+  assert.notEqual(refused.code, 0);
+  const said = refused.all;
+  assert.match(said, /--scope/);
+  assert.match(said, /card:<cards>/);
+  assert.match(said, /area:<a> \(here: menu\)/);
+  assert.match(said, /feature:work/);
+  assert.deepEqual(e.json(['list', 'questions']), before);
+  e.ok([...ask, '--scope', 'area:menu']);
+  assert.match(e.ok(['owner']), /the answer will hold for: area:menu/);
+  assert.match(e.ok(['show', 'Q1']), /the answer will hold for: area:menu/);
+  e.ok(['answer', 'Q1', 'short', '--words', 'short']);
+  assert.deepEqual(rules(e).map((d) => d.scope.join(' ')), ['area:menu']);
+}));
+
+test('a card the question holds gets the owner\'s answer as a rule also when the question was asked with a scope that does not reach it', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'api', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'menu', '--words', 'w']);
+  const ask = ['ask', 'Which title for the menu?', '--context', 'The page has a title, and two are possible.', '--option', 'long => it says more', '--option', 'short => it fits the menu', '--recommend', '2', '--because', 'the menu is narrow', '--blocks', '1'];
+  assert.notEqual(e.run([...ask, '--scope', ' ']).code, 0);
+  assert.deepEqual(e.json(['list', 'questions']).questions, []);
+  e.ok([...ask, '--scope', 'area:menu']);
+  e.ok(['answer', 'Q1', 'zebra title', '--words', 'zebra title']);
+  assert.deepEqual(rules(e).map((d) => d.scope.join(' ')), ['area:menu', 'card:1']);
+  e.ok(['dispatch', '1']);
+  assert.match(e.ok(['brief', 'B1']), /zebra title/);
+}));
