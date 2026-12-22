@@ -30,7 +30,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
   - `checking`: landed, and a look, a probe, a tick or a review is still missing.
   - `done`: landed or declared done, and every proof holds.
   - `agreed`, `delivered`: the columns of a requirement, which is first `proposed` and may turn `pruned` or `stale` ([Keeping the requirements](<references/Keeping the requirements.md>)).
-  - `put away`, `dropped`: out of work. The column `put away` is spelled `parked` in `list --column` and on the page, and `deferred` in `mark`.
+  - `put away`, `dropped`: out of work. The column `put away` is spelled `parked` in `list --column` and in the state, and `deferred` in `mark`.
 - **Put away.** `defer` puts a card away for later, `drop` for good, `reopen` brings it back; `tag --park` puts a whole tag away. Who may do it: [The commands](<references/The commands.md>), under Who puts a card away.
 - **Stale.** Said of a batch: no commit, change or event for `stale` minutes. Said of a requirement: agreed under a requirement above it whose text changed since, or quoting a source line that changed. The two are unrelated.
 - **Decision and rule.** A decision is recorded with `decide` in his words and has a scope: whom it reaches. A rule is a decision in force that reaches someone's brief; without his words you only propose a change to one. A ruling is your answer to an agent's question, not a rule. A boundary is a "do not" of his that holds over every rule. A rule goes to the narrowest scope that fits (Place, below; the scopes: The commands, under `decide`).
@@ -50,7 +50,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Question.** A question to the owner in five parts: the question, what he needs to know, two to four options, the one recommended and why, what happens meanwhile. Until he answers, the work goes on with its default, or the cards it names wait.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** A card's sentences for the owner, which a card filed without his words needs (`--plain`, item 2 of Shaping the board).
-- **His views.** `minions serve` shows the board page, whose main view is the wall; the hub (`minions hub`) shows every board of the machine, For you is its list of what waits on him, and on To release he agrees or turns down what goes out. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
+- **His views.** The tool has no page of its own: he sees the board through you and through what `minions` prints. `minions serve` and `minions hub` give the state of the board as data and drive the engine. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
 - **Labels.** A card is its number; `B` batch, `Q` question and the rest: The commands, under Labels.
 - **Safe point.** A moment when an agent has committed all it has; an agent asked to stop commits there and ends.
 
@@ -102,7 +102,7 @@ This page is the core: what every console needs at once. The rest is in parts in
 
 ## Taking in what the owner says
 
-The chat is where the owner works; the board page is his view of it. Take each thing he says through four steps, in the open: catch it, name it, place it, read it back.
+The chat is where the owner works; you are his view of it. Take each thing he says through four steps, in the open: catch it, name it, place it, read it back.
 
 **Catch.** What is not small talk goes on the board before you do anything else, with the sentence it came from: what he really said about that thing, never a general go-ahead from earlier. A message that asks for something is also kept as source words: `minions source words --file -`, as [Keeping the requirements](<references/Keeping the requirements.md>) says. When he drops something in while other work runs, catch it in one move, confirm it in one line, and go back to what you were doing.
 

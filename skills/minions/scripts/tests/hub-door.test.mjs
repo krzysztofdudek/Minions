@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, until, track, waitForGo, stopByCommand, pagePiece, SCRIPT } from './helpers.mjs';
+import { withEnv, until, track, waitForGo, stopByCommand, SCRIPT } from './helpers.mjs';
 import { makeDoor, hubKey, KEY_HEADER } from '../lib/peers.mjs';
-import { hubState, HUB_PAGE } from '../lib/hub.mjs';
+import { hubState } from '../lib/hub.mjs';
 import { machineName } from '../lib/machine.mjs';
 import { realMs } from '../lib/clock.mjs';
 import { VERSION } from '../lib/util.mjs';
@@ -271,7 +271,7 @@ test('a take for a resource the machine does not name, or for one that names a k
   }
 }));
 
-test('the hub\'s state names for each resource what uses it and what waits, each with its machine, and the hub page draws that line', withEnv({ git: false }, async (e) => {
+test("the hub's state names for each resource what uses it and what waits, each with its machine", withEnv({ git: false }, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   e.ok(['hub', 'key', '--new']);
   const key = settingsOf(e).hub.key;
@@ -289,10 +289,6 @@ test('the hub\'s state names for each resource what uses it and what waits, each
     assert.match(gpu.line, new RegExp(`^gpu: used by .* on ${here.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(".*local\\.mjs"\\) since \\d\\d:\\d\\d · waits: B12 of ImageStudio on studio-vm \\("python trials\\.py"\\) since \\d\\d:\\d\\d$`));
     const listed = await call(door.base, '/peer/v1/resources', { key });
     assert.equal(listed.json.resources[0].waiting[0].machine, 'studio-vm');
-    const source = fs.readFileSync(HUB_PAGE, 'utf8');
-    const draw = new Function(`const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');\n${pagePiece(source, 'resourcesHtml')}\nreturn resourcesHtml;`)();
-    assert.ok(draw(st.resources).includes(`>${gpu.line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`));
-    assert.match(pagePiece(source, 'boardsHtml'), /resourcesHtml\(d\.resources\)/, 'the page draws the lines in its first section');
     fs.writeFileSync(path.join(e.base, 'go-local'), '');
     assert.equal((await local.done).code, 0);
   } finally {
