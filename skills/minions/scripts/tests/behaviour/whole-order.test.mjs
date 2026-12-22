@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { withEnv } from './helpers.mjs';
+import { withEnv } from '../board.mjs';
 
 const PLAIN = 'The owner would lose time.';
 const order = (e) => e.json(['board']).order;
@@ -10,17 +8,17 @@ const column = (e, name) => e.json(['list', 'cards', '--column', name]).cards.ma
 
 // 1 and 2 ready, 3 and 4 ideas, 5 requirement agreed, 6 the owner's own, 7 put away, 8 idea
 function mixed(e) {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', '--tag', 'feature:work', 'first ready', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'second ready', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.board('g');
+  e.matter('first ready', ['--tag', 'feature:work', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.matter('second ready', ['--tag', 'feature:work', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', PLAIN]);
-  e.ok(['add', 'looked at', '--kind', 'idea', '--plain', PLAIN]);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
+  e.ok(['add', 'looked at', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
   e.ok(['add', 'a requirement', '--kind', 'requirement', '--words', 'w']);
-  e.ok(['add', 'his own', '--for', 'owner', '--words', 'w']);
-  e.ok(['add', 'put away', '--c', '[see] ok', '--words', 'w']);
+  e.matter('his own', ['--for', 'owner', '--words', 'w']);
+  e.matter('put away', ['--c', '[see] ok', '--words', 'w']);
   e.ok(['defer', '7', '--why', 'later', '--words', 'w']);
-  e.ok(['add', 'last idea', '--kind', 'idea', '--plain', PLAIN]);
+  e.ok(['add', 'last idea', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
 }
 
 test('--before and --after take cards of any columns not started; the answer gives both places', withEnv({ git: false }, (e) => {
@@ -87,19 +85,20 @@ test('every card not started carries its place in board --json, and a started on
 }));
 
 test('before and after refuse a card in work, done or dropped, on either side, and itself', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  for (const t of ['a', 'b', 'c', 'd']) e.ok(['add', t, '--c', '[see] ok', '--area', t, '--words', 'w']);
+  e.board('g');
+  for (const t of ['a', 'b', 'c', 'd']) e.matter(t, ['--c', '[see] ok', '--area', t, '--words', 'w']);
   e.ok(['dispatch', '1']);
   e.ok(['done', '2', '--words', 'w']);
   e.ok(['drop', '3', '--why', 'no', '--words', 'w']);
-  const before = e.events().length;
-  for (const [no, said] of [['1', /card 1 is in work/], ['2', /card 2 is done/], ['3', /card 3 is dropped/]]) {
-    for (const args of [['move', '4', '--before', no], ['move', no, '--after', '4']]) {
-      const r = e.run(args);
-      assert.equal(r.code, 1, args.join(' '));
-      assert.match(r.err, said);
+  const wrote = e.wrote(() => {
+    for (const [no, said] of [['1', /card 1 is in work/], ['2', /card 2 is done/], ['3', /card 3 is dropped/]]) {
+      for (const args of [['move', '4', '--before', no], ['move', no, '--after', '4']]) {
+        const r = e.run(args);
+        assert.equal(r.code, 1, args.join(' '));
+        assert.match(r.err, said);
+      }
     }
-  }
-  assert.match(e.run(['move', '4', '--after', '4']).err, /card 4 cannot be placed after itself/);
-  assert.equal(e.events().length, before);
+    assert.match(e.run(['move', '4', '--after', '4']).err, /card 4 cannot be placed after itself/);
+  });
+  assert.equal(wrote, false);
 }));
