@@ -195,9 +195,8 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria.
-3. Hunt for what the proof does not show, inside What you check. Try things yourself; what you write for that stays in the system's temporary folder, never in the checkout.
-   What shows a finding goes into the verdict in one of two forms, one in place of the other, and the tool runs it in this checkout before it records anything. "test": the exact name of a result of a check that fails now ("check": "<name>" when it is of another check than the one the criterion is proven by; a check's own name is its own result). "probe": one command, whole, as text, that exits 1 while the defect exists and with another code when it cannot look. The command names only files that abc1234 holds, by their path in the repository, quoted when it has a space: no script of yours, so write a longer check inside the command (node --input-type=module -e "…").
-   A blocking finding whose result passes or is not listed, or whose command names a file that is not there, passes, or fails with another code than 1, is refused, and nothing of the verdict is recorded: mend it, or give it "blocks": false.
+3. Hunt for what the proof does not show, inside What you check. Write what you try in the system's temporary folder.
+   Show a finding by "test", the exact name of a check's result that fails now, or by "probe", one whole command that exits 1 while the defect exists and another code when it cannot look. It names only files of abc1234, quoted when a path has a space: a script of yours goes inside it (node -e "…"). The tool runs it first and refuses a verdict with a blocking finding it does not show.
 4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.`)
    A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.
@@ -241,7 +240,7 @@ Two reviews of the fourth trial filed the same remark as two cards.
 
 When the scope leaves out a merge of the target (7.6), a line follows the scope line, naming `<remote>/<target>` with `deliver pr`: `The batch merged <target> at <commit>. The scope leaves out what <target> brought: it starts from the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them.` (`it starts from that commit.` when `from` is that commit itself).
 
-A delta round (the review after one that asked for changes, unless the batch passed on its probes and came back, 7.6) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.`, then the two forms of rule 3, and lists the open findings.
+A delta round (the review after one that asked for changes, unless the batch passed on its probes and came back, 7.6) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.`, then the second line of rule 3, and lists the open findings.
 
 ### 8.3 Reviewer, debt scope
 

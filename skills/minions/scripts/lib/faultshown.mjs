@@ -13,7 +13,7 @@ import { isTestFile } from './served.mjs';
 
 // What shows a reviewer's finding: a named result of a check, or a command. Both are read at the commit the review judges, in its checkout.
 
-export const SHOWN_FORM = '"probe": "<one command, whole, as text: it names only files the judged commit holds, exits 1 while the fault is there and with another code when it cannot look>", with a longer check written inside it (node -e "…"), or "test": "<a result of a check that fails now, by its exact name>"';
+export const SHOWN_FORM = '"probe": "<one command, whole, as text: it names only files the judged commit holds, exits 1 while the fault is there and with another code when it cannot look>", with a longer check written inside it (node -e "…"), or "test": "<a result of a check that fails now, by its exact name>" (a check\'s own name is its own result; "check": "<name>" says whose result it is)';
 
 const BOARD_FOLDER = /\{probes\}|\{root\}|\bMINIONS_(?:PROBES|ROOT)\b/;
 const RUNNERS = /^(?:node|deno|bun|tsx|ts-node|python[\d.]*|ruby|perl|php|sh|bash|dash|zsh|ksh|pwsh|powershell)(?:\.exe)?$/i;

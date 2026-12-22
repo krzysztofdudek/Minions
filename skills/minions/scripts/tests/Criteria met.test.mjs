@@ -66,6 +66,7 @@ test('a card that names a criterion proven by the result of the check itself is 
   e.ok(['probe', '2', '--test', 'fast', '--criterion', '2']);
   owner(e, ['add', '--under', '2.2']);
   e.ok(['done', '3', '--note', 'built']);
+  e.run(['run', 'fast']);
   assert.equal(column(e, 3), 'checking');
   assert.match(e.ok(['show', '3']), /^ {2}1\. failed: \[run\] the tax is rounded once: the result of check fast itself: failed in R\d+/m);
   results(e, ['totals passed', 'rounding passed']);

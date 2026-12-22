@@ -811,13 +811,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
-  const showing = [
-    `   What shows a finding goes into the verdict in one of two forms, one in place of the other, and the tool runs it in this checkout before it records anything. "test": the exact name of a result of a check that fails now ("check": "<name>" when it is of another check than the one the criterion is proven by; a check's own name is its own result). "probe": one command, whole, as text, that exits 1 while the defect exists and with another code when it cannot look. The command names only files that ${review.to ? short(review.to) : 'this folder'} holds, by their path in the repository, quoted when it has a space: no script of yours, so write a longer check inside the command (node --input-type=module -e "…").`,
-    `   A blocking finding whose result passes or is not listed, or whose command names a file that is not there, passes, or fails with another code than 1, is refused, and nothing of the verdict is recorded: mend it, or give it "blocks": false.`,
-  ];
+  const showing = `   Show a finding by "test", the exact name of a check's result that fails now, or by "probe", one whole command that exits 1 while the defect exists and another code when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}, quoted when a path has a space: a script of yours goes inside it (node -e "…"). The tool runs it first and refuses a verdict with a blocking finding it does not show.`;
   const how = ['', '## How you review'];
   if (delta) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, ...showing);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
   } else {
     const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
@@ -827,8 +824,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.`,
-      `3. Hunt for what the proof does not show, inside What you check. Try things yourself; what you write for that stays in the system's temporary folder, never in the checkout.`,
-      ...showing,
+      `3. Hunt for what the proof does not show, inside What you check. Write what you try in the system's temporary folder.`,
+      showing,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
