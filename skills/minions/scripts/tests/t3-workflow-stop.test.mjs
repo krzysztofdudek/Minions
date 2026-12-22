@@ -5,28 +5,18 @@ import path from 'node:path';
 import { withEnv, PATIENCE, until } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, setup, of, settle } from './engine-kit.mjs';
-import { PRESETS } from '../lib/presets.mjs';
-import { FORMER_T3_CMD } from '../lib/presets.mjs';
 import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, workers } from './t3-workflow-kit.mjs';
 
-// the t3 preset as a board takes it, looking at T3 every second so a test does not wait the half minute a board waits
-const presetThreads = (e) => {
-  e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents as threads']);
-  for (const role of ['worker', 'reviewer']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS.t3.cmd} --every 1`, '--words', 'a test watches T3 every second']);
-};
-
-test('t3: an agent of the t3 preset names its thread in its log as soon as the thread starts, and one whose wrapper a restart ended is resumed in that thread', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+test('t3-workflow: an agent whose wrapper a restart ended is resumed in the thread the board reads from its run, from the first moment', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetThreads(e);
+  presetTests(e);
   t.mode('restart work');
   addWork(e);
   e.ok(['_engine', '--once']);
   const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
-  await until('the worker\'s thread started', () => fs.existsSync(log) && /"threadId":"plain-1"/.test(agentLog(e, 1)));
-  assert.match(agentLog(e, 1), /^\{"threadId":"plain-1","runId":"run:thread:plain-1:ordinal:1","status":"running"\}$/m, 'the thread is in the log while it still works');
-  const [start] = t.calls().filter((c) => c[0] === 'thread' && c[1] === 'start');
-  assert.ok(!start.includes('--wait'), 'T3 is not asked to wait, so it prints the thread at once');
+  await until('the worker\'s run started', () => fs.existsSync(log) && /"runId"/.test(agentLog(e, 1)));
+  const thread = `workflow:run-minions-${writerOf(e)}-A1`;
   const started = of(e, 'agent.start')[0];
   process.kill(started.pid, 'SIGKILL');
   await until('the wrapper is gone', () => !pidAlive(started.pid));
@@ -34,22 +24,15 @@ test('t3: an agent of the t3 preset names its thread in its log as soon as the t
   e.ok(['_engine', '--once']);
   const resumed = of(e, 'agent.resume');
   assert.equal(resumed.length, 1);
-  assert.equal(resumed[0].thread, 'plain-1');
+  assert.equal(resumed[0].thread, thread);
   assert.equal(resumed[0].agent, started.id);
   const end = () => of(e, 'agent.end').find((x) => x.agent === started.id);
   await drive(e, () => e.json(['show', '1']).column === 'done' && end(), 'the landing');
-  assert.deepEqual(sent(t).filter((x) => x.thread === 'plain-1').map((x) => x.wait), [true], 'the same thread is sent a message and waited on');
+  assert.deepEqual(sent(t).filter((x) => x.thread === thread).map((x) => x.wait), [true], 'the same thread is sent a message and waited on');
   assert.match(sent(t)[0].message, /^Minions here\. The machine restarted while you worked/);
   assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no new worker');
   assert.equal(end().state, 'done');
-  assert.equal(t.calls().filter((c) => c[0] === 'thread' && c[1] === 'start' && c.includes('B1 - worker w1')).length, 1, 'T3 started one thread for B1');
-}));
-
-test('t3: a board that took the t3 preset when it waited in T3 runs the waiter that names the thread at once', withEnv({}, (e) => {
-  fakeT3(e);
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'runner.worker.cmd', FORMER_T3_CMD, '--words', 'the preset as it was']);
-  assert.equal(e.json(['runner']).runners.worker.cmd, PRESETS.t3.cmd);
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one run for B1');
 }));
 
 // two workers at work in their T3 threads, each until it is told to finish, as threads are that a stop finds at work

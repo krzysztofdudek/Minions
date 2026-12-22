@@ -365,7 +365,7 @@ export function cmdEngine(ctx) {
   const b = ctx.board();
   if (v === 'on') {
     ctx.requireConsole('turning the engine on');
-    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset t3-workflow --words "<the owner's exact words>"`));
     if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
   if (v === 'off') {

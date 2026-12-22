@@ -3,13 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, wtOf, commitFile, ruledByLead, git } from './helpers.mjs';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { setup, settle } from './engine-kit.mjs';
 import { fakeT3, presetTests } from './t3-workflow-kit.mjs';
-import { PRESETS } from '../lib/presets.mjs';
 
-const SCRIPT_PATH = fileURLToPath(new URL('../minions.mjs', import.meta.url));
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
@@ -312,7 +308,7 @@ function workspaceAsked(source, payload) {
   return asked.workspace;
 }
 
-test('the engine asks T3 for no worktree of the product for the agent of a matter, neither as a workflow step nor as a thread', withEnv({}, async (e) => {
+test('the engine asks T3 for no worktree of the product for the agent of a matter, which runs as a workflow step', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
   presetTests(e);
@@ -325,13 +321,4 @@ test('the engine asks T3 for no worktree of the product for the agent of a matte
   assert.deepEqual(workspaceAsked(source, start.payload), { type: 'root' });
   assert.deepEqual(workspaceAsked(source, { ...start.payload, ref: 'main' }), { type: 'worktree', baseRef: 'main' });
 
-  const started = t.calls().length;
-  const input = path.join(e.base, 'prompt');
-  fs.writeFileSync(input, 'brief B1');
-  const argv = PRESETS.t3.cmd.split(' ').slice(2).map((x) => ({ '{repo}': e.dir, '{ref}': '' })[x] ?? x.replace(/\{.*\}/, 'x'));
-  const fd = fs.openSync(input, 'r');
-  spawnSync(process.execPath, [SCRIPT_PATH, '_t3-thread', ...argv], { env: { ...e.env(), MINIONS_WORKSPACE: 'root' }, stdio: [fd, 'ignore', 'ignore'] });
-  fs.closeSync(fd);
-  const call = t.calls().slice(started).find((c) => c[0] === 'thread' && c[1] === 'start');
-  assert.ok(call && !call.includes('--worktree'), JSON.stringify(call));
 }));

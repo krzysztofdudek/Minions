@@ -1262,12 +1262,11 @@ Then `minions use gpu -- <command>` on any of them, or on the host, runs one com
 Console. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
 
 ```
-minions runner preset <t3|t3-workflow> [--role <role>]
+minions runner preset t3-workflow [--role <role>]
 minions runner test <role>
 minions runner
 ```
 
-- `preset t3`: starts each agent as a thread on his T3 list.
 - `preset t3-workflow`: starts each agent as a step of a T3 workflow, off his thread list. It is refused when T3's workflows are off, and it says how to turn them on.
 - `--role <role>`: sets only that role's runner.
 - `test <role>`: starts that runner with the prompt `Reply with the single word: ready` and prints what came back.
