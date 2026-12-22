@@ -1,3 +1,4 @@
+import { agentLogPath, goneText, logOf } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, remadeCopy, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
@@ -215,12 +216,13 @@ export function cmdRuns(ctx) {
 export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
-  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.first}.log`) : ctx.local('agents', `A${ent.first}.log`);
+  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) : agentLogPath(ctx.root, ent);
   let text;
   try {
     text = readText(file);
   } catch {
-    throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine`, ctx.cmd(`show ${ctx.board().label(ent)}`));
+    const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.first}.log`);
+    throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine${at.gone ? `: ${goneText(at.days)}` : at.there ? `: it is on ${at.there} until ${at.goes}` : ''}`, ctx.cmd(`show ${ctx.board().label(ent)}`));
   }
   const narrow = (list, textOf) => {
     let out = list;

@@ -1,3 +1,7 @@
+
+import { runLogFile } from './carried.mjs';
+import { readText } from './util.mjs';
+import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend } from './shipping.mjs';
@@ -28,7 +32,7 @@ const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines, scopeLine } from './asked.mjs';
-import { lastLine } from './agentlog.mjs';
+import { lastLine, readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
@@ -735,6 +739,33 @@ function placesLines(p) {
   return [`places: ${plural(p.files.length, 'file')}, changed by the commits of ${p.cards.length === 1 ? 'card' : 'cards'} ${p.cards.join(' ')}`, ...p.files.map((f) => `  ${f}`)];
 }
 
+function logLine(log) {
+  return log.gone ? goneText(log.days) : log.there ? `its log is on ${log.there} until ${log.goes}` : 'no log here';
+}
+
+// what the log holds about the batches and the cards named: a line for each place and day
+function logLines(ctx, batches, cards = []) {
+  const b = ctx.board();
+  const ids = new Set(batches.map((x) => x.id));
+  const reviews = batches.flatMap((x) => b.batchReviews(x));
+  const refs = new Set([...ids, ...reviews.map((r) => r.id)]);
+  const entries = [
+    ...[...b.runs.values()].filter((r) => ids.has(r.batch) || refs.has(r.review) || r.group?.some((id) => ids.has(id))).map((r) => [r, `R${r.first}.log`, `R${r.no}`]),
+    ...[...b.agents.values()].filter((a) => refs.has(a.ref)).map((a) => [a, `A${a.first}.log`, `A${a.no}`]),
+    ...reviews.filter((r) => r.verdict).map((r) => [r, `V${r.first}.log`, `V${r.no}`]),
+    ...batches.flatMap((x) => x.reports.map((r) => [r, reportLog(x, r), `report of B${x.no}`])),
+    ...[...refs, ...cards.map((c) => c.id)].flatMap((id) => b.siftsOn(id)).map((s) => [s, siftLog(s), 'decision model']),
+  ];
+  const places = new Map();
+  for (const [x, name, label] of entries) {
+    const log = logOf(ctx, x, name);
+    if (!log.gone && !log.there && !log.file) continue;
+    const head = log.gone ? `log gone after ${log.days} days` : log.there ? `log on ${log.there}, goes ${log.goes}` : `log here, goes ${log.goes}`;
+    places.set(head, [...(places.get(head) ?? []), label]);
+  }
+  return [...places].map(([head, labels]) => `${head}: ${labels.join(' ')}`);
+}
+
 export function cmdShow(ctx) {
   const t = ctx.args.pos[0];
   if (!t) {
@@ -823,6 +854,7 @@ export function cmdShow(ctx) {
       for (const f of c.findings ?? []) out.push(`added by a finding of ${f.from ? b.label(f.from) : f.by} (${f.by}): ${f.title}${f.why ? `: ${f.why}` : ''}${f.requirement ? ` · about requirement ${b.label(f.requirement)}` : ''}${breaksText(b, f) ? ` · ${breaksText(b, f)}` : ''}`);
       for (const r of c.returns) out.push(r.by === 'owner' ? `returned by the owner: "${r.words ?? r.why}"` : `sent back: ${r.why}`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}${c.markBy === 'owner' ? ` · by owner${c.markWords ? ` ("${cut(c.markWords, 200)}")` : ''} on ${localDay(c.markAt)}` : ''}`);
+      out.push(...logLines(ctx, [...new Set([c.batch, c.landed?.batch])].map((id) => b.batches.get(id)).filter(Boolean), [c]));
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
       json = { ...json, ...cardJson(ctx, c), holder, decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), offers: offersOf(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, first_day: firstDayText(b, c) };
       break;
@@ -866,6 +898,7 @@ export function cmdShow(ctx) {
       if (x.result !== 'merge') out.push(`result: ${x.result}${x.copyOf ? ` from ${x.copyOf}` : ''}${x.links?.length ? ` · to look at: ${x.links.join(' ')}` : ''}`);
       if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
       if (x.landed?.served) out.push(...servedLines(b, x.landed.served));
+      out.push(...logLines(ctx, [x]));
       json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed ? { ...x.landed, served: x.landed.served ? servedJson(b, x.landed.served) : null } : x.landed };
       break;
     }
@@ -876,7 +909,13 @@ export function cmdShow(ctx) {
       if (ent.not_covered) out.push(`not covered: ${ent.not_covered}`);
       if (ent.asked) out.push(`asked for: ${ent.asked.join('; ')}`);
       out.push(...testLines(ent));
-      if (ent.tail && ent.exit !== 0) out.push(ent.tail);
+      const log = logOf(ctx, ent, `R${ent.first}.log`);
+      const file = log.file ? runLogFile(ctx.root, ent) : null;
+      if (file) out.push('log:', readText(file).replace(/\n$/, ''));
+      else {
+        out.push(logLine(log));
+        if (ent.tail && ent.exit !== 0) out.push(ent.tail);
+      }
       json = { ...json, check: ent.check, cmd: ent.cmd, exit: ent.exit, commit: ent.commit, state: ent.state, secs: ent.secs, tail: ent.tail, ...(ent.not_covered ? { not_covered: ent.not_covered } : {}), ...testsJson(ent) };
       break;
     }
@@ -900,6 +939,11 @@ export function cmdShow(ctx) {
         return { flag: b.label(j.ref), became };
       });
       for (const j of judged) out.push(`protection ${j.flag}: ${j.became}`);
+      if (ent.verdict) {
+        const log = logOf(ctx, ent, `V${ent.first}.log`);
+        if (log.file) out.push('log:', readText(log.file).replace(/\n$/, ''));
+        else out.push(logLine(log));
+      }
       json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
       break;
     }
@@ -942,6 +986,11 @@ export function cmdShow(ctx) {
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
+      const log = logOf(ctx, ent, `A${ent.first}.log`);
+      if (log.file) {
+        const reader = b.config.get(`runner.${ent.role}.output`) ?? 'text';
+        out.push('log:', ...readMessages(reader, readText(log.file)).items.filter((m) => !m.service).flatMap(printMessage));
+      } else out.push(logLine(log));
       json = { ...json, role: ent.role, state: ent.state };
       break;
     case 'pruning':
@@ -2005,7 +2054,7 @@ export function boardJson(ctx) {
     const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(ctx, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
       batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((clockMs() - Date.parse(x.at)) / 1000), attempt: Math.max(1, b.attemptsUsed(x)),
-      line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.first}.log`), cfg.get(outputKey(agent.role)))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
+      line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(agentLogPath(ctx.root, agent), cfg.get(outputKey(agent.role)))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
       alive, worktree: x.worktree, bring: x.bring, pr: x.pr?.url ?? null, checks: x.pr ? b.lastLook(x)?.gates ?? null : null, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
   });
@@ -2065,7 +2114,7 @@ export function boardJson(ctx) {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
         label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((clockMs() - Date.parse(a.at)) / 1000),
-        tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.first}.log`), cfg.get(outputKey(a.role)))) || a.state, alive, state: a.state, at: a.at,
+        tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(agentLogPath(ctx.root, a), cfg.get(outputKey(a.role)))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
     reviews: openReviewList(b),

@@ -7,6 +7,7 @@ import { withEnv, git, PATIENCE, SCRIPT, track, until } from './helpers.mjs';
 import { setup, of, settle } from './engine-kit.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
 import { fakeT3, drive, agentLog, waits, presetTests } from './t3-workflow-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still works leaves the worker to the next engine, which takes it up and lands its work with no second worker', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
@@ -109,7 +110,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has not ended stops th
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
   const deadline = Date.now() + PATIENCE;
-  while (!/"runId"/.test(fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log')) ? agentLog(e, 1) : '')) {
+  while (!/"runId"/.test(fs.existsSync(logPath(e.dir, 'A1.log')) ? agentLog(e, 1) : '')) {
     if (Date.now() > deadline) throw new Error('the run never started');
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -159,7 +160,7 @@ test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
   const deadline = Date.now() + PATIENCE;
-  while (!/"runId"/.test(fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log')) ? agentLog(e, 1) : '')) {
+  while (!/"runId"/.test(fs.existsSync(logPath(e.dir, 'A1.log')) ? agentLog(e, 1) : '')) {
     if (Date.now() > deadline) throw new Error('the run never started');
     await new Promise((r) => setTimeout(r, 50));
   }
