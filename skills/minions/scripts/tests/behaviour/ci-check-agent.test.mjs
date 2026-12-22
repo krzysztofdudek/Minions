@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script } from '../board.mjs';
 
 function board(e) {
   const ran = path.join(e.base, 'full-ran.txt');
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('g', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'checks.full.cmd', script(e, 'full.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(ran)}, 'ran\\n');\n`), '--words', 'the whole suite']);
   e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
-  e.ok(['add', 'invoices show the tax', '--c', '[run] the tax is in the invoice', '--c', '[run:full] every test passes', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const card = e.card('invoices show the tax', ['[run] the tax is in the invoice', '[run:full] every test passes'], ['--words', 'w']);
+  e.ok(['dispatch', String(card)]);
   return ran;
 }
 

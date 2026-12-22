@@ -3,7 +3,7 @@ import { child, named, plain, sourcesOf, textIn, walk } from '../lib/tree.mjs';
 const PROGRAMS = /^(node:)?(child_process|worker_threads|cluster|https?|http2|net|tls|dgram)$/;
 // the kits that start the tool, the engine or the hub, and the module the tool starts its own processes with
 const KITS = /(^|\/)(engine-kit|hub-drive-kit|hub-restart-kit|t3-workflow-kit|lib\/spawns)\.mjs$/;
-// the commands that keep running, and the engine's own: the test helper starts each as a process
+// the commands that keep running, which the test helper starts as processes; a test makes one pass of the engine with e.round(), inside its own process
 const RUNS = new Set(['hub', 'hook', '_engine', '_exec']);
 const VALUED = new Set(['--root', '--record', '--by', '--words', '--file']);
 

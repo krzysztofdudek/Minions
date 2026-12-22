@@ -78,7 +78,7 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
 }
 
 // a removed runner is told once in an engine's life, not at every round
-const told = new Set();
+const told = processCache();
 
 function agentsOn(b, ref, role, sinceN = 0) {
   return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && isAttempt(a) && a.n > sinceN);
@@ -849,7 +849,7 @@ export class Tick {
     const removed = removedRunnerLine(this.ctx);
     if (removed) {
       if (!told.has(removed)) this.say(removed);
-      told.add(removed);
+      told.set(removed, true);
       return this.result('removed runner');
     }
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
@@ -1027,13 +1027,18 @@ function takeEngineLock(root, parent, log) {
   }
 }
 
-export async function engineLoop(root, { once = false, log = () => {}, signal, parent, parentPipe = null, via = null, url = null } = {}) {
-  if (once) {
-    const r = engineTick(engineCtx(root));
-    r.done.forEach((l) => log(l));
-    if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
-    return r;
-  }
+// One pass over the board, which ends by itself. It leaves the line for a seat: no engine stays behind to take one, and the process
+// that made the pass can live on, as a test's does.
+export function enginePass(root, { log = () => {} } = {}) {
+  const ctx = engineCtx(root);
+  const r = engineTick(ctx);
+  leaveLine(ctx.env, root);
+  r.done.forEach((l) => log(l));
+  if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
+  return r;
+}
+
+export async function engineLoop(root, { log = () => {}, signal, parent, parentPipe = null, via = null, url = null } = {}) {
   let release;
   try {
     release = takeEngineLock(root, parent, log);
@@ -1169,23 +1174,21 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   return null;
 }
 
-export async function cmdEngineLoop(ctx) {
+// A single pass answers at once, not with a promise, so a test can make one inside its own process.
+export function cmdEngineLoop(ctx) {
   // glibc read it when this process started; the checks and agents the engine starts do not get it
   delete process.env[ARENAS];
-  // the hub that reads this output may be gone: the engine still ends its step and lets go of its lock
-  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   if (ctx.args.has('started')) beatInto(ctx.args.get('started'));
   const root = ctx.root;
-  const once = ctx.args.bool('once');
+  ctx.quiet = true;
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
   if (ctx.args.bool('carry')) {
-    ctx.quiet = true;
     if (carryPass(root, { parent, log: (l) => process.stdout.write(`${l}\n`) })) ctx.exitCode = CARRY_WAITS;
     return null;
   }
-  const r = await engineLoop(root, { once, parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
-  ctx.quiet = true;
-  return r;
+  const log = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
+  if (ctx.args.bool('once')) return enginePass(root, { log });
+  return engineLoop(root, { parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log });
 }
 
 export function elsewhereText(machine) {

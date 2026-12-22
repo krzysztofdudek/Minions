@@ -11,7 +11,7 @@ The running engine makes its landings, pushes and looks (from the remotes that a
 A tick waits for that pass only until it ends or a landing of it is in its check; then the tick goes on, and the ticks after it start reviews, workers, leads and ready cards while the check runs.
 While it runs, no visit starts (step 2d), and no worker starts on a `--here` batch, whose folder may be the one being checked.
 An engine told to stop during a landing starts nothing more and ends after that landing.
-`_engine --once` makes the same steps one after another.
+`_engine --once` makes the same steps one after another, once, and leaves the line for a seat when it ends.
 Each tick first writes down that a round was made and whether a gap came before it (11.4).
 Then, in order:
 
