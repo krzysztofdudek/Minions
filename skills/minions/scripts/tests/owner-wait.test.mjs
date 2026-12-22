@@ -11,7 +11,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const waitFile = (e) => path.join(e.dir, '.minions', 'local', 'owner-wait.json');
 
 function ask(e, text, context = 'The invoice page is plain grey today.') {
-  e.ok(['ask', text, '--context', context,
+  e.ok(['ask', '--scope', 'once', text, '--context', context,
     '--option', 'gold => the page matches the logo', '--option', 'bone => the page is easy to print',
     '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits']);
 }

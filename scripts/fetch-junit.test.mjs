@@ -6,9 +6,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
-import { mergeOutcomes, reportXml } from './fetch-junit.mjs';
+import { mergeOutcomes, missingSystems, reportXml } from './fetch-junit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
+const BOARD_TOOL = fileURLToPath(new URL('../skills/minions/scripts/minions.mjs', import.meta.url));
 const COMMIT = 'a'.repeat(40);
 const SHORT = 'a'.repeat(7);
 const onPosix = process.platform === 'win32' ? { skip: 'the fake gh is a shell script, which Windows cannot run' } : {};
@@ -57,11 +58,136 @@ test('a release run whose jobs of a system were skipped or are missing is refuse
   }, jobs);
 });
 
+test('a push to next and a pull request are tested on Linux with Node 22 only; a run by hand and the release run test all three systems with Node 20 and 22', () => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r/g, '');
+  assert.match(workflow, /\n  push:\n    branches: \[next, main\]\n  pull_request:\n  workflow_dispatch:\n/);
+  for (const [event, ref] of [['push', 'refs/heads/next'], ['pull_request', 'refs/pull/1/merge']]) {
+    for (const { name, runner } of startedJobs(workflow, event, ref)) {
+      assert.equal(runner, 'ubuntu-latest', name);
+      // Lawcheck needs Node 24, so the job of the repository's law is the one exception
+      assert.match(name, /^test \(ubuntu-latest, (dev container, (\d+\/\d+|state)|22, contracts|24, law)\)$/);
+    }
+  }
+  for (const [event, ref] of [['workflow_dispatch', 'refs/heads/next'], ['push', 'refs/heads/main']]) {
+    const jobs = startedJobs(workflow, event, ref);
+    for (const { name, runner } of jobs) assert.ok(name.startsWith(`test (${runner}, `), `${name} runs on ${runner}`);
+    assert.deepEqual(missingSystems(jobs), [], `${event} ${ref}`);
+  }
+});
+
+// the jobs a run starts, each matrix written out; an expression of the workflow compares the event and the ref with && and ||, so it reads as JavaScript
+function startedJobs(workflow, event, ref) {
+  const valueOf = (expression) => {
+    const js = expression.replaceAll('github.event_name', JSON.stringify(event)).replaceAll('github.ref', JSON.stringify(ref)).replaceAll('==', '===').replaceAll('!=', '!==');
+    return new Function('fromJSON', `return (${js});`)(JSON.parse);
+  };
+  return workflow.split('\njobs:\n')[1].split(/\n(?=  [\w-]+:\n)/).slice(1).flatMap((job) => {
+    const condition = /^    if: (.+)$/m.exec(job)?.[1];
+    if (condition && !valueOf(condition)) return [];
+    let jobs = [{ name: /^    name: (.+)$/m.exec(job)[1], runner: /^    runs-on: (.+)$/m.exec(job)[1] }];
+    const matrix = /^      matrix:\n((?: {8}.+\n)+)/m.exec(job)?.[1] ?? '';
+    for (const [, key, raw] of matrix.matchAll(/^ {8}(\w+): (.+)$/gm)) {
+      const expression = /^\$\{\{ (.+) \}\}$/.exec(raw)?.[1];
+      const values = expression ? valueOf(expression) : JSON.parse(raw.replace(/[a-z]+-latest/g, '"$&"'));
+      const set = (text, value) => text.replaceAll(`\${{ matrix.${key} }}`, value);
+      jobs = jobs.flatMap((j) => values.map((value) => ({ name: set(j.name, value), runner: set(j.runner, value) })));
+    }
+    return jobs.map((j) => ({ ...j, conclusion: 'success' }));
+  });
+}
+
 test('the release check never reads a run started by hand', onPosix, () => {
   withGh([{ databaseId: 41, event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }], {}, (ctx) => {
     const r = fetch(ctx, [COMMIT, 'junit.xml']);
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, /no CI run of commit aaaaaaa on GitHub for the branch main/);
+  });
+});
+
+const ONE_TEST = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
+const LINUX_JOBS = ALL_JOBS.filter((j) => j.name.startsWith('test (ubuntu-latest, dev container'));
+const pushToNext = { databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'success' };
+const byHand = { databaseId: 43, headBranch: 'next', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' };
+const allSystems = (ctx) => fetch({ ...ctx, env: { ...ctx.env, MINIONS_CI_BRANCH: 'next' } }, ['--all-systems', COMMIT, 'junit.xml']);
+
+test('asked for all systems, the newest ended run started by hand or by a push to main is read, on any branch for the first', onPosix, () => {
+  const going = { ...byHand, databaseId: 44, status: 'in_progress', conclusion: '' };
+  for (const [runs, read] of [
+    [[going, pushToNext, byHand, { databaseId: 42, status: 'completed', conclusion: 'failure' }], 43],
+    [[pushToNext, { databaseId: 42, status: 'completed', conclusion: 'success' }, { ...byHand, conclusion: 'failure' }], 42],
+  ]) {
+    withGh(runs, ONE_TEST, (ctx) => {
+      const r = allSystems(ctx);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, new RegExp(`CI run ${read} of commit aaaaaaa passed`));
+    });
+  }
+});
+
+test('asked for all systems, a run that is missing, unfinished, short of a system or not green is refused and says which', onPosix, () => {
+  const noWindows22 = ALL_JOBS.filter((j) => !j.name.startsWith('test (windows-latest, 22'));
+  for (const [runs, jobs, said] of [
+    [[pushToNext], ALL_JOBS, /no CI run of commit aaaaaaa on GitHub tests all three systems/],
+    [[{ ...byHand, status: 'in_progress', conclusion: '' }], ALL_JOBS, /CI run 43 .* is not finished/],
+    [[byHand], noWindows22, /CI run 43 .* did not test Windows with Node 22:/],
+    [[{ ...byHand, conclusion: 'failure' }], ALL_JOBS, /CI run 43 .* did not pass \(failure\)/],
+  ]) {
+    withGh(runs, ONE_TEST, (ctx) => {
+      const r = allSystems(ctx);
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(lines(r.stderr).length, 1);
+      assert.match(r.stderr, said);
+    }, jobs);
+  }
+});
+
+test('a release gate with a check that asks for all systems is not ready on the Linux run of next alone, and ready once a run of all of them is green', onPosix, () => {
+  withGh([pushToNext], ONE_TEST, (ctx) => {
+    const env = { ...ctx.env };
+    delete env.MINIONS_ROOT;
+    const run = (cmd, args, more = {}) => spawnSync(cmd, args, { cwd: ctx.cwd, env: { ...env, ...more }, encoding: 'utf8' });
+    const git = (...args) => {
+      const r = run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]);
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const minions = (args, more) => run(process.execPath, [BOARD_TOOL, ...args], more);
+    const ok = (args, more) => {
+      const r = minions(args, more);
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      return r.stdout;
+    };
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(ctx.cwd, '.gitignore'), 'junit-*.xml\n.minions/\n');
+    git('add', '.gitignore');
+    git('commit', '-qm', 'start');
+    ok(['init', 'a product', '--words', 'this is what I build']);
+    const set = (key, value) => ok(['set', key, value, '--words', 'as on this repository']);
+    const check = (name, flag) => {
+      set(`checks.${name}.cmd`, `"${process.execPath}" "${SCRIPT}" ${flag}"$(git rev-parse HEAD)" junit-${name}.xml`);
+      set(`checks.${name}.outcomes`, `junit junit-${name}.xml`);
+      set(`checks.${name}.when`, 'release');
+    };
+    check('full', '');
+    set('checks.full.ci', 'true');
+    check('systems', '--all-systems ');
+    const tip = git('rev-parse', 'HEAD');
+    const runs = (list) => fs.writeFileSync(path.join(ctx.cwd, '..', 'bin', 'runs.json'), JSON.stringify(list.map((r) => ({ headBranch: 'main', event: 'push', ...r }))));
+    ok(['run', 'full'], { MINIONS_CI_BRANCH: 'next' });
+
+    const before = minions(['gate']);
+    const said = before.stdout + before.stderr;
+    assert.match(said, /full \(before a release\): green/, said);
+    assert.match(said, /systems \(before a release\): RED/);
+    assert.match(said, /systems red at the tip/);
+
+    runs([pushToNext, byHand]);
+    ok(['run', 'systems']);
+    const after = ok(['gate']);
+    assert.match(after, /systems \(before a release\): green/);
+    assert.doesNotMatch(after, /not ready/i);
+    assert.match(after, /\bready\b/i);
+    assert.equal(git('rev-parse', 'HEAD'), tip);
   });
 });
 

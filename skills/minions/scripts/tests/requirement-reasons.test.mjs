@@ -21,7 +21,7 @@ function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'the shop needs invoices for its business customers']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax shows']);
-  e.ok(['ask', 'Should every invoice show its tax?', '--context', 'Business customers deduct the tax, and today an invoice shows only the total.', '--option', 'take it => invoices show the tax', '--option', 'leave it => invoices keep the total only', '--act', '1 accept 2', '--recommend', '1', '--because', 'customers ask for it', '--nothing-waits']);
+  e.ok(['ask', '--scope', 'once', 'Should every invoice show its tax?', '--context', 'Business customers deduct the tax, and today an invoice shows only the total.', '--option', 'take it => invoices show the tax', '--option', 'leave it => invoices keep the total only', '--act', '1 accept 2', '--recommend', '1', '--because', 'customers ask for it', '--nothing-waits']);
   e.ok(['answer', 'Q1', 'take it', '--pick', '1', '--words', '1']);
   copy(e, 'jira:SHOP-7', 'Invoices\n\nA credit note cancels an invoice.\n');
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'A credit note cancels an invoice.', '--c', '[run] cancelled']);

@@ -16,6 +16,7 @@ import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
 import { notRunOf } from './runs.mjs';
+import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what the owner agrees of an item that goes out: the exact text, the place and whom it goes to
@@ -191,6 +192,7 @@ export class Board {
     this.sifts = [];
     this.siftIdx = new Map();
     this.cis = new Map();
+    this.lasts = newLasts();
     this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
@@ -239,6 +241,7 @@ export class Board {
     if (e.by === 'owner') this.ownerActs.push(e);
     const h = HANDLERS[e.do];
     if (h) h(this, e);
+    keepLasts(this, e);
     if (TURNS.has(e.do) && this.travelling.size) turnChanges(this, e);
     if (this.bringing.size && MOVES_LEAVES.has(e.do)) followAll(this, e);
   }
@@ -655,8 +658,7 @@ export class Board {
         if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
-      const green = (k) => this.runsOfKnown(k).some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
-        && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
+      const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
         // the gate of standing probes an older version ran is the one gate named probes
@@ -669,21 +671,14 @@ export class Board {
     });
   }
 
-  runsOfKnown(k) {
-    return k.probe ? this.runsOfProbe(k.probe) : this.runsOfCheck(k.check);
-  }
-
-  runOfKnown(k, r) {
-    return k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured;
-  }
-
   // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
     const since = this.runs.get(k.run)?.n ?? 0;
     let last = null;
-    for (const r of this.runsOfKnown(k)) {
-      if (r.n < since || r.state !== 'done' || r.tampered || r.dirty || (r.repo ?? null) !== (k.repo ?? null) || !this.runOfKnown(k, r) || !this.onTarget(r)) continue;
-      if (!last || r.n > last.n) last = r;
+    for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
+      if (r.n < since || (r.repo ?? null) !== (k.repo ?? null) || !this.onTarget(r)) continue;
+      last = r;
+      break;
     }
     return last && last.exit !== 0 ? last : null;
   }
@@ -923,6 +918,9 @@ export class Board {
         } else if (c.by === 'run' && this.leafUntested(card, i)) {
           ok = false;
           detail = { untested: this.leafUntested(card, i) };
+        } else if (c.by === 'run' && isMatter(card) && ['show', 'record'].includes(card.landed?.result)) {
+          ok = true;
+          detail = { report: this.reportSaid(card) };
         } else if (c.by === 'run') {
           const check = c.check || landCheck;
           const r = this.runOk(card, check);
@@ -1595,7 +1593,7 @@ export class Board {
     return this.m(`redTargetFix:${card.repo ?? ''}`, () => new Set([
       ...this.knownFixes(card.repo ?? null).map((k) => k.card.id),
       ...this.gateKnown(card.repo ?? null).map((k) => k.card.id),
-      ...this.events.filter((e) => e.do === 'ci' && e.state === 'red' && e.card && (e.repo ?? null) === (card.repo ?? null)).map((e) => e.card),
+      ...(this.lasts.redCi.get(card.repo ?? '')?.keys() ?? []),
     ])).has(card.id);
   }
 
@@ -4540,7 +4538,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
