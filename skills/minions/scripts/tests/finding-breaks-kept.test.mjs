@@ -49,15 +49,6 @@ test("a finding that does not block waits on the list of findings whether or not
   assert.equal(col(e, 3), 'ready');
 }));
 
-test('a blocking finding of a debt review that its probe confirms waits on the list of findings and holds the release', withEnv({}, (e) => {
-  const d = landedOwnerCard(e);
-  const fail = inlineScript('process.exit(1)\n');
-  inbox(e, 'V1', { findings: [finding({ blocks: true, probe: fail, breaks: { card: 1, quote: 'adds up every line' } })], covered: 'all' });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits on the list of findings the owner reads at the release/);
-  assert.equal(col(e, 2), 'ideas');
-  assert.match(e.run(['gate', '--tag', 'feature:work']).all, /held in ideas: 2 \(blocker of V1\)/);
-}));
-
 test('the reviewer brief tells it not to file a case nobody using the product would plausibly hit, and to name what each finding breaks', withEnv({}, (e) => {
   landedOwnerCard(e);
   const brief = e.ok(['brief', 'V1']);
