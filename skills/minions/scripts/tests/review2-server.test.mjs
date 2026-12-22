@@ -34,11 +34,11 @@ function request(url, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-test('the board page cannot be framed by a page of another site', withEnv({ git: false }, async (e) => {
+test('an answer of a board\'s server cannot be framed by a page of another site', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const { child, url } = await startServer(e);
   try {
-    const res = await request(url);
+    const res = await request(new URL('state', url));
     assert.equal(res.status, 200);
     const xfo = String(res.headers['x-frame-options'] ?? '').toLowerCase();
     const csp = String(res.headers['content-security-policy'] ?? '').toLowerCase();

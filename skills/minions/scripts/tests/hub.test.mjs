@@ -78,7 +78,7 @@ test('hub find: patterns live in the user\'s own settings, find boards by folder
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'settings.json'), 'utf8')).hub.find, [deep]);
 }));
 
-test('hub: one page lists every board with its goal, columns, lead and waiting; the one list holds only what waits on the owner himself, over all boards, in the shape its page shows; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
+test('hub: one page lists every board with its goal, columns, lead and waiting; the one list holds only what waits on the owner himself, over all boards, in one shape; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
   e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1'], { cwd: alpha });
@@ -100,10 +100,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
   try {
     assert.equal(e.ok(['hub', '--status'], { cwd: e.base }).split('\n')[0], url);
     assert.match(e.ok(['hub'], { cwd: e.base }), /the hub runs already/);
-    const page = await raw(url);
-    assert.equal(page.status, 200);
-    assert.equal(page.headers['x-frame-options'], 'DENY');
-    assert.doesNotMatch(page.body, /Yours to do|Yours to make ready|__BOARD_(CODE|STYLE)__/);
+    assert.equal((await raw(url, { path: '/state' })).headers['x-frame-options'], 'DENY');
     const d = await state(url);
     const names = d.boards.map((b) => b.name).sort();
     assert.deepEqual(names, ['alpha', 'beta', 'broken']);

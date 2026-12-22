@@ -73,7 +73,7 @@ async function inProcess(root) {
 
 const strip = readingOf;
 
-test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', oneLocalDay(withEnv({}, async (e) => {
+test('server: /state matches board --json; /events emits a change after an append; logs and exhibits are served; a second serve finds the first', oneLocalDay(withEnv({}, async (e) => {
   const fail = script(e, 'fail.mjs', "console.log('line one');\nconsole.log('line two');\nprocess.exit(1);\n");
   e.ok(['init', 'serve it', '--words', 'go']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
@@ -104,9 +104,6 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.match(card.card.exhibits[0].url, /^exhibit\/1\/shot\.txt\?v=[0-9a-f]{64}$/);
     assert.ok(card.card.history.length >= 3);
     assert.equal((await fetch(new URL('state?card=99', url))).status, 404);
-    const page = await (await fetch(url)).text();
-    assert.match(page, /<!doctype html>/i);
-    assert.match(page, /EventSource\('events'\)/);
     assert.equal(await (await fetch(new URL('log/R1?tail=1', url))).text(), 'line two\n');
     assert.equal(await (await fetch(new URL(card.card.exhibits[0].url, url))).text(), 'the picture');
     assert.equal((await fetch(new URL('exhibit/1/..%2F..%2Fwriter', url))).status, 404);

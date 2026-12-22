@@ -72,5 +72,4 @@ test('the skill and the spec say how a plan made without the owner is closed', (
   const spec = readSpec();
   assert.match(spec, /`plan:<tag>`, a tag's cards, or `plan-changes`/);
   assert.match(spec, /picking the option accepts exactly those: a card filed after that is not let in by it/);
-  assert.match(spec, /a branch \(`--look plan:<tag>`\) and the changes \(`--look plan-changes`\) open in place/);
 });

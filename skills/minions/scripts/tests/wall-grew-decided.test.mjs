@@ -6,7 +6,9 @@ import { withEnv, script, wtOf } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 import { wallJson } from '../lib/wall.mjs';
 
-const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const words = ['--words', 'tak'];
+const HOUR = 3600 * 1000;
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
 
 // two top branches: 1 holds 2, 3 holds 4
 function tree(e) {

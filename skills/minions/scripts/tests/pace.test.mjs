@@ -6,6 +6,13 @@ import { withEnv, PROCESSES } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 const HOUR = 60 * 60 * 1000;
+
+// the owner ticks the card's own criterion and declares it done
+const finish = (e, no, words = 'tak') => {
+  e.ok(['tick', String(no), '--words', words]);
+  e.ok(['done', String(no), '--note', 'checked by hand']);
+};
+
 test('pace: one command gives the open cards per column and the cards done and filed in the last 3, 12 and 24 hours of the whole board', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   try {
