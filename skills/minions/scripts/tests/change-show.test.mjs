@@ -13,7 +13,6 @@ function delivered(e) {
   e.ok(['add', 'the tax line', '--from', '1', '--plain', 'The line is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
 }
 

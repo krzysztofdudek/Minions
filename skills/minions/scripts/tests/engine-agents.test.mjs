@@ -48,7 +48,7 @@ test('engine off: engine on is refused without a worker runner, and nothing is s
   e.ok(['init', 'g', '--words', 'go']);
   const r = e.run(['engine', 'on', '--words', 'go']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /try: minions runner preset <t3\|t3-workflow>/);
+  assert.match(r.err, /try: minions runner preset t3-workflow/);
   assert.match(r.err, /the engine needs a worker runner/);
   e.ok(['add', '--tag', 'feature:work', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.equal(tick(e), '');

@@ -10,7 +10,6 @@ function cutAndFinish(e, req, card) {
   e.ok(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', String(card), '--note', 'built']);
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', String(req), '--finished', '--note', 'all of it']);
 }
 
 test('a requirement\'s [run] criterion is proven only by its own test: a green run of the whole suite does not deliver it, the test does once it is green on the target', withEnv({}, (e) => {
@@ -30,7 +29,7 @@ test('a requirement\'s [run] criterion is proven only by its own test: a green r
   const show = e.json(['show', '1']);
   assert.equal(show.column, 'agreed', 'a green run of the whole suite alone does not deliver it');
   assert.deepEqual(show.delivery.tests, [{ criterion: 1, tests: ['P1'], proven: false, wholeSuiteOnly: false }]);
-  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run\] the tax test passes: its test P1 green on the target, after its cards are done$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run\] the tax test passes: its test P1 green on the target$/m);
 
   commitFile(e.dir, 'tax.txt', 'ok\n', 'the tax line');
   e.run(['gate']);

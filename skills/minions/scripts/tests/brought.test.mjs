@@ -199,7 +199,6 @@ test('a card that travels with a change reads as the change leaves its requireme
   assert.deepEqual(said(e, 5), ['every total adds up', 'the currency stands beside the total'], 'it may name what the change brings by number');
   e.ok(['done', '4', '--note', 'built']);
   e.ok(['done', '5', '--note', 'built']);
-  e.ok(['cut', 'C1', '--finished', '--note', 'all of it']);
   assert.equal(card(e, 2).criteria.length, 4, 'the change is in force');
   assert.deepEqual([card(e, 4).title, said(e, 5).length], ['invoices add up (criterion 4)', 2]);
 

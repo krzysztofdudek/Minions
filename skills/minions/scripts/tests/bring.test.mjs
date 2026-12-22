@@ -485,32 +485,31 @@ test('bring: a leading ~ in the worktrees pattern and in MINIONS_WORKTREES is th
   assert.ok(b.startsWith(fs.realpathSync.native(path.join(home, 'from-config')) + path.sep + 'repo-'), b);
 }));
 
-test('bring: runner preset t3 writes the template with dispatch.bring on, no usage reader and the t3-json reader', withEnv({}, (e) => {
+test('bring: runner preset t3-workflow writes the template with dispatch.bring on, no usage reader and the t3-json reader', withEnv({}, (e) => {
   setup(e);
-  assert.equal(PRESETS.t3.verified, true);
-  assert.equal(PRESETS.t3.cmd, 'minions _t3-thread {repo} --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title}');
-  assert.equal(e.run(['runner', 'preset', 't3', '--by', 'agentA']).code, 1);
-  const out = e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents']);
-  assert.match(out, /runner t3 set for worker, reviewer: .* · output t3-json · session remote · dispatch\.bring on$/m);
+  assert.equal(PRESETS['t3-workflow'].cmd, 'minions _t3-workflow {repo} --provider {provider:claudeAgent} --model {model} --option {options} --ref {ref} --title {title} --key minions-{agent}');
+  assert.equal(e.run(['runner', 'preset', 't3-workflow', '--by', 'agentA']).code, 1);
+  const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents']);
+  assert.match(out, /runner t3-workflow set for worker, reviewer: .* · output t3-json · session remote · dispatch\.bring on$/m);
   const cfg = e.json(['config']);
   const get = (k) => cfg[k];
-  assert.equal(get('runner.worker.cmd'), PRESETS.t3.cmd);
+  assert.equal(get('runner.worker.cmd'), PRESETS['t3-workflow'].cmd);
   assert.equal(get('runner.reviewer.output'), 't3-json');
   assert.equal(get('dispatch.bring'), true);
   for (const role of ['worker', 'reviewer']) assert.equal(get(`runner.${role}.session`), 'remote');
-  assert.equal(PRESETS.t3.session, 'remote');
-  assert.deepEqual(Object.keys(PRESETS), ['t3', 't3-workflow']);
+  assert.equal(PRESETS['t3-workflow'].session, 'remote');
+  assert.deepEqual(Object.keys(PRESETS), ['t3-workflow']);
   assert.equal(e.run(['set', 'runner.worker.session', 'local', '--by', 'agentA']).code, 1);
   e.ok(['set', 'runner.reviewer.session', 'local', '--words', 'the reviewer runs here']);
   assert.equal(e.json(['config'])['runner.reviewer.session'], 'local');
   assert.equal(e.json(['config'])['runner.worker.session'], 'remote');
-  e.ok(['runner', 'preset', 't3', '--role', 'reviewer', '--words', 'T3 reviews again']);
+  e.ok(['runner', 'preset', 't3-workflow', '--role', 'reviewer', '--words', 'T3 reviews again']);
   assert.equal(e.json(['config'])['runner.reviewer.session'], 'remote');
-  const argv = buildArgv(PRESETS.t3.cmd, { prompt: 'You are a Minions worker.', repo: '/r', ref: 'main', title: 'B3 - worker w3', model: '' });
-  assert.deepEqual(argv, ['minions', '_t3-thread', '/r', '--provider', 'claudeAgent', '--worktree', 'main', '--title', 'B3 - worker w3']);
-  assert.equal(promptInput(PRESETS.t3.cmd, 'You are a Minions worker.'), 'You are a Minions worker.');
+  const argv = buildArgv(PRESETS['t3-workflow'].cmd, { prompt: 'You are a Minions worker.', repo: '/r', ref: 'main', title: 'B3 - worker w3', model: '', agent: 'abcd1234-A7' });
+  assert.deepEqual(argv, ['minions', '_t3-workflow', '/r', '--provider', 'claudeAgent', '--ref', 'main', '--title', 'B3 - worker w3', '--key', 'minions-abcd1234-A7']);
+  assert.equal(promptInput(PRESETS['t3-workflow'].cmd, 'You are a Minions worker.'), 'You are a Minions worker.');
   assert.equal(promptInput('agent -p {prompt}', 'You are a Minions worker.'), undefined);
-  assert.ok(buildArgv(PRESETS.t3.cmd, { prompt: 'p', repo: '/r', ref: 'main', title: 't', model: 'opus' }).join(' ').includes('--model opus'));
+  assert.ok(buildArgv(PRESETS['t3-workflow'].cmd, { prompt: 'p', repo: '/r', ref: 'main', title: 't', model: 'opus' }).join(' ').includes('--model opus'));
   assert.match(runnerPrompt('reviewer', 'V2', ' --root /a/b'), /^[A-Za-z0-9 .,:\-_/]+$/);
 }));
 

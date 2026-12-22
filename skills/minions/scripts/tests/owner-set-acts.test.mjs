@@ -6,10 +6,10 @@ const SENTENCE = 'all of billing is there, ticked';
 
 function billing(e) {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--area', 'billing', '--words', 'agreed']);
-  e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--area', 'billing', '--words', 'agreed']);
-  e.ok(['add', 'invoices go out by e-mail', '--kind', 'requirement', '--area', 'billing/mail', '--words', 'agreed']);
-  e.ok(['add', 'the login remembers the user', '--kind', 'requirement', '--area', 'login', '--words', 'agreed']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[owner] it pleases him', '--area', 'billing', '--words', 'agreed']);
+  e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--c', '[owner] it pleases him', '--area', 'billing', '--words', 'agreed']);
+  e.ok(['add', 'invoices go out by e-mail', '--kind', 'requirement', '--c', '[owner] it pleases him', '--area', 'billing/mail', '--words', 'agreed']);
+  e.ok(['add', 'the login remembers the user', '--kind', 'requirement', '--c', '[owner] it pleases him', '--area', 'login', '--words', 'agreed']);
 }
 
 test('one sentence ticks a selector of requirements as one act of the owner, naming every requirement it covered', withEnv({ git: false }, (e) => {
@@ -36,7 +36,7 @@ test('one sentence ticks a selector of requirements as one act of the owner, nam
 
 test('a list of cards is ticked as one act too, and a set with a card that cannot be ticked records nothing', withEnv({ git: false }, (e) => {
   billing(e);
-  e.ok(['add', 'paper invoices', '--kind', 'requirement', '--area', 'billing', '--plain', 'Paper invoices would go by post, so a customer without e-mail gets his.']);
+  e.ok(['add', 'paper invoices', '--kind', 'requirement', '--c', '[owner] it pleases him', '--area', 'billing', '--plain', 'Paper invoices would go by post, so a customer without e-mail gets his.']);
   const refused = e.run(['tick', '1,2,5', '--words', SENTENCE]);
   assert.notEqual(refused.code, 0);
   assert.match(refused.err, /the set cannot be ticked as one act: requirement 5 waits in /);
@@ -107,9 +107,9 @@ test('several prunings named together are put in force as one act', withEnv({ gi
 
 test('the selector part state:agreed ticks the agreed requirements of a selector and lists those it leaves out', withEnv({ git: false }, (e) => {
   billing(e);
-  e.ok(['add', 'invoices show the currency', '--kind', 'requirement', '--area', 'billing', '--c', '[see] shown', '--doc', '-', '--words', 'agreed'], { input: '# Currency\nPLN.\n' });
+  e.ok(['add', 'invoices show the currency', '--kind', 'requirement', '--area', 'billing', '--c', '[owner] shown', '--doc', '-', '--words', 'agreed'], { input: '# Currency\nPLN.\n' });
   e.ok(['edit', '5', '--doc', '-'], { input: '# Currency\nEUR.\n' });
-  e.ok(['add', 'paper invoices', '--kind', 'requirement', '--area', 'billing', '--plain', 'Paper invoices would go by post, so a customer without e-mail gets his.']);
+  e.ok(['add', 'paper invoices', '--kind', 'requirement', '--c', '[owner] it pleases him', '--area', 'billing', '--plain', 'Paper invoices would go by post, so a customer without e-mail gets his.']);
 
   const refused = e.run(['tick', '--select', 'kind:requirement area:billing', '--words', SENTENCE]);
   assert.notEqual(refused.code, 0);

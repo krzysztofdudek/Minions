@@ -80,15 +80,14 @@ test('the last line of an agent is its last line of text, also behind a very lon
 });
 
 test('presets: only the T3 ones are left, each names its reader, and runner preset writes it', withEnv({}, (e) => {
-  assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { t3: 't3-json', 't3-workflow': 't3-json' });
+  assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { 't3-workflow': 't3-json' });
   assert.ok(Object.values(PRESETS).every((p) => OUTPUTS.includes(p.output)));
-  assert.deepEqual(Object.keys(PRESETS).filter((k) => PRESETS[k].verified), ['t3']);
   e.ok(['init', 'g', '--words', 'go']);
   assert.match(e.ok(['runner']), /worker: none/);
-  const out = e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
-  assert.match(out, /--title \{title\} · output t3-json · session remote/m);
+  const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'use t3']);
+  assert.match(out, /--key minions-\{agent\} · output t3-json · session remote/m);
   for (const role of ['worker', 'reviewer']) assert.equal(e.json(['config'])[`runner.${role}.output`], 't3-json');
-  assert.match(e.ok(['runner']), /reviewer: minions _t3-thread .* · output t3-json · timeout/);
+  assert.match(e.ok(['runner']), /reviewer: minions _t3-workflow .* · output t3-json · timeout/);
   assert.equal(e.run(['set', 'runner.worker.output', 'xml', '--words', 'w']).code, 1);
 }));
 
@@ -97,7 +96,7 @@ test('presets: runner preset refuses claude, codex, copilot and cursor and names
   for (const name of ['claude', 'codex', 'copilot', 'cursor']) {
     const r = e.run(['runner', 'preset', name, '--words', 'w']);
     assert.equal(r.code, 1, name);
-    assert.match(r.err, new RegExp(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes t3 or t3-workflow`));
+    assert.match(r.err, new RegExp(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes t3-workflow`));
     assert.match(r.err, /runner preset t3-workflow --words "<the owner's exact words>"/);
   }
   assert.equal(e.json(['config'])['runner.worker.cmd'], undefined);
