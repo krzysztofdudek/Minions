@@ -100,7 +100,9 @@ test('a test the reviewer wrote into the checkout, or a commit made there after 
   fs.writeFileSync(path.join(wt, 'mine.test.mjs'), "test('the page is safe', () => {});\n");
   refused(e, judge, { test: 'the page is safe' }, /the test "the page is safe" stands in mine\.test\.mjs, a file [0-9a-f]{7} does not hold/);
   commitFile(wt, 'later.txt', 'x\n', 'after the report');
-  refused(e, judge, { probe: 'node -e "process.exit(1)"' }, /the checkout stands at [0-9a-f]{7}, not at [0-9a-f]{7}, which this review judges/);
+  for (const shown of [{ probe: 'node -e "process.exit(1)"' }, { test: 'the page opens' }, { test: 'fast' }]) {
+    assert.equal(e.wrote(() => refused(e, judge, shown, /the checkout stands at [0-9a-f]{7}, not at [0-9a-f]{7}, which this review judges/)), false, 'nothing runs there');
+  }
 }));
 
 test("a verdict that names a script of the board's folder is refused with the forms that work, whether its finding blocks or not", withEnv({}, (e) => {
