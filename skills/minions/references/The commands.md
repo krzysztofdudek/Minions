@@ -1105,13 +1105,13 @@ It counts the release's requirements waiting for work, in work and delivered, an
 
 It also holds the release for these, each until it is settled or his words release over it (`--over`):
 - a change partly landed: some of its cards are in the product and its text is not in force yet, counting only landings made after the rule that work stands under a requirement took hold. Each change stands with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words, after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
-- a requirement with work in the product and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
+- a requirement with work in the product (a landed batch not reverted, whatever became of its card) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
 - commits on the target that no card brought, since that rule took hold (`not integrated`); `minions land --here <card> --since <commit>` adopts them.
 
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over everything of those three kinds as the record stands, as one item. A card that lands after his words, another criterion that loses its proof, a new commit no card brought or the next release holds it again.
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. Work that lands after his words, another criterion that loses its proof, a new commit no card brought or the next release holds it again.
 
 #### `release`
 
