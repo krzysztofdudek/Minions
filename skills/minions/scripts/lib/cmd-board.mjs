@@ -3051,7 +3051,9 @@ export function cmdAnswer(ctx) {
   const told = toldArg(ctx, ctx.isOwner ? 'the owner answers this himself' : q.to !== 'lead' ? `Q${q.no} is asked to ${q.to === 'outside' ? 'someone outside' : `the ${q.to}`}` : null);
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
-  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
+  const rules = ctx.isOwner;
+  if (!rules && a.has('scope')) throw new Refusal(`--scope names where a rule of the owner's holds, and this answer is not his: it reaches the cards Q${q.no} holds and records no rule`, ctx.retry('', { drop: ['scope'] }));
+  const scope = !rules ? undefined : a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : q.series ? [`tag:${q.series}`] : ['once'];
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
     refuseDoubtToOwner(ctx, q, pointed);
@@ -3065,23 +3067,25 @@ export function cmdAnswer(ctx) {
   const read = q.default ? readsDefault(q.default, text, pick ? q.options[pick - 1] : null, q.options.filter((c) => c !== q.default)) : 'keeps';
   const against = read === 'against';
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
-  const [, d] = ctx.append([
+  const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined, ...(told ? { told } : {}) },
-    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id, meets: 'card' },
+    ...(rules ? [{ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id, meets: 'card' }] : []),
     ...held.events,
   ]);
+  const d = rules ? written[1] : null;
   const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
+  const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · ${d ? `recorded as D${d.no}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) againstLines(ctx, q, held);
   if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);
-  if (scope.length && !scope.includes('once')) {
+  if (d && !scope.includes('once')) {
     const nb = ctx.board();
     overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
   }
@@ -3090,7 +3094,7 @@ export function cmdAnswer(ctx) {
 function freedAgainLine(ctx, q, freed) {
   const b = ctx.board();
   const again = b.cardsOf(q.blocks).filter((c) => freed.includes(c.no) && c.accepted && !b.isDone(c)
-    && [...b.decisions.values()].some((d) => d.by === 'lead' && d.answers && d.answers !== q.id && b.questions.get(d.answers)?.blocks.includes(c.id)));
+    && [...b.questions.values()].some((x) => x.id !== q.id && x.answer?.by === 'lead' && x.blocks.includes(c.id)));
   if (!again.length) return;
   const nos = again.map((c) => c.no).join(' ');
   const one = again.length === 1;

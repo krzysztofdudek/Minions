@@ -211,7 +211,7 @@ test('an answer the lead gives to a question that holds a card, with no scope, r
   e.ok(['ask', 'which menu, the top or the side one?', '--to', 'lead', '--blocks', '1']);
   e.ok(['answer', 'Q1', 'the top menu']);
   e.ok(['dispatch', '1']);
-  assert.match(e.ok(['brief', 'B1']), /which menu, the top or the side one\? Answer: the top menu/);
+  assert.match(e.ok(['brief', 'B1']), /^- card 1 · Q1: "which menu, the top or the side one\?" answered by the lead: "the top menu"$/m);
 }));
 
 const WAITS = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
