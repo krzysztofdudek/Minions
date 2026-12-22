@@ -104,12 +104,13 @@ export function cmdInit(ctx) {
   // a board at the top of a repository works on that repository; anywhere else the owner names the product himself
   const product = top && samePath(root, top) ? repoNameOf(top) : null;
   if (product) writeJson(ctx.local('repos.json'), { [product]: top });
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }, { do: 'trace', state: 'start' }];
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
   if (product) evs.push({ do: 'config', key: 'product', value: product });
   if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
   for (const [key, value] of Object.entries(ready ?? {})) evs.push({ do: 'config', key, value });
+  evs.push({ do: 'trace', state: 'start' });
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const thread = ctx.env.T3CODE_THREAD_ID || null;

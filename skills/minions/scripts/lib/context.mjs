@@ -349,10 +349,10 @@ export class Ctx {
     }
   }
 
-  // the repository a board lies at the top of, which is the one it works on; a shared board, or one in a folder below, never lies in its product
+  // the repository a board lies at the top of, which is the one it works on; a board in a folder below never lies in its product
   repoAround() {
     const top = topLevel(this.root);
-    return top && this.board().mode !== 'shared' && samePath(top, this.root) ? top : null;
+    return top && samePath(top, this.root) ? top : null;
   }
 
   repoDir(name, { quiet = false } = {}) {

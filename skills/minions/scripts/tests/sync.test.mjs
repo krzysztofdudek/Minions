@@ -265,7 +265,7 @@ test('init --shared at the top of a code repository with a remote is refused and
   git(before, 'commit', '-q', '-m', 'the board');
   const stopped = b.run(['sync']);
   assert.notEqual(stopped.code, 0);
-  assert.match(stopped.all, /the record is not synced: it sits in .*, the repository the board's cards land in when they name none, and a repository the board works on never carries its record/);
+  assert.match(stopped.all, /the record is not synced: it sits in .*, the repository before the board works on, and a repository the board works on never carries its record/);
   assert.equal(git(beforeOrigin, 'for-each-ref', '--format=%(refname)'), '');
 }));
 

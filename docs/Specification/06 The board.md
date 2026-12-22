@@ -251,7 +251,7 @@ A batch never mixes them: `dispatch` refuses cards whose results differ, and pro
 Changing where an accepted card's result goes, what it needs, or whether it is the owner's own task is the owner's, as changing its kind is.
 
 A **matter** is work that does not change the product: the owner's own task, or work for an agent whose result is shown or recorded. A board with a product repository and a board without one file it the same way.
-Whether a board changes a product is told by its `product` setting (4) alone. On one that names none every card filed with words of its own is a matter, and it takes no requirement and no card that names a repository (7.2). What a worker or a reviewer of a matter finds there is filed as a matter too.
+Whether a board changes a product is told by its `product` setting (4) alone. On one that names none every card filed with words of its own is a matter, and it takes no requirement and no card that names a repository (7.2). What a worker or a reviewer finds there is filed as a matter too, their briefs ask for no requirement, and an entry about one is refused. The state of the board's tracing (6.2.1) changes none of this: a board taken out of tracing, or one from before it, holds matters all the same while it names no product.
 It has its own title, plain line, criteria and document, and names no requirement. `add`, `edit`, `home`, `accept --under`, a `found` entry and a finding of a verdict refuse one that does, in `from`, `related` or what it breaks (`card 6 is a matter, work that does not change the product (…), and names requirement 3: a matter names no requirement and stands outside the tree; nothing is recorded`). `--with` refuses a matter, since a change of a requirement travels only with cards that build it.
 It has no place in the requirement tree, whatever card it came from: `requirements`, its export and the branches of the state leave it out, the decision model is not asked where it hangs, and `show` says `place in the tree: none, it is a matter: work that does not change the product stands outside the tree`.
 It gives no requirement a line in a version's section of the changelog, also when it came from a card that builds one, and `release` names it neither in the release note nor among the cards that went out with the version.
@@ -272,7 +272,7 @@ An agent on a matter gets no copy of the product: `dispatch`, by hand or by the 
 The tool takes no change of the product from it: a report that carries `commits`, `landing_message`, `test_rewrites` or `probe_twins` is refused whole, with the command that files the change as a proposal to the tree, which waits for the owner.
 A matter runs no check of the product, and its report meets its `[run]` criteria that no test stands on; a `[see]` criterion still waits for a look by someone else, and an `[owner]` one for his tick.
 A matter with no criterion is handed out like any other. After its report it waits in Checking for the session that leads the board, which reads the report and closes it with `done <card> --note "…"`; `next` names that move, and an agent's `done` of it is refused.
-`record` takes a report that hands in a document, an exhibit or a found card, or whose batch changed a file in the folder it was worked in; a report with none of these is refused.
+`record` takes a report that hands in a document, an exhibit or a found card, or whose batch changed a file in the folder it was worked in; a report with none of these is refused. A folder too big to compare (over 2,000 files or 64 MB) is not read as unchanged: there a proof that names a file lying in it is taken.
 
 - **show.**
   Its report is refused when it hands in no exhibit that is a file where it was worked and no address in `links` (`B3 is shown, not merged, and its report gives nothing to look at`), and nothing is recorded.
@@ -369,7 +369,7 @@ A requirement agreed before that moment is in force when every `[run]` criterion
 The others are listed for the lead a branch at a time, under the branch right below the top: `requirements --first-day [<branch>]`.
 A listed requirement still backs work.
 
-A board that `init` made and that names no product has nothing to trace: it holds matters, and `next` asks for no tree. Once a product is named, the rule holds.
+A board that names no product and holds no requirement has nothing to trace: it holds matters, and neither `next` nor `owner` asks for a tree. Once a product is named, the rule holds.
 
 A board written before `init` began tracing its work, with no tree, enforces nothing until the owner answers its first question: once the board holds open work, `owner` shows it apart from what waits on him (`the board's first question, which holds nothing until you answer: …`), `next` says the board's work cannot be traced and how a tree is started, and the board's state says it in `trace`.
 On such a board, `trace start --words "…"` starts the tree from the board's goal: a top requirement agreed by his words, under which the session proposes what the product already does for his yes, and from then on the rule holds.

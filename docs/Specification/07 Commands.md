@@ -12,15 +12,15 @@
   It records the T3 thread of the session that runs it (`T3CODE_THREAD_ID`) as the board's lead thread on this machine (`watch thread`, 7.3) and says so after the goal: `lead thread: <id>, the T3 thread of this session, which leads the board: …`; run outside T3 it says `no lead thread: …` with `minions watch thread here`.
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
 - `trace`; `trace start --words "…"`; `trace out --words "…"`: whether the board traces its work (6.2.1), and the owner's answer to the board's first question.
-  `trace` prints the state (`on`, from the tree or from his start, which `init` gives; `none`, on a board `init` made that names no product and holds no requirement; `waits`, with whether the question is asked; `out`), and `--json` gives `state`, `from`, `at`, `words` and `asked`.
-  `trace start` files a top requirement from the board's goal, agreed by his words, sets its branch to `decide`, and records the start; it is refused on a board that traces already, names no product or has no goal. Only a board written before `init` began tracing is asked to start one.
+  `trace` prints the state (`on`, from the tree or from his start, which `init` gives; `none`, on a board that names no product and holds no requirement; `waits`, with whether the question is asked; `out`), and `--json` gives `state`, `from`, `at`, `words` and `asked`.
+  `trace start` files a top requirement from the board's goal, agreed by his words, sets its branch to `decide`, and records the start; it is refused on a board that names no product, whatever the state of its tracing, with the command that names one, and on a board that traces already or has no goal. Only a board written before `init` began tracing is asked to start one.
   `trace out` takes the board out for good, and is refused on a board that is out already. Both take his words and record nothing without them.
 - `repo [list]`: prints each repository recorded here with its path (`<name> at <path>`, `(folder gone)` when that folder is missing), or says none is recorded and gives `repo add`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.
   A name is letters, digits, dots, dashes and underscores, so that `merge.by.<name>` can carry it; another name is refused and records nothing.
   A recorded path whose folder is gone counts as no checkout of that repository here (7.4); `repo add` again with its new folder brings it back.
   Its answer says who merges that repository's pull requests (`repository <name> at <path> · its pull requests are merged by the owner (merge.by.<name>; the owner's words change it)`, 7.7.1 item 11); for the product it names `merge.by`, unless the product has a line of its own.
-  The product of a local board at the top of a repository needs no `repo add`: with no folder recorded, it is that repository.
+  The product of a board at the top of a repository needs no `repo add`: with no folder recorded, it is that repository.
   When the repository has no branch named as its target (`target.<name>`, else `target`), a second line says so and gives `minions set target.<name> <branch> --words "…"`.
 
 ### 7.2 Filing and shaping
