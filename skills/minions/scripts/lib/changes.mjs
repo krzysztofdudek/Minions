@@ -121,20 +121,17 @@ function nextLine(ctx, ch) {
   return unanswered(ctx.board(), ch).length ? accountNext(ctx, label) : `next: it is the owner's: one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
 }
 
-// taken before a write that moves a requirement's text: the changes on their way to be read again, each by the requirement and the write that marked it, and what each card in work reads from the requirements it names
+// taken before a write that moves a requirement's text: the changes on their way to be read again, each by the requirement and the write that marked it
 export function readingAgainKeys(b) {
   const marks = new Set();
   for (const id of b.travelling) {
     const ch = b.changes.get(id);
     for (const x of ch?.readAgain ?? []) marks.add(`${ch.id}:${x.on}:${x.n}`);
   }
-  const read = new Map();
-  for (const id of b.bringing) if (b.inOpenBatch(b.cards.get(id))) read.set(id, [...b.cards.get(id).criteria]);
-  return { marks, read };
+  return { marks };
 }
 
 // A change marked to be read again holds its cards not started, by itself; the workers of its cards in work are told in this write, and sent back.
-// So is the worker of a card that reads other criteria now: it was sent with the earlier ones.
 export function tellReadAgain(ctx, before) {
   const b = ctx.board();
   const events = [];
@@ -151,15 +148,8 @@ export function tellReadAgain(ctx, before) {
     lines.push(`C${ch.no} is to be read again: ${readAgainText(ch)}; it does not come into force until it is written again${held.length ? `, and its cards not started are held (${nosOf(held)})` : ''}${working.length ? `; the workers of cards ${nosOf(working)} are told, and their batches go back to them` : ''}; write it again on the text it stands on: ${ctx.cmd(`edit ${req?.no} --replace-c "<each criterion as it will read>" --in C${ch.no}`)}, or drop it: ${ctx.cmd(`change drop C${ch.no} --why "…"`)}`);
     for (const c of working) events.push({ do: 'batch.fail', batch: b.batchOf(c).id, kind: 'readagain', card: c.id, detail: `C${ch.no}, which card ${c.no} builds, is to be read again: ${readAgainText(ch)}` });
   }
-  for (const [id, criteria] of before.read) {
-    const card = b.cards.get(id);
-    const back = B.criteriaBack(ctx, { ...card, criteria }, card.criteria, { named: true });
-    if (!back) continue;
-    events.push(back.event);
-    lines.push(back.line);
-  }
   if (events.length) ctx.append(events);
-  return lines;
+  return [...lines, ...ctx.backLines.splice(0)];
 }
 
 // a part to be read again is written anew on the text in force, or with --onto on the text a change before it leaves

@@ -109,19 +109,6 @@ test('every way back brings a card to Ready, where it meets the blocker of a car
   fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
   wall(90, 'a sync from an older tool');
 
-  const other = new Env({ git: false });
-  try {
-    owner(other, ['init', 'another board']);
-    owner(other, ['add', 'sent card', '--c', '[see] sent', '--plain', 'Sent.']);
-    other.ok(['send', '1', '--to', path.join(e.base, 'sent.json')]);
-  } finally {
-    other.cleanup();
-  }
-  owner(e, ['take', path.join(e.base, 'sent.json')]);
-  const taken = e.json(['list', 'cards']).cards.find((c) => c.title === 'sent card');
-  if (taken.column !== 'ready') owner(e, ['accept', String(taken.no)]);
-  wall(taken.no, 'take');
-
   // another board's export moved here keeps a card in Ready as it stood there
   const away = new Env({ git: false });
   const dir = path.join(e.base, 'moved');

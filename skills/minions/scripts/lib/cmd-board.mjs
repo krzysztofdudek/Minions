@@ -31,6 +31,7 @@ import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optac
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
+import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
@@ -429,7 +430,7 @@ function waitList(ctx, v) {
   return [];
 }
 
-export const DOC_MAX = 20000;
+const DOC_MAX = 20000;
 
 export function normDoc(text) {
   return String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
@@ -1737,21 +1738,6 @@ function readsAfter(b, card, set) {
   const brings = set.brings ?? (card.brings ? asNamed(card.brings) : null);
   if (!brings || !['brings', 'red_test', 'kind', 'about'].some((k) => k in set)) return null;
   return b.readsAs({ ...card, kind: set.kind ?? card.kind, redTest: set.red_test ?? card.redTest, about: set.about ?? card.about }, brings);
-}
-
-// its worker was sent with the criteria as they read then, and only a batch sent back reaches it
-export function criteriaBack(ctx, card, criteria, { named = false } = {}) {
-  const b = ctx.board();
-  if (!criteria || !b.inOpenBatch(card)) return null;
-  const listed = (list) => JSON.stringify((list ?? []).map((c) => [c.text, c.by ?? null, c.check ?? null]));
-  if (listed(criteria) === listed(card.criteria)) return null;
-  const x = b.batchOf(card);
-  const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
-  const who = ctx.isOwner ? 'the owner' : ctx.who.by;
-  return {
-    event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed ${named ? `the text of a requirement card ${card.no} names, and with it ` : ''}the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
-    line: `B${x.no} carries card ${card.no}: back to its worker, whose next report answers the criteria as they read now`,
-  };
 }
 
 // its worker was sent with the title and the why as they read then, and only a batch sent back reaches it
