@@ -21,7 +21,7 @@ function homeOf(env) {
   return env.HOME || env.USERPROFILE || os.homedir();
 }
 
-export function expandPattern(p, env = process.env) {
+function expandPattern(p, env = process.env) {
   const s = String(p).trim();
   if (s === '~') return homeOf(env);
   if (/^~[\\/]/.test(s)) return path.join(homeOf(env), s.slice(2));
@@ -57,7 +57,7 @@ function isDir(p) {
   }
 }
 
-export function matchDirs(pattern, env = process.env) {
+function matchDirs(pattern, env = process.env) {
   const abs = expandPattern(pattern, env);
   const parts = abs.split(/[\\/]+/);
   const first = parts.findIndex(wild);
