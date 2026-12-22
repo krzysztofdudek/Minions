@@ -6,7 +6,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { WATCH_MINUTES } from '../lib/watch.mjs';
 
-const DEFAULT_LINE = { owner: 'the lead tells the owner', stuck: 'the lead acts on it alone', red: 'the lead acts on it alone', board: 'the lead acts on it alone', delivery: 'the lead acts on it alone' };
+const DEFAULT_LINE = { owner: 'the lead tells the owner', stuck: 'the lead acts on it alone', red: 'the lead acts on it alone', delivery: 'the lead acts on it alone' };
 const UNAGREED = (event) => `no reaction agreed with the owner yet: by default ${DEFAULT_LINE[event]}`;
 
 function ask(e, text) {
