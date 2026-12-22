@@ -185,7 +185,7 @@ test('a question a lead asks on a reference keeps the cards it holds when the le
   board(e);
   e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
   e.ok(['ask', 'Should this wait for the bank?', '--to', 'lead', ...parts({ blocks: 'jira:A-1' })]);
-  e.ok(['ask', 'Should the bank be asked first?', ...parts({})]);
+  e.ok(['ask', '--scope', 'once', 'Should the bank be asked first?', ...parts({})]);
   assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2']), /^Q1 answered: asked the owner as Q2, so card 1 waits on Q2 until he answers$/m);
   assert.match(e.ok(['show', 'Q2']), /^holds: jira:A-1 card 1$/m);
   assert.match(e.run(['dispatch', '1']).err, /card 1 is blocked by Q2/);

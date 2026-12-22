@@ -227,7 +227,7 @@ test('a remark is filed once as a card or a question with its address; the card 
   assert.notEqual(e.run(['add', 'the title says page', '--plain', 'The heading reads wrong for readers.', '--c', 'the heading says page', '--remark', r1], { env: { MINIONS_BY: 'w1' } }).code, 0, 'a remark needs its batch');
   const filed = e.ok(['add', 'the title says page', '--plain', 'The heading reads wrong for readers.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
   assert.match(filed, /^2 ideas/m);
-  e.ok(['ask', 'The reviewer asks why the page is plain: may I answer that the style comes next?', ...parts({ options: ['say the style comes next', 'add the style now'] }), '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
+  e.ok(['ask', '--scope', 'once', 'The reviewer asks why the page is plain: may I answer that the style comes next?', ...parts({ options: ['say the style comes next', 'add the style now'] }), '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
   assert.doesNotMatch(e.ok(['show', 'B1']), /remarks not filed yet/);
   const twice = e.run(['add', 'the heading says page', '--plain', 'The heading reads wrong.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
   assert.notEqual(twice.code, 0, 'a remark filed as a card is not filed again as a card');
@@ -359,7 +359,7 @@ test('with pr.status a status the last visit met brings no other visit however m
     await settle(e);
   }
   assert.equal(visits(), 2, 'the new remark brought one more visit, and no third while it stands as it is');
-  e.ok(['ask', 'The reviewer asks why the page is plain: may I answer that the style comes next?', ...parts({ options: ['say the style comes next', 'add the style now'] }), '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  e.ok(['ask', '--scope', 'once', 'The reviewer asks why the page is plain: may I answer that the style comes next?', ...parts({ options: ['say the style comes next', 'add the style now'] }), '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
   const before = e.events().length;
   const second = e.run(['ask', 'The reviewer asks for a darker heading: may I make it darker?', ...parts({ options: ['make it darker', 'keep it'] }), '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
   assert.equal(second.code, 1, second.all);
@@ -729,7 +729,7 @@ test('on a board that traces its work a remark files a defect on the criterion i
   const defect = card(5);
   assert.deepEqual([defect.kind, defect.remark?.url, defect.finding], ['defect', r2, true]);
   refused(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2, '--again'], /is filed already, as card 5/);
-  e.ok(['ask', 'The reviewer asks for a darker heading: may I make it darker?', ...parts({ options: ['make it darker', 'keep it'] }), '--from', 'B1', '--remark', r3], worker);
+  e.ok(['ask', '--scope', 'once', 'The reviewer asks for a darker heading: may I make it darker?', ...parts({ options: ['make it darker', 'keep it'] }), '--from', 'B1', '--remark', r3], worker);
   assert.equal(fold(e.events().sort((x, y) => x.n - y.n)).column(defect), 'ideas', 'no remark enters work by itself');
 
   assert.match(e.ok(['accept', '5', '--words', 'yes, fix it there']), new RegExp(`^card 5 joins B1, in its pull request https://forge\\.example/pull/1: it came from the remark ${r2}; its worker commits the fix and reports again$`, 'm'));

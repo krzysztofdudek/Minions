@@ -23,7 +23,7 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
 test('engine: no call is opened only to write the line of a card for the owner, rewrite a question in his language, write the phrases of the tool or read an answer, and phrase is no command', withEnv({ env: midday() }, async (e) => {
   setup(e);
   e.ok(['add', 'faster invoices', '--kind', 'idea', '--why', 'slow', '--plain', 'Die Rechnungsseite lädt schneller.']);
-  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['ask', '--scope', 'once', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
   e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
   for (let i = 0; i < 2; i++) {
     tick(e);
@@ -40,7 +40,7 @@ test('engine: no call is opened only to write the line of a card for the owner, 
 
 test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, (e) => {
   setup(e);
-  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['ask', '--scope', 'once', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
   e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
   const waits = e.ok(['next']);
   assert.doesNotMatch(waits, /answered against its default/);

@@ -23,6 +23,7 @@ The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
 A run by hand is started on a commit whose push run has ended, and whoever starts it reads it and files a defect for what is red.
 `scripts/fetch-junit.mjs` reads the run a push started; on `main` it refuses a run that lacks the tests of one of the systems.
+The release gate of this repository needs a green run of all three systems at the target's tip, which `scripts/fetch-junit.mjs --all-systems` reads: the newest ended one started by hand or by the push to `main`.
 
 A test file lies in the folder of its kind (2), and the repository's law (`.lawcheck/law.yaml`) holds each folder to its rules:
 

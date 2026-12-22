@@ -29,7 +29,7 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
   tick(e);
   assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'question').length, 1);
-  const asked = e.ok(['ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1']);
+  const asked = e.ok(['ask', '--scope', 'once', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1']);
   const no = asked.match(/^Q(\d+) asked/m)[1];
   e.ok(['answer', 'Q1', `asked the owner: Q${no}`]);
   assert.match(e.ok(['show', 'Q1']), /answered by lead: asked the owner: Q2/);
