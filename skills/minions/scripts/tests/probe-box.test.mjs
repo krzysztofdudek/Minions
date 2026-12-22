@@ -7,7 +7,9 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, execMain, substitute, windowsRefusal, WINDOWS_REFUSAL, CONTAINER_DOWN, CONTAINER_FAILED, runLine } from '../lib/runs.mjs';
-import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
+import { git, markRunnable, POSIX_SHELL, shellPath, askTheRealDocker } from './helpers.mjs';
+
+askTheRealDocker();
 
 const made = [];
 after(() => {

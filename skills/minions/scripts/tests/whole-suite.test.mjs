@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, linkTool } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool, askTheRealDocker } from './helpers.mjs';
+
+askTheRealDocker();
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform === 'win32' && 'the script is sh';

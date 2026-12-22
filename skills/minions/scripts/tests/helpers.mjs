@@ -14,6 +14,7 @@ import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
+import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -210,7 +211,14 @@ export function git(cwd, ...args) {
 }
 
 const own = tmpDir('minions-tests-');
-process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+process.once('exit', () => {
+  const made = asksTheRealDocker ? [] : (docker?.made() ?? []);
+  if (made.length) {
+    process.exitCode = 1;
+    process.stderr.write(`this test file made a container or an image (docker ${made[0]}) while it was told that there are none: call askTheRealDocker() after its imports\n`);
+  }
+  fs.rmSync(own, { recursive: true, force: true });
+});
 process.env.SUITE_STOPS ||= own;
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
@@ -228,6 +236,17 @@ function ownHome(dir) {
 Object.assign(process.env, ownHome(path.join(own, 'user')));
 delete process.env.CLAUDE_CONFIG_DIR;
 delete process.env.T3CODE_WORKFLOWS;
+
+// a removed checkout is asked after in Docker, and in a test that is not about containers the answer is always none
+const docker = simulatedDocker(path.join(own, 'docker'));
+if (docker) process.env.PATH = [docker.dir, process.env.PATH].join(path.delimiter);
+let asksTheRealDocker = false;
+
+// a test file about containers calls this before its first test: it and every process it starts then ask the machine's own Docker
+export function askTheRealDocker() {
+  asksTheRealDocker = true;
+  process.env.PATH = withoutSimulatedDocker();
+}
 
 let template = null;
 

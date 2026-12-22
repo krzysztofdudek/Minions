@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, git, linkTool, until } from '../board.mjs';
+import { SCRIPT, withEnv, git, linkTool, until, askTheRealDocker } from '../board.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { ownerOf } from '../../lib/marks.mjs';
 
@@ -279,6 +279,8 @@ test('scripts/test.sh --program: a program of the repository runs in the same de
 const HANGS = `import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
+
+askTheRealDocker();
 test('hangs', async () => {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
   fs.writeFileSync('started.part', JSON.stringify({ run: process.env.SUITE_RUN, folder: process.env.TMPDIR, pids: [process.pid, child.pid] }));

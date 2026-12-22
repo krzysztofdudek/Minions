@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, linkTool } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool, askTheRealDocker } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
+
+askTheRealDocker();
 
 const SCRIPTS = path.resolve(path.dirname(SCRIPT), '..', '..', '..', 'scripts');
 

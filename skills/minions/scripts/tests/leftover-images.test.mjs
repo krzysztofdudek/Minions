@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { withEnv, script, wtOf, stubDocker, imageOf, git, markRunnable } from './helpers.mjs';
+import { withEnv, script, wtOf, stubDocker, imageOf, git, markRunnable, askTheRealDocker } from './helpers.mjs';
 import { ensureDevBox, notedDevBoxes } from '../lib/containers.mjs';
 import { probeBox } from '../lib/runs.mjs';
+
+askTheRealDocker();
 
 test('leftovers: the dev image of a checkout whose folder is gone goes with its container, and the image of a checkout still there stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
