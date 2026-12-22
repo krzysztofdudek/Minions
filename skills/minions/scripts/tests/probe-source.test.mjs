@@ -14,7 +14,7 @@ test('a probe whose command reads a file of the tool\'s own source is refused wh
   const r = e.run(['probe', '1', 'node -e "require(\'fs\').readFileSync(\'skills/minions/scripts/lib/gates.mjs\')"']);
   assert.equal(r.code, 1);
   assert.match(r.err, /the probe reads a file of the tool's own source \(skills\/minions\/scripts\/lib or skills\/minions\/scripts\/page\)/);
-  assert.match(r.err, /so a probe drives a command or the page instead/);
+  assert.match(r.err, /so a probe drives a command of the tool instead/);
   assert.deepEqual(e.json(['list', 'probes']).probes, []);
 }));
 

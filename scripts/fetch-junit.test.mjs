@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
-import { mergeOutcomes, reportXml } from './fetch-junit.mjs';
+import { mergeOutcomes, missingSystems, reportXml } from './fetch-junit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
 const BOARD_TOOL = fileURLToPath(new URL('../skills/minions/scripts/minions.mjs', import.meta.url));
@@ -57,6 +57,44 @@ test('a release run whose jobs of a system were skipped or are missing is refuse
     assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
   }, jobs);
 });
+
+test('a push to next and a pull request are tested on Linux with Node 22 only; a run by hand and the release run test all three systems with Node 20 and 22', () => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r/g, '');
+  assert.match(workflow, /\n  push:\n    branches: \[next, main\]\n  pull_request:\n  workflow_dispatch:\n/);
+  for (const [event, ref] of [['push', 'refs/heads/next'], ['pull_request', 'refs/pull/1/merge']]) {
+    for (const { name, runner } of startedJobs(workflow, event, ref)) {
+      assert.equal(runner, 'ubuntu-latest', name);
+      // Lawcheck needs Node 24, so the job of the repository's law is the one exception
+      assert.match(name, /^test \(ubuntu-latest, (dev container, (\d+\/\d+|state)|22, contracts|24, law)\)$/);
+    }
+  }
+  for (const [event, ref] of [['workflow_dispatch', 'refs/heads/next'], ['push', 'refs/heads/main']]) {
+    const jobs = startedJobs(workflow, event, ref);
+    for (const { name, runner } of jobs) assert.ok(name.startsWith(`test (${runner}, `), `${name} runs on ${runner}`);
+    assert.deepEqual(missingSystems(jobs), [], `${event} ${ref}`);
+  }
+});
+
+// the jobs a run starts, each matrix written out; an expression of the workflow compares the event and the ref with && and ||, so it reads as JavaScript
+function startedJobs(workflow, event, ref) {
+  const valueOf = (expression) => {
+    const js = expression.replaceAll('github.event_name', JSON.stringify(event)).replaceAll('github.ref', JSON.stringify(ref)).replaceAll('==', '===').replaceAll('!=', '!==');
+    return new Function('fromJSON', `return (${js});`)(JSON.parse);
+  };
+  return workflow.split('\njobs:\n')[1].split(/\n(?=  [\w-]+:\n)/).slice(1).flatMap((job) => {
+    const condition = /^    if: (.+)$/m.exec(job)?.[1];
+    if (condition && !valueOf(condition)) return [];
+    let jobs = [{ name: /^    name: (.+)$/m.exec(job)[1], runner: /^    runs-on: (.+)$/m.exec(job)[1] }];
+    const matrix = /^      matrix:\n((?: {8}.+\n)+)/m.exec(job)?.[1] ?? '';
+    for (const [, key, raw] of matrix.matchAll(/^ {8}(\w+): (.+)$/gm)) {
+      const expression = /^\$\{\{ (.+) \}\}$/.exec(raw)?.[1];
+      const values = expression ? valueOf(expression) : JSON.parse(raw.replace(/[a-z]+-latest/g, '"$&"'));
+      const set = (text, value) => text.replaceAll(`\${{ matrix.${key} }}`, value);
+      jobs = jobs.flatMap((j) => values.map((value) => ({ name: set(j.name, value), runner: set(j.runner, value) })));
+    }
+    return jobs.map((j) => ({ ...j, conclusion: 'success' }));
+  });
+}
 
 test('the release check never reads a run started by hand', onPosix, () => {
   withGh([{ databaseId: 41, event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }], {}, (ctx) => {

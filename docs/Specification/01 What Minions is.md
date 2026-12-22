@@ -7,7 +7,7 @@ Minions separates them:
 
 | Part | Who does it |
 |---|---|
-| Conversation with the owner | any agent session on any platform, and the board page: the **console** |
+| Conversation with the owner | any agent session on any platform: the **console** |
 | Control of the flow | the **engine**: a program, not an agent. It dispatches batches, starts agents as processes, lands work, runs checks, keeps limits and budgets |
 | Judgement | a **lead** agent raised for one decision, with a brief about that one situation |
 
@@ -52,7 +52,7 @@ It does four things:
    Nothing lands before the landing check has passed on the merged result, where the board has one; a board without one lands unchecked and says so (7.1, 7.7).
    What protects changes only with the owner's words.
 4. **It shows the state.**
-   The views, the board page and the session digest.
+   The views, the state the server gives and the session digest.
 
 What decides which things go on the board, when, and what is done outside the machine is policy.
 Policy is the owner's.
@@ -93,7 +93,7 @@ Some ways of working belong to the tool, as the way it writes does.
 Every board has them from its first command, with no decision of its own, and no board needs a rule to get them.
 
 1. **The tool's own language is English.**
-   Everything it shows and writes of its own (the page, the answers of its commands, the briefs, the cards it files, the record's own words) is English; the owner's words stay as he wrote them (6.1, 10).
+   Everything it shows and writes of its own (the answers of its commands, the briefs, the cards it files, the record's own words) is English; the owner's words stay as he wrote them (6.1, 10).
 2. **What the owner reads is in his language.**
    A card's plain line, a question to him with its context, options and reason, and the daily line are in the language he writes in on the board, whatever it is; the repository names no language for him (6.1).
 3. **Nothing is left behind.**

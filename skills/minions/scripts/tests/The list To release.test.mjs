@@ -3,19 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { withEnv, makeRepo, SCRIPT, stopByCommand, track } from './helpers.mjs';
-
-// the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
-const chromium = (() => {
-  try {
-    return createRequire(import.meta.url)('playwright').chromium;
-  } catch {
-    return null;
-  }
-})();
-const skip = chromium ? false : 'Playwright is not installed here';
+import { makeHub } from '../lib/hub.mjs';
+import { listenFree } from '../lib/server.mjs';
+import { withEnv, makeRepo } from './helpers.mjs';
 
 const LETTER = `Dear Anna,\n\n  the price is 12.50 <net>.\n${'It holds for every size we sell, until the end of the year. '.repeat(12)}\nJan\n`;
 
@@ -30,19 +20,6 @@ function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
     req.on('error', reject);
     if (body != null) req.write(body);
     req.end();
-  });
-}
-
-function startHub(e) {
-  const child = track(spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.base, env: e.env() }));
-  return new Promise((resolve, reject) => {
-    let out = '';
-    child.stdout.on('data', (d) => {
-      out += d;
-      const m = out.match(/^(http:\/\/\S+)\n/m);
-      if (m) resolve({ child, url: m[1] });
-    });
-    child.on('close', (code) => reject(new Error(`hub ended with ${code}: ${out}`)));
   });
 }
 
@@ -74,11 +51,11 @@ const events = (at, name) => {
 
 test('the hub lists what goes out from every board in one place with its full text and stage, and the owner agrees or turns down each there; a yes or a no to a text that changed meanwhile is refused', withEnv({ git: false }, async (e) => {
   const at = boards(e);
-  const { child, url } = await startHub(e);
+  const hub = makeHub({ env: e.env(), syncEvery: 0 });
+  const url = `http://127.0.0.1:${await listenFree(hub.server, '127.0.0.1', 0)}/`;
   try {
     const state = async () => JSON.parse((await raw(url, { path: '/state' })).body);
-    const token = (await raw(url)).body.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
-    const headers = { 'content-type': 'application/json', 'x-minions-token': token, origin: new URL(url).origin };
+    const headers = { 'content-type': 'application/json', 'x-minions-token': hub.token, origin: new URL(url).origin };
     const act = async (body, more = {}) => raw(url, { method: 'POST', path: '/act', headers: { ...headers, ...more }, body: JSON.stringify(body) });
     const answer = async (...a) => { const r = await act(...a); return { status: r.status, ...JSON.parse(r.body) }; };
 
@@ -123,70 +100,7 @@ test('the hub lists what goes out from every board in one place with its full te
     assert.deepEqual((await state()).release.map((x) => [x.boardName, x.label, x.stage]).sort(), [['alpha', 'O1', 'agreed'], ['beta', 'O2', 'out']]);
     assert.equal((await answer({ do: 'turn-down', board: key('beta'), item: 'O2', read: one(release, 'beta', 'O2').read })).ok, false, 'what is out stays out');
   } finally {
-    await stopByCommand(e, child, ['hub', '--stop'], { cwd: e.base });
-  }
-}));
-
-test('on the list To release a text changed since the owner read it is shown anew and takes his answer only after he read it again', { skip, timeout: 240000 }, withEnv({ git: false }, async (e) => {
-  const at = boards(e);
-  const { child, url } = await startHub(e);
-  const browser = await chromium.launch();
-  try {
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-      const page = await browser.newPage({ viewport });
-      const errors = [];
-      page.on('pageerror', (x) => errors.push(String(x.stack || x)));
-      await page.goto(url);
-      await page.click('[data-k="to-release"]');
-      await page.waitForSelector('.item[data-stage="waits"]');
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      assert.ok(wide <= 0, `${viewport.width}: nothing is wider than the screen`);
-      const wrong = await page.evaluate(() => [...document.querySelectorAll('.ltext')].filter((x) => x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1).length);
-      assert.equal(wrong, 0, 'every text is whole');
-      assert.deepEqual(errors, []);
-      await page.close();
-    }
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    const sent = [];
-    page.on('request', (r) => { if (r.method() !== 'GET') sent.push(JSON.parse(r.postData())); });
-    await page.goto(`${url}#/release`);
-    const item = (name, label) => `.item[data-item^="${name}-"][data-item$="/${label}"]`;
-    const letter = item('alpha', 'O1');
-    await page.waitForSelector(letter);
-    assert.equal(await page.textContent(`${letter} .ltext`), LETTER);
-    assert.equal(await page.locator('.item').count(), 3, 'what is out stands folded');
-    await page.click('[data-k="fold-released"]');
-    assert.match(await page.textContent(item('beta', 'O2')), /out.*We open at nine\..*Out:.*https:\/\/board\.example\/7/s);
-
-    // a change that reaches the page while his question is open: the text he pressed on is the one his yes names
-    await page.click(`${letter} [data-act="relagree"]`);
-    assert.equal(await page.textContent('#layer .ltext'), LETTER);
-    const before = events(at, 'alpha').length;
-    e.ok(['duty', 'edit', 'O1', 'the price is 13'], at('alpha'));
-    await page.click('[data-k="confirm-yes"]');
-    await page.waitForFunction(() => /the text changed since you read it/.test(document.querySelector('#toast-t').textContent));
-    await page.waitForSelector(`${letter} .changed`);
-    assert.equal(await page.textContent(`${letter} .ltext`), 'the price is 13');
-    assert.equal(events(at, 'alpha').length, before + 1, 'only the change is recorded');
-    assert.equal(await page.locator(`${letter} [data-act="relagree"], ${letter} [data-act="reldown"]`).count(), 0, 'no answer before he read it again');
-
-    await page.click(`${letter} [data-act="relread"]`);
-    await page.click(`${letter} [data-act="relagree"]`);
-    await page.click('[data-k="confirm-no"]');
-    assert.equal(sent.length, 1, 'Cancel sends nothing');
-    await page.click(`${letter} [data-act="relagree"]`);
-    await page.click('[data-k="confirm-yes"]');
-    await page.waitForSelector(`${letter}[data-stage="agreed"]`);
-
-    const shop = item('alpha', 'O2');
-    await page.click(`${shop} [data-act="reldown"]`);
-    await page.fill('#rel-why', 'we are open after all');
-    await page.click('[data-k="confirm-yes"]');
-    await page.waitForSelector(shop, { state: 'detached' });
-    assert.deepEqual(events(at, 'alpha').slice(-2).map((x) => [x.do, x.by, x.words]), [['duty.agree', 'owner', 'Agree'], ['duty.skip', 'owner', 'we are open after all']]);
-    await page.waitForFunction(() => document.querySelector('#h1').textContent === 'No text waits for your yes');
-  } finally {
-    await browser.close();
-    await stopByCommand(e, child, ['hub', '--stop'], { cwd: e.base });
+    hub.server.closeAllConnections?.();
+    await new Promise((r) => hub.server.close(r));
   }
 }));
