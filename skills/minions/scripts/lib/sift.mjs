@@ -7,6 +7,7 @@ import { parseLabel } from './ids.mjs';
 import { criterionText } from './input.mjs';
 import { oneRef } from './refs.mjs';
 import { candidatesOf, candidateCriteria } from './candidates.mjs';
+import { targetOf } from './batches.mjs';
 import { placesOf } from './places.mjs';
 import { unreadText } from './history.mjs';
 import { changedSinceAgreed } from './state.mjs';
@@ -375,11 +376,11 @@ export function siftSource(ctx, ref) {
 
 export function siftCode(ctx, r) {
   const b = ctx.board();
-  const { files: places, unread } = placesOf(ctx, r);
+  const { files: places, unread, doubt } = placesOf(ctx, r);
   if (unread) return { read: 0, places: places.length, unread, events: [] };
   const dir = ctx.repoDir(r.repo ?? null, { quiet: true });
-  const branch = b.branchOf(r.repo ?? null);
-  if (!places.length || !dir || !branch) return { read: 0, places: places.length, events: [] };
+  const target = targetOf(b, r.repo ?? null);
+  if (!places.length || !dir || !target.branch) return { read: 0, places: places.length, doubt, events: [] };
   const promises = r.criteria.length ? r.criteria.map((k, i) => [`c${i + 1}`, criterionText(k)]) : [['title', r.title]];
   const questions = Object.fromEntries(promises.map(([id, text]) => [id, {
     type: 'choice',
@@ -389,11 +390,11 @@ export function siftCode(ctx, r) {
   const run = randomUUID().slice(0, 8);
   const events = [];
   for (const file of places) {
-    const shown = git(dir, ['show', `${branch}:${file}`], { allowFail: true, raw: true });
+    const shown = git(dir, ['show', `${target.ref}:${file}`], { allowFail: true, raw: true });
     if (!shown.ok || !shown.out || shown.out.length > FILE_BYTES || shown.out.includes('\0')) continue;
-    events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${branch} holds it:\n${shown.out}`, questions, extra: { file, run } }));
+    events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${target.name} holds it:\n${shown.out}`, questions, extra: { file, run } }));
   }
-  return { read: events.length, places: places.length, events };
+  return { read: events.length, places: places.length, doubt, events };
 }
 
 const HOME_BRANCHES = 80;
@@ -1020,10 +1021,12 @@ export function cmdSift(ctx) {
     if (c.kind === 'requirement' && !c.beyond && !c.argues) {
       const got = siftCode(ctx, c);
       if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.unread, ' of its cards')}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+      if (!got.places && got.doubt) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.doubt)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
-      if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${b.branchOf(c.repo ?? null)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+      if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${targetOf(b, c.repo ?? null).name}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       const nb = ctx.board();
       ctx.out(`sifted, requirement ${c.no}: read against ${plural(got.read, 'file')} of its ${plural(got.places, 'place')} in code (${tokensText({ tokens: sumTokens(got.events) })} in ${plural(got.read, 'call')}; ${NOT_PROOF})`);
+      if (got.doubt) ctx.out(`  its places may be incomplete: ${got.doubt}`);
       for (const t of codeTexts(nb, c, got.events)) ctx.out(`  ${t}`);
       return { sifted: siftedJson(nb, c.id) };
     }

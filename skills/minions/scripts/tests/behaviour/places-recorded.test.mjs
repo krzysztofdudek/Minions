@@ -103,38 +103,91 @@ test('a card landed with land --here and not yet looked at adds none of its file
 const LINES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const linesWith = (at, text) => LINES.map((l, i) => (i === at ? text : l)).join('\n').concat('\n');
 
-// a requirement and a card that brings the code of the repository shop to it; the landing check is red with first.mjs and no second.mjs, until the folder `open` is made
-function shopBoard(e, join = 'merge') {
+// A requirement and a card that brings the code of the repository shop to it. The landing check is red with first.mjs and no second.mjs, until the folder `open` is made.
+// With `pr` the shop delivers by pull requests: the forge moves the target, and nobody brings the shop's own main up to it.
+function shopBoard(e, { join = 'merge', pr = false } = {}) {
   const shop = makeRepo(path.join(e.base, 'shop'));
   commitFile(shop, 'both.mjs', linesWith(-1), 'Start the shop');
+  const w = { e, shop, join, before: git(shop, 'rev-parse', 'HEAD'), forge: null };
+  if (pr) {
+    const origin = path.join(e.base, 'origin.git');
+    git(e.base, 'clone', '-q', '--bare', shop, origin);
+    git(shop, 'remote', 'add', 'origin', origin);
+    git(shop, 'fetch', '-q', 'origin');
+    w.forge = path.join(e.base, 'forge');
+    cloneRepo(origin, w.forge);
+  }
   e.board('the goal', e.passing(script(e, 'gate.mjs', `import fs from 'node:fs';\nprocess.exit(!fs.existsSync(${JSON.stringify(path.join(e.base, 'open'))}) && fs.existsSync('first.mjs') && !fs.existsSync('second.mjs') ? 1 : 0);\n`)));
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['repo', 'add', 'shop', shop]);
-  if (join !== 'merge') e.ok(['set', 'land.join.shop', join, '--words', 'w']);
-  const leaf = e.leaf('invoices show the tax', '[see] an invoice shows the tax');
-  const card = cardOf(e, leaf);
-  return { e, shop, before: git(shop, 'rev-parse', 'HEAD'), leaf, card };
+  if (pr) e.ok(['set', 'deliver.shop', 'pr', '--words', 'w']);
+  else if (join !== 'merge') e.ok(['set', 'land.join.shop', join, '--words', 'w']);
+  w.leaf = e.leaf('invoices show the tax', '[see] an invoice shows the tax');
+  w.card = cardOf(e, w.leaf);
+  return w;
 }
 
 const cardOf = (e, leaf) => Number(e.ok(['add', '--under', `${leaf}.1`, '--again', '--repo', 'shop', '--words', 'do it']).match(/^(\d+) /m)[1]);
-const start = (w, card = w.card) => wtOf(w.e.ok(['dispatch', String(card)]));
-const report = (w, wt, card = w.card, batch = 'B1') => w.e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'x' } } }) });
+// a card's batch and its checkout; w.batch is the batch started last
+const start = (w, card = w.card) => {
+  const out = w.e.ok(['dispatch', String(card)]);
+  w.batch = out.match(/^(B\d+) open: /m)[1];
+  return wtOf(out);
+};
+const report = (w, wt, card = w.card, batch = w.batch) => w.e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'x' } } }) });
 const see = (w, card = w.card) => w.e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
 const branchOf = (wt) => git(wt, 'branch', '--show-current');
 
-function land(w, batch = 'B1') {
-  const out = w.e.ok(['land', batch]);
+function pushed(w) {
+  git(w.forge, 'push', '-q', 'origin', 'main');
+  git(w.shop, 'fetch', '-q', 'origin');
+}
+
+// somebody merges the branch as it stands into the target, past the board
+function mergeByHand(w, wt, how = '--no-ff') {
+  if (w.forge) git(w.forge, 'fetch', '-q', w.shop, branchOf(wt));
+  git(w.forge ?? w.shop, 'merge', '-q', how, '--no-edit', w.forge ? 'FETCH_HEAD' : branchOf(wt));
+  if (w.forge) pushed(w);
+}
+
+function changeByOther(w, ...change) {
+  commitFile(w.forge ?? w.shop, ...change);
+  if (w.forge) pushed(w);
+}
+
+// the forge joins the pull request to the target the way w.join says; it gives the commit that has the whole of it
+function forgeJoins(w, wt) {
+  const base = git(w.forge, 'rev-parse', 'HEAD');
+  git(w.forge, 'fetch', '-q', w.shop, branchOf(wt));
+  if (w.join === 'merge') git(w.forge, 'merge', '-q', '--no-ff', '--no-edit', 'FETCH_HEAD');
+  if (w.join === 'ff') for (const c of git(w.forge, 'rev-list', '--reverse', `${base}..FETCH_HEAD`).split('\n')) git(w.forge, 'cherry-pick', c);
+  if (w.join === 'squash') {
+    git(w.forge, 'merge', '-q', '--squash', 'FETCH_HEAD');
+    git(w.forge, 'commit', '-q', '-m', 'The pull request');
+  }
+  pushed(w);
+  return git(w.forge, 'rev-parse', 'HEAD');
+}
+
+function land(w, wt = null, batch = w.batch) {
+  let named = [];
+  if (w.forge && wt) {
+    w.e.ok(['land', batch]);
+    const commit = forgeJoins(w, wt);
+    if (w.join !== 'merge') named = ['--commit', commit];
+  }
+  const out = w.e.ok(['land', batch, ...named]);
   assert.equal(w.e.thing(batch).state, 'landed', out);
 }
 
-// two commits, one of them on a file whose other line main changes after the report
+// two commits, one of them on a file whose other line somebody else changes on the target after the report
 function twoCommits(w) {
   const wt = start(w);
   commitFile(wt, 'clean.mjs', '1\n', 'Show the tax');
   commitFile(wt, 'both.mjs', linesWith(5, 'the tax'), 'Total the invoice');
   report(w, wt);
-  commitFile(w.shop, 'both.mjs', linesWith(0, 'of somebody else'), 'Change the first line');
-  land(w);
+  changeByOther(w, 'both.mjs', linesWith(0, 'of somebody else'), 'Change the first line');
+  land(w, wt);
   return ['both.mjs', 'clean.mjs'];
 }
 
@@ -145,13 +198,14 @@ const WAYS = {
   'merged by hand before its report': (w) => {
     const wt = start(w);
     commitFile(wt, 'clean.mjs', '1\n', 'Show the tax');
-    git(w.shop, 'merge', '-q', '--no-ff', '--no-edit', branchOf(wt));
+    mergeByHand(w, wt);
     report(w, wt);
     land(w);
     return ['clean.mjs'];
   },
   'landed with land --here': (w) => {
     commitFile(w.shop, 'clean.mjs', '1\n', 'Show the tax');
+    if (w.forge) git(w.shop, 'push', '-q', 'origin', 'main');
     w.e.ok(['land', '--here', String(w.card), '--since', w.before]);
     return ['clean.mjs'];
   },
@@ -159,12 +213,12 @@ const WAYS = {
     const wt = start(w);
     commitFile(wt, 'first.mjs', '1\n', 'Show the tax');
     report(w, wt);
-    w.e.run(['land', 'B1']);
-    assert.equal(w.e.thing('B1').state, 'back');
-    git(w.shop, 'merge', '-q', '--no-ff', '--no-edit', branchOf(wt));
+    w.e.run(['land', w.batch]);
+    assert.equal(w.e.thing(w.batch).state, 'back');
+    mergeByHand(w, wt);
     commitFile(wt, 'second.mjs', '1\n', 'Total the invoice');
     report(w, wt);
-    land(w);
+    land(w, wt);
     return ['first.mjs', 'second.mjs'];
   },
 };
@@ -173,10 +227,93 @@ const JOINS = { 'rebased onto a target that changed the same file': 'ff', squash
 // each row asks show, impact and outside with everything there, with a commit gone, below the edge of a shallow clone, with no checkout, and with git killed
 for (const [way, work] of Object.entries(WAYS)) {
   test(`work ${way}: its places are exactly the files its commits changed, and unread with the reason where git cannot read them`, withEnv({}, (e) => {
-    const w = shopBoard(e, JOINS[way]);
+    const w = shopBoard(e, { join: JOINS[way] });
     w.files = work(w);
     see(w);
     readTable(w);
+  }));
+
+  // the second card was dispatched before the work landed; its worker took the target over and found the work done
+  test(`work ${way}, and a second card of the requirement that brought no commit: the places are those of the first card, whole where git reads them`, withEnv({}, (e) => {
+    const w = shopBoard(e, { join: JOINS[way] });
+    const second = cardOf(e, w.leaf);
+    const wt = start(w, second);
+    const batch = w.batch;
+    w.files = work(w);
+    see(w);
+    // fast-forwarded over a commit somebody made on the target by hand, the branch would look as if that commit were its own
+    git(wt, 'merge', '-q', w.files.includes('both.mjs') ? '--no-ff' : '--ff-only', '--no-edit', 'main');
+    report(w, wt, second, batch);
+    land(w, null, batch);
+    see(w, second);
+    readTable(w);
+  }));
+
+  test(`work ${way}, delivered by a pull request while the local branch stays behind: its places are read at the target on the remote`, withEnv({}, (e) => {
+    const w = shopBoard(e, { join: JOINS[way], pr: true });
+    w.files = work(w);
+    see(w);
+    readTable(w);
+  }));
+}
+
+test('a card landed over a commit that the record keeps for another card leaves the places of their requirement whole and the count of unclaimed files measured', withEnv({}, (e) => {
+  const { leaf, card } = setUp(e);
+  const other = Number(e.ok(['add', '--under', `${leaf}.1`, '--again', '--words', 'do it']).match(/^(\d+) /m)[1]);
+  const since = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'src/tax.mjs', 'export const rate = 0.23;\n', 'Show the tax');
+  for (const no of [card, other]) {
+    e.ok(['land', '--here', String(no), '--since', since]);
+    e.ok(['see', String(no), '--note', 'looked', '--by', 'tester']);
+    assert.deepEqual(e.thing(leaf).places, { files: ['src/tax.mjs'], cards: [card] });
+    assert.equal(typeof e.json(['outside']).totals.code, 'number');
+  }
+}));
+
+test('a commit of a batch that never landed, merged on the forge, is among the places and the lines of its requirement while the local branch is behind the target', withEnv({}, (e) => {
+  const w = shopBoard(e, { pr: true });
+  const wt = start(w);
+  commitFile(wt, 'first.mjs', '1\n', 'Show the tax');
+  report(w, wt);
+  mergeByHand(w, wt);
+  e.ok(['cancel', w.batch, '--why', 'begun again']);
+  const again = start(w);
+  git(again, 'merge', '-q', '--ff-only', 'origin/main');
+  commitFile(again, 'second.mjs', '1\n', 'Total the invoice');
+  report(w, again);
+  land(w, again);
+  see(w);
+  assert.equal(git(w.shop, 'rev-parse', 'main'), w.before, 'nobody brought the local branch up to the target');
+  assert.deepEqual(e.thing(w.leaf).places, { files: ['first.mjs', 'second.mjs'], cards: [w.card] });
+}));
+
+for (const [name, more] of [['alone', false], ['with later commits of the branch', true]]) {
+  test(`work fast-forwarded by hand before any report, ${name}: the places say which commit the record names no card for, and are never shown as whole or as none`, withEnv({}, (e) => {
+    const w = shopBoard(e);
+    fs.mkdirSync(path.join(e.base, 'open'));
+    const wt = start(w);
+    const sha = commitFile(wt, 'first.mjs', '1\n', 'Show the tax').slice(0, 7);
+    mergeByHand(w, wt, '--ff-only');
+    if (more) commitFile(wt, 'second.mjs', '1\n', 'Total the invoice');
+    report(w, wt);
+    land(w);
+    see(w);
+    const why = `the record names no card for the commit ${sha} on the branch of B1`;
+    const { places } = e.thing(w.leaf);
+    assert.deepEqual(places, { files: more ? ['second.mjs'] : [], cards: more ? [w.card] : [], doubt: why });
+    const line = more ? `places may be incomplete: ${why}` : `places: unread, ${why}`;
+    assert.ok(e.ok(['show', String(w.leaf)]).split('\n').includes(line));
+    for (const no of [w.leaf, w.card]) assert.ok(e.ok(['impact', String(no)]).split('\n').includes(`  ${line}`), `impact ${no}`);
+    assert.match(e.ok(['impact', 'file:first.mjs', '--repo', 'shop']), new RegExp(`^requirements that have it among their places: none seen, but one may have it: ${why}$`, 'm'));
+    const outside = e.ok(['outside', '--repo', 'shop']);
+    assert.match(outside, /^not in the tree.* · \d+ files? no requirement claims?$/m, 'the count stays');
+    assert.ok(outside.split('\n').includes(`code: a requirement may hold some of the files listed: ${why}`));
+    // the card that gets the commit later ends the doubt
+    if (more) return;
+    const next = cardOf(e, w.leaf);
+    e.ok(['land', '--here', String(next), '--since', w.before]);
+    see(w, next);
+    assert.deepEqual(e.thing(w.leaf).places, { files: ['first.mjs'], cards: [next] });
   }));
 }
 
@@ -208,8 +345,8 @@ test('a revert takes back the places the landing brought and leaves those that s
   const wt = start(w);
   commitFile(wt, 'second.mjs', '2\n', 'Total the invoice again');
   commitFile(wt, 'third.mjs', '1\n', 'Print the invoice');
-  report(w, wt, w.card, 'B2');
-  land(w, 'B2');
+  report(w, wt);
+  land(w);
   see(w);
   assert.deepEqual(e.thing(w.leaf).places.files, ['first.mjs', 'second.mjs', 'third.mjs']);
 }));
@@ -223,8 +360,8 @@ test('work merged by hand from a batch that never landed counts among the places
   e.ok(['cancel', 'B1', '--why', 'begun again']);
   const again = start(w);
   commitFile(again, 'second.mjs', '1\n', 'Total the invoice');
-  report(w, again, w.card, 'B2');
-  land(w, 'B2');
+  report(w, again);
+  land(w);
   see(w);
   assert.deepEqual(e.thing(w.leaf).places.files, ['first.mjs', 'second.mjs']);
 }));

@@ -1,19 +1,24 @@
+import { targetOf } from './batches.mjs';
 import { isMatter } from './door.mjs';
-import { History, notKept } from './history.mjs';
-import { standing, keptCommits } from './traces.mjs';
+import { History, notKept, notNamed } from './history.mjs';
+import { standing, keptCommits, servesOf } from './traces.mjs';
 
 // The places of requirements in the code: the files changed by the commits of the cards that delivered them. Which commits those are is standing's answer
 // (traces.mjs), what they changed is the reader's (history.mjs), and every command that shows, counts or passes on places asks here.
 
+// the history of a repository's target, read where its landings are found: with `deliver pr` that is the branch on the remote, which the local one can be behind
+export function targetHistory(ctx, repo = null) {
+  return new History(ctx.repoDir(repo ?? null, { quiet: true }), repo, targetOf(ctx.board(), repo ?? null).ref);
+}
+
 // With `subjects`, a card of a landing that kept no commits has those whose subject starts with its number, or has it after a "; "; without, only the record is read.
-// `at` is the revision the history is read at, in place of the target's branch.
-export function placesReader(ctx, { subjects = true, at = null } = {}) {
+export function placesReader(ctx, { subjects = true } = {}) {
   const b = ctx.board();
   const histories = new Map();
   const works = new Map();
   const history = (repo) => {
     const key = repo ?? null;
-    if (!histories.has(key)) histories.set(key, new History(ctx.repoDir(key, { quiet: true }), key, at ?? b.branchOf(key)));
+    if (!histories.has(key)) histories.set(key, targetHistory(ctx, key));
     return histories.get(key);
   };
   const workOf = (c) => {
@@ -27,16 +32,19 @@ export function placesReader(ctx, { subjects = true, at = null } = {}) {
     history,
     deliverers: (r) => delivered().get(r.id) ?? [],
     ofRequirement: (r) => reader.ofCards(reader.deliverers(r)),
-    // the files the cards changed, the commits that changed them, and why some are unread
+    // The files the cards changed, the commits that changed them, and why some are unread. A card with no commit of its own brought nothing, and that is known;
+    // `doubt` says which commits the record names no card for, so that these files may not be all.
     ofCards(cards) {
       const files = new Set();
       const commits = new Set();
       const read = [];
       const unreadCards = [];
       let unread = null;
+      let doubt = null;
       for (const c of cards) {
         const w = workOf(c);
         if (!w) continue;
+        doubt ??= w.doubt;
         w.commits.forEach((s) => commits.add(s));
         if (w.why) {
           unread ??= w.why;
@@ -47,18 +55,20 @@ export function placesReader(ctx, { subjects = true, at = null } = {}) {
         w.files.forEach((f) => files.add(f));
       }
       const byNumber = (x, y) => x - y;
-      return { files: [...files].sort(), cards: read.sort(byNumber), commits: [...commits], ...(unread ? { unread, unreadCards: unreadCards.sort(byNumber) } : {}) };
+      return { files: [...files].sort(), cards: read.sort(byNumber), commits: [...commits], ...(unread ? { unread, unreadCards: unreadCards.sort(byNumber) } : {}), ...(doubt ? { doubt } : {}) };
     },
-    // every file of a repository that a requirement has among its places, with the requirements that have it, the nearest to the card first; `unread` on the map
-    // says why some are not known
+    // every file of a repository that a requirement has among its places, with the requirements that have it, the nearest to the card first; `unread` and
+    // `doubt` on the map say why some are not known
     byFile(repo) {
       const out = new Map();
       out.unread = null;
+      out.doubt = null;
       for (const [id, cards] of delivered()) {
         const r = b.cards.get(id);
         if (r?.kind !== 'requirement' || !r.accepted || r.mark) continue;
         const own = reader.ofCards(cards.filter((c) => (c.repo ?? null) === (repo ?? null)));
         out.unread ??= own.unread ?? null;
+        out.doubt ??= own.doubt ?? null;
         for (const f of own.files) {
           if (!out.has(f)) out.set(f, new Set());
           out.get(f).add(id);
@@ -91,13 +101,16 @@ function deliverersOf(b) {
 // for each card of a repository its commits on the target, the files they changed, whether any was read, and why some are unread
 function workByCard(b, repo, h, subjects) {
   const out = new Map();
-  const at = (id) => out.get(id) ?? out.set(id, { commits: new Set(), files: new Set(), read: false, why: null }).get(id);
+  const at = (id) => out.get(id) ?? out.set(id, { commits: new Set(), files: new Set(), read: false, why: null, doubt: null }).get(id);
   const unkept = [];
+  const named = new Set([...b.batches.values()].flatMap((x) => [...servesOf(x).keys()]));
   for (const x of b.batches.values()) {
     if ((x.repo ?? null) !== repo) continue;
     const { on, untold } = standing(x, h);
     for (const [sha, ids] of on) for (const id of ids) at(id).commits.add(sha);
     for (const [id, why] of untold) at(id).why ??= why;
+    const loose = x.reverted ? [] : (x.landed?.unnamed ?? []).filter((sha) => !named.has(sha));
+    if (loose.length) for (const id of x.active) at(id).doubt ??= notNamed(x, loose);
     if (x.landed?.commit && !x.reverted && !keptCommits(x)) unkept.push(x);
   }
   const files = h.files([...out.values()].flatMap((w) => [...w.commits]));

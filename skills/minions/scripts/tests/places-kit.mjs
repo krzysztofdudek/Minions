@@ -26,27 +26,34 @@ export function withGit(patterns, lines, act) {
 
 export const KILLED = 'kill -9 $$';
 
-// what no branch but main holds goes out of the repository
+const REMOTE = 'refs/remotes/origin/main';
+const KEPT = new Set(['refs/heads/main', REMOTE]);
+const hasRemote = (dir) => git(dir, 'for-each-ref', '--format=%(refname)').split('\n').includes(REMOTE);
+
+// what neither main nor the remote's main holds goes out of the repository
 export function prune(dir) {
   git(dir, 'worktree', 'prune');
-  for (const ref of git(dir, 'for-each-ref', '--format=%(refname)').split('\n')) if (ref !== 'refs/heads/main') git(dir, 'update-ref', '-d', ref);
+  for (const ref of git(dir, 'for-each-ref', '--format=%(refname)').split('\n')) if (!KEPT.has(ref)) git(dir, 'update-ref', '--no-deref', '-d', ref);
   fs.rmSync(path.join(dir, '.git', 'ORIG_HEAD'), { force: true });
   git(dir, 'reflog', 'expire', '--expire=now', '--all');
   git(dir, 'gc', '-q', '--prune=now');
 }
 
-// the clone holds the last commit of main and nothing below it
+// the clone holds the last commit of the target and nothing below it
 export function cutShallow(dir) {
+  const remote = hasRemote(dir);
+  if (remote) git(dir, 'reset', '-q', '--hard', REMOTE);
   fs.writeFileSync(path.join(dir, 'later.mjs'), '1\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'Later work');
+  if (remote) git(dir, 'update-ref', REMOTE, 'HEAD');
   fs.writeFileSync(path.join(dir, '.git', 'shallow'), `${git(dir, 'rev-parse', 'HEAD')}\n`);
   prune(dir);
 }
 
 // the repository is put back after each
 export const CANNOT_READ = {
-  'a commit gone': { reason: /fatal: |the record kept no commits/, during: (w, act) => { git(w.shop, 'reset', '-q', '--hard', w.before); prune(w.shop); act(); } },
+  'a commit gone': { reason: /fatal: |the record kept no commits/, during: (w, act) => { git(w.shop, 'reset', '-q', '--hard', w.before); if (hasRemote(w.shop)) git(w.shop, 'update-ref', REMOTE, w.before); prune(w.shop); act(); } },
   'below the edge of a shallow clone': { reason: /shallow|fatal: bad object/, during: (w, act) => { cutShallow(w.shop); act(); } },
   'no checkout of the named repository': { reason: /there is no checkout of shop on this machine/, during: (w, act) => { fs.rmSync(w.shop, { recursive: true }); act(); } },
   'git killed': { reason: /git [a-z-]+ gave no answer: it was stopped or could not start|the record kept no commits/, posix: true, during: (w, act) => withGit(['log', 'rev-list'], KILLED, act) },

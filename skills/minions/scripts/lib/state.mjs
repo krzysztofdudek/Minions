@@ -4357,7 +4357,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, stood: e.stood && typeof e.stood === 'object' ? e.stood : null, untold: e.untold && typeof e.untold === 'object' ? e.untold : null, served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, stood: e.stood && typeof e.stood === 'object' ? e.stood : null, untold: e.untold && typeof e.untold === 'object' ? e.untold : null, unnamed: Array.isArray(e.unnamed) ? e.unnamed : [], served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
     batch.landing = null;
     if (!e.result) targetMoved(b, e);
     for (const r of Array.isArray(e.renames) ? e.renames : []) {
@@ -4449,6 +4449,7 @@ const HANDLERS = {
       each(x, ['base', 'tip', 'onTip']);
       each(x.landed, ['commit', 'checked', 'tip', 'from']);
       for (const k of ['commits', 'stood']) if (x.landed?.[k]) x.landed[k] = lists(x.landed[k]);
+      if (x.landed) x.landed.unnamed = x.landed.unnamed.map(to);
       each(x.reverted, ['commit', 'checked']);
       each(x.green, ['commit', 'target', 'tip']);
       for (const r of x.reports) {

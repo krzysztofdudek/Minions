@@ -25,6 +25,8 @@ const RECORD = 'the record ';
 export const notKept = (batch, more = '') => `${RECORD}kept no commits of the landing of B${batch.no}${more}`;
 export const notTold = (batch, sha) => `${RECORD}does not say which card the commit ${sha.slice(0, 7)} of the landing of B${batch.no} serves`;
 
+export const notNamed = (batch, shas) => `${RECORD}names no card for ${shas.length === 1 ? 'the commit' : 'the commits'} ${shas.map((s) => s.slice(0, 7)).join(' ')} on the branch of B${batch.no}`;
+
 // why something is unread, as it is printed
 export function unreadText(why, of = '') {
   return why.startsWith(RECORD) ? `unread, ${why}` : `unread, git could not read the commits${of}: ${why}`;

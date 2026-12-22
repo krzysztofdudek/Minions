@@ -10,7 +10,7 @@ import { sameLine } from './state.mjs';
 import { treeIndex } from './tree.mjs';
 import { meets, canBack, measuredBy } from './backing.mjs';
 import { isTestFile } from './served.mjs';
-import { History, askGit, unreadText } from './history.mjs';
+import { askGit, unreadText } from './history.mjs';
 import { placesReader } from './places.mjs';
 import { WORDS } from './sources.mjs';
 
@@ -156,7 +156,8 @@ export function outsideTree(ctx, { repo = null, sources = (repo ?? null) === nul
   const b = ctx.board();
   const m = ctx.m ?? 'minions';
   const d = ctx.repoDir(repo ?? null, { quiet: true });
-  const tip = new History(d, repo, b.branchOf(repo ?? null)).tip();
+  const reader = placesReader(ctx);
+  const tip = reader.history(repo).tip();
   const at = tip.sha ?? null;
   const cuts = cutsOf(b);
   const holdMap = b.outsideHeld ?? new Map();
@@ -177,7 +178,6 @@ export function outsideTree(ctx, { repo = null, sources = (repo ?? null) === nul
       for (const l of s.lines) if (UNDECIDED.has(l.state)) put(kind, lineKey(ref, l.text), `${ref}#${l.no}`, l.text, branch, { state: l.state });
     }
   }
-  const reader = placesReader(ctx, { at });
   let places = null;
   const placesNow = () => (places ??= at ? reader.byFile(repo ?? null) : new Map());
   const run = lastWholeRun(b, repo);
@@ -202,7 +202,7 @@ export function outsideTree(ctx, { repo = null, sources = (repo ?? null) === nul
   }
   const tree = at ? reader.history(repo ?? null).tree() : { why: tip.why };
   const claimed = placesNow();
-  const code = { measured: !tree.why && !claimed.unread, unread: tree.why ?? claimed.unread ?? null, files: !!tree.files };
+  const code = { measured: !tree.why && !claimed.unread, unread: tree.why ?? claimed.unread ?? null, doubt: claimed.doubt ?? null, files: !!tree.files };
   for (const f of (tree.files ?? []).filter((x) => !isTestFile(x)).sort()) {
     if (claimed.has(f) || held.has(`code:${f}`)) continue;
     const near = f.includes('/') ? f.slice(0, f.lastIndexOf('/') + 1) : null;
@@ -259,8 +259,9 @@ export function totals(o) {
   return out;
 }
 
-// why the files no requirement claims are not counted
+// why the files no requirement claims are not counted, or which work may hold some of them
 export function codeUnreadLine(o) {
+  if (o.code.measured) return o.code.doubt && o.entries.some((e) => e.kind === 'code') ? `code: a requirement may hold some of the files listed: ${o.code.doubt}` : null;
   const listed = o.entries.some((e) => e.kind === 'code') ? '; a file listed here may be held by a requirement' : '';
   const branch = o.entries.some((e) => e.kind === 'test') ? '; a test may stand in no branch because of it' : '';
   return o.code.files ? `code: ${NOT_MEASURED}, places of requirements are ${unreadText(o.code.unread)}${listed}${branch}` : `code: ${NOT_MEASURED}, the files of the target are unread: ${o.code.unread}${branch}`;
@@ -299,12 +300,12 @@ export function cmdOutside(ctx) {
     rows = rows.filter((r) => r.branch && String(r.branch.no) === String(c.no));
   }
   const byHandle = new Map(o.entries.map((e) => [e.handle, e]));
-  if (ctx.json) return { rev: o.rev, tests: o.tests, surface: o.surface, ...(o.code.measured ? {} : { code: o.code }), totals: totals(o), branches: rows.map((r) => ({ branch: r.branch, counts: r.counts, entries: r.entries.map((h) => entryJson(b, byHandle.get(h))) })) };
+  if (ctx.json) return { rev: o.rev, tests: o.tests, surface: o.surface, ...(o.code.measured && !o.code.doubt ? {} : { code: o.code }), totals: totals(o), branches: rows.map((r) => ({ branch: r.branch, counts: r.counts, entries: r.entries.map((h) => entryJson(b, byHandle.get(h))) })) };
   ctx.out(`not in the tree${o.rev ? ` at ${o.rev.slice(0, 7)}` : ''}: ${countsText(totals(o))}`);
   if (!o.tests.measured) ctx.out(`tests: ${NOT_MEASURED}, no whole run of a check that reads each test's outcome on the target`);
   if (o.tests.unread) ctx.out(`tests: git could not find their files, so none is placed in a branch: ${o.tests.unread}`);
   if (!o.surface.measured) ctx.out(`surface: ${NOT_MEASURED}, ${o.surface.why}`);
-  if (!o.code.measured) ctx.out(codeUnreadLine(o));
+  if (codeUnreadLine(o)) ctx.out(codeUnreadLine(o));
   for (const r of rows) {
     ctx.out(`${branchName(r)}: ${countsText(r.counts)}`);
     for (const h of r.entries.slice(0, first ? Infinity : 8)) {

@@ -42,6 +42,7 @@ import { doorOn, unbackedText, mendLines, isMatter, matterNames, requirementsNam
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
+import { askGit } from './history.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
 import { foundForm } from './found.mjs';
 import { worksInOwnFolder, folderSnapshot, matterFolder, matterBatch } from './ownfolder.mjs';
@@ -525,6 +526,19 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
   const done = Object.entries(cards).filter(([, v]) => v.state === 'done').map(([id]) => id);
   for (const sha of own) if (!named.has(sha)) for (const id of done) put(id, sha);
   return out;
+}
+
+// The commits on a landed branch's own line that no record names for a card: they were on the target before any report. Git shows work that somebody fast-forwarded
+// into the target the same way as commits the branch took over from it, so whose they are stays open. With none of them, a card that names no commit brought none.
+function unnamedCommits(ctx, batch, dir) {
+  if (!dir || batch.here || !batch.base || !batch.tip) return { shas: [] };
+  const line = askGit(dir, ['rev-list', '--first-parent', '--no-merges', `${batch.base}..${batch.tip}`], { blank: true });
+  if (line.why) return line;
+  const named = new Set([...ctx.board().batches.values()].flatMap((x) => [...servesOf(x).keys()]));
+  const loose = line.out.split('\n').filter((h) => h && !named.has(h));
+  if (!loose.length) return { shas: [] };
+  const product = changesIn(ctx, dir, batch.base, batch.tip);
+  return { shas: product ? loose.filter((h) => product.some((c) => c.hash === h)) : loose };
 }
 
 // The commits of a branch that somebody merged into the target before a report named them. Only a merge commit tells them from what the branch took over from the
@@ -1857,7 +1871,9 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const nowBatch = b.batches.get(batch.id);
   const renames = nowBatch.reports.at(-1)?.renames ?? [];
   const account = landedAccount(b, nowBatch, repoDir, { commit, from, made: commits });
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold: account.untold, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
+  const unnamed = commit ? unnamedCommits(ctx, nowBatch, repoDir) : { shas: [] };
+  const untold = unnamed.why ? { ...Object.fromEntries(nowBatch.active.map((id) => [id, unnamed.why])), ...account.untold } : account.untold;
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold, unnamed: unnamed.shas?.length ? unnamed.shas : undefined, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);

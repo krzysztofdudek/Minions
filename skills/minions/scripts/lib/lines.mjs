@@ -1,6 +1,8 @@
 import os from 'node:os';
 import { deadlineOf, underDeadline } from './git.mjs';
-import { History, ancestryOf, unreadText } from './history.mjs';
+import { ancestryOf, unreadText } from './history.mjs';
+import { targetHistory } from './places.mjs';
+import { targetOf } from './batches.mjs';
 import { spawn } from './spawns.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, plural, cut, short } from './util.mjs';
@@ -170,9 +172,9 @@ class LineMap {
     this.b = ctx.board();
     this.repo = repo;
     this.unread = null;
-    this.branch = this.b.branchOf(repo);
-    this.dir = ctx.repoDir(repo, { quiet: true });
-    this.history = new History(this.dir, repo, this.branch);
+    this.branch = targetOf(this.b, repo).name;
+    this.history = targetHistory(ctx, repo);
+    this.dir = this.history.dir;
     this.tip = this.told(this.history.tip()).sha ?? null;
     this.parents = (this.tip && this.told(this.history.parents()).map) || new Map();
     this.edge = (this.tip && this.told(this.history.edge()).set) || new Set();
@@ -182,7 +184,15 @@ class LineMap {
     this.named = new Map();
     this.back = new Map();
     for (const x of this.b.batches.values()) {
-      if ((x.repo ?? null) !== repo || !x.landed?.commit) continue;
+      if ((x.repo ?? null) !== repo) continue;
+      if (!x.landed?.commit) {
+        // work of a batch that never landed, merged by hand
+        for (const [sha, ids] of servesOf(x)) {
+          const done = [...ids].filter((id) => this.b.cards.get(id) && this.b.isDone(this.b.cards.get(id)));
+          if (done.length && this.parents.has(sha) && !this.named.has(sha)) this.named.set(sha, { batch: x, ids: done });
+        }
+        continue;
+      }
       if (x.reverted?.commit) this.back.set(x.reverted.commit, x);
       for (const [sha, ids] of servesOf(x)) if (!this.named.has(sha) || by.get(sha) === x) this.named.set(sha, { batch: x, ids: [...ids] });
     }
@@ -211,7 +221,7 @@ class LineMap {
   // the requirements a card served: those its landing recorded, else those it stands under now
   served(batch, card) {
     if (card.kind === 'requirement') return [card];
-    const kept = (batch.landed.served?.[card.id]?.requirements ?? []).map((x) => this.b.cards.get(x.requirement)).filter(Boolean);
+    const kept = (batch.landed?.served?.[card.id]?.requirements ?? []).map((x) => this.b.cards.get(x.requirement)).filter(Boolean);
     return kept.length ? kept : nearestRequirements(this.b, card);
   }
 
@@ -536,7 +546,7 @@ export function linesLines(x) {
   const out = [`file ${file} on ${x.target} at ${short(x.at)}: ${plural(x.lines, 'line')}`];
   if (from != null) {
     for (const s of x.segments) {
-      const brought = s.batch && s.requirements.length ? ` · brought by ${cardsText(s.cards)} (${s.batch} at ${short(s.landing)}), commit ${short(s.commit)}` : '';
+      const brought = s.batch && s.requirements.length ? ` · brought by ${cardsText(s.cards)} (${s.batch}${s.landing ? ` at ${short(s.landing)}` : ', which never landed'}), commit ${short(s.commit)}` : '';
       const after = s.rewritten.length ? ` · rewritten since for ${s.rewritten.map(reqText).join(', ')}` : '';
       out.push(`${s.from === s.to ? 'line' : 'lines'} ${rangeText([s.from, s.to])}: ${s.requirements.length ? s.requirements.map(reqText).join(', ') : `${s.reason === UNREAD ? 'unread' : 'no requirement'}: ${s.why}`}${brought}${after}`);
     }

@@ -721,8 +721,9 @@ export function batchLine(ctx, x) {
 function placesLines(p) {
   const of = (cards) => `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}`;
   const unread = p.unread ? [`places: ${unreadText(p.unread, ` of ${of(p.unreadCards)}`)}`] : [];
-  if (!p.files.length) return p.unread ? unread : ['places: none yet'];
-  return [...unread, `${p.unread ? 'places git could read' : 'places'}: ${plural(p.files.length, 'file')}, changed by the commits of ${of(p.cards)}`, ...p.files.map((f) => `  ${f}`)];
+  if (!p.files.length) return p.unread ? unread : [p.doubt ? `places: ${unreadText(p.doubt)}` : 'places: none yet'];
+  const doubt = p.doubt ? [`places may be incomplete: ${p.doubt}`] : [];
+  return [...unread, ...doubt, `${p.unread ? 'places git could read' : 'places'}: ${plural(p.files.length, 'file')}, changed by the commits of ${of(p.cards)}`, ...p.files.map((f) => `  ${f}`)];
 }
 
 function logLine(log) {
@@ -1706,7 +1707,7 @@ export function gate(ctx, tag) {
     const o = outsideTree(ctx, { repo: null });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
-    if (!o.code.measured) lines.push(codeUnreadLine(o));
+    if (codeUnreadLine(o)) lines.push(codeUnreadLine(o));
     // which entries a landing opened was known only while landings took the lists; a record with no take has one report, the counts above
     const { fresh, older } = b.outsideTaken ? splitOutside(b, o.code.measured ? o.entries : o.entries.filter((x) => x.kind !== 'code')) : { fresh: [], older: [] };
     if (fresh.length) {

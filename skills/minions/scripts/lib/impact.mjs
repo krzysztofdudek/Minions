@@ -66,6 +66,7 @@ function changeHalf(ctx, ch, read) {
     reaches: touch.requirements.map((c) => c.no),
     files: own.files,
     ...(own.unread ? { unread: own.unread } : {}),
+    ...(own.doubt ? { doubt: own.doubt } : {}),
   };
 }
 
@@ -82,7 +83,7 @@ function changesOn(b, r) {
   return [...out].sort((x, y) => x.no - y.no);
 }
 
-function asItIs(ctx, cards, read, { named = [], places = null, unread = null } = {}) {
+function asItIs(ctx, cards, read, { named = [], places = null, unread = null, doubt = null } = {}) {
   const b = ctx.board();
   const landings = [];
   for (const c of cards) for (const l of landingsOf(b, c)) {
@@ -98,6 +99,7 @@ function asItIs(ctx, cards, read, { named = [], places = null, unread = null } =
     tests: named,
     places: places ?? own.files,
     ...(why ? { unread: why } : {}),
+    ...(doubt ?? own.doubt ? { doubt: doubt ?? own.doubt } : {}),
   };
 }
 
@@ -165,7 +167,7 @@ function ofFile(ctx, file, repo, read) {
   return {
     what: { kind: 'file', file, exists: tree.why ? null : tree.files.includes(file), ...(tree.why ? { unread: tree.why } : {}) },
     served: held.map((r) => ({ requirement: r.no, title: r.title })),
-    asItIs: asItIs(ctx, cards, read, { named: held.flatMap((r) => namedOf(r).map((x) => ({ on: `requirement ${r.no}`, ...x }))), places: [file], unread: byFile.unread }),
+    asItIs: asItIs(ctx, cards, read, { named: held.flatMap((r) => namedOf(r).map((x) => ({ on: `requirement ${r.no}`, ...x }))), places: [file], unread: byFile.unread, doubt: byFile.doubt }),
     onItsWay: [...onWay].sort((x, y) => x.no - y.no).map((ch) => changeHalf(ctx, ch, read)),
     ...(unreadWay.length ? { unreadOnItsWay: unreadWay } : {}),
   };
@@ -236,6 +238,7 @@ export function impactLines(x) {
   if (x.cards) out.push(`brought by: ${x.cards.map((c) => `card ${c.card} (${x.what.kind === 'commit' ? `${c.batch}, ` : ''}${cut(c.title, 50)})`).join(' · ')}`);
   if (x.served.length) out.push(`${x.what.kind === 'file' ? 'requirements that have it among their places' : x.what.kind === 'change' ? 'requirements it reaches' : 'requirements it served'}: ${x.served.map((s) => `${s.requirement}${s.text ? ` (text v${s.text}${s.tense ? `, ${s.tense === 'builds' ? 'builds a change on its way' : 'restores a text in force'}` : ''})` : s.title ? ` (${cut(s.title, 50)})` : ''}`).join(' · ')}`);
   if (x.what.kind === 'file' && x.asItIs.unread) out.push(`${x.served.length ? 'others may have it too' : 'requirements that have it among their places'}: ${unreadText(x.asItIs.unread)}`);
+  else if (x.what.kind === 'file' && x.asItIs.doubt) out.push(`${x.served.length ? 'others may have it too' : 'requirements that have it among their places: none seen, but one may have it'}: ${x.asItIs.doubt}`);
   else if (x.what.kind === 'file' && !x.served.length) out.push('requirements that have it among their places: none');
   const a = x.asItIs;
   out.push('as it is:');
@@ -248,7 +251,8 @@ export function impactLines(x) {
   out.push(`  commits: ${a.commits.length ? list(a.commits.map((s) => s.slice(0, 7))) + more : none}`);
   out.push(`  named tests: ${a.tests.length ? a.tests.map((t) => `${t.on ? `${t.on} ` : ''}[run] ${t.criterion}: ${t.tests.map((n) => `"${cut(n, 60)}"`).join(', ') || 'none'}`).join(' · ') : 'none'}`);
   if (a.unread) out.push(`  places: ${unreadText(a.unread)}`);
-  if (a.places.length || !a.unread) out.push(`  ${a.unread ? 'places git could read' : 'places'}: ${a.places.length ? list(a.places, 20) : 'none'}`);
+  if (a.places.length || !a.unread) out.push(`  ${a.unread ? 'places git could read' : 'places'}: ${a.places.length ? list(a.places, 20) : a.doubt ? unreadText(a.doubt) : 'none'}`);
+  if (a.places.length && a.doubt && x.what.kind !== 'file') out.push(`  places may be incomplete: ${a.doubt}`);
   const way = x.unreadOnItsWay ?? [];
   const unreadWay = way.length ? `the files the landed parts of ${way.map((w) => w.change).join(' ')} touched are ${unreadText(way[0].unread)}` : '';
   out.push(`on its way: ${x.onItsWay.length ? `${plural(x.onItsWay.length, 'change')}${unreadWay ? `; ${unreadWay}` : ''}` : unreadWay || 'nothing'}`);
@@ -258,7 +262,8 @@ export function impactLines(x) {
     out.push(`    cards: ${ch.cards.length ? ch.cards.map((c) => `${c.card} (${c.landed ? 'landed' : c.column})`).join(' · ') : 'none yet'}`);
     out.push(`    its account names: ${ch.account.length ? ch.account.map((y) => `${y.on} ${y.answer}${y.why ? ` (${cut(y.why, 50)})` : ''}`).join(' · ') : 'nothing'}`);
     if (ch.unread) out.push(`    files its landed parts touched: ${unreadText(ch.unread)}`);
-    if (ch.files.length || !ch.unread) out.push(`    ${ch.unread ? 'files git could read' : 'files its landed parts touched'}: ${ch.files.length ? list(ch.files, 20) : 'none'}`);
+    if (ch.files.length || !ch.unread) out.push(`    ${ch.unread ? 'files git could read' : 'files its landed parts touched'}: ${ch.files.length ? list(ch.files, 20) : ch.doubt ? unreadText(ch.doubt) : 'none'}`);
+    if (ch.files.length && ch.doubt) out.push(`    files may be incomplete: ${ch.doubt}`);
   }
   return out;
 }
