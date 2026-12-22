@@ -1,27 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, commitFile, wtOf } from '../board.mjs';
 
 const NO_TRACE = /Nothing you write into the repository names Minions, a board label \(B12, P12\) or a card number: no code, comment, test, file, commit message, branch or pull request; the Minions repository itself is the one exception\./;
 
 function freshBoard(e) {
-  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
+  e.board('the goal of the board', e.passing());
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const card = String(e.card('greet the visitor', '[run] it greets', ['--area', 'a']));
+  const wt = wtOf(e.ok(['dispatch', card]));
   const worker = e.ok(['brief', 'B1'], { cwd: wt });
   commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
   const reviewer = e.ok(['brief', 'V1']);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
-  return { worker, reviewer };
+  return { card, worker, reviewer };
 }
 
 test('a fresh board with no decisions speaks English of its own: its briefs, digest and views hold no letter outside a to z, and they name no language for the owner', withEnv({}, (e) => {
-  const { worker, reviewer } = freshBoard(e);
-  const shown = { worker, reviewer, next: e.ok(['next']), show: e.ok(['show', '1']), cards: e.ok(['list', 'cards']), health: e.ok(['health']) };
+  const { card, worker, reviewer } = freshBoard(e);
+  const shown = { worker, reviewer, next: e.ok(['next']), show: e.ok(['show', card]), cards: e.ok(['list', 'cards']), health: e.ok(['health']) };
   for (const [name, text] of Object.entries(shown)) {
     const foreign = [...text.matchAll(/\p{L}/gu)].map((m) => m[0]).filter((c) => !/[A-Za-z]/.test(c));
     assert.deepEqual(foreign, [], `${name} holds letters outside a to z`);

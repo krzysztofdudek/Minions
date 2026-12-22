@@ -8,7 +8,7 @@ import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
 import { FIX_PRIORITY } from './state.mjs';
-import { sortRedTests, redTests, testCardSpecs, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
+import { sortRedTests, redTests, testCardSpecs, letHeldIn, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
 import { pushBranch } from './pushes.mjs';
 
 const interval = (g) => typeof g.when === 'number';
@@ -155,8 +155,11 @@ function brokeText(landing, target) {
 
 // one card for each check that broke, or one for each of its red tests
 function fileDefects(ctx, g, repo, how) {
-  return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part, card }) => {
-    if (card) return { card, part, found: how.found, held: true };
+  return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part, card, test, common }) => {
+    if (card) {
+      letHeldIn(ctx, { test, card }, common);
+      return { card, part, found: how.found, held: true };
+    }
     const [res] = fileCards(ctx, [spec], { silent: true, titleLine: true });
     return { card: res.card, part, found: how.found };
   });
@@ -177,10 +180,10 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since }) {
   const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
   const run = named[0].run;
   const sorted = sortRedTests(b, redTests(b, run, { repo }), { repo, check: g.name });
+  const testCommon = { ...common, tags: b.filedTagsOf([...cards, ...sorted.named.flatMap((t) => backingCards(t.backers))]) };
   const tests = testCardSpecs(b, sorted.named, {
-    repo, check: g.name, target, source: `${gateText(g)} ran on ${target} at ${short(tip)} (R${run.no})`, from: `R${run.no}`,
-    common: { ...common, tags: b.filedTagsOf([...cards, ...sorted.named.flatMap((t) => backingCards(t.backers))]) },
-  }).map((x) => ({ part: named[0], card: x.card ?? null, spec: x.spec ?? null }));
+    repo, check: g.name, target, source: `${gateText(g)} ran on ${target} at ${short(tip)} (R${run.no})`, from: `R${run.no}`, common: testCommon,
+  }).map((x) => ({ part: named[0], card: x.card ?? null, spec: x.spec ?? null, test: x.test, common: testCommon }));
   if (!checkCardNeeded(sorted)) return tests;
   return [{
     part: named[0],

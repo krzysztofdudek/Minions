@@ -1093,14 +1093,6 @@ function wlReq(D, c) {
     '<div class="wl-tenses" data-k="wl-d-tenses">' + now + way.map((w) => cards(w) + next(w)).join('') + '</div>' +
     ((c.sources || []).length && !source ? '<div class="wl-h" style="margin-top:12px">Sources</div>' + c.sources.map((x) => '<p data-k="wl-d-source">' + esc(x.ref + (x.lines ? ', ' + x.lines : '')) + '</p>').join('') : '');
 }
-function wlEarlier(D, no) {
-  const reqs = D.st.requirements || [], n = Number(no);
-  const built = ((reqs.find((q) => q.no === n) || {}).cut || []).filter((c) => c.earlier).map((c) => c.no);
-  const early = reqs.filter((q) => (q.cut || []).some((c) => c.no === n && c.earlier)).map((q) => q.no);
-  const t = built.length ? (built.length === 1 ? 'Card ' + built[0] + ' was built to its earlier text, until someone confirms it.' : 'Cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them.') : '';
-  const u = early.length ? 'Built to the earlier text of requirement ' + early.join(', ') + ', until someone confirms it.' : '';
-  return (t ? '<p class="wl-warn" data-k="wl-d-earlier">' + esc(t) + '</p>' : '') + (u ? '<p class="wl-warn" data-k="wl-d-earlier-of">' + esc(u) + '</p>' : '');
-}
 const wlNone = (D) => ({ ...D.br.none, no: 'none', title: 'No place yet', plain: null, isTop: true, under: [], requirements: {} });
 function vWall() {
   const D = wlData();
@@ -1167,7 +1159,7 @@ function wlSheet(D, what) {
     return '<div class="wl-d" data-k="wl-d-card"><div class="wl-kind">' + esc(c.kind === 'requirement' ? 'Requirement ' + arg : 'Card ' + arg) + '</div><div class="wl-big">' + esc(c.plain || c.title) + '</div>' +
       (c.plain && c.title ? '<p class="wl-sub">For agents: ' + esc(c.title) + '</p>' : '') +
       (c.column ? '<p>State: ' + esc(c.notMet ? 'in force, not met' : c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
-      '<p>' + esc(where) + '</p>' + wlEarlier(D, arg) + (c.kind === 'requirement' ? wlReq(D, c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
+      '<p>' + esc(where) + '</p>' + (c.kind === 'requirement' ? wlReq(D, c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
       (WL.docs[arg] && WL.docs[arg].data ? wlFold('doc:' + arg, 'Document') + (WL.open['doc:' + arg] ? '<div class="md" data-k="wl-d-doc">' + mdHtml(WL.docs[arg].data) + '</div>' : '') : '') +
       '<button type="button" class="wl-line" data-act="wlsheet" data-arg="impact:' + esc(arg) + '" data-k="wl-d-impact-go"><span>What served it, and what a change would touch</span><span class="wl-go-i" aria-hidden="true">›</span></button>' +
       '<p class="wl-sub">To change it, tell an agent, naming ' + esc(arg) + '.</p></div>';

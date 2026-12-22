@@ -29,7 +29,8 @@ import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText } from './state.mjs';
+import { namedEarlier, earlierOf, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
@@ -653,9 +654,10 @@ export function namedJson(x) {
 export function testsParts(r) {
   const items = runItems(r);
   const nos = (xs) => xs.map((x) => `[run] ${x.index + 1}`).join(', ');
-  const untested = items.filter((x) => !ownTested(x));
+  const untested = items.filter((x) => !ownTested(x) && !x.earlier);
+  const reworded = items.filter((x) => x.earlier);
   const suite = untested.filter((x) => x.suite && x.ok);
-  return [...(untested.length ? [`no test of its own: ${nos(untested)}`] : []), ...(suite.length ? [`proven by the whole suite only: ${nos(suite)}`] : [])];
+  return [...(reworded.length ? [`text changed, no result named on it yet: ${nos(reworded)}`] : []), ...(untested.length ? [`no test of its own: ${nos(untested)}`] : []), ...(suite.length ? [`proven by the whole suite only: ${nos(suite)}`] : [])];
 }
 
 // agreeing a requirement asks for the test of each [run] criterion that has none
@@ -663,7 +665,7 @@ export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
   const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
-  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
+  return untested.map((x) => x.earlier ? `[run] ${x.index + 1} of requirement ${card.no}: ${renameText(ctx.m, card, x.index, x.earlier)}` : `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
 }
 
 // a change on its way says how far its cards are; a new requirement on its way holds no text in force until it comes in
@@ -707,7 +709,6 @@ export function requirementText(b, card) {
   const cutWay = b.cutChangesOn(card);
   if (r.cut.length) parts.push(r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
   else if (!cutWay.length) parts.push('nothing cut from it yet');
-  if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
   if (!r.delivered && !r.notMet?.length && card.accepted && !r.changed) {
     if (cutWay.length) {
       const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
@@ -2011,26 +2012,10 @@ export function cmdAccept(ctx) {
     now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
   }
   for (const c of again) {
-    const r = nb.requirementState(nb.cards.get(c.id));
-    ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
+    ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free`);
     testAsks(ctx, nb.cards.get(c.id)).forEach((l) => ctx.out(l));
   }
   if (held.length) heldLines(ctx, held).forEach((l) => ctx.out(l));
-}
-
-export function cmdConfirm(ctx) {
-  const a = ctx.args;
-  const b = ctx.board();
-  const cards = parseCards(ctx, a.pos);
-  if (!a.has('note') || !hasWords(a.get('note'))) throw new UsageError('confirm needs --note: what you compared', ctx.retry('--note "<what you compared>"', { drop: ['note'] }));
-  for (const c of cards) {
-    const reqs = b.requirementsOf(c).filter((r) => builtToEarlier(c, r));
-    if (!reqs.length) throw new Refusal(`card ${c.no} is built to no earlier text of a requirement: nothing to confirm`, ctx.cmd(`show ${c.no}`));
-    if (b.workersOf(c).includes(ctx.who.by)) throw new Refusal(`${ctx.who.by} worked card ${c.no}: someone else confirms it`, 'do: leave it to someone who did not work it');
-    if (c.done?.by === ctx.who.by) throw new Refusal(`${ctx.who.by} declared card ${c.no} done: someone else confirms it`, 'do: leave it to someone who did not declare it');
-  }
-  ctx.append([{ do: 'card.confirm', cards: cards.map((c) => c.id), note: a.get('note') }]);
-  for (const c of cards) ctx.out(`${c.no} confirmed: it holds to ${b.requirementsOf(c).map((r) => `requirement ${r.no}`).join(', ')} as ${b.requirementsOf(c).length > 1 ? 'they read' : 'it reads'} now`);
 }
 
 // cutting a change that travels with cards: one cut with them counts as finished, and a card that joins it later opens it again
@@ -2341,6 +2326,12 @@ function runFirstRuns(ctx, card) {
   if (refusal) throw refusal;
 }
 
+// a result named on the earlier text of a criterion stands on the new one only with a word why it still covers it
+function needsWhy(ctx, what, card, index) {
+  if (hasWords(ctx.args.get('why'))) return;
+  throw new Refusal(`${what} was named on the earlier text of [run] ${index + 1} of ${ofCard(card)}, which reads otherwise now: naming the same result again needs why it still covers it; nothing is recorded`, ctx.retry('--why "<why it still covers the text as it reads now>"', { drop: ['why'] }));
+}
+
 // on a requirement a probe is the test of one of its [run] criteria: it may pass already, and it proves that criterion once it is green on the target
 function probeRequirement(ctx, card, cmd) {
   const a = ctx.args;
@@ -2360,7 +2351,9 @@ function probeRequirement(ctx, card, cmd) {
     if (runs.length > 1 && bare.length !== 1) throw new UsageError(`requirement ${card.no} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one this test stands for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
     index = (bare[0] ?? runs[0]).i;
   }
-  const r = registerTest(ctx, card, cmd, index);
+  const same = namedEarlier(b, card, index).probes.find((p) => p.cmd === cmd);
+  if (same) needsWhy(ctx, `P${same.no}`, card, index);
+  const r = registerTest(ctx, card, cmd, index, same ? { probe: same, why: a.get('why') } : null);
   if (r.unrun) throw new Refusal(`the test could not run (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 0 when the test passes and 1 when it fails, then ${usage.replace('<n>', String(index + 1))}`);
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
@@ -2404,7 +2397,10 @@ function probeNamed(ctx, card) {
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
   if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
-  ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names, ...(every ? { every: true } : {}) }]);
+  const before = earlierOf(b, card, index);
+  const same = every ? before.every.filter((x) => x === check).map((x) => `every item ${x} lists`) : before.tests.filter((t) => names.includes(t)).map((t) => `"${t}"`);
+  if (same.length) needsWhy(ctx, same.join(', '), card, index);
+  ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names, ...(every ? { every: true } : {}), ...(same.length ? { why: a.get('why') } : {}) }]);
   if (every) {
     const now = ctx.board().cards.get(card.id);
     const { items } = ctx.board().criteriaMet(now)[index];
