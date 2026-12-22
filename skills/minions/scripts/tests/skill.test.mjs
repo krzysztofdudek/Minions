@@ -85,7 +85,7 @@ test('the skill is a core under 24,000 bytes that names each of its parts with w
   assert.match(table, /Open a part before you act in its area/);
   const headings = (text) => [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   const all = [...headings(skill), ...files.flatMap((f) => headings(skillPart(f)))];
-  for (const section of ['The model', 'First moves', 'Taking in what the owner says', 'Asking the owner', 'Shaping the board with the owner', 'Shaping a plan with him', 'Cutting a release', 'Driving by hand', 'What to start', 'Leaving it to the engine', 'Another board on another machine', 'A session that is not the console', 'What never bends', 'The commands']) {
+  for (const section of ['The model', 'First moves', 'Taking in what the owner says', 'Asking the owner', 'Shaping the board with the owner', 'Shaping a plan with him', 'Cutting a release', 'Driving by hand', 'What to start', 'Leaving it to the engine', 'A session that is not the console', 'What never bends', 'The commands']) {
     assert.equal(all.filter((h) => h === section).length, 1, section);
   }
   for (const kept of ['The model', 'First moves', 'Taking in what the owner says', 'Asking the owner', 'What never bends']) assert.ok(headings(skill).includes(kept), kept);
