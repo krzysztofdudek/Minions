@@ -79,7 +79,7 @@ test('A requirement with no criteria that holds others is delivered when every a
   assert.equal(column(e, 2), 'delivered', show(e, 2));
 }));
 
-test('show and requirements name each [run] criterion with no result named on it', withEnv({}, (e) => {
+test('show and requirements name each [run] criterion with no result named on it.', withEnv({}, (e) => {
   board(e);
   requirement(e, 'invoices add up', 1, '[run] every total adds up', '[run] a total shows cents', '[run] the date shows');
   e.ok(['probe', '2', '--test', 'totals', '--criterion', '2']);
