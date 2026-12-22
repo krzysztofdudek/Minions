@@ -65,9 +65,15 @@ test('a card that changes the product is recorded with the requirements and crit
   assert.deepEqual(show.brings, [{ requirement: 2, criteria: [1, 3] }]);
   assert.deepEqual(show.links.from, [2], 'it stands under the requirement it names');
   assert.match(e.ok(['show', '4']), /^brings the code to criteria 1, 3 of requirement 2$/m);
-  owner(e, ['edit', '2', '--title', 'invoices are right', '--plain', 'Every invoice is right.']);
-  assert.deepEqual([card(e, 4).title, card(e, 4).plain], ['invoices are right (criteria 1 and 3)', 'Every invoice is right.'], 'the card holds no words of its own');
-  owner(e, ['edit', '2', '--title', 'invoices add up', '--plain', 'Every invoice adds up.']);
+  const criteria = (first) => ['--replace-c', `[see] ${first}`, '--replace-c', '[see] the tax is rounded once', '--replace-c', '[see] a discount comes before the tax'];
+  owner(e, ['edit', '2', '--title', 'invoices are right', '--plain', 'Every invoice is right.', ...criteria('every sum adds up'), '--doc', '-'], { input: 'How an invoice is right.' });
+  const edited = card(e, 4);
+  assert.equal(edited.title, 'invoices are right (criteria 1 and 3)', 'the card holds no title of its own');
+  assert.equal(edited.plain, 'Every invoice is right.', 'nor a plain line');
+  assert.equal(edited.why, null, 'nor a why');
+  assert.equal(edited.doc, 'How an invoice is right.', 'nor a document');
+  assert.equal(said(e, 4)[0], 'every sum adds up', 'nor criteria');
+  owner(e, ['edit', '2', '--title', 'invoices add up', '--plain', 'Every invoice adds up.', ...criteria('every total adds up'), '--doc', '-'], { input: 'How an invoice adds up.' });
 
   owner(e, ['add', '--under', '2.2,3.1', '--difficulty', 'hard', '--area', 'till']);
   const two = card(e, 5);
@@ -119,9 +125,15 @@ test('a defect names the criterion it breaks and the failing test or the command
   assert.equal(c.title, 'invoices add up (criterion 1): the test "totals" fails');
   assert.deepEqual(said(e, 3), ['every total adds up', 'the test "totals" passes']);
   assert.match(c.evidence[1].text, /its tests "totals" of fast/, 'the test that shows it broken proves it mended');
-  owner(e, ['edit', '2', '--title', 'invoices are right']);
-  assert.equal(card(e, 3).title, 'invoices are right (criterion 1): the test "totals" fails', 'the defect holds no words of its own');
-  owner(e, ['edit', '2', '--title', 'invoices add up']);
+  const criteria = (first) => ['--replace-c', `[run] ${first}`, '--replace-c', '[run] the tax is rounded once'];
+  owner(e, ['edit', '2', '--title', 'invoices are right', '--plain', 'Every invoice is right.', ...criteria('every sum adds up'), '--doc', '-'], { input: 'How an invoice is right.' });
+  const edited = card(e, 3);
+  assert.equal(edited.title, 'invoices are right (criterion 1): the test "totals" fails', 'the defect holds no title of its own');
+  assert.equal(edited.plain, 'Every invoice is right.', 'nor a plain line');
+  assert.equal(edited.why, null, 'nor a why');
+  assert.equal(edited.doc, 'How an invoice is right.', 'nor a document');
+  assert.equal(said(e, 3)[0], 'every sum adds up', 'nor criteria');
+  owner(e, ['edit', '2', '--title', 'invoices add up', '--plain', 'Every invoice adds up.', ...criteria('every total adds up')]);
   assert.match(e.ok(['show', '3']), /^brings the code to criterion 1 of requirement 2 · shown broken by the test "totals"$/m);
 
   const fine = probeScript(e, 'fine.mjs', 'process.exit(0)\n');
