@@ -75,3 +75,31 @@ test('a call that changes the record is told from one that reads it, is refused,
     assert.equal(await e.wrote(async () => { await null; e.ok(['edit', String(card), '--area', 'yard'], opts); }, opts), true);
   }
 }));
+
+test('whether a call wrote is answered for every board of the test, a clone\'s and one in a folder the test made among them, and a command run outside the test\'s folder is refused aloud', withEnv({}, async (e) => {
+  const other = path.join(e.base, 'other');
+  helper.makeRepo(other);
+  const folder = path.join(e.base, 'deep', 'notes');
+  fs.mkdirSync(folder, { recursive: true });
+  e.board();
+  const boards = [{ cwd: other }, { cwd: folder }];
+  for (const opts of boards) e.board('g', [], opts);
+  for (const opts of boards) {
+    const card = e.matter('call them', [], opts);
+    assert.equal(e.wrote(() => e.thing(card, opts)), false);
+    assert.equal(e.wrote(() => e.ok(['edit', String(card), '--area', 'shop'], opts)), true);
+    assert.equal(await e.wrote(async () => { await null; e.ok(['edit', String(card), '--area', 'yard'], opts); }), true);
+  }
+  const clone = path.join(e.base, 'clone');
+  helper.cloneRepo(other, clone);
+  assert.equal(e.wrote(() => e.board('g', [], { cwd: clone })), true);
+  const outside = helper.tmpDir();
+  try {
+    assert.throws(() => e.wrote(() => e.run(['board'], { cwd: outside })), /cannot tell what minions board wrote/);
+    assert.throws(() => e.wrote(() => e.run(['--root', outside, 'board'])), /cannot tell what/);
+    await assert.rejects(e.wrote(async () => { await null; e.run(['board'], { cwd: outside }); }), /cannot tell what/);
+    assert.equal(e.run(['board'], { cwd: outside }).code, 1);
+  } finally {
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+}));
