@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile } from './helpers.mjs';
+import { withEnv, script, commitFile, git } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
@@ -128,6 +128,20 @@ test("a change that only takes a criterion away, or changes a title or a plain l
   owner(e, ['edit', '2', '--plain', 'Each invoice adds up.', '--with', '5']);
   const now = e.json(['show', '2']);
   assert.deepEqual([now.title, now.plain, state(e, 'C3')], ['an invoice adds up', 'Each invoice adds up.', 'in force']);
+}));
+
+test("a revert of a card's landing leaves in force a change that added and reworded no criterion", withEnv({}, (e) => {
+  board(e);
+  cards(e, 1);
+  owner(e, ['edit', '2', '--title', 'an invoice adds up', '--with', '3']);
+  commitFile(e.dir, 'results.txt', 'totals passed\nrounding passed\n', 'green');
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'sum.txt', 'sum\n', 'the sum');
+  e.ok(['land', '--here', '3', '--since', start]);
+  e.ok(['revert', 'B1', '--why', 'not this way']);
+  assert.equal(state(e), 'in force');
+  assert.deepEqual(e.json(['show', 'C1']).travels.outs, []);
+  assert.equal(e.json(['show', '2']).title, 'an invoice adds up');
 }));
 
 test('a card dropped on the way leaves the criterion only it named to another card, and the change comes in with that one', withEnv({}, (e) => {

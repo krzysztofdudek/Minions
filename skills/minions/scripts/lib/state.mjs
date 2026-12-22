@@ -3308,6 +3308,12 @@ export function namesCriterion(card, req, c) {
   return (card.whence ?? []).some((x, i) => x?.ref === req.id && sameWords(card.criteria[i], c));
 }
 
+// when every card of a change has words of its own, none says which part it builds, so they build all of it together
+const namesIn = (cards) => {
+  const whole = cards.every((c) => !c.brings);
+  return (c, x) => whole || namesCriterion(c, x.req, x.c);
+};
+
 // already met on the target with no card that names it: a new requirement by its own proof, a changed text by the tests named on it before it is in force
 function metAhead(b, ch, { req, part, c }) {
   if (part.what === 'new') return !!b.criteriaMet(req).find((x) => sameWords(x.c, c))?.met;
@@ -3327,9 +3333,7 @@ export function changeWaits(b, ch, along = new Set()) {
     const c = b.cards.get(id);
     if (c.accepted && c.mark !== 'dropped' && !ch.cards.includes(id) && c.brings.some((x) => brought.has(x.ref))) cards.push(c);
   }
-  // when every card of the change has words of its own, none says which part it builds, so they build all of it together
-  const whole = cards.every((c) => !c.brings);
-  const names = (c, x) => whole || namesCriterion(c, x.req, x.c);
+  const names = namesIn(cards);
   const naming = cards.filter((c) => fresh.some((x) => names(c, x)));
   const open = naming.filter((c) => !workIn(c) && !along.has(c.id));
   // no card can name a criterion of a requirement dropped meanwhile, so the change does not wait for one
@@ -3528,11 +3532,14 @@ function moveTests(b, ch, req, into) {
   });
 }
 
-// a revert of a landing that brought a card of a change in force takes the change out of force in the revert's own write: every part turns back
+// a revert of a landing that brought what a change in force adds or rewords takes the change out of force in the revert's own write: every part turns back
 function turnBack(b, batch, e) {
   for (const id of b.travelling) {
     const ch = b.changes.get(id);
-    if (!ch?.inForce || !ch.cards.some((c) => batch.active.includes(c))) continue;
+    if (!ch?.inForce) continue;
+    const fresh = newCriteria(b, ch);
+    const names = namesIn(changeCards(b, ch).live);
+    if (!b.cardsOf(ch.cards.filter((c) => batch.active.includes(c))).some((c) => fresh.some((x) => names(c, x)))) continue;
     const was = ch.was;
     const settles = [];
     if (was) {
