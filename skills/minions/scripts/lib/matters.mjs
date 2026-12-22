@@ -50,8 +50,7 @@ export function escalationWhy(ctx, b, x) {
   if (handHolder(b, x) && staleByHand(b, x)) return `it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event; look whether its carrier still works on it before you take it over`;
   if (x.state === 'back' && roundsUsed(b, x)) return rounds;
   if (workerTries(b, x) < b.config.get('attempts')) return null;
-  const since = x.takeovers.length ? x.takeovers[x.takeovers.length - 1].n : 0;
-  const died = [...b.agents.values()].filter((a) => a.ref === x.id && a.role === 'worker' && a.n > since && a.state !== 'running' && isAttempt(a));
+  const died = x.tally.workers.filter((w) => w.state !== 'running' && isAttempt(w));
   if (x.state === 'open' && died.length) return `${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state})`;
   return `it came back ${plural(x.backs, 'time')}; last: ${backReason(b, x)}`;
 }

@@ -30,7 +30,6 @@ import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines, scopeLine } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
-import { keptBranch } from './batches.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags } from './tags.mjs';
@@ -595,6 +594,9 @@ export function evidence(ctx, card) {
       const { req, index } = it.detail.untested;
       const earlier = earlierOf(b, card, it.index);
       ev.push({ level: 'pending', text: `${t}: ${isNamed(earlier) ? `its text changed, and ${earlierText(earlier)} stood on the earlier text only: ` : ''}no test stands on it: ${index == null ? 'the report of this card names it' : `${ctx.m} probe ${req.no} --test "<test name>" --criterion ${index + 1}`}` });
+    } else if (c.by === 'run' && it.detail?.report) {
+      const { by, note } = it.detail.report;
+      ev.push({ level: 'said', text: `${t}: met by the report of ${by}${note ? `: ${cut(note, 80)}` : ''}` });
     } else if (c.by === 'run') {
       if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
       else {
@@ -797,7 +799,7 @@ export function cmdShow(ctx) {
       if (b.outsideEngine(c)) out.push(!c.tags.length ? `waits outside the engine's tags: ${untaggedNote(ctx, c)}` : b.engineTagsText() ? `waits outside the engine's tags (${b.engineTagsText()}): the engine takes Ready cards with one of them or a tag under one` : "waits outside the engine's tags (none): the engine takes nothing until a tag is listed");
       else if (holder) out.push(`held by: ${holder.text}`, ...(holder.held ? [] : [`waiting for ${holder.long} → ${holder.move}`]));
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
-      if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
+      if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? (() => { const x = c.landed ? b.batches.get(c.landed.batch) : null; return x?.landed?.kept ? ` · kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : ''; })() : ''}`);
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
@@ -1305,11 +1307,11 @@ function changeItemParts(b, ch) {
   return { today, will, alters, builds: x.cards.map((c) => c.no), branches: x.holders.map((c) => c.no) };
 }
 
-// a shown card's branch stays until the owner has looked at it (sweepShown), so a look that a review gave the card still waits for him
+// the owner looks at what was shown himself, so a look that a review gave the card still waits for him
 function shownLooks(b) {
   return [...b.cards.values()].filter((c) => c.landed?.result === 'show' && b.column(c) === 'done' && !b.ownerLooked(c)).flatMap((c) => {
     const x = b.batches.get(c.landed.batch);
-    return x?.landed?.kept && !x.kept && !x.sweep ? [{ card: c, batch: x }] : [];
+    return x?.landed && !x.kept && !x.sweep ? [{ card: c, batch: x }] : [];
   });
 }
 
@@ -1318,8 +1320,8 @@ function shownItem(ctx, { card: c, batch: x }) {
   const say = lookSay(name);
   const branch = x.landed.kept;
   const links = x.links ?? [];
-  const told = lookTold(ctx.board(), c, links, say);
-  return { told, kind: 'look', item: name, label: name, name, say, title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title} · on the branch ${branch}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
+  const told = lookTold(ctx.board(), c, links, say, branch);
+  return { told, kind: 'look', item: name, label: name, name, say, title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title}${branch ? ` · on the branch ${branch}` : ''}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
 }
 
 const waitsMemo = new WeakMap();

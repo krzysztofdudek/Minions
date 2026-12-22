@@ -1,5 +1,6 @@
-// A record in memory. old holds the ages in milliseconds past which a lock and a write outside the line belong to nobody alive.
-export function memoryRecord(old) {
+// A record in memory. old holds the ages in milliseconds past which a lock and a write outside the line belong to nobody alive;
+// name begins each tip made here, so records that meet in one place make no tip twice.
+export function memoryRecord(old, name = 'tip') {
   const writes = new Map();
   let newest = null;
   let lock = null;
@@ -23,7 +24,7 @@ export function memoryRecord(old) {
       if (text === null) files.delete(path);
       else files.set(path, text);
     }
-    const tip = `tip-${++made}`;
+    const tip = `${name}-${++made}`;
     writes.set(tip, { from, files, lines: structuredClone(lines), since: now });
     yield;
     inside?.();
@@ -110,5 +111,11 @@ export function memoryRecord(old) {
     },
     left: () => writes.size - lineOf(newest).length + (lock === null ? 0 : 1),
     starts: () => 0,
+    // what goes from one record to another: the line up to a tip, null when it is not held, and such a line laid down here
+    lineTo: (tip) => (holds(tip) ? lineOf(tip).map((one) => [one, writes.get(one)]) : null),
+    lay(line) {
+      for (const [tip, write] of line) if (!writes.has(tip)) writes.set(tip, { ...write, since: now });
+      if (line.length) writes.get(line.at(-1)[0]).since = now;
+    },
   };
 }

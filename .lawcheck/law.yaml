@@ -110,20 +110,16 @@ types:
             about: What several test files share.
             paths: ["skills/minions/scripts/tests/*.mjs", "!skills/minions/scripts/tests/*.test.mjs"]
       scripts:
-        about: The repository's own Node scripts for releases, CI results, the soak and the page check, with the test of one of them.
+        about: The repository's own Node scripts for releases, CI results and the soak, with the test of one of them.
         paths: ["scripts/*.mjs"]
         rules: [built-ins-only]
-        may_use: [scripts, tool]
+        may_use: [scripts, tool, ci-workflow]
       test-times:
         about: The seconds each test file took on each system, which the shard script cuts the CI shards by.
         paths: ["scripts/Test times per file.csv"]
       plugin:
         about: The hooks, shims and role definitions of the plugin.
         paths: ["hooks/**", "bin/**", "agents/**", "com.github.copilot/**"]
-        rules: [english-only]
-      page:
-        about: The board page and the hub.
-        paths: ["skills/minions/scripts/page/*.html"]
         rules: [english-only]
       agent-text:
         about: The skill and its references.
@@ -134,8 +130,11 @@ types:
         paths: ["docs/**/*.md", "README.md", "CHANGELOG.md"]
         rules: [english-only]
       plugin-files:
-        about: The manifests, marketplace files and hook settings of the five platforms, the CI workflow and the dev container.
-        paths: ["plugin.json", "hooks.json", ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".antigravity-plugin/**", ".agents/**", ".github/**", ".devcontainer/**", "skills/minions/scripts/templates/*.json"]
+        about: The manifests, marketplace files and hook settings of the five platforms, the other files of GitHub and the dev container.
+        paths: ["plugin.json", "hooks.json", ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".antigravity-plugin/**", ".agents/**", ".github/**", "!.github/workflows/ci.yml", ".devcontainer/**", "skills/minions/scripts/templates/*.json"]
+      ci-workflow:
+        about: The CI workflow, which the tests of the repository's scripts read.
+        paths: [".github/workflows/ci.yml"]
       support-files:
-        about: The licence, the icons, the git attributes, the font licences, and the shell and browser scripts of the page check and the soak.
-        paths: ["LICENSE", "yggdrasil.svg", ".gitattributes", "skills/minions/scripts/page/*.svg", "skills/minions/scripts/page/fonts/*-OFL.txt", "scripts/*.sh", "scripts/{page-check,touch-check}.cjs"]
+        about: The licence, the icon, the git attributes, and the shell scripts of the tests and the soak.
+        paths: ["LICENSE", "yggdrasil.svg", ".gitattributes", "scripts/*.sh"]
