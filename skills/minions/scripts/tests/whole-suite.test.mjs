@@ -21,7 +21,7 @@ function setup(e) {
   const calls = path.join(e.base, 'calls');
   fs.mkdirSync(path.join(e.dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(e.dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(e.dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(e.dir, 'scripts', f));
   linkTool(e.dir);
   fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}

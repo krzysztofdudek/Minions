@@ -1,5 +1,10 @@
 import fs from 'node:fs';
-import { NEXT } from './store.mjs';
+import path from 'node:path';
+import { NEXT, readEvents, writerId } from './store.mjs';
+import { numberingWriter } from './ids.mjs';
+import { probesDir } from './runs.mjs';
+import { PROBE_FILES_DIR } from './reqfiles.mjs';
+import { sha256File } from './util.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { parseCriterion } from './input.mjs';
@@ -48,6 +53,7 @@ function check(ctx, b, all, old, here) {
       continue;
     }
     if (f.board !== old) errors.push(`${f.name}: ${f.board ? `board: ${f.board} is not the board the other files come from` : 'it names no board'}: export the board it comes from again`);
+    if (f.travels) errors.push(`${f.name}: ${f.travels}, agreed by the owner, is still on its way and its text is in no file: land or drop it on board ${old}, then export that board again`);
     const s = stageOf(f);
     const stages = f.card ? CARD_STAGES : REQUIREMENT_STAGES;
     if (!stages.includes(s.base) || s.unknown.length) errors.push(`${f.name}: stage: ${f.stage} is no stage of ${f.card ? 'an open card' : 'a requirement'}: ${stages.join(', ')}, then ", parked"`);
@@ -70,6 +76,7 @@ function check(ctx, b, all, old, here) {
       if (!to) errors.push(`${f.name}: home ${f.home.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
       else if (!isRequirement(to)) errors.push(`${f.name}: home ${f.home.no} is an open card, and a card is placed only under a requirement`);
     }
+    if (f.breaks?.no != null && !known(f.breaks.no)) errors.push(`${f.name}: breaks ${f.breaks.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
     for (const k of ['after', 'related', 'cause']) {
       for (const n of f[k]) if (!known(n)) errors.push(`${f.name}: ${k} ${n} is in no file of the folder and was not moved here before: export the board it comes from again`);
     }
@@ -103,8 +110,9 @@ export function cmdMove(ctx, dir, read, from) {
   const plan = all.filter((f) => !here.has(key(f.no))).sort(order).map((f) => {
     const s = stageOf(f);
     const waits = !!f.change && AGREED.includes(s.base);
+    const edited = !waits && f.changed && AGREED.includes(s.base);
     const pruned = s.base === 'pruned';
-    return { f, agreed: AGREED.includes(s.base) && !waits && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, pruned };
+    return { f, agreed: AGREED.includes(s.base) && !waits && !edited && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, edited, pruned };
   });
   const kept = all.length - plan.length;
   const requirements = plan.filter((p) => !p.f.card).length;
@@ -113,10 +121,13 @@ export function cmdMove(ctx, dir, read, from) {
   const notes = [
     ...(kept ? [`already here, moved before, and left as they are: ${plural(kept, 'file')}`] : []),
     ...plan.filter((p) => p.waits).map((p) => `${p.f.name}: its text is a change that waits for the owner on board ${old}, so it arrives proposed, to be agreed here`),
+    ...plan.filter((p) => p.edited).map((p) => `${p.f.name}: changed on board ${old} since the owner agreed it, so it arrives proposed, to be agreed here`),
     ...plan.filter((p) => p.pruned).map((p) => `${p.f.name}: pruned on board ${old}, whose pruning stays there, so it arrives proposed`),
     ...(plan.some((p) => p.doing) ? [`in work on board ${old}, so in Ready here: ${plan.filter((p) => p.doing).map((p) => p.f.no).join(' ')}`] : []),
     ...(plan.some((p) => p.f.quotes.some((q) => !q.gone)) ? [`the quotes come along; this board keeps no copy of a source until it is given one (${ctx.m} source <system>:<key> --file <path>), and only then tells when a quoted line changes`] : []),
   ];
+  const unchecked = [...new Set(plan.flatMap((p) => p.f.tests.map((t) => t.check)))].filter((c) => !b.config.check(c));
+  if (unchecked.length) notes.push(`tests are named in checks this board does not have: ${unchecked.join(', ')}; configure them, or those criteria read not met`);
   if (!plan.length) {
     if (ctx.json) return { dir, from: old, moved: [], kept, recorded: false };
     ctx.out(`the ${plural(all.length, 'file')} of board ${old} are all on this board already, moved before; ${NONE}`);
@@ -130,6 +141,14 @@ export function cmdMove(ctx, dir, read, from) {
     ctx.out(`--dry: ${NONE}`);
     ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
     return;
+  }
+  const probeCopies = [];
+  for (const { f } of plan) for (const file of f.probes.flatMap((p) => p.files)) {
+    const from = path.join(dir, PROBE_FILES_DIR, ...file.path.split('/'));
+    const to = path.join(probesDir(ctx.root), ...file.path.split('/'));
+    if (!fs.existsSync(from) || sha256File(from) !== file.sha256) throw new Refusal(`${f.name}: ${PROBE_FILES_DIR}/${file.path}, a file of its command, is missing from the folder or not the one that was saved; ${NONE}`, `do: export the board it comes from again`);
+    if (fs.existsSync(to) && sha256File(to) !== file.sha256) throw new Refusal(`${f.name}: this board holds another file at {probes}/${file.path}; ${NONE}`, `do: mend it, then ${ctx.retry()}`);
+    probeCopies.push([from, to]);
   }
   ctx.requireOwner('move', 'moving requirements and cards of another board onto this one, in the stage they had there');
   const actor = ctx.who.caller ?? 'lead';
@@ -146,8 +165,16 @@ export function cmdMove(ctx, dir, read, from) {
     const brings = refs.map((no) => ({ ref: idOf(written, no), criteria: f.brings.filter((x) => x.no === no && x.n != null).map((x) => x.n) }));
     return { brings, ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
   };
+  const events = readEvents(ctx.root);
+  const numberer = numberingWriter(events);
+  const mayKeep = !numberer || numberer.writer === writerId(ctx.root);
+  const taken = new Set([...b.cards.values()].map((c) => c.no));
+  const keeps = (f) => mayKeep && !taken.has(f.no);
+  // the numbers are settled before the write: a number given to another stands above all that are kept, and the requirements stay ahead of the cards that name them
+  let top = Math.max(0, ...[...taken, ...plan.filter((p) => keeps(p.f)).map((p) => p.f.no)].filter((n) => typeof n === 'number'));
+  const given = new Map(plan.map(({ f }) => [f, keeps(f) ? f.no : mayKeep ? ++top : NEXT]));
   const items = plan.map(({ f, owner }, i) => (written) => ({
-    do: 'card.add', no: NEXT, by: actor, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
+    do: 'card.add', no: given.get(f), by: actor, breaks: f.breaks?.test != null ? { test: f.breaks.test } : undefined, first_version: f.version ?? undefined, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
     kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
     tags: f.tags, refs: f.refs.length ? f.refs : undefined, rank: base + i + 1,
     ...(owner ? { for: 'owner' } : {}), ...(f.card ? {} : { tests: OWN_TESTS }),
@@ -161,11 +188,19 @@ export function cmdMove(ctx, dir, read, from) {
       return { do: 'card.edit', by: actor, card: idOf(written, f.no), set };
     });
   }
+  for (const { f } of plan) if (f.breaks?.no != null) items.push((written) => ({ do: 'card.under', by: actor, card: idOf(written, f.no), on: idOf(written, f.breaks.no), criterion: f.breaks.criterion, quote: f.breaks.quote }));
   for (const { f } of plan) if (f.home) items.push((written) => ({ do: 'card.home', by: actor, card: idOf(written, f.no), home: idOf(written, f.home.no), hand: f.home.hand, ...(f.home.p != null ? { p: f.home.p } : {}) }));
   for (const { f } of plan) for (const q of quoteGroups(f, land)) items.push((written) => ({ do: 'quote', by: actor, on: idOf(written, f.no), ...q }));
+  for (const { f } of plan) for (const t of f.tests) items.push((written) => ({ do: 'criterion.tests', by: actor, card: idOf(written, f.no), criterion: t.criterion, check: t.check, tests: t.tests, every: t.every || undefined, why: t.why }));
+  for (const { f } of plan) for (const p of f.probes) items.push((written) => ({ do: 'probe.add', no: NEXT, by: actor, card: idOf(written, f.no), cmd: p.cmd, files: p.files, criterion: p.criterion ?? undefined }));
+  for (const [from, to] of probeCopies) {
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
   const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
+  const saidOf = (written) => Object.fromEntries(plan.filter((p) => p.agreed && p.f.agreed.length).map((p) => [idOf(written, p.f.no), { first: p.f.agreed[0], text: p.f.agreed.at(-1) }]));
   const agreed = plan.filter((p) => p.agreed);
-  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
+  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), said: saidOf(written), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
   const parked = plan.filter((p) => p.parked);
   if (parked.length) items.push((written) => ({ do: 'card.mark', by: 'owner', cards: ids(written, parked), state: 'deferred', why: `parked on board ${old}, which it moved from` }));
   const written = ctx.append(items);

@@ -16,6 +16,8 @@ const CONTENT = 'minions.dev-box.content';
 
 const IMAGE = 'minions-dev-box';
 
+export const devImage = (content) => `${IMAGE}:${content}`;
+
 const FIND_MS = 60000;
 
 // a folder is mounted whole, so one that holds more than working copies (the home folder, the main checkout with its neighbours, the temporary folder) is not shared
@@ -143,7 +145,7 @@ function dropUnwanted(place, boxes) {
     const image = dockerSync(['inspect', '-f', '{{.Image}}', box.id], { encoding: 'utf8', timeout: FIND_MS });
     remove(box);
     // the container's own image is built on the named one; docker keeps an image another container uses
-    for (const ref of [image.status === 0 && image.stdout.trim(), `${IMAGE}:${box.content}`]) if (ref) dockerSync(['rmi', ref], { stdio: 'ignore', timeout: 120000 });
+    for (const ref of [image.status === 0 && image.stdout.trim(), devImage(box.content)]) if (ref) dockerSync(['rmi', ref], { stdio: 'ignore', timeout: 120000 });
   }
 }
 
@@ -167,7 +169,7 @@ function devcontainer(args) {
 // the devcontainer command takes a feature kept beside the settings only from the folder it starts the container for, so the image is
 // built for the checkout, and the container of the shared folder starts from that image, which carries the settings
 function bringUp(place, content, folders) {
-  const image = `${IMAGE}:${content}`;
+  const image = devImage(content);
   if (dockerSync(['image', 'inspect', image], { stdio: 'ignore', timeout: FIND_MS }).status !== 0) devcontainer(['build', '--workspace-folder', place.here, '--image-name', image]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-dev-box-'));
   try {
