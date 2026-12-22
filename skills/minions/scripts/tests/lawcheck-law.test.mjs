@@ -209,7 +209,7 @@ test('the Lawcheck law fails a moved test that takes its board past the helper o
     'takes withEnv': "import { withEnv } from '../helpers.mjs';\nwithEnv({}, () => {});",
     'takes withEnv under another name': "import { withEnv as world } from '../helpers.mjs';\nworld({}, () => {});",
     'takes Env': "import { Env } from '../helpers.mjs';\nnew Env();",
-    'takes withEnv of a kit': "import { withEnv } from '../engine-kit.mjs';\nwithEnv({}, () => {});",
+    'takes withEnv of a kit': "import { withEnv } from '../gate-when-kit.mjs';\nwithEnv({}, () => {});",
     'takes all the helpers': "import * as all from '../helpers.mjs';\nall.script;",
     'takes the helpers inside a function': "export const n = async () => (await import('../helpers.mjs')).withEnv;",
     'hands the helpers on': "export * from '../helpers.mjs';",
