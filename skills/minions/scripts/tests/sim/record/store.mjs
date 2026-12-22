@@ -14,6 +14,12 @@ export function memoryRecord(old, name = 'tip') {
   };
   const filesAt = (tip) => (tip === null ? new Map() : writes.get(tip).files);
   const holds = (tip) => tip === null || writes.has(tip);
+  const isOld = (held) => Math.abs(now - held.since) > old.lock;
+  const wentIn = (from, to) => newest === to || (writes.has(to) && lineOf(newest).includes(to) && !lineOf(from).includes(to));
+  let damaged = false;
+  const readable = () => {
+    if (damaged) throw new Error('the record cannot be read: its newest write is damaged');
+  };
 
   // each yield is a point where a process can be killed
   function* making({ from, changes, lines }, inside) {
@@ -32,9 +38,13 @@ export function memoryRecord(old, name = 'tip') {
   }
 
   function* moving(from, to) {
-    if (lock !== null && now - lock <= old.lock) return 'locked';
-    lock = now;
+    if (holds(from) && wentIn(from, to)) return 'moved';
+    if (lock !== null && !isOld(lock)) return 'locked';
+    const mine = { since: now };
+    lock = mine;
     yield;
+    // another write took the lock for one that belongs to nobody
+    if (lock !== mine) return newest === from ? 'locked' : 'late';
     const first = newest === from && writes.has(to);
     if (first) {
       const left = lineOf(newest);
@@ -69,14 +79,17 @@ export function memoryRecord(old, name = 'tip') {
       },
       move: (from, to) => whole(moving(from, to)),
       read(tip = newest) {
+        readable();
         return holds(tip) ? { tip, files: new Map(filesAt(tip)) } : null;
       },
       lines(after = null) {
+        readable();
         if (!holds(after)) return null;
         const before = new Set(lineOf(after));
         return lineOf(newest).filter((tip) => !before.has(tip)).flatMap((tip) => writes.get(tip).lines.map((line) => ({ ...structuredClone(line), tip })));
       },
       versions(path, most = Infinity) {
+        readable();
         const changed = lineOf(newest).reverse().filter((tip) => filesAt(tip).get(path) !== filesAt(writes.get(tip).from).get(path));
         return changed.slice(0, most).map((tip) => ({ tip, text: filesAt(tip).get(path) ?? null, lines: structuredClone(writes.get(tip).lines) }));
       },
@@ -86,7 +99,8 @@ export function memoryRecord(old, name = 'tip') {
         return [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path));
       },
       sweep() {
-        if (lock !== null && now - lock > old.lock) lock = null;
+        readable();
+        if (lock !== null && isOld(lock)) lock = null;
         // what a write that stays was made on stays under it
         const stays = new Set(lineOf(newest));
         for (const [tip, { since }] of writes) if (now - since <= old.write) for (const under of lineOf(tip)) stays.add(under);
@@ -103,8 +117,20 @@ export function memoryRecord(old, name = 'tip') {
       return true;
     },
     hold() {
-      lock = now;
+      lock = { since: now };
       return () => { lock = null; };
+    },
+    begin(write) {
+      const steps = moving(write.from, whole(making(write)));
+      const { done, value } = steps.next();
+      return () => (done ? value : whole(steps));
+    },
+    spoil(way) {
+      damaged = way === 1;
+      return damaged;
+    },
+    back(ms) {
+      now -= ms;
     },
     pass(ms) {
       now += ms;
