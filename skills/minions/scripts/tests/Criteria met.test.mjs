@@ -74,7 +74,7 @@ test('a card that names a criterion whose test is a command is done once that co
   assert.equal(met(e, 2), 'met on the target: 1 of 2 · 1 not met · 2 met');
 }));
 
-test('a requirement is delivered once its criteria are proven after the last card naming it landed, with no mark that cutting is finished, and until then its line says which proof it lacks', withEnv({}, (e) => {
+test('a requirement is delivered by the landing whose check proves the last of its criteria, with no mark that cutting is finished', withEnv({}, (e) => {
   board(e);
   results(e, ['totals passed', 'rounding failed']);
   e.ok(['probe', '2', '--test', 'totals', '--criterion', '1']);
@@ -86,7 +86,7 @@ test('a requirement is delivered once its criteria are proven after the last car
   assert.equal(r.code, 0, r.all);
   assert.equal(column(e, 3), 'done', r.all);
   if (column(e, 2) !== 'delivered') {
-    assert.match(line(e, 2), /to be proven after its last card landed: 1, 2\)/);
+    assert.match(line(e, 2), /1 of 2 met \(not met: 2\)/);
     e.ok(['run', 'fast']);
   }
   assert.equal(column(e, 2), 'delivered');
@@ -107,7 +107,7 @@ test('a requirement delivered with no cut mark holds no release, and a card put 
   b.doorStart ??= { n: 0 };
   assert.deepEqual(partlyLanded(b).map((x) => x.label), []);
   owner(e, ['add', '--under', '2.1']);
-  assert.equal(column(e, 2), 'agreed', 'a card naming it is open');
+  assert.equal(column(e, 2), 'delivered', 'a card cut for it takes nothing from its proof');
   b = read(e);
   assert.equal(tenseOf(b, b.find('card', 4), b.find('card', 2)), 'restores');
   assert.equal(tenseOf(b, b.find('card', 3), b.find('card', 2)), 'builds');
@@ -120,12 +120,10 @@ test('a new requirement on its way is not delivered by its tests while its chang
   e.ok(['add', '--under', '1']);
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[run] a receipt prints', '--with', '3']);
   owner(e, ['accept', '3']);
-  e.ok(['cut', 'C1', '--open', '--why', 'one more card may come']);
   e.ok(['probe', '4', '--test', 'receipts', '--criterion', '1']);
-  e.ok(['done', '3', '--note', 'built']);
   e.ok(['run', 'fast']);
   assert.equal(column(e, 4), 'agreed');
-  e.ok(['cut', 'C1', '--finished', '--note', 'all of it']);
+  e.ok(['done', '3', '--note', 'built']);
   e.ok(['run', 'fast']);
   assert.equal(column(e, 4), 'delivered');
 }));

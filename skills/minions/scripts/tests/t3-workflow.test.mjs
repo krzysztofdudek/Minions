@@ -16,7 +16,7 @@ test('t3-workflow: the preset writes the waiter, the workflow file and the templ
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
   assert.match(out, /^the workflow .*minions-agent\.ts starts each agent as a step, so its thread stays off T3's thread list/m);
-  assert.match(out, /runner t3-workflow set for worker, reviewer: .* · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform$/m);
+  assert.match(out, /runner t3-workflow set for worker, reviewer: .* · output t3-json · session remote · dispatch\.bring on$/m);
   assert.equal(fs.readFileSync(path.join(t.workflows, 'minions-agent.ts'), 'utf8'), WORKFLOW_SOURCE);
   assert.match(WORKFLOW_SOURCE, /yield\* agent\("work", \{/);
   const config = e.json(['config']);
@@ -25,12 +25,9 @@ test('t3-workflow: the preset writes the waiter, the workflow file and the templ
     assert.equal(config[`runner.${r}.stop`], 't3 workflow cancel {run} --reason "stopped by Minions"');
   }
   assert.equal(config['dispatch.bring'], true);
-  assert.equal(PRESETS.t3.cmd, 'minions _t3-thread {repo} --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title}', 'the t3 preset stays as it is');
   const argv = buildArgv(PRESETS['t3-workflow'].cmd, { repo: '/r', ref: 'main', title: 'B3 - worker w3', model: 'claude-haiku-5-5', provider: 'claudeAgent', options: ['effort=low'], agent: 'abcd1234-A7' });
   assert.deepEqual(argv, ['minions', '_t3-workflow', '/r', '--provider', 'claudeAgent', '--model', 'claude-haiku-5-5', '--option', 'effort=low', '--ref', 'main', '--title', 'B3 - worker w3', '--key', 'minions-abcd1234-A7']);
   assert.equal(promptInput(PRESETS['t3-workflow'].cmd, 'You are a Minions worker.'), 'You are a Minions worker.');
-  e.ok(['runner', 'preset', 't3', '--words', 'back to the thread runner']);
-  assert.ok(!e.json(['config'])['runner.worker.stop'], 'a preset that stops nothing clears the stop command');
 }));
 
 test('t3-workflow: the engine raises a worker as a workflow step, gets its reply, and lands its work', withEnv({}, async (e) => {

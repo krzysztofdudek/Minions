@@ -86,24 +86,13 @@ export function fixedHome(b, card) {
 
 export const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
 
-// A card under a requirement restores its text in force when the requirement was built before the card was put under it:
-// ticked delivered before, its own criteria proven before with every card then under it done, or cutting finished before and every card cut before that done;
+// A card under a requirement restores its text in force when each criterion of it had been proven on the target before the card was put under it;
 // otherwise the card builds it, a change on its way.
 export function tenseOf(b, card, req) {
   if (b.holdsOthers(req)) return null;
   if (b.onItsWay(req).some((w) => w.ch.cards.includes(card.id))) return 'builds';
-  const s = b.requirementState(req);
-  const at = linkN(card, req);
-  if (!req.accepted || s.changed) return 'builds';
-  if (s.ticked && req.tickedDelivered.n < at) return 'restores';
-  const done = s.cutFinished;
-  if (!done || done.n >= at) return provenBefore(b, card, req, s, at) ? 'restores' : 'builds';
-  return s.cut.filter((c) => c.id !== card.id && linkN(c, req) < done.n).every((c) => b.isDone(c)) ? 'restores' : 'builds';
-}
-
-function provenBefore(b, card, req, s, at) {
-  const proven = b.provenWith(req, s.cut.filter((c) => c.id !== card.id && linkN(c, req) < at));
-  return !!proven && proven.n < at;
+  const proven = b.provenOnce(req);
+  return proven && proven.n < linkN(card, req) ? 'restores' : 'builds';
 }
 
 const tenseIn = (b, h) => (h.card.kind === 'requirement' ? null : tenseOf(b, h.card, h.req));
@@ -163,13 +152,13 @@ export function runCards(b, r) {
 
 export const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
 
-// how a requirement is proven, one kind each: not met, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
+// how a requirement is proven, one kind each: not met, a [run] criterion with no test of its own, the owner's tick when only his criteria say it, its own proof, or not delivered yet
 export function proofKind(b, r) {
   const s = b.requirementState(r);
   if (s.holds) return null;
   if (s.notMet?.length) return 'notMet';
   if ((s.own?.items ?? []).some((x) => x.c?.by === 'run' && !ownTested(x))) return 'noTest';
-  if (s.delivered) return s.by === 'tick' ? 'tick' : 'test';
+  if (s.delivered) return s.own.items.every((x) => x.c.by === 'owner') ? 'tick' : 'test';
   return 'open';
 }
 

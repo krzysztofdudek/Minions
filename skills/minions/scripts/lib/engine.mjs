@@ -7,7 +7,7 @@ import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mj
 import { parseArgs } from './args.mjs';
 import { eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { needsReading } from './within.mjs';
@@ -133,23 +133,6 @@ export function stallText(b, review) {
   const last = runs[runs.length - 1];
   return `its reviewer ended ${plural(runs.length, 'time')} without a verdict${last ? ` (last: ${last.state}, ${b.label(last)})` : ''}`;
 }
-
-// the work an agent was raised for is in: a worker's batch has landed or been dropped, a reviewer's verdict is recorded
-function handedIn(b, a) {
-  if (a.role === 'worker') return ['landed', 'cancelled'].includes(b.batches.get(a.ref)?.state);
-  if (a.role === 'reviewer') return (b.reviews.get(a.ref)?.verdict?.n ?? 0) > a.n;
-  return false;
-}
-
-function agentLog(ctx, a) {
-  try {
-    return fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-const SETTLES_A_ROUND = 10;
 
 export class Tick {
   constructor(ctx, lander = null, sweeper = null) {
@@ -328,24 +311,6 @@ export class Tick {
   leftovers() {
     if (this.lander?.busy || this.sweeper?.busy) return;
     for (const l of engineSweep(this.ctx)) this.say(l);
-  }
-
-  // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
-  *threads() {
-    let left = SETTLES_A_ROUND;
-    for (const a of this.b.agents.values()) {
-      if (left <= 0) return;
-      if (a.settled || a.state !== 'done' || !handedIn(this.b, a)) continue;
-      const runner = runnerOf(this.b, a.role);
-      if (!runner?.settle) continue;
-      yield;
-      const end = threadEnd(runner.output, agentLog(this.ctx, a));
-      const kept = !end ? 'no thread is in its log' : end.status !== 'completed' || end.error ? `its thread ended ${end.status ?? 'without a status'}` : null;
-      if (!kept) left--;
-      const r = kept ? { ok: false, said: kept } : settleThread(this.ctx, runner, end.thread);
-      this.ctx.append([{ do: 'agent.settle', agent: a.id, thread: end?.thread ?? null, ok: r.ok, said: cut(r.said, 200) || undefined }]);
-      this.say(`${this.b.label(a)} ${r.ok ? 'thread settled' : `thread not settled${r.said ? `: ${cut(r.said, 120)}` : ''}`}`);
-    }
   }
 
   *merged() {
@@ -865,7 +830,6 @@ export class Tick {
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
-    yield* this.threads();
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();
