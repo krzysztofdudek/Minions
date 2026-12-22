@@ -8,7 +8,14 @@ skills/minions/references/*.md            the skill's parts, which the core name
 skills/minions/scripts/minions.mjs        CLI entry
 skills/minions/scripts/lib/*.mjs          modules
 skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
-skills/minions/scripts/tests/*.test.mjs   node:test suites
+skills/minions/scripts/tests/             node:test suites, each kind in its own folder (13)
+  behaviour/**/*.test.mjs                 what the tool does, asked through its commands in the test's own process
+  programs/**/*.test.mjs                  tests that need a second process: the engine, the hub, a server
+  contracts/<area>/*.test.mjs             one suite for the real and the simulated side of a thing outside the tool
+  sim/<area>/*.mjs                        the simulated sides
+  *.test.mjs                              test files not moved into a folder yet
+  *.mjs                                   helpers that test files share
+.lawcheck/                                the repository's law, its script rules and what the rules share
 docs/spec.md                              this file
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
 scripts/test.sh                           runs named test files inside the dev container; the whole suite runs on GitHub
