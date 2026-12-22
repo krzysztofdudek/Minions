@@ -16,7 +16,7 @@ import { worksInOwnFolder } from './ownfolder.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand, verdictWord, CUT_OFF, notRunOf } from './runs.mjs';
-import { testLines, testsJson, namedText as namedTestsText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
+import { testLines, testsJson, namedText as namedTestsText, itemsText, outcomesFor, namedVerdict, speaksFor } from './outcomes.mjs';
 import { knownRedLines } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runWaitingProbes, cannotLook } from './probes.mjs';
@@ -482,7 +482,7 @@ function requirementEvidence(ctx, card) {
   const changing = b.changingCriteria(card);
   const met = b.criteriaMet(card);
   return b.requirementState(card).own.items.map((it) => {
-    const ev = { ...criterionEvidence(ctx, card, it), met: !!met[it.index]?.met };
+    const ev = { ...criterionEvidence(ctx, card, it), met: !!met[it.index]?.met, ...(met[it.index]?.items ? { items: met[it.index].items } : {}) };
     const w = changing.get(it.index);
     if (!w || ev.level !== 'failed') return ev;
     return { ...ev, level: 'pending', text: `${ev.text} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
@@ -491,7 +491,7 @@ function requirementEvidence(ctx, card) {
 
 function metLine(b, card) {
   const all = b.criteriaMet(card);
-  return `met on the target: ${all.filter((x) => x.met).length} of ${all.length} · ${all.map((x) => `${x.index + 1} ${x.met ? 'met' : 'not met'}`).join(' · ')}`;
+  return `met on the target: ${all.filter((x) => x.met).length} of ${all.length} · ${all.map((x) => `${x.index + 1} ${x.met ? 'met' : 'not met'}${x.items ? `, ${itemsText(x.items)}` : ''}`).join(' · ')}`;
 }
 
 function criterionEvidence(ctx, card, it) {
@@ -638,6 +638,7 @@ export function cardJson(ctx, card) {
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
     ...breaksJson(b, card),
     ...(card.brings ? { brings: bringsJson(b, card) } : {}),
+    ...(card.about.length ? { about: card.about } : {}),
     ...(isProposal(card) ? { proposal: { times: 1 + (card.findings ?? []).length, asks: b.proposalAsks(card).map((x) => x.text) } } : {}),
     ...(b.proposalsUnder(card).length ? { proposed: b.proposalsUnder(card).map((x) => x.no) } : {}),
     ...(b.siftsOn(card.id).length ? { sifted: siftedJson(b, card.id) } : {}),
@@ -1800,8 +1801,8 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
     if (!x.delivered && !x.state.notMet?.length) continue;
     const runs = items.map((y) => {
       if (y.named) {
-        const r = b.lastRun((z) => z.commit === tip && b.outcomeRun(z, y.named.check) && coversNames(z, y.named.tests), b.runsOfCheck(y.named.check));
-        const outcomes = r ? namedOutcomes(r, y.named.tests) : null;
+        const r = b.lastRun((z) => z.commit === tip && b.outcomeRun(z, y.named.check) && speaksFor(z, y.named), b.runsOfCheck(y.named.check));
+        const outcomes = r ? outcomesFor(r, y.named) : null;
         const verdict = namedVerdict(outcomes);
         const failed = (outcomes ?? []).filter((z) => z.outcome === 'failed').map((z) => `"${z.name}"`);
         const probes = (y.tests ?? []).map((p) => ({ p, r: testAtTip(p) }));

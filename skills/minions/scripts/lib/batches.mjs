@@ -2132,7 +2132,7 @@ function recordKnown(ctx, batch, v, tip) {
     const b = ctx.board();
     const run = f.run ?? f.merged;
     const name = f.check;
-    const sorted = f.run ? sortRedTests(b, redTests(b, f.run, { repo }), { repo, check: f.check }) : { named: [], unnamed: [] };
+    const sorted = f.run ? sortRedTests(b, redTests(b, f.run, { repo }), { repo, check: f.check }) : { named: [], unnamed: [], measured: [] };
     const tested = fileTestCards(ctx, sorted.named, {
       repo, check: f.check, target, source: `${f.check} is red on ${target} with no batch merged (R${f.run?.no}, seen while landing B${batch.no})`, from: `R${run.no}`,
       common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY },
@@ -2144,9 +2144,9 @@ function recordKnown(ctx, batch, v, tip) {
       const [res] = fileCards(ctx, [{
         title: `${target} is red by itself: ${f.check} fails on ${short(tip)}`,
         why: [`the landing check ${f.check} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
-          ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : [])].join('; '),
+          ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed, sorted.measured)] : [])].join('; '),
         criteria: [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([]), after: [], caused_by: [],
-        from: [`R${run.no}`], repo, top: true, done: false, priority: FIX_PRIORITY,
+        from: [`R${run.no}`, ...backingCards(sorted.measured).map((c) => String(c.no))], repo, top: true, done: false, priority: FIX_PRIORITY,
       }], { silent: true, titleLine: true });
       card = res.card;
       filed.unshift(res.card);

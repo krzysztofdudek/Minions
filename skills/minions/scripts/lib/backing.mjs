@@ -83,7 +83,8 @@ export function backersText(backers) {
 }
 
 // the line a check's card carries for the failed tests no requirement names
-export function unnamedLine(names) {
+export function unnamedLine(names, measured = []) {
+  if (measured.length) return `${plural(names.length, 'item')} of the scope of ${backersText(measured)} not met: ${cut(names.join('; '), 600)}`;
   return `${plural(names.length, 'failing test')} no requirement names: ${cut(names.join('; '), 600)}`;
 }
 
@@ -111,6 +112,12 @@ export function testCardSpecs(b, tests, { repo = null, check = null, target, sou
   });
 }
 
+// the criteria one check measures over every item of a scope: a red item of it is work they already ask for, so the check's one card stands under them
+export function measuredBy(b, check, repo = null) {
+  return [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.named && (c.repo ?? null) === (repo ?? null) && canBack(b, c))
+    .flatMap((c) => Object.entries(c.named).filter(([, n]) => n.every && n.check === check).map(([k]) => ({ card: c, index: Number(k) })));
+}
+
 // split a red run's tests into those a criterion names, each with what names it, and those nobody names
 export function sortRedTests(b, tests, { repo = null, check = null } = {}) {
   const named = [];
@@ -120,7 +127,7 @@ export function sortRedTests(b, tests, { repo = null, check = null } = {}) {
     if (backers.length) named.push({ ...t, backers });
     else if (t.outcome === 'failed') unnamed.push(t.name);
   }
-  return { named, unnamed };
+  return { named, unnamed, measured: check && unnamed.length ? measuredBy(b, check, repo) : [] };
 }
 
 // files the card of each red or gone test a criterion names, or finds the open one that holds it
