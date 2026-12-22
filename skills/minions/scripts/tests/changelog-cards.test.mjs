@@ -46,8 +46,7 @@ function leaf(e, top, title, ...more) {
   return add(e, title, '--kind', 'requirement', '--from', String(top), '--c', `[see] ${title} works`, ...more);
 }
 
-function cutDone(e, req) {
-  e.ok(['cut', String(req), '--finished', '--note', 'all of it']);
+function proven(e, req) {
   e.ok(['see', String(req), '--note', 'looked', '--by', 'tester']);
 }
 
@@ -56,7 +55,7 @@ function built(e, top, title, ...more) {
   const req = leaf(e, top, title, ...more);
   const card = add(e, `build: ${title}`, '--from', String(req), '--c', '[see] ok', ...more);
   finish(e, card);
-  cutDone(e, req);
+  proven(e, req);
   return req;
 }
 
@@ -70,7 +69,7 @@ test("a batch lands without touching CHANGELOG.md, and the release prints its se
   commitFile(wt, 'export.txt', 'csv\n', 'export');
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'export.txt' } } }) }), /B1 landed at/);
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
-  cutDone(e, req);
+  proven(e, req);
 
   const preview = e.ok(['release', '0.3.0', '--date', '2026-12-07']);
   assert.match(preview, /^## 0\.3\.0 \(2026-12-07\)$/m);
@@ -136,13 +135,13 @@ test("the release section holds one line for each requirement the version's work
   e.ok(['drop', String(gone), '--why', 'nobody faxes', ...words]);
   e.ok(['drop', String(unbuilt), '--why', 'nobody wants it', ...words]);
   const told = leaf(e, top, 'A refund is paid the same day');
-  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today: no card is cut from it']);
+  proven(e, told);
   finish(e, add(e, 'a refund came late', '--kind', 'defect', '--from', String(told), '--c', '[see] ok'));
   const named = leaf(e, top, 'A voucher works in every shop');
   const voucher = add(e, 'vouchers', '--from', String(named), '--c', '[see] ok');
   e.ok(['edit', String(named), '--title', `A voucher works in all 2 shops, see card ${top}, ${voucher}`, ...words]);
   finish(e, voucher);
-  cutDone(e, named);
+  proven(e, named);
 
   const out = e.json(['release', '0.4.0', '--date', '2026-12-08']);
   assert.equal(out.section.trimEnd(), `## 0.4.0 (2026-12-08)
@@ -171,15 +170,15 @@ test("the release section holds one line for each requirement the version's work
 const group = (text, name) => text.split('### ').find((x) => x.startsWith(`${name}\n`)) ?? '';
 const release = (e, version, ...more) => e.ok(['release', version, '--date', '2026-12-07', '--write', ...words, ...more]);
 
-test("a title mended after the requirement was built gives its line as mended under the group it had, until new work is cut from it", withEnv({}, (e) => {
+test("a title mended after the requirement was built gives its line as mended under the group it had, whatever work is cut from it later", withEnv({}, (e) => {
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const told = leaf(e, top, 'A refund is paid');
-  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today']);
+  proven(e, told);
   release(e, '0.3.0');
   const total = built(e, top, 'A total adds up');
   const late = leaf(e, top, 'A voucher works');
-  e.ok(['cut', String(late), '--finished', '--note', 'the product does it today']);
+  proven(e, late);
   finish(e, add(e, 'a voucher fails', '--kind', 'defect', '--from', String(late), '--c', '[see] ok'));
   for (const title of ['A total adds up to a cent', 'A total adds up to the cent']) e.ok(['edit', String(total), '--title', title, ...words]);
   e.ok(['edit', String(late), '--title', 'A voucher works in every shop', ...words]);
@@ -187,13 +186,11 @@ test("a title mended after the requirement was built gives its line as mended un
   assert.match(group(mended, 'Added'), /^Added\n\n- A total adds up to the cent\n/);
   assert.match(group(mended, 'Fixed'), /- A voucher works in every shop\n/);
   assert.doesNotMatch(group(mended, 'Added'), /voucher/);
-  e.ok(['cut', String(late), '--finished', '--note', 'nothing more']);
-  assert.equal(section(e, '0.4.0'), mended);
 
   add(e, 'a cent is lost', '--kind', 'defect', '--from', String(total), '--c', '[see] ok');
   assert.match(section(e, '0.4.0'), /- A total adds up to the cent\n/);
   add(e, 'totals in two currencies', '--from', String(total), '--c', '[see] ok');
-  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+  assert.match(section(e, '0.4.0'), /- A total adds up to the cent\n/, 'what its criteria say is proven, whatever cards are cut for it');
 }));
 
 test("a requirement whose criteria change after it was built gives no line until the new text is built, and then stands in Changed", withEnv({}, (e) => {
@@ -206,16 +203,15 @@ test("a requirement whose criteria change after it was built gives no line until
   assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
   release(e, '0.4.0');
   finish(e, add(e, 'tax in the total', '--from', String(total), '--c', '[see] ok'));
-  cutDone(e, total);
+  proven(e, total);
   assert.match(group(section(e, '0.5.0'), 'Changed'), /- A total adds up with tax\n/);
 }));
 
-test("a requirement first built by a card filed after cutting finished, in place of a dropped one, stands in Added", withEnv({}, (e) => {
+test("a requirement first built by a card filed in place of a dropped one stands in Added", withEnv({}, (e) => {
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const csv = leaf(e, top, 'The list exports as CSV');
   const first = add(e, 'export', '--from', String(csv), '--c', '[see] ok');
-  e.ok(['cut', String(csv), '--finished', '--note', 'all of it']);
   e.ok(['drop', String(first), '--why', 'built another way', ...words]);
   release(e, '0.3.0');
   finish(e, add(e, 'export, built another way', '--from', String(csv), '--c', '[see] ok'));
@@ -229,7 +225,6 @@ test("a requirement in the product at the last version with a defect open under 
   const total = built(e, top, 'A total adds up');
   const never = leaf(e, top, 'A telex is sent');
   const telex = add(e, 'telex', '--from', String(never), '--c', '[see] ok');
-  e.ok(['cut', String(never), '--finished', '--note', 'all of it']);
   release(e, '0.3.0');
   const cut = add(e, 'the fax number is cut off', '--kind', 'defect', '--from', String(fax), '--c', '[see] ok');
   const cent = add(e, 'off by a cent', '--kind', 'defect', '--from', String(total), '--c', '[see] ok');
@@ -253,9 +248,9 @@ test("a retired requirement gives its Removed line in the repository whose cards
   const top = add(e, 'the shop', '--kind', 'requirement');
   const page = leaf(e, top, 'The other page opens');
   finish(e, add(e, 'the page', '--from', String(page), '--c', '[see] ok', '--repo', 'other'));
-  cutDone(e, page);
+  proven(e, page);
   const told = leaf(e, top, 'A receipt is printed');
-  e.ok(['cut', String(told), '--finished', '--note', 'the product does it today']);
+  proven(e, told);
   release(e, '0.3.0', '--repo', 'other');
   release(e, '0.3.0');
   for (const no of [page, told]) e.ok(['drop', String(no), '--why', 'it goes', ...words]);
@@ -437,7 +432,7 @@ test("release with --repo writes the version into that repository's CHANGELOG.md
   built(e, top, 'A total adds up to the cent');
   const page = leaf(e, top, 'The other page opens');
   finish(e, add(e, 'other page', '--from', String(page), '--c', '[see] ok', '--repo', 'other'));
-  cutDone(e, page);
+  proven(e, page);
   const before = fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8');
 
   assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07', '--repo', 'other']), new RegExp(`^1 requirement gives a line: ${page}$`, 'm'));

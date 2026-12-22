@@ -10,7 +10,6 @@ function cutAndFinish(e, req, card) {
   e.ok(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', String(card), '--note', 'built']);
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', String(req), '--finished', '--note', 'all of it']);
 }
 
 test('a requirement\'s [run] criterion is proven only by its own test: a green run of the whole suite does not deliver it, the test does once it is green on the target', withEnv({}, (e) => {

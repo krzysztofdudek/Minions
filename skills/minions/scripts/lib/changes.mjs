@@ -2,8 +2,8 @@ import { NEXT } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { criterionText, parseCards, parseCriteria } from './input.mjs';
-import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
-import { textOf, leaves, sameText, meets, alters } from './rebase.mjs';
+import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, changeWaits, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
+import { textOf, leaves, sameText, sameWords, meets, alters } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
@@ -227,13 +227,17 @@ export function refuseSameRule(ctx, changes) {
   }
 }
 
+const addsWords = (base, set) => leaves(base, set).criteria.some((c) => !base.criteria.some((x) => sameWords(x, c)));
+
 export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv, rules, scope, summary, cards, also = [] }) {
   const b = ctx.board();
   const t = touchOf(b, { what, on, rules, scope });
-  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, ...(baseParts ? { baseParts } : {}), ...(after ? { after } : {}), argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
+  // a change that adds and rewords no criterion comes into force with his yes, so his words wait until its account is read
+  const quiet = !!cards?.length && ctx.isOwner && what === 'edit' && !addsWords(baseParts, set);
+  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, ...(quiet ? { held: true } : {}), ...(baseParts ? { baseParts } : {}), ...(after ? { after } : {}), argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
   const nb = ctx.board();
   const ch = nb.changes.get(e.id);
-  if (ch.travels) ctx.out(`C${ch.no} filed: ${summary}, ${travelsWith(nb, ch)}. ${FORCE_TEXT}; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read`);
+  if (ch.travels) ctx.out(`C${ch.no} filed: ${summary}, ${travelsWith(nb, ch)}. ${forceRule(nb, ch)}; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read`);
   else ctx.out(`C${ch.no} proposed: ${summary}. Nothing of it holds until it is applied: the earlier text holds meanwhile`);
   touchLines(nb, t).forEach((l) => ctx.out(l));
   ctx.out(`C${ch.no} touches ${countsText(t)}`);
@@ -252,10 +256,10 @@ const nameList = (left) => `${left.slice(0, SHOWN).map(candidateName).join(', ')
 export function holdIfOpen(ctx, id) {
   const b = ctx.board();
   const ch = b.changes.get(id);
-  if (!ch?.travels || !changeAgreed(b, ch)) return [];
+  if (!ch?.travels || (!ch.held && !changeAgreed(b, ch))) return [];
   const left = unanswered(b, ch);
-  if (!left.length) return [];
-  ctx.append([{ do: 'change.hold', change: ch.id }]);
+  if (!left.length) return settleHeld(ctx, id);
+  if (!ch.held) ctx.append([{ do: 'change.hold', change: ch.id }]);
   return [`C${ch.no} is not agreed yet: its account leaves ${plural(left.length, 'candidate')} unanswered (${nameList(left)}); the owner's words it was filed with are kept, and they agree it in the write that answers the last one`];
 }
 
@@ -342,8 +346,34 @@ export function refuseOpenNew(ctx, cards) {
   }
 }
 
-// A change that travels with cards is agreed by the owner's yes and comes into force by itself, in the write after which its cutting is finished and its last card is in.
-export const FORCE_TEXT = 'It comes into force by itself, in the write after which cutting it is finished and every card of it has landed';
+// when a change that travels with cards comes into force: it is agreed by the owner's yes, and no hand marks the moment
+export function forceRule(b, ch) {
+  if (!waitsOf(b, ch).fresh.length) return "It adds and rewords no criterion, so it comes into force with the owner's yes";
+  return 'It comes into force by itself, in the write that lands the last card that names a criterion it adds or rewords, once each of them is named by a landed card or met on the target already';
+}
+
+const forceRuleIn = (b, ch) => forceRule(b, ch).replace(/^It/, 'it');
+
+const waitsOf = (b, ch) => b.m(`waits:${ch.id}`, () => changeWaits(b, ch));
+
+const LACKS = 3;
+
+// the criteria a change adds or rewords that no card names and nothing on the target meets yet
+export function lackText(b, ch) {
+  const { lacking } = waitsOf(b, ch);
+  if (!lacking.length) return '';
+  const named = lacking.slice(0, LACKS).map((x) => `"${cut(x.c.text, 60)}" of requirement ${x.req.no}`);
+  return `no card names ${lacking.length > 1 ? 'the criteria' : 'the criterion'} ${named.join(', ')}${lacking.length > LACKS ? ` and ${lacking.length - LACKS} more` : ''}, and nothing proves ${lacking.length > 1 ? 'them' : 'it'} on the target yet`;
+}
+
+// the moves that give a change what it lacks
+function lackNext(ctx, b, ch) {
+  const x = waitsOf(b, ch).lacking[0];
+  if (!x) return [];
+  const n = (x.part.what === 'new' ? x.req.criteria : leaves(partBase(x.req, x.part) ?? textOf(x.req), x.part.set).criteria).indexOf(x.c) + 1;
+  const test = x.c.by === 'run' ? `, or name the tests that prove it already: ${ctx.cmd(`probe ${x.req.no} --test "<test name>" --criterion ${n}${x.part.what === 'new' ? '' : ` --in C${ch.no}`}`)}` : '';
+  return [`it lacks criterion ${n} of requirement ${x.req.no} as it will read: put a card that names it into the change: ${ctx.cmd(`edit ${x.req.no} --with <card>`)}, then ${ctx.cmd(`edit <card> --under ${x.req.no}.${n}`)}${test}`];
+}
 
 const nosOf = (cards) => cards.map((c) => c.no).join(' ');
 
@@ -434,15 +464,17 @@ export function travelsWith(b, ch) {
   return `travelling with card${live.length === 1 ? '' : 's'} ${nosOf(live) || '(none left)'}`;
 }
 
-// how far a change that travels with cards is: k of n landed, cutting, the owner's yes
+// how far a change that travels with cards is: k of n landed, the criteria no card names, the owner's yes
 export function travelState(b, ch) {
   const { live, landed } = changeCards(b, ch);
   const agreed = changeAgreed(b, ch);
   const req = b.cards.get(ch.on);
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   if (ch.inForce) return `in force since ${localDay(ch.inForce.at)}: ${forceText(b, ch)}, and it is proven as a requirement is delivered`;
-  const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${landed.length < live.length ? ` (waits for ${nosOf(live.filter((c) => !landed.includes(c)))})` : ''}`];
-  parts.push(ch.cut ? 'cutting finished' : 'cutting not finished');
+  const { open } = waitsOf(b, ch);
+  const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${open.length ? ` (waits for ${nosOf(open)})` : ''}`];
+  const lacks = lackText(b, ch);
+  if (lacks) parts.push(lacks);
   if (ch.held) parts.push(`waits for its account: the owner's words it was filed with agree it once every candidate is answered`);
   else if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
   const first = waitsFor(b, ch);
@@ -630,6 +662,7 @@ function accountNext(ctx, label) {
 function travelNext(ctx, b, ch) {
   const label = `C${ch.no}`;
   if (ch.held) return accountNext(ctx, label);
+  if (ch.inForce) return `${label} is in force: ${forceText(b, ch)}`;
   if (changeAgreed(b, ch)) return `agreed by the owner: on its way; ${ctx.m} show ${label} says how far it is`;
   if (unanswered(b, ch).length) return accountNext(ctx, label);
   if (ch.what === 'new') return `next: the owner's yes on requirement ${b.cards.get(ch.on)?.no} agrees it with its cards: ${ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
@@ -674,7 +707,7 @@ export function changeLines(ctx, ch) {
   if (ch.travels) {
     const agreed = changeAgreed(b, ch);
     if (agreed) out.push(`agreed by ${agreed.by}${agreed.words ? ` ("${agreed.words}")` : ''}${agreed.at ? ` on ${localDay(agreed.at)}` : ''}`);
-    if (!ch.inForce && !ch.dropped) out.push(`${FORCE_TEXT}; until then the earlier text holds`);
+    if (!ch.inForce && !ch.dropped) out.push(`${forceRule(b, ch)}; until then the earlier text holds`, ...lackNext(ctx, b, ch));
     for (const o of ch.outs) out.push(`in force from ${localDay(o.at)}, out of force on ${localDay(o.out.at)}: B${b.batches.get(o.out.batch)?.no} that brought a card of it was reverted`);
   }
   if (ch.what === 'edit') {
@@ -696,7 +729,8 @@ function travelJson(b, ch) {
   const { live, landed } = changeCards(b, ch);
   const agreed = changeAgreed(b, ch);
   return {
-    cards: live.map((c) => c.no), landed: landed.map((c) => c.no), cut: ch.cut ? { by: ch.cut.by, note: ch.cut.note, at: ch.cut.at } : null,
+    cards: live.map((c) => c.no), landed: landed.map((c) => c.no),
+    lacks: ch.inForce || ch.dropped ? [] : waitsOf(b, ch).lacking.map((x) => ({ requirement: x.req.no, criterion: criterionText(x.c) })),
     agreed: agreed ? { by: agreed.by, words: agreed.words ?? null, at: agreed.at ?? null } : null,
     inForce: ch.inForce ? { at: ch.inForce.at, by: ch.inForce.by } : null,
     outs: ch.outs.map((o) => ({ in: o.at, out: o.out.at, batch: `B${b.batches.get(o.out.batch)?.no}` })),
@@ -806,7 +840,7 @@ function cmdApply(ctx, ch) {
   const label = `C${ch.no}`;
   if (ch.travels) {
     const b = ctx.board();
-    throw new Refusal(`${label} travels with cards and is never applied: ${FORCE_TEXT.replace(/^It/, 'it')}; ${travelState(b, ch)}; ${NONE}`, changeAgreed(b, ch) ? ctx.cmd(`show ${label}`) : travelNext(ctx, b, ch).replace(/^next: /, 'do: '));
+    throw new Refusal(`${label} travels with cards and is never applied: ${forceRuleIn(b, ch)}; ${travelState(b, ch)}; ${NONE}`, changeAgreed(b, ch) ? ctx.cmd(`show ${label}`) : travelNext(ctx, b, ch).replace(/^next: /, 'do: '));
   }
   if (!ctx.isOwner) {
     if (!ctx.isSession) {
@@ -867,7 +901,7 @@ function cmdAgree(ctx, ch) {
   const nb = ctx.board();
   const now = nb.changes.get(ch.id);
   const parts = changeParts(now);
-  ctx.out(`${label} agreed${parts.length > 1 ? `, all ${parts.length} of its parts with one yes` : ''}: ${now.inForce ? `in force now: ${forceText(nb, now)}` : `${travelState(nb, now)}; ${FORCE_TEXT.replace(/^It/, 'it')}`}`);
+  ctx.out(`${label} agreed${parts.length > 1 ? `, all ${parts.length} of its parts with one yes` : ''}: ${now.inForce ? `in force now: ${forceText(nb, now)}` : `${travelState(nb, now)}; ${forceRuleIn(nb, now)}`}`);
   if (parts.length > 1 && !now.inForce) parts.forEach((p, i) => ctx.out(`  ${i + 1}. ${partText(nb, p)}`));
   if (now.inForce) rewriteLines(nb, now, 'force').forEach((l) => ctx.out(l));
 }

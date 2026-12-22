@@ -9,13 +9,12 @@ function board(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${check}`]);
 }
 
-// a requirement delivered on its earlier text: one criterion, one card done and looked at, cutting finished
+// a requirement delivered on its earlier text: one criterion, one card done and looked at
 function delivered(e) {
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Every invoice shows the tax.', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--plain', 'The line is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
 }
@@ -34,7 +33,7 @@ test('edit <requirement> --with <card> files a change with its card: until it co
   delivered(e);
   task(e, 'the rate on every invoice');
   const filed = e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '3']);
-  assert.match(filed, /^C1 filed: the criteria of requirement 1 \(invoices show the tax\), travelling with card 3\. It comes into force by itself, in the write after which cutting it is finished and every card of it has landed; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read$/m);
+  assert.match(filed, /^C1 filed: the criteria of requirement 1 \(invoices show the tax\), travelling with card 3\. It comes into force by itself, in the write that lands the last card that names a criterion it adds or rewords, once each of them is named by a landed card or met on the target already; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read$/m);
   assert.match(filed, /^next: one question to the owner with what it changes; his yes agrees it: minions change agree C1 --words "<his exact words>"; or minions change drop C1 --why "…"$/m);
   assert.deepEqual(e.json(['show', '3']).links.from, [1], 'the card stands under the requirement it changes');
   assert.deepEqual(criteria(e, 1), ['an invoice shows the tax']);
@@ -43,10 +42,10 @@ test('edit <requirement> --with <card> files a change with its card: until it co
 
   const applied = e.run(['change', 'apply', 'C1', '--words', 'tak']);
   assert.equal(applied.code, 1, applied.all);
-  assert.match(applied.err, /C1 travels with cards and is never applied: it comes into force by itself, in the write after which cutting it is finished and every card of it has landed; on its way: 0 of 1 card landed \(waits for 3\), cutting finished, waits for the owner's yes; nothing is recorded/);
+  assert.match(applied.err, /C1 travels with cards and is never applied: it comes into force by itself, in the write that lands the last card that names a criterion it adds or rewords, once each of them is named by a landed card or met on the target already; on its way: 0 of 1 card landed \(waits for 3\), waits for the owner's yes; nothing is recorded/);
   assert.match(applied.err, /minions change agree C1 --words "<his exact words>"/);
 
-  assert.match(e.ok(['change', 'agree', 'C1', '--words', 'tak, stawka też']), /^C1 agreed: on its way: 0 of 1 card landed \(waits for 3\), cutting finished; it comes into force by itself/m);
+  assert.match(e.ok(['change', 'agree', 'C1', '--words', 'tak, stawka też']), /^C1 agreed: on its way: 0 of 1 card landed \(waits for 3\); it comes into force by itself/m);
   assert.match(e.ok(['show', '1']), /^requirement: delivered · a change on its way: C1, 0 of 1 cards landed: the earlier text holds · /m);
   assert.match(e.ok(['show', '3']), /^builds C1, on its way: the criteria of requirement 1/m);
 
@@ -56,7 +55,7 @@ test('edit <requirement> --with <card> files a change with its card: until it co
   assert.equal(e.json(['show', '1']).column, 'delivered', 'the card of the change is no card of the text in force');
 }));
 
-test('the change comes into force in the landing write of its last card when cutting is finished, and "proven" keeps its own moment', withEnv({}, (e) => {
+test('the change comes into force in the landing write of its last card that names a criterion it brings, and "proven" keeps its own moment', withEnv({}, (e) => {
   board(e);
   delivered(e);
   task(e, 'the rate on every invoice');
@@ -79,20 +78,18 @@ test('the change comes into force in the landing write of its last card when cut
   assert.equal(e.json(['show', '1']).column, 'delivered');
 }));
 
-test('a card that joins the change opens its cutting again, and cutting it finished last brings it into force in that write', withEnv({}, (e) => {
+test('a card that joins the change holds it on its way until that card lands too', withEnv({}, (e) => {
   board(e);
   delivered(e);
   task(e, 'the rate');
   task(e, 'the rate in the totals');
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '3', '--words', 'stawka']);
-  assert.match(e.ok(['edit', '1', '--with', '4']), /^cards? 4 joins C1, travelling with cards 3 4: cutting it is open again, since a card came in after it was cut; on its way: 0 of 2 cards landed \(waits for 3 4\), cutting not finished$/m);
+  assert.match(e.ok(['edit', '1', '--with', '4']), /^cards? 4 joins C1, travelling with cards 3 4; on its way: 0 of 2 cards landed \(waits for 3 4\)$/m);
   e.ok(['done', '3', '--note', 'built']);
+  assert.deepEqual(criteria(e, 1), ['an invoice shows the tax'], 'a card that names its criterion is still to land');
+  assert.match(e.ok(['show', '1']), /being changed, 1 of 2 cards of C1 landed: the earlier text holds/);
   e.ok(['done', '4', '--note', 'built']);
-  assert.deepEqual(criteria(e, 1), ['an invoice shows the tax'], 'every card is in, but cutting is not finished');
-  assert.match(e.ok(['show', '1']), /being changed, 2 of 2 cards of C1 landed, cutting not finished: the earlier text holds/);
-  const cut = e.ok(['cut', '1', '--finished', '--note', 'nothing more']);
-  assert.match(cut, /^C1 cut: nothing more is cut for it · in force now: requirement 1 reads its text$/m);
-  assert.equal(e.events().at(-1).do, 'change.cut', 'the cut is the write that turns the text');
+  assert.equal(e.events().at(-1).do, 'card.done', 'no hand mark turns the text');
   assert.deepEqual(criteria(e, 1), ['an invoice shows the tax', 'an invoice shows the rate']);
 }));
 
@@ -148,7 +145,6 @@ test('a revert of the landing that brought a card of a change in force takes it 
 
   task(e, 'the rate in the totals');
   e.ok(['edit', '1', '--with', '4']);
-  e.ok(['cut', 'C1', '--finished', '--note', 'both']);
   assert.match(landHere(e, 3, 'rate2.txt'), /^C1 on its way: 1 of 2 cards landed; the earlier text of requirement 1 holds$/m);
   assert.match(e.ok(['show', '1']), /being changed, 1 of 2 cards of C1 landed/);
   e.ok(['revert', 'B2', '--why', 'not yet']);
@@ -163,7 +159,7 @@ test('dropping the last card drops the change only when none of its cards has la
   task(e, 'the rate');
   task(e, 'the rate in the totals');
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '3', '--with', '4', '--words', 'stawka']);
-  assert.match(e.ok(['drop', '4', '--why', 'not needed', '--words', 'bez sum']), /^C1 on its way: 0 of 1 card landed \(waits for 3\), cutting finished$/m);
+  assert.match(e.ok(['drop', '4', '--why', 'not needed', '--words', 'bez sum']), /^C1 on its way: 0 of 1 card landed \(waits for 3\)$/m);
   const last = e.ok(['drop', '3', '--why', 'no rate after all', '--words', 'bez stawki']);
   assert.match(last, /^C1 dropped with it: its last card 3 was dropped while none of its cards had landed; the earlier text of requirement 1 holds$/m);
   assert.equal(e.json(['show', 'C1']).state, 'dropped');
@@ -230,7 +226,6 @@ test('the release gate does not read a criterion a partly landed change touches 
   e.ok(['add', 'the tax line', '--from', '1', '--plain', 'Line.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'all of it']);
   e.run(['gate']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   task(e, 'tax in euro');

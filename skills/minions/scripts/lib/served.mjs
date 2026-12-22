@@ -2,7 +2,7 @@ import { git } from './git.mjs';
 import { nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
-import { changeCards } from './state.mjs';
+import { changeWaits, namesCriterion } from './state.mjs';
 import { earlierOf, earlierText } from './rewording.mjs';
 import { sameCriterion } from './rebase.mjs';
 
@@ -41,16 +41,20 @@ export function servedOf(b, card) {
 
 const runCriteria = (card) => card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
 
-// a requirement the card builds is brought by the landing that ends it: cutting is finished, and every other card cut from it is done or lands with this one
+// a requirement the card builds is brought by the landing after which each of its criteria is named by a card in the product or met on the target, and no other
+// card that names one is still to land
 function endsWith(b, card, r, along) {
-  const s = b.requirementState(r);
   for (const w of b.onItsWay(r)) {
     if (!w.ch.cards.includes(card.id)) continue;
     if (w.part?.what !== 'new') return false;
-    return changeCards(b, w.ch).live.every((c) => c.id === card.id || along.has(c.id));
+    const waits = changeWaits(b, w.ch, new Set([...along, card.id]));
+    return !waits.open.length && !waits.lacking.length;
   }
-  if (!s.cutFinished) return false;
-  return s.cut.filter((c) => c.kind !== 'requirement' && c.id !== card.id && !along.has(c.id)).every((c) => b.isDone(c));
+  const cards = b.requirementState(r).cut.filter((c) => c.kind !== 'requirement');
+  const inNow = (c) => c.id === card.id || along.has(c.id) || !!(c.landed || c.done);
+  if (cards.some((c) => !inNow(c) && r.criteria.some((x) => namesCriterion(c, r, x)))) return false;
+  const met = b.criteriaMet(r);
+  return r.criteria.every((x, i) => met[i].met || cards.some((c) => inNow(c) && namesCriterion(c, r, x)));
 }
 
 const hasTest = (b, owner, index) => !!(b.namedTests(owner, index) || b.testsOf(owner, index).length);

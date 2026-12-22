@@ -43,7 +43,6 @@ function deliveredBoard(e) {
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   landCard(e, 2, 'tax.txt');
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   e.ok(['add', 'the tax rounding', '--c', '[see] ok', '--words', 'w']);

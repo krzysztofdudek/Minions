@@ -21,7 +21,6 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<te
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--words', 'agreed']);
   e.ok(['add', 'build the tax line', '--from', '1', '--c', '[see] the tax line shows', '--words', 'w']);
-  e.ok(['cut', '1', '--finished', '--note', 'all of it']);
 }
 
 const TAX = `import { test } from 'node:test';
