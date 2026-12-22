@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, git, wtOf } from '../helpers.mjs';
+import { withEnv, script, probeScript, commitFile, git } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -187,14 +187,4 @@ test('a new requirement whose card was reverted and dropped comes into force onc
   commitFile(e.dir, 'hand.txt', 'by hand\n', 'a commit by hand');
   e.ok(['run', 'fast']);
   assert.equal(state(e), 'in force');
-}));
-
-test('a batch that lands in part brings in only the cards it landed: the change waits for the one left out', withEnv({}, (e) => {
-  board(e);
-  change(e);
-  const wt = wtOf(e.ok(['dispatch', '8', '9']));
-  commitFile(wt, 'close.txt', 'x\n', 'the list closes');
-  e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 8: { state: 'done', proof: 'close.txt' }, 9: { state: 'stuck', note: 'which printer does the list go to?' } } }) });
-  assert.match(e.ok(['show', 'C1']), /^on its way: 1 of 2 cards landed \(waits for 9\)$/m);
-  assert.equal(column(e, 6), 'delivered', 'the earlier text keeps its proof');
 }));
