@@ -1900,7 +1900,9 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
 function heldByWork(ctx, b, inScope) {
   const rows = releaseRequirements(b, inScope);
   const unproven = unprovenWork(b, rows);
-  const partly = partlyLanded(b, inScope);
+  // a requirement agreed with its cards whose cards have all landed lacks only its proof, and is named once, as not proven
+  const named = new Set(unproven.map((x) => x.req.id));
+  const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !named.has(x.req.id));
   return {
     rows,
     unproven,
