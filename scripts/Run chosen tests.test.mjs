@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { REPORT, ROOT, declaredTests, filesHolding, patternOf, testArgs, unlisted } from './Run chosen tests.mjs';
+import { REPORT, ROOT, declarations, declaredTests, filesHolding, holdsByVariable, patternOf, scanFile, testArgs, unlisted } from './Run chosen tests.mjs';
 
 const SCRIPT = path.join(ROOT, 'scripts', 'Run chosen tests.mjs');
 
@@ -54,4 +54,27 @@ test('a name that matches no test of the suite fails the run before any test sta
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /no test of the suite is named "no test of the suite is named like this": nothing runs/);
   assert.equal(spawnSync(process.execPath, [SCRIPT], { cwd: ROOT, encoding: 'utf8' }).status, 2);
+});
+
+test('a name a variable brings is declared by the file that holds it as a string, and by no other', () => {
+  const table = "const ROWS = [['the gate is ready', f]];\nfor (const [name, make] of ROWS) test(name, make);\n";
+  assert.deepEqual(declarations(table).named, new Set(['the gate is ready']));
+  assert.ok(holdsByVariable(declarations(table), 'the gate is ready'));
+  assert.ok(!holdsByVariable(declarations(table), 'the gate'));
+  const comment = "// the gate is ready only in a comment\n/* and here */\nfor (const name of names) test(name, f);\nassert.ok(s === 'the gate is ready in another test');\n";
+  assert.equal(holdsByVariable(declarations(comment), 'the gate is ready only in a comment'), false);
+  assert.equal(holdsByVariable(declarations(comment), 'and here'), false);
+  assert.equal(holdsByVariable(declarations(comment), 'the gate is ready in another test'), true, 'a string the file holds outside a comment');
+  const literal = "test('a plain name', f);\nconst other = 'a plain name too';\n";
+  assert.equal(declarations(literal).named, null);
+  assert.equal(holdsByVariable(declarations(literal), 'a plain name too'), false);
+});
+
+test('the strings of a file are read outside comments, quotes unescaped, and a template with a part is no string', () => {
+  assert.deepEqual(scanFile("a('it\\'s'); b(`plain`); c(`with ${x}`); // 'not this'\n/* \"nor this\" */ d(\"kept\")").strings, ["it's", 'plain', 'kept']);
+});
+
+test('a chosen name that only a variable brings is found in the file of its table and run there', () => {
+  const name = 'the gate is ready with a requirement not delivered on the board, and prints a line for it';
+  assert.deepEqual(filesHolding([name]), { files: ['skills/minions/scripts/tests/gate-proof.test.mjs'], unknown: [] });
 });
