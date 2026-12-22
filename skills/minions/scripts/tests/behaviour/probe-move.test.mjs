@@ -13,7 +13,7 @@ function guarded(e) {
   e.board('keep the screens honest', ['--words', 'keep the screens honest']);
   const fail = probeScript(e, 'fail1.mjs', 'process.exit(1)\n');
   const leaf = e.leaf('with probe 1');
-  return Number(e.ok(['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', fail, '--words', 'w']).match(/^(\d+) /m)[1]);
+  return Number(e.ok(['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', fail]).match(/^(\d+) /m)[1]);
 }
 
 function place(e, rel, text) {
@@ -33,6 +33,7 @@ test('a probe whose script moved below the probes folder is pointed at the new f
   assert.ok(fs.existsSync(to));
   assert.equal(listed(e, 'P1').cmd, 'node {probes}/checks/fail1.mjs');
   assert.equal(listed(e, 'P1').retired, false);
+  assert.equal(commands(e).length, 1, 'a move keeps the probe and adds none');
   assert.match(probeLine(e, 'P1'), /node \{probes\}\/checks\/fail1\.mjs$/);
   assert.doesNotMatch(probeLine(e, 'P1'), /retired/);
   assert.match(e.ok(['show', String(no)]), /probe P1: `node \{probes\}\/checks\/fail1\.mjs`/);

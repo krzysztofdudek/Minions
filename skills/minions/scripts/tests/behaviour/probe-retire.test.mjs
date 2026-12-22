@@ -9,7 +9,7 @@ function board(e, probes = 1) {
   return Array.from({ length: probes }, (_, at) => {
     const fail = probeScript(e, `fail${at + 1}.mjs`, 'process.exit(1)\n');
     const leaf = e.leaf(`The owner would lose time on screen ${at + 1}`);
-    return Number(e.ok(['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', fail, '--words', 'w']).match(/^(\d+) /m)[1]);
+    return Number(e.ok(['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', fail]).match(/^(\d+) /m)[1]);
   });
 }
 
