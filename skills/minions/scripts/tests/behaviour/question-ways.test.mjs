@@ -26,7 +26,7 @@ test('an answer of the owner to a question passed on to him sends back what was 
   commitFile(wt, 'page.txt', 'a\n', `${landed}: page`);
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed/);
   e.ok(toOwner({ options: ['a', 'b'] }));
-  assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2']), /the work goes on with "a" until he answers Q2, which is its option 1/);
+  assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2', '--same-as', '1']), /^the work goes on until he answers: option 1 “a” of “Which way\?” \(Q1\) = option 1 “a” of “Which way for him\?” \(Q2\); any other pick of his sends it back$/m);
   e.ok(['dispatch', String(open)]);
   assert.match(e.ok(['brief', 'B2']), /Q1: Which way\? → a/, 'work started after the question was passed on goes on with the same choice');
 
@@ -41,14 +41,142 @@ test('an answer of the owner to a question passed on to him sends back what was 
   undo.forEach((cmd, i) => e.ok([...printed(cmd, { '<requirement>.<n>': `${e.leaf(`the page takes form ${i}`)}.1` }), '--words', 'undo it']));
 }));
 
-test('a choice the owner\'s question offers in no such words is kept by no pick of his, and the pass says so', withEnv({ git: false }, (e) => {
+for (const [pick, state, said] of [['1', 'back', 'the same word, which means the opposite, sends the work back'], ['2', 'open', 'the other word, which means the same, keeps the work'], ['none', 'back', 'none of these sends the work back']]) {
+  test(`whoever passes a question on says which option of the owner's is the choice the work went on with: ${said}`, withEnv({ git: false }, (e) => {
+    e.board();
+    const no = work(e, 'a page with a footer');
+    e.ok(['ask', 'Keep the old footer?', '--to', 'lead', '--option', 'yes', '--option', 'no', '--meanwhile', '1', '--allowed-by', SENTENCE, '--blocks', String(no)]);
+    e.ok(['dispatch', String(no)]);
+    e.ok(['ask', 'Should the footer change?', '--scope', 'once', ...parts({ options: ['yes', 'no'] })]);
+    let r;
+    for (const more of [[], ['--same-as', '3'], ['--same-as', 'yes']]) {
+      assert.equal(e.wrote(() => { r = e.run(['answer', 'Q1', 'asked the owner: Q2', ...more]); }), false, more.join(' '));
+      assert.match(r.all, /work went on with option 1 “yes” of “Keep the old footer\?” \(Q1\), and “Should the footer change\?” \(Q2\) offers 1 “yes”, 2 “no”: say which of them means the same, or none, in --same-as/);
+    }
+    assert.match(e.ok(printed(tried(r), { '<n>|none': '2' })), /^the work goes on until he answers: option 1 “yes” of “Keep the old footer\?” \(Q1\) = option 2 “no” of “Should the footer change\?” \(Q2\); any other pick of his sends it back$/m);
+    e.ok(['answer', 'Q2', ...(pick === 'none' ? ['leave it out'] : []), '--pick', pick, '--words', 'as I said']);
+    assert.equal(e.thing('B1').state, state);
+  }));
+}
+
+test('two questions passed as one each name their own option, and a question of his without options is the same as none', withEnv({ git: false }, (e) => {
   e.board();
-  const no = work(e, 'a page');
-  e.ok(toLead('--meanwhile', '1', '--allowed-by', SENTENCE, '--blocks', String(no)));
-  e.ok(['dispatch', String(no)]);
+  const [mail, bill, page] = ['the mail', 'the bill', 'the page'].map((t) => work(e, t));
+  const lead = (what, colour, no) => e.ok(['ask', `Which colour has the ${what}?`, '--to', 'lead', '--default', colour, '--blocks', String(no)]);
+  for (const no of [mail, bill, page]) e.ok(['dispatch', String(no)]);
+  lead('mail', 'blue', mail);
+  lead('bill', 'red', bill);
+  e.ok(['ask', 'Which colour do we use?', '--scope', 'once', ...parts({ options: ['red', 'blue'] })]);
+  e.ok(['answer', 'Q1', 'asked the owner: Q3', '--same-as', '2']);
+  e.ok(['answer', 'Q2', 'asked the owner: Q3', '--same-as', '1']);
+  e.ok(['answer', 'Q3', '--pick', '2', '--words', 'blue']);
+  assert.deepEqual(['B1', 'B2'].map((x) => e.thing(x).state), ['open', 'back']);
+
+  lead('page', 'green', page);
+  e.ok(['ask', 'What about the page?', '--scope', 'once', '--words', 'ask me']);
+  const r = e.run(['answer', 'Q4', 'asked the owner: Q5', '--same-as', '1']);
+  assert.match(r.all, /“What about the page\?” \(Q5\) offers no options/);
+  assert.match(e.ok(printed(tried(r))), /= no option of “What about the page\?” \(Q5\); whatever he picks sends it back$/m);
+  assert.match(e.run(['answer', 'Q5', 'green', '--pick', '1', '--words', 'green']).all, /Q5 has no options, so give none/);
+  e.ok(['answer', 'Q5', 'green', '--pick', 'none', '--words', 'green']);
+  assert.equal(e.thing('B3').state, 'back');
+}));
+
+test('--same-as is refused where no work went on and where nothing is passed on', withEnv({ git: false }, (e) => {
+  e.board();
+  e.ok(toLead('--blocks', String(work(e, 'a page'))));
   e.ok(toOwner());
-  assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2']), /offers no option in those words: whatever he picks sends back what was built under it/);
-  assert.match(e.ok(['answer', 'Q2', '--pick', '1', '--words', 'as planned']), /B1 .* held, back to its worker/);
+  assert.match(e.run(['answer', 'Q1', 'asked the owner: Q2', '--same-as', '1']).all, /no work went on under Q1/);
+  assert.match(e.run(['answer', 'Q1', 'a', '--same-as', '1']).all, /--same-as goes with passing a question on/);
+}));
+
+test('a card cut from a requirement a question is about, by its number, its reference or its tag, waits with it, comes back with it and gets its answer', withEnv({ git: false }, (e) => {
+  e.board();
+  e.ok(['set', 'wip', '100']);
+  let q = 0;
+  for (const by of ['number', 'reference', 'tag']) {
+    for (const to of ['lead', 'owner']) {
+      const name = `${by} ${to}`;
+      const mark = `line-${by}-${to}`;
+      const leaf = e.leaf(`the page of ${name}`, '[see] it shows', by === 'reference' ? ['--ref', `jira:${mark}`] : by === 'tag' ? ['--tag', mark] : []);
+      const cut = Number(e.ok(['add', '--under', `${leaf}.1`, '--words', 'do it']).match(/^(\d+) /m)[1]);
+      const about = { number: String(leaf), reference: `jira:${mark}`, tag: `tag:${mark}` }[by];
+      const ask = (...more) => (to === 'lead' ? toLead(...more) : toOwner({ options: ['a', 'b'] }, ...more).filter((x) => x !== '--nothing-waits'));
+      const words = to === 'owner' ? ['--words', 'as I said'] : [];
+      e.ok(ask('--blocks', about));
+      assert.equal(blocked(e, cut), true, name);
+      e.ok(['answer', `Q${++q}`, `form ${name}`, ...words]);
+      assert.equal(blocked(e, cut), false, name);
+      e.ok(ask('--meanwhile', '1', '--allowed-by', SENTENCE, '--blocks', about));
+      const batch = e.ok(['dispatch', String(cut)]).match(/^B(\d+) open/m)[1];
+      assert.ok(e.ok(['brief', `B${batch}`]).includes(`form ${name}`), `${name}: the first answer`);
+      e.ok(['answer', `Q${++q}`, `another form ${name}`, '--pick', 'none', ...words]);
+      assert.equal(e.thing(`B${batch}`).state, 'back', name);
+      assert.ok(e.ok(['brief', `B${batch}`]).includes(`another form ${name}`), `${name}: the answer that sent it back`);
+    }
+  }
+}));
+
+test('a rule asked for a tag in one area leaves the other cards of the tag a rule of their own', withEnv({ git: false }, (e) => {
+  e.board();
+  const [ui, api] = ['ui', 'api'].map((area) => work(e, `the ${area}`, ['--tag', 'rel', '--area', area]));
+  e.ok(['ask', 'Which way for him?', ...parts({ blocks: 'tag:rel' }), '--scope', 'tag:rel', '--scope', 'area:ui']);
+  for (const no of [ui, api]) assert.equal(blocked(e, no), true);
+  e.ok(['answer', 'Q1', 'the short form', '--words', 'short']);
+  for (const no of [ui, api]) {
+    const b = e.ok(['dispatch', String(no)]).match(/^B(\d+) open/m)[1];
+    assert.match(e.ok(['brief', `B${b}`]), /the short form/);
+  }
+  const other = work(e, 'another area', ['--tag', 'line', '--area', 'api']);
+  const its = work(e, 'its area', ['--tag', 'line', '--area', 'ui']);
+  e.ok(['ask', 'Which line for him?', ...parts().filter((x) => x !== '--nothing-waits'), '--scope', 'tag:line', '--scope', 'area:ui']);
+  assert.deepEqual([blocked(e, other), blocked(e, its)], [false, true], 'a scope alone holds the cards its rule will reach');
+}));
+
+test('a question leaves the list once what it is about is dropped or done, whichever part names it, and comes back when a card of it is reopened', withEnv({ git: false }, (e) => {
+  e.board();
+  const bare = parts().filter((x) => x !== '--nothing-waits');
+  const ways = [
+    (no, mark) => ['--blocks', `tag:${mark}`],
+    (no, mark) => ['--blocks', `jira:${mark}`],
+    (no) => ['--blocks', String(no)],
+    (no) => ['--act', `1 accept ${no}`],
+    (no, mark) => ['--act', `1 put away tag:${mark}`],
+    (no, mark) => ['--scope', `tag:${mark}`],
+  ];
+  ways.forEach((flags, i) => {
+    const mark = `line${i}`;
+    const no = work(e, `card ${i}`, ['--tag', mark, '--ref', `jira:${mark}`]);
+    const more = flags(no, mark);
+    e.ok(['ask', `Which way is ${mark}?`, ...bare, ...(more[0] === '--scope' ? [] : ['--scope', 'once']), ...more]);
+    const waits = () => e.ok(['owner']).includes(`Which way is ${mark}?`);
+    assert.equal(waits(), true, more.join(' '));
+    e.ok(['drop', String(no), '--why', 'not wanted', '--words', 'drop it']);
+    assert.equal(waits(), false, more.join(' '));
+    e.ok(['reopen', String(no), '--why', 'wanted after all', '--words', 'back']);
+    assert.equal(waits(), true, more.join(' '));
+  });
+  const no = work(e, 'a card of the lead', ['--tag', 'lead']);
+  e.ok(toLead('--blocks', 'tag:lead'));
+  e.ok(['drop', String(no), '--why', 'not wanted', '--words', 'drop it']);
+  assert.doesNotMatch(e.ok(['next']), /answer Q7/);
+}));
+
+test('a question that asks him to tick a card or a tag leaves the list with his tick, also when only its option names it, and a tag done but not ticked keeps it', withEnv({ git: false }, (e) => {
+  e.board();
+  const bare = parts().filter((x) => x !== '--nothing-waits');
+  const card = work(e, 'a page', ['--c', '[owner] I like it', '--tag', 'rel']);
+  e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'w']);
+  e.ok(['ask', 'Is the page right?', ...bare, '--scope', 'once', '--act', `1 tick ${card}`]);
+  e.ok(['ask', 'Is the release right?', ...bare, '--scope', 'once', '--act', '1 tick tag:rel']);
+  e.ok(['ask', 'Does the release ship?', ...bare, '--tag', 'rel']);
+  const asked = () => ['Is the page right?', 'Is the release right?', 'Does the release ship?'].filter((t) => e.ok(['owner']).includes(t));
+  e.ok(['done', String(card), '--note', 'written']);
+  e.ok(['see', String(card)], { env: { MINIONS_BY: 'someone' } });
+  e.ok(['tick', String(card), '--words', 'ok']);
+  assert.deepEqual(asked(), ['Is the release right?', 'Does the release ship?'], 'its cards are done, and its tick is still owed');
+  e.ok(['tick', 'rel', '--words', 'ok']);
+  assert.deepEqual(asked(), []);
 }));
 
 test('a default with cards of its own, asked while they are in work, sends the work back also through the owner', withEnv({ git: false }, (e) => {
@@ -57,7 +185,7 @@ test('a default with cards of its own, asked while they are in work, sends the w
   e.ok(['dispatch', String(no)]);
   e.ok(toLead('--default', 'a', '--blocks', String(no)));
   e.ok(toOwner({ options: ['a', 'b'] }));
-  e.ok(['answer', 'Q1', 'asked the owner: Q2']);
+  e.ok(['answer', 'Q1', 'asked the owner: Q2', '--same-as', '1']);
   assert.match(e.run(['answer', 'Q2', 'the second', '--words', 'b']).all, /names the option picked/);
   assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'b']), /B1 .* held, back to its worker/);
 }));
@@ -77,7 +205,7 @@ test('a question about finished work beyond the order is asked with the command 
   assert.equal(e.thing(no).column, 'done');
   const cmd = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd;
   const [ask, settle] = cmd.match(/: (minions ask .*), then (minions drift .*)$/).slice(1);
-  assert.match(e.ok(printed(ask)), /^Q1 asked to the owner: holds nothing: card \d+ finished before it was asked$/m);
+  assert.match(e.ok(printed(ask)), /^Q1 asked to the owner: holds nothing: what it is about was finished before it was asked$/m);
   assert.match(e.ok(['owner']), /The login page changed: keep the change\?/, 'it stands on his list although its card is done');
   assert.match(e.ok(printed(settle, { '<Q>': 'Q1', '<why, one line>': 'he sees it' })), /asked the owner as Q1/);
   e.ok(['answer', 'Q1', '--pick', '2', '--words', 'undo it']);
@@ -157,14 +285,16 @@ test('a card or a tag a question only shows, or names only in its words to the o
     assert.match(r.all, /does not say what happens meanwhile: give what it is about with --blocks/, args.join(' '));
     assert.match(e.run([...args, '--nothing-waits']).all, /--nothing-waits is for a question about no card/, args.join(' '));
   }
+  e.ok(['ask', 'What of pull request #1?', '--scope', 'once', '--words', 'ask me about it']);
+  e.ok(['answer', 'Q1', 'merge it', '--words', 'merge it']);
   e.ok(printed(tried(e.run(cases[0])), { '<cards or references>': String(no) }));
   assert.equal(blocked(e, no), true);
-  e.ok(['answer', 'Q1', 'gold', '--words', 'gold']);
+  e.ok(['answer', 'Q2', 'gold', '--words', 'gold']);
 
   e.ok([...said, '--option', 'keep it', '--option', 'drop it', '--meanwhile', '1', '--allowed-by', SENTENCE]);
   assert.equal(blocked(e, no), false);
   e.ok(['dispatch', String(no)]);
-  assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'drop it']), /B1 .* held, back to its worker/, 'the work that went on is found by the card its words name');
+  assert.match(e.ok(['answer', 'Q3', '--pick', '2', '--words', 'drop it']), /B1 .* held, back to its worker/, 'the work that went on is found by the card its words name');
 }));
 
 test('the command printed when --nothing-waits is refused asks the question as it stands', withEnv({ git: false }, (e) => {

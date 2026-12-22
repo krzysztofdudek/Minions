@@ -98,7 +98,7 @@ function waitsJson(b, q) {
   const kind = meanwhileOf(b, q);
   if (kind === 'option') {
     const [w] = wentOnWith(b, q);
-    return { kind: 'meanwhile', option: w.option > 0 ? w.option : null, choice: w.text, allowed_by: w.allowed };
+    return { kind: 'meanwhile', option: w.option, choice: w.text, allowed_by: w.allowed };
   }
   if (kind !== 'held') return kind ? { kind } : null;
   const { refs, tags } = aboutOf(b, q);
@@ -107,7 +107,7 @@ function waitsJson(b, q) {
 
 export function waitsText(b, q) {
   const kind = meanwhileOf(b, q);
-  if (kind === 'option') return wentOnWith(b, q).map((w) => `meanwhile the work goes on with ${w.option > 0 && q.options.length ? `option ${w.option}` : 'a choice this question does not offer'}: ${w.text}${w.allowed ? ` · the owner's sentence that lets it: "${w.allowed}"` : ''}`).join('; ');
+  if (kind === 'option') return wentOnWith(b, q).map((w) => `meanwhile the work goes on with ${w.option && q.options.length ? `option ${w.option}` : 'a choice this question does not offer'}: ${w.text}${w.allowed ? ` · the owner's sentence that lets it: "${w.allowed}"` : ''}`).join('; ');
   if (kind === 'held') {
     const { refs, tags } = aboutOf(b, q);
     const cards = cardsHeld(b, q).map((c) => c.no);

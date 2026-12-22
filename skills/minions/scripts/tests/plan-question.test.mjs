@@ -7,10 +7,10 @@ const AGENT = { env: { MINIONS_BY: 'w1' } };
 // cards a worker files are findings, and a finding carries no release tag, so the cards of a branch are filed by the board's lead session
 const LEAD = { env: { MINIONS_BY: 'lead' } };
 
-function ask(e, extra) {
+function ask(e, extra, waits = ['--nothing-waits']) {
   return e.run(['ask', '--scope', 'once', 'Which of the planned invoice work goes to work?', '--context', 'Three ideas of the release wait for you.',
     '--option', 'all three => all the proposed cards go to work', '--option', 'only the first => the first part goes to work, the rest waits', '--option', 'none => nothing starts',
-    '--recommend', '2', '--because', 'the page unlocks the rest', '--blocks', 'tag:release:0.2', ...extra], AGENT);
+    '--recommend', '2', '--because', 'the page unlocks the rest', ...waits, ...extra], AGENT);
 }
 
 function board(e) {
@@ -53,7 +53,7 @@ test('a tag\'s branch opened from a question follows the board, and the changes 
 
 test('picking an option accepts exactly the cards it named when it was asked, and the answer line says how many', withEnv({ git: false }, (e) => {
   board(e);
-  ask(e, ['--look', 'plan:release:0.2', '--act', '1 accept 2 3 4', '--act', '2 accept 2']);
+  ask(e, ['--look', 'plan:release:0.2', '--act', '1 accept 2 3 4', '--act', '2 accept 2'], ['--blocks', '2,3,4']);
   e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], LEAD);
   e.ok(['accept', '4', '--words', 'this one is fine']);
   const line = e.ok(['answer', 'Q1', '--pick', '1', '--words', 'all of them']);

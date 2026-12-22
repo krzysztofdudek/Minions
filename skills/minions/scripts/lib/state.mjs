@@ -1811,7 +1811,7 @@ export class Board {
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
     if (k === 'tag') return this.hangsUnderTag(card, v);
     if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
-    if (k === 'ref') return card.refs.includes(v);
+    if (k === 'ref') return card.refs.includes(v) || [...this.lineage(card)].some((id) => this.cards.get(id)?.kind === 'requirement' && this.cards.get(id).refs.includes(v));
     return false;
   }
 
@@ -2331,35 +2331,41 @@ export class Board {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
       if (q.withdrawn) return { why: q.withdrawn.why, final: true };
-      const decided = this.decidedOnCard(q) ?? this.decidedOnTag(q);
+      const decided = this.decidedByTick(q);
       if (decided) return decided;
       const over = about.overSince(this, q);
       return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done` } : null;
     });
   }
 
-  // a question another one passes to holds for that one too, so no tick decides it
-  decidedOnTag(q) {
-    const s = !q.passed.length && q.waits !== 'option' && q.series && !q.blocks.length && !q.refs.length && !q.tags.length ? this.series.get(q.series) : null;
-    if (!s) return null;
-    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
-    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
-    const whole = (s.tickN?.all ?? 0) > q.n;
-    const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
-    return whole || each ? { why: `the tag ${s.tag} was ticked after the question was asked`, final: true } : null;
+  tagTickOwed(tag) {
+    const s = this.series.get(tag);
+    return !!s && !s.ticks.has('all') && s.criteria.some((x, i) => x.by === 'owner' && !s.ticks.has(i));
   }
 
-  // a question to the owner about one card whose work was already in leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
-  decidedOnCard(q) {
-    const c = !q.passed.length && q.to === 'owner' && q.waits !== 'option' && q.card && !q.refs.length && !q.tags.length ? this.cards.get(q.card) : null;
-    if (!c) return null;
-    const gone = (why) => ({ why: `card ${c.no} was ${why} after the question was asked`, final: true });
-    if (c.returns.some((r) => r.n > q.n)) return gone('sent back');
-    if (c.tickN?.all > q.n) return gone('ticked');
-    const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
-    if (!owed.length || !owed.every((x) => x.ok)) return null;
-    const last = Math.max(...owed.map((x) => c.tickN?.[x.index] ?? 0));
-    return last > q.n ? gone('ticked') : null;
+  tagTickedAfter(tag, n) {
+    const s = this.series.get(tag);
+    if (!s) return false;
+    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
+    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
+    return (s.tickN?.all ?? 0) > n || (owed.length > 0 && !this.tagTickOwed(tag) && Math.max(...owed.map(whenOf)) > n);
+  }
+
+  cardTickedAfter(card, criteria, n) {
+    if (card.tickN?.all > n) return true;
+    const owed = this.cardStatus(card).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner' && (!criteria || criteria.includes(x.index)));
+    return owed.length > 0 && owed.every((x) => x.ok) && Math.max(...owed.map((x) => card.tickN?.[x.index] ?? 0)) > n;
+  }
+
+  // his tick, or his sending the card back, decides a question that asks for that tick and nothing else, once every tick it asks for is given
+  decidedByTick(q) {
+    const asked = about.asksTick(this, q);
+    if (!asked) return null;
+    const cards = this.cardsOf(asked.cards.map((x) => x.id));
+    const how = cards.map((c, i) => (asked.cards[i].back && c.returns.some((r) => r.n > q.n) ? 'sent back' : this.cardTickedAfter(c, asked.cards[i].criteria, q.n) ? 'ticked' : null));
+    if (!how.every(Boolean) || !asked.tags.every((t) => this.tagTickedAfter(t, q.n))) return null;
+    const why = [...cards.map((c, i) => `card ${c.no} was ${how[i]}`), ...asked.tags.map((t) => `the tag ${t} was ticked`)].join(' and ');
+    return { why: `${why} after the question was asked`, final: true };
   }
 
   allFinished(cards) {
@@ -4618,12 +4624,12 @@ const HANDLERS = {
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
     }
     const aimed = e.points ? b.questions.get(e.points) : null;
-    if (aimed && !aimed.answer) aimed.passed.push(q.id);
+    if (aimed && !aimed.answer) aimed.passed.push({ id: q.id, same: e.same ?? null });
     for (const x of b.questions.values()) {
       if (x.answer?.points !== q.id) continue;
       if (e.rewritten) {
         x.answer = { ...x.answer, points: e.rewritten };
-        if (next && !next.answer) next.passed.push(x.id);
+        if (next && !next.answer) next.passed.push({ id: x.id, same: null });
       } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;

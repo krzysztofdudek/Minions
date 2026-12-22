@@ -2861,7 +2861,7 @@ export function cmdAsk(ctx) {
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
   const ev = partsEvent(parts);
   const fallback = ev.default ?? a.get('default');
-  const finished = goesOn ? null : aboutFinished(b, draft);
+  const finished = !goesOn && aboutFinished(b, draft);
   if (notBefore && !goesOn) refuseSelfWait(ctx, notBefore, cardsHeld(b, draft).map((c) => c.id), 'the question');
   if (to === 'owner' && !scope && namesNothing(b, draft)) throw new Refusal(`a question to the owner that holds no card says with --scope whom and what his answer will hold for, since the answer becomes a rule. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
   const told = toldArg(ctx, to !== 'lead' ? `this question is to ${to === 'outside' ? 'someone outside' : `the ${to}`}` : ctx.isOwner ? 'the owner asks this question himself' : null);
@@ -2879,7 +2879,7 @@ export function cmdAsk(ctx) {
     throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
   }
   const unclear = read && reading.unclear.length ? reading.unclear : null;
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: draft.blocks, refs: draft.refs.length ? draft.refs : undefined, tags: draft.tags.length ? draft.tags : undefined, finished: finished ? true : undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: draft.blocks, refs: draft.refs.length ? draft.refs : undefined, tags: draft.tags.length ? draft.tags : undefined, finished: finished || undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
   const nb = ctx.board();
   const hold = holdText(nb, nb.questions.get(q.id), { goesOn, finished });
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
@@ -2928,8 +2928,8 @@ function holdText(b, q, { goesOn, finished }) {
   if (goesOn) return `holds nothing; meanwhile: ${q.default} · the owner's sentence that lets it: "${q.allowed}"`;
   const nos = (cards) => `card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}`;
   const { refs, tags } = aboutOf(b, q);
-  if (finished) return `holds nothing: ${nos(finished)} finished before it was asked`;
   const held = cardsHeld(b, q);
+  if (finished && !held.some((c) => !c.landed && !c.done && c.mark !== 'dropped')) return 'holds nothing: what it is about was finished before it was asked';
   if (refs.size) return `holds ${[...refs].join(' ')} (${held.length ? nos(held) : 'no card yet'})`;
   if (held.length) return `holds ${nos(held)}`;
   if (tags.size) return `holds the cards of the tag ${[...tags].join(' ')}`;
@@ -2977,7 +2977,7 @@ function bringBack(ctx, target) {
 function pickArg(ctx, q, raw, { none = false, max = q.options.length } = {}) {
   if (none && /^none$/i.test(raw)) return 0;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > max) throw new Refusal(`--pick names the option picked: give one from 1 to ${max}${max ? '' : ` (Q${q.no} has no options)`}${none ? ', or none' : ''}`, ctx.retry('', { drop: ['pick'] }));
+  if (!Number.isInteger(n) || n < 1 || n > max) throw new Refusal(`--pick names the option picked: ${max ? `give one from 1 to ${max}${none ? ', or none' : ''}` : `Q${q.no} has no options${none ? ', so give none' : ''}`}`, ctx.retry('', { drop: ['pick'] }));
   return n;
 }
 
@@ -3055,13 +3055,26 @@ function passOn(ctx, q, pointed, { text, scope, who }) {
   const off = b.laterOf(`q:${pointed.id}`);
   const held = cardsHeld(b, q);
   if (off) refuseSelfWait(ctx, off.until, held.map((c) => c.id), `Q${pointed.no}, put off ${untilText(b, off.until)}, would hide what Q${q.no} asks: Q${q.no}`, ctx.cmd(`later Q${pointed.no} --back --words "<the owner's exact words>"`));
-  ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
+  const [went] = wentOnWith(b, q);
+  const same = went ? sameArg(ctx, q, pointed, went) : undefined;
+  if (!went && ctx.args.has('same-as')) throw new Refusal(`no work went on under Q${q.no}, so no option of Q${pointed.no} is the one it went on with; nothing is recorded`, ctx.retry('', { drop: ['same-as'] }));
+  ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id, same: same || undefined }]);
   const nos = held.map((c) => c.no);
   ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${nos.length ? `, so card${nos.length > 1 ? 's' : ''} ${nos.join(' ')} wait${nos.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
-  const nb = ctx.board();
-  for (const w of wentOnWith(nb, nb.questions.get(pointed.id)).filter((x) => x.question.id === q.id)) {
-    ctx.out(`the work goes on with "${cut(w.text, 80)}" until he answers Q${pointed.no}${w.option > 0 ? `, which is its option ${w.option}` : ', which offers no option in those words: whatever he picks sends back what was built under it'}`);
-  }
+  if (went) ctx.out(`the work goes on until he answers: ${choiceOf(q, went)} = ${same ? `option ${same} “${cut(pointed.options[same - 1], 80)}” of “${cut(pointed.text, 80)}” (Q${pointed.no}); any other pick of his sends it back` : `no option of “${cut(pointed.text, 80)}” (Q${pointed.no}); whatever he picks sends it back`}`);
+}
+
+const choiceOf = (q, went) => `${went.own && q.options.length ? `option ${went.own} ` : ''}“${cut(went.text, 80)}” of “${cut(q.text, 80)}” (Q${q.no})`;
+
+// which option of the owner's question is the choice the work went on with, as whoever passes the question on says it; 0 for none of them
+function sameArg(ctx, q, pointed, went) {
+  const max = pointed.options.length;
+  const raw = ctx.args.has('same-as') ? String(ctx.args.get('same-as')).trim() : null;
+  if (raw && /^none$/i.test(raw)) return 0;
+  const n = Number(raw);
+  if (raw && Number.isInteger(n) && n >= 1 && n <= max) return n;
+  const offered = max ? `offers ${pointed.options.map((o, i) => `${i + 1} “${cut(o, 80)}”`).join(', ')}` : 'offers no options';
+  throw new Refusal(`work went on with ${choiceOf(q, went)}, and “${cut(pointed.text, 80)}” (Q${pointed.no}) ${offered}: say which of them means the same, or none, in --same-as, since the same word can mean the opposite there; his pick of that one keeps the work, and any other answer sends it back; nothing is recorded`, ctx.retry(max ? '--same-as <n>|none' : '--same-as none', { drop: ['same-as'] }));
 }
 
 export function cmdWithdraw(ctx) {
@@ -3096,8 +3109,8 @@ export function cmdAnswer(ctx) {
   if (q.to === 'owner') ctx.requireOwner('answer', `the answer to Q${q.no}`);
   const went = wentOnWith(ctx.board(), q);
   if (pickRaw != null && q.to !== 'owner' && !went.length) throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
-  const pick = pickRaw == null ? null : !went.length ? pickArg(ctx, q, pickRaw) : pickArg(ctx, q, pickRaw, { none: true, max: q.options.length || 1 });
-  const picked = pick ? q.options[pick - 1] ?? went[0]?.text ?? null : null;
+  const pick = pickRaw == null ? null : !went.length ? pickArg(ctx, q, pickRaw) : pickArg(ctx, q, pickRaw, { none: true, max: q.options.length || (q.default ? 1 : 0) });
+  const picked = pick ? q.options[pick - 1] ?? q.default : null;
   const text = rest.join(' ') || (picked ?? '');
   if (!text) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const who = a.get('who')?.trim() || undefined;
@@ -3112,7 +3125,8 @@ export function cmdAnswer(ctx) {
   const scope = rules ? [...new Set(scopes.flat())] : undefined;
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx, q, text) : null;
   if (pointed) return passOn(ctx, q, pointed, { text, scope, who });
-  if (went.length && pick == null) throw new Refusal(`the work went on while Q${q.no} was open, with ${went.map((w) => `"${cut(w.text, 80)}"${w.option > 0 ? ` (option ${w.option})` : ''}`).join(' and ')}: the answer names the option picked${q.options.length ? '' : ' (1 is that default)'}, or none of them, in --pick; nothing is recorded`, ctx.retry('--pick <n>|none', { drop: ['pick'] }));
+  if (a.has('same-as')) throw new Refusal('--same-as goes with passing a question on, "asked the owner: Q<m>"; nothing is recorded', ctx.retry('', { drop: ['same-as'] }));
+  if (went.length && pick == null) throw new Refusal(`the work went on while Q${q.no} was open, with ${went.map((w) => `"${cut(w.text, 80)}"${w.option ? ` (option ${w.option})` : ''}`).join(' and ')}: the answer names the option picked${!q.options.length && q.default ? ' (1 is that default)' : ''}, or none of them, in --pick; nothing is recorded`, ctx.retry('--pick <n>|none', { drop: ['pick'] }));
   const owed = q.to === 'lead' && !ctx.isOwner && !told ? writeUpOwed(ctx.board(), q) : null;
   if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
   const against = went.filter((w) => w.option !== pick);

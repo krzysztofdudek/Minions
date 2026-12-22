@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv, parts } from '../board.mjs';
 
 const SENTENCE = 'go on with what you recommend';
@@ -25,6 +27,10 @@ const SUBJECTS = {
   'several cards': (e) => {
     const both = [work(e, `card ${++made}`), work(e, `card ${++made}`)];
     return { cards: both, flags: ['--blocks', list(both)] };
+  },
+  'a card another one came from': (e) => {
+    const a = work(e, `card ${++made}`);
+    return { cards: [a, work(e, `cut from it ${made}`, ['--from', String(a)])], flags: ['--blocks', String(a)], later: ['--from', String(a)] };
   },
   'a tag': (e) => {
     const tag = `line${++made}`;
@@ -58,7 +64,7 @@ function asked(e, subject, to, { goesOn = false, passed = false } = {}) {
   if (!passed) return questionNo(e.ok(['ask', 'Which form?', ...TO[to].ask, ...options(to), ...about]));
   const first = questionNo(e.ok(['ask', 'Which form?', ...TO.lead.ask, ...options('lead'), ...about]));
   const second = questionNo(e.ok(['ask', 'Which form should the page take?', ...TO.owner.ask, ...options('owner'), '--nothing-waits']));
-  e.ok(['answer', `Q${first}`, `asked the owner: Q${second}`]);
+  e.ok(['answer', `Q${first}`, `asked the owner: Q${second}`, ...(goesOn ? ['--same-as', '1'] : [])]);
   return second;
 }
 
@@ -125,7 +131,10 @@ function goesOnCase(e, name, to, passed, end) {
   assert.equal(stateOf(e, beside), 'open', `${where}: the batch beside goes on`);
 }
 
-const start = (e) => {
+// a board for each subject: every command reads the whole record, so one board for all of them costs more with each case
+const start = (e, name) => {
+  e.dir = path.join(e.base, name);
+  fs.mkdirSync(e.dir);
   made = 0;
   e.board();
   e.ok(['set', 'wip', '500']);
@@ -134,14 +143,14 @@ const start = (e) => {
 for (const [to, passed] of [['owner', false], ['owner', true], ['lead', false], ['outside', false]]) {
   const whom = passed ? 'the lead, who passes it on to the owner' : to === 'outside' ? 'someone outside' : `the ${to}`;
   test(`a question to ${whom} holds what it is about, whatever names it, and its answer reaches the briefs of those cards and of no other`, withEnv({ git: false }, (e) => {
-    start(e);
     for (const name of Object.keys(SUBJECTS)) {
+      start(e, name);
       for (const end of [...Object.keys(ENDS), ...(to === 'owner' ? ['a withdrawal'] : [])]) heldCase(e, name, to, passed, end);
     }
   }));
   test(`work that went on while a question to ${whom} was open comes back when the answer is another option or none, and goes on when it is the same`, withEnv({ git: false }, (e) => {
-    start(e);
     for (const name of Object.keys(SUBJECTS)) {
+      start(e, name);
       for (const end of [...Object.keys(AFTER_DEFAULT), ...(to === 'owner' ? ['a withdrawal'] : [])]) goesOnCase(e, name, to, passed, end);
     }
   }));

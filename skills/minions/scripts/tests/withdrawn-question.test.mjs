@@ -29,8 +29,8 @@ test('a question whose only card is dropped leaves the owner\'s list with its re
 test('a question about finished work is asked as any other, holds nothing and waits for his answer', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'One', '--done', '--note', 'in 0.9', '--ref', 'jira:A-1', '--words', 'w']);
-  assert.match(e.ok(['ask', 'Which way?', ...parts({ blocks: '1' })]), /^Q1 asked to the owner: holds nothing: card 1 finished before it was asked$/m);
-  assert.match(e.ok(['ask', 'Which order?', ...parts({ blocks: 'jira:A-1' })]), /^Q2 asked to the owner: holds nothing: card 1 finished before it was asked$/m);
+  assert.match(e.ok(['ask', 'Which way?', ...parts({ blocks: '1' })]), /^Q1 asked to the owner: holds nothing: what it is about was finished before it was asked$/m);
+  assert.match(e.ok(['ask', 'Which order?', ...parts({ blocks: 'jira:A-1' })]), /^Q2 asked to the owner: holds nothing: what it is about was finished before it was asked$/m);
   const owner = e.ok(['owner']);
   assert.match(owner, /Which way\?/);
   assert.match(owner, /Which order\?/);
