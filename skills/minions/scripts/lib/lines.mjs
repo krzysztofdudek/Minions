@@ -44,7 +44,7 @@ function bringersOf(b, repo, dir, tip, parents) {
   };
   const own = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo));
   const first = own.filter((x) => parents.has(x.base)).sort((x, y) => x.n - y.n)[0]?.base;
-  const start = [repo ? null : b.init?.commit, first].find((x) => parents.has(x));
+  const start = [b.sameRepo(repo, null) ? b.init?.commit : null, first].find((x) => parents.has(x));
   if (start) claim(start, BEFORE);
   for (const x of own.filter((y) => parents.has(y.landed?.commit) && !b.broughtNothing(y)).sort((p, q) => p.landed.n - q.landed.n)) {
     const { commit, from } = x.landed;
@@ -375,10 +375,11 @@ function planOf(ctx, r, only) {
   const maps = [];
   for (const repo of repos) {
     const map = new LineMap(ctx, repo);
-    targets.push({ ...(repo ? { repo } : {}), target: map.branch, at: map.tip });
+    const other = b.otherRepo(repo);
+    targets.push({ ...(other ? { repo: other } : {}), target: map.branch, at: map.tip });
     const serves = (sha) => map.about(sha).reqs.some(under);
     const shas = [...map.parents.keys()].filter(serves);
-    maps.push({ repo, map, serves, may: shas.length ? map.candidates(shas) : [] });
+    maps.push({ repo: other, map, serves, may: shas.length ? map.candidates(shas) : [] });
   }
   return { card: r, what: { kind: 'requirement', no: r.no, title: r.title }, targets, landed: landed.length, maps };
 }

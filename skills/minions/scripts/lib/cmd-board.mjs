@@ -34,7 +34,7 @@ import { namedEarlier, earlierOf, namedBeforeChange, renameText } from './reword
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, repoNameOf, nameProduct, NO_PRODUCT } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
@@ -1207,7 +1207,7 @@ export function addCards(ctx, shape = () => {}) {
       linkFix: listLinkFix(ctx, `card ${i + 1} of the list`),
     }));
   } else {
-    if (!a.pos[0] && !a.has('under')) throw new UsageError(doorOn(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', doorOn(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
+    if (!a.pos[0] && !a.has('under')) throw new UsageError(namesRequirements(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', namesRequirements(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),

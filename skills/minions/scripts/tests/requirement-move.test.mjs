@@ -14,14 +14,12 @@ function other(e, name) {
   const dir = path.join(e.base, name);
   makeRepo(dir);
   e.ok(['init', `${name} goal`, '--words', 'go'], { cwd: dir });
-  e.ok(['set', 'product', name], { cwd: dir });
   return dir;
 }
 
 // the old board: a tree of three requirements, two quoting a source, and open cards under it linked to each other, besides a done card and a card under no requirement
 function oldBoard(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
-  e.ok(['set', 'product', 'repo']);
   e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   fs.writeFileSync(path.join(e.dir, 'abc-1.txt'), 'Invoices\nEvery invoice shows the tax.\nThe total adds the lines.\n');
   e.ok(['source', 'jira:ABC-1', '--file', 'abc-1.txt']);
@@ -123,7 +121,6 @@ test('a move the new board refuses leaves the old board as it was and adds nothi
 
 test('a card filed from finished work, a card put under a requirement by hand and one placed by the decision model move with the tree and keep their place', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[see] the total is the sum', '--words', 'agreed']);
   e.older(['add', 'build the total', '--from', '2', '--plain', 'The total is built.', '--words', 'w', '--done']);
@@ -288,7 +285,6 @@ test('a requirement or a card whose number no thing of the new board has keeps i
 // a requirement with a change the owner agreed, on its way with card 2
 function changing(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
-  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Every invoice shows the tax.', '--c', '[see] an invoice shows the tax', '--words', 'the tax on every invoice, I want that']);
   e.ok(['add', 'the rate on every invoice', '--from', '1', '--plain', 'The rate is there.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '2']);

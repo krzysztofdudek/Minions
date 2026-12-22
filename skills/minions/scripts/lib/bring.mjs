@@ -1,4 +1,4 @@
-import { doorOn, isMatter, matterNames } from './door.mjs';
+import { doorOn, isMatter, matterNames, namesRequirements } from './door.mjs';
 import { unprovable } from './homes.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
@@ -134,7 +134,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     const where = list ? `card ${i + 1} of the list: ` : '';
     const names = given(inp.under);
     const inList = (what) => () => `do: give that card ${what}, then ${ctx.retry()}`;
-    if (inp.remark && doorOn(b)) remarkForm(ctx, inp, where, list);
+    if (inp.remark && namesRequirements(b)) remarkForm(ctx, inp, where, list);
     if (inp.kind === 'requirement' || isMatter(inp)) {
       if (inp.kind !== 'requirement' && names) throw new Refusal(`${matterNames(list ? `card ${i + 1} of the list` : 'this card', leavesNamed(ctx, inp.under, { where }).map((x) => b.cards.get(x.ref)))}; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
       if (names) throw new Refusal(`${where}a requirement hangs under another by --from: --under names what a card brings the code to; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
@@ -241,6 +241,6 @@ export function unnamedLine(ctx, card) {
 }
 
 // the add that files work for a requirement, in the form this board takes
-export const cutForm = (b, no = '<requirement>', title = '<title>') => (doorOn(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
+export const cutForm = (b, no = '<requirement>', title = '<title>') => (namesRequirements(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
 
 export const shapeCmd = (ctx, card) => ctx.cmd(namesOnly(ctx.board(), card) ? `edit ${card.no} --under <requirement>.<n>` : `edit ${card.no} --c "<criterion>"`);

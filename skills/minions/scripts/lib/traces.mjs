@@ -138,7 +138,7 @@ export function cmdScrub(ctx) {
 
 function startOfBoard(b, repo, dir) {
   const first = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo) && x.base && revParse(dir, x.base)).sort((x, y) => x.n - y.n)[0];
-  return first?.base ?? (repo ? null : b.init?.commit && revParse(dir, b.init.commit) ? b.init.commit : null);
+  return first?.base ?? (b.sameRepo(repo, null) && b.init?.commit && revParse(dir, b.init.commit) ? b.init.commit : null);
 }
 
 function checkoutOfBranch(dir, branch) {

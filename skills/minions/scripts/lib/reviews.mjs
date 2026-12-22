@@ -23,7 +23,7 @@ import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
-import { isMatter, matterNames, requirementsNamed, doorOn, holdsMatters } from './door.mjs';
+import { isMatter, matterNames, requirementsNamed, holdsMatters, namesRequirements } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
@@ -363,7 +363,7 @@ function leafOf(ctx, review, raw, named, at, fix) {
 
 export function verdict(ctx, review, data, code) {
   let b = ctx.board();
-  const tree = doorOn(b);
+  const tree = namesRequirements(b);
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
   checkCode(ctx, review, code);
   const by = review.reviewer;

@@ -149,3 +149,92 @@ test('a board at the top of a repository goes on working its cards there when th
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at/);
   assert.equal(e.thing(till).column, 'done');
 }));
+
+const takenOut = (e, opts = {}) => {
+  e.board('a plan', ['--local'], opts);
+  e.ok(['trace', 'out', '--words', 'this board builds no product'], opts);
+};
+
+test('on a board that names no product and was taken out of tracing, a card found in a report and one found in a verdict are matters, get no branch and stay matters once a product is named, and the worker is asked for no requirement', withEnv({ git: false }, (e) => {
+  const work = makeRepo(path.join(e.base, 'work'));
+  const at = { cwd: path.join(work, 'Topics', 'Plan') };
+  fs.mkdirSync(at.cwd, { recursive: true });
+  takenOut(e, at);
+  const matter = e.matter('ask the bank', ['--class', 'critical', '--c', '[see] ok'], at);
+  const place = { cwd: wtOf(e.ok(['dispatch', String(matter)], at)) };
+  assert.doesNotMatch(e.ok(['brief', 'B1'], place), /requirement/);
+  const finding = { title: 'ask the second bank', plain: PLAIN, why: 'it was named', beyond: true };
+  e.ok(['report', 'B1', '-'], { ...place, input: JSON.stringify({ cards: { [matter]: { state: 'done', proof: 'asked', doc: '# Rates' } }, found: [{ ...finding, kind: 'task', criteria: ['[see] it is asked'] }] }) });
+  const code = e.ok(['review', 'B1'], at).match(/--code (\w+)/)[1];
+  assert.doesNotMatch(e.ok(['brief', 'V1', '--code', code], at), /proposed requirement/);
+  e.ok(['verdict', 'V1', '-', '--code', code], { ...at, input: JSON.stringify({ findings: [{ ...finding, title: 'ask the third bank', kind: 'task', blocks: false, difficulty: 'ordinary', done: ['[see] it is asked'] }], covered: 'the note', not_covered: 'nothing' }) });
+  const found = [matter + 1, matter + 2];
+  for (const no of found) {
+    e.ok(['accept', String(no), '--words', 'w'], at);
+    assert.match(e.ok(['show', String(no)], at), RECORDED);
+  }
+  e.ok(['dispatch', String(found[0])], at);
+  assert.equal(e.thing('B2', at).branch ?? null, null);
+  e.ok(['repo', 'add', 'api', makeRepo(path.join(e.base, 'api'))], at);
+  e.ok(['set', 'product', 'api'], at);
+  for (const no of found) {
+    const shown = e.ok(['show', String(no)], at);
+    assert.match(shown, RECORDED);
+    assert.doesNotMatch(shown, /repo api/);
+  }
+}));
+
+test('a report on a board that names no product is refused when an entry it found is about a requirement', withEnv({ git: false }, (e) => {
+  e.board();
+  const matter = e.matter('ask the bank');
+  const place = wtOf(e.ok(['dispatch', String(matter)]));
+  for (const entry of [{ under: '1.1', test: 'it opens' }, { kind: 'requirement', title: 'it opens', plain: PLAIN, criteria: ['[see] ok'] }]) {
+    const input = JSON.stringify({ cards: { [matter]: { state: 'done', doc: '# Rates' } }, found: [entry] });
+    refused(e, ['report', 'B1', '-'], /is about a requirement, a promise of a product, and this board names no product/, { cwd: place, input });
+  }
+}));
+
+test('trace start on a board that names no product is refused with the command that names it and records nothing, also after trace out', withEnv({ git: false }, (e) => {
+  const start = ['trace', 'start', '--words', 'w'];
+  const names = /this board names no product repository.*nothing is recorded\ndo: name the product, .* set product <repository name>, then .* trace start/;
+  e.board();
+  refused(e, start, names);
+  const out = path.join(e.base, 'out');
+  fs.mkdirSync(out);
+  takenOut(e, { cwd: out });
+  refused(e, start, names, { cwd: out });
+}));
+
+test('on a board that names its product a line committed by hand after init and before the first landing came with no landing, one from before init is older than the board, and no list of lines names the product', withEnv({}, (e) => {
+  commitFile(e.dir, 'old.txt', 'old\n', 'before the board');
+  e.board('a shop', e.passing());
+  commitFile(e.dir, 'hand.txt', 'by hand\n', 'by hand');
+  const till = e.card('a till', '[run] it opens', ['--area', 'shop']);
+  const wt = wtOf(e.ok(['dispatch', String(till)]));
+  commitFile(wt, 'till.txt', 'till\n', 'the till');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(e.ok(['impact', 'hand.txt', '--lines']), /came with no landing of the board/);
+  assert.match(e.ok(['impact', 'old.txt', '--lines']), /before the board/);
+  const leaf = e.thing(till).brings[0].requirement;
+  const lines = e.ok(['impact', String(leaf), '--lines']);
+  assert.match(lines, /^serves it on main at /m);
+  assert.match(lines, /^ {2}till\.txt: 1$/m);
+  assert.equal(e.json(['impact', String(leaf), '--lines']).files[0].repo, undefined);
+  assert.doesNotMatch(e.ok(['show', String(till)]), /· repo /);
+}));
+
+test('a matter worked in a folder too big to compare is reported by the file its proof names there, and a proof that names none is refused', withEnv({ git: false }, (e) => {
+  const many = path.join(e.dir, 'many');
+  fs.mkdirSync(many);
+  for (let i = 0; i < 2001; i++) fs.writeFileSync(path.join(many, `${i}.txt`), '');
+  e.board();
+  const matter = e.matter('ask the bank', ['--c', '[run] the note holds the rates']);
+  const place = wtOf(e.ok(['dispatch', String(matter)]));
+  const hand = (proof) => ['report', 'B1', '-', { cwd: place, input: JSON.stringify({ cards: { [matter]: { state: 'done', proof } } }) }];
+  for (const proof of ['the rates are asked', 'Bank rates.md holds the rates', '../repo.txt holds them']) {
+    const args = hand(proof);
+    refused(e, args.slice(0, 3), /its report records nothing: .*or write the result in .* and name the file in "proof"/, args[3]);
+  }
+  fs.writeFileSync(path.join(place, 'Bank rates.md'), 'rates\n');
+  assert.match(reported(e, 'B1', { [matter]: { state: 'done', proof: 'Bank rates.md holds the rates.' } }, { cwd: place }), new RegExp(`cards ${matter} done`));
+}));

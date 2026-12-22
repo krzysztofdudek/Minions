@@ -156,7 +156,7 @@ test('share refuses a record in no repository, in a repository with no remote, a
 
   const shop = workspace(e, 'shop');
   const own = at(e, shop.dir);
-  assert.match(own.ok(['init', 'the shop', '--words', 'go', '--local']), /^the record is local: .* it stays local, because it sits in .*shop, the repository shop the board works on, and a repository the board works on never carries its record$/m);
+  assert.match(own.ok(['init', 'the shop', '--words', 'go', '--local']), /^the record is local: .* it stays local, because it sits in .*shop, the repository the board's cards land in when they name none, and a repository the board works on never carries its record$/m);
   const clean = git(shop.dir, 'status', '--porcelain', '--untracked-files=all');
   assert.equal(clean, '', 'a local board leaves its code repository clean');
   assert.doesNotMatch(own.ok(['next']), /^record:/m, 'next offers no share for a board in the code repository its cards land in');

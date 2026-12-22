@@ -156,7 +156,7 @@ function redEvents(ctx, b) {
     const first = runs[i];
     const now = runs[runs.length - 1];
     const parts = (now.red ?? []).map(String);
-    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${first.n}`, line: `the check ${now.gate}${where(now.repo)} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
+    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${first.n}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }

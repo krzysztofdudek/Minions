@@ -38,13 +38,13 @@ import { descriptionFile, guardedDescription, fileTouched, fileMerged, descripti
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
-import { doorOn, holdsMatters, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
+import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
 import { foundForm } from './found.mjs';
-import { worksInOwnFolder, folderSnapshot, folderChanges, matterFolder, matterBatch } from './ownfolder.mjs';
+import { worksInOwnFolder, folderSnapshot, folderChanges, namesFileIn, matterFolder, matterBatch } from './ownfolder.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
@@ -464,6 +464,12 @@ const STUCK_NOTE_WORDS = 3;
 
 const PRODUCT_KEYS = ['commits', 'landing_message', 'test_rewrites', 'probe_twins'];
 
+// a folder that cannot be compared is not an unchanged one: there the proof says which file holds the result
+function wroteInFolder(ctx, batch, cards) {
+  const { changed } = folderChanges(ctx, batch);
+  return changed ? changed.length > 0 : namesFileIn(batch.worktree ?? ctx.root, Object.values(cards).map((c) => c.proof ?? ''));
+}
+
 function refuseProductChange(ctx, batch, data) {
   const given = PRODUCT_KEYS.filter((k) => data[k] != null && Object.keys(data[k]).length);
   if (!given.length) return;
@@ -627,7 +633,7 @@ function foundEntries(ctx, found, batch) {
   };
   if (found == null) return [];
   if (!Array.isArray(found)) refuse('found is a list of entries');
-  const forms = doorOn(ctx.board());
+  const forms = namesRequirements(ctx.board());
   return found.map((raw, i) => {
     const at = `found entry ${i + 1}`;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) refuse(`${at} is not an object`);
@@ -799,8 +805,8 @@ function reportBatch(ctx, batch, data) {
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
     throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
   }
-  if (result === 'record' && !Object.keys(docs).length && !exhibits.length && !found.length && !folderChanges(ctx, batch).changed?.length) {
-    throw reportRefusal(ctx, `B${batch.no} is only recorded, and its report records nothing: hand in a document ("doc" of a card), an exhibit or a found card, or write the result in ${batch.worktree}`);
+  if (result === 'record' && !Object.keys(docs).length && !exhibits.length && !found.length && !wroteInFolder(ctx, batch, cards)) {
+    throw reportRefusal(ctx, `B${batch.no} is only recorded, and its report records nothing: hand in a document ("doc" of a card), an exhibit or a found card, or write the result in ${batch.worktree} and name the file in "proof"`);
   }
   const notes = {};
   for (const [area, text] of noted) {
@@ -2824,7 +2830,8 @@ export function startOf(b, batch) {
 }
 
 export function targetHint(ctx, repo) {
-  return ctx.cmd(`set ${repo ? `target.${repo}` : 'target'} <branch> --words "<the owner's exact words>"`);
+  const name = ctx.board().config.has(`target.${repo}`) ? repo : ctx.board().otherRepo(repo);
+  return ctx.cmd(`set ${name ? `target.${name}` : 'target'} <branch> --words "<the owner's exact words>"`);
 }
 
 export function targetOf(b, repo = null) {

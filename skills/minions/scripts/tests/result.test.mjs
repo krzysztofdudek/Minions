@@ -14,7 +14,6 @@ const landings = (e) => e.events().filter((x) => x.do === 'run' && x.where === '
 
 test('--result is merge, show or record; --on goes with record; a batch never mixes them and proposals keep them apart', withEnv({}, (e) => {
   setup(e);
-  e.ok(['set', 'product', 'repo']);
   e.ok(['add', '--tag', 'feature:work', 'a merged card', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'a prototype', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'an analysis', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
