@@ -4,104 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, withEnv, git, linkTool, until } from '../board.mjs';
+import { containerStandIns } from '../container-stand-ins.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { ownerOf } from '../../lib/marks.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
 
-// both stand-ins keep the containers in one file each: a container holds the labels and mounts it was made with, and sees only what lies in them
-const COMMON = `const fs = require('node:fs');
-const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
-const state = STATE;
-const args = process.argv.slice(2);
-fs.appendFileSync(path.join(state, 'calls'), [NAME, ...args].join(' ') + '\\n');
-const boxes = path.join(state, 'boxes');
-const all = () => fs.readdirSync(boxes).sort().map((id) => JSON.parse(fs.readFileSync(path.join(boxes, id), 'utf8')));
-const save = (box) => fs.writeFileSync(path.join(boxes, box.id), JSON.stringify(box));
-const images = path.join(state, 'images');
-const valuesOf = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
-const run = (cmd) => process.exit(spawnSync(cmd[0], cmd.slice(1), { stdio: 'inherit' }).status ?? 1);
-`;
-
-const DOCKER = `
-const things = fs.readFileSync(path.join(state, 'things'), 'utf8').split('\\n').filter(Boolean).map((l) => l.split(' '));
-const box = all().find((b) => args.includes(b.id));
-if (args[0] === 'image') process.exit(args[2].startsWith('registry.example/') || fs.existsSync(path.join(images, args[2])) ? 0 : 1);
-else if (args[0] === 'ps' && args.some((a) => a.startsWith('label=suite-run'))) {
-  const of = valuesOf('--filter')[0].split('=')[2];
-  for (const [kind, id, , , made] of things) if (kind === 'container' && made && (!of || made === of)) console.log(id);
-} else if (args[0] === 'images' && args.includes('-q')) {
-} else if (args[0] === 'ps' && args.includes('--filter')) {
-  const labels = valuesOf('--filter').filter((f) => f.startsWith('label=')).map((f) => f.slice(6));
-  const id = valuesOf('--filter').find((f) => f.startsWith('id='))?.slice(3);
-  for (const b of all()) {
-    if ((id && b.id !== id) || !labels.every((l) => b.labels.includes(l)) || (!args.includes('-a') && !b.running)) continue;
-    const content = b.labels.find((l) => l.startsWith('minions.dev-box.content='))?.split('=')[1] ?? '';
-    console.log(args.includes('-q') ? b.id : [b.id, b.running ? 'running' : 'exited', content].join('\\t'));
-  }
-} else if (args[0] === 'ps') {
-  for (const t of things) if (t[0] === 'container') console.log(t.slice(0, 4).join(' '));
-} else if (args[0] === 'inspect') {
-  if (args[2].includes('Image')) console.log(box.image);
-  else if (args[2].includes('Source')) console.log(box.mounts.join('\\n'));
-  else console.log('2999-01-01T00:00:00Z');
-} else if (args[0] === 'start') save({ ...box, running: true });
-else if (args[0] === 'exec' && args[4].includes('SUITE_RUN')) run(args.slice(2));
-else if (args[0] === 'exec') process.exit(args.slice(6).every((p) => fs.existsSync(p) && box.mounts.some((m) => p === m || p.startsWith(m + '/'))) ? 0 : 1);
-else if (args[0] === 'rm' && box) fs.rmSync(path.join(boxes, box.id));
-else if (args[0] === 'rm') fs.writeFileSync(path.join(state, 'things'), things.filter((t) => !args.includes(t[1])).map((t) => t.join(' ') + '\\n').join(''));
-else if (args[0] === 'top') {
-  console.log('UID PID CMD\\nroot 1 sleep 1');
-  if (fs.existsSync(path.join(state, 'busy-' + box.id))) console.log('me 42 node --test');
-}
-`;
-
-const DEVCONTAINER = `
-if (args[0] === 'build') {
-  const hang = path.join(state, 'silent-builds');
-  const left = fs.existsSync(hang) ? Number(fs.readFileSync(hang, 'utf8')) : 0;
-  const end = () => fs.writeFileSync(path.join(images, valuesOf('--image-name')[0]), '');
-  if (left > 0) {
-    fs.writeFileSync(hang, String(left - 1));
-    fs.appendFileSync(path.join(state, 'hanging'), process.pid + '\\n');
-    setInterval(() => {}, 1000);
-  } else if (fs.existsSync(path.join(state, 'hold-build'))) {
-    const t = setInterval(() => {
-      if (fs.existsSync(path.join(state, 'hold-build'))) return void process.stderr.write('building\\n');
-      clearInterval(t);
-      end();
-    }, 50);
-  } else end();
-} else if (args[0] === 'up') {
-  // the real command leaves the client that started the container, which ends by no other signal than a kill
-  const client = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { detached: true, stdio: 'ignore' });
-  client.unref();
-  fs.appendFileSync(path.join(state, 'clients'), client.pid + '\\n');
-  const folder = fs.realpathSync(valuesOf('--workspace-folder')[0]);
-  const given = valuesOf('--id-label');
-  const labels = given.length ? given : ['devcontainer.local_folder=' + folder];
-  if (!all().some((b) => labels.every((l) => b.labels.includes(l)))) {
-    const id = 'c' + (fs.readFileSync(path.join(state, 'calls'), 'utf8').match(/^devcontainer up/gm).length);
-    save({ id, image: 'image-of-' + id, labels, running: true, mounts: [folder, ...valuesOf('--mount').map((m) => m.split('source=')[1].split(',')[0])] });
-  }
-} else {
-  let i = 1;
-  while (args[i].startsWith('--')) i += 2;
-  run(args.slice(i));
-}
-`;
-
 function setup(e) {
-  const state = path.join(e.base, 'state');
-  const bin = path.join(e.base, 'stand-ins');
-  for (const d of [bin, path.join(state, 'boxes'), path.join(state, 'images')]) fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(state, 'things'), '');
-  fs.writeFileSync(path.join(state, 'calls'), '');
-  for (const [name, code] of [['docker', DOCKER], ['devcontainer', DEVCONTAINER]]) {
-    fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\n${COMMON.replace('STATE', JSON.stringify(state)).replace('NAME', JSON.stringify(name))}${code}`, { mode: 0o755 });
-  }
+  const { state, PATH, calls, boxes } = containerStandIns(e.base);
 
   const main = path.join(fs.realpathSync(e.base), 'product', 'main');
   fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
@@ -120,7 +31,7 @@ function setup(e) {
     git(main, 'worktree', 'add', '-q', '-b', name, dir);
     return dir;
   };
-  const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined, GITHUB_ACTIONS: undefined });
+  const env = e.env({ PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined, GITHUB_ACTIONS: undefined });
   const run = (dir, args = ['where.test.mjs'], started = () => {}, more = {}) => new Promise((done) => {
     const child = spawn('sh', [path.join(dir, 'scripts', 'test.sh'), ...args], { cwd: dir, env: { ...env, ...more } });
     started(child);
@@ -129,8 +40,6 @@ function setup(e) {
     child.stderr.on('data', (d) => { all += d; });
     child.on('close', (code) => done({ code, all }));
   });
-  const calls = (re) => fs.readFileSync(path.join(state, 'calls'), 'utf8').split('\n').filter((c) => re.test(c));
-  const boxes = () => fs.readdirSync(path.join(state, 'boxes')).sort();
   const uses = () => {
     const dir = path.join(main, '.git', 'minions-dev-box-uses');
     return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
@@ -179,9 +88,14 @@ test('scripts/test.sh: a clone, and a working copy whose folder holds more than 
   const beside = copy('beside', path.join(path.dirname(main), 'beside'));
   const r = await run(beside);
   assert.equal(r.code, 0, r.all);
-  assert.equal(calls(/^devcontainer up/).length, 2);
+  assert.ok(r.all.includes(`ran in ${beside} on beside.`), r.all);
   assert.equal(calls(/^devcontainer build/).length, 1);
-  assert.deepEqual(calls(/^devcontainer up .*--id-label/), []);
+  const ups = calls(/^devcontainer up/);
+  assert.equal(ups.length, 2);
+  for (const [i, folder] of [main, beside].entries()) {
+    assert.ok(ups[i].startsWith(`devcontainer up --workspace-folder ${folder} --override-config `), ups[i]);
+    assert.ok(ups[i].includes(`--id-label devcontainer.local_folder=${folder} `), ups[i]);
+  }
 }));
 
 test('scripts/test.sh: a working copy whose .devcontainer changed gets a dev container of that content; the one no checkout needs any more goes with its volumes and image, never while a run or a process of its user is in it', { skip: SKIP }, withEnv({ git: false }, async (e) => {
@@ -222,7 +136,7 @@ test('scripts/test.sh: a shared dev container that does not hold the checkout is
   fs.writeFileSync(path.join(state, 'busy-c1'), '');
   const stopped = await run(one);
   assert.equal(stopped.code, 1, stopped.all);
-  assert.match(stopped.all, /^the shared dev container does not hold .+\/copies\/one or a folder its tests need, but a run or a process of the dev container's user is in it: it is not made again until that ends$/m);
+  assert.match(stopped.all, /^the dev container does not hold .+\/copies\/one or a folder it needs, but a run or a process of the dev container's user is in it: it is not made again until that ends$/m);
   assert.doesNotMatch(stopped.all, /ran in/);
 
   fs.rmSync(path.join(state, 'busy-c1'));

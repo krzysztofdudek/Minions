@@ -178,6 +178,7 @@ function dropUnwanted(place, boxes) {
   for (const box of boxes) {
     if (wanted.has(box.content) || inUse(place, box)) continue;
     const image = dockerSync(['inspect', '-f', '{{.Image}}', box.id], { encoding: 'utf8', timeout: FIND_MS });
+    if (place.folder === place.here) say('the dev container was made before the files that set it changed: making it again');
     remove(box);
     // the container's own image is built on the named one; docker keeps an image another container uses
     for (const ref of [image.status === 0 && image.stdout.trim(), devImage(box.content)]) if (ref) dockerSync(['rmi', ref], { stdio: 'ignore', timeout: 120000 });
@@ -250,6 +251,8 @@ export function enterBox({ dir, root, pid, run, extra = [], image = true }) {
       return same.find((x) => x.running) ?? same[0] ?? null;
     };
     let box = find();
+    // a checkout's own container of an earlier content that is still there is one in use: nothing runs beside it in a second one
+    if (own && !box && boxesOf(place).length) throw new Error("the dev container was made before the files that set it changed, but a run or a process of the dev container's user is in it: it is not made again until that ends");
     if (box && !box.running) box.running = dockerSync(['start', box.id], { stdio: 'ignore', timeout: 120000 }).status === 0;
     if (box && !(box.running && sees(box, needed))) {
       if (inUse(place, box)) throw new Error(`the dev container does not hold ${place.here} or a folder it needs, but a run or a process of the dev container's user is in it: it is not made again until that ends`);

@@ -404,7 +404,7 @@ export async function execMain(arg, parent = null) {
       return 0;
     }
   }
-  let probeFolder = spec.probeFolder ?? null;
+  let probeFolder = null;
   if (spec.boxed) {
     const run = boxedProbeRun(spec.boxed, copy ? copy.wt : spec.cwd);
     if (run) {
