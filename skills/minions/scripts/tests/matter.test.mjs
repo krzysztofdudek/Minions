@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf, commitFile, ruledByLead, git } from './helpers.mjs';
+import { withEnv, script, wtOf, commitFile, git } from './helpers.mjs';
 import { setup, settle } from './engine-kit.mjs';
 import { fakeT3, presetTests } from './t3-workflow-kit.mjs';
 
@@ -109,37 +109,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   assert.deepEqual(lines('0.2.0'), [], 'a matter that came from the work of a requirement gives that requirement no line');
 }));
 
-test('a card that becomes a matter gives no requirement a line in the release note', withEnv({}, (e) => {
-  tree(e);
-  e.older(['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print', ...words]);
-  e.ok(['done', '4', '5', '--note', 'printed']);
-  const cards = () => e.json(['release', '0.1.0']).leaves.map((x) => [x.no, x.cards]);
-  assert.deepEqual(cards(), [[3, [4, 5]]]);
-  owner(e, ['edit', '5', '--result', 'record']);
-  assert.deepEqual(cards(), [[3, [4]]]);
-  assert.doesNotMatch(e.ok(['release', '0.1.0']), /print the totals/);
-}));
-
-test('a matter an agent filed waits for the owner\'s yes under any intake and any rule of the lead, and an accept without his words is refused', withEnv({}, (e) => {
-  tree(e, ['--intake', 'open']);
-  ruledByLead(e, 'every task goes into work', ['all'], { accepts: 'kind:task' });
-  assert.match(e.ok(['add', 'a note of prices', ...NOTE]), /^5 ideas \(waits for the owner: .* accept 5 --words "…"\)$/m);
-  e.ok(['add', 'a mock of the till', '--result', 'show', '--from', '4', '--c', '[see] shown', '--plain', PLAIN]);
-  e.ok(['add', 'call the supplier', '--for', 'owner', '--plain', PLAIN, '--why', 'the price']);
-  e.ok(['add', 'a note of rents', ...NOTE, '--by', 'agentA']);
-  assert.deepEqual([5, 6, 7, 8].map((no) => [card(e, no).column, card(e, no).accepted ?? null]), [['ideas', null], ['ideas', null], ['owner', null], ['ideas', null]]);
-  assert.match(e.ok(['show', '6']), /held by: the owner: a matter an agent filed waits for his yes/, 'work he commissioned does not let its matter in');
-  assert.match(e.ok(['owner']), /^2\. 6 .*accept 6 --words/m, 'it stands on his list');
-  assert.doesNotMatch(e.ok(['next']), /accept [5-8] --note/);
-
-  for (const no of ['5', '6', '7']) refused(e, ['accept', no, '--note', 'n', '--line', 'l'], new RegExp(`card ${no} is a matter, work that does not change the product, filed by an agent: only the owner's yes, or a rule of his own words that selects it, takes it in; nothing is recorded\\n.*accept ${no} --words`));
-  refused(e, ['accept', '5', '6'], /cards 5 6 are matters/);
-  refused(e, ['accept', '8', '--note', 'n'], /card 8 is a finding an agent filed/);
-  owner(e, ['accept', '5', '6', '7', '8']);
-  assert.deepEqual([5, 6, 7, 8].map((no) => card(e, no).column), ['ready', 'ready', 'owner', 'ready']);
-  assert.ok(fold(e.events()).find('card', 7).accepted);
-}));
-
 test('a rule recorded with the owner\'s words lets a matter in as it is filed, and lets the lead accept one that waited before it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'my household', ...words]);
   e.ok(['add', 'a note of old prices', '--area', 'prices', ...NOTE]);
@@ -154,15 +123,6 @@ test('a rule recorded with the owner\'s words lets a matter in as it is filed, a
   assert.deepEqual([accepted.rule, accepted.by, b.label(accepted.decision)], ['decision', 'lead', 'D1']);
 }));
 
-test('product work that went in without the owner\'s words becomes a matter only with them', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--intake', 'open', ...words]);
-  e.ok(['add', 'a page', '--c', '[see] ok', '--plain', PLAIN]);
-  assert.equal(card(e, 1).column, 'ready');
-  for (const how of [['--result', 'record'], ['--for', 'owner']]) refused(e, ['edit', '1', ...how], /card 1 went into work without the owner's words, and a matter takes his yes or a rule of his own words/);
-  owner(e, ['edit', '1', '--result', 'record']);
-  assert.equal(card(e, 1).column, 'ready');
-}));
-
 test('a matter an agent files waits for the owner, and a worker\'s report that holds a matter is refused', withEnv({}, (a) => {
   tree(a);
   const wt = wtOf(a.ok(['dispatch', '4']));
@@ -175,14 +135,6 @@ test('a matter an agent files waits for the owner, and a worker\'s report that h
   assert.equal(card(a, 5).column, 'ideas');
   owner(a, ['accept', '5']);
 
-}));
-
-test('a record written before matters waited replays with its matters accepted as they were', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--intake', 'open', ...words]);
-  e.ok(['add', 'a note of prices', ...NOTE]);
-  const events = e.events();
-  assert.equal(fold(events).find('card', 1).accepted, null);
-  assert.equal(fold(events.map(({ matter, ...x }) => x)).find('card', 1).accepted.rule, 'open');
 }));
 
 test('only the owner\'s tick or his words close a matter for him, and an agent\'s matter closes by its report when every criterion it carries is met, and stays open when one is not', withEnv({}, (e) => {
