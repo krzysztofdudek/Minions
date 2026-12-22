@@ -129,8 +129,8 @@ test('a rule asked for a tag in one area leaves the other cards of the tag a rul
   }
   const other = work(e, 'another area', ['--tag', 'line', '--area', 'api']);
   const its = work(e, 'its area', ['--tag', 'line', '--area', 'ui']);
-  e.ok(['ask', 'Which line for him?', ...parts().filter((x) => x !== '--nothing-waits'), '--scope', 'tag:line', '--scope', 'area:ui']);
-  assert.deepEqual([blocked(e, other), blocked(e, its)], [false, true], 'a scope alone holds the cards its rule will reach');
+  e.ok(['ask', 'Which line for him?', ...parts().filter((x) => x !== '--nothing-waits'), '--blocks', String(work(e, 'the named one')), '--scope', 'tag:line', '--scope', 'area:ui']);
+  assert.deepEqual([blocked(e, other), blocked(e, its)], [false, true], 'a scope holds the cards its rule will reach');
 }));
 
 test('a question leaves the list once what it is about is dropped or done, whichever part names it, and comes back when a card of it is reopened', withEnv({ git: false }, (e) => {
@@ -142,13 +142,12 @@ test('a question leaves the list once what it is about is dropped or done, which
     (no) => ['--blocks', String(no)],
     (no) => ['--act', `1 accept ${no}`],
     (no, mark) => ['--act', `1 put away tag:${mark}`],
-    (no, mark) => ['--scope', `tag:${mark}`],
   ];
   ways.forEach((flags, i) => {
     const mark = `line${i}`;
     const no = work(e, `card ${i}`, ['--tag', mark, '--ref', `jira:${mark}`]);
     const more = flags(no, mark);
-    e.ok(['ask', `Which way is ${mark}?`, ...bare, ...(more[0] === '--scope' ? [] : ['--scope', 'once']), ...more]);
+    e.ok(['ask', `Which way is ${mark}?`, ...bare, '--scope', 'once', ...more]);
     const waits = () => e.ok(['owner']).includes(`Which way is ${mark}?`);
     assert.equal(waits(), true, more.join(' '));
     e.ok(['drop', String(no), '--why', 'not wanted', '--words', 'drop it']);
@@ -211,6 +210,32 @@ test('a question about finished work beyond the order is asked with the command 
   e.ok(['answer', 'Q1', '--pick', '2', '--words', 'undo it']);
 }));
 
+test('a question about finished work is asked as any other, holds nothing and waits for his answer', withEnv({ git: false }, (e) => {
+  e.board();
+  const done = work(e, 'a finished page', ['--ref', 'jira:A-1']);
+  e.ok(['done', String(done), '--note', 'written']);
+  e.ok(['see', String(done)], { env: { MINIONS_BY: 'someone' } });
+  const grown = work(e, 'a page that came from it', ['--from', String(done)]);
+  const open = work(e, 'an open page');
+  [String(done), 'jira:A-1'].forEach((blocks, i) => {
+    let r;
+    assert.equal(e.wrote(() => { r = e.run(['ask', `Which way ${i}?`, ...parts({ blocks })]); }), false, blocks);
+    assert.match(e.ok(printed(tried(r))), /holds nothing: what it is about was finished before it was asked$/m, blocks);
+    assert.equal(blocked(e, grown), false, 'nor does it hold what came from the finished work');
+    assert.ok(e.ok(['owner']).includes(`Which way ${i}?`), 'it stands on his list');
+    e.ok(['answer', `Q${i + 1}`, `form ${i}`, '--words', `form ${i}`]);
+    assert.ok(!e.ok(['owner']).includes(`Which way ${i}?`));
+  });
+  e.ok(['return', String(done), '--words', 'once more']);
+  const brief = e.ok(['brief', `B${e.ok(['dispatch', String(done)]).match(/^B(\d+) open/m)[1]}`]);
+  for (const said of ['form 0', 'form 1']) assert.ok(brief.includes(said), said);
+
+  const neither = ['ask', 'Which way for the open one?', ...parts().filter((x) => x !== '--nothing-waits'), '--scope', `card:${open}`];
+  const refused = e.run(neither);
+  assert.match(refused.all, /does not say what happens meanwhile/);
+  assert.match(e.ok(printed(tried(refused))), new RegExp(`holds card ${open}$`, 'm'));
+}));
+
 test('a question is not passed to one put off until a card it holds, and the command that brings that one back lets the pass through', withEnv({ git: false }, (e) => {
   e.board();
   const no = work(e, 'a page', ['--tag', 'rel']);
@@ -238,7 +263,7 @@ test('a question put off until a card that comes to wait for it is shown to him 
   assert.match(e.ok(['owner']), /Which way for him\?/);
 }));
 
-test('a card or a tag an option acts on, or the answer will hold for, waits without being named again', withEnv({ git: false }, (e) => {
+test('a card or a tag an option acts on waits without being named again, and so do those the answer will hold for beside the cards given', withEnv({ git: false }, (e) => {
   e.board();
   const ask = (...more) => e.ok(['ask', 'Should that work be dropped?', ...parts().filter((x) => x !== '--nothing-waits'), ...more]);
   const other = work(e, 'another card');
@@ -247,8 +272,8 @@ test('a card or a tag an option acts on, or the answer will hold for, waits with
     (no) => ['--scope', 'once', '--act', `1 drop ${no}`, '--blocks', String(other)],
     (no) => ['--scope', 'once', '--act', `1 drop ${no}`, '--blocks', 'jira:NO-9'],
     (no, tag) => ['--scope', 'once', '--act', `1 put away tag:${tag}`],
-    (no) => ['--scope', `card:${no}`],
-    (no, tag) => ['--scope', `tag:${tag}`],
+    (no) => ['--scope', `card:${no}`, '--blocks', String(other)],
+    (no, tag) => ['--scope', `tag:${tag}`, '--blocks', String(other)],
   ];
   cases.forEach((flags, i) => {
     const no = work(e, `card of case ${i}`, ['--tag', `line${i}`]);

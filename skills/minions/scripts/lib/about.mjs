@@ -64,7 +64,8 @@ export function namesNothing(b, q) {
 }
 
 function heldThings(b, q) {
-  const made = () => join(asOne(b, q).filter((x) => !goesOn(x)).map((x) => thingsOf(b, x)));
+  // a question about finished work holds none of the cards it names, only what comes under its references and tags later
+  const made = () => join(asOne(b, q).filter((x) => !goesOn(x)).map((x) => (x.finished ? { ...thingsOf(b, x), cards: new Set() } : thingsOf(b, x))));
   return q.id ? b.m(`holds:${q.id}`, made) : made();
 }
 
@@ -112,7 +113,8 @@ export function isAbout(b, q, card) {
 // held: cards wait for the answer; option: work goes on under an option or a default; nothing: neither
 export function meanwhileOf(b, q) {
   if (!none(heldThings(b, q))) return 'held';
-  return asOne(b, q).some((x) => x.default) ? 'option' : q.waits;
+  if (asOne(b, q).some((x) => x.default)) return 'option';
+  return q.finished ? 'nothing' : q.waits;
 }
 
 const awaits = (q) => !!q && !q.answer && !q.withdrawn;
@@ -146,9 +148,9 @@ function namedCards(b, q) {
 }
 
 // a question asked when everything it names was finished already is about finished work, so that work being finished does not end it
-export function aboutFinished(b, q) {
+export function aboutFinished(b, q, { landed = q.to === 'lead' } = {}) {
   const cards = namedCards(b, q);
-  return cards.length > 0 && cards.every(isOver(b, q.to === 'lead'));
+  return cards.length && cards.every(isOver(b, landed)) ? cards : null;
 }
 
 const tickActs = (q) => (q.acts ?? []).filter((a) => a?.do === 'tick');

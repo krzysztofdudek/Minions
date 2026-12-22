@@ -118,7 +118,8 @@ function entryMatters(ctx, b) {
       const d = driftEntries(r)[x.entry - 1] ?? { question: '' };
       // the reviewer wrote the entry as a question to the owner: when it is his, it is asked in its own five parts
       const nos = cards.map((c) => c.no).join(',');
-      const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, held: nos || null, nothing: !nos };
+      const open = cards.filter((c) => !['done', 'delivered', 'dropped'].includes(b.column(c))).map((c) => c.no).join(',');
+      const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, held: open || null, named: !!nos, nothing: !nos };
       const settle = (how) => ctx.cmd(`drift ${b.label(r)} ${x.entry} ${how} --note "<why, one line>"`);
       out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts, ['--scope', nos ? `card:${nos}` : 'once'])}, then ${settle('--asked <Q>')}` });
       continue;

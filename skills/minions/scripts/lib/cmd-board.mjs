@@ -2861,7 +2861,9 @@ export function cmdAsk(ctx) {
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
   const ev = partsEvent(parts);
   const fallback = ev.default ?? a.get('default');
-  const finished = !goesOn && aboutFinished(b, draft);
+  const finished = !goesOn && !!aboutFinished(b, draft);
+  const over = !goesOn && a.has('blocks') ? aboutFinished(b, draft, { landed: false }) : null;
+  if (over) throw finishedHoldRefusal(ctx, draft, who, over);
   if (notBefore && !goesOn) refuseSelfWait(ctx, notBefore, cardsHeld(b, draft).map((c) => c.id), 'the question');
   if (to === 'owner' && !scope && namesNothing(b, draft)) throw new Refusal(`a question to the owner that holds no card says with --scope whom and what his answer will hold for, since the answer becomes a rule. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
   const told = toldArg(ctx, to !== 'lead' ? `this question is to ${to === 'outside' ? 'someone outside' : `the ${to}`}` : ctx.isOwner ? 'the owner asks this question himself' : null);
@@ -2900,17 +2902,21 @@ function askedScope(ctx, b, list) {
   return scope;
 }
 
-// Whether the parts of the question name cards, references or tags, which then wait. What it only shows him or only says in words is named too, but
-// whoever asks confirms it with --blocks: words alone never stop work.
+// Whether the parts of the question name cards, references or tags, which then wait. What it only shows him, only says in words or only names as the
+// reach of the answer is named too, but whoever asks says with --blocks that it waits; finished work has nothing to wait, so its --scope is enough.
 function refuseUnnamed(ctx, b, parts, draft, extra) {
   const things = thingsText(b, thingsOf(b, draft));
+  const reachOnly = things.length > 0 && !thingsText(b, thingsOf(b, { ...draft, scope: null })).length;
+  const settled = !reachOnly || !!aboutFinished(b, draft);
   const goesOn = parts.meanwhile != null;
   // only the owner is asked about a card named in words alone; to the lead or outside such words name nothing unless --nothing-waits denies it
   const words = parts.nothing || goesOn || draft.to === 'owner' ? parts : { options: [], look: parts.look };
   const said = things.length ? null : saidOrShown(b, words);
   const named = said ? thingsText(b, said) : things;
-  if (parts.nothing && named.length) throw new Refusal(`--nothing-waits is for a question about no card, and this one names ${named.join(' and ')}: the cards it is about wait for the answer, so ${things.length ? '' : 'give them with --blocks and '}leave --nothing-waits out; nothing is recorded`, ctx.retry(things.length ? '' : '--blocks <cards or references>', { drop: ['nothing-waits'] }));
-  if (!parts.nothing && !goesOn && !things.length && named.length) throw new Refusal(`the question names ${named.join(' and ')} and does not say what happens meanwhile: give what it is about with --blocks, and those cards wait, or the owner's sentence that lets the work go on, --meanwhile <n> --allowed-by "<his sentence>"; nothing is recorded`, askedAgain(ctx, parts, draft, extra));
+  const blocks = `--blocks ${reachOnly ? scopeTokens(b, thingsOf(b, draft)) : '<cards or references>'}`;
+  const held = things.length > 0 && settled;
+  if (parts.nothing && named.length) throw new Refusal(`--nothing-waits is for a question about no card, and this one names ${named.join(' and ')}: the cards it is about wait for the answer, so ${held ? '' : 'give them with --blocks and '}leave --nothing-waits out; nothing is recorded`, ctx.retry(held ? '' : blocks, { drop: ['nothing-waits'] }));
+  if (!parts.nothing && !goesOn && !held && named.length) throw new Refusal(`the question names ${named.join(' and ')} and does not say what happens meanwhile: give what it is about with --blocks, and those cards wait, or the owner's sentence that lets the work go on, --meanwhile <n> --allowed-by "<his sentence>"; nothing is recorded`, draft.to === 'owner' && !ctx.isOwner ? askCommand(ctx, { ...parts, held: blocks.replace('--blocks ', '') }, extra) : ctx.retry(blocks));
   // work that goes on goes on over what the words name too, so that an answer finds it
   if (said) {
     draft.blocks.push(...said.cards);
@@ -2920,8 +2926,15 @@ function refuseUnnamed(ctx, b, parts, draft, extra) {
   return things.length > 0;
 }
 
-function askedAgain(ctx, parts, draft, extra) {
-  return draft.to === 'owner' && !ctx.isOwner ? askCommand(ctx, { ...parts, held: '<cards or references>' }, extra) : ctx.retry('--blocks <cards or references>');
+const scopeTokens = (b, t) => [...b.cardsOf([...t.cards]).map((c) => c.no), ...t.refs, ...[...t.tags].map((x) => `tag:${x}`)].join(',') || '<cards or references>';
+
+// Work that is finished cannot wait, so --blocks is refused for it; a question to the owner about it names it as what his answer will hold for.
+function finishedHoldRefusal(ctx, draft, who, cards) {
+  const named = `${cards.length > 1 ? 'cards' : 'card'} ${cards.map((c) => c.no).join(' ')}`;
+  const scope = `--scope card:${cards.map((c) => c.no).join(',')}`;
+  const [how, flag] = draft.to === 'owner' ? [`without --blocks, with what it is about in ${scope}`, scope]
+    : draft.to === 'outside' && !ctx.args.has('default') ? ['without --blocks, with a default', '--default "<what happens meanwhile>"'] : ['without --blocks', ''];
+  return new Refusal(`the question would hold only finished work (${named}), and nothing of it can wait for ${askedTo({ to: draft.to, who })}: ask it ${how}; nothing is recorded`, ctx.retry(flag, { drop: ['blocks', ...(draft.to === 'owner' ? ['scope'] : [])] }));
 }
 
 function holdText(b, q, { goesOn, finished }) {
