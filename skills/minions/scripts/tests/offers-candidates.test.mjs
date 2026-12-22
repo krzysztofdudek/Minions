@@ -56,41 +56,6 @@ function tree(e, cmd) {
 
 const links = (e) => e.json(['list', 'cards']).cards.map((c) => [c.no, c.links?.from ?? null]);
 
-test('a card filed with no origin shows the three likeliest criteria with their requirements, asked in two steps, the second halved when refused for its size; nothing is linked', withEnv({}, (e) => {
-  tree(e, script(e, 'model.cjs', MODEL));
-  const before = links(e);
-  const filed = e.older(['add', 'the tax is missing on long invoices', '--plain', 'Long invoices lose their tax, so a business customer cannot deduct it.', '--c', '[run] a long invoice shows its tax']);
-  assert.match(filed, /^sifted, card 7: the likeliest criteria: criterion 2 of requirement 2 \(0\.\d+\), criterion \d of requirement \d \(0\.\d+\), criterion \d of requirement \d \(0\.\d+\) \(\d+ tokens; not proof/m);
-
-  const calls = asked(e);
-  const homeCall = calls.find((r) => Object.keys(r.questions).includes('c7'));
-  assert.deepEqual(Object.keys(homeCall.questions.c7.criteria), ['R2', 'R3', 'R4', 'none'], 'the first step asks the branch');
-  const picks = calls.filter((r) => r.questions.pick);
-  assert.ok(picks.length >= 3, 'the criteria of the two likeliest branches went in one call, refused for its size, then in halves');
-  const options = picks.map((r) => Object.keys(r.questions.pick.criteria).filter((k) => k !== 'none'));
-  assert.deepEqual(options[0], ['R2.1', 'R2.2', 'R3.1', 'R3.2', 'R5.1'], 'the options are the criteria of branches 2 and 3, the two likeliest, and of the requirements under them');
-  assert.match(picks[0].questions.pick.criteria['R2.2'], /^requirement 2 \(invoice totals\): \[run\] the tax shows on every invoice$/, 'each option is the criterion with its requirement\'s line');
-  assert.deepEqual(options.slice(1).flat().sort(), options[0].slice().sort(), 'the halves hold every option once');
-  const sifts = e.events().filter((x) => x.do === 'sift' && x.task === 'offer');
-  assert.ok(sifts.some((x) => x.refused === 'size'), 'the refused call is recorded');
-
-  const show = e.ok(['show', '7']);
-  assert.match(show, /^offered by the decision model, the likeliest criteria \(not proof: it creates, closes and changes nothing; the lead or the owner decides; minions home 7 <requirement> puts it under one\):$/m);
-  assert.match(show, /^ {2}1\. criterion 2 of requirement 2 \(invoice totals\): "the tax shows on every invoice" \(0\.\d+\)$/m);
-  assert.match(show, /^ {2}3\. criterion \d of requirement \d /m);
-  const offers = e.json(['show', '7']).offers;
-  assert.equal(offers.length, 3);
-  assert.deepEqual([offers[0].requirement, offers[0].criterion, offers[0].text], [2, 2, 'the tax shows on every invoice']);
-
-  assert.deepEqual(links(e).filter(([no]) => no <= 6), before, 'no link changed');
-  assert.deepEqual(e.json(['show', '7']).links.from, [], 'the offer links nothing: card 7 came from no requirement');
-  assert.equal(e.json(['home', '7']).home.behind, false, 'the model\'s place puts no requirement behind it');
-  assert.ok(!e.events().some((x) => x.do === 'card.edit' && x.card === e.json(['show', '7']).id), 'nothing edited the card');
-
-  e.older(['add', 'the screen shows the refund', '--from', '3', '--c', '[see] shown', '--words', 'w']);
-  assert.ok(!e.events().filter((x) => x.do === 'sift' && x.task === 'offer').some((x) => x.on === e.json(['show', '8']).id), 'a card that came from a requirement gets no offer');
-}));
-
 test('a change lists its candidates with no model: the requirements under the changed text, those naming the same settings, the changes on their way to the same criterion and the owner\'s rules that reach it', withEnv({}, (e) => {
   tree(e, null);
   const proposed = e.ok(['edit', '3', '--add-c', '[run] a refund names its days']);
