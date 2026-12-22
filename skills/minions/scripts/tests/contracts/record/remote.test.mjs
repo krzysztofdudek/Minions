@@ -5,6 +5,9 @@
 //                  remote()   the remote of one command beside that store, with the operations of the port and no others.
 //                  pass(ms)   the clock of that machine's record goes on by so much.
 //                  force(tip) somebody puts the line of the place at that tip of this machine by force, or takes it away with null.
+//                  cutLook()  a look of that machine was killed while it remembered what it saw.
+//   byHand(person, changes)   that person changes files on the line of the place without the tool; the tip of that write.
+//   unreached(is)  the next hand-over does not reach the place, and all that comes after it does; false ends it.
 //   first(run)   run runs once, in the next hand-over that reaches the place, when it is on its way and has not arrived.
 //   refuse(said) the host says no to every hand-over in these words, for a reason of its own; null ends it.
 //   away(is)     whether the place can be reached.
@@ -227,6 +230,50 @@ const LINES = [
         return seen?.answer === 'moved' ? remote.handOver(seen.tip, to) ?? said : said;
       },
     })),
+  },
+  {
+    name: 'a hand-over that did not reach the place is away with the reason, also when the place can be reached right after it',
+    holds(make) {
+      const { place, mine, theirs, from } = meeting(make);
+      const own = made(mine, from, { 'board.json': 'mine' }, line('writes'));
+      place.unreached();
+      answersWith(mine.remote().handOver(from, own), 'away');
+      assert.deepEqual(theirs.remote().bring(), { answer: 'brought', tip: from }, 'nothing went in');
+      assert.deepEqual(mine.remote().handOver(from, own), { answer: 'taken' });
+    },
+    fault: says((said) => (said?.answer === 'away' ? { ...said, answer: 'refused' } : said)),
+  },
+  {
+    name: 'a machine whose look was killed while it remembered what it saw says so until it can remember again, and then tells a line that was moved back',
+    holds(make) {
+      const { mine, theirs, from } = meeting(make);
+      mine.cutLook();
+      const second = act(theirs, { 'board.json': '2' });
+      assert.deepEqual(mine.remote().bring(), { answer: 'locked' });
+      const own = made(mine, second, { 'board.json': '3' }, line('writes'));
+      assert.deepEqual(mine.remote().handOver(second, own), { answer: 'unanswered' }, 'it is in, and nothing remembers it');
+      assert.equal(look(theirs), own);
+      mine.pass(GIVEN.old.lock + NEAR);
+      assert.deepEqual(mine.remote().bring(), { answer: 'brought', tip: own });
+      theirs.force(from);
+      assert.deepEqual(mine.remote().bring(), { answer: 'moved', tip: from, known: own });
+    },
+    fault: (make) => wrong(make, (remote, clone) => ({ bring: () => { const said = remote.bring(); return said.answer === 'locked' ? { answer: 'brought', tip: clone.open().read().tip } : said; } })),
+  },
+  {
+    name: 'a write made by hand is told with the person at every look, nothing goes in on the tip before it, and once it is taken off the line it goes on as before',
+    holds(make) {
+      const { place, mine, theirs, from } = meeting(make);
+      const between = act(theirs, { 'board.json': '2' });
+      const write = place.byHand('Zo\u00eb N.', { 'board.json': 'by hand' });
+      place.byHand('Olek', { 'board.json': 'by hand too' });
+      for (const clone of [mine, theirs, mine, place.clone()]) assert.deepEqual(clone.remote().bring(), { answer: 'foreign', write, by: 'Zo\u00eb N.' });
+      const own = made(mine, from, { 'board.json': 'mine' }, line('writes'));
+      assert.deepEqual(mine.remote().handOver(from, own), { answer: 'late' });
+      theirs.force(between);
+      for (const clone of [mine, theirs]) assert.deepEqual(clone.remote().bring(), { answer: 'brought', tip: between });
+    },
+    fault: (make) => wrong(make, (remote) => ({ bring: () => { const said = remote.bring(); return said.answer === 'foreign' ? { answer: 'brought', tip: said.write } : said; } })),
   },
   {
     name: 'when the answer is lost, before or after the writes were taken, the ids of the lines tell at the next look whether they went in, and handing them over again never puts them there twice',

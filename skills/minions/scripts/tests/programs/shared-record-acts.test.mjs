@@ -10,7 +10,7 @@ import { sharedAct } from '../../lib/record/use-cases/shared-act.mjs';
 import { git as toolGit } from '../../lib/git.mjs';
 import { realMs } from '../../lib/clock.mjs';
 import { sleepSync } from '../../lib/util.mjs';
-import { PROCESS } from '../Git record kit.mjs';
+import { PROCESS, commitByHand } from '../Git record kit.mjs';
 import { cardFile, deedOf, questionFile, redo, ruleFile } from '../Record acts.mjs';
 import { PATIENCE, git, tmpDir } from '../board.mjs';
 
@@ -36,7 +36,7 @@ function world(files, limit = PATIENCE) {
     const hands = (more) => ({ store: gitStore(dir), remote: gitRemote(dir, { ...at, ...more }), redo, putAside() {}, now: realMs, pause: sleepSync, chance: Math.random });
     return {
       person, dir, at,
-      does: (does, options, more) => sharedAct(hands(more), does && deedOf(does, person), options),
+      does: (does, options, more, given) => sharedAct({ ...hands(more), ...given }, does && deedOf(does, person), options),
       files: () => gitStore(dir).read().files,
       tip: () => gitStore(dir).read().tip,
       lines: () => gitStore(dir).lines(),
@@ -54,12 +54,12 @@ const card = (files, no) => JSON.parse(files.get(cardFile(no)));
 const cardsOf = (...nos) => Object.fromEntries(nos.map((no) => [cardFile(no), JSON.stringify({ no, title: 'one' })]));
 
 // both machines do their acts in processes of their own, and meet in each round before either hands its write over
-async function together({ home, machines }, deedsOf) {
+async function together({ home, machines }, deedsOf, { trouble = false, count = ROUNDS } = {}) {
   const meet = path.join(home, 'meet');
   fs.mkdirSync(meet);
-  const rounds = Array.from({ length: ROUNDS }, (_, i) => i + 1);
+  const rounds = Array.from({ length: count }, (_, i) => i + 1);
   await Promise.all(machines.map(({ dir, at, person }, m) => new Promise((resolve, reject) => {
-    const job = { do: 'share', dir, ...at, by: person, other: PEOPLE[1 - m], meet, deeds: rounds.map((no) => deedsOf(no)[m]) };
+    const job = { do: 'share', dir, ...at, by: person, other: PEOPLE[1 - m], meet, trouble, deeds: rounds.map((no) => deedsOf(no)[m]) };
     const child = spawn(process.execPath, [PROCESS, JSON.stringify(job)], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (out += chunk));
@@ -67,7 +67,8 @@ async function together({ home, machines }, deedsOf) {
     child.on('close', () => (out === 'ended' ? resolve() : reject(new Error(out))));
   })));
   const [first, second] = PEOPLE.map((person) => JSON.parse(fs.readFileSync(path.join(meet, `answers ${person}`), 'utf8')));
-  return rounds.map((no, i) => ({ no, answers: [first[i], second[i]] }));
+  const lost = (when) => first.losses[when] + second.losses[when];
+  return Object.assign(rounds.map((no, i) => ({ no, answers: [first.answers[i], second.answers[i]] })), { lost: [lost('before'), lost('after')] });
 }
 
 // each round: who was first, who was told, and that both met
@@ -163,6 +164,54 @@ test('of two machines that at the same moment write one text, take one card or a
     }
     assert.equal(shared.machines[0].lines().length, 1 + ROUNDS, name);
   }
+});
+
+test('two machines that take one card at the same moment, each with a card that waits, with lost answers and another command of the machine at work in the pause, are told in each of twenty-four rounds what the line on the remote says', async () => {
+  const shared = world(start());
+  const rounds = await together(shared, (no) => PEOPLE.map(() => ({ do: 'take', no })), { trouble: true, count: 24 });
+  const files = sameEverywhere(shared);
+  const lines = shared.machines[0].lines();
+  for (const { no, answers } of rounds) {
+    const told = `card ${no}: ${JSON.stringify(answers)}`;
+    const holder = card(files, no).by;
+    answers.forEach((said, i) => {
+      const takes = lines.filter(({ person, act }) => person === PEOPLE[i] && act === `takes ${no}`);
+      if (PEOPLE[i] === holder) assert.deepEqual(takes.map(({ tip }) => tip), [said.tip], told);
+      else assert.deepEqual([takes.length, said.refused], [0, `card ${no} is held by ${holder}`], told);
+    });
+  }
+  assert.ok(rounds.lost.every((times) => times >= 3), `answers lost before and after the writes went in: ${rounds.lost}`);
+  const titles = [...files].filter(([file]) => file.startsWith('cards/')).map(([, text]) => JSON.parse(text).title).filter((title) => title !== 'one');
+  assert.deepEqual(titles.sort(), rounds.flatMap((_, i) => PEOPLE.map((person) => `card ${i} of ${person}`)).sort());
+  assert.equal(lines.length, 1 + 24 + 48);
+});
+
+test('an act that the host turns away while the push of another machine holds the branch there is made again on the newest state and is on both machines', () => {
+  const shared = world(start());
+  const [mine, theirs] = shared.machines;
+  const lock = path.join(shared.place, 'refs', 'heads', `${BRANCH}.lock`);
+  fs.writeFileSync(lock, '');
+  let paused = 0;
+  const pause = () => {
+    if (paused++) return;
+    fs.rmSync(lock);
+    assert.ok(theirs.does({ do: 'file', title: 'theirs' }).tip);
+  };
+  const said = mine.does({ do: 'file', title: 'mine' }, {}, {}, { pause });
+  assert.deepEqual([said.tip, said.tries], [mine.tip(), 2]);
+  const files = sameEverywhere(shared);
+  assert.deepEqual([25, 26].map((no) => card(files, no).title), ['theirs', 'mine']);
+});
+
+test('a write made by hand in the record itself is told in a sentence that names it and the person, and a line of an act is known in whatever order its parts were given', () => {
+  const { machines: [mine, theirs] } = world(start());
+  const store = gitStore(mine.dir);
+  const from = mine.tip();
+  const to = store.make({ from, changes: new Map([['a', '1']]), lines: [{ act: 'writes', words: null, person: 'Iga', machine: 'attic', at: '2031-03-10T09:00:00.000Z', id: 'last' }] });
+  assert.deepEqual(gitRemote(mine.dir, mine.at).handOver(from, to), { answer: 'taken' });
+  assert.equal(theirs.does(null).tip, to);
+  const write = commitByHand(theirs.dir, 'refs/heads/board', 'Zo\u00eb N.', { a: 'by hand' });
+  for (const ask of [() => theirs.lines(), () => gitStore(theirs.dir).versions('a')]) assert.throws(ask, { message: `the write ${write} of the record holds no line of an act: Zo\u00eb N. made it by hand, not by a command` });
 });
 
 const DIES = 'kill -9 $PPID';

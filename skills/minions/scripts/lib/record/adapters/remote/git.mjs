@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from '../../../git.mjs';
 import { realMs } from '../../../clock.mjs';
-import { ID, NO_TIP, SEEN, SETTINGS, withoutWarnings } from '../store/git.mjs';
+import { ID, LINE, NO_TIP, OLD, SEEN, SETTINGS, isTaken, takeOldLock, withoutWarnings } from '../store/git.mjs';
 
 // a call that was killed leaves its folder; one that is alive ends long before this
 const LEFT = 600_000;
@@ -44,7 +44,7 @@ function folderIn(home) {
 
 // the remote of the record in folder. place is a remote or an address as git takes it, branch the name of the board's branch there, and
 // limit how long one call may take, in milliseconds
-export function gitRemote(folder, { place, branch, limit, start = git }) {
+export function gitRemote(folder, { place, branch, limit, old = OLD, start = git }) {
   const dir = path.resolve(folder);
   const there = `refs/heads/${branch}`;
   function call(args, { env, input } = {}) {
@@ -61,8 +61,26 @@ export function gitRemote(folder, { place, branch, limit, start = git }) {
     if (r.err) throw failed('tell what it has seen on its remote', r);
     return null;
   }
-  // when another command has noted a tip meanwhile, that one stays: either is a tip that was there
-  const note = (tip, before) => call(['update-ref', SEEN, tip, before ?? NO_TIP]);
+  // False when another command holds the note or has noted something else: a tip that is not noted must not count as seen, or a line
+  // moved back to an older one would pass for the newest.
+  function note(tip, before) {
+    for (;;) {
+      const r = call(['update-ref', SEEN, tip, before ?? NO_TIP]);
+      if (r.ok || seen() === tip) return true;
+      if (takeOldLock(dir, `${SEEN}.lock`, old.lock)) continue;
+      if (r.timedOut || isTaken(r.err)) return false;
+      throw failed('note what it has seen on its remote', r);
+    }
+  }
+
+  // the oldest write after known up to tip that no act made
+  function foreignIn(known, tip) {
+    const r = call(['log', '-z', '--reverse', '--encoding=UTF-8', '--basic-regexp', '--invert-grep', `--grep=${LINE}`, '--format=%H%n%an', known === null ? tip : `${known}..${tip}`, '--']);
+    if (!r.ok) throw failed('read what is new', r);
+    if (r.out === '') return null;
+    const [write, by] = r.out.split('\0')[0].split('\n');
+    return { write, by };
+  }
 
   function isUnder(a, b) {
     const r = call(['merge-base', '--is-ancestor', a, b]);
@@ -88,8 +106,9 @@ export function gitRemote(folder, { place, branch, limit, start = git }) {
         const tip = textOf(path.join(arrived, 'tip'));
         if (tip === known) return { answer: 'brought', tip };
         if (known !== null && (tip === null || !isUnder(known, tip))) return { answer: 'moved', tip, known };
-        note(tip, known);
-        return { answer: 'brought', tip };
+        const foreign = foreignIn(known, tip);
+        if (foreign) return { answer: 'foreign', ...foreign };
+        return note(tip, known) ? { answer: 'brought', tip } : { answer: 'locked' };
       } finally {
         fs.rmSync(arrived, { recursive: true, force: true });
       }
@@ -105,17 +124,14 @@ export function gitRemote(folder, { place, branch, limit, start = git }) {
         if (r.ok) {
           // = is git's sign that the branch stood there already
           if (/^=\t/m.test(r.out)) return { answer: 'late' };
-          note(to, known);
-          return { answer: 'taken' };
+          return { answer: note(to, known) ? 'taken' : 'unanswered' };
         }
         // git starts this program to send the writes, once the host has let it in: before that nothing can have gone in
         const sent = textOf(trace)?.includes('pack-objects') ?? false;
-        const unheard = sent ? { answer: 'unanswered' } : { answer: 'away', words: wordsOf(r) };
         // a line that starts with ! holds the host's answer; without one, or when git says there that no answer came, the host broke off
         const heard = /^!\t(?!.*\t\[remote failure\])/m.test(r.out);
-        if (r.timedOut || (sent && !heard)) return unheard;
-        const look = call(['ls-remote', place, there]);
-        if (!look.ok) return unheard;
+        const look = heard && !r.timedOut ? call(['ls-remote', place, there]) : null;
+        if (!look?.ok) return sent ? { answer: 'unanswered' } : { answer: 'away', words: wordsOf(r) };
         const tip = look.out.split('\n').map((line) => line.split('\t')).find(([, name]) => name === there)?.[0] ?? null;
         return tip === from ? { answer: 'refused', words: wordsOf(r) } : { answer: 'late' };
       } finally {

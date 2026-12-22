@@ -28,4 +28,5 @@
 // A write outside the line, made and not moved to or taken off by a move, is held until a sweep takes it: read, lines and
 // changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
 // A record whose tip or newest write is damaged is not an empty one: read, lines, versions and sweep throw then, and change nothing.
+// lines and versions also throw, with its tip and the person who made it, for a write that somebody made without the store.
 export const STORE = Object.freeze(['make', 'move', 'read', 'lines', 'versions', 'changedBetween', 'sweep']);

@@ -91,10 +91,20 @@ const seconds = (ms) => Math.floor(ms / 1000);
 function messageOf(lines) {
   const plain = (text) => String(text).replace(/[\s\p{Cc}]+/gu, ' ').trim();
   const sentences = lines.map(({ id, person, machine, act, words }) => plain(`${person} on ${machine}: ${act}${words ? `: "${words}"` : ''} [${id}]`));
-  return `${sentences.join('\n')}\n\n${lines.map((line) => JSON.stringify(line)).join('\n')}\n`;
+  return `${sentences.join('\n')}\n\n${lines.map(({ id, ...line }) => JSON.stringify({ id, ...line })).join('\n')}\n`;
 }
 
-const linesOf = (message) => message.slice(message.indexOf('\n\n') + 2).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+// what each line of an act starts with in a message, for git to look for
+export const LINE = '^{"id":';
+
+function linesOf(message, tip, person) {
+  if (message.trim() === '') return [];
+  try {
+    const at = message.indexOf('\n\n');
+    if (at >= 0) return message.slice(at + 2).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  } catch {}
+  throw new Error(`the write ${tip} of the record holds no line of an act: ${person} made it by hand, not by a command`);
+}
 
 function streamOf({ from, changes, lines }) {
   const { person, at } = lines.at(-1) ?? {};
@@ -167,8 +177,47 @@ function changesOf(out) {
   return changes;
 }
 
-// the store of the record in dir; old holds the ages in milliseconds past which a lock and a write outside the line belong to nobody alive
-export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = startGit } = {}) {
+// the ages in milliseconds past which a lock and a write outside the line belong to nobody alive
+export const OLD = Object.freeze({ lock: 10_000, write: 600_000 });
+
+// whether git says that somebody else holds or has just moved a branch
+export const isTaken = (said) => /File exists|but expected|already exists|couldn't set/i.test(said) || (WINDOWS && /Permission denied|Invalid argument/.test(said));
+
+// A lock dated further ahead than it may be old was left before the clock was set back.
+// True when it took the lock away. Of two that find it old, the second must not take the new lock of the first, so they look and take one at a time
+export function takeOldLock(dir, name, age = OLD.lock) {
+  const lock = path.join(dir, name);
+  const isOld = () => {
+    try {
+      return Math.abs(realMs() - fs.statSync(lock).mtimeMs) > age;
+    } catch (e) {
+      if (e.code === 'ENOENT') return false;
+      throw e;
+    }
+  };
+  if (!isOld()) return false;
+  let release;
+  try {
+    release = dirLock(path.join(dir, 'taking'), { waitMs: 0, pidCheck: true });
+  } catch (e) {
+    if (e instanceof LockHeld) return false;
+    throw e;
+  }
+  try {
+    if (!isOld()) return false;
+    fs.rmSync(lock, { force: true });
+    return true;
+  } catch (e) {
+    // on Windows a file another program has open cannot be removed for a moment
+    if (WINDOWS && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) return false;
+    throw e;
+  } finally {
+    release();
+  }
+}
+
+// the store of the record in dir
+export function gitStore(dir, { old = OLD, start = startGit } = {}) {
   const git = caller(start, dir, [`--git-dir=${dir}`]);
   const failed = (what, { err }) => new Error(`the record in ${dir} cannot ${what}: ${err || 'git was stopped'}`);
 
@@ -217,37 +266,7 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
     return false;
   };
 
-  // A lock dated further ahead than it may be old was left before the clock was set back.
-  // True when it took the lock away. Of two that find it old, the second must not take the new lock of the first, so they look and take one at a time
-  function takeOld(lock) {
-    const isOld = () => {
-      try {
-        return Math.abs(realMs() - fs.statSync(lock).mtimeMs) > old.lock;
-      } catch (e) {
-        if (e.code === 'ENOENT') return false;
-        throw e;
-      }
-    };
-    if (!isOld()) return false;
-    let release;
-    try {
-      release = dirLock(path.join(dir, 'taking'), { waitMs: 0, pidCheck: true });
-    } catch (e) {
-      if (e instanceof LockHeld) return false;
-      throw e;
-    }
-    try {
-      if (!isOld()) return false;
-      fs.rmSync(lock, { force: true });
-      return true;
-    } catch (e) {
-      // on Windows a file another program has open cannot be removed for a moment
-      if (WINDOWS && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) return false;
-      throw e;
-    } finally {
-      release();
-    }
-  }
+  const takeOld = (lock) => takeOldLock(dir, lock, old.lock);
 
   // git writes a report beside the record when it gets a write it cannot make or only a part of one
   function dropReports() {
@@ -287,10 +306,9 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
         // it was in, and a later move from it took it off again
         if (r.ok && textOf(`logs/${TIP}`)?.includes(`\n${to} `)) return 'moved';
         if (r.ok || tip !== from) return 'late';
-        if (takeOld(path.join(dir, LOCKS[0]))) continue;
+        if (takeOld(LOCKS[0])) continue;
         // the branch may have gone away and come back between the two looks
-        const taken = /File exists|but expected|already exists|couldn't set/i.test(r.err) || (WINDOWS && /Permission denied|Invalid argument/.test(r.err));
-        if (taken) return 'locked';
+        if (isTaken(r.err)) return 'locked';
         throw failed('move to a write', r);
       }
     },
@@ -298,9 +316,12 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
     lines(after = null, to = undefined) {
       if ([after, to ?? null].some((tip) => tip !== null && !ID.test(tip))) return null;
       if (to === null) return holds(after) ? [] : null;
-      const r = git(['log', '-z', '--reverse', '--encoding=UTF-8', '--format=%H%n%B', after === null ? to ?? TIP : `${after}..${to ?? TIP}`, '--']);
+      const r = git(['log', '-z', '--reverse', '--encoding=UTF-8', '--format=%H%n%an%n%B', after === null ? to ?? TIP : `${after}..${to ?? TIP}`, '--']);
       if (r.ok) {
-        return r.out.toString('utf8').split('\0').filter(Boolean).flatMap((entry) => linesOf(entry.slice(41)).map((line) => ({ ...line, tip: entry.slice(0, 40) })));
+        return r.out.toString('utf8').split('\0').filter(Boolean).flatMap((entry) => {
+          const [tip, person] = entry.split('\n', 2);
+          return linesOf(entry.slice(tip.length + person.length + 2), tip, person).map((line) => ({ ...line, tip }));
+        });
       }
       if (!holds(after) || !holds(to ?? null)) return null;
       if (to === undefined && newest()[0] === null) return [];
@@ -328,7 +349,7 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
         const commit = texted.next().value;
         if (commit === null) throw failed(`read the past of ${file}`, { err: `its write ${tip} is damaged` });
         const text = id === null ? null : texted.next().value;
-        return { tip, ...(id !== null && text === null ? { damaged: true } : { text }), lines: linesOf(commit.slice(commit.indexOf('\n\n') + 2)) };
+        return { tip, ...(id !== null && text === null ? { damaged: true } : { text }), lines: linesOf(commit.slice(commit.indexOf('\n\n') + 2), tip, commit.match(/^author (.*) <[^<]*$/m)?.[1]) };
       });
     },
     changedBetween(a, b) {
@@ -341,7 +362,7 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
     sweep() {
       // to git a branch that names no write holds nothing, and it would take the whole record away
       newest();
-      for (const lock of LOCKS) takeOld(path.join(dir, lock));
+      for (const lock of LOCKS) takeOld(lock);
       dropReports();
       const before = `@${seconds(realMs() - old.write)} +0000`;
       const r = git(['-c', `gc.reflogExpire=${before}`, '-c', `gc.reflogExpireUnreachable=${before}`, 'gc', '--quiet', `--prune=${before}`]);

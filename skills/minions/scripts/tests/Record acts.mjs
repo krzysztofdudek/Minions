@@ -16,22 +16,26 @@ export const fileCard = (title, person, more) => (files) => {
   };
 };
 
-const card = (files, no) => JSON.parse(files.get(cardFile(no)));
+const card = (files, no) => JSON.parse(files.get(cardFile(no)) ?? 'null');
+const missing = (no) => ({ refused: `there is no card ${no}` });
 const changed = (file, value) => new Map([[file, JSON.stringify(value)]]);
 
 // what each kind of act does: the changes and what its line says, or { refused }
 const DOES = {
   set(files, { no, field, was, to }) {
     const now = card(files, no);
+    if (!now) return missing(no);
     if (now[field] !== was) return { refused: `the ${field} of card ${no} reads "${now[field]}" now, and this act writes "${to}"` };
     return { changes: changed(cardFile(no), { ...now, [field]: to }), act: `writes the ${field} of ${no}` };
   },
   add(files, { no, list, item }) {
     const now = card(files, no);
+    if (!now) return missing(no);
     return { changes: changed(cardFile(no), { ...now, [list]: [...(now[list] ?? []), item] }), act: `adds to the ${list} of ${no}` };
   },
   take(files, { no }, person) {
     const now = card(files, no);
+    if (!now) return missing(no);
     if (now.by) return { refused: `card ${no} is held by ${now.by}` };
     return { changes: changed(cardFile(no), { ...now, by: person }), act: `takes ${no}` };
   },

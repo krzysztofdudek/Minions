@@ -248,7 +248,7 @@ test('shared act: a host that takes no write for a reason of its own stops the a
   const { place, mine, theirs } = shared();
   const before = mine.tip();
   place.refuse('every change needs a pull request');
-  for (const does of [{ do: 'take', no: 1 }, { do: 'file', title: 'two' }]) assert.deepEqual(mine.does('Iga', does), { hostRefused: 'every change needs a pull request', tries: 1 });
+  for (const does of [{ do: 'take', no: 1 }, { do: 'file', title: 'two' }]) assert.deepEqual(mine.does('Iga', does), { hostRefused: 'every change needs a pull request', tries: 3 });
   assert.equal(mine.tip(), before);
   place.refuse(null);
   assert.deepEqual(theirs.look(), { tip: before, tries: 1 });
@@ -306,8 +306,8 @@ test('shared act: a no of the host says nothing of an earlier try whose answer n
       place.refuse('not today');
     });
     const said = mine.does('Iga', { do: 'take', no: 1 });
-    if (met) assert.deepEqual(said, { hostRefused: 'not today', tries: 2 });
-    else assert.deepEqual([said.words, said.unanswered.ids.length, said.tries], ['not today', 1, 2]);
+    if (met) assert.deepEqual(said, { hostRefused: 'not today', tries: 4 });
+    else assert.deepEqual([said.words, said.unanswered.ids.length, said.tries], ['not today', 1, 4]);
   }
 });
 
@@ -377,4 +377,257 @@ test('shared act: the time an act may take is one, at the place and on its own m
   const said = mine.does('Iga', { do: 'file', title: 'mine' }, {}, late);
   assert.match(said.gaveUp, /^another write held the record for \d+ seconds: nothing is written$/);
   assert.ok(mine.waited() >= 119_000 && mine.waited() <= 121_500, `it waited ${mine.waited()} ms`);
+});
+
+test('shared act: a taking sent beside a waiting write, whose answer never came, stands only when its own line is at the place, also when another command of the machine has sent the waiting write between two tries', () => {
+  for (const met of [false, true]) {
+    const { place, mine, theirs } = shared();
+    place.away(true);
+    mine.does('Iga', { do: 'file', title: 'waits' });
+    place.away(false);
+    place.lose('before');
+    mine.pausing(() => place.away(true));
+    const { unanswered } = mine.does('Iga', { do: 'take', no: 1 });
+    assert.equal(unanswered.ids.length, 1, 'the ids of the taking alone');
+    mine.pausing(() => {});
+    place.away(false);
+    mine.look();
+    assert.deepEqual(mine.titles(), ['1 one', '2 waits']);
+    if (met) theirs.does('Olek', { do: 'take', no: 1 });
+    const said = mine.does('Iga', { do: 'take', no: 1 }, { asked: unanswered });
+    if (met) assert.deepEqual(said, { refused: 'card 1 is held by Olek', tries: 1 });
+    else assert.ok(mine.open().lines().some(({ tip, act }) => tip === said.tip && act === 'takes 1'), JSON.stringify(said));
+    assert.equal(mine.card(1).by, met ? 'Olek' : 'Iga');
+    same(mine, theirs);
+  }
+});
+
+test('shared act: the same inside one act, when another command of the machine sends the waiting write in the pause', () => {
+  for (const when of ['before', 'after']) {
+    const { place, mine, theirs } = shared();
+    place.away(true);
+    mine.does('Iga', { do: 'file', title: 'waits' });
+    place.away(false);
+    place.lose(when);
+    mine.pausing(() => {
+      mine.pausing(() => {});
+      mine.look();
+      theirs.does('Olek', { do: 'file', title: 'theirs' });
+    });
+    const said = mine.does('Iga', { do: 'take', no: 1 });
+    assert.ok(mine.open().lines().some(({ tip, act }) => tip === said.tip && act === 'takes 1'), JSON.stringify(said));
+    same(mine, theirs);
+    assert.equal(theirs.card(1).by, 'Iga');
+    assert.deepEqual([...theirs.titles()].sort(), ['1 one', '2 waits', '3 theirs']);
+  }
+});
+
+test('shared act: a waiting write that was to be put aside beside an act with a lost answer is judged again on the newest state', () => {
+  const { place, mine, theirs } = shared();
+  place.away(true);
+  mine.does('Iga', { do: 'set', no: 1, field: 'title', was: 'one', to: 'mine' });
+  place.away(false);
+  theirs.does('Olek', { do: 'set', no: 1, field: 'title', was: 'one', to: 'theirs' });
+  place.lose('after');
+  mine.pausing(() => {
+    mine.pausing(() => {});
+    theirs.does('Olek', { do: 'set', no: 1, field: 'title', was: 'theirs', to: 'one' });
+  });
+  const said = mine.does('Iga', { do: 'take', no: 1 });
+  assert.ok(said.tip);
+  assert.equal(said.aside, undefined);
+  assert.deepEqual(mine.aside, []);
+  same(mine, theirs);
+  assert.deepEqual(theirs.card(1), { no: 1, title: 'mine', by: 'Iga' });
+});
+
+test('shared act: an act that may wait, whose answer never came and which its own machine cannot write, is told as unanswered, never as refused or given up', () => {
+  for (const held of [false, true]) {
+    const { place, mine, theirs } = shared();
+    theirs.does('Olek', { do: 'file', title: 'two' });
+    place.lose('after');
+    mine.pausing(() => place.away(true));
+    const does = { do: 'add', no: held ? 1 : 2, list: 'tags', item: 'mine' };
+    const locked = (given) => ({ ...given, store: { ...given.store, move: () => 'locked' } });
+    const said = mine.does('Iga', does, {}, held ? locked : undefined);
+    assert.deepEqual([Object.keys(said).sort(), said.words], [['tries', 'unanswered', 'words'], 'the place is not there'], JSON.stringify(said));
+    mine.pausing(() => {});
+    place.away(false);
+    const later = mine.does('Iga', does, { asked: said.unanswered });
+    assert.equal(later.tip, said.unanswered.to);
+    same(mine, theirs);
+    assert.deepEqual(theirs.card(does.no).tags, ['mine']);
+  }
+});
+
+test('shared act: an act that fits what was seen at the place and not the older state here is away, not refused, when it could not be sent, and one that does not fit there is refused', () => {
+  const { place, mine, theirs } = shared();
+  theirs.does('Olek', { do: 'file', title: 'two' });
+  theirs.does('Olek', { do: 'set', no: 1, field: 'title', was: 'one', to: 'theirs' });
+  const waits = { do: 'file', title: 'waits' };
+  place.unreached();
+  assert.deepEqual(mine.does('Iga', { do: 'add', no: 2, list: 'tags', item: 'mine' }), { away: 'the connection broke', tries: 1 });
+  const before = mine.tip();
+  place.away(true);
+  mine.does('Iga', waits);
+  place.away(false);
+  place.unreached();
+  assert.deepEqual(mine.does('Iga', { do: 'set', no: 1, field: 'title', was: 'one', to: 'mine' }), { refused: 'the title of card 1 reads "theirs" now, and this act writes "mine"', tries: 1 });
+  assert.notEqual(mine.tip(), before, 'only the waiting card was written here');
+  assert.deepEqual(mine.titles(), ['1 one', '2 waits']);
+  same(mine, theirs);
+  assert.deepEqual(mine.titles(), ['1 theirs', '2 two', '3 waits']);
+});
+
+test('shared act: a taking whose answer never came is found on the own line when another look of the machine brought it, also with the place away', () => {
+  const { place, mine } = shared();
+  place.lose('after');
+  mine.pausing(() => place.away(true));
+  const { unanswered } = mine.does('Iga', { do: 'take', no: 1 });
+  mine.pausing(() => {});
+  place.away(false);
+  mine.look();
+  place.away(true);
+  assert.deepEqual(mine.does('Iga', { do: 'take', no: 1 }, { asked: unanswered }), { tip: unanswered.to, tries: 1 });
+});
+
+test('shared act: a connection that broke before the writes left lets an act wait, and is no refusal of the host', () => {
+  const { place, mine, theirs } = shared();
+  place.unreached();
+  assert.deepEqual(mine.does('Iga', { do: 'file', title: 'two' }), { tip: mine.tip(), waits: 'the connection broke', tries: 1 });
+  same(mine, theirs);
+  assert.deepEqual(theirs.titles(), ['1 one', '2 two']);
+});
+
+test('shared act: a no of the host while the writes of another machine are going in is not believed, and the act is made again on the newest state', () => {
+  const { place, mine, theirs } = shared();
+  place.refuse('the branch is held');
+  mine.pausing(() => {
+    mine.pausing(() => {});
+    place.refuse(null);
+    theirs.does('Olek', { do: 'file', title: 'theirs' });
+  });
+  assert.equal(mine.does('Iga', { do: 'file', title: 'mine' }).tries, 2);
+  assert.deepEqual(mine.titles(), ['1 one', '2 theirs', '3 mine']);
+  same(mine, theirs);
+});
+
+test('shared act: after a look that was killed while it remembered what it saw, a line moved back still stops the next act and the next look, and nothing is sent', () => {
+  const { place, mine, theirs } = shared();
+  const first = mine.tip();
+  mine.cutLook();
+  const known = theirs.does('Olek', { do: 'file', title: 'two' }).tip;
+  assert.equal(mine.look().tip, known);
+  assert.ok(mine.waited() > GIVEN.old.lock && mine.waited() < GIVEN.old.lock + 1_000, `it waited ${mine.waited()} ms`);
+  theirs.force(first);
+  for (const said of [mine.does('Iga', { do: 'take', no: 1 }), mine.look()]) assert.deepEqual(said, { moved: { tip: first, known }, tries: 1 });
+  assert.equal(place.clone().remote().bring().tip, first);
+
+  const given = mine.run(null, { longest: 0 }, (hands) => ({ ...hands, remote: { ...hands.remote, bring: () => ({ answer: 'locked' }) } }));
+  assert.equal(given.gaveUp, 'another command of this machine was looking there for 0 seconds, 1 times: nothing is written');
+});
+
+test('shared act: after somebody changed the line by hand an act and a look say in one sentence which write it is and whose, and write nothing, and go on once it is gone', () => {
+  const { place, mine, theirs } = shared();
+  const before = mine.tip();
+  const write = place.byHand('Zoe', { 'board.json': '{"next":9}' });
+  const words = `the write ${write} on the branch of the board was made by hand by Zoe, not by a command, so nothing goes on until it is taken off that branch; make its change with a command then`;
+  for (const one of [mine, theirs]) {
+    for (const said of [one.look(), one.does('Iga', { do: 'take', no: 1 }), one.does('Iga', { do: 'file', title: 'two' })]) assert.deepEqual(said, { byHand: words, tries: 1 });
+    assert.equal(one.tip(), before);
+  }
+  theirs.force(before);
+  assert.ok(mine.does('Iga', { do: 'file', title: 'two' }).tip);
+  same(mine, theirs);
+});
+
+test('shared act: a line that was made again is told so also when the answer to that never came', () => {
+  for (const when of ['before', 'after']) {
+    const { place, mine, theirs } = shared();
+    theirs.force(null);
+    place.lose(when);
+    const said = mine.look();
+    assert.equal(said.madeAgain, true, `lost ${when} it was taken`);
+    assert.equal(said.tip, mine.tip());
+  }
+});
+
+test('shared act: a write with several lines counts as there only with all of them, and an act that loses its ids or has none is an error of its command', () => {
+  const { place, mine, theirs } = shared();
+  const two = (ids) => ({ once: false, decide: () => ({ changes: new Map([['board.json', '{"next":5}']]), lines: ids.map((id) => ({ id, person: 'Iga', machine: 'attic', at: '2031-03-10T09:00:00.000Z', act: 'writes', words: null })) }) });
+  assert.throws(() => mine.run(two([])), /keeps the ids of its lines: it had none became none/);
+  place.away(true);
+  mine.run(two(['a', 'b']));
+  place.away(false);
+  theirs.run(two(['b']));
+  assert.throws(() => mine.run(null, {}, (given) => ({ ...given, redo: () => two(['a']).decide })), /keeps the ids of its lines: a, b became a/);
+  mine.run(null, {}, (given) => ({ ...given, redo: (lines) => two(lines.map(({ id }) => id)).decide }));
+  assert.deepEqual(mine.open().lines().slice(1).map(({ id }) => id), ['b', 'a', 'b']);
+});
+
+// numbers that look random and are the same in each run
+function numbers(seed) {
+  let at = seed;
+  return (below) => {
+    at = (Math.imul(at, 1103515245) + 12345) >>> 0;
+    return Math.floor((at / 2 ** 32) * below);
+  };
+}
+
+test('shared act: in three thousand acts of two machines, with lost answers, a place that goes away and other commands in the pauses, no answer says what the line there does not', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 100; seed++) {
+    const pick = numbers(seed);
+    const place = memoryPlace(GIVEN);
+    const machines = ['Iga', 'Olek'].map((person) => Object.assign(machine(place), { person, asked: [] }));
+    const witness = machine(place);
+    for (let no = 1; no <= 8; no++) machines[0].does('Iga', { do: 'file', title: `card ${no}` });
+    const there = () => { const { tip } = witness.remote().bring(); witness.open().move(witness.tip(), tip); return witness.open().lines(); };
+    let acts = 0;
+    let deep = 0;
+    const waiting = [];
+    function trouble(one) {
+      if (pick(3) === 0) place.lose(['before', 'after'][pick(2)]);
+      if (pick(8) === 0) place.unreached();
+      one.pausing(() => {
+        if (deep > 0) return;
+        deep += 1;
+        if (pick(3) === 0) one.look();
+        if (pick(3) === 0) step(machines[pick(2)]);
+        if (pick(6) === 0) place.away(true);
+        deep -= 1;
+      });
+    }
+    function step(one) {
+      const [does, asked] = one.asked.length > 0 && pick(2) === 0 ? one.asked.shift() : [[
+        { do: 'take', no: 1 + pick(8), n: ++acts }, { do: 'file', title: `act ${++acts}` }, { do: 'add', no: 1 + pick(8), list: 'tags', item: ++acts },
+      ][pick(3)], null];
+      const id = `${one.person}-${JSON.stringify(does)}`;
+      trouble(one);
+      const said = one.does(one.person, does, { asked });
+      place.lose(null);
+      place.unreached(false);
+      place.away(false);
+      const lines = there().filter((line) => line.id === id);
+      const kind = ['unanswered', 'waits', 'tip', 'refused', 'away', 'gaveUp', 'hostRefused'].find((name) => said[name] !== undefined);
+      seen[kind] = (seen[kind] ?? 0) + 1;
+      const told = `seed ${seed}, ${id}: ${JSON.stringify(said)}`;
+      if (kind === 'tip') assert.deepEqual(lines.map(({ tip }) => tip), [said.tip], told);
+      else if (kind === 'unanswered') one.asked.push([does, said.unanswered]);
+      else if (kind === 'waits') waiting.push(id);
+      else assert.deepEqual(lines, [], told);
+    }
+    for (let i = 0; i < 30; i++) step(machines[pick(2)]);
+    for (const one of machines) {
+      one.pausing(() => {});
+      for (const [does, asked] of one.asked) assert.ok(one.does(one.person, does, { asked }).unanswered === undefined);
+      one.look();
+    }
+    same(...machines, witness);
+    const ids = witness.open().lines().map(({ id }) => id);
+    assert.equal(new Set(ids).size, ids.length, `seed ${seed}: an act is there twice`);
+    for (const id of waiting) assert.ok(ids.includes(id), `seed ${seed}: ${id} was to be sent later`);
+    for (const one of machines) assert.deepEqual(one.aside, []);
+  }
+  for (const kind of ['unanswered', 'waits', 'tip', 'refused', 'away']) assert.ok(seen[kind] >= 20, JSON.stringify(seen));
 });

@@ -142,6 +142,17 @@ export function recordOnDisk({ gitStore, newRecord }) {
   };
 }
 
+// a commit on a branch that is there, as the page of a host makes one; its name comes back
+export function commitByHand(dir, ref, person, changes) {
+  const text = (said) => `data ${Buffer.byteLength(said)}\n${said}\n`;
+  const files = Object.entries(changes).map(([file, said]) => `M 100644 inline ${file}\n${text(said)}`).join('');
+  const who = `${person} <person@example.com> 1900000000 +0000`;
+  const input = `commit ${ref}\nauthor ${who}\ncommitter ${who}\n${text('Update board.json\n\nOn the page of the host')}from ${ref}^0\n${files}`;
+  const r = spawnSync('git', [`--git-dir=${dir}`, 'fast-import', '--quiet'], { input, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git fast-import failed: ${r.stderr}`);
+  return spawnSync('git', [`--git-dir=${dir}`, 'rev-parse', ref], { encoding: 'utf8' }).stdout.trim();
+}
+
 const TO_THE_PLACE = ['fetch', 'push', 'ls-remote'];
 const slashed = (file) => file.split(path.sep).join('/');
 
@@ -165,6 +176,7 @@ export function placeOnDisk({ gitStore, newRecord, gitRemote, branch = 'minions-
     let before = null;
     let lost = null;
     let slow = 0;
+    let unreached = false;
     const machines = [];
 
     const refuse = (words) => {
@@ -180,6 +192,10 @@ export function placeOnDisk({ gitStore, newRecord, gitRemote, branch = 'minions-
       if (!argv.includes('push')) {
         const r = plainGit(cwd, argv, options);
         return slow > limit ? stopped : r;
+      }
+      if (unreached) {
+        unreached = false;
+        return plainGit(cwd, argv.map((one) => (one === 'place' ? `${dir} is not here` : one)), options);
       }
       const other = before;
       before = null;
@@ -202,7 +218,9 @@ export function placeOnDisk({ gitStore, newRecord, gitRemote, branch = 'minions-
           dir: record.dir,
           open: record.open,
           pass: record.pass,
-          remote: () => gitRemote(record.dir, { place: 'place', branch, limit, start }),
+          remote: () => gitRemote(record.dir, { place: 'place', branch, limit, old, start }),
+          // a git killed while it moves a ref leaves this file
+          cutLook: () => fs.writeFileSync(path.join(record.dir, 'refs', 'place', 'board.lock'), ''),
           force(tip) {
             if (tip === null) run(`--git-dir=${dir}`, 'update-ref', '-d', `refs/heads/${branch}`);
             else run(`--git-dir=${record.dir}`, 'push', '-q', '--force', dir, `${tip}:refs/heads/${branch}`);
@@ -213,6 +231,10 @@ export function placeOnDisk({ gitStore, newRecord, gitRemote, branch = 'minions-
         before = other;
       },
       refuse,
+      unreached(is = true) {
+        unreached = is;
+      },
+      byHand: (person, changes) => commitByHand(dir, `refs/heads/${branch}`, person, changes),
       away(is) {
         if (is) fs.renameSync(dir, `${dir} away`);
         else fs.renameSync(`${dir} away`, dir);
