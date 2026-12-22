@@ -110,8 +110,9 @@ export function cmdMove(ctx, dir, read, from) {
   const plan = all.filter((f) => !here.has(key(f.no))).sort(order).map((f) => {
     const s = stageOf(f);
     const waits = !!f.change && AGREED.includes(s.base);
+    const edited = !waits && f.changed && AGREED.includes(s.base);
     const pruned = s.base === 'pruned';
-    return { f, agreed: AGREED.includes(s.base) && !waits && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, pruned };
+    return { f, agreed: AGREED.includes(s.base) && !waits && !edited && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, edited, pruned };
   });
   const kept = all.length - plan.length;
   const requirements = plan.filter((p) => !p.f.card).length;
@@ -120,6 +121,7 @@ export function cmdMove(ctx, dir, read, from) {
   const notes = [
     ...(kept ? [`already here, moved before, and left as they are: ${plural(kept, 'file')}`] : []),
     ...plan.filter((p) => p.waits).map((p) => `${p.f.name}: its text is a change that waits for the owner on board ${old}, so it arrives proposed, to be agreed here`),
+    ...plan.filter((p) => p.edited).map((p) => `${p.f.name}: changed on board ${old} since the owner agreed it, so it arrives proposed, to be agreed here`),
     ...plan.filter((p) => p.pruned).map((p) => `${p.f.name}: pruned on board ${old}, whose pruning stays there, so it arrives proposed`),
     ...(plan.some((p) => p.doing) ? [`in work on board ${old}, so in Ready here: ${plan.filter((p) => p.doing).map((p) => p.f.no).join(' ')}`] : []),
     ...(plan.some((p) => p.f.quotes.some((q) => !q.gone)) ? [`the quotes come along; this board keeps no copy of a source until it is given one (${ctx.m} source <system>:<key> --file <path>), and only then tells when a quoted line changes`] : []),

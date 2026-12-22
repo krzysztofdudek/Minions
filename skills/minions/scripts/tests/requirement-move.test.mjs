@@ -355,3 +355,16 @@ test('a text put in force by a change that brings a new requirement carries the 
   e.ok(['requirements', 'export', dir]);
   assert.match(fs.readFileSync(path.join(dir, '1 invoices show the tax.md'), 'utf8'), /"the tax everywhere"\n- \d{4}-\d\d-\d\d "yes to receipts and the rate together"$/m);
 }));
+
+test('a requirement edited after the owner\'s yes arrives proposed, his yes not standing on the edited text', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['add', 'invoices show the rate', '--kind', 'requirement', '--plain', 'The rate is shown.', '--c', '[see] an invoice shows the rate', '--words', 'the rate on every invoice']);
+  e.ok(['edit', '1', '--add-c', '[see] the rate has two digits']);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /changed on board \w+ since the owner agreed it, so it arrives proposed/);
+  const shown = e.ok(['show', '1'], { cwd: neu });
+  assert.match(shown, /the rate has two digits/);
+  assert.doesNotMatch(shown, /the rate on every invoice|^accepted: /m);
+}));

@@ -8,7 +8,7 @@ import { Ctx } from './context.mjs';
 import { parseCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
 import { sameCriterion } from './rebase.mjs';
-import { agreedText, sameLine, byRank, quotePoint, partOn, changeAgreed } from './state.mjs';
+import { agreedText, sameLine, byRank, quotePoint, partOn, changeAgreed, changedSinceAgreed } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { Refusal, UsageError, plural, cut, localDay } from './util.mjs';
 import { linesText } from './sources.mjs';
@@ -19,7 +19,7 @@ import { cmdMove } from './reqmove.mjs';
 import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
-const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels'];
+const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels', 'changed'];
 const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
@@ -118,6 +118,7 @@ export function fileText(b, card, version = card.firstVersion) {
     ...(version ? [`version: ${version}`] : []),
     ...linkLines(b, card, heldBy(b)),
     ...(travels.length ? [`travels: ${travels.join(' ')}`] : []),
+    ...(changedSinceAgreed(card) ? ['changed: since agreed'] : []),
   ];
   const out = ['---', ...head, '---'];
   const section = (name, body) => out.push('', `## ${name}`, '', body);
@@ -431,7 +432,7 @@ function parseFile(name, text, card = false) {
     if (!breaks) errs.push(`${name}: breaks: ${head.breaks} names a test, or a number with its quote`);
   }
   return {
-    errors: errs, name, no, tests, breaks, travels: head.travels || null, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
+    errors: errs, name, no, tests, breaks, travels: head.travels || null, changed: !!head.changed, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
     class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, ...links,
     title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
