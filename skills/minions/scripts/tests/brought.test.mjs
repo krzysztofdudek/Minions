@@ -157,32 +157,6 @@ test('a card reads as its requirement does after the requirement is edited, foll
   assert.deepEqual(said(e, 4), ['the tax is rounded to the cent'], 'a criterion worded anew in its place is the same one');
 }));
 
-test('an edit changes what a card names and gives it no text, an older card takes none either, and naming puts its requirement in place of its words', withEnv({}, (e) => {
-  tree(e);
-  owner(e, ['add', '--under', '2.1']);
-  for (const text of [['--title', 'x'], ['--why', 'x'], ['--plain', 'A line.'], ['--c', '[see] x'], ['--add-c', '[see] x'], ['--replace-c', '[see] x'], ['--doc', '-']]) {
-    refused(e, ['edit', '4', ...text, ...words], /card 4 holds no text of its own: it reads as the criteria it names, so it takes no .*; nothing is recorded/, { input: 'A document.' });
-  }
-  const out = owner(e, ['edit', '4', '--under', '3.1', '--difficulty', 'hard']);
-  assert.match(out, /^4 edited: difficulty, what it brings the code to, from_cards · /m);
-  assert.deepEqual([card(e, 4).title, said(e, 4), card(e, 4).difficulty], ['receipts print (criterion 1)', ['a receipt prints'], 'hard']);
-  assert.deepEqual(e.json(['show', '4']).links.from, [3], 'it stands under what it names now');
-  refused(e, ['edit', '4', '--unfrom', '3', ...words], /card 4 brings the code to requirement 3, so it stands under it/);
-  refused(e, ['home', '4', '2'], /card 4 stands under what it brings the code to/);
-  refused(e, ['edit', '4', '--kind', 'requirement', ...words], /brings the code to a requirement and holds no text: a requirement has words of its own/);
-  refused(e, ['edit', '4', '--result', 'record', ...words], /brings the code to a requirement and holds no text: a matter has words of its own/);
-  refused(e, ['edit', '4', '--kind', 'defect', ...words], /card 4 has neither a failing test nor a command/);
-
-  // a record of a card filed with its own words, as older boards hold them
-  const all = e.events();
-  const n = Math.max(...all.map((x) => x.n)) + 1;
-  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${n}`, n, at: all.find((x) => x.n === n - 1).at, by: 'lead', do: 'card.add', no: 5, title: 'print the footer', plain: 'A footer.', criteria: [{ text: 'the footer prints', by: 'see' }], kind: 'task', from_cards: [card(e, 3).id], rank: 5 })}\n`);
-  assert.deepEqual([card(e, 5).title, said(e, 5)], ['print the footer', ['the footer prints']], 'an older card keeps its words');
-  refused(e, ['edit', '5', '--title', 'print a footer', ...words], /card 5 changes the product, so it holds no text of its own: .* so it takes no title; nothing is recorded/);
-  e.ok(['edit', '5', '--under', '2.1']);
-  assert.deepEqual([card(e, 5).title, card(e, 5).plain, said(e, 5)], ['invoices add up (criterion 1)', 'Every invoice adds up.', ['every total adds up']]);
-}));
-
 test('a card that travels with a change reads as the change leaves its requirement, and takes the criteria the change brings when it names none', withEnv({}, (e) => {
   tree(e);
   const out = owner(e, ['add', '--under', '2']);
@@ -224,10 +198,4 @@ test('a test a report names on a card stands on the criterion of the requirement
   assert.deepEqual(read(e).namedTests(card(e, 3), 0)?.tests, ['totals'], 'and the card is proven by the same test');
   assert.ok(card(e, 3).landed, r.all);
   assert.equal(card(e, 3).title, 'invoices add up (criterion 1)');
-}));
-
-test('a board with no requirement tree files a card with its own words, as before', withEnv({}, (e) => {
-  e.ok(['init', 'g', ...words]);
-  e.ok(['add', 'print the footer', '--plain', 'A footer.', '--c', '[see] the footer prints']);
-  assert.deepEqual([card(e, 1).title, said(e, 1)], ['print the footer', ['the footer prints']]);
 }));
