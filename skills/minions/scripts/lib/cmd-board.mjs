@@ -44,7 +44,7 @@ import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { refuseUnsent, itemStageText } from './owed.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
-import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd } from './bring.mjs';
+import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd, namesOnly } from './bring.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -1549,7 +1549,7 @@ function editCard(ctx, card) {
   bringsEdit(ctx, card, set);
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
-  if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
+  if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry(namesOnly(b, card) ? '--under <requirement>.<n>' : '--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);

@@ -46,7 +46,7 @@ function tree(e) {
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
 }
 
-test('with the decision model on, a card it reads as promising beyond its requirement at or above the threshold is refused by accept and dispatch and passed over by the engine, with the part named; an edit asks again, and a card read within then passes', withEnv({}, (e) => {
+test('with the decision model on, a card it reads as promising beyond its requirement at or above the threshold is refused by accept and dispatch and passed over by the engine, with the part named; naming the criteria in place of its words then lets it pass', withEnv({}, (e) => {
   tree(e);
   e.ok(['set', 'sift.cmd', model(e), ...words]);
   e.ok(['set', 'engine.tags', 'work', ...words]);
@@ -59,9 +59,9 @@ test('with the decision model on, a card it reads as promising beyond its requir
   assert.match(refused.all, new RegExp(`2\\. bring the change to the requirement it needs with it, which the owner's yes agrees with the card: .*edit 2 --add-c "<criterion>" --with ${idea}`));
   assert.equal(column(e, idea), 'ideas', 'the owner\'s words do not take it in either');
 
-  const edited = e.ok(['edit', idea, '--replace-c', '[see] each invoice total adds up to its lines']);
-  assert.match(edited, new RegExp(`^read again by the decision model: card ${idea} stays within requirement 2 now, so the door lets it pass$`, 'm'));
-  assert.match(owner(e, ['accept', idea]), new RegExp(`^accepted ${idea}: ready`, 'm'), 'read within, the same accept takes it in');
+  const edited = e.ok(['edit', idea, '--under', '2.1', ...words]);
+  assert.match(edited, new RegExp(`^${idea} edited: what it brings the code to`, 'm'));
+  assert.match(owner(e, ['accept', idea]), new RegExp(`^accepted ${idea}: ready`, 'm'), 'reading as its requirement, the same accept takes it in');
 
   // taken in at filing by his words, before anything read it: the hand-out reads it
   const ready = numberOf(e.older(['add', 'the weather on the receipt', '--from', '2', '--tag', 'work', '--c', '[see] the receipt names the weather', '--plain', 'Something more on it.', ...words]));
