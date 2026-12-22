@@ -53,6 +53,7 @@ function check(ctx, b, all, old, here) {
       continue;
     }
     if (f.board !== old) errors.push(`${f.name}: ${f.board ? `board: ${f.board} is not the board the other files come from` : 'it names no board'}: export the board it comes from again`);
+    if (f.travels) errors.push(`${f.name}: ${f.travels}, agreed by the owner, is still on its way and its text is in no file: land or drop it on board ${old}, then export that board again`);
     const s = stageOf(f);
     const stages = f.card ? CARD_STAGES : REQUIREMENT_STAGES;
     if (!stages.includes(s.base) || s.unknown.length) errors.push(`${f.name}: stage: ${f.stage} is no stage of ${f.card ? 'an open card' : 'a requirement'}: ${stages.join(', ')}, then ", parked"`);
@@ -75,6 +76,7 @@ function check(ctx, b, all, old, here) {
       if (!to) errors.push(`${f.name}: home ${f.home.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
       else if (!isRequirement(to)) errors.push(`${f.name}: home ${f.home.no} is an open card, and a card is placed only under a requirement`);
     }
+    if (f.breaks?.no != null && !known(f.breaks.no)) errors.push(`${f.name}: breaks ${f.breaks.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
     for (const k of ['after', 'related', 'cause']) {
       for (const n of f[k]) if (!known(n)) errors.push(`${f.name}: ${k} ${n} is in no file of the folder and was not moved here before: export the board it comes from again`);
     }
@@ -166,14 +168,15 @@ export function cmdMove(ctx, dir, read, from) {
   const mayKeep = !numberer || numberer.writer === writerId(ctx.root);
   const taken = new Set([...b.cards.values()].map((c) => c.no));
   const keeps = (f) => mayKeep && !taken.has(f.no);
-  const adds = plan.map(({ f, owner }, i) => (written) => ({
-    do: 'card.add', no: keeps(f) ? f.no : NEXT, by: actor, first_version: f.version ?? undefined, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
+  // the numbers are settled before the write: a number given to another stands above all that are kept, and the requirements stay ahead of the cards that name them
+  let top = Math.max(0, ...[...taken, ...plan.filter((p) => keeps(p.f)).map((p) => p.f.no)].filter((n) => typeof n === 'number'));
+  const given = new Map(plan.map(({ f }) => [f, keeps(f) ? f.no : mayKeep ? ++top : NEXT]));
+  const items = plan.map(({ f, owner }, i) => (written) => ({
+    do: 'card.add', no: given.get(f), by: actor, breaks: f.breaks?.test != null ? { test: f.breaks.test } : undefined, first_version: f.version ?? undefined, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
     kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
     tags: f.tags, refs: f.refs.length ? f.refs : undefined, rank: base + i + 1,
     ...(owner ? { for: 'owner' } : {}), ...(f.card ? {} : { tests: OWN_TESTS }),
   }));
-  // the numbers that are kept go first, so a number given to another is above all of them
-  const items = [...adds.filter((_, i) => keeps(plan[i].f)), ...adds.filter((_, i) => !keeps(plan[i].f))];
   const links = { parents: 'from_cards', after: 'after', related: 'related', cause: 'caused_by' };
   for (const { f } of plan) {
     if (!Object.keys(links).some((k) => f[k].length)) continue;
@@ -183,6 +186,7 @@ export function cmdMove(ctx, dir, read, from) {
       return { do: 'card.edit', by: actor, card: idOf(written, f.no), set };
     });
   }
+  for (const { f } of plan) if (f.breaks?.no != null) items.push((written) => ({ do: 'card.under', by: actor, card: idOf(written, f.no), on: idOf(written, f.breaks.no), criterion: f.breaks.criterion, quote: f.breaks.quote }));
   for (const { f } of plan) if (f.home) items.push((written) => ({ do: 'card.home', by: actor, card: idOf(written, f.no), home: idOf(written, f.home.no), hand: f.home.hand, ...(f.home.p != null ? { p: f.home.p } : {}) }));
   for (const { f } of plan) for (const q of quoteGroups(f, land)) items.push((written) => ({ do: 'quote', by: actor, on: idOf(written, f.no), ...q }));
   for (const { f } of plan) for (const t of f.tests) items.push((written) => ({ do: 'criterion.tests', by: actor, card: idOf(written, f.no), criterion: t.criterion, check: t.check, tests: t.tests, every: t.every || undefined, why: t.why }));

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
 const record = (dir) => {
@@ -278,4 +278,80 @@ test('a requirement or a card whose number no thing of the new board has keeps i
   e.ok(['add', 'two', '--plain', 'Two.', '--words', 'w'], { cwd: neu });
   assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /^numbers, there → here: 1 → 8, 2 → 9, 3 → 3, 4 → 4, 5 → 5, 7 → 7$/m);
   assert.match(e.older(['add', 'next', '--plain', 'Next.'], { cwd: neu }), /\b10\b/);
+}));
+
+// a requirement with a change the owner agreed, on its way with card 2
+function changing(e) {
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Every invoice shows the tax.', '--c', '[see] an invoice shows the tax', '--words', 'the tax on every invoice, I want that']);
+  e.ok(['add', 'the rate on every invoice', '--from', '1', '--plain', 'The rate is there.', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '2']);
+  e.ok(['change', 'agree', 'C1', '--words', 'yes, the rate on every invoice too']);
+}
+
+test('a requirement whose agreed change has come into force moves with the owner\'s words for the text in force', withEnv({}, (e) => {
+  changing(e);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'rate.txt', 'x\n', 'the rate');
+  e.ok(['land', '--here', '2', '--since', start]);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const said = fs.readFileSync(path.join(dir, '1 invoices show the tax.md'), 'utf8').match(/^- \d{4}-\d\d-\d\d "(.*)"$/gm).map((l) => l.slice(l.indexOf('"')));
+  assert.deepEqual(said, ['"the tax on every invoice, I want that"', '"yes, the rate on every invoice too"']);
+  const neu = other(e, 'new');
+  e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu });
+  const again = path.join(e.base, 'again');
+  e.ok(['requirements', 'export', again], { cwd: neu });
+  assert.match(fs.readFileSync(path.join(again, '1 invoices show the tax.md'), 'utf8'), /"yes, the rate on every invoice too"/);
+}));
+
+test('a change the owner agreed that is still on its way stops a move, and the save says so', withEnv({}, (e) => {
+  changing(e);
+  const dir = path.join(e.dir, 'tree');
+  assert.match(e.ok(['requirements', 'export', dir]), /^agreed by the owner and still on their way, so not in these files: C1;/m);
+  assert.match(e.ok(['requirements', 'import', dir, '--dry']), /the files and the board agree/);
+  const neu = other(e, 'new');
+  const quiet = record(neu);
+  const refused = e.run(['requirements', 'import', dir, '--words', 'move'], { cwd: neu });
+  assert.notEqual(refused.code, 0, refused.all);
+  assert.match(refused.out, /^1 invoices show the tax\.md: C1, agreed by the owner, is still on its way/m);
+  assert.equal(record(neu), quiet);
+}));
+
+test('a moved requirement keeps what it waits after, is related to and was caused by, and a moved defect what it says it breaks, under whatever numbers they get', withEnv({ traces: true }, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['add', 'cards are safe', '--kind', 'requirement', '--plain', 'Cards are safe.', '--words', 'w']);
+  e.ok(['add', 'a card is reserved', '--kind', 'requirement', '--from', '1', '--plain', 'A card is reserved.', '--c', '[run] it is reserved', '--words', 'w']);
+  e.ok(['add', 'every machine takes cards', '--kind', 'requirement', '--from', '1', '--plain', 'Every machine takes cards.', '--c', '[run] it takes', '--after', '2']);
+  e.ok(['add', 'a card is freed', '--kind', 'requirement', '--from', '1', '--plain', 'A card is freed.', '--c', '[run] it is freed', '--related', '2']);
+  e.older(['add', 'twice reserved', '--kind', 'defect', '--plain', 'A card is reserved twice.']);
+  e.ok(['accept', '5', '--under', '2.1', '--words', 'w']);
+  e.ok(['add', '--under', '4.1', '--class', 'critical']);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const neu = other(e, 'new');
+  e.ok(['add', 'receipts', '--kind', 'requirement', '--plain', 'Receipts print.'], { cwd: neu });
+  e.ok(['add', 'refunds', '--kind', 'requirement', '--plain', 'Refunds work.'], { cwd: neu });
+  assert.match(e.ok(['requirements', 'import', dir, '--words', 'move'], { cwd: neu }), /^numbers, there → here: 1 → 7, 2 → 8, 3 → 3, 4 → 4, 5 → 5, 6 → 6$/m);
+  const show = (no) => e.ok(['show', String(no)], { cwd: neu });
+  assert.match(show(3), /^after: 8$/m);
+  assert.match(show(4), /^related: 8\b/m);
+  assert.match(show(5), /criterion 1 of requirement 8\b/);
+  assert.match(JSON.stringify(e.json(['show', '6'], { cwd: neu }).brings), /"requirement":4/);
+}));
+
+test('a text put in force by a change that brings a new requirement carries the words of the yes to that requirement', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Tax.', '--c', '[see] an invoice shows the tax', '--words', 'the tax everywhere']);
+  e.ok(['add', 'the rate', '--from', '1', '--plain', 'Rate.', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'receipts print', '--kind', 'requirement', '--plain', 'Receipts.', '--c', '[see] a receipt prints', '--with', '2']);
+  e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--in', 'C1']);
+  e.ok(['accept', '3', '--words', 'yes to receipts and the rate together']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'rate.txt', 'x\n', 'the rate');
+  e.ok(['land', '--here', '2', '--since', start]);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  assert.match(fs.readFileSync(path.join(dir, '1 invoices show the tax.md'), 'utf8'), /"the tax everywhere"\n- \d{4}-\d\d-\d\d "yes to receipts and the rate together"$/m);
 }));

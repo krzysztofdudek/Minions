@@ -8,7 +8,7 @@ import { Ctx } from './context.mjs';
 import { parseCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
 import { sameCriterion } from './rebase.mjs';
-import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
+import { agreedText, sameLine, byRank, quotePoint, partOn, changeAgreed } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { Refusal, UsageError, plural, cut, localDay } from './util.mjs';
 import { linesText } from './sources.mjs';
@@ -19,8 +19,8 @@ import { cmdMove } from './reqmove.mjs';
 import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
-const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version'];
-const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
+const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels'];
+const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
 // what a card that names criteria may hold besides its header: none of it is its own text
@@ -69,17 +69,43 @@ function testLines(card, criteria) {
   }).sort((x, y) => x[0] - y[0]).map(([i, v]) => `- ${i + 1} ${v}`);
 }
 
+// a change that travels with cards is agreed before it comes into force, and the act that pins its text holds no words: they stand on the change
+function wordsInForce(b, card) {
+  const g = card.agreed;
+  if (g?.by !== 'owner' || g.words) return g;
+  // a change that brings a new requirement is agreed by the yes to that requirement, which changeAgreed reads for every part of it
+  return [...b.changes.values()].filter((x) => partOn(x, card)).map((x) => ({ x, a: changeAgreed(b, x) })).filter(({ x, a }) => a?.words && (x.inForce?.n === g.n || a.n === g.n)).sort((x, y) => x.a.n - y.a.n).at(-1)?.a ?? g;
+}
+
 // his words and the day: of the first yes, and of the yes to the text as it reads now where that is another one
-function agreedLines(card) {
+function agreedLines(b, card) {
   const a = card.accepted;
   const g = card.agreed;
+  const now = wordsInForce(b, card);
   const said = (x, at) => (x?.by === 'owner' && x.words && at ? `- ${localDay(at)} ${JSON.stringify(x.words)}` : null);
-  return [...new Set([said(a, a?.at ?? (g && g.n === a?.n ? g.at : null)), said(g, g?.at)].filter(Boolean))];
+  return [...new Set([said(a, a?.at ?? (g && g.n === a?.n ? g.at : null)), said(now, now?.at)].filter(Boolean))];
+}
+
+// what one export holds, by id: a link to anything else is left out
+const heldBy = (b) => b.m('reqfiles.held', () => new Set([...treeCards(b), ...openCards(b)].map((c) => c.id)));
+const heldNos = (b, ids, held) => b.cardsOf(ids).filter((x) => held.has(x.id)).map((x) => x.no);
+const linkLines = (b, c, held) => [['after', c.after], ['related', c.related], ['cause', c.caused_by]].flatMap(([k, ids]) => {
+  const nos = heldNos(b, ids, held);
+  return nos.length ? [`${k}: ${nos.join(' ')}`] : [];
+});
+
+// what a defect says it breaks: a criterion of a thing the export holds, or a test; the owner's words of a decision stay with the board
+function breaksLine(b, c, held) {
+  const x = c.breaks;
+  if (!x) return [];
+  if (x.test != null) return [`breaks: ${JSON.stringify({ test: x.test })}`];
+  return held.has(x.ref) ? [`breaks: ${JSON.stringify({ no: b.cards.get(x.ref).no, ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote })}`] : [];
 }
 
 export function fileText(b, card, version = card.firstVersion) {
   const c = effective(b, card);
   const parents = b.requirementsOf(card).map((r) => r.no);
+  const travels = b.onItsWay(card).filter((w) => w.agreed).map((w) => `C${w.ch.no}`);
   const head = [
     `no: ${card.no}`,
     ...(b.loop ? [`board: ${b.loop}`] : []),
@@ -90,6 +116,8 @@ export function fileText(b, card, version = card.firstVersion) {
     ...(c.refs.length ? [`refs: ${c.refs.join(' ')}`] : []),
     ...(c.change ? [`change: C${c.change.no}`] : []),
     ...(version ? [`version: ${version}`] : []),
+    ...linkLines(b, card, heldBy(b)),
+    ...(travels.length ? [`travels: ${travels.join(' ')}`] : []),
   ];
   const out = ['---', ...head, '---'];
   const section = (name, body) => out.push('', `## ${name}`, '', body);
@@ -98,7 +126,7 @@ export function fileText(b, card, version = card.firstVersion) {
   if (c.criteria.length) section('Criteria', c.criteria.map((x) => `- ${criterionText(x)}`).join('\n'));
   const tests = testLines(card, c.criteria);
   if (tests.length) section('Tests', tests.join('\n'));
-  const agreed = agreedLines(card);
+  const agreed = agreedLines(b, card);
   if (agreed.length) section('Agreed', agreed.join('\n'));
   const rank = (q) => { const at = quotePoint(card, q); return at == null ? 0 : at < 0 ? 1e6 + q.point.n : at + 1; };
   const quotes = (card.quotes ?? []).filter((q) => q.lines.length).sort((x, y) => x.ref.localeCompare(y.ref) || rank(x) - rank(y)).flatMap((q) => q.lines.map((n, i) => `- ${pointHead(card, q)}${q.ref}#${n} · ${String(q.text[i] ?? '').trim()}`));
@@ -120,7 +148,6 @@ function namedInFiles(b, c, held) {
 // an open card under the tree, with the links that stay among what an export holds; one that names criteria has its text in the files of their requirements
 export function cardFileText(b, c, held) {
   const brings = namedInFiles(b, c, held);
-  const nos = (ids) => b.cardsOf(ids).filter((x) => held.has(x.id)).map((x) => x.no);
   const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
   const h = homeOf(b, c);
   const placed = h && (h.by === 'hand' || h.by === 'sifted') && held.has(h.req.id) ? [`home: ${h.req.no} ${h.by === 'hand' ? 'by hand' : `sifted${h.p != null ? ` ${h.p}` : ''}`}`] : [];
@@ -134,9 +161,8 @@ export function cardFileText(b, c, held) {
     ...(brings.length && c.redTest ? [`test: ${c.redTest.test}`] : []),
     ...line('parent', heldAbove(b, c, held).map((x) => x.no)),
     ...placed,
-    ...line('after', nos(c.after)),
-    ...line('related', nos(c.related)),
-    ...line('cause', nos(c.caused_by)),
+    ...linkLines(b, c, held),
+    ...breaksLine(b, c, held),
     ...line('tags', c.tags),
     ...line('refs', c.refs ?? []),
     `class: ${c.class}`,
@@ -230,6 +256,7 @@ export function cmdExport(ctx) {
     fs.copyFileSync(from, to);
   }
   const worked = firstWorked(b, readEvents(ctx.root));
+  const onWay = [...new Set(cards.flatMap((c) => b.onItsWay(c).filter((w) => w.agreed).map((w) => `C${w.ch.no}`)))];
   let written = 0;
   let same = 0;
   const removed = [];
@@ -279,8 +306,9 @@ export function cmdExport(ctx) {
   }
   if (fs.existsSync(sub) && !fs.readdirSync(sub).length) fs.rmSync(sub, { recursive: true });
   const cardsSaid = open.length ? ` and ${plural(open.length, 'open card')} under them to ${CARDS_DIR} in it` : '';
-  if (ctx.json) return { dir, requirements: cards.length, cards: open.length, written, unchanged: same, removed, new: fresh };
+  if (ctx.json) return { dir, requirements: cards.length, cards: open.length, written, unchanged: same, removed, new: fresh, onTheirWay: onWay };
   ctx.out(`exported ${plural(cards.length, 'requirement')} to ${dir}${cardsSaid}: ${written} written, ${same} unchanged${removed.length ? `, ${removed.length} removed (renamed, dropped or done): ${removed.join(', ')}` : ''}`);
+  if (onWay.length) ctx.out(`agreed by the owner and still on their way, so not in these files: ${onWay.join(' ')}; another board refuses the files until each has landed or is dropped and they are saved again`);
   if (fresh.length) ctx.out(`left as they are, with no number yet, for an import to file: ${fresh.join(', ')}`);
 }
 
@@ -394,8 +422,16 @@ function parseFile(name, text, card = false) {
     } catch {}
     return err(line, `a line of Agreed reads "- <yyyy-mm-dd> "<his words>"", got "${cut(t, 60)}"`);
   });
+  let breaks = null;
+  if (head.breaks) {
+    try {
+      const v = JSON.parse(head.breaks);
+      if (typeof v.test === 'string' || (Number.isInteger(v.no) && typeof v.quote === 'string')) breaks = v;
+    } catch {}
+    if (!breaks) errs.push(`${name}: breaks: ${head.breaks} names a test, or a number with its quote`);
+  }
   return {
-    errors: errs, name, no, tests, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
+    errors: errs, name, no, tests, breaks, travels: head.travels || null, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
     class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, ...links,
     title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
@@ -624,7 +660,9 @@ export function cmdImport(ctx) {
     return;
   }
   const done = [];
-  const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, fileText(b, p.card)]));
+  const worked = firstWorked(b, readEvents(ctx.root));
+  const textOf = (board, card) => fileText(board, card, card.firstVersion ?? worked.get(card.id));
+  const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, textOf(b, p.card)]));
   const ran = new Set();
   // a rename goes first, and a file read after it is read against the board again: the files that name the requirement by its title follow it
   for (const p of [...acting].sort((x, y) => Number(!renames(x)) - Number(!renames(y)))) {
@@ -648,7 +686,7 @@ export function cmdImport(ctx) {
     }
     const nb = ctx.board();
     const now = nb.find('card', no);
-    const text = fileText(nb, now);
+    const text = textOf(nb, now);
     fs.rmSync(path.join(dir, p.file.name));
     fs.writeFileSync(path.join(dir, fileName(now)), text);
   }
@@ -656,7 +694,7 @@ export function cmdImport(ctx) {
   for (const p of plans) {
     if (!p.card || ran.has(p)) continue;
     const now = nb.cards.get(p.card.id);
-    const text = fileText(nb, now);
+    const text = textOf(nb, now);
     if (text === texts.get(p.card.no)) continue;
     fs.rmSync(path.join(dir, p.file.name));
     fs.writeFileSync(path.join(dir, fileName(now)), text);
