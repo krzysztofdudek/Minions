@@ -44,6 +44,7 @@ const report = (e, batch, wt, body) => e.run(['report', batch, '-'], { cwd: wt, 
 function landFirst(e) {
   const ids = board(e);
   const wt = wtOf(e.ok(['dispatch', String(ids.card)]));
+  fs.writeFileSync(path.join(wt, 'results.txt'), 'the tax line shows the rate passed\n');
   write(wt, 'tests/tax.test.mjs', TAX, 'the tax line and its test');
   const r = report(e, 'B1', wt, { cards: { [ids.card]: { state: 'done', proof: 'the tax line shows', tests: { [`${ids.req}.1`]: ['the tax line shows the rate'] } } } });
   assert.equal(r.code, 0, r.all);
@@ -115,6 +116,7 @@ test('a test a criterion names that the branch takes out is accounted for in the
   const { req } = landFirst(e);
   const card = Number(e.ok(['add', '--under', `${req}.1`, '--again', '--words', 'w']).match(/^(\d+) /m)[1]);
   const wt = wtOf(e.ok(['dispatch', String(card)]));
+  fs.writeFileSync(path.join(wt, 'results.txt'), 'the tax line shows its rate passed\n');
   write(wt, 'tests/tax.test.mjs', TAX.replace('shows the rate', 'shows its rate'), 'a clearer name');
   const bare = report(e, 'B2', wt, { cards: { [card]: 'done' } });
   assert.equal(bare.code, 1, bare.all);
@@ -130,6 +132,8 @@ test('a test a criterion names that the branch takes out is accounted for in the
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B2']).state !== 'landed') e.ok(['land', 'B2']);
   assert.deepEqual(namedOf(e, req)[0].tests, ['the tax line shows its rate']);
+  assert.equal(e.json(['show', String(req)]).delivery.tests[0].proven, true, 'the criterion is proven under its new name');
+  assert.equal(e.json(['show', String(card)]).column, 'done');
 }));
 
 test('a new test about nothing the batch\'s cards serve stands on no criterion: the report is not refused, and nothing is recorded or filed for it', withEnv({}, (e) => {
