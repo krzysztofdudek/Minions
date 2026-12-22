@@ -29,9 +29,20 @@ case "\${1:-}" in
   ps) ${list(ps)}exit 0 ;;
   images) ${list(images)}exit 0 ;;
 esac
-case "\${1:-} \${2:-}" in
-  run\\ *|create\\ *|build\\ *|"buildx build"|"container run"|"container create"|"image build"|compose\\ *) echo "$*" >> ${quoted(made)} ;;
-esac
+# options may stand before the command, some with a value of their own
+(
+  asked="$*"
+  while :; do
+    case "\${1:-}" in
+      -c|--context|--config|-H|--host|-l|--log-level|--tlscacert|--tlscert|--tlskey) shift; [ $# -eq 0 ] || shift ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  case "\${1:-} \${2:-}" in
+    run\\ *|create\\ *|build\\ *|pull\\ *|load\\ *|import\\ *|tag\\ *|commit\\ *|compose\\ *|"buildx build"|"buildx bake"|"builder build"|"container run"|"container create"|"container commit"|"image build"|"image pull"|"image load"|"image import"|"image tag") echo "$asked" >> ${quoted(made)} ;;
+  esac
+)
 ${real ? `exec ${quoted(real)} "$@"` : 'echo "docker: not found" >&2\nexit 127'}
 `, { mode: 0o755 });
   return {

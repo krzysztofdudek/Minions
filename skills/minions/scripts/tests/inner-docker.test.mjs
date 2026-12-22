@@ -4,56 +4,37 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, POSIX_SHELL, withEnv, git, linkTool, askTheRealDocker } from './helpers.mjs';
+import { containerStandIns } from './container-stand-ins.mjs';
 import { probeBox, probeFolderOf, probeRun, probesDir } from '../lib/runs.mjs';
 
 askTheRealDocker();
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
-const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-function standIn(dir, name, code) {
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${code}\n`, { mode: 0o755 });
-}
-
-// docker answers for both: the machine's (the dev container of the folder, made at `created`) and, through devcontainer exec, the dev container's own
-function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir = e.dir, inside = false, holds = null } = {}) {
-  const bin = path.join(e.base, 'stand-ins');
-  const calls = path.join(e.base, 'calls');
-  const things = path.join(e.base, 'inner');
-  const busy = path.join(e.base, 'busy');
-  fs.writeFileSync(things, inner.map((x) => `${x}\n`).join(''));
+// docker answers for both: the machine's and, through devcontainer exec, the dev container's own
+function setup(e, { inner = [], dir = e.dir, inside = false } = {}) {
+  const stand = containerStandIns(path.join(e.base, 'containers'));
+  const things = path.join(stand.state, 'things');
+  stand.set('things', inner.map((x) => `${x}\n`).join(''));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   linkTool(dir);
-  fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
-  standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
-case "$1 $2" in
-  "ps -q") echo c1 ;;
-  "ps -a") sed -n 's/^container /container /p' ${quote(things)} ;;
-  "images -a") sed -n 's/^image /image /p' ${quote(things)} ;;
-  "inspect -f") case "$3" in *Source*) ${holds ? `echo ${quote(holds)}` : 'pwd -P'} ;; *) echo ${quote(created)} ;; esac ;;
-  "top c1") echo 'UID PID PPID C STIME TTY TIME CMD'; echo 'root 1 0 0 10:00 ? 00:00:00 sleep 1'; if [ -f ${quote(busy)} ]; then echo 'me 42 1 0 10:01 ? 00:00:00 node --test'; fi ;;
-esac`);
-  standIn(bin, 'devcontainer', `echo "devcontainer $1" >> ${quote(calls)}
-[ "$1" != up ] || echo "$*" >> ${quote(calls + '-up')}
-[ "$1" != exec ] || echo "$2 $3" >> ${quote(calls + '-exec')}
-what=$1; shift; while [ "\${1#--}" != "$1" ]; do shift 2; done; [ "$what" = up ] || exec "$@"`);
+  if (!fs.existsSync(path.join(dir, '.devcontainer', 'Dockerfile'))) fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   const run = (code = '') => {
     fs.writeFileSync(path.join(dir, 'a.test.mjs'), code);
-    fs.writeFileSync(calls, '');
-    fs.writeFileSync(calls + '-up', '');
-    fs.writeFileSync(calls + '-exec', '');
+    stand.forget();
     const r = spawnSync('sh', [path.join(dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
       cwd: dir,
       encoding: 'utf8',
-      env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined }),
+      env: e.env({ PATH: stand.PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined }),
     });
-    return { code: r.status, all: r.stdout + r.stderr, calls: fs.readFileSync(calls, 'utf8').trim().split('\n'), ups: fs.readFileSync(calls + '-up', 'utf8').trim().split('\n'), execs: fs.readFileSync(calls + '-exec', 'utf8').trim().split('\n').filter(Boolean) };
+    const execs = stand.calls(/^devcontainer exec/).map((c) => c.split(' ').slice(2, 4).join(' '));
+    return { code: r.status, all: r.stdout + r.stderr, calls: stand.calls(), ups: stand.calls(/^devcontainer up/), execs };
   };
-  return { run, things, busy };
+  const change = () => fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:2\n');
+  return { run, things, change, stand };
 }
 
 const leave = (things, line) => `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(things)}, ${JSON.stringify(`${line}\n`)});\n`;
@@ -81,32 +62,36 @@ test('scripts/test.sh: a container or an image the run leaves in the dev contain
 test('scripts/test.sh run inside the dev container: a container or an image the run leaves in its own Docker turns it red and is listed; one there before the run does not', { skip: SKIP }, leftInDocker(true));
 
 test('scripts/test.sh: a dev container made before a file of .devcontainer changed is removed with its volumes and made again; a newer one is kept', { skip: SKIP }, withEnv({ git: false }, (e) => {
-  const old = setup(e, { created: '2000-01-01T00:00:00.123456789Z' }).run();
-  assert.equal(old.code, 0, old.all);
-  assert.match(old.all, /^the dev container was made before \.devcontainer\/Dockerfile changed: making it again$/m);
-  const rm = old.calls.indexOf('docker rm -f -v c1');
-  assert.ok(rm > old.calls.indexOf('devcontainer up'), old.all);
-  assert.equal(old.calls[rm + 1], 'devcontainer up', old.calls.join('\n'));
-
-  const fresh = setup(e, { created: '2999-01-01T00:00:00Z' }).run();
+  const { run, change } = setup(e);
+  assert.equal(run().code, 0);
+  const fresh = run();
   assert.equal(fresh.code, 0, fresh.all);
   assert.doesNotMatch(fresh.all, /making it again/);
-  assert.deepEqual(fresh.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), ['devcontainer up']);
+  assert.deepEqual(fresh.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), []);
+
+  change();
+  const old = run();
+  assert.equal(old.code, 0, old.all);
+  assert.match(old.all, /^the dev container was made before the files that set it changed: making it again$/m);
+  assert.ok(old.calls.includes('docker rm -f -v c1'), old.calls.join('\n'));
+  assert.equal(old.ups.length, 1, old.calls.join('\n'));
 }));
 
 test('scripts/test.sh: a dev container made before a file of .devcontainer changed is kept while a process of its user runs in it, and the run stops before its tests; once that process ends, it is made again', { skip: SKIP }, withEnv({ git: false }, (e) => {
-  const { run, busy } = setup(e);
+  const { run, change, stand } = setup(e);
+  assert.equal(run().code, 0);
   const ran = path.join(e.base, 'ran');
   const mark = `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(ran)}, 'x');\n`;
-  fs.writeFileSync(busy, '');
+  change();
+  stand.set('busy-c1');
   const during = run(mark);
   assert.equal(during.code, 1, during.all);
-  assert.match(during.all, /^the dev container was made before \.devcontainer\/Dockerfile changed, but a process of the dev container's user runs in it: it is not made again while that process runs$/m);
+  assert.match(during.all, /^the dev container was made before the files that set it changed, but a run or a process of the dev container's user is in it: it is not made again until that ends$/m);
   assert.ok(during.calls.includes('docker top c1'), during.calls.join('\n'));
-  assert.deepEqual(during.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), ['devcontainer up'], during.calls.join('\n'));
+  assert.deepEqual(during.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), [], during.calls.join('\n'));
   assert.equal(fs.existsSync(ran), false, 'the tests ran');
 
-  fs.rmSync(busy);
+  stand.unset('busy-c1');
   const after = run(mark);
   assert.equal(after.code, 0, after.all);
   assert.ok(after.calls.includes('docker rm -f -v c1'), after.calls.join('\n'));
@@ -116,25 +101,27 @@ test('scripts/test.sh: a dev container made before a file of .devcontainer chang
 test('scripts/test.sh: a dev container found for the checkout that holds another folder runs none of its tests and says so; every call of a run goes to the one container that holds the checkout', { skip: SKIP }, withEnv({ git: false }, (e) => {
   const ran = path.join(e.base, 'ran');
   const mark = `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(ran)}, 'x');\n`;
-  const other = setup(e, { created: '2999-01-01T00:00:00Z', holds: path.join(e.base, 'another checkout') }).run(mark);
+  const { run, stand } = setup(e);
+  stand.set('mounts-nothing');
+  const other = run(mark);
   assert.equal(other.code, 1, other.all);
-  assert.match(other.all, /^no running dev container holds this checkout, .+: its tests would run on another folder's copy of the code, so they do not run$/m);
+  assert.match(other.all, /^no running dev container holds this checkout, .+: what runs there would work on another folder's copy of the code, so it does not run$/m);
   assert.deepEqual(other.execs, []);
   assert.equal(fs.existsSync(ran), false, 'the tests ran');
 
-  const own = setup(e, { created: '2999-01-01T00:00:00Z' }).run(mark);
+  stand.unset('mounts-nothing');
+  const own = run(mark);
   assert.equal(own.code, 0, own.all);
   assert.equal(fs.existsSync(ran), true, 'the tests did not run');
   assert.ok(own.execs.length > 0, own.calls.join('\n'));
-  assert.deepEqual([...new Set(own.execs)], ['--container-id c1']);
+  assert.equal(new Set(own.execs).size, 1, own.calls.join('\n'));
+  assert.match(own.execs[0], /^--container-id c\d+$/);
 }));
 
 test('scripts/test.sh: a dev container whose own Docker does not answer stops the run before the tests, saying so', { skip: SKIP }, withEnv({ git: false }, (e) => {
-  const { run } = setup(e);
-  const bin = path.join(e.base, 'stand-ins');
-  const docker = fs.readFileSync(path.join(bin, 'docker'), 'utf8');
-  fs.writeFileSync(path.join(bin, 'docker'), docker.replace('case "$1 $2" in', 'case "$1 $2" in\n  "info "*) exit 1 ;;'));
-  standIn(bin, 'sleep', 'exit 0');
+  const { run, stand } = setup(e);
+  stand.set('info-fails');
+  fs.writeFileSync(path.join(stand.bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const r = run(`import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(path.join(e.base, 'ran'))}, 'x');\n`);
   assert.equal(r.code, 1, r.all);
   assert.match(r.all, /^the end of \/tmp\/dockerd\.log, the log of the dev container's Docker:$/m);
@@ -142,85 +129,60 @@ test('scripts/test.sh: a dev container whose own Docker does not answer stops th
   assert.equal(fs.existsSync(path.join(e.base, 'ran')), false, 'the tests ran');
 }));
 
-// the file that names the image is made for each run
-const noImage = (up) => up.replace(/ --override-config \S+\/devcontainer\.json/, '');
-
-test('scripts/test.sh: the dev container of a worktree is made with its repository\'s git folder at the same path, so git works in it; a checkout that holds its own is made without', { skip: SKIP }, withEnv({ git: false }, (e) => {
-  const repo = path.join(e.base, 'a repo');
-  fs.mkdirSync(repo);
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'start');
-  const wt = path.join(e.base, 'a worktree');
-  git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
-  const common = fs.realpathSync.native(path.join(repo, '.git'));
-  const inWorktree = setup(e, { dir: wt, created: '2999-01-01T00:00:00Z' }).run();
-  assert.equal(inWorktree.code, 0, inWorktree.all);
-  assert.deepEqual(inWorktree.ups.map(noImage), [`up --workspace-folder . --mount type=bind,source=${common},target=${common}`]);
-
-  const own = setup(e, { dir: repo, created: '2000-01-01T00:00:00Z' }).run();
-  assert.equal(own.code, 0, own.all);
-  assert.deepEqual(own.ups.map(noImage), ['up --workspace-folder .', 'up --workspace-folder .']);
-}));
-
-test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, (e) => {
-  const repo = e.dir;
-  fs.mkdirSync(path.join(repo, '.minions', 'events'), { recursive: true });
-  fs.mkdirSync(path.join(repo, '.minions', 'probes', 'B1'), { recursive: true });
-  fs.writeFileSync(path.join(repo, '.minions', 'probes', 'B1', 'a.mjs'), 'console.log("probe ran");\n');
-  fs.mkdirSync(path.join(repo, '.devcontainer'));
+// a checkout with a commit, and a working copy of it in a folder that is not shared, each with its own dev container
+function checkoutAndCopy(e, repo, wt) {
+  fs.mkdirSync(path.join(repo, '.devcontainer'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.devcontainer', 'devcontainer.json'), '{ "name": "test checkout" }\n');
   fs.writeFileSync(path.join(repo, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'add', '.devcontainer');
   git(repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'start');
-  const wt = path.join(e.base, 'worktree');
   git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
-  fs.mkdirSync(path.join(wt, 'scripts'));
-  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(wt, 'scripts', f));
-  linkTool(wt);
-  fs.writeFileSync(path.join(wt, 'a.test.mjs'), '');
+  return fs.realpathSync.native(path.join(repo, '.git'));
+}
 
-  // the mounts of the container are written when it is made: an up that finds it starts it as it is
-  const bin = path.join(e.base, 'stand-ins');
-  const calls = path.join(e.base, 'calls');
-  const made = path.join(e.base, 'container');
-  standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
-case "$1" in
-  info) exit 0 ;;
-  ps) case "$2" in -q|-aq) [ -f ${quote(made)} ] && echo c1 ;; esac ;;
-  inspect) case "$3" in *Source*) pwd -P ;; *Mounts*) cat ${quote(made)} ;; *) echo 2999-01-01T00:00:00Z ;; esac ;;
-esac`);
-  standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${quote(calls)}
-case "$1" in
-  up)
-    if [ ! -f ${quote(made)} ]; then
-      : > ${quote(made)}
-      for a in "$@"; do case "$a" in type=bind,*) echo "\${a##*,target=}" >> ${quote(made)} ;; esac; done
-    fi ;;
-  exec) shift; [ "$1" = --container-id ] && shift 2; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;
-esac`);
-  const PATH = [bin, process.env.PATH].join(path.delimiter);
-  const r = spawnSync('sh', [path.join(wt, 'scripts', 'test.sh'), 'a.test.mjs'], {
-    cwd: wt,
-    encoding: 'utf8',
-    env: e.env({ PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined }),
-  });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+test('scripts/test.sh: the dev container of a worktree is made with its repository\'s git folder at the same path, so git works in it; a checkout that holds its own is made without', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const repo = path.join(e.base, 'a repo');
+  const wt = path.join(e.base, 'a worktree');
+  fs.mkdirSync(repo);
+  const common = checkoutAndCopy(e, repo, wt);
+  const mount = `--mount type=bind,source=${common},target=${common}`;
+  const inWorktree = setup(e, { dir: wt }).run();
+  assert.equal(inWorktree.code, 0, inWorktree.all);
+  assert.ok(inWorktree.ups[0].includes(mount), inWorktree.ups[0]);
+
+  const own = setup(e, { dir: repo }).run();
+  assert.equal(own.code, 0, own.all);
+  assert.ok(!own.ups[0].includes(mount), own.ups[0]);
+}));
+
+test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const repo = e.dir;
+  fs.mkdirSync(path.join(repo, '.minions', 'events'), { recursive: true });
+  fs.mkdirSync(path.join(repo, '.minions', 'probes', 'B1'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.minions', 'probes', 'B1', 'a.mjs'), 'console.log("probe ran");\n');
+  const wt = path.join(e.base, 'worktree');
+  checkoutAndCopy(e, repo, wt);
+  const { run, stand } = setup(e, { dir: wt });
+  const r = run();
+  assert.equal(r.code, 0, r.all);
   const board = fs.realpathSync.native(repo);
-  assert.deepEqual(fs.readFileSync(made, 'utf8').trim().split('\n'), [board, path.join(board, '.minions', 'probes'), path.join(board, '.git')]);
+  const { mounts } = stand.box('c1');
+  for (const folder of [fs.realpathSync.native(wt), board, path.join(board, '.git')]) assert.ok(mounts.some((m) => folder === m || folder.startsWith(`${m}${path.sep}`)), mounts.join(' '));
 
   const saved = process.env.PATH;
-  process.env.PATH = PATH;
+  process.env.PATH = stand.PATH;
   try {
-    const box = probeBox(repo, wt, probesDir(repo), { inside: false });
-    const run = probeRun(box, 'node {probes}/B1/a.mjs', {}, 60);
+    stand.forget();
+    const probe = await probeRun(probeBox(repo, wt, probesDir(repo), { inside: false }), 'node {probes}/B1/a.mjs', {}, 60);
     try {
-      const probe = spawnSync(POSIX_SHELL, ['-c', run.cmd], { encoding: 'utf8', env: { ...process.env } });
-      assert.equal(probe.status, 0, probe.stderr);
-      assert.equal(probe.stdout.trim(), 'probe ran');
+      const ran = spawnSync(POSIX_SHELL, ['-c', probe.cmd], { encoding: 'utf8', env: { ...process.env } });
+      assert.equal(ran.status, 0, ran.stderr);
+      assert.equal(ran.stdout.trim(), 'probe ran');
     } finally {
-      if (run.folder) fs.rmSync(probeFolderOf(run.folder.tag), { recursive: true, force: true });
+      if (probe.folder) fs.rmSync(probeFolderOf(probe.folder.tag), { recursive: true, force: true });
     }
+    assert.deepEqual(stand.calls(/^devcontainer (up|build)/), [], 'the probe runs in the container the test run made');
   } finally {
     process.env.PATH = saved;
   }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, probeScript, markRunnable, SCRIPT, askTheRealDocker } from './helpers.mjs';
+import { withEnv, script, commitFile, probeScript, SCRIPT, askTheRealDocker } from './helpers.mjs';
+import { containerStandIns } from './container-stand-ins.mjs';
 
 askTheRealDocker();
 
@@ -19,26 +20,18 @@ function setup(e) {
 
 // stand-ins for devcontainer and docker, which log each call: a dev container runs here as a plain shell, and the tool sees no /.dockerenv
 function stubs(e) {
-  const bin = path.join(e.base, 'container-bin');
-  const log = path.join(e.base, 'container-calls.log');
+  const stand = containerStandIns(path.join(e.base, 'containers'));
   const hide = path.join(e.base, 'hide-dockerenv.cjs');
-  fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'devcontainer'), '#!/bin/sh\necho "devcontainer $*" >> "$STUB_LOG"\ncase "$1" in\n  up) exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n');
-  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\necho "docker $*" >> "$STUB_LOG"\nexit 0\n');
-  fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n');
-  for (const name of ['devcontainer', 'docker', 'timeout']) markRunnable(path.join(bin, name));
   fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
-  return { hide, log, PATH: [bin, process.env.PATH].join(path.delimiter) };
+  return { hide, PATH: stand.PATH, stand };
 }
 
 // NODE_OPTIONS reaches every process the tool starts, as a batch's probe runs in a check copy by a process of its own
 function tool(e, args, stub) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: e.dir, encoding: 'utf8', timeout: 120000, env: e.env({ PATH: stub.PATH, STUB_LOG: stub.log, NODE_OPTIONS: `--require "${stub.hide}"` }) });
+  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: e.dir, encoding: 'utf8', timeout: 120000, env: e.env({ PATH: stub.PATH, NODE_OPTIONS: `--require "${stub.hide}"` }) });
 }
 
-function containerCalls(stub) {
-  return fs.existsSync(stub.log) ? fs.readFileSync(stub.log, 'utf8').trim().split('\n').filter(Boolean) : [];
-}
+const containerCalls = (stub) => stub.stand.calls();
 
 function probeEvents(e) {
   return e.events().filter((x) => x.do === 'probe.add');
@@ -151,5 +144,5 @@ test('the first probe in a checkout whose check ran brings its dev container up,
   assert.deepEqual(containerCalls(stub), [], 'filing the probe started no dev container');
   const r = tool(e, ['probe', '1'], stub);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(containerCalls(stub).includes(`devcontainer up --workspace-folder ${e.dir}`), containerCalls(stub).join('\n'));
+  assert.ok(containerCalls(stub).some((c) => c.startsWith(`devcontainer up --workspace-folder ${fs.realpathSync(e.dir)} `)), containerCalls(stub).join('\n'));
 }));

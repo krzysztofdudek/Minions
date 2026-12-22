@@ -48,3 +48,13 @@ test('a test file that makes a container and did not ask for the real Docker fai
   const real = testFile(e, ['askTheRealDocker();', MAKES]);
   assert.equal(real.code, 0, real.out);
 }));
+
+const OTHER_WAYS = [['--context', 'default', 'run', 'x'], ['-D', 'create', 'x'], ['pull', 'x'], ['load'], ['tag', 'x', 'y'], ['commit', 'x'], ['buildx', 'bake'], ['builder', 'build', '.'], ['image', 'pull', 'x']];
+
+test('a test file fails also when it makes a container or an image with an option before the command or by another command that makes one', { skip: process.platform === 'win32' && 'the simulated Docker is a shell script' }, withEnv({ git: false }, (e) => {
+  for (const args of OTHER_WAYS) {
+    const quiet = testFile(e, [`test('makes', () => { spawnSync('docker', ${JSON.stringify(args)}); });`]);
+    assert.equal(quiet.code, 1, `docker ${args.join(' ')}\n${quiet.out}`);
+    assert.deepEqual(quiet.asked, [args.join(' ')]);
+  }
+}));
