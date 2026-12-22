@@ -39,7 +39,7 @@ test('dispatch and land --here refuse a requirement, the moves and the engine\'s
   }
   const done = e.run(['done', '1', '--note', 'x']);
   assert.equal(done.code, 1);
-  assert.match(done.err, /card 1 is a requirement: it is delivered when its own criteria are proven on the target after the last card naming it landed, or by the owner's tick/);
+  assert.match(done.err, /card 1 is a requirement: it is delivered once each of its own criteria is proven on the target, an \[owner\] criterion by the owner's tick/);
   assert.doesNotMatch(e.ok(['next']), /dispatch 1/);
   const state = e.json(['board']);
   assert.ok(!state.next.some((x) => x.cards.includes(1)), JSON.stringify(state.next));

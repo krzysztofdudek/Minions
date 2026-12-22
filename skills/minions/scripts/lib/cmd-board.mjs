@@ -3104,7 +3104,7 @@ export function cmdDone(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
-    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered when its own criteria are proven on the target after the last card naming it landed, or by the owner's tick`, ctx.cmd(`show ${c.no}`));
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered once each of its own criteria is proven on the target, an [owner] criterion by the owner's tick`, ctx.cmd(`show ${c.no}`));
     if (b.inOpenBatch(c) && workGone(ctx, b.batchOf(c))) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, which can no longer report it: ${workGoneText(b.batchOf(c))}; cancel the batch, and its cards go back to Ready, where this one can be done`, workGoneMove(ctx, b.batchOf(c)));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);
