@@ -68,7 +68,7 @@ test('engine: a reached daily budget stops new agents and asks the owner nothing
   const st = e.json(['board']);
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
   assert.deepEqual(st.board.holds.map((h) => [h.kind, h.stops]), [['budget', true]]);
-  assert.match(st.board.engine.why, /the daily budget of agents is used|no server runs the engine/);
+  assert.match(st.board.engine.why, /the daily budget of agents is used|no hub runs the engine/);
 }));
 
 test('engine: with wip 1, a batch that waits on an answer lets the engine dispatch a ready card of another area', withEnv({}, async (e) => {
