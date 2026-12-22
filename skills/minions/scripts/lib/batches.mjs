@@ -3316,7 +3316,8 @@ export function landHere(ctx, cards, { since } = {}) {
   const tip = repoDir ? head(tc) : null;
   const rep = {};
   for (const c of cards) rep[c.id] = { state: 'done', note: undefined, proof: undefined };
-  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {} }]);
+  const commits = repoDir ? commitsByCard(ctx, ctx.board().batches.get(ev.id), tc, tip, rep, []) : null;
+  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {}, commits: commits ?? undefined }]);
   const batch = ctx.board().batches.get(ev.id);
   if (ctx.board().needsReview(batch)) return { lines: [`B${batch.no} opened in place over ${short(base)}..${short(tip)}: waits for a review (${ctx.cmd(`review B${batch.no}`)})`], batch };
   return land(ctx, batch, { auto: false });

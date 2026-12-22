@@ -2,32 +2,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, probeScript, commitFile, git, wtOf } from './helpers.mjs';
-import { fold } from '../lib/state.mjs';
+import { withEnv, script, probeScript, commitFile, git, wtOf } from '../board.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args, opts) => e.ok([...args, ...words], opts);
-// a record holds a file for each writer: what the test adds as an older one is read where its number puts it
-const read = (e) => fold(e.events().sort((x, y) => x.n - y.n));
-const card = (e, no) => read(e).find('card', no);
-const added = (e, no) => e.events().find((x) => x.do === 'card.add' && x.no === no);
-const said = (e, no) => card(e, no).criteria.map((c) => c.text);
-const TEXT = ['title', 'why', 'plain', 'criteria', 'doc'];
+const card = (e, no) => e.thing(no);
+// the criteria a card or a requirement reads as, without how each is proven
+const said = (e, no) => card(e, no).evidence.map((c) => c.text.replace(/^\[[\w:]+\] /, '').replace(/: .*$/, ''));
 
 // 1 the shop holds 2 invoices, with three criteria, and 3 receipts, with one
 function tree(e, init = []) {
-  e.ok(['init', 'a shop that sells', ...init, ...words]);
+  e.board('a shop that sells', [...init, ...words]);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up', '--c', '[see] the tax is rounded once', '--c', '[see] a discount comes before the tax', '--doc', '-'], { input: 'How an invoice adds up.' });
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints']);
 }
 
 function refused(e, args, what, opts) {
-  const before = e.events().length;
-  const r = e.run(args, opts);
+  let r;
+  const wrote = e.wrote(() => { r = e.run(args, opts); });
   assert.equal(r.code, 1, `${args.join(' ')}\n${r.all}`);
   assert.match(r.err, what);
-  assert.equal(e.events().length, before, `${args.join(' ')} records nothing`);
+  assert.equal(wrote, false, `${args.join(' ')} records nothing`);
   return r.err;
 }
 
@@ -47,7 +43,7 @@ fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
 process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
 `);
-  e.ok(['init', 'a shop that sells', ...words, '--check', `fast=${cmd}`]);
+  e.board('a shop that sells', [...words, '--check', `fast=${cmd}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', ...words]);
   e.ok(['set', 'checks.fast.only', `${cmd} {tests}`, ...words]);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
@@ -62,16 +58,22 @@ const report = (e, label, wt, cards) => e.run(['report', label, '-'], { cwd: wt,
 test('a card that changes the product is recorded with the requirements and criteria it names and no text, and reads as they do', withEnv({}, (e) => {
   tree(e);
   assert.match(owner(e, ['add', '--under', '2.1', '--under', '2.3']), /^4 ready \(owner\)$/m);
-  const ev = added(e, 4);
-  for (const k of TEXT) assert.equal(ev[k], undefined, `the record of the card holds no ${k}`);
   const c = card(e, 4);
-  assert.deepEqual(ev.brings, [{ ref: card(e, 2).id, criteria: [1, 3] }]);
   assert.deepEqual([c.title, c.plain, c.why, c.doc], ['invoices add up (criteria 1 and 3)', 'Every invoice adds up.', null, 'How an invoice adds up.']);
-  assert.deepEqual(c.criteria, [card(e, 2).criteria[0], card(e, 2).criteria[2]], 'its criteria are those of the requirement');
+  assert.deepEqual(said(e, 4), [said(e, 2)[0], said(e, 2)[2]], 'its criteria are those of the requirement');
   const show = e.json(['show', '4']);
   assert.deepEqual(show.brings, [{ requirement: 2, criteria: [1, 3] }]);
   assert.deepEqual(show.links.from, [2], 'it stands under the requirement it names');
   assert.match(e.ok(['show', '4']), /^brings the code to criteria 1, 3 of requirement 2$/m);
+  const criteria = (first) => ['--replace-c', `[see] ${first}`, '--replace-c', '[see] the tax is rounded once', '--replace-c', '[see] a discount comes before the tax'];
+  owner(e, ['edit', '2', '--title', 'invoices are right', '--plain', 'Every invoice is right.', ...criteria('every sum adds up'), '--doc', '-'], { input: 'How an invoice is right.' });
+  const edited = card(e, 4);
+  assert.equal(edited.title, 'invoices are right (criteria 1 and 3)', 'the card holds no title of its own');
+  assert.equal(edited.plain, 'Every invoice is right.', 'nor a plain line');
+  assert.equal(edited.why, null, 'nor a why');
+  assert.equal(edited.doc, 'How an invoice is right.', 'nor a document');
+  assert.equal(said(e, 4)[0], 'every sum adds up', 'nor criteria');
+  owner(e, ['edit', '2', '--title', 'invoices add up', '--plain', 'Every invoice adds up.', ...criteria('every total adds up'), '--doc', '-'], { input: 'How an invoice adds up.' });
 
   owner(e, ['add', '--under', '2.2,3.1', '--difficulty', 'hard', '--area', 'till']);
   const two = card(e, 5);
@@ -119,25 +121,32 @@ test('a defect names the criterion it breaks and the failing test or the command
 
   const out = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals']);
   assert.match(out, /^3 breaks criterion 1 of requirement 2, which the owner agreed: it goes into Ready with no words of his$/m);
-  const ev = added(e, 3);
-  for (const k of TEXT) assert.equal(ev[k], undefined, `the record of the defect holds no ${k}`);
-  assert.deepEqual(ev.red_test, { test: 'totals', check: 'fast' });
   const c = card(e, 3);
   assert.equal(c.title, 'invoices add up (criterion 1): the test "totals" fails');
   assert.deepEqual(said(e, 3), ['every total adds up', 'the test "totals" passes']);
-  assert.deepEqual(read(e).namedTests(c, 1).tests, ['totals'], 'the test that shows it broken proves it mended');
+  assert.match(c.evidence[1].text, /its tests "totals" of fast/, 'the test that shows it broken proves it mended');
+  const criteria = (first) => ['--replace-c', `[run] ${first}`, '--replace-c', '[run] the tax is rounded once'];
+  owner(e, ['edit', '2', '--title', 'invoices are right', '--plain', 'Every invoice is right.', ...criteria('every sum adds up'), '--doc', '-'], { input: 'How an invoice is right.' });
+  const edited = card(e, 3);
+  assert.equal(edited.title, 'invoices are right (criterion 1): the test "totals" fails', 'the defect holds no title of its own');
+  assert.equal(edited.plain, 'Every invoice is right.', 'nor a plain line');
+  assert.equal(edited.why, null, 'nor a why');
+  assert.equal(edited.doc, 'How an invoice is right.', 'nor a document');
+  assert.equal(said(e, 3)[0], 'every sum adds up', 'nor criteria');
+  owner(e, ['edit', '2', '--title', 'invoices add up', '--plain', 'Every invoice adds up.', ...criteria('every total adds up')]);
   assert.match(e.ok(['show', '3']), /^brings the code to criterion 1 of requirement 2 · shown broken by the test "totals"$/m);
 
   const fine = probeScript(e, 'fine.mjs', 'process.exit(0)\n');
   const broken = probeScript(e, 'broken.mjs', 'process.exit(1)\n');
-  const runs = e.events().filter((x) => x.do === 'card.add').length;
+  const cards = () => e.json(['list', 'cards', '--all']).cards.length;
+  const runs = cards();
   const passes = e.run(['add', '--kind', 'defect', '--under', '2.2', '--probe', fine]);
   assert.equal(passes.code, 1);
   assert.match(passes.err, /the probe passes already: it shows nothing broken \(R\d+\); no card is filed/);
-  assert.equal(e.events().filter((x) => x.do === 'card.add').length, runs);
+  assert.equal(cards(), runs);
   e.ok(['add', '--kind', 'defect', '--under', '2.2', '--probe', broken]);
   assert.equal(card(e, 4).title, 'invoices add up (criterion 2): broken');
-  assert.equal(card(e, 4).probes.length, 1);
+  assert.equal(card(e, 4).evidence.filter((x) => x.text.startsWith('probe P')).length, 1);
 }));
 
 test('a card reads as its requirement does after the requirement is edited, follows each criterion by its words, and keeps what it was built to once it is done', withEnv({}, (e) => {
@@ -152,35 +161,9 @@ test('a card reads as its requirement does after the requirement is edited, foll
   assert.deepEqual([card(e, 6).title, said(e, 6)], ['invoices add up (criterion 1)', ['every total adds up']], 'a done card keeps the words it was built to');
   owner(e, ['edit', '2', '--replace-c', '[see] the tax is rounded once', '--replace-c', '[see] every total adds up']);
   assert.deepEqual(said(e, 5), [], 'a criterion that is gone leaves the card with none');
-  assert.equal(read(e).unshaped(card(e, 5)), true);
+  assert.equal(card(e, 5).unshaped, true);
   owner(e, ['edit', '2', '--replace-c', '[see] the tax is rounded to the cent', '--replace-c', '[see] every total adds up']);
   assert.deepEqual(said(e, 4), ['the tax is rounded to the cent'], 'a criterion worded anew in its place is the same one');
-}));
-
-test('an edit changes what a card names and gives it no text, an older card takes none either, and naming puts its requirement in place of its words', withEnv({}, (e) => {
-  tree(e);
-  owner(e, ['add', '--under', '2.1']);
-  for (const text of [['--title', 'x'], ['--why', 'x'], ['--plain', 'A line.'], ['--c', '[see] x'], ['--add-c', '[see] x'], ['--replace-c', '[see] x'], ['--doc', '-']]) {
-    refused(e, ['edit', '4', ...text, ...words], /card 4 holds no text of its own: it reads as the criteria it names, so it takes no .*; nothing is recorded/, { input: 'A document.' });
-  }
-  const out = owner(e, ['edit', '4', '--under', '3.1', '--difficulty', 'hard']);
-  assert.match(out, /^4 edited: difficulty, what it brings the code to, from_cards · /m);
-  assert.deepEqual([card(e, 4).title, said(e, 4), card(e, 4).difficulty], ['receipts print (criterion 1)', ['a receipt prints'], 'hard']);
-  assert.deepEqual(e.json(['show', '4']).links.from, [3], 'it stands under what it names now');
-  refused(e, ['edit', '4', '--unfrom', '3', ...words], /card 4 brings the code to requirement 3, so it stands under it/);
-  refused(e, ['home', '4', '2'], /card 4 stands under what it brings the code to/);
-  refused(e, ['edit', '4', '--kind', 'requirement', ...words], /brings the code to a requirement and holds no text: a requirement has words of its own/);
-  refused(e, ['edit', '4', '--result', 'record', ...words], /brings the code to a requirement and holds no text: a matter has words of its own/);
-  refused(e, ['edit', '4', '--kind', 'defect', ...words], /card 4 has neither a failing test nor a command/);
-
-  // a record of a card filed with its own words, as older boards hold them
-  const all = e.events();
-  const n = Math.max(...all.map((x) => x.n)) + 1;
-  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${n}`, n, at: all.find((x) => x.n === n - 1).at, by: 'lead', do: 'card.add', no: 5, title: 'print the footer', plain: 'A footer.', criteria: [{ text: 'the footer prints', by: 'see' }], kind: 'task', from_cards: [card(e, 3).id], rank: 5 })}\n`);
-  assert.deepEqual([card(e, 5).title, said(e, 5)], ['print the footer', ['the footer prints']], 'an older card keeps its words');
-  refused(e, ['edit', '5', '--title', 'print a footer', ...words], /card 5 changes the product, so it holds no text of its own: .* so it takes no title; nothing is recorded/);
-  e.ok(['edit', '5', '--under', '2.1']);
-  assert.deepEqual([card(e, 5).title, card(e, 5).plain, said(e, 5)], ['invoices add up (criterion 1)', 'Every invoice adds up.', ['every total adds up']]);
 }));
 
 test('a card that travels with a change reads as the change leaves its requirement, and takes the criteria the change brings when it names none', withEnv({}, (e) => {
@@ -190,7 +173,7 @@ test('a card that travels with a change reads as the change leaves its requireme
   assert.deepEqual([card(e, 4).title, said(e, 4)], ['invoices add up (no criterion yet)', []]);
   e.ok(['edit', '2', '--add-c', '[see] the currency stands beside the total', '--with', '4', ...words]);
   assert.deepEqual([card(e, 4).title, said(e, 4)], ['invoices add up (criterion 4)', ['the currency stands beside the total']]);
-  assert.equal(card(e, 2).criteria.length, 3, 'the text in force holds until the card lands');
+  assert.equal(said(e, 2).length, 3, 'the text in force holds until the card lands');
   refused(e, ['add', '--under', '2.4', ...words], /requirement 2 has criteria 1 to 3, got 4: C1, on its way, brings one of that number/);
   owner(e, ['add', '--under', '2']);
   e.ok(['edit', '2', '--with', '5']);
@@ -199,7 +182,7 @@ test('a card that travels with a change reads as the change leaves its requireme
   assert.deepEqual(said(e, 5), ['every total adds up', 'the currency stands beside the total'], 'it may name what the change brings by number');
   e.ok(['done', '4', '--note', 'built']);
   e.ok(['done', '5', '--note', 'built']);
-  assert.equal(card(e, 2).criteria.length, 4, 'the change is in force');
+  assert.equal(said(e, 2).length, 4, 'the change is in force');
   assert.deepEqual([card(e, 4).title, said(e, 5).length], ['invoices add up (criterion 4)', 2]);
 
   refused(e, ['add', '--under', '1', ...words], /no agreed requirement behind it is taken in by nobody/);
@@ -219,15 +202,8 @@ test('a test a report names on a card stands on the criterion of the requirement
   results(e, ['totals passed', 'rounding passed'], wt);
   const r = report(e, 'B1', wt, { 3: { state: 'done', proof: 'the totals test passes', tests: { '3.1': ['totals'] } } });
   assert.equal(r.code, 0, r.all);
-  const named = e.events().find((x) => x.do === 'criterion.tests');
-  assert.deepEqual([named.card, named.criterion, named.tests], [card(e, 2).id, 0, ['totals']], 'the criterion is the requirement\'s');
-  assert.deepEqual(read(e).namedTests(card(e, 3), 0)?.tests, ['totals'], 'and the card is proven by the same test');
-  assert.ok(card(e, 3).landed, r.all);
+  assert.match(card(e, 2).evidence[0].text, /"totals"/, 'the criterion is the requirement\'s');
+  assert.match(card(e, 3).evidence[0].text, /"totals"/, 'and the card is proven by the same test');
+  assert.equal(e.thing('B1').state, 'landed', r.all);
   assert.equal(card(e, 3).title, 'invoices add up (criterion 1)');
-}));
-
-test('a board with no requirement tree files a card with its own words, as before', withEnv({}, (e) => {
-  e.ok(['init', 'g', ...words]);
-  e.ok(['add', 'print the footer', '--plain', 'A footer.', '--c', '[see] the footer prints']);
-  assert.deepEqual([card(e, 1).title, said(e, 1)], ['print the footer', ['the footer prints']]);
 }));

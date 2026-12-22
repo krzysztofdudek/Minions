@@ -42,7 +42,7 @@ function asked(e) {
 
 // requirement 1 holds card 3; requirement 2 stands beside it and is pruned of paper receipts (X1); card 3 lands with three findings
 function story(e, cmd) {
-  commitFile(e.dir, 'src/total.mjs', 'export const total = (lines) => lines.reduce((x, y) => x + y, 0);\n', '3: the total');
+  commitFile(e.dir, 'src/total.mjs', 'export const total = (lines) => lines.reduce((x, y) => x + y, 0);\n', 'Add up the lines');
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
@@ -52,6 +52,7 @@ function story(e, cmd) {
   e.ok(['prune', '--branch', '2', 'printing receipts on paper', '--why', 'every receipt goes by e-mail', '--words', 'papieru nie drukujemy']);
   const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
+  commitFile(wt, 'src/total.mjs', 'export const total = (lines) => lines.reduce((sum, line) => sum + line, 0);\n', '3: the total');
   const reported = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'card-3.txt' } }, found: [
     { criteria: ['[see] it is settled'], title: 'long invoices drop their last line', plain: PLAIN, kind: 'defect', breaks: { card: 3, quote: 'the total of an invoice adds up every line' } },
     { criteria: ['[see] it is settled'], title: 'invoices could be printed and posted', plain: PLAIN, kind: 'requirement', beyond: true },
