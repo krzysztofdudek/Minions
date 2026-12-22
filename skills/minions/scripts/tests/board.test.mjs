@@ -8,7 +8,7 @@ const col = (e, no) => e.json(['show', String(no)]).column;
 
 test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({}, (e) => {
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
-  assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
+  assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>" --words "<the owner's exact words>"\)/);
   assert.match(out, /^the record is local: .* it stays local, because it sits in /m);
   assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:') && !l.startsWith('this board traces its work from now')).length, 6);
   assert.match(out, /^no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own \(minions watch thread here\)$/m);
@@ -67,6 +67,8 @@ test('his acts are refused without his words and recorded with them; the acts of
     [['tick', '1']],
     [['return', '1']],
     [['close']],
+    [['set', 'intake', 'open']], [['mode', 'fast']], [['set', 'review.critical', 'none']], [['set', 'runner.worker.cmd', 'x']], [['set', 'budget.agents.day', '4']],
+    [['set', 'checks.fast.cmd', 'node -e 0']], [['set', 'land.parallel', '2']], [['set', 'models.worker.standard', 'any']],
   ];
   for (const [args] of cases) {
     const r = e.run(args);
@@ -74,8 +76,7 @@ test('his acts are refused without his words and recorded with them; the acts of
     assert.match(r.err, /it needs his exact words\ntry: .*--words "<the owner's exact words>"/, args.join(' '));
   }
   const consoleCases = [
-    ['set', 'intake', 'open'], ['mode', 'fast'], ['set', 'review.critical', 'none'], ['tag', 'rel', '--c', '[owner] it ships'], ['accept', '1'], ['set', 'runner.worker.cmd', 'x'], ['set', 'budget.agents.day', '4'],
-    ['engine', 'on'], ['set', 'checks.fast.cmd', 'node -e 0'], ['set', 'land.parallel', '2'], ['set', 'models.worker.standard', 'any'], ['tag', 'rel', '--park'],
+    ['tag', 'rel', '--c', '[owner] it ships'], ['accept', '1'], ['engine', 'on'], ['tag', 'rel', '--park'],
   ];
   const quiet = e.events().length;
   for (const args of consoleCases) {
