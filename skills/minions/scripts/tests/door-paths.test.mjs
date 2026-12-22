@@ -242,7 +242,7 @@ test('commits on the target that no card brought, and a pull request merged outs
   git(e.dir, 'merge', '-q', '--no-ff', '-m', 'merge the pull request', 'outside');
   const gate = e.run(['gate']).all;
   assert.match(gate, /2 commits not integrated/);
-  assert.match(gate, /^not integrated: 2 commits on main that no card brought, since the rule that work stands under a requirement took hold \([0-9a-f]{7} [0-9a-f]{7}\); a card that stands under a requirement adopts them: .*land --here <card> --since [0-9a-f]{12}$/m);
+  assert.match(gate, /^not integrated: 2 commits on main that no card brought, since the rule that work stands under a requirement took hold \([0-9a-f]{7} [0-9a-f]{7}\)$/m);
 
   e.older(['add', 'the menu', '--from', String(req), '--c', '[see] a menu', '--plain', 'A menu.', '--area', 'menu', ...words]);
   const out = e.ok(['dispatch', String(lastNo(e))]);
@@ -250,7 +250,7 @@ test('commits on the target that no card brought, and a pull request merged outs
   const landed = e.run(['report', out.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wtOf(out) }).all;
   assert.match(landed, /^not integrated: 2 commits on main that no card brought/m, 'the next landing names them');
 
-  const since = gate.match(/--since ([0-9a-f]{12})$/m)[1];
+  const since = landed.match(/--since ([0-9a-f]{12})$/m)[1];
   e.older(['add', 'adopt the hand work', '--from', String(req), '--c', '[see] adopted', '--plain', 'Adopted.', ...words]);
   const adopt = lastNo(e);
   e.ok(['land', '--here', String(adopt), '--since', since]);

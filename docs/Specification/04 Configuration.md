@@ -94,7 +94,7 @@ Agents cannot change what protects.
 One table holds his acts, and these always need his words:
 
 - `init`, the goal, `share` and `close`;
-- `release --write`, and releasing over a change partly landed (`gate --over`);
+- `release --write`, and releasing over what the gate holds on (`gate --over`);
 - every setting but the pace of work and the product repository, and choosing a runner;
 - taking in an idea of a new feature, or a finding an agent filed;
 - agreeing what a requirement promises or a change to it, and the setting of a branch; on an accepted requirement, an edit that changes its agreed text;
