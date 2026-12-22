@@ -34,6 +34,7 @@ test('the gate holds on a requirement with work in the product and a criterion n
   assert.doesNotMatch(reasonsOf(gate), /not proven/, 'a requirement both half landed and not proven is one entry');
   assert.equal(gate.match(new RegExp(`^ *requirement ${req} \\(`, 'gm')).length, 1);
   assert.match(reasonsOf(gate), /1 commit not integrated/);
+  assert.doesNotMatch(gate, /no card names/, 'a criterion an open card names is not said to be named by none');
   assert.match(gate, new RegExp(`^  requirement ${req} \\(invoices add up\\) · being changed, 1 of 2 cards landed .* in the product: ${total} \\(`, 'm'));
   assert.match(gate, /^ {4}criterion 1 "the total adds up" · lacks the proof: a look by someone else$/m);
   assert.match(gate, new RegExp(`^ {4}criterion 2 "the tax adds up" · waits for card ${tax}$`, 'm'));
