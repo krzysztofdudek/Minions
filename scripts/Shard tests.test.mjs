@@ -13,7 +13,10 @@ test('every test file of the repository is in exactly one shard, for every shard
   const files = testFiles(ROOT);
   const times = readTimes(fs.readFileSync(TIMES, 'utf8'));
   assert.ok(files.length > 0);
-  for (const file of SEPARATE_JOBS) assert.ok(!files.includes(file));
+  for (const file of SEPARATE_JOBS) {
+    assert.ok(!files.includes(file));
+    assert.ok(fs.existsSync(path.join(ROOT, file)), `${file} runs in a job of its own, so it moves together with its path in this script and in ci.yml`);
+  }
   for (const system of SYSTEMS) {
     for (let count = 1; count <= 8; count++) {
       const shards = cutShards(files, times, system, count);
@@ -41,6 +44,12 @@ test('a test file the times do not name takes the median time of its system', ()
   const times = readTimes('file,linux,macos,windows\na.test.mjs,10,1,1\nb.test.mjs,20,1,1\nc.test.mjs,30,1,1\n');
   const files = ['a.test.mjs', 'new.test.mjs', 'c.test.mjs', 'b.test.mjs'];
   assert.deepEqual(cutShards(files, times, 'linux', 1), [['c.test.mjs', 'b.test.mjs', 'new.test.mjs', 'a.test.mjs']]);
+});
+
+test('a test file moved to another folder keeps the time of its name', () => {
+  const times = readTimes('file,linux,macos,windows\ntests/a.test.mjs,10,1,1\ntests/b.test.mjs,20,1,1\ntests/c.test.mjs,30,1,1\n');
+  const files = ['tests/a.test.mjs', 'tests/b.test.mjs', 'tests/programs/c.test.mjs'];
+  assert.deepEqual(cutShards(files, times, 'linux', 1), [['tests/programs/c.test.mjs', 'tests/b.test.mjs', 'tests/a.test.mjs']]);
 });
 
 test('a test file that is in no shard, or in two, is reported', () => {
