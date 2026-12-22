@@ -49,6 +49,7 @@ const OWNER = [
 
 test('the console does each console act without his words, recorded as acts of the lead, and each act of the table of his is refused without them', withEnv({}, (e) => {
   board(e);
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'start them so']);
   for (const [args, act] of OWNER) {
     assert.ok(act in OWNER_ACTS, `${act} is a row of the table`);
     const before = e.events().length;
