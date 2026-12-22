@@ -437,7 +437,6 @@ export function workerBrief(ctx, batch) {
   if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product. A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
   else if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
-  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
   if (batch.result === 'show') out.push(`Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`);
   else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);

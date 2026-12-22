@@ -526,7 +526,7 @@ test('bring: the t3-json reader turns the one object T3 prints into an ends mess
   assert.equal(b.items[1].raw, pretty);
 });
 
-test('bring: the board, show and the brief read well for a batch that waits for its worker\'s checkout', withEnv({}, (e) => {
+test('bring: the board and show read well for a batch that waits for its worker\'s checkout', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
@@ -538,7 +538,6 @@ test('bring: the board, show and the brief read well for a batch that waits for 
   assert.equal(d.bring, true);
   assert.match(e.ok(['board']), new RegExp(`B1 open, ${WAITS} · cards 1 · worker w1`));
   assert.match(e.ok(['show', 'B1']), new RegExp(WAITS));
-  assert.match(e.ok(['brief', 'B1']), /It waits for its worker's checkout: a worktree on a branch of its own from main\. Do what the cards say and nothing else\./);
   assert.equal(of(e, 'batch.adopt').length, 0);
   assert.ok(state.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(state.next));
   const wt = own(e, 'mine');
