@@ -40,18 +40,42 @@ function realGit() {
   return path.join(folder, process.platform === 'win32' ? 'git.exe' : 'git');
 }
 
-function killedOnce(argv, { env }, input, ready) {
+// Git before 2.33 keeps what it says until it ends, so whether it holds the lock is read from the lock itself.
+const holdsLock = (argv, branch, to) => {
+  const dir = argv.find((one) => one.startsWith('--git-dir=')).slice('--git-dir='.length);
+  try {
+    return fs.readFileSync(path.join(dir, `${branch}.lock`), 'utf8').trim() === to;
+  } catch {
+    return false;
+  }
+};
+
+// a git that is given input and no end of it, and ready as soon as isReady says so of what it wrote
+function heldGit(argv, options, input, isReady, whenReady) {
+  const child = spawn(realGit(), argv, { ...options, stdio: ['pipe', 'pipe', 'inherit'] });
+  let out = '';
+  let ready = false;
+  const look = () => {
+    if (ready || !isReady(out)) return;
+    ready = true;
+    whenReady(child);
+  };
+  const looking = setInterval(look, 5);
+  child.stdout.on('data', (chunk) => { out += chunk; });
+  child.stdin.on('error', () => {});
+  child.stdin.write(input);
   return new Promise((resolve, reject) => {
-    const child = spawn(realGit(), argv, { env, stdio: ['pipe', 'pipe', 'inherit'] });
-    let out = '';
-    child.stdout.on('data', (chunk) => {
-      out += chunk;
-      if (ready.test(out)) child.kill('SIGKILL');
-    });
     child.on('error', reject);
-    child.on('close', () => (ready.test(out) ? resolve() : reject(new Error(`git ended before it was killed: ${out}`))));
-    child.stdin.write(input);
+    child.on('close', (code) => {
+      clearInterval(looking);
+      resolve({ code, ready, out });
+    });
   });
+}
+
+async function killedOnce(argv, { env }, input, isReady) {
+  const { ready, out } = await heldGit(argv, { env }, input, isReady, (child) => child.kill('SIGKILL'));
+  if (!ready) throw new Error(`git ended before it was killed: ${out}`);
 }
 
 function insideOf(argv, options) {
@@ -59,13 +83,13 @@ function insideOf(argv, options) {
     const { input } = options;
     return [
       () => { spawnSync('git', argv, { ...options, input: input.slice(0, input.lastIndexOf('M 100644') + 20) }); },
-      () => killedOnce(argv, options, input.slice(0, input.lastIndexOf('reset ')), /^[0-9a-f]{40}\n/),
+      () => killedOnce(argv, options, input.slice(0, input.lastIndexOf('reset ')), (out) => /^[0-9a-f]{40}\n/.test(out)),
     ];
   }
   const at = argv.indexOf('update-ref');
   if (at < 0) return [];
   const [branch, to, from] = argv.slice(-3);
-  return [() => killedOnce([...argv.slice(0, at), 'update-ref', '--stdin'], options, `start\nupdate ${branch} ${to} ${from}\nprepare\n`, /prepare: ok/)];
+  return [() => killedOnce([...argv.slice(0, at), 'update-ref', '--stdin'], options, `start\nupdate ${branch} ${to} ${from}\nprepare\n`, () => holdsLock(argv, branch, to))];
 }
 
 let passed = 0;
@@ -85,25 +109,18 @@ function slowStart(argv, options) {
   return spawnSync(process.execPath, [process.argv[1], JSON.stringify({ do: 'hold', argv, go: job.go, held: job.held })], options);
 }
 
-function holdTheLock() {
+async function holdTheLock() {
   const at = job.argv.indexOf('update-ref');
   const [branch, to, from] = job.argv.slice(-3);
-  const child = spawn(realGit(), [...job.argv.slice(0, at), 'update-ref', '-m', 'move', '--stdin'], { stdio: ['pipe', 'pipe', 'inherit'] });
-  let out = '';
-  const goOn = () => {
-    if (!fs.existsSync(job.go)) return void setTimeout(goOn, 5);
-    child.stdin.end('commit\n');
+  const goOn = (child) => {
+    if (fs.existsSync(job.go)) child.stdin.end('commit\n');
+    else setTimeout(goOn, 5, child);
   };
-  child.stdout.on('data', (chunk) => {
-    const before = out;
-    out += chunk;
-    if (/prepare: ok/.test(before) || !/prepare: ok/.test(out)) return;
+  const { code } = await heldGit([...job.argv.slice(0, at), 'update-ref', '-m', 'move', '--stdin'], {}, `start\nupdate ${branch} ${to} ${from}\nprepare\n`, () => holdsLock(job.argv, branch, to), (child) => {
     fs.writeFileSync(job.held, '');
-    goOn();
+    goOn(child);
   });
-  child.stdin.on('error', () => {});
-  child.on('close', (code) => { process.exitCode = code ?? 1; });
-  child.stdin.write(`start\nupdate ${branch} ${to} ${from}\nprepare\n`);
+  process.exitCode = code ?? 1;
 }
 
 const START = { begin: slowStart };
@@ -133,7 +150,7 @@ const JOBS = {
   },
 };
 
-if (job.do === 'hold') holdTheLock();
+if (job.do === 'hold') await holdTheLock();
 else try {
   if (!JOBS[job.do]()) throw new Error(`the job did not go through: ${process.argv[2]}`);
   say('ended');
