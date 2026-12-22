@@ -134,6 +134,69 @@ test('the test a card brings with the change of a criterion wins over the one na
   assert.deepEqual(e.json(['show', '2']).delivery.tests.map((x) => x.named?.tests), [['totals'], ['rounding']]);
 }));
 
+// 3 brings a change of the first criterion of 2 and reported the test "cents" on its text; then the text is another one, agreed after it
+function reworded(e, again) {
+  board(e);
+  proven(e);
+  owner(e, ['add', '--under', '2.1']);
+  owner(e, ['edit', '3', '--class', 'critical']);
+  owner(e, ['edit', '2', ...text(['[run] every total adds up to the cent', TAX]), '--with', '3']);
+  const wt = wtOf(e.ok(['dispatch', '3', '--by', 'lead']));
+  results(e, ['totals passed', 'rounding passed', 'cents passed', 'zloty passed'], wt);
+  const hand = (card) => report(e, 'B1', wt, { 3: { state: 'done', proof: 'it adds up', ...card } });
+  const first = hand({ tests: { 3.1: ['cents'] } });
+  assert.equal(first.code, 0, first.all);
+  again();
+  assert.match(e.ok(['show', '3']), /^ {2}1\. pending: \[run\] every total is rounded up to a full zloty: its text changed, and .*"cents" stood on the earlier text only: no test stands on it/m);
+  commitFile(wt, 'more.txt', 'more\n', 'more work');
+  return hand;
+}
+
+const LAST = ['[run] every total is rounded up to a full zloty', TAX];
+
+function answersTheNewText(e, hand) {
+  const none = hand({ criteria: 'totals are rounded up' });
+  assert.equal(none.code, 1, none.all);
+  assert.match(none.err, /card 3: the text of criterion 3\.1 \("every total is rounded up to a full zloty"\) changed, and .*"cents", named on the earlier text, no longer proves? it: name a test on the text as it reads now/);
+  const bare = hand({ criteria: 'totals are rounded up', tests: { 3.1: ['cents'] } });
+  assert.equal(bare.code, 1, bare.all);
+  assert.match(bare.err, /the test "cents" was named on the earlier text of criterion 3\.1, which reads otherwise now: give it with why/);
+}
+
+test('a test a card named on a change that was dropped does not prove the text of the change filed after it: the next report names one, or the same one with why', withEnv({}, (e) => {
+  const hand = reworded(e, () => {
+    owner(e, ['change', 'drop', 'C1', '--why', 'the words were wrong']);
+    owner(e, ['edit', '2', ...text(LAST), '--with', '3']);
+  });
+  answersTheNewText(e, hand);
+  const r = hand({ criteria: 'totals are rounded up', tests: { 3.1: [{ test: 'cents', why: 'it checks the rounding too' }] } });
+  assert.equal(r.code, 0, r.all);
+  const named = e.events().findLast((x) => x.do === 'criterion.tests');
+  assert.deepEqual([named.tests, named.why], [['cents'], 'it checks the rounding too']);
+}));
+
+test('a test a card named on a change that is written again does not prove its new text', withEnv({}, (e) => {
+  const hand = reworded(e, () => {
+    owner(e, ['edit', '2', ...text(['[run] every total adds up twice', TAX])]);
+    owner(e, ['edit', '2', ...text(LAST), '--in', 'C1']);
+  });
+  answersTheNewText(e, hand);
+  const r = hand({ criteria: 'totals are rounded up', tests: { 3.1: ['zloty'] } });
+  assert.equal(r.code, 0, r.all);
+  assert.deepEqual(e.events().findLast((x) => x.do === 'criterion.tests').tests, ['zloty']);
+}));
+
+test('a test a card named on a change that was dropped does not prove the text the owner puts in force himself', withEnv({}, (e) => {
+  const hand = reworded(e, () => {
+    owner(e, ['change', 'drop', 'C1', '--why', 'the words were wrong']);
+    owner(e, ['edit', '2', ...text(LAST)]);
+  });
+  const none = hand({ criteria: 'totals are rounded up' });
+  assert.match(none.err, /the text of criterion 3\.1 .* changed/);
+  assert.match(hand({ criteria: 'totals are rounded up', tests: { 3.1: ['cents'] } }).err, /the test "cents" was named on the earlier text/);
+  assert.match(e.run(['probe', '2', '--test', 'cents', '--criterion', '1']).err, /"cents" was named on the earlier text of \[run\] 1 of requirement 2/);
+}));
+
 const SEEN = '[see] an invoice shows its total';
 
 test('a look at a card by someone who built no card of the requirement also meets the [see] criterion of the requirement that the card names', withEnv({ git: false }, (e) => {

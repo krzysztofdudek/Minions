@@ -3,7 +3,8 @@ import { nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { changeCards } from './state.mjs';
-import { earlierOf } from './rewording.mjs';
+import { earlierOf, earlierText } from './rewording.mjs';
+import { sameCriterion } from './rebase.mjs';
 
 // What a landing serves and what it brings to the tree. Each card serves the requirements it stands under and the changes on their way it builds,
 // each read at the version of its text then. The tests a branch adds, removes or edits are read from its diff: a test file's declarations by name,
@@ -62,6 +63,14 @@ export function broughtCriteria(b, card, along = new Set()) {
     for (const { i } of runCriteria(r)) out.push({ owner: r, index: i });
   }
   return out;
+}
+
+// another card of the same change, not in yet, that brings the same criterion: the last of them names its test
+function othersBring(b, card, index, along) {
+  const from = card.whence?.[index];
+  const siblings = new Set([...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && ch.cards.includes(card.id)).flatMap((ch) => ch.cards));
+  return b.cardsOf([...siblings]).some((c) => c.id !== card.id && !along.has(c.id) && c.mark !== 'dropped' && !c.landed && !c.done
+    && (c.whence ?? []).some((x, k) => x.ref === from?.ref && sameCriterion(c.criteria[k], card.criteria[index])));
 }
 
 // the [run] criteria a test the card adds can stand on: those of the requirements it serves, the criterion it breaks, and its own; one a card names is the requirement's, under either number
@@ -277,6 +286,18 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
       refuse(`card ${card.no} brings [run] ${x.index + 1} of requirement ${x.owner.no} ("${x.owner.criteria[x.index].text.slice(0, 80)}"), and no test is named on it: name the tests that prove it under card ${card.no}'s "tests": {"${key}": ["<test>", …]}`);
     }
   }
+  for (const card of done) {
+    for (const { i } of runCriteria(card)) {
+      const at = b.leafAt(card, i);
+      const owner = at?.req ?? card;
+      const index = at?.index ?? i;
+      if (hasTest(b, owner, index) || placed.some((p) => p.owner.id === owner.id && p.index === index) || !namingCheck(b, owner, index) || othersBring(b, card, i, along)) continue;
+      const earlier = earlierOf(b, card, i);
+      if (!earlier.tests.length && !earlier.probes.length) continue;
+      const key = criterionKey(card, i);
+      refuse(`card ${card.no}: the text of criterion ${key} ("${card.criteria[i].text.slice(0, 80)}") changed, and ${earlierText(earlier)}, named on the earlier text, no longer ${earlier.tests.length + earlier.probes.length > 1 ? 'prove' : 'proves'} it: name a test on the text as it reads now under card ${card.no}'s "tests": {"${key}": ["<test>"]}, or the same one with why it still covers it: {"${key}": [{"test": "<test>", "why": "…"}]}`);
+    }
+  }
   const served = new Set(done.flatMap((c) => servedOf(b, c).requirements.map((x) => x.requirement)));
   const edits = editedNamed(b, dir, from, tip, batch.repo ?? null).filter((x) => !served.has(x.owner.id)).map((x) => ({ card: x.owner.id, criterion: x.index, test: x.test }));
   const naming = [];
@@ -287,7 +308,7 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     if (before?.every) refuse(`criterion ${criterionKey(p.owner, p.index)} is measured by check ${before.check} over every item of its scope, so no single test stands on it: leave ${p.tests.map((t) => `"${t}"`).join(', ')} out of "tests"`);
     const tests = [...new Set([...(before?.check === check ? before.tests : []), ...p.tests])];
     if (before?.check === check && tests.length === before.tests.length) continue;
-    const earlier = earlierOf(b, p.owner, p.index).tests;
+    const earlier = earlierOf(b, p.owner, p.index).tests.filter((t) => !before?.tests.includes(t));
     const again = (p.whys ?? []).filter((x) => earlier.includes(x.test));
     const bare = again.find((x) => !x.why);
     if (bare) refuse(`card ${p.card.no}: the test "${bare.test}" was named on the earlier text of criterion ${criterionKey(p.owner, p.index)}, which reads otherwise now: give it with why it still covers it, "tests": {"${criterionKey(p.owner, p.index)}": [{"test": "${bare.test}", "why": "…"}]}, or name another`);

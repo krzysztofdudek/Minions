@@ -1,4 +1,4 @@
-import { sameCriterion } from './rebase.mjs';
+import { sameCriterion, sameWords, standing } from './rebase.mjs';
 
 // A card that changes the product holds no text: it names requirements and which of their criteria it brings the code to, and reads as they do.
 
@@ -10,11 +10,34 @@ export function withoutText(set) {
 
 // what a record names, kept with each criterion as it read when last followed; one named with no criterion takes those its change brings
 export function namedLeaves(brings, before = []) {
-  const known = before.flatMap((x) => x.points.filter((p) => p.c && p.named).map((p) => ({ ref: x.ref, c: p.c, named: p.named })));
   return brings.filter((x) => x && typeof x.ref === 'string').map((x) => {
     const ns = [...new Set(Array.isArray(x.criteria) ? x.criteria : [])].filter(Number.isInteger);
-    return { ref: x.ref, whole: !ns.length, points: ns.map((n) => ({ n, c: null, named: null })), seen: null, known: known.filter((k) => k.ref === x.ref) };
+    return { ref: x.ref, whole: !ns.length, points: ns.map((n) => ({ n, c: null, named: null })), seen: null, ...remembered(before.find((y) => y.ref === x.ref)) };
   });
+}
+
+// the tests a card named stand on the words they were named on: known keeps each with those words, and now is the criterion that stands there in the text as it reads, or null
+function remembered(x) {
+  if (!x) return { known: [], read: null };
+  const said = x.points.filter((p) => p.c);
+  const left = x.known.filter((k) => !said.some((p) => sameWords(k.c, p.c)));
+  return { known: [...left, ...said.filter((p) => p.named).map((p) => ({ c: p.c, named: p.named, now: p.c }))], read: x.read };
+}
+
+function moved(k, read, at, now) {
+  const i = k.now && read ? read.findIndex((c) => sameWords(c, k.now)) : -1;
+  if (i < 0) return k;
+  const j = at.from.includes(i) ? at.from.indexOf(i) : at.took.findIndex((list) => list.includes(i));
+  return { ...k, now: now[j] ?? null };
+}
+
+const coversCheck = (named, c) => !c.check || named.check === c.check;
+
+const knownOn = (x, c) => x.known.find((k) => sameWords(k.c, c) && coversCheck(k.named, c))?.named ?? null;
+
+// the tests a card named on an earlier text of a criterion it names
+export function namedOnEarlier(x, c) {
+  return x.known.filter((k) => k.now && sameWords(k.now, c) && !(sameWords(k.c, c) && coversCheck(k.named, c))).map((k) => k.named);
 }
 
 // a criterion is followed by its words; one whose words are gone is the one that took its place, unless that one stood there before under another number
@@ -28,9 +51,13 @@ function stand(p, seen, now) {
 
 export function follow(x, now, brought) {
   const before = x.points;
-  x.points = x.whole ? brought.map((i) => ({ n: i + 1, c: now[i], named: before.find((p) => p.c && sameCriterion(p.c, now[i]))?.named ?? null })) : before.map((p) => stand(p, x.seen, now));
-  for (const p of x.points) p.named ??= x.known.find((k) => p.c && sameCriterion(k.c, p.c))?.named ?? null;
+  const { known, read } = remembered(x);
+  const at = read ? standing(read, now) : null;
+  x.known = at ? known.map((k) => moved(k, read, at, now)) : known;
+  x.points = x.whole ? brought.map((i) => ({ n: i + 1, c: now[i] })) : before.map((p) => stand(p, x.seen, now));
+  for (const p of x.points) p.named = p.c ? knownOn(x, p.c) : null;
   x.seen = now;
+  x.read = now;
 }
 
 function pointsOf(x) {

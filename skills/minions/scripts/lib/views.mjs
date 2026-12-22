@@ -58,7 +58,7 @@ import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
 import { traceAsked, traceLine, traceJson, doorOn, unbacked, firstDayText, isMatter } from './door.mjs';
 import { MATTER_PLACE } from './homes.mjs';
-import { renameText } from './rewording.mjs';
+import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -593,7 +593,8 @@ export function evidence(ctx, card) {
       ev.push({ level: it.ok ? 'seen' : 'pending', text: `${t}: its test ${tests.map((p) => `P${p.no}`).join(' and ')} green on the target${it.ok ? `${run.commit ? ` at ${short(run.commit)}` : ''} (R${run.no})` : ''}` });
     } else if (c.by === 'run' && it.detail?.untested) {
       const { req, index } = it.detail.untested;
-      ev.push({ level: 'pending', text: `${t}: no test stands on it: ${index == null ? 'the report of this card names it' : `${ctx.m} probe ${req.no} --test "<test name>" --criterion ${index + 1}`}` });
+      const earlier = earlierOf(b, card, it.index);
+      ev.push({ level: 'pending', text: `${t}: ${isNamed(earlier) ? `its text changed, and ${earlierText(earlier)} stood on the earlier text only: ` : ''}no test stands on it: ${index == null ? 'the report of this card names it' : `${ctx.m} probe ${req.no} --test "<test name>" --criterion ${index + 1}`}` });
     } else if (c.by === 'run') {
       if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
       else {

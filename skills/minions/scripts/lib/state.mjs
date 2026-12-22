@@ -11,7 +11,7 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
-import { reword, saidWhenAgreed, followSaid, namedEarlier, isNamed } from './rewording.mjs';
+import { reword, setAsideByCard, saidWhenAgreed, followSaid, namedEarlier, isNamed } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
@@ -3130,8 +3130,10 @@ export const MOVES_LEAVES = new Set(['card.edit', 'card.mark', 'card.accept', 'c
 // and those of two cards of the change stand together
 function giveTests(b, ch, card) {
   (card.whence ?? []).forEach((from, i) => {
-    const at = from.point?.named ? b.leafAt(card, i) : null;
+    const at = from.point ? b.leafAt(card, i) : null;
     if (!at) return;
+    for (const x of card.brings ?? []) if (x.ref === from.ref) setAsideByCard(at.req, x, card.criteria[i]);
+    if (!from.point.named) return;
     at.req.named ??= {};
     const had = at.req.named[at.index] ?? null;
     const mine = ch.was.tests.find((t) => t.given && t.given === had);

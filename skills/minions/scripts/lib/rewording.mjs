@@ -1,5 +1,6 @@
 import { sameWords, sameCriterion, standing } from './rebase.mjs';
 import { leafText } from './state.mjs';
+import { namedOnEarlier } from './brought.mjs';
 
 // What stands on the words of a requirement's criteria: the results named on each, and since when it reads as it does. Both follow a criterion by its words.
 // Results named on words that are gone prove nothing: they are set aside, and come back only when the same words do.
@@ -56,6 +57,11 @@ export function followSaid(req) {
   req.said = req.criteria.map((c, i) => agreedSince(req.agreed, c) ?? req.said?.[i] ?? null);
 }
 
+// what a card named on an earlier text of a criterion it brings is set aside on the requirement too, once the change is in force
+export function setAsideByCard(req, x, c) {
+  for (const named of namedOnEarlier(x, c)) if (!req.aside?.some((y) => y.named === named)) (req.aside ??= []).push({ c: x.known.find((k) => k.named === named).c, named, probes: [], now: c });
+}
+
 const nothing = { tests: [], probes: [], every: [] };
 
 function together(b, list) {
@@ -83,12 +89,20 @@ function namedBeforeChange(b, req, criteria, index) {
   return together(b, taken.flatMap((i) => [{ named: req.named?.[i] ?? null, probes: probesOn(b, req, i) }, ...setAside(b, req, req.criteria[i])]));
 }
 
-// the results named before on the criterion a card or a requirement reads there: on its own earlier text, or on the text the change it builds takes the place of
+// the results named before on the criterion a card or a requirement reads there: on its own earlier text, on the text the change it builds takes the place of, or by a card on a text it read before
 export function earlierOf(b, card, index) {
-  if (card.kind === 'requirement') return namedEarlier(b, card, index);
-  const at = b.leafAt(card, index);
-  if (at) return namedEarlier(b, at.req, at.index);
-  const req = b.cards.get(card.whence?.[index]?.ref);
+  const isReq = card.kind === 'requirement';
+  const at = isReq ? { req: card, index } : b.leafAt(card, index);
+  const ref = isReq ? card.id : card.whence?.[index]?.ref;
+  const theirs = at ? namedEarlier(b, at.req, at.index) : beforeChange(b, card, index, b.cards.get(ref));
+  const cards = isReq ? b.ledTo(card).filter((c) => c.mark !== 'dropped') : [card];
+  const mine = cards.flatMap((c) => c.brings ?? []).filter((x) => x.ref === ref).flatMap((x) => namedOnEarlier(x, card.criteria[index]));
+  const own = together(b, mine.map((named) => ({ named, probes: [] })));
+  const both = (key) => [...new Set([...theirs[key], ...own[key]])];
+  return { tests: both('tests'), probes: theirs.probes, every: both('every') };
+}
+
+function beforeChange(b, card, index, req) {
   const text = req ? leafText(b, card, req).text : null;
   const i = text ? text.criteria.findIndex((c) => sameCriterion(c, card.criteria[index])) : -1;
   return i < 0 ? nothing : namedBeforeChange(b, req, text.criteria, i);
