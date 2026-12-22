@@ -24,8 +24,8 @@ import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY } from './state.mjs';
-import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
+import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
+import { forceText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -1822,6 +1822,14 @@ function filesIn(dir, ranges) {
   return [...out];
 }
 
+// a batch sent back while its landing was checked does not land on what was built before
+function cameBack(ctx, batch, lines = []) {
+  ctx.invalidate();
+  const now = ctx.board().batches.get(batch.id);
+  if (now.state !== 'back') return null;
+  return { lines: [...lines, ...ctx.backLines.splice(0), `B${batch.no} not landed: ${now.lastBack.detail}; it is back to its worker`], batch: now, back: true };
+}
+
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null, from = null, commits = null, changed = null }) {
   const b = ctx.board();
   // the debt review reads only what a landing records: a batch without a review of its own has no other record of the checks it adds for other cards
@@ -2240,8 +2248,12 @@ function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
       ({ commit, v, markers, commits } = m);
       known.push(...m.lines);
     }
+    const back = cameBack(ctx, batch, [...lines, ...known]);
+    if (back) {
+      backToBranch(wt, batch.branch);
+      return back;
+    }
     // a batch whose turn is before this one's can report while this one is checked
-    ctx.invalidate();
     const ahead = turn?.(ctx.board().batches.get(batch.id));
     if (ahead) {
       backToBranch(wt, batch.branch);
@@ -2562,6 +2574,12 @@ export function landTogether(ctx, batches, opts = {}) {
   }
 }
 
+// whether the landing of one batch can change the criteria the cards of another name
+function movesNamed(b, first, other) {
+  const moved = new Set(b.cardsOf(first.active).flatMap((c) => changesOfCard(b, c)).flatMap((ch) => changeParts(ch).map((p) => p.on)));
+  return b.cardsOf(other.active).some((c) => (c.brings ?? []).some((x) => moved.has(x.ref)));
+}
+
 // each batch merges on the one before it, so the last merge holds them all and one check covers the group; rest keeps report order, the order a red group lands in one at a time
 function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
   const repo = batches[0]?.repo ?? null;
@@ -2588,6 +2606,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     }
     const members = [];
     for (const batch of fit) {
+      if (members.some((m) => movesNamed(ctx.board(), m.batch, batch))) continue;
       const before = head(wt);
       const joined = joinBatch(ctx, batch, wt, before, batch.tip);
       if (!joined.commit) {
@@ -2615,6 +2634,10 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
       return { lines, rest: now };
     }
     ctx.invalidate();
+    if (members.some((m) => cameBack(ctx, m.batch))) {
+      lines.push(`${names} together: green, not landed: one of them went back to its worker; they land one at a time`);
+      return { lines, rest: now.filter((x) => ctx.board().batches.get(x.id).state === 'reported') };
+    }
     for (const m of members) {
       const ahead = turn?.(ctx.board().batches.get(m.batch.id));
       if (!ahead) continue;
@@ -3048,6 +3071,8 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
     checked = null;
     lines.push(green ? `${t.name} moved since the check: checked again on ${short(commit)}, where its work is` : `${t.name} held its work before the tool checked it: checked on ${short(commit)}, where its work is`);
   }
+  const back = cameBack(ctx, batch, lines);
+  if (back) return back;
   const [from, to] = landedRange(ctx.board(), repoDir, batch, commit, greenHere);
   const prot = withMarkers(protection(repoDir, from, to, landSize, protectRules(ctx.board().config)), conflictMarkers(repoDir, from, to), batch);
   const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away, changed: filesIn(repoDir, [[from, to]]) });
@@ -3180,7 +3205,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
   const prot = withMarkers(rangesProtection(tc, own, ctx.board().config.get('land.size'), protectRules(ctx.board().config)), markers, batch);
-  return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, changed: batch.base ? filesIn(tc, own) : null });
+  return cameBack(ctx, batch) ?? finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, changed: batch.base ? filesIn(tc, own) : null });
 }
 
 // work landed or reverted by other batches in the target's checkout since this batch's base is theirs; another batch worked in place leaves no commit of its own to tell apart
@@ -3225,6 +3250,8 @@ function finishOwn(ctx, batch, { auto }) {
     // the answer comes last: a check's output can print another batch's commands
     return { lines: [...(v.red.run.tail ? [cutTail(v.red.run.tail, 1500)] : []), `B${batch.no} back to you: ${v.red.text}`], batch: ctx.board().batches.get(batch.id), back: true };
   }
+  const back = cameBack(ctx, batch);
+  if (back) return back;
   const b = ctx.board();
   ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, run: v.check?.id, auto: !!auto, protect: ownChecks(b, batch), lines: 0, req: b.batchRequirement(batch), result: 'report' }]);
   releaseBatchEnvironment(ctx, batch);
@@ -3243,7 +3270,7 @@ function landPlain(ctx, batch, { auto }) {
     // the answer comes last: a check's output can print another batch's commands
     return { lines: [...(v.red.run.tail ? [cutTail(v.red.run.tail, 1500)] : []), `B${batch.no} back to you: ${v.red.text}`], batch: ctx.board().batches.get(batch.id), back: true };
   }
-  return finishGreen(ctx, batch, { commit: null, v, auto, repoDir: null, prot: { items: [], lines: 0 } });
+  return cameBack(ctx, batch) ?? finishGreen(ctx, batch, { commit: null, v, auto, repoDir: null, prot: { items: [], lines: 0 } });
 }
 
 export function landHere(ctx, cards, { since } = {}) {

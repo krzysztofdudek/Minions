@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, Env, script, wtOf, commitFile, ruledByLead } from './helpers.mjs';
+import { withEnv, script, wtOf, commitFile, ruledByLead } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
@@ -162,7 +162,7 @@ test('product work that went in without the owner\'s words becomes a matter only
   assert.equal(card(e, 1).column, 'ready');
 }));
 
-test('a matter an agent files or one handed over from another board waits for the owner, and a worker\'s report that holds a matter is refused', withEnv({}, (a) => {
+test('a matter an agent files waits for the owner, and a worker\'s report that holds a matter is refused', withEnv({}, (a) => {
   tree(a);
   const wt = wtOf(a.ok(['dispatch', '4']));
   commitFile(wt, 'footer.txt', 'f\n', '4: footer');
@@ -174,17 +174,6 @@ test('a matter an agent files or one handed over from another board waits for th
   assert.equal(card(a, 5).column, 'ideas');
   owner(a, ['accept', '5']);
 
-  const b = new Env({ git: false });
-  try {
-    b.ok(['init', 'the other board', '--intake', 'open', ...words]);
-    const file = path.join(a.base, 'handed.json');
-    a.ok(['send', '5', '--to', file, ...words]);
-    b.ok(['take', file]);
-    assert.equal(card(b, 1).column, 'ideas');
-    owner(b, ['accept', '1']);
-  } finally {
-    fs.rmSync(b.base, { recursive: true, force: true });
-  }
 }));
 
 test('a record written before matters waited replays with its matters accepted as they were', withEnv({}, (e) => {

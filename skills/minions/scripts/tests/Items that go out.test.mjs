@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { withEnv, wtOf, commitFile } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
@@ -68,7 +67,6 @@ test('an item of a matter holds its exact text, the place, whom it goes to and o
   e.ok(['duty', 'add', '5', 'hello', ...TO]);
   refused(e, ['edit', '5', '--for', 'agents', ...words], /card 5 holds what goes out \(O2\), and only a matter/);
   refused(e, ['edit', '4', '--result', 'merge', ...words], /card 4 holds what goes out \(O1\), and only a matter/);
-  refused(e, ['send', '5', '--to', path.join(e.base, 'x.json')], /card 5 holds what is still to go out \(O2\)/);
 }));
 
 test('only the owner\'s words agree an item, for exactly the text he read, and a change of it waits for his yes again', withEnv({}, (e) => {

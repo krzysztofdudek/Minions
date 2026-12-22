@@ -129,7 +129,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 #### `watch`
 
-Console; `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, a batch with no sign of work for `stale` minutes, or a wait the engine cannot move by itself: a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it; each only when `decide` does not send it, so a stop whose question went to the lead and a batch you are to decide about come once; the engine asks him nothing about those), `red` (a gate red on the target), `board` (a card another board reported on), `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed) and `decide` (a matter only the lead decides, which no agent is raised for: a question an agent asked the lead, a batch that used its tries or rounds or that was handed out by hand and went stale, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds past `wait.limit`, a drift entry or a doubt of a review). Under each it prints which reaction he agreed, in the tool's words `the lead acts on it alone` or `the lead tells the owner`, where "the lead" is you, the console; with nothing agreed, the default applies: act alone on `stuck`, `red`, `board`, `delivery` and `decide`, and tell him about `owner`. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover; for a wait of the engine, the line says what ends it); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `board`, read the card it names and act on it as on any card; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, `sync.push`), else tell him, and file a defect for a red CI; on `decide`, decide it by the reading that keeps what exists and run the command the line names (`answer`, `takeover`, `cancel`, `review`, `accept`, `defer`, `drop`, `fine`, `edit --ref`, `repo add`, `drift`, `doubt`, or an `ask` that puts to him what is his). Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console; `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, a batch with no sign of work for `stale` minutes, or a wait the engine cannot move by itself: a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it; each only when `decide` does not send it, so a stop whose question went to the lead and a batch you are to decide about come once; the engine asks him nothing about those), `red` (a gate red on the target), `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed) and `decide` (a matter only the lead decides, which no agent is raised for: a question an agent asked the lead, a batch that used its tries or rounds or that was handed out by hand and went stale, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds past `wait.limit`, a drift entry or a doubt of a review). Under each it prints which reaction he agreed, in the tool's words `the lead acts on it alone` or `the lead tells the owner`, where "the lead" is you, the console; with nothing agreed, the default applies: act alone on `stuck`, `red`, `delivery` and `decide`, and tell him about `owner`. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover; for a wait of the engine, the line says what ends it); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, `sync.push`), else tell him, and file a defect for a red CI; on `decide`, decide it by the reading that keeps what exists and run the command the line names (`answer`, `takeover`, `cancel`, `review`, `accept`, `defer`, `drop`, `fine`, `edit --ref`, `repo add`, `drift`, `doubt`, or an `ask` that puts to him what is his). Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -267,6 +267,8 @@ minions add -
 Console, or a session beside the board. Changes a card. It takes the flags of `add`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card these need the owner's words: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card not accepted (`--after`). An agent's change to an agreed requirement waits as a change above (`C<n>`).
 
 `minions edit <card> [the add flags] [--priority <n>|none] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
+
+On a board that traces its work, a card that changes the product takes no `--title`, `--why`, `--plain`, criteria or `--doc`: name other criteria with `--under`, or change the requirement.
 
 - `--c`: sets the criteria of a card that has none. On a card that has some it is refused and names the two flags below.
 - `--add-c "<criterion>"`: adds one criterion to the list.
@@ -619,6 +621,7 @@ minions answer <Q> --read keeps|against --note "…"
 - `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: no decision is recorded, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 - `--read keeps|against --note "…"`: reads an answer the tool could not compare with the question's default, such as one in another language. `keeps` sends nothing back. `against` prints the line to file what must be undone and holds the batches built under the default. The lead, or his words; never a worker or a reviewer. An answer already read is refused.
+- `--note "…"`: with `--read`, how his words say it: the reason the default holds or falls. Required there.
 - When the question had a default and the answer does not keep it, the tool prints the command to file a defect for what must be undone and holds the batches built under that default.
 
 #### `withdraw`
@@ -1355,30 +1358,6 @@ The platform. What a platform's session start runs to print the board's state. T
 
 - `session-start`: the one hook. It reads the platform's JSON on standard input and prints that platform's JSON.
 - `--platform <…>`: the platform whose envelope it prints.
-
-### Hand cards to another board
-
-#### `send`
-
-Console; the file leaving the machine needs his word: ask him in the chat, and run `send` only after his yes. Writes cards into a handover file for a board on another machine. The tool opens no connection; a person or a script carries the file. Probes stay behind.
-
-```
-minions send <cards> --to <file>
-minions send --results <cards|all> --to <file>
-minions send --back <cards>
-```
-
-- `<cards> --to <file>`: writes the cards into the file `--to` names. Each card that could still be started here is held here, so `dispatch` refuses it. An existing file is overwritten only when it is a handover file.
-- `--results <cards|all> --to <file>`: on the board that took cards, writes their results back, with the cards found while working them. `all` means every card that came from another board. It records nothing.
-- `--back <cards>`: takes the cards back and lifts the hold.
-
-#### `take`
-
-Console. Reads a handover file; use it when a file `send` wrote on another board reaches you. On the receiving board the cards arrive as new cards, which wait in ideas unless a rule lets them in. On the sending board a results file is recorded as said: it shows on the card but satisfies no criterion and moves nothing. A file this board wrote, or that answers another board, is refused: hand it to the board it is meant for.
-
-`minions take <file>`
-
-- `<file>`: the file `send` wrote. Taking the same file twice records nothing the second time.
 
 ### Set up and close
 
