@@ -179,6 +179,8 @@ function sees(box, paths) {
 async function bringUp(place, content, folders, { fromImage, gone, lock }) {
   const dir = fromImage ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-dev-box-')) : null;
   const begun = begunFile(place, content);
+  // from the checkout's own settings the start builds the image as well
+  const limitMs = fromImage ? startMs() : Math.max(startMs(), waitMs());
   fs.writeFileSync(begun, '');
   try {
     const override = [];
@@ -189,10 +191,10 @@ async function bringUp(place, content, folders, { fromImage, gone, lock }) {
     }
     const labels = [[FOLDER, place.folder], [MAIN, place.main], [CONTENT, content]].flatMap(([k, v]) => ['--id-label', `${k}=${v}`]);
     const mounts = folders.flatMap((f) => ['--mount', `type=bind,source=${f},target=${f}`]);
-    const r = await startLimited(['devcontainer', 'up', '--workspace-folder', place.folder, ...override, ...labels, ...mounts], { limitMs: startMs(), gone, of: lock });
+    const r = await startLimited(['devcontainer', 'up', '--workspace-folder', place.folder, ...override, ...labels, ...mounts], { limitMs, gone, of: lock });
     if (r.status !== 0) {
       dropUnfinished(place, content);
-      throw new Error(`the dev container could not be brought up${r.ended === 'limit' ? ` in ${span(startMs())}` : r.error ? `: ${r.error}` : ''}`);
+      throw new Error(`the dev container could not be brought up${r.ended === 'limit' ? ` in ${span(limitMs)}` : r.error ? `: ${r.error}` : ''}`);
     }
     fs.rmSync(begun, { force: true });
   } finally {
