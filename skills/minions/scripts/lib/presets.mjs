@@ -30,30 +30,13 @@ export const REMOVED = { claude: 'claude', codex: 'codex', copilot: 'copilot', c
 
 const T3_LIMIT = "Claude API rate limit reached|You've hit your \\w+ limit";
 
-// what the t3 preset ran before its thread was recorded at the start: T3 printed the thread only when it ended. A board that took
-// the preset then runs the current one, so an agent a restart cuts off can be resumed in its thread
-export const FORMER_T3_CMD = 't3 thread start {repo} - --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title} --wait --json';
-
 export const PRESETS = {
-  t3: {
-    cmd: 'minions _t3-thread {repo} --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title}',
-    output: 't3-json',
-    session: 'remote',
-    limit: T3_LIMIT,
-    bring: true,
-    verified: true,
-    looked: LOOKED,
-    table: T3_TABLE,
-  },
   't3-workflow': {
     cmd: 'minions _t3-workflow {repo} --provider {provider:claudeAgent} --model {model} --option {options} --ref {ref} --title {title} --key minions-{agent}',
     output: 't3-json',
     session: 'remote',
     limit: T3_LIMIT,
     stop: 't3 workflow cancel {run} --reason "stopped by Minions"',
-    bring: true,
-    workflows: true,
-    verified: false,
     looked: LOOKED,
     table: T3_TABLE,
   },

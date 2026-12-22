@@ -54,7 +54,7 @@ test('a requirement hangs under a tag or another requirement, and rules and prun
 
 test('a requirement is proposed, agreed, delivered or pruned', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN]);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN, '--c', '[owner] the tax is right']);
   assert.equal(e.json(['show', '1']).stage, 'proposed');
   assert.match(e.ok(['show', '1']), /^requirement: proposed · /m);
   e.ok(['accept', '1', '--words', 'agreed with the client']);
