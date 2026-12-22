@@ -55,7 +55,7 @@ test('a long answer of the lead to a stopped card is printed whole, in its brief
   card(e, 'one');
   const long = `${'the rows go into the file in the order they were read, '.repeat(30)}and the last word is kept`;
   e.ok(['dispatch', '1']);
-  e.ok(['report', 'B1', '-'], { cwd: e.json(['show', 'B1']).worktree, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which order?' } } }) });
+  e.ok(['report', 'B1', '-'], { cwd: e.json(['show', 'B1']).worktree, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'in which order do the rows go?' } } }) });
   e.ok(['answer', 'Q1', long]);
   assert.ok(e.ok(['brief', 'B1']).includes(long));
   assert.ok(e.ok(['show', '1']).includes(long));
