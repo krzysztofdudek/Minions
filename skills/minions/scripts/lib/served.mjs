@@ -284,13 +284,6 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     placedNames.add(n);
   }
   for (const card of done) {
-    for (const x of broughtCriteria(b, card, along)) {
-      if (hasTest(b, x.owner, x.index) || placed.some((p) => p.owner.id === x.owner.id && p.index === x.index)) continue;
-      const key = criterionKey(x.owner, x.index);
-      refuse(`card ${card.no} brings [run] ${x.index + 1} of requirement ${x.owner.no} ("${x.owner.criteria[x.index].text.slice(0, 80)}"), and no test is named on it: name the tests that prove it under card ${card.no}'s "tests": {"${key}": ["<test>", …]}`);
-    }
-  }
-  for (const card of done) {
     for (const { i } of runCriteria(card)) {
       const at = b.leafAt(card, i);
       const owner = at?.req ?? card;
@@ -300,6 +293,13 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
       if (!earlier.tests.length && !earlier.probes.length) continue;
       const key = criterionKey(card, i);
       refuse(`card ${card.no}: the text of criterion ${key} ("${card.criteria[i].text.slice(0, 80)}") changed, and ${earlierText(earlier)}, named on the earlier text, no longer ${earlier.tests.length + earlier.probes.length > 1 ? 'prove' : 'proves'} it: name a test on the text as it reads now under card ${card.no}'s "tests": {"${key}": ["<test>"]}, or the same one with why it still covers it: {"${key}": [{"test": "<test>", "why": "…"}]}`);
+    }
+  }
+  for (const card of done) {
+    for (const x of broughtCriteria(b, card, along)) {
+      if (hasTest(b, x.owner, x.index) || placed.some((p) => p.owner.id === x.owner.id && p.index === x.index)) continue;
+      const key = criterionKey(x.owner, x.index);
+      refuse(`card ${card.no} brings [run] ${x.index + 1} of requirement ${x.owner.no} ("${x.owner.criteria[x.index].text.slice(0, 80)}"), and no test is named on it: name the tests that prove it under card ${card.no}'s "tests": {"${key}": ["<test>", …]}`);
     }
   }
   const served = new Set(done.flatMap((c) => servedOf(b, c).requirements.map((x) => x.requirement)));

@@ -156,8 +156,8 @@ function ordered(e) {
   e.older(['add', 'the cancel line', '--from', '3', '--c', '[see] ok', '--plain', 'The credit note cancels.', ...words]);
   e.older(['add', 'the receipt line', '--from', '4', '--c', '[see] ok', '--plain', 'The receipt shows its line.', ...words]);
   e.older(['add', 'the menu line', '--from', '5', '--c', '[see] ok', '--plain', 'The menu shows its line.', ...words]);
-  e.ok(['edit', '2', '--plain', 'Every invoice shows its tax in euro.', '--with', '6', ...words]);
-  e.ok(['edit', '3', '--plain', 'Credit notes cancel an invoice in full.', '--with', '7', ...words]);
+  e.ok(['edit', '2', '--plain', 'Every invoice shows its tax in euro.', '--add-c', '[run] the tax is in euro', '--with', '6', ...words]);
+  e.ok(['edit', '3', '--plain', 'Credit notes cancel an invoice in full.', '--add-c', '[run] cancelled in full', '--with', '7', ...words]);
   const cutSource = /^(C\d+) proposed/m.exec(e.ok(['edit', '4', '--plain', 'Receipts come out in full.']))[1];
   e.ok(['change', 'drop', cutSource, '--why', 'receipts are out for now', '--words', 'nie']);
   const cutOwner = /^(C\d+) proposed/m.exec(e.ok(['edit', '5', '--plain', 'The menu opens at nine.']))[1];

@@ -171,8 +171,7 @@ test('a delivered requirement made stale by a change above and agreed again with
   assert.match(e.ok(['show', '2']), /^requirement: delivered · its own criteria proven on the target on /m);
 
   e.ok(['edit', '1', '--plain', 'Every invoice adds up again.', '--words', 'back to invoices']);
-  e.ok(['edit', '2', '--replace-c', '[owner] the total is right with taxes']);
-  e.ok(['accept', '2', '--words', 'agreed with taxes']);
+  e.ok(['edit', '2', '--replace-c', '[owner] the total is right with taxes', '--words', 'agreed with taxes']);
   assert.match(e.ok(['show', '2']), /^agreed · /m, 'a new text agreed again waits for a new tick');
   e.ok(['tick', '2', '--words', 'checked again']);
   assert.match(e.ok(['show', '2']), /^delivered · /m);

@@ -204,7 +204,7 @@ test('a landing that adds a test named on no criterion is not refused, and no ev
   e.ok(['land', batch]);
   const after = e.events().slice(before);
   assert.deepEqual(after.filter((x) => x.do === 'outside.taken' || x.do === 'outside.take' || x.do === 'criterion.tests'), []);
-  assert.equal(e.events().filter((x) => x.do === 'batch.land').at(-1).served?.[idOf(e, 'the footer')]?.tests?.length ?? 0, 0);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.land').at(-1).served[idOf(e, 'the footer')].tests.map((x) => x.tests), [['tax']], 'only the test named on the criterion the landing brings');
 }));
 
 test('no command yields a standing probe: a probe of a done card is run by no gate or landing and holds nothing, and retiring it takes no words', withEnv({}, (e) => {
