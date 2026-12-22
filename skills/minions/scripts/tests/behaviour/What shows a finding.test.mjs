@@ -102,7 +102,7 @@ test('a test the reviewer wrote into the checkout, or a commit made there after 
   refused(e, judge, { probe: 'node -e "process.exit(1)"' }, /the checkout stands at [0-9a-f]{7}, not at [0-9a-f]{7}, which this review judges/);
 }));
 
-test('a verdict that names a script of the board\'s folder is refused with the forms that work, whether its finding blocks or not', withEnv({}, (e) => {
+test("a verdict that names a script of the board's folder is refused with the forms that work, whether its finding blocks or not", withEnv({}, (e) => {
   const { judge } = board(e);
   const file = path.join(e.dir, '.minions', 'probes', 'V1', 'is it safe.mjs');
   fs.mkdirSync(path.dirname(file), { recursive: true });

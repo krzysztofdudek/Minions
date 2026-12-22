@@ -10,7 +10,7 @@ function cutAndFinish(e, req, card) {
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
 }
 
-test('a requirement\'s [run] criterion is proven only by the results named on it: a green run of the whole suite does not deliver it, the named result does once it passes on the target', withEnv({}, (e) => {
+test("a requirement's [run] criterion is proven only by the results named on it: a green run of the whole suite does not deliver it, the named result does once it passes on the target", withEnv({}, (e) => {
   const whole = script(e, 'suite.mjs', 'process.exit(0)\n');
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${whole}`]);
   listsResults(e);
