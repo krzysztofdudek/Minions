@@ -408,13 +408,13 @@ function waitingItems(b, batch, cards) {
 
 const CODE_LINES_CHARS = 1784;
 
-function codeLines(ctx, b, cards, reads) {
+function codeLines(ctx, b, cards) {
   const reqs = [...new Map(cards.flatMap((c) => b.requirementsOf(c)).map((r) => [r.id, r])).values()].sort((x, y) => x.no - y.no);
   const dl = deadlineOf(LINES_WAIT_MS);
   const budget = { left: CODE_LINES_CHARS };
   const out = [];
   for (const r of reqs) {
-    const lines = briefCodeLines(ctx, r, dl, reads);
+    const lines = briefCodeLines(ctx, r, dl);
     const size = lines.reduce((n, l) => n + l.length + 1, 0);
     if (size <= budget.left) {
       budget.left -= size;
@@ -424,7 +424,7 @@ function codeLines(ctx, b, cards, reads) {
   return out;
 }
 
-export function workerBrief(ctx, batch, { reads = true } = {}) {
+export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
@@ -512,7 +512,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Rules as your change will make them', comingRules(b, cards));
   section(out, 'Texts of the requirements your change changes', changeTexts(b, cards));
-  section(out, 'Where the code of your requirements is today', codeLines(ctx, b, cards, reads));
+  section(out, 'Where the code of your requirements is today', codeLines(ctx, b, cards));
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
@@ -864,7 +864,7 @@ function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<o
 }
 
 export function brief(ctx, ent, opts = {}) {
-  if (ent.kind_ === 'batch') return workerBrief(ctx, ent, opts);
+  if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
   if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);
   throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches and reviews`, ctx.cmd('list batches'));
 }

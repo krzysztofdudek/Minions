@@ -918,12 +918,13 @@ export function carryPass(root, { parent = null, log = () => {} } = {}) {
   if (engineDriver(root)) return false;
   let release;
   try {
-    release = dirLock(path.join(root, '.minions', 'local', 'carry.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+    release = dirLock(carryLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
   } catch (e) {
     if (e instanceof LockHeld) return true;
     throw e;
   }
   try {
+    writeJson(path.join(carryLockDir(root), 'holder.json'), { pid: process.pid, parent });
     const ctx = engineCtx(root);
     const t = new Tick(ctx);
     if (t.b.engine.on || t.b.paused) return false;
@@ -975,6 +976,17 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
+const carryLockDir = (root) => path.join(root, '.minions', 'local', 'carry.lock');
+
+// The process of a hub that is gone which still ends its step on a board: its engine, or its pass that pushes landed work. Each ends by itself.
+export function stillEnding(root, hubPid) {
+  const d = engineDriver(root);
+  if (d && (d.parent === hubPid || orphaned(d))) return d.pid;
+  const pid = lockHolder(carryLockDir(root));
+  const c = readJson(path.join(carryLockDir(root), 'holder.json'), null);
+  return pid && c?.pid === pid && (c.parent === hubPid || orphaned(c)) && pidAlive(pid) ? pid : null;
+}
+
 export { BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 
 // Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
@@ -1003,13 +1015,13 @@ export function orphaned(d) {
 }
 
 export function driverText(d) {
-  if (orphaned(d)) return `the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid})`;
-  const who = d.via === 'hub' ? 'the hub' : d.via === 'serve' ? 'a server' : 'an engine';
+  if (orphaned(d)) return `the engine of a stopped hub (pid ${d.pid})`;
+  const who = d.via === 'hub' ? 'the hub' : 'an engine';
   return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
 }
 
 // a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
-// an engine whose server or hub is gone stops after its current step: wait for it too
+// an engine whose hub is gone stops after its current step: wait for it too
 function takeEngineLock(root, parent, log) {
   const end = realMs() + OWNERLESS_MS + 5000;
   let said = null;
@@ -1023,7 +1035,7 @@ function takeEngineLock(root, parent, log) {
       if (d && !orphaned(d)) return null;
       if (d && said !== d.pid) {
         said = d.pid;
-        log(`waiting for the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid}) to end`);
+        log(`waiting for the engine of a stopped hub (pid ${d.pid}) to end`);
       }
       if (!d && realMs() > end) return null;
     }
@@ -1175,7 +1187,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
 export async function cmdEngineLoop(ctx) {
   // glibc read it when this process started; the checks and agents the engine starts do not get it
   delete process.env[ARENAS];
-  // the hub or server that reads this output may be gone: the engine still ends its step and lets go of its lock
+  // the hub that reads this output may be gone: the engine still ends its step and lets go of its lock
   for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   const root = ctx.root;
   const once = ctx.args.bool('once');
@@ -1192,11 +1204,6 @@ export async function cmdEngineLoop(ctx) {
 
 export function elsewhereText(machine) {
   return `the engine of this shared board runs on ${machine}: this machine does not drive it; the session that leads the board moves it here (engine on)`;
-}
-
-export function serverRecord(ctx) {
-  const s = readJson(ctx.local('server.json'), null);
-  return s && pidAlive(s.pid) ? s : null;
 }
 
 function repoKeys(b) {

@@ -463,8 +463,6 @@ export function cmdDoctor(ctx) {
       if (ours && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
     }
   }
-  const server = readJson(ctx.local('server.json'), null);
-  if (server && !pidAlive(server.pid)) lines.push(`a server is recorded as running (pid ${server.pid}) but its process is gone`);
   for (const a of b.agents.values()) if (a.state === 'running' && !pidAlive(a.pid)) lines.push(`A${a.no} is recorded as running but its process is gone`);
   for (const r of b.runs.values()) if (r.state === 'running' && !pidAlive(r.pid)) lines.push(`R${r.no} is recorded as running but its process is gone`);
   for (const c of b.cards.values()) if (twoCarriers(b, c)) lines.push(`${twoCarriersText(b, c)}: one of them lets it go (${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)})`);

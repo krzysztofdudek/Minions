@@ -1,21 +1,17 @@
-import { compareNos } from './ids.mjs';
 import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { runnerOf, removedRunnerLine } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
-import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
+import { budgetUse, budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
 import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
-import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, onceRulingsAbout } from './views.mjs';
-import { reachText, acceptReason } from './cmd-board.mjs';
+import { ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos } from './views.mjs';
+import { reachText } from './cmd-board.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { holderLine } from './waits.mjs';
-import { criterionText } from './input.mjs';
-import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
-import { pidAlive, plural, short, Refusal } from './util.mjs';
+import { pidAlive, plural, short } from './util.mjs';
 import { clockMs, clockNow } from './clock.mjs';
-import { cardRules, tagRules, rulesView } from './worktree.mjs';
+import { rulesView } from './worktree.mjs';
 import { shutText } from './windows.mjs';
 import { RED_LANDINGS } from './health.mjs';
 
@@ -38,7 +34,7 @@ export function handedList(ctx) {
 
 export function boardLead(ctx) {
   const b = ctx.board();
-  if (b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
+  if (b.engine.on && (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
   const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && clockMs() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
@@ -171,7 +167,7 @@ export function engineStatus(ctx) {
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (removedRunnerLine(ctx)) why = removedRunnerLine(ctx);
   else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
-  else if (!serverRecord(ctx) && !engineDriver(ctx.root)) why = `no server runs the engine: ${ctx.m} serve, or ${ctx.m} hub`;
+  else if (!engineDriver(ctx.root)) why = `no hub runs the engine: ${ctx.m} hub`;
   else if (holds(b).some((h) => h.stops)) why = holds(b).find((h) => h.stops).line(clock);
   else if (x) why = `the daily budget of ${x} is used`;
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
@@ -200,7 +196,7 @@ export function standsOn(ctx) {
   const m = ctx.m;
   const agents = running(b).length;
   const elsewhere = drivenElsewhere(b, ctx.env);
-  const driven = !!(serverRecord(ctx) || engineDriver(ctx.root));
+  const driven = !!engineDriver(ctx.root);
   const left = enginePlan(ctx, { gated: false }).some((p) => !p.waits || p.waits === 'a free slot');
   const credit = creditOut(b);
   const budget = budgetReached(b);
@@ -411,16 +407,10 @@ function today(b) {
   return { landed, cards: [...cards].filter((id) => { const c = b.cards.get(id); return c && b.column(c) === 'done'; }).length, red };
 }
 
-// The rules, what changed in them and what changed since a page's moment: the parts of the state that depend on the moment.
-export function liveSince(ctx) {
-  const b = ctx.board();
-  const view = rulesView(b);
-  return { rules: rules(b, view), rulesEnded: view.ended, since: sinceSeen(b) };
-}
-
 export function liveState(ctx) {
   const b = ctx.board();
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), ...liveSince(ctx), recordedOnce: recordedOnce(b), today: today(b) };
+  const view = rulesView(b);
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b, view), rulesEnded: view.ended, since: sinceSeen(b), recordedOnce: recordedOnce(b), today: today(b) };
 }
 
 export { budgetUse };
@@ -429,81 +419,4 @@ export function proofOf(b, card) {
   const st = b.cardStatus(card);
   const r = st.items.map((x) => x.detail?.run).find(Boolean);
   return r ? { run: `R${r.no}`, text: runLine(b, r) } : null;
-}
-
-// The Work tree's No tag branch asks for this name: the cards with no tag, which no tag's state holds, so their evidence comes from here.
-const NO_TAG = '~notag';
-
-export function seriesState(ctx, tag) {
-  const b = ctx.board();
-  if (tag === NO_TAG) {
-    const cards = [...b.cards.values()].filter((c) => !c.tags.length).sort(compareNos);
-    return { tag: { tag, title: null, state: null, declared: false, by: null, words: null, done: null, total: null, criteria: [], rules: [], parent: null, ancestors: [] }, reach: [], rows: cardRows(ctx, cards) };
-  }
-  const s = b.series.get(tag);
-  const cards = b.tagCards(tag).sort(compareNos);
-  if (!s && !cards.length) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
-  const p = b.seriesProgress(tag);
-  return {
-    tag: {
-      tag, title: s?.title ?? null, state: b.tagState(tag), declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
-      criteria: (s?.criteria ?? []).map((c, i) => ({ text: criterionText(c), by: c.by, ok: c.by === 'owner' ? s.ticks.has(i) || s.ticks.has('all') : null })),
-      rules: rules(b).filter((d) => d.scope.includes(`tag:${tag}`)),
-      parent: b.tagParent(tag), ancestors: b.tagAncestors(tag),
-    },
-    reach: tagRules(b, tag),
-    rows: cardRows(ctx, cards),
-  };
-}
-
-function cardRows(ctx, cards) {
-  const b = ctx.board();
-  return cards.map((c) => ({
-    ...cardJson(ctx, c), column: b.column(c),
-    landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
-    proof: proofOf(b, c),
-  }));
-}
-
-function cardEvents(b, card) {
-  const batches = new Set([...b.batches.values()].filter((x) => x.cards.includes(card.id)).map((x) => x.id));
-  const rulings = new Set(onceRulingsAbout(b, card).map((d) => d.id));
-  return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
-    || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.reverting', 'batch.unreverting', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
-    || (e.do === 'batch.open' && batches.has(e.id))
-    || (e.do === 'decision' && rulings.has(e.id))
-    || (e.do === 'sift' && e.on === card.id));
-}
-
-export function cardState(ctx, no, { hubbed = false } = {}) {
-  const b = ctx.board();
-  const card = b.cardOf(no);
-  if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
-  const batch = card.batch ? b.batches.get(card.batch) : null;
-  const probes = card.probes.map((id) => b.probes.get(id)).filter(Boolean).map((p) => ({
-    label: `P${p.no}`, cmd: p.cmd, retired: !!p.retired,
-    runs: [...b.runs.values()].filter((r) => r.probe === p.id || r.id === p.run).map((r) => ({ label: `R${r.no}`, exit: r.exit, expect: r.expect, commit: short(r.commit), at: r.at, tampered: r.tampered ?? null })),
-  }));
-  return {
-    card: {
-      ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
-      rank: card.rank, for: card.for ?? null, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
-      holder: holderLine(ctx, card),
-      doc: card.doc ?? null,
-      far: farCards(ctx, card, { hubbed }),
-      linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
-      criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
-      probes,
-      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x), at: x.at, batch: x.batch ? b.label(x.batch) : null })),
-      returns: card.returns.map((r) => ({ words: r.words ?? r.why, why: r.why ?? null, by: r.by ?? null, at: r.at })),
-      history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
-      rules: cardRules(b, card),
-      batch: batch ? {
-        label: `B${batch.no}`, state: batch.state, session: holderName(b, batch) ?? (byHand(b, batch) ? sessionName(batch.by, batch.via) : null), atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null, checks: batch.pr ? b.lastLook(batch)?.gates ?? null : null,
-        runs: [...b.runs.values()].filter((r) => r.batch === batch.id || !!r.group?.includes(batch.id)).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
-        reviews: b.batchReviews(batch).map((r) => ({ label: `V${r.no}`, round: r.round, reviewer: r.reviewer, verdict: r.verdict?.verdict ?? null })),
-        agents: [...b.agents.values()].filter((a) => a.ref === batch.id).map((a) => ({ label: `A${a.no}`, role: a.role, state: a.state, alive: a.state === 'running' && pidAlive(a.pid) })),
-      } : null,
-    },
-  };
 }

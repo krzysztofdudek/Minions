@@ -6,7 +6,7 @@ import { cli, prepare } from './lib/cli.mjs';
 
 // A process that keeps running folds the record again on every change; with V8's defaults each fold's garbage piled up
 // to gigabytes before a collection on a long board. This flag keeps the heap near what is live and gives the rest back when idle.
-const KEEPS_RUNNING = new Set(['serve', 'hub', '_engine']);
+const KEEPS_RUNNING = new Set(['hub', '_engine']);
 
 async function main(argv) {
   const { name, index } = findCommand(argv);

@@ -374,7 +374,7 @@ export function cmdEngine(ctx) {
     return;
   }
   const r = engineOnHere(ctx);
-  ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub or ${ctx.m} serve runs`);
+  ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub runs`);
   if (r.sweptText) ctx.out(r.sweptText);
   if (r.day) ctx.out(r.day);
 }

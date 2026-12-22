@@ -1,6 +1,6 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { drained, localDay, startOfDay } from './util.mjs';
+import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -121,16 +121,8 @@ function ownCopy(v) {
 }
 
 export function fold(events) {
-  return drained(folding(events));
-}
-
-// the fold pauses after every event, so that a thread that must keep answering can fold between the steps; some events take a tenth of a millisecond
-export function* folding(events) {
   const b = new Board();
-  for (const e of events) {
-    b.apply(e);
-    yield;
-  }
+  for (const e of events) b.apply(e);
   b.folding = false;
   settleRepos(b);
   return b;
@@ -305,7 +297,7 @@ export class Board {
     return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
   }
 
-  // The moment what changed counts from (4.1): the start of today on the machine's clock, or the moment a page gives.
+  // The moment what changed counts from (4.1): the start of today on the machine's clock.
   get since() {
     if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
     return this._since;
@@ -314,12 +306,6 @@ export class Board {
   // a board kept for a later round counts its day again, from that round
   reused() {
     this._since = null;
-    this.memo.clear();
-    return this;
-  }
-
-  lookFrom(ms) {
-    this._since = this.sinceAt(ms);
     this.memo.clear();
     return this;
   }
