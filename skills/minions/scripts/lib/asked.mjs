@@ -2,9 +2,9 @@ import { plainProblem, jargonProblem } from './plain.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
 import { actJson, actText } from './optacts.mjs';
 
-export const PARTS_HOW = 'a question to the owner has five parts: the question, ending with one question mark; --context, what he needs to know to answer it; two to four --option "<choice> => <what it leads to>"; --recommend <n> with --because, the option you advise and why; and what happens meanwhile, exactly one of --meanwhile <n> (the work goes on with that option), --blocks <cards or references> (they wait) or --nothing-waits';
+export const PARTS_HOW = 'a question to the owner has five parts: the question, ending with one question mark; --context, what he needs to know to answer it; two to four --option "<choice> => <what it leads to>"; --recommend <n> with --because, the option you advise and why; and what happens meanwhile: --blocks <cards or references> or --tag <tag> (those cards wait), --nothing-waits (the question is about no card), or --meanwhile <n> with --allowed-by "<the owner\'s sentence that lets such work go on>" (the work goes on with that option, and no card waits)';
 
-export const PARTS_TEXT = 'five parts: the question, ending with one question mark; its context, what he needs to know to answer; two to four options, each with what it leads to; the option you recommend and why; and what happens meanwhile: the work goes on with one option, named cards wait, or nothing waits';
+export const PARTS_TEXT = 'five parts: the question, ending with one question mark; its context, what he needs to know to answer; two to four options, each with what it leads to; the option you recommend and why; and what happens meanwhile: the cards it is about wait, it is about no card and nothing waits, or his own sentence lets the work go on with one option';
 
 export function splitOption(raw) {
   if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null, ...(raw.act && typeof raw.act === 'object' ? { act: raw.act } : {}) };
@@ -15,7 +15,7 @@ export function splitOption(raw) {
 }
 
 export function waitsOf(p) {
-  const given = [p.meanwhile != null ? 'option' : null, p.held ? 'held' : null, p.nothing ? 'nothing' : null].filter(Boolean);
+  const given = [p.meanwhile != null ? 'option' : null, p.meanwhile == null && (p.held || p.tag) ? 'held' : null, p.nothing ? 'nothing' : null].filter(Boolean);
   return given;
 }
 
@@ -34,7 +34,7 @@ function jargonParts(p) {
   return found;
 }
 
-export function partsProblem(p) {
+export function partsProblem(p, { waits: asksWaits = true } = {}) {
   const text = String(p.text ?? '').trim();
   const say = (part, problem) => ({ part, problem });
   const jargon = jargonParts(p);
@@ -64,9 +64,10 @@ export function partsProblem(p) {
   if (p.because == null || !String(p.because).trim()) return say('the reason', 'it is missing: --because says why you advise that option');
   const bc = plainProblem(p.because);
   if (bc) return say('the reason', bc);
+  if (!asksWaits) return null;
   const waits = waitsOf(p);
-  if (!waits.length) return say('what happens meanwhile', 'it is not said: give one of --meanwhile <n>, --blocks <cards or references> or --nothing-waits');
-  if (waits.length > 1) return say('what happens meanwhile', 'it is said more than once: give only one of --meanwhile <n>, --blocks <cards or references> or --nothing-waits');
+  if (!waits.length) return say('what happens meanwhile', 'it is not said: give --blocks <cards or references> or --tag <tag>, or --nothing-waits, or --meanwhile <n> with --allowed-by');
+  if (waits.length > 1) return say('what happens meanwhile', 'it is said more than once: the work goes on with --meanwhile <n>, or its cards wait, or it is about no card and nothing waits');
   if (p.meanwhile != null) {
     const m = Number(p.meanwhile);
     if (!Number.isInteger(m) || m < 1 || m > options.length) return say('what happens meanwhile', `--meanwhile is ${p.meanwhile}: name an option from 1 to ${options.length}`);
@@ -85,8 +86,8 @@ export function partsJson(b, q) {
     options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null, act: actJson(b, q.acts?.[i]) })),
     recommend: q.recommend,
     because: q.because,
-    waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null }
-      : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no) }
+    waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null, allowed_by: q.allowed }
+      : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no), ...(b.tagsOf(q).length ? { tag: b.tagsOf(q)[0] } : {}) }
       : q.waits === 'nothing' ? { kind: 'nothing' } : null,
     scope: q.scope ? b.scopeCardNumbers(q.scope) : null,
     look: q.look.map((l) => lookJson(b, l)),
@@ -95,10 +96,10 @@ export function partsJson(b, q) {
 }
 
 export function waitsText(b, q) {
-  if (q.waits === 'option') return `meanwhile the work goes on with option ${q.meanwhile}: ${q.options[q.meanwhile - 1]}`;
+  if (q.waits === 'option') return `meanwhile the work goes on with option ${q.meanwhile}: ${q.options[q.meanwhile - 1]}${q.allowed ? ` · the owner's sentence that lets it: "${q.allowed}"` : ''}`;
   if (q.waits === 'held') {
     const cards = b.heldCards(q).map((c) => c.no);
-    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null].filter(Boolean);
+    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null, ...(cards.length ? [] : b.tagsOf(q).map((t) => `the cards of the tag ${t}`))].filter(Boolean);
     if (!named.length) return 'meanwhile nothing waits';
     return `meanwhile ${named.join(' and ')} wait${cards.length + q.refs.length === 1 ? 's' : ''}`;
   }
@@ -132,10 +133,10 @@ export function askCommand(ctx, p, extra = []) {
   for (const o of opts) parts.push('--option', qt(`${o.choice || '<choice>'} => ${o.leads || '<what it leads to>'}`));
   parts.push('--recommend', p.recommend != null && p.recommend !== '' ? String(p.recommend) : '<n>');
   parts.push('--because', qt(p.because || '<why you advise it>'));
-  if (p.meanwhile != null) parts.push('--meanwhile', String(p.meanwhile));
+  if (p.meanwhile != null) parts.push('--meanwhile', String(p.meanwhile), '--allowed-by', qt(p.allowed || "<the owner's sentence that lets such work go on>"));
   if (p.held) parts.push('--blocks', p.held);
   if (p.nothing) parts.push('--nothing-waits');
-  if (!waitsOf(p).length) parts.push('--meanwhile <n>|--blocks <cards or references>|--nothing-waits');
+  if (!waitsOf(p).length) parts.push('--blocks <cards or references>|--nothing-waits');
   for (const l of p.look ?? []) parts.push('--look', qt(l));
   for (const x of p.actSpecs ?? []) parts.push('--act', qt(x));
   parts.push(...extra);
@@ -145,7 +146,7 @@ export function askCommand(ctx, p, extra = []) {
 export function partsEvent(p) {
   const options = (p.options ?? []).map(splitOption).map((o, i) => (p.acts?.[i] ? { ...o, act: p.acts[i] } : o));
   const meanwhile = p.meanwhile != null && p.meanwhile !== '' ? Number(p.meanwhile) : undefined;
-  const waits = meanwhile != null ? 'option' : p.held ? 'held' : p.nothing ? 'nothing' : undefined;
+  const waits = meanwhile != null ? 'option' : p.held || p.tag ? 'held' : p.nothing ? 'nothing' : undefined;
   return {
     text: p.text,
     context: p.context || undefined,
@@ -154,6 +155,7 @@ export function partsEvent(p) {
     because: p.because || undefined,
     waits,
     meanwhile,
+    allowed: meanwhile != null ? p.allowed : undefined,
     default: meanwhile != null ? options[meanwhile - 1]?.choice : undefined,
     look: p.look?.length ? p.look : undefined,
   };

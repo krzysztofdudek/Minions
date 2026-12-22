@@ -35,10 +35,10 @@ function accepts(q, c) {
   return (q.acts ?? []).some((x) => x?.do === 'accept' && x.cards?.includes(c.id));
 }
 
-// a tick is written up as a question naming its card (--card) or its tag (--tag); everything else as one holding its cards (--blocks)
+// a tick is written up as a question naming its card (--blocks) or its tag (--tag); everything else as one holding its cards (--blocks)
 function writes(q, t) {
   if (t.kind === 'tick') return t.tag ? q.series === t.tag : t.cards.some((c) => q.card === c.id);
-  return q.blocks.some((id) => t.about.some((c) => c.id === id)) || t.about.some((c) => accepts(q, c));
+  return (q.waits !== 'option' && q.blocks.some((id) => t.about.some((c) => c.id === id))) || t.about.some((c) => accepts(q, c));
 }
 
 function ownerQuestionsOn(b, t) {
@@ -115,7 +115,7 @@ export function askLine(ctx, waits, question = '<one question>?', extra = '', ac
 export function tickAsk(ctx, t, look = '') {
   const c = t.cards[0];
   const acts = c ? [`1 tick ${c.no}`, ...(c.kind === 'requirement' ? [] : [`2 return ${c.no}`])] : [`1 tick tag:${t.tag}`];
-  return askLine(ctx, '--nothing-waits', '<one question>?', `${c ? `--card ${c.no}` : `--tag ${t.tag}`}${look}`, acts);
+  return askLine(ctx, c ? `--blocks ${c.no}` : `--tag ${t.tag}`, '<one question>?', look.trim(), acts);
 }
 
 export function thingAsk(ctx, t) {
