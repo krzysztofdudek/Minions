@@ -1139,9 +1139,10 @@ A file is named by its content, so two clones never write one file differently.
 A file leaves the line once everything that names it is older than `sync.keep` days (30): a probe file when its probe was retired that long ago; a picture when it and the end of its card (done or dropped) are that old.
 The log never travels: each run, agent, batch report, review verdict and call of the decision model writes its whole text into `local/log/<day>/` on the machine that made it.
 `show` of a run, an agent or a review prints it there; `show` of a card or a batch lists what the log holds, and on another machine names the machine and the day it goes.
-A day's folder goes whole after `log.days` days (14), once a day, by the hub or by the first command of a day; `show` then says that the log went and after how many days.
+A log goes `log.days` days (14) after it was written: that of a review from its verdict, that of a run or an agent from its end as the record holds it, so every machine names the same day; `show` then says that the log went and after how many days.
+A day's folder goes once every log in it has, once a day, by the hub or by the first command of a day.
 What an open batch still needs (why it came back, its findings, its tries, the failing tests of a red run) is in the record and stays, and so does a picture.
-The log of a run or an agent still at work stays; the thread, the run and the checkout of an agent are taken out of its log into `local/agents/<A>.kept` while its batch, review or lead is open or its checkout stands.
+The log of a run or an agent still at work stays, and the day named for it is at least tomorrow; the thread, the run and the checkout of an agent are taken out of its log into `local/agents/<A>.kept` while its batch, review or lead is open or its checkout stands. A review of a closed batch is not open, and the checkout of a repository this machine's record no longer names is not waited for.
 Sync takes it off after it has taken in the other clones' events.
 Copies already in a clone stay there, and the history of the line keeps the content.
 Sync never touches the working copy of the repository, its index or its branches: no checkout, no pull, no rebase there.

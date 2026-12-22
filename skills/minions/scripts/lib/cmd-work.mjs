@@ -216,11 +216,12 @@ export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
   const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) : agentLogPath(ctx.root, ent);
+  const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.first}.log`);
   let text;
   try {
-    text = readText(file);
-  } catch {
-    const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.first}.log`);
+    if (!at.gone) text = readText(file);
+  } catch {}
+  if (text === undefined) {
     throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine${at.gone ? `: ${goneText(at.days)}` : at.there ? `: it is on ${at.there} until ${at.goes}` : ''}`, ctx.cmd(`show ${ctx.board().label(ent)}`));
   }
   const narrow = (list, textOf) => {
