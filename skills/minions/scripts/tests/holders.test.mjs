@@ -245,3 +245,40 @@ test("the lead's matter on a requirement no card brings the code to names the pr
   assert.match(wait.text, /a card that brings the code to it/);
   assert.match(wait.move, new RegExp(`add .*${bare}`));
 }));
+
+test('a card nobody holds shows in health, in next and on the card with how long and its move, and a card held by an agent or the engine\'s next step shows in none of them as a wait', withEnv({}, async (e) => {
+  setup(e, { worker: SLOW });
+  atOnce(e);
+  add(e, 'behind the vpn', '--c', '[run] it works', '--needs', 'vpn');
+  add(e, 'worked', '--c', '[run] it works', '--area', 'a');
+  assert.equal(holder(e, 2).held, true, 'the engine\'s next step holds it');
+  assert.match(e.ok(['show', '2']), /^held by: the engine: a worker to start on it$/m);
+  assert.doesNotMatch(e.ok(['health', 'waits']), /card 2 /);
+  tick(e);
+  assert.match(e.ok(['show', '2']), /^held by: A1, a worker at work$/m);
+  assert.doesNotMatch(e.ok(['show', '2']), /^waiting for /m);
+  assert.deepEqual(e.json(['health', 'waits']).items.map((w) => w.label), ['1']);
+  assert.doesNotMatch(e.ok(['next']), /card 2 .*nobody/);
+  assert.match(e.ok(['health', 'waits']), /^1 · card 1 \(ready\) waits for a machine that reaches vpn and nobody brings it for .+, since \S+, past wait\.limit → minions reach vpn$/m);
+  assert.match(e.ok(['next']), /card 1 \(ready\) waits for a machine that reaches vpn and nobody brings it for /);
+  assert.match(e.ok(['next']), /minions reach vpn/);
+  assert.match(e.ok(['show', '1']), /^held by: nobody since \S+: it waits for a machine that reaches vpn\nwaiting for (under a minute|\d+ min) → minions reach vpn$/m);
+  const { holder: json } = e.json(['show', '1']);
+  assert.deepEqual([json.held, json.move], [false, 'minions reach vpn']);
+  go(e, 'B1');
+  await settle(e);
+}));
+
+test('a reported batch whose landing is the engine\'s next step is no wait, and with land.auto off its card shows that nobody holds it', withEnv({}, async (e) => {
+  setup(e);
+  atOnce(e);
+  add(e, 'one', '--c', '[run] it works');
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'x\n', 'work');
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(e.ok(['show', '1']), /^held by: nobody since \S+: it waits for someone to land B1, as land\.auto is off\nwaiting for .+ → minions land B1$/m);
+  e.ok(['set', 'land.auto', 'true', '--words', 'by itself again']);
+  assert.match(e.ok(['show', '1']), /^held by: the engine: the landing of B1$/m);
+  assert.deepEqual(e.json(['health', 'waits']).items, []);
+}));
