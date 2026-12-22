@@ -146,14 +146,25 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
   });
 }
 
-// what an edit takes: a card that names requirements gets no text, and naming them takes the text of an older card off it
+// what an edit takes: a card that changes the product gets no text, and on an older one naming requirements takes the text off it
 export function refuseCardText(ctx, card) {
-  const text = textFlags(ctx.args);
-  if (!text.length || (!card.brings && !ctx.args.has('under'))) return;
+  const a = ctx.args;
+  const text = textFlags(a);
+  if (!text.length) return;
+  const named = card.brings || a.has('under');
+  if (!named) {
+    const after = (flag, field) => (a.has(flag) ? a.get(flag) : card[field]);
+    const next = { kind: after('kind', 'kind'), for: after('for', 'for'), result: after('result', 'result') };
+    if (!doorOn(ctx.board()) || next.kind === 'requirement' || isMatter(next)) return;
+  }
   const no = (card.brings ?? []).map((x) => ctx.board().cards.get(x.ref)?.no).find(Boolean) ?? '<requirement>';
-  throw new Refusal(`card ${card.no} ${card.brings ? 'holds' : 'would hold'} no text of its own: it reads as the criteria it names, so it takes no ${[...new Set(text)].map((k) => TEXT_NAMES[k].replace(/^an? /, '')).join(', ')}; ${NONE}`,
-    `do: name other criteria (${ctx.cmd(`edit ${card.no} --under <requirement>.<n>`)}), or change what the requirement says (${ctx.cmd(`edit ${no} --replace-c "<each criterion as it should read>" --with ${card.no}`)})`);
+  const holds = card.brings ? 'holds no text of its own' : named ? 'would hold no text of its own' : 'changes the product, so it holds no text of its own';
+  throw new Refusal(`card ${card.no} ${holds}: it reads as the criteria it names, so it takes no ${[...new Set(text)].map((k) => TEXT_NAMES[k].replace(/^an? /, '')).join(', ')}; ${NONE}`,
+    `do: name ${card.brings ? 'other criteria' : 'what it brings the code to'} (${ctx.cmd(`edit ${card.no} --under <requirement>.<n>`)}), or change what the requirement says (${ctx.cmd(`edit ${no} --replace-c "<each criterion as it should read>" --with ${card.no}`)})`);
 }
+
+// whether a card takes its words from what it names, so that the move that shapes it names criteria
+export const namesOnly = (b, card) => !!card.brings || (doorOn(b) && card.kind !== 'requirement' && !isMatter(card));
 
 export function bringsEdit(ctx, card, set) {
   const b = ctx.board();
@@ -208,4 +219,4 @@ export function unnamedLine(ctx, card) {
 // the add that files work for a requirement, in the form this board takes
 export const cutForm = (b, no = '<requirement>', title = '<title>') => (doorOn(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
 
-export const shapeCmd = (ctx, card) => ctx.cmd(card.brings ? `edit ${card.no} --under <requirement>.<n>` : `edit ${card.no} --c "<criterion>"`);
+export const shapeCmd = (ctx, card) => ctx.cmd(namesOnly(ctx.board(), card) ? `edit ${card.no} --under <requirement>.<n>` : `edit ${card.no} --c "<criterion>"`);

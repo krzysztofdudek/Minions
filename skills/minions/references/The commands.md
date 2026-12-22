@@ -267,6 +267,8 @@ Console, or a session beside the board. Changes a card. It takes the flags of `a
 
 `minions edit <card> [the add flags] [--priority <n>|none] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
 
+On a board that traces its work, a card that changes the product takes no `--title`, `--why`, `--plain`, criteria or `--doc`: name other criteria with `--under`, or change the requirement.
+
 - `--c`: sets the criteria of a card that has none. On a card that has some it is refused and names the two flags below.
 - `--add-c "<criterion>"`: adds one criterion to the list.
 - `--replace-c "<criterion>"`: replaces the whole list; once for each new criterion.
