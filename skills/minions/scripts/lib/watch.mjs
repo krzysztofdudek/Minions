@@ -94,7 +94,13 @@ export const WATCH_EVENTS = [
     tries: 'a batch that used its tries',
   } },
   { name: 'red', waits: { gate: 'a red check on the target' } },
-  { name: 'delivery', waits: { delivery: 'the place the board delivers to, or its CI, not answering or going red' } },
+  { name: 'delivery', waits: {
+    remote: 'the remote the board delivers to not answering',
+    push: 'a push of the target that failed or was refused',
+    held: 'a CI that does not answer',
+    ci: 'a red CI',
+    blind: 'a CI that cannot be followed',
+  } },
   { name: 'decide', waits: {
     stuck: 'a question an agent asked the lead',
     escalated: 'a batch that used its tries or review rounds',

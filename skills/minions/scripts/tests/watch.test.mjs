@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { SCRIPT, track, withEnv } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { WATCH_EVENTS, WATCH_MINUTES, eventCovers } from '../lib/watch.mjs';
+import { WATCH_EVENTS, WATCH_MINUTES, eventCovers, watchEvents } from '../lib/watch.mjs';
 import { MATTERS } from '../lib/matters.mjs';
 import { ENGINE_WAITS } from '../lib/holds.mjs';
 
@@ -92,7 +92,8 @@ test('the watch keeps reporting while the lead works: it ends before an agent ho
 const WAITS = [
   /a question an agent asked the lead/, /work that stands still/, /a batch that used its tries/, /a doubt of a reviewer about a changed test/,
   /work beyond the order/, /something to look at, with a question to the owner/, /a setting or a runner that cannot start/, /a red check/,
-  /the place the board delivers to, or its CI/, /waiting for the owner/,
+  /the remote the board delivers to not answering/, /a push of the target that failed or was refused/,
+  /a CI that does not answer/, /a red CI/, /a CI that cannot be followed/, /waiting for the owner/,
 ];
 const VERDICT = /reaction|agreed|by default|acts on it|tells the owner|\bact\b|\btell\b/;
 
@@ -115,6 +116,25 @@ test('every lead of a board gets the same list of events, on a fresh board and o
   assert.equal(got.code, 0, got.err);
   assert.doesNotMatch(got.out, VERDICT);
   assert.match(e.run(['watch', 'react', 'stuck', 'act', '--words', 'w']).err, /watch takes events or thread, got react/);
+}));
+
+test('the list names every way the delivery place or its CI reaches the lead, a refused or failed push among them', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const push = (repo, state) => ({ do: 'push', repo, remote: 'origin', branch: 'next', target: 'main', commit: 'a'.repeat(40), state });
+  onRecord(e, [
+    { do: 'remote.down', remote: 'origin', said: 'could not resolve host' },
+    push(null, 'refused'),
+    push('site', 'failed'),
+    { do: 'push.held', commit: 'a'.repeat(40), said: 'gh: timeout' },
+    { do: 'ci', commit: 'b'.repeat(40), branch: 'next', state: 'red' },
+    { do: 'ci', repo: 'site', commit: 'b'.repeat(40), branch: 'next', state: 'blind', said: 'gh is missing' },
+  ]);
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  const raised = new Set(watchEvents(ctx).filter((x) => x.event === 'delivery').map((x) => x.key.split(':')[1]));
+  const { waits } = WATCH_EVENTS.find((x) => x.name === 'delivery');
+  assert.deepEqual([...raised].sort(), Object.keys(waits).sort());
+  assert.match(e.ok(['watch', 'events']), /^- delivery · .*a push of the target that failed or was refused/m);
 }));
 
 test('`watch events` prints each event of the watch with what it covers', withEnv({ git: false }, async (e) => {
