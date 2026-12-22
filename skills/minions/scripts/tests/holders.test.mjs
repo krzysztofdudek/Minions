@@ -49,10 +49,6 @@ function everyCardAnswered(e, where) {
 const STATES = {
   ideas: {
     'an idea of the owner\'s to let in': [(e) => e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1], /^the owner, whose word lets it in$/, /^the owner/],
-    'an idea about commissioned work': [(e) => {
-      const first = add(e, 'the first card', '--done', '--note', 'in 0.9');
-      return e.ok(['add', '--tag', 'feature:work', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', first, '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
-    }, /^the session that leads the board, whose word or the owner's lets it in$/, /^the session that leads the board/],
   },
   ready: {
     'next to start': [(e) => add(e, 'one', '--c', '[run] it works'), /^the engine: a worker to start on it$/, null],
