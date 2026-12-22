@@ -24,7 +24,7 @@ function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir 
   fs.writeFileSync(things, inner.map((x) => `${x}\n`).join(''));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   linkTool(dir);
   fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
@@ -140,6 +140,9 @@ test('scripts/test.sh: a dev container whose own Docker does not answer stops th
   assert.equal(fs.existsSync(path.join(e.base, 'ran')), false, 'the tests ran');
 }));
 
+// the file that names the image is made for each run
+const noImage = (up) => up.replace(/ --override-config \S+\/devcontainer\.json/, '');
+
 test('scripts/test.sh: the dev container of a worktree is made with its repository\'s git folder at the same path, so git works in it; a checkout that holds its own is made without', { skip: SKIP }, withEnv({ git: false }, (e) => {
   const repo = path.join(e.base, 'a repo');
   fs.mkdirSync(repo);
@@ -150,11 +153,11 @@ test('scripts/test.sh: the dev container of a worktree is made with its reposito
   const common = fs.realpathSync.native(path.join(repo, '.git'));
   const inWorktree = setup(e, { dir: wt, created: '2999-01-01T00:00:00Z' }).run();
   assert.equal(inWorktree.code, 0, inWorktree.all);
-  assert.deepEqual(inWorktree.ups, [`up --workspace-folder . --mount type=bind,source=${common},target=${common}`]);
+  assert.deepEqual(inWorktree.ups.map(noImage), [`up --workspace-folder . --mount type=bind,source=${common},target=${common}`]);
 
   const own = setup(e, { dir: repo, created: '2000-01-01T00:00:00Z' }).run();
   assert.equal(own.code, 0, own.all);
-  assert.deepEqual(own.ups, ['up --workspace-folder .', 'up --workspace-folder .']);
+  assert.deepEqual(own.ups.map(noImage), ['up --workspace-folder .', 'up --workspace-folder .']);
 }));
 
 test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, (e) => {
@@ -171,7 +174,7 @@ test('scripts/test.sh: the dev container it makes of a worktree holds the board\
   const wt = path.join(e.base, 'worktree');
   git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
   fs.mkdirSync(path.join(wt, 'scripts'));
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(wt, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(wt, 'scripts', f));
   linkTool(wt);
   fs.writeFileSync(path.join(wt, 'a.test.mjs'), '');
 

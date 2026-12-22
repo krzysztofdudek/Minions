@@ -6,6 +6,7 @@ import { withEnv, PATIENCE, until } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, setup, of, settle } from './engine-kit.mjs';
 import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, workers } from './t3-workflow-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('t3-workflow: an agent whose wrapper a restart ended is resumed in the thread the board reads from its run, from the first moment', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
@@ -14,7 +15,7 @@ test('t3-workflow: an agent whose wrapper a restart ended is resumed in the thre
   t.mode('restart work');
   addWork(e);
   e.ok(['_engine', '--once']);
-  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const log = logPath(e.dir, 'A1.log');
   await until('the worker\'s run started', () => fs.existsSync(log) && /"runId"/.test(agentLog(e, 1)));
   const thread = `workflow:run-minions-${writerOf(e)}-A1`;
   const started = of(e, 'agent.start')[0];
@@ -44,7 +45,7 @@ async function twoAtWork(e, t) {
   e.ok(['add', '--tag', 'feature:work', 'make one', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'make two', '--c', 'it works', '--area', 'b', '--words', 'w']);
   e.ok(['_engine', '--once']);
-  await until('both workers\' runs started', () => [1, 2].every((n) => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${n}.log`)) && /"runId"/.test(agentLog(e, n))));
+  await until('both workers\' runs started', () => [1, 2].every((n) => fs.existsSync(logPath(e.dir, `A${n}.log`)) && /"runId"/.test(agentLog(e, n))));
   const agents = of(e, 'agent.start');
   assert.equal(agents.length, 2, 'SETUP: two workers');
   return agents.map((a) => ({ ...a, thread: `workflow:run-minions-${writerOf(e)}-A${a.no}` }));

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo, probeScript, explainFailure, stubDocker, imageOf } from './helpers.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -83,7 +84,7 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   const ev = e.events().find((x) => x.do === 'run');
   assert.deepEqual([ev.commit, ev.exit, ev.dirty, ev.where], [head, 0, false, 'target']);
   assert.match(ev.tail, /all good/);
-  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'runs', 'R1.log'), 'utf8'), /checking/);
+  assert.match(fs.readFileSync(logPath(e.dir, 'R1.log'), 'utf8'), /checking/);
   fs.writeFileSync(path.join(e.dir, 'BROKEN'), 'x');
   const untracked = e.run(['run', 'fast']);
   assert.match(untracked.out, /^R2 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7}$/m);
