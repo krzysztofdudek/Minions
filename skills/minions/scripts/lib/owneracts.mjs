@@ -5,7 +5,7 @@ export const OWNER_ACTS = Object.freeze({
   goal: 'the goal',
   share: 'sharing the record',
   close: 'closing the board',
-  release: 'writing a release, or releasing over a change partly landed',
+  release: 'writing a release, or releasing over what the gate holds on',
   setting: 'a setting of his: sync.push, engine.tags, and where and how work is pushed, delivered and merged',
   idea: 'taking in an idea of a new feature, or a finding an agent filed',
   promise: 'agreeing a change to what a requirement promises, and who may agree one in a branch',
