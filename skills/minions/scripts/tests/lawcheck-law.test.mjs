@@ -38,6 +38,13 @@ const BREACHES = {
   'known-place': ['notes.txt', 'notes left behind\n'],
 };
 
+// what the rule about borders says of every port, contract and side of a repository, changed or not: a file that is gone is in no
+// change, so lawcheck check finds nothing at all, or with --full a warning, when a change takes a side or a contract away
+function bordersOf(cwd) {
+  const tried = lawcheck(cwd, ['try', 'port-has-two-sides', '--json']);
+  return json(tried).runs.flatMap(({ file, findings }) => findings.map(({ message }) => `${file}: ${message}`));
+}
+
 let copy;
 
 function plant(file, text) {
@@ -67,6 +74,7 @@ test('the repository passes its Lawcheck law, and a change that breaks one of it
   const whole = lawcheck(REPO, ['check', '--full', '--base', base, '--json']);
   assert.equal(whole.code, 0, `lawcheck check --full --base ${base} fails on the repository:\n${whole.out}\n${whole.err}`);
   assert.equal(json(whole).result, 'pass');
+  assert.deepEqual(bordersOf(REPO), [], 'a border of the repository lacks a side or its contract');
 
   const breaches = Object.fromEntries(Object.entries(BREACHES).map(([rule, [file, text]]) => [rule, plant(file, text)]));
   for (const [rule, file] of Object.entries(breaches)) {
@@ -77,6 +85,39 @@ test('the repository passes its Lawcheck law, and a change that breaks one of it
   const change = lawcheck(copy, ['check', '--base', 'HEAD', '--json']);
   assert.equal(change.code, 1, `a change with the planted breaches passes:\n${change.out}\n${change.err}`);
   assert.deepEqual(errorsOf(change), Object.entries(breaches).map(([rule, file]) => `${rule} ${file}`).sort());
+});
+
+test('a change that only takes away a side or the contract of a border fails the test of the law, though the check of that change passes', () => {
+  const S = 'skills/minions/scripts';
+  const [port, sim, contract] = [`${S}/lib/record/ports/store.mjs`, `${T}/sim/record/store.mjs`, `${T}/contracts/record/store.test.mjs`];
+  const programs = ['gh', 'world'].map((name) => `${T}/sim/github/${name}.mjs`);
+  const suite = `${T}/contracts/github/github.test.mjs`;
+  const gone = [
+    [[sim], [`${port}: the port record/store has no simulated side ${sim}`]],
+    [[contract], [`${port}: the port record/store has no contract ${contract}`]],
+    [[port], [`${contract}: the port record/store has a contract and does not exist`]],
+    [[suite], programs.map((file) => `${file}: the program github has a simulated side and no contract in ${T}/contracts/github/`)],
+  ];
+  // what another test planted is no part of these changes
+  git(copy, 'clean', '-fdq');
+  assert.deepEqual(bordersOf(copy), []);
+  for (const [files, said] of gone) {
+    const head = git(copy, 'rev-parse', 'HEAD').trim();
+    git(copy, 'rm', '-q', '--', ...files);
+    git(copy, 'commit', '-q', '-m', 'a side goes');
+    assert.equal(lawcheck(copy, ['check', '--base', 'HEAD^', '--json']).code, 0, 'the check of the change sees no file that is gone');
+    assert.deepEqual(bordersOf(copy), said);
+    git(copy, 'reset', '-q', '--hard', head);
+  }
+  for (const file of programs) fs.rmSync(path.join(copy, file));
+  assert.ok(bordersOf(copy).includes(`${suite}: the port github/github has a contract and does not exist`), 'the simulated program is gone');
+  git(copy, 'checkout', '-q', '--', T);
+  const text = fs.readFileSync(path.join(copy, suite), 'utf8');
+  for (const side of ['simulated', 'real']) {
+    plant(suite, text.replaceAll(new RegExp(`^( *test\\(['\`])the ${side} `, 'gm'), '$1some '));
+    assert.deepEqual(bordersOf(copy), [`${suite}: the port github/github has a contract with no test that starts 'the ${side} …'`]);
+  }
+  plant(suite, text);
 });
 
 test('the Lawcheck law fails a change that makes one part of the repository use another it does not use today, and no rule of it calls a model', () => {

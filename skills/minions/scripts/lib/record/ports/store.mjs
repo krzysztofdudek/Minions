@@ -1,16 +1,25 @@
 // What the record of a board needs from the place it is kept in. Texts go in and come out as they are: the store
 // does not know what a file of the record means. A tip names one state of the record, and only the store makes tips.
+// The line is the newest tip and the writes under it, back to the first one.
 //
+// make({ from, changes, lines }) -> the tip of a write made on the tip from, which moves nothing: the record reads as before.
+//                           changes is a Map from path to text, null for a file that goes. lines holds
+//                           { id, person, machine, at, act, words } for each act. null when the store holds no tip from.
+// move(from, to)         -> 'moved' when from was the newest tip, and to is now; the write that made to is then there whole.
+//                           'late' when from is not the newest any more or to is not held: read again and make it again.
+//                           'locked' when another write holds the tip at this moment: the same move can be tried again.
+//                           to may be any tip held, also an earlier one: what was above it leaves the line.
 // read(tip)              -> { tip, files }: the state at that tip, the newest without one; files is a Map from path to text.
 //                           A record nothing was written to has the tip null and no files.
-// write({ from, changes, lines })
-//                        -> { written: true, tip }, or { written: false } when from is no longer the newest tip: then nothing
-//                           is changed, and the caller reads again. changes is a Map from path to text, null for a file that
-//                           goes; all of them are made or none. lines holds { id, person, machine, at, act, words } for each act.
-// lines(after)           -> the lines of the writes after that tip, all of them without one, the oldest write first, each as it
-//                           was given and with the tip its write made. The order is that of the writes, whatever at says.
-// lastVersion(path)      -> { text, lines } of a file that is gone: its last text and the lines of the write that took it away;
-//                           null for a file that stands or never was.
+// lines(after)           -> the lines of the writes after that tip, all of the line without one, the oldest write first, each as
+//                           it was given and with the tip of its write. The order is that of the writes, whatever at says.
+//                           After a tip outside the line: from where the two part.
+// versions(path, most)   -> the writes of the line that changed that path, the newest first and no more than most:
+//                           { tip, text, lines }, with text null where the file went.
 // changedBetween(a, b)   -> the paths whose text differs between two tips, those that came and those that went among them.
-// sweep()                -> takes away what writes that were killed left lying.
-export const STORE = Object.freeze(['read', 'write', 'lines', 'lastVersion', 'changedBetween', 'sweep']);
+// sweep()                -> takes away what belongs to nobody alive: a lock older than the age it is given for locks, and a write
+//                           outside the line that was made, and left the line, longer ago than the age it is given for writes.
+//
+// A write outside the line, made and not moved to or taken off by a move, is held until a sweep takes it: read, lines and
+// changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
+export const STORE = Object.freeze(['make', 'move', 'read', 'lines', 'versions', 'changedBetween', 'sweep']);
