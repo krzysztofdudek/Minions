@@ -146,6 +146,29 @@ test('a landing stopped after the target moved is found again by the commit the 
   assertNoTrace(e.dir, loop);
 }));
 
+test('a revert that only changes the record first records a landing a stop cut off', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  e.ok(['add', 'count the visitors', '--result', 'record', '--c', 'counted', '--area', 'm', '--words', 'w']);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const record = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'done', doc: '12 visitors' } } }));
+  e.ok(['report', 'B1'], { cwd: record });
+  if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'README.md', 'hello from the batch\n', 'Greet the visitor');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt });
+  fs.writeFileSync(path.join(e.dir, 'README.md'), 'not committed\n');
+  assert.match(e.run(['land', 'B2']).all, /B2 green, not landed/);
+  const intended = e.events().filter((x) => x.do === 'batch.landing').at(-1).commit;
+  git(e.dir, 'checkout', '--', 'README.md');
+  git(e.dir, 'merge', '--ff-only', '-q', intended);
+  const out = e.ok(['revert', 'B1', '--why', 'counted wrong']);
+  assert.match(out, /^found a landing of B2 that was not recorded: recorded it$/m);
+  assert.match(out, /^B1 reverted in the record/m);
+  assert.equal(e.json(['show', '2']).column, 'done');
+}));
+
 test('scrub rewrites a landing made with the old marks, and the commit numbered after its card, into commits with none; the record names the new commits', withEnv({}, (e) => {
   const loop = setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);

@@ -291,7 +291,7 @@ export function runWatch(env, project, run, every, now = realMs()) {
   const r = t3(['workflow', 'show', run.runId, '--json'], env);
   const o = parsed(r.out)?.run;
   if (o && typeof o === 'object') return runFields(o);
-  return /was not found/i.test(r.said) ? null : false;
+  return GONE.test(r.said) ? null : false;
 }
 
 // a thread as T3 has it now, from the copy or else from T3's own answer; the same values as runWatch gives
@@ -303,7 +303,7 @@ export function threadWatch(env, project, threadId, every, now = realMs()) {
   const r = t3(['thread', 'show', threadId, '--json'], env);
   const o = parsed(r.out)?.thread;
   if (o && typeof o === 'object') return threadFields(o);
-  return /not found/i.test(r.said) ? null : false;
+  return GONE.test(r.said) ? null : false;
 }
 
 // T3 ends an agent step when the agent ends its turn, also a turn that waits for background work: its thread then wakes and works on

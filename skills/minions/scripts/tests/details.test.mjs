@@ -91,5 +91,5 @@ test('a probe of the batch that fails only after the merge is a landing failure 
   assert.match(out, /B1 back to you: P1 still fails after the merge/);
   const fail = e.events().find((x) => x.do === 'batch.fail');
   assert.equal(fail.kind, 'probe');
-  assert.match(e.ok(['health']), /red landings: 1 · red 0, probe 1, guard 0/);
+  assert.match(e.ok(['health']), /red landings: 1 · red 0, tests 0, probe 1, guard 0/);
 }));
