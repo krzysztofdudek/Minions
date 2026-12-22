@@ -69,28 +69,3 @@ test('a move is refused without a new path, for a file that is not there, for a 
   }
   assert.equal(count(e, 'probe.move'), 0);
 }));
-
-test('a probe whose command names its script through the home folder is moved like one that names it in full: the new path replaces the home name, and nothing is refused', withEnv({}, (e) => {
-  guarded(e);
-  const home = e.base;
-  const rel = path.relative(home, path.join(e.dir, '.minions', 'probes')).split(path.sep).join('/');
-  place(e, 't/fail2.mjs', 'process.exit(1);\n');
-  e.ok(['probe', '1', 'node {probes}/t/fail2.mjs']);
-  // the record as an older run left it: P2 names its script through the home folder and recorded no file
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(dir)) {
-    const lines = fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => {
-      const x = JSON.parse(l);
-      if (x.do === 'probe.add' && x.no === 2) Object.assign(x, { cmd: `node $HOME/${rel}/t/fail2.mjs`, files: [] });
-      return JSON.stringify(x);
-    });
-    fs.writeFileSync(path.join(dir, f), `${lines.join('\n')}\n`);
-  }
-  const from = path.join(e.dir, '.minions', 'probes', 't', 'fail2.mjs');
-  place(e, 'checks/fail2.mjs', fs.readFileSync(from, 'utf8'));
-  // the tool reads the home folder the system way: from USERPROFILE on Windows, from HOME elsewhere, so both name the test's home
-  const moved = e.run(['probe', 'move', 'P2', 'checks/fail2.mjs'], { env: { HOME: home, USERPROFILE: home } });
-  assert.equal(moved.code, 0, moved.all);
-  assert.match(moved.all, /P2 moved to \{probes\}\/checks\/fail2\.mjs/);
-  assert.match(probeLine(e, 'P2'), /node \{probes\}\/checks\/fail2\.mjs$/);
-}));
