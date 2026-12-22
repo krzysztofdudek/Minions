@@ -467,7 +467,7 @@ Anyone. Answers what served a thing and what a change would touch, from the reco
 `minions impact <requirement | card | commit | C<n> | file> [--repo <name>]`
 
 - `<requirement | card | commit | C<n> | file>`: a number names a card or a requirement, `C<n>` a change (one not agreed yet too), then a commit of the repository, then a file. `commit:<sha>` and `file:<path>` say which is meant.
-- As it is: the cards done, the landings and the commits each landing says it brought, the tests named on criteria, and the places (the files those commits changed). A commit gives its cards and the requirements they served; a file the requirements that have it among their places. Places git cannot read (a commit that is gone, a shallow clone, no checkout here, a git that was stopped) are said to be `unread` with the reason, here and in `show`; that is never the same as `none`.
+- As it is: the cards done, the landings and the commits each landing says it brought, the tests named on criteria, and the places (the files those commits changed). A commit gives its cards and the requirements they served; a file the requirements that have it among their places. Places git cannot read (a commit that is gone, a shallow clone, no checkout here, a git that was stopped) are said to be `unread` with the reason, here and in `show`; that is never the same as `none`. `places may be incomplete` names a commit that reached the target before any report, so the record does not say which card it is for.
 - On its way: each change on its way, with what it alters, its cards and how far each went, what its account names, and the files its landed parts touched.
 - `--repo <name>`: the repository a commit or a file belongs to.
 

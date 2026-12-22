@@ -186,10 +186,10 @@ class LineMap {
     for (const x of this.b.batches.values()) {
       if ((x.repo ?? null) !== repo) continue;
       if (!x.landed?.commit) {
-        // work of a batch that never landed, merged by hand
+        // work of a batch that never landed, merged past the board, whose card another batch landed
         for (const [sha, ids] of servesOf(x)) {
-          const done = [...ids].filter((id) => this.b.cards.get(id) && this.b.isDone(this.b.cards.get(id)));
-          if (done.length && this.parents.has(sha) && !this.named.has(sha)) this.named.set(sha, { batch: x, ids: done });
+          const landed = [...ids].filter((id) => this.b.cards.get(id)?.landed);
+          if (landed.length && this.parents.has(sha) && !this.named.has(sha)) this.named.set(sha, { batch: x, ids: landed });
         }
         continue;
       }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, commitFile, wtOf, git, markRunnable } from '../board.mjs';
+import { withEnv, cloneRepo, commitFile, wtOf, git, markRunnable } from '../board.mjs';
 import { KILLED, cutShallow, withGit } from '../places-kit.mjs';
 
 const TAX = `export function taxOf(amount, rate) {
@@ -211,4 +211,43 @@ test('when git is killed while the lines are read, they are unread with the reas
     });
   }
   withGit(['blame'], KILLED, () => assert.match(e.ok(['impact', 'src/money.mjs', '--lines']), /^file src\/money\.mjs on main: its lines are unread, git could not read the commits: git blame gave no answer/m));
+}));
+
+test('on a board that delivers by pull requests the lines of a requirement, and the brief, are read at the target on the remote while the local branch is behind it', withEnv({}, (e) => {
+  board(e);
+  const origin = path.join(e.base, 'origin.git');
+  const forge = path.join(e.base, 'forge');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  cloneRepo(origin, forge);
+  e.ok(['set', 'deliver', 'pr', '--words', 'w']);
+  const merged = (wt) => {
+    git(forge, 'fetch', '-q', e.dir, git(wt, 'branch', '--show-current'));
+    git(forge, 'merge', '-q', '--no-ff', '--no-edit', 'FETCH_HEAD');
+    git(forge, 'push', '-q', 'origin', 'main');
+    git(e.dir, 'fetch', '-q', 'origin');
+  };
+  const work = (no, name, text) => {
+    const wt = wtOf(e.ok(['dispatch', String(no)]));
+    if (git(wt, 'rev-parse', 'HEAD') !== git(e.dir, 'rev-parse', 'origin/main')) git(wt, 'merge', '-q', '--ff-only', 'origin/main');
+    commitFile(wt, name, text, 'A change with no number in its subject');
+    const batch = batchOf(e, no);
+    e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: 'it is there' } } }) });
+    merged(wt);
+    return batch;
+  };
+  const behind = git(e.dir, 'rev-parse', 'main');
+  const card = file(e, 2);
+  e.ok(['cancel', work(card, 'src/fee.mjs', FEE), '--why', 'begun again']);
+  e.ok(['land', work(card, 'src/money.mjs', TAX)]);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), behind);
+  const files = ['src/fee.mjs', 'src/money.mjs'];
+  const map = e.json(['impact', '2', '--lines']);
+  assert.deepEqual(map.files.map((f) => f.file), files, 'also the file of the batch that never landed');
+  assert.match(e.ok(['impact', '2', '--lines']), /^serves it on origin\/main at [0-9a-f]{7}: 9 lines in 2 files$/m);
+  assert.match(e.ok(['impact', 'src/fee.mjs:2']), /^line 2: requirement 2 .* · brought by card \d+ \(B1, which never landed\), commit [0-9a-f]{7}$/m);
+  const next = file(e, 2);
+  e.ok(['dispatch', String(next)]);
+  assert.match(e.ok(['brief', batchOf(e, next)]), /^requirement 2 · invoices show the tax: serves it on origin\/main at [0-9a-f]{7}: 9 lines in 2 files$/m);
 }));
