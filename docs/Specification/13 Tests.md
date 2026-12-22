@@ -14,16 +14,13 @@ A stand-in agent or check whose running is asserted waits for the test's go, and
 `scripts/soak.sh [--runs 50] [--at-once 3] [--cores 4]` runs the whole suite that many times, several at once on few cores, on a copy of the checkout; a run that fails a test or leaves anything in its temporary folder is red.
 Agents are played by small node scripts used as runners; no test calls a model.
 A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `hub`, `hook` and the engine loop start as processes.
-`MINIONS_TEST_PROCESSES=1` starts a process for every command. CI sets it on every run except a push to next, which runs the commands inside the test process; a parity test runs one script both ways and compares output, exit codes and events.
-A test file ends each hub and engine it started when it finishes, whether its tests pass or fail; `scripts/test.sh` then lists any engine or hub that its run started and that is still alive in its dev container, and fails the run.
-A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `serve`, `hub`, `hook` and the engine loop start as processes.
 One pass of the engine (`_engine --once`) ends on its own, so it runs inside too and leaves nothing behind for the next one: no timer, open file, signal handler, moved clock or answer kept in memory. The agents, checks and git it starts are processes, as they are for any engine. A test that asks for what only a process shows, its number in a lock, a kill or its exit, starts the command as a process.
 `MINIONS_TEST_PROCESSES=1` starts a process for every command. CI sets it on every run except a push to next, which runs the commands inside the test process; a parity test runs one script both ways, passes of the engine that start an agent and land its work among its commands, and compares output, exit codes and events.
-A test file ends each server, hub and engine it started when it finishes, whether its tests pass or fail; `scripts/test.sh` then lists any engine or server that its run started and that is still alive in its dev container, and fails the run.
+A test file ends each hub and engine it started when it finishes, whether its tests pass or fail; `scripts/test.sh` then lists any engine or hub that its run started and that is still alive in its dev container, and fails the run.
 Removing a test's folder first ends the agents started in it, including one that is still starting.
 On Linux it also ends every process started with that folder's environment, such as a command a test left running, and no other; a test file told to stop by a signal does the same before it stops.
 `scripts/test.sh` also lists any agent of its own run that is still alive in the dev container and fails the run.
-It knows the engines, servers and agents of its own run by the variable `SUITE_RUN`, which every process of the run inherits: one that another run started, earlier or at the same time in the same container, does not turn it red.
+It knows the engines, hubs and agents of its own run by the variable `SUITE_RUN`, which every process of the run inherits: one that another run started, earlier or at the same time in the same container, does not turn it red.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
 A run by hand is started on a commit whose push run has ended, and whoever starts it reads it and files a defect for what is red.

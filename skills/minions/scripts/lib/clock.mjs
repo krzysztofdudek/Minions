@@ -14,6 +14,11 @@ export function realMs() {
   return Date.now();
 }
 
+// how far a test has moved the clock, so that it can show it gave the time back
+export function clockShift() {
+  return shift;
+}
+
 export const testClock = {
   shift(ms) {
     shift += ms;
