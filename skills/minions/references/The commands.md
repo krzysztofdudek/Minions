@@ -896,7 +896,7 @@ Console. Lands a batch whose checks are green. The tool does it itself after a r
 
 - `<B>`: the batch to land. It is refused when it is not reported or a required review has not passed; the refusal names the move.
 - `--commit <commit>`: with `deliver pr`, names the commit that brought the work after a squash or a rebase. It must hold the batch's change.
-- `--here <cards>`: attaches work that already sits on the target to these cards and lands it at once.
+- `--here <cards>`: attaches work that already sits on the target to these cards, records that its commits serve them, and lands it at once.
 - `--since <commit>`: with `--here`, the base of that work. Default: the newest commit the board knows, the last landing or else the `init` commit.
 
 #### `done`

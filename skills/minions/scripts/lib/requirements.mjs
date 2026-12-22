@@ -9,7 +9,7 @@ import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, counts
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
-import { servesOf } from './traces.mjs';
+import { servesOf, keptCommits } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
@@ -510,11 +510,11 @@ function testsWords(d) {
   return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
 }
 
-// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves, and to each card whose number starts its subject or one of its "; " parts, as commits made before the record kept that say.
+// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves; only for a landing that kept no commits does it belong to each card whose number starts its subject or one of its "; " parts. When git cannot read a commit, `unread` says why.
 export function placesOf(ctx, r, { subjects = true } = {}) {
   const b = ctx.board();
   const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx, new Map(), null, subjects));
-  return { files: p.files, cards: p.cards };
+  return { files: p.files, cards: p.cards, ...(p.unread ? { unread: p.unread, unreadCards: p.unreadCards } : {}) };
 }
 
 // every file of a repository that a requirement has among its places, with the requirements that have it
@@ -555,7 +555,7 @@ function logsOf(ctx, at = new Map(), landing = null, subjects = true) {
     const key = repo ?? null;
     if (!kept.has(key)) {
       const dir = ctx.repoDir(key, { quiet: true });
-      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing, subjects) : null);
+      kept.set(key, filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing, subjects));
     }
     return kept.get(key);
   };
@@ -565,12 +565,19 @@ function placesWith(b, r, delivered, logs) {
   const files = new Set();
   const cards = [];
   const byRepo = new Map();
+  const unreadCards = [];
+  let unread = null;
   for (const repo of new Set(delivered.map((c) => c.repo ?? null))) {
-    const byNo = logs(repo);
-    if (!byNo) continue;
+    const { byNo, lost } = logs(repo);
     const own = new Set();
     for (const c of delivered) {
-      if ((c.repo ?? null) !== repo || !byNo.has(Number(c.no))) continue;
+      if ((c.repo ?? null) !== repo) continue;
+      const why = lost(Number(c.no));
+      if (why) {
+        unread ??= why;
+        unreadCards.push(c.no);
+      }
+      if (!byNo.has(Number(c.no))) continue;
       cards.push(c.no);
       for (const f of byNo.get(Number(c.no))) {
         files.add(f);
@@ -579,38 +586,65 @@ function placesWith(b, r, delivered, logs) {
     }
     byRepo.set(repo, own);
   }
-  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y), byRepo };
+  const byNumber = (x, y) => x - y;
+  return { files: [...files].sort(), cards: cards.sort(byNumber), byRepo, unread, unreadCards: unreadCards.sort(byNumber) };
 }
 
-// the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number
+// the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for the cards of a landing that kept none, those whose subject starts with their number
 function filesByCard(b, repo, dir, branch, landing, subjects = true) {
-  const byNo = subjects ? filesByNumber(dir, branch) : new Map();
   const shas = new Map();
+  // the commits of a landing that the target is meant to hold; earlier reports name ones a rebase or a squash has replaced since
+  const standing = new Map();
+  const bySubject = new Set();
+  const add = (map, no, sha) => {
+    if (!map.has(no)) map.set(no, new Set());
+    map.get(no).add(sha);
+  };
   for (const x of b.batches.values()) {
     if ((x.repo ?? null) !== (repo ?? null)) continue;
     if (x.id !== landing?.id && (!x.landed?.commit || x.reverted)) continue;
+    if (!keptCommits(x)) b.cardsOf(x.cards).forEach((c) => bySubject.add(Number(c.no)));
+    const last = x.landed?.commits ?? [...(x.reports ?? [])].reverse().find((r) => r.commits)?.commits ?? {};
     for (const [sha, ids] of servesOf(x)) {
       for (const id of ids) {
         const c = b.cards.get(id);
         if (!c) continue;
-        if (!shas.has(Number(c.no))) shas.set(Number(c.no), new Set());
-        shas.get(Number(c.no)).add(sha);
+        add(shas, Number(c.no), sha);
+        if (last[id]?.includes(sha)) add(standing, Number(c.no), sha);
       }
     }
   }
-  if (!shas.size) return byNo;
-  const all = [...new Set([...shas.values()].flatMap((x) => [...x]))];
+  const byNo = dir && subjects && bySubject.size ? filesByNumber(dir, branch) : new Map();
+  for (const no of byNo.keys()) if (!bySubject.has(no)) byNo.delete(no);
+  const { files, why } = filesOfCommits(dir, repo, [...new Set([...shas.values()].flatMap((x) => [...x]))]);
+  for (const [no, set] of shas) {
+    const read = [...set].filter((sha) => files.has(sha));
+    if (read.length) byNo.set(no, new Set([...(byNo.get(no) ?? []), ...read.flatMap((sha) => files.get(sha))]));
+  }
+  const lost = (no) => ([...(standing.get(no) ?? [])].some((sha) => !files.has(sha)) ? why : null);
+  return { byNo, lost };
+}
+
+// the files each commit changes, for those git can read, and why it could not read the rest
+function filesOfCommits(dir, repo, all) {
   const files = new Map();
+  if (!dir) return { files, why: `there is no checkout of ${repo ?? 'the repository'} on this machine` };
+  let why = null;
+  const log = (some, flags) => git(dir, ['log', '--no-walk=unsorted', ...flags, '--format=%x1e%H', '--name-only', ...some, '--'], { allowFail: true });
   for (let i = 0; i < all.length; i += 400) {
-    const r = git(dir, ['log', '--no-walk=unsorted', '--ignore-missing', '--format=%x1e%H', '--name-only', ...all.slice(i, i + 400), '--'], { allowFail: true });
+    const some = all.slice(i, i + 400);
+    let r = log(some, []);
+    if (!r.ok) {
+      why ??= (r.err || r.out).split('\n')[0];
+      r = log(some, ['--ignore-missing']);
+    }
     if (!r.ok) continue;
     for (const rec of r.out.split('\x1e').slice(1)) {
       const [sha, ...names] = rec.split('\n');
       files.set(sha.trim(), names.filter(Boolean));
     }
   }
-  for (const [no, set] of shas) byNo.set(no, new Set([...(byNo.get(no) ?? []), ...[...set].flatMap((sha) => files.get(sha) ?? [])]));
-  return byNo;
+  return { files, why };
 }
 
 function filesByNumber(dir, branch) {

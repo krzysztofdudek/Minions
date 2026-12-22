@@ -372,7 +372,8 @@ export function siftSource(ctx, ref) {
 
 export function siftCode(ctx, r) {
   const b = ctx.board();
-  const places = placesOf(ctx, r).files;
+  const { files: places, unread } = placesOf(ctx, r);
+  if (unread) return { read: 0, places: places.length, unread, events: [] };
   const dir = ctx.repoDir(r.repo ?? null, { quiet: true });
   const branch = b.branchOf(r.repo ?? null);
   if (!places.length || !dir || !branch) return { read: 0, places: places.length, events: [] };
@@ -1015,6 +1016,7 @@ export function cmdSift(ctx) {
     const c = ctx.resolve(raw, ['card']);
     if (c.kind === 'requirement' && !c.beyond && !c.argues) {
       const got = siftCode(ctx, c);
+      if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are unread: git could not read its cards' commits: ${got.unread}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
       if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${b.branchOf(c.repo ?? null)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       const nb = ctx.board();

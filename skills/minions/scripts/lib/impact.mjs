@@ -91,7 +91,7 @@ function changesOn(b, r) {
   return [...out].sort((x, y) => x.no - y.no);
 }
 
-function asItIs(ctx, cards, { named = [], places = null, repo = null } = {}) {
+function asItIs(ctx, cards, { named = [], places = null, unread = null, repo = null } = {}) {
   const b = ctx.board();
   const landings = [];
   const commits = new Set();
@@ -106,6 +106,7 @@ function asItIs(ctx, cards, { named = [], places = null, repo = null } = {}) {
     commits: [...commits],
     tests: named,
     places: places ?? filesOf(ctx, repo, [...commits]),
+    ...(unread ? { unread } : {}),
   };
 }
 
@@ -116,7 +117,8 @@ function deliverers(b, r) {
 function ofRequirement(ctx, r) {
   const b = ctx.board();
   const cards = deliverers(b, r);
-  return { what: { kind: 'requirement', no: r.no, title: r.title }, served: [], asItIs: asItIs(ctx, cards, { named: namedOf(r), places: placesOf(ctx, r, RECORD).files, repo: r.repo ?? null }), onItsWay: changesOn(b, r).map((ch) => changeHalf(ctx, ch)) };
+  const own = placesOf(ctx, r, RECORD);
+  return { what: { kind: 'requirement', no: r.no, title: r.title }, served: [], asItIs: asItIs(ctx, cards, { named: namedOf(r), places: own.files, unread: own.unread, repo: r.repo ?? null }), onItsWay: changesOn(b, r).map((ch) => changeHalf(ctx, ch)) };
 }
 
 function ofCard(ctx, c) {
@@ -184,11 +186,12 @@ function ofChange(ctx, ch) {
   const b = ctx.board();
   const reached = [...new Set([...partsOf(ch).map((p) => b.cards.get(p.on)).filter((c) => c?.kind === 'requirement'), ...touchOf(b, ch).requirements])];
   const cards = [...new Set(reached.flatMap((r) => deliverers(b, r)))];
-  const places = [...new Set(reached.flatMap((r) => placesOf(ctx, r, RECORD).files))].sort();
+  const each = reached.map((r) => placesOf(ctx, r, RECORD));
+  const places = [...new Set(each.flatMap((x) => x.files))].sort();
   return {
     what: { kind: 'change', change: changeName(ch), state: changeState(b, ch), summary: ch.summary ?? '' },
     served: reached.map((r) => ({ requirement: r.no, title: r.title })),
-    asItIs: asItIs(ctx, cards, { named: reached.flatMap((r) => namedOf(r).map((x) => ({ on: `requirement ${r.no}`, ...x }))), places, repo: reached[0]?.repo ?? null }),
+    asItIs: asItIs(ctx, cards, { named: reached.flatMap((r) => namedOf(r).map((x) => ({ on: `requirement ${r.no}`, ...x }))), places, unread: each.find((x) => x.unread)?.unread, repo: reached[0]?.repo ?? null }),
     onItsWay: [changeHalf(ctx, ch)],
   };
 }
@@ -250,7 +253,8 @@ export function impactLines(x) {
   out.push(`  landings: ${a.landings.length ? a.landings.map((l) => `${l.batch} at ${String(l.commit).slice(0, 7)} (cards ${l.cards.join(' ')})`).join(' · ') : 'none'}`);
   out.push(`  commits: ${a.commits.length ? list(a.commits.map((s) => s.slice(0, 7))) : 'none'}`);
   out.push(`  named tests: ${a.tests.length ? a.tests.map((t) => `${t.on ? `${t.on} ` : ''}[run] ${t.criterion}: ${t.tests.map((n) => `"${cut(n, 60)}"`).join(', ') || 'none'}`).join(' · ') : 'none'}`);
-  out.push(`  places: ${a.places.length ? list(a.places, 20) : 'none'}`);
+  if (a.unread) out.push(`  places: unread, git could not read the commits: ${a.unread}`);
+  if (a.places.length || !a.unread) out.push(`  ${a.unread ? 'places git could read' : 'places'}: ${a.places.length ? list(a.places, 20) : 'none'}`);
   out.push(`on its way: ${x.onItsWay.length ? plural(x.onItsWay.length, 'change') : 'nothing'}`);
   for (const ch of x.onItsWay) {
     out.push(`  ${ch.change} · ${ch.state}${ch.summary ? ` · ${cut(ch.summary, 80)}` : ''}`);
