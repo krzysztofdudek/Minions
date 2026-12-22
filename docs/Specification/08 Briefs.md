@@ -127,7 +127,7 @@ Then run: minions report B3
 When it is there, the rule on found entries (rule 4, or 3 without the rule on [see] criteria) gains the sentence `Do not file again what stands under Known already: to add to one of those cards that waits in ideas, give the entry "adds_to": <its number> instead; an accepted card takes nothing added.`; on a board that traces its work the first is followed by `Such an entry has a "title", a "plain" line and "beyond": true, or "breaks" with the words it breaks.`; on a board that does not, when a card of the brief came from a requirement, it gains `An entry about a requirement names it: "requirement": <its number>.` Findings of agents that test the whole filed the same remark again under other titles.
 Both sentences stand only when they apply, so the brief's fixed text stays within its budget (8.5).
 
-`Choices that run until the owner answers` lists the open questions that have a default and are about a card of the brief, about a card it came from, or share a ref with one (3.4): the number, the question and the default.
+`Choices that run until the owner answers` lists the questions with a default that are open, or passed on to an open one, and are about a card of the brief or a card it came from (7.2): the number, the question and the default.
 The worker builds on it, and an answer against it sends the work back (7.3).
 
 Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).

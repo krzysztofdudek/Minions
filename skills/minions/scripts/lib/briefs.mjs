@@ -1,3 +1,4 @@
+import { isAbout } from './about.mjs';
 import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
 import { ruleless, rulelessLines } from './news.mjs';
@@ -344,13 +345,14 @@ function leftLines(b, batch) {
 }
 
 function answeredLines(b, batch, f) {
+  const cards = b.cardsOf(batch.active);
   const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
-  const qs = [...b.questions.values()].filter((q) => q.n >= first && q.blocks.some((id) => batch.active.includes(id))).sort((x, y) => x.n - y.n);
-  const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${q.answer.text}"` : 'Not answered yet.'}`);
-  for (const c of b.cardsOf(batch.active)) {
-    if (c.kind === 'defect' && qs.some((q) => q.answer && q.blocks.includes(c.id))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
+  const qs = [...b.questions.values()].filter((q) => q.n >= first && cards.some((c) => isAbout(b, q, c))).sort((x, y) => x.n - y.n);
+  const lines = qs.map((q) => `- card ${cards.filter((c) => isAbout(b, q, c)).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${q.answer.text}"` : 'Not answered yet.'}`);
+  for (const c of cards) {
+    if (c.kind === 'defect' && qs.some((q) => q.answer && isAbout(b, q, c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }
-  lines.push(...landedWaitLines(b, batch, b.cardsOf(batch.active).filter((c) => qs.some((q) => q.blocks.includes(c.id)))));
+  lines.push(...landedWaitLines(b, batch, cards.filter((c) => qs.some((q) => isAbout(b, q, c)))));
   if (committedBeyondTarget(b, batch)) lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
   return lines;
 }

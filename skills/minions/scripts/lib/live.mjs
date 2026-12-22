@@ -1,3 +1,4 @@
+import { cardsHeld } from './about.mjs';
 import { compareNos } from './ids.mjs';
 import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { runnerOf, removedRunnerLine } from './runners.mjs';
@@ -132,7 +133,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
 
 export function heldByOwner(ctx) {
   const b = ctx.board();
-  const holds = (q) => b.leads.has(q.lead) || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
+  const holds = (q) => b.leads.has(q.lead) || cardsHeld(b, q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.ownerQuestions().filter(holds).length, 'question'],
     [b.cardsIn('owner').filter((c) => !b.laterOf(`task:${c.id}`) && [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],

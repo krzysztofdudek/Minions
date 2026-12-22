@@ -1,3 +1,4 @@
+import { answerArgs, cardsHeld } from './about.mjs';
 import { liveAgent, backReason, leftoverMove, handHeld, handHolder, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { roundsUsed, workerTries, staleByHand, reviewStalled, stallText } from './engine.mjs';
 import { consoleThings, missingMove, tickAsk } from './settle.mjs';
@@ -21,9 +22,9 @@ function finished(b, c) {
 
 // a question an agent put to the lead waits while it is open and something it holds is still open
 export function stuckWaits(b, q) {
-  if (!q || q.answer || b.withdrawnOf(q)) return false;
-  const cards = b.heldCards(q);
-  return !cards.length || cards.some((c) => !finished(b, c));
+  if (!q || !b.awaitsAnswer(q)) return false;
+  const cards = cardsHeld(b, q);
+  return !cards.length || q.finished || cards.some((c) => !finished(b, c));
 }
 
 function stuckMatters(ctx, b) {
@@ -36,7 +37,7 @@ function stuckMatters(ctx, b) {
     // a question the decision model read as the owner's is answered in his place only with its write-up for him
     const reading = questionReading(b, q);
     const told = writeUpOwed(b, q) ? ` ${TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ')}` : '';
-    out.push({ kind: 'stuck', key: `stuck:${q.id}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"${reading ? `; the decision model read it as a question to the owner would be read: ${reading.text}` : ''}`, cmd: ctx.cmd(`answer Q${q.no} "<your answer>"${told}`) });
+    out.push({ kind: 'stuck', key: `stuck:${q.id}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"${reading ? `; the decision model read it as a question to the owner would be read: ${reading.text}` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, { text: '<your answer>' })}${told}`) });
   }
   return out;
 }
@@ -116,10 +117,10 @@ function entryMatters(ctx, b) {
     if (x.kind === 'drift') {
       const d = driftEntries(r)[x.entry - 1] ?? { question: '' };
       // the reviewer wrote the entry as a question to the owner: when it is his, it is asked in its own five parts
-      const open = cards.filter((c) => !['done', 'delivered', 'dropped'].includes(b.column(c))).map((c) => c.no).join(',');
-      const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, held: open || null, nothing: !open };
+      const nos = cards.map((c) => c.no).join(',');
+      const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, held: nos || null, nothing: !nos };
       const settle = (how) => ctx.cmd(`drift ${b.label(r)} ${x.entry} ${how} --note "<why, one line>"`);
-      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts, cards.length ? ['--scope', `card:${cards.map((c) => c.no).join(',')}`] : [])}, then ${settle('--asked <Q>')}` });
+      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts, ['--scope', nos ? `card:${nos}` : 'once'])}, then ${settle('--asked <Q>')}` });
       continue;
     }
     const j = r.verdict?.flags?.[x.entry - 1];

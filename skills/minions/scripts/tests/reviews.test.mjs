@@ -155,6 +155,8 @@ test('a drift entry that speaks to agents, or lacks a part, is refused, and noth
     [[entry], /drift entry 1 \("Cards 63 and 75 each changed the changelog: keep …"\) may reach the owner, and the question does not stand: it holds a card or batch number/],
     [['The changelog was rewritten twice: keep both?'], /drift entry 1 \("The changelog was rewritten twice: keep both\?"\) may reach the owner, and the context does not stand: it is missing/],
     [[{ ...entry, question: 'The list of changes was written twice: keep both?', blocks: [1] }], /says what waits: an entry for work beyond the order carries no "meanwhile", no "nothing_waits" and no "blocks"/],
+    [[{ ...entry, question: 'The list of changes was written twice: keep both?', meanwhile: 1 }], /says what waits: an entry for work beyond the order carries no "meanwhile"/],
+    [[{ ...entry, question: 'The list of changes was written twice: keep both?', nothing_waits: true }], /says what waits: an entry for work beyond the order carries no "meanwhile"/],
   ]) {
     inbox(e, 'V1', { findings: [], drift });
     const r = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
@@ -280,11 +282,11 @@ test('a drift entry the lead passes on keeps the option the reviewer names, writ
   const code = codeOf(e.ok(['review', '--debt']));
   inbox(e, 'V1', { findings: [], drift: [{ question: 'Zmieniła się strona logowania, o co nie prosisz: zostawić tę zmianę?', context: 'Ekran logowania dostał nowy układ przy innej pracy.', options: ['zostawić jak jest => nowy układ zostaje', 'cofnąć => ekran wraca do poprzedniego wyglądu'], recommend: 1, because: 'nic się na nim nie zepsuło' }] });
   e.ok(['verdict', 'V1', '--code', code]);
-  const ask = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd.match(/(ask "Zmieniła się.*--nothing-waits --scope card:1), then minions drift V1 1 --asked <Q>/)[1];
+  const ask = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd.match(/(ask "Zmieniła się.*--blocks 1 --scope card:1), then minions drift V1 1 --asked <Q>/)[1];
   assert.match(ask, /--option "zostawić jak jest => nowy układ zostaje"/);
-  e.ok(['ask', '--scope', 'once', 'Zmieniła się strona logowania, o co nie prosisz: zostawić tę zmianę?', '--context', 'Ekran logowania dostał nowy układ przy innej pracy.', '--option', 'zostawić jak jest => nowy układ zostaje', '--option', 'cofnąć => ekran wraca do poprzedniego wyglądu', '--recommend', '1', '--because', 'nic się na nim nie zepsuło', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend']);
+  assert.match(e.ok(ask.match(/"[^"]*"|\S+/g).map((x) => x.replace(/^"|"$/g, ''))), /^Q1 asked to the owner: /m);
   assert.match(e.ok(['drift', 'V1', '1', '--asked', 'Q1', '--note', 'he sees the screen']), /^V1 drift 1 settled: asked the owner as Q1 · he sees the screen$/m);
-  assert.match(e.ok(['list', 'questions']), /o co nie prosisz: zostawić tę zmianę\? · default: zostawić jak jest · drift seen by V1$/m);
+  assert.match(e.ok(['list', 'questions']), /o co nie prosisz: zostawić tę zmianę\? · drift seen by V1$/m);
   assert.match(e.ok(['show', 'V1']), /→ asked the owner as Q1, not answered yet \(V1 drift 1\): he sees the screen$/m);
 }));
 
@@ -300,7 +302,7 @@ test('the lead settles a drift entry with what became of it: left by a ruling th
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /^V1 approve: B1 · 2 drift entries to the lead \(V1 drift 1, V1 drift 2\)$/m);
   const [first] = e.json(['board']).matters.filter((m) => m.kind === 'drift');
   assert.match(first.line, /^V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?"$/);
-  assert.match(first.cmd, /^minions drift V1 1 --left\|--card <n> --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits --scope card:1, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/);
+  assert.match(first.cmd, /^minions drift V1 1 --left\|--card <n> --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--blocks 1 --scope card:1, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/);
   assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
   const before = e.events().length;
   assert.match(e.run(['drift', 'V1', '1', '--note', 'fine']).err, /a drift entry is settled with one of --left, --card, --asked/);

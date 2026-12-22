@@ -1,3 +1,4 @@
+import { isAbout } from './about.mjs';
 import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
 import { cut } from './util.mjs';
@@ -17,10 +18,6 @@ function batchesOf(b, ids) {
   return [...out.values()];
 }
 
-function about(q, set, cards) {
-  return q.blocks.some((id) => set.has(id)) || set.has(q.card) || set.has(q.id) || (q.refs.length > 0 && cards.some((c) => c.refs.some((r) => q.refs.includes(r))));
-}
-
 // a referral ("asked the owner: Q…") and a rewrite only pass the question on; the engine's own withdrawal decides nothing either
 export function decides(a) {
   return !!a && !a.points && !a.rewritten && a.by !== 'engine';
@@ -28,15 +25,14 @@ export function decides(a) {
 
 // the answers that reach these cards without a rule: the owner's stand among the rules, so only the others are printed beside the cards
 export function ruleless(b, cards) {
-  const ids = new Set(cards.map((c) => c.id));
   return [...b.questions.values()]
-    .filter((q) => decides(q.answer) && q.answer.by !== 'owner' && (ids.has(q.card) || b.heldAll(q).some((c) => ids.has(c.id))))
+    .filter((q) => decides(q.answer) && q.answer.by !== 'owner' && cards.some((c) => isAbout(b, q, c)))
     .sort((x, y) => x.answer.n - y.answer.n);
 }
 
 export function rulelessLines(b, cards, qs = ruleless(b, cards)) {
   return qs.map((q) => {
-    const on = cards.filter((c) => q.card === c.id || b.heldAll(q).some((x) => x.id === c.id)).map((c) => c.no);
+    const on = cards.filter((c) => isAbout(b, q, c)).map((c) => c.no);
     const who = `${q.answer.by === 'lead' ? 'the lead' : q.answer.by}${q.answer.who ? `, given by ${q.answer.who}` : ''}`;
     return `- card ${on.join(' ')} · Q${q.no}: "${cut(q.text, 300)}" answered by ${who}: "${q.answer.text}"`;
   });
@@ -81,7 +77,7 @@ export function newsSince(b, ids, since, { ctx = null } = {}) {
   for (const x of batches) for (const id of x.active) set.add(id);
   for (const q of b.questions.values()) {
     const a = q.answer;
-    if (!decides(a) || a.n <= since || !about(q, set, cards)) continue;
+    if (!decides(a) || a.n <= since || !(set.has(q.id) || cards.some((c) => isAbout(b, q, c)))) continue;
     return { kind: 'answer', n: a.n, text: `the answer to Q${q.no}` };
   }
   for (const c of cards) if ((c.editN ?? 0) > since) return { kind: 'edit', n: c.editN, text: `an edit of card ${c.no}` };
@@ -152,7 +148,7 @@ export function toldNews(ctx, batch) {
 
 // the news a resumed worker is told: the answers to the questions its batch stopped on
 export function answersFor(b, batch, since) {
-  const set = new Set(batch.active);
+  const cards = b.cardsOf(batch.active);
   const asked = new Set((batch.lastBack?.questions ?? []));
-  return [...b.questions.values()].filter((q) => decides(q.answer) && q.answer.n > since && (asked.has(q.id) || q.blocks.some((id) => set.has(id)))).sort((x, y) => x.no - y.no);
+  return [...b.questions.values()].filter((q) => decides(q.answer) && q.answer.n > since && (asked.has(q.id) || cards.some((c) => isAbout(b, q, c)))).sort((x, y) => x.no - y.no);
 }

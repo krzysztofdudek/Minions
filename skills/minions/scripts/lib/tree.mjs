@@ -1,3 +1,4 @@
+import { cardsAbout } from './about.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, localDay } from './util.mjs';
 import { ownTested } from './state.mjs';
@@ -140,7 +141,7 @@ export function agentCards(b, a) {
   const lead = b.leads.get(a.ref);
   if (lead) return lead.ref ? agentCards(b, { ref: lead.ref }) : [];
   const q = b.questions.get(a.ref);
-  if (q) return (q.blocks.length || q.refs.length || b.tagsOf(q).length ? b.cardsAbout(q) : []).map((c) => c.id);
+  if (q) return cardsAbout(b, q).map((c) => c.id);
   return b.cards.has(a.ref) ? [a.ref] : [];
 }
 
