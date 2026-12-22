@@ -201,9 +201,10 @@ export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sou
     }
   }
   const files = filesAt(d, at);
-  const code = { measured: !!files };
+  const code = { measured: !!files, unread: null };
   if (files) {
     const claimed = placesNow();
+    code.unread = claimed.unread ?? null;
     for (const f of files.filter((x) => !isTestFile(x)).sort()) {
       if (claimed.has(f) || held.has(`code:${f}`)) continue;
       const near = f.includes('/') ? f.slice(0, f.lastIndexOf('/') + 1) : null;
@@ -287,10 +288,11 @@ export function cmdOutside(ctx) {
     rows = rows.filter((r) => r.branch && String(r.branch.no) === String(c.no));
   }
   const byHandle = new Map(o.entries.map((e) => [e.handle, e]));
-  if (ctx.json) return { rev: o.rev, tests: o.tests, surface: o.surface, totals: totals(o), branches: rows.map((r) => ({ branch: r.branch, counts: r.counts, entries: r.entries.map((h) => entryJson(b, byHandle.get(h))) })) };
+  if (ctx.json) return { rev: o.rev, tests: o.tests, surface: o.surface, ...(o.code.unread ? { code: o.code } : {}), totals: totals(o), branches: rows.map((r) => ({ branch: r.branch, counts: r.counts, entries: r.entries.map((h) => entryJson(b, byHandle.get(h))) })) };
   ctx.out(`not in the tree${o.rev ? ` at ${o.rev.slice(0, 7)}` : ''}: ${countsText(totals(o))}`);
   if (!o.tests.measured) ctx.out(`tests: ${NOT_MEASURED}, no whole run of a check that reads each test's outcome on the target`);
   if (!o.surface.measured) ctx.out(`surface: ${NOT_MEASURED}, ${o.surface.why}`);
+  if (o.code.unread) ctx.out(`code: places of requirements are unread, so a file listed here may be held by one: git could not read their commits: ${o.code.unread}`);
   for (const r of rows) {
     ctx.out(`${branchName(r)}: ${countsText(r.counts)}`);
     for (const h of r.entries.slice(0, first ? Infinity : 8)) {

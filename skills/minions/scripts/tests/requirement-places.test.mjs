@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv, commitFile, git } from './helpers.mjs';
 
 test('a requirement lists the files changed by the commits of the cards that delivered it, and no others', withEnv({}, (e) => {
@@ -22,4 +24,35 @@ test('a requirement lists the files changed by the commits of the cards that del
   assert.match(text, /^  src\/tax\.mjs$/m);
   assert.match(text, /^  src\/total\.mjs$/m);
   assert.doesNotMatch(text, /docs\/notes\.md/);
+}));
+
+// a landing made before the record kept commits: the lists of commits are taken out of the record
+function forgetCommits(dir) {
+  for (const name of fs.readdirSync(dir, { recursive: true })) {
+    const file = path.join(dir, name);
+    if (!file.endsWith('.jsonl')) continue;
+    const lines = fs.readFileSync(file, 'utf8').split('\n').map((line) => {
+      if (!/"do":"batch\.(report|land|landing)"/.test(line)) return line;
+      const x = JSON.parse(line);
+      delete x.commits;
+      return JSON.stringify(x);
+    });
+    fs.writeFileSync(file, lines.join('\n'));
+  }
+}
+
+test('when the places of a card whose landing kept no commits cannot be read, the requirement\'s places are said to be unread, with the reason, and are not shown as none', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
+  e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
+  const since = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'tax.mjs', '1\n', '2: the tax');
+  e.ok(['land', '--here', '2', '--since', since]);
+  e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
+  forgetCommits(path.join(e.dir, '.minions', 'events'));
+  assert.deepEqual(e.json(['show', '1']).places, { files: ['tax.mjs'], cards: [2] });
+  fs.renameSync(path.join(e.dir, '.git'), path.join(e.dir, 'git away'));
+  const places = e.json(['show', '1']).places;
+  assert.match(places.unread, /not a git repository|no checkout/);
+  assert.doesNotMatch(e.ok(['show', '1']), /^places: none yet$/m);
 }));
