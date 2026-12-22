@@ -3042,24 +3042,6 @@ function settleRead(ctx, q, rest) {
   if (!keeps) againstLines(ctx, q, held);
 }
 
-// the lead decides a defect that no command shows: a question that put that to the owner goes back to it, and what the product should do stays his
-function takeBack(ctx, q, rest) {
-  const b = ctx.board();
-  const usage = ctx.cmd(`answer Q${q.no} --take-back --note "<why it is the lead's to decide>"`);
-  if (rest.length) throw new Refusal(`--take-back closes Q${q.no} with no answer of its own; nothing is recorded`, usage);
-  if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
-  if (ctx.who.by !== 'lead') throw new Refusal(`a question is taken back by the lead, not by ${ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  if (!b.takeable(q)) throw new Refusal(`Q${q.no} is not the lead's to take back: only a question a lead asked the owner about a defect no command shows is, until a lead has left it with him as one about the product; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  const note = ctx.args.get('note')?.trim();
-  if (!hasWords(note)) throw new UsageError('--take-back needs --note: why the lead decides it', usage);
-  const told = toldArg(ctx);
-  const owed = told ? null : writeUpOwed(b, q);
-  if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
-  const cards = b.heldCards(q);
-  ctx.append([{ do: 'answer', question: q.id, text: `taken back by the lead: ${note}`, taken_back: true, ...(told ? { told } : {}) }]);
-  ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
-}
-
 function refuseDoubtToOwner(ctx, q, pointed) {
   const b = ctx.board();
   const x = [...b.entries.values()].find((y) => y.kind === 'doubt' && y.outcome?.question === q.id);
@@ -3079,16 +3061,16 @@ function ownerQuestionPointedAt(b, text) {
 export function cmdWithdraw(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
-  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>"');
+  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>" --words "<the owner\'s exact words>"');
   if (!qText) throw new UsageError('withdraw needs the question to withdraw', usage);
   if (rest.length) throw new UsageError('withdraw takes one question', usage);
-  if (a.has('words')) throw new Refusal('withdraw takes no words of his: the console gives the reason with --why; nothing is recorded', usage);
   const q = ctx.resolve(qText, ['question']);
-  if (!ctx.isSession) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (!['lead', 'console'].includes(ctx.who.caller) || ctx.agentHere()) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.caller}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn already: ${withdrawn.why}`, ctx.cmd(`show Q${q.no}`));
   if (q.to !== 'owner') throw new Refusal(`Q${q.no} is asked to the ${q.to}: only a question to the owner is withdrawn here; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  ctx.requireOwner('answer', `withdrawing Q${q.no}`);
   if (!hasWords(a.get('why'))) throw new UsageError('--why needs the reason the question leaves his list', ctx.retry('--why "<why nothing needs his answer>"', { drop: ['why'] }));
   const why = a.get('why').trim();
   ctx.append([{ do: 'withdraw', question: q.id, why }]);
@@ -3102,7 +3084,6 @@ export function cmdAnswer(ctx) {
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
   if (a.has('read')) return settleRead(ctx, q, rest);
-  if (a.bool('take-back')) return takeBack(ctx, q, rest);
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   const withdrawn = ctx.board().withdrawnOf(q);

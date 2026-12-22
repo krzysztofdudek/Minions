@@ -2261,14 +2261,6 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
-  // a question a lead asked the owner about a defect no command showed, in a record from before such a defect was worked by its criteria: a lead may take it back until a call on the defect or on a batch that waits for it leaves it with the owner
-  takeable(q) {
-    if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
-    const first = this.originOf(q).id;
-    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && (l.key?.startsWith('unshown:') || l.key?.startsWith('unheld:')) && waitCards(l).some((id) => q.blocks.includes(id) || q.card === id) && (l.outcome?.made === first || l.outcome?.made === q.id));
-    return calls.some((l) => l.key.startsWith('unshown:')) && !calls.some((l) => l.outcome.product);
-  }
-
   questionsOpen() {
     return [...this.questions.values()].filter((q) => this.awaitsAnswer(q));
   }
@@ -2608,10 +2600,6 @@ export class Board {
 }
 
 const byNo = compareNos;
-
-export function waitCards(l) {
-  return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
-}
 
 // the probes the last report replaces; one that guards a card of the batch counts only while the batch still has that card
 export function twinsOf(batch) {
@@ -4583,7 +4571,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
