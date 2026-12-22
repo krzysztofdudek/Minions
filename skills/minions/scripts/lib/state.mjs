@@ -1127,9 +1127,8 @@ export class Board {
     const under = this.heldUnder(card, cut);
     const states = under.map((c) => ({ card: c, state: this.requirementState(c) }));
     const openUnder = states.filter((x) => !x.state.delivered).map((x) => x.card);
-    const works = cut.filter((c) => c.kind !== 'requirement');
-    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c));
-    const moments = [...states.map((x) => x.state.deliveredAt), ...works.map((c) => this.momentOf(card, c.landed ?? c.done))].filter(Boolean).sort((x, y) => x.n - y.n);
+    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length;
+    const moments = states.map((x) => x.state.deliveredAt).filter(Boolean).sort((x, y) => x.n - y.n);
     const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
     return { cut, done, seen, changed, own, lacks: [], holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
   }
@@ -1224,7 +1223,7 @@ export class Board {
         if (card.kind === 'requirement') {
           const tests = this.testsOf(card, i);
           const named = this.namedTests(card, i);
-          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts) };
+          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts, this.countsAtLanding(card, i, since, counts)) };
           if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, counts) };
           const earlier = namedEarlier(this, card, i);
           if (isNamed(earlier)) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true, earlier };
@@ -1254,6 +1253,15 @@ export class Board {
       return { ...x, ok: false, first: null, once: null, held: since.held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
     });
     return { items, ok: items.length > 0 && items.every((x) => x.ok) };
+  }
+
+  // the check that lands the card which brings a criterion's text into force runs before the write that brings it in, at the very commit that landed
+  countsAtLanding(card, index, since, counts) {
+    const change = card.said?.[index]?.change ? this.changes.get(card.said[index].change) : null;
+    if (change?.inForce?.do !== 'batch.land') return counts;
+    const move = landingMove(this, change.inForce.batch, change.inForce.n);
+    const atLanding = (r) => r.n > since.back && !!r.commit && (r.commit === move.commit || r.commit === move.checked) && since.moves.every((m) => this.heldBy(m, r));
+    return (r) => counts(r) || atLanding(r);
   }
 
   // since when a criterion of a requirement reads as it does: a proof given before proved another text
@@ -1390,8 +1398,8 @@ export class Board {
   }
 
   // a criterion with named tests and tests by command needs both proven
-  ownTestsProof(card, tests, named, counts) {
-    const byName = this.namedProof(card, named, counts);
+  ownTestsProof(card, tests, named, counts, countsNamed = counts) {
+    const byName = this.namedProof(card, named, countsNamed);
     const byCmd = tests.length ? this.testsProof(card, tests, counts) : null;
     const parts = [byName, byCmd].filter(Boolean);
     const ok = parts.every((x) => x.ok);
