@@ -528,18 +528,16 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
 
 // the cards whose criteria someone changed since the batch's last report, each with the latest change
 export function criteriaChanged(batch) {
-  const since = batch.reports.at(-1)?.n ?? 0;
-  const out = new Map();
-  for (const f of batch.fails) if (f.kind === 'criteria' && f.n > since && f.card && batch.active.includes(f.card)) out.set(f.card, f);
-  return out;
+  return changedSince(batch, batch.tally.criteria);
 }
 
 // the cards whose title or why someone changed since the batch's last report, each with the latest change
 export function wordingChanged(batch) {
-  const since = batch.reports.at(-1)?.n ?? 0;
-  const out = new Map();
-  for (const f of batch.fails) if (f.kind === 'wording' && f.n > since && f.card && batch.active.includes(f.card)) out.set(f.card, f);
-  return out;
+  return changedSince(batch, batch.tally.wording);
+}
+
+function changedSince(batch, kept) {
+  return new Map([...kept].filter(([card]) => batch.active.includes(card)));
 }
 
 function reportRefusal(ctx, what) {
@@ -737,12 +735,10 @@ export function reportInFlight(root, batchId) {
 
 function answeredStuck(b, batch) {
   const out = new Map();
-  for (const f of batch.fails) {
-    if (f.kind !== 'question') continue;
-    for (const q of (f.questions ?? []).map((id) => b.questions.get(id))) {
-      if (!q?.answer) continue;
-      for (const id of q.blocks) if (batch.reports.some((r) => r.n < f.n && r.cards?.[id]?.state === 'stuck')) out.set(id, q);
-    }
+  for (const [id, stuck] of batch.tally.askedStuck) {
+    const q = b.questions.get(id);
+    if (!q?.answer) continue;
+    for (const card of q.blocks) if (stuck.has(card)) out.set(card, q);
   }
   return out;
 }
@@ -811,7 +807,7 @@ function reportBatch(ctx, batch, data) {
     notes[area] = text;
   }
   const tip = inGit ? head(wt) : null;
-  const ruled = [...batch.fails].reverse().find((f) => f.kind === 'ruling');
+  const ruled = batch.tally.ruled;
   const ruling = typeof data.ruling === 'string' ? data.ruling.trim() : '';
   if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
     throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
