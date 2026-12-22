@@ -205,6 +205,7 @@ test('a kind of wait the code does not know by name shows in health, in next and
   assert.match(e.ok(['next']), /card 1 \(checking\) waits for .* and nobody brings it/);
   assert.match(e.ok(['show', '1']), /^held by: nobody since \S+: it waits for /m);
   assert.deepEqual(waitMatters(e).map((m) => m.cards.map((c) => c.no)), [[1]]);
+  assert.deepEqual(openQuestions(e), [], 'the owner is asked nothing');
 }));
 
 test('a checking card that waits for a green run of full is held by the open card it is blocked by, and goes to the lead as no wait; once that card is done it waits for nobody', withEnv({}, async (e) => {
