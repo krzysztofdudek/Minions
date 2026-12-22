@@ -54,7 +54,7 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
-const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_engine', '_exec']);
+const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_exec']);
 if (!PROCESSES) await prepareAll();
 
 function setEnv(next) {
@@ -91,6 +91,8 @@ export function runInside(args, { cwd, env, input }) {
   } finally {
     out.restore();
     err.restore();
+    // a process that ends takes its memory with it, and the test may call the tool's functions next in this one
+    forgetProcessCaches();
     setEnv(was.env);
     process.chdir(was.cwd);
   }
@@ -100,6 +102,8 @@ export function runInside(args, { cwd, env, input }) {
 
 export function startsProcess(args) {
   const { name } = findCommand(args);
+  // the engine's loop keeps running, while one pass of it ends by itself
+  if (name === '_engine' && !args.includes('--once')) return true;
   // the lines of a requirement are read by several git processes at once, and their answer is waited for
   return PROCESSES || KEEPS_RUNNING.has(name) || (name === 'impact' && args.includes('--lines'));
 }
@@ -813,13 +817,15 @@ export function beforeTracing(e) {
   }
 }
 
-export function parts({ meanwhile, blocks, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
+export function parts({ meanwhile, blocks, tag, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
   const choices = options ?? [meanwhile ?? 'go on as planned', meanwhile === 'change course' ? 'go on as planned' : 'change course'];
   const flags = ['--context', context];
   for (const c of choices) flags.push('--option', `${c} => the work goes on that way`);
   flags.push('--recommend', '1', '--because', because);
-  if (meanwhile != null) flags.push('--meanwhile', String(choices.indexOf(meanwhile) + 1));
-  else if (blocks != null) flags.push('--blocks', String(blocks));
+  if (meanwhile != null) flags.push('--meanwhile', String(choices.indexOf(meanwhile) + 1), '--allowed-by', 'go on with what you recommend');
+  if (blocks != null) flags.push('--blocks', String(blocks));
+  else if (meanwhile != null) return flags;
+  else if (tag != null) flags.push('--tag', tag);
   else flags.push('--nothing-waits');
   return flags;
 }

@@ -382,7 +382,8 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
 }
 
 const lastSweep = processCache();
-let t3Since = null;
+// T3 is one for every board an engine process looks at, so one time stands for all of them
+const t3Asked = processCache();
 
 // what the sweep last said about the checkouts it keeps, kept on this machine: a restarted engine repeats it only when the set changes
 const saidFile = (root) => localDir(root, 'sweep.json');
@@ -401,8 +402,9 @@ export function sweepDue(root, now = realMs()) {
 export function engineSweep(ctx, now = realMs()) {
   if (!sweepDue(ctx.root, now)) return [];
   lastSweep.set(ctx.root, now);
-  const t3 = t3Since == null || now - t3Since >= T3_EVERY_MS;
-  if (t3) t3Since = now;
+  const asked = t3Asked.get('at');
+  const t3 = asked == null || now - asked >= T3_EVERY_MS;
+  if (t3) t3Asked.set('at', now);
   const r = leftovers(ctx, { t3 });
   const said = [];
   if (r.found) said.push(r.line);
