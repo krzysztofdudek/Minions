@@ -4,7 +4,7 @@ import { withEnv, probeScript } from './helpers.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
-function ask(e, extra, { options = ['take them => they go to work', 'leave them => they wait'], waits = ['--nothing-waits'] } = {}) {
+function ask(e, extra, { options = ['take them => they go to work', 'leave them => they wait'], waits = ['--blocks', 'jira:INV-1'] } = {}) {
   return e.run(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'Two ideas about invoices wait for you.',
     ...options.flatMap((o) => ['--option', o]), '--recommend', '1', '--because', 'customers asked for it', ...waits, ...extra], AGENT);
 }
@@ -87,7 +87,7 @@ test('answer --pick on the command line does the same act; an option with no act
   assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q3(?!\w)/);
   assert.match(e.run(['answer', 'Q1', '--pick', '1', '--words', 'again']).all, /Q1 is answered with option 1 and has no act left to do/);
   ask(e, ['--act', '1 accept 1']);
-  assert.match(e.run(['answer', 'Q4', '--pick', '3', '--words', 'x']).all, /--pick names the option the owner picked: give one from 1 to 2/);
+  assert.match(e.run(['answer', 'Q4', '--pick', '3', '--words', 'x']).all, /--pick names the option picked: give one from 1 to 2/);
 }));
 
 test('an act refused at the pick still records the answer, says plainly what was not done, and leaves a move until it holds', withEnv({ git: false }, async (e) => {
@@ -156,7 +156,7 @@ test('an answer in words whose option asks for an act that already holds is sett
 test('picking the option the work goes on with through an agent does its act; weighty acts are flagged', withEnv({ git: false }, async (e) => {
   board(e);
   e.ok(['set', 'runner.worker.cmd', 'true {prompt}', '--words', 'w']);
-  ask(e, ['--act', '2 accept 1'], { waits: ['--meanwhile', '2'] });
+  ask(e, ['--act', '2 accept 1'], { waits: ['--meanwhile', '2', '--allowed-by', 'go on with what you recommend'] });
   assert.match(e.ok(['answer', 'Q1', 'keep it', '--pick', '2', '--words', 'keep it']), /option 2 accepts “The invoice page”/);
   e.ok(['add', 'invoice list', '--plain', 'The invoice list.', '--c', '[see] it lists them', '--tag', 'invoices', '--words', 'a tag for invoices']);
   assert.equal(ask(e, ['--act', '1 engine on', '--act', '2 put away tag:invoices']).code, 0);

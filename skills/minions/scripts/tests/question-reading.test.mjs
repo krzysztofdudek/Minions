@@ -48,7 +48,7 @@ function board(e, cmd) {
 
 test('with a decision model on, a question to the owner is read once and filed either way, with its reading printed to the agent that asked', withEnv({}, (e) => {
   board(e, script(e, 'model.cjs', MODEL));
-  const hard = e.ok(['ask', '[hard] publish the release notes on the website now?', ...parts({ meanwhile: 'go on as planned' }), '--card', '1']);
+  const hard = e.ok(['ask', '[hard] publish the release notes on the website now?', ...parts({ meanwhile: 'go on as planned' }), '--blocks', '1']);
   assert.match(hard, /^Q1 asked to the owner: /m);
   assert.match(hard, new RegExp(`^sifted, Q1, read for the owner: yours and hard to undo · outward: it goes out or cannot be taken back \\(1,005 tokens; ${NOT_PROOF}\\)$`, 'm'));
   const [first] = sifts(e);
@@ -117,7 +117,7 @@ test('owner and show Q print the reading under each waiting question, the ones t
   assert.match(e.ok(['show', 'Q4']), /^ {2}yours and hard to undo · product: it changes what the product does; the same matter as Q1 Q5 · /m);
 
   e.ok(['answer', 'Q3', 'go on as planned', '--pick', '1', '--words', 'tak']);
-  e.ok(['answer', 'Q1', 'only on paper receipts', '--words', 'tylko na papierowych']);
+  e.ok(['answer', 'Q1', 'only on paper receipts', '--pick', 'none', '--words', 'tylko na papierowych']);
   const stats = e.ok(['stats']);
   assert.match(stats, /^questions read by the decision model: yours and hard to undo 2 \(the owner answered 0 his own way and 1 with the recommended option, 1 open\) · yours and easy to undo 2 \(the owner answered 1 his own way and 0 with the recommended option, 1 open\) · an agent could decide this 1 \(the owner answered 0 his own way and 0 with the recommended option, 1 open\)$/m);
   assert.deepEqual(e.json(['stats']).sift.questions, { hard: { read: 2, ownWay: 0, recommended: 1, open: 1 }, easy: { read: 2, ownWay: 1, recommended: 0, open: 1 }, agent: { read: 1, ownWay: 0, recommended: 0, open: 1 } });
@@ -126,7 +126,7 @@ test('owner and show Q print the reading under each waiting question, the ones t
 test('with no decision model, with one that gives no answer, and for a question outside, ask prints and records what it does without one', withEnv({}, (e) => {
   board(e, null);
   const off = e.ok(['ask', '--scope', 'once', '[hard] publish now?', ...parts({ meanwhile: 'go on as planned' })]);
-  assert.equal(off.trim(), 'Q1 asked to the owner: holds nothing; meanwhile: go on as planned');
+  assert.equal(off.trim(), 'Q1 asked to the owner: holds nothing; meanwhile: go on as planned · the owner\'s sentence that lets it: "go on with what you recommend"');
   assert.equal(sifts(e).length, 0);
   assert.doesNotMatch(e.ok(['owner']), /sifted/);
   assert.doesNotMatch(e.ok(['show', 'Q1']), /sifted/);
@@ -142,7 +142,7 @@ test('with no decision model, with one that gives no answer, and for a question 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
   const before = e.events().length;
   const failed = e.ok(['ask', '--scope', 'once', '[hard] publish today?', ...parts({ meanwhile: 'go on as planned' })]);
-  assert.equal(failed.trim(), 'Q4 asked to the owner: holds nothing; meanwhile: go on as planned');
+  assert.equal(failed.trim(), 'Q4 asked to the owner: holds nothing; meanwhile: go on as planned · the owner\'s sentence that lets it: "go on with what you recommend"');
   const added = e.events().slice(before);
   assert.deepEqual(added.map((x) => x.do), ['question', 'sift'], 'the question and its own sift event, nothing else');
   assert.equal(added[1].task, 'question');
@@ -187,7 +187,7 @@ test('with a decision model on, a question to the owner a stranger could not fol
   board(e, script(e, 'model.cjs', STRANGER));
   e.ok(['add', 'receipts print', '--c', '[see] it prints', '--words', 'make it']);
   const before = e.events().length;
-  const first = e.run(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  const first = e.run(['ask', 'show the total on the receipt?', ...murky({ blocks: '1' })]);
   assert.equal(first.code, 1);
   assert.match(first.err, /the decision model read the context, the reason of this question to the owner as not understandable to a person who has read nothing of the project: say in them what each thing is/);
   assert.match(first.err, /This is refusal 1 of 2 for card 1: the third reading like this files the question marked as hard to follow for him; only the decision model's reading is recorded/);
@@ -201,27 +201,27 @@ test('with a decision model on, a question to the owner a stranger could not fol
   assert.match(req.questions.clear_option_1.instructions, /"go on as planned => the work goes on that way"/);
   assert.deepEqual(Object.keys(req.questions.clear_reason.criteria), ['yes', 'no']);
 
-  assert.match(e.run(['ask', 'show the total on the receipt?', ...murky({ context: 'It works as planned.' }), '--card', '1']).err, /read the reason of this question .* say in it what each thing is.* This is refusal 2 of 2 for card 1/s);
+  assert.match(e.run(['ask', 'show the total on the receipt?', ...murky({ context: 'It works as planned.', blocks: '1' })]).err, /read the reason of this question .* say in it what each thing is.* This is refusal 2 of 2 for card 1/s);
   assert.equal(e.json(['list', 'questions', '--all']).questions.length, 0);
-  const third = e.ok(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  const third = e.ok(['ask', 'show the total on the receipt?', ...murky({ blocks: '1' })]);
   assert.match(third, /^Q1 asked to the owner: /m);
   assert.match(third, /^filed marked as hard to follow: the decision model read the context, the reason as not understandable to a person who has read nothing, for the third time on card 1; the owner sees the mark$/m);
   assert.match(third, /^sifted, Q1, read for the owner: yours and easy to undo · product: it changes what the product does \(1,005 tokens; /m);
   const q1 = e.events().find((x) => x.do === 'question' && x.no === 1);
   assert.deepEqual([q1.refused, q1.unclear], [2, ['the context', 'the reason']]);
   const mark = 'hard to follow: after three tries, the decision model still read the context, the reason as not understandable to a person who has read nothing of the board';
-  assert.match(e.ok(['owner']), new RegExp(`^1\\. [^\\n]*asked as Q1: [^\\n]*\\n(?: {3}[^\\n]*\\n)*? {3}${mark}$`, 'm'));
+  assert.match(e.ok(['owner']), new RegExp(`^1\\. [^\\n]*Q1: [^\\n]*\\n(?: {3}[^\\n]*\\n)*? {3}${mark}$`, 'm'));
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.label === 'Q1').unclear, ['the context', 'the reason']);
   assert.match(e.ok(['show', 'Q1']), new RegExp(`^${mark}$`, 'm'));
   assert.deepEqual(e.json(['show', 'Q1']).unclear, ['the context', 'the reason']);
 
-  assert.match(e.run(['ask', 'print the total in bold?', ...murky(), '--card', '1']).err, /This is refusal 1 of 2 for card 1/, 'a question filed for the card starts its count again');
-  const rewritten = e.ok(['ask', 'print the total in bold?', ...parts({ meanwhile: 'go on as planned' }), '--card', '1']);
+  assert.match(e.run(['ask', 'print the total in bold?', ...murky({ blocks: '1' })]).err, /This is refusal 1 of 2 for card 1/, 'a question filed for the card starts its count again');
+  const rewritten = e.ok(['ask', 'print the total in bold?', ...parts({ meanwhile: 'go on as planned' }), '--blocks', '1']);
   assert.doesNotMatch(rewritten, /hard to follow/);
   const q2 = e.events().find((x) => x.do === 'question' && x.no === 2);
   assert.deepEqual([q2.refused, q2.unclear], [1, undefined]);
   assert.doesNotMatch(e.ok(['show', 'Q2']), /hard to follow/);
-  assert.match(e.run(['ask', 'print the receipt twice?', ...murky(), '--card', '2']).err, /This is refusal 1 of 2 for card 2/, 'another card counts on its own');
+  assert.match(e.run(['ask', 'print the receipt twice?', ...murky({ blocks: '2' })]).err, /This is refusal 1 of 2 for card 2/, 'another card counts on its own');
   assert.match(e.run(['ask', '--scope', 'once', 'print the receipt twice?', ...murky()]).err, /This is refusal 1 of 2 for your questions to him that name no card/);
 
   assert.match(e.ok(['stats']), /^questions to the owner read as a stranger would: refused 5 · rewritten after a refusal and filed 1 · filed marked as hard to follow 1$/m);
@@ -231,7 +231,7 @@ test('with a decision model on, a question to the owner a stranger could not fol
 
 test('with a decision model that does not read the parts, a question a stranger could not follow is filed as without the reading', withEnv({}, (e) => {
   board(e, script(e, 'model.cjs', MODEL));
-  const out = e.ok(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  const out = e.ok(['ask', 'show the total on the receipt?', ...murky({ blocks: '1' })]);
   assert.match(out, /^Q1 asked to the owner: /m);
   assert.doesNotMatch(out, /hard to follow/);
   const q = e.events().find((x) => x.do === 'question');

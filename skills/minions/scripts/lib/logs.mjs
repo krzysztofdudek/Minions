@@ -3,7 +3,7 @@ import path from 'node:path';
 import { localDir, writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { clockNow } from './clock.mjs';
-import { ownerOnlyDir } from './util.mjs';
+import { ownerOnlyDir, readJson } from './util.mjs';
 import { readMessages } from './agentlog.mjs';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -77,9 +77,14 @@ function distil(text) {
 }
 
 // an agent is still asked for its thread while its batch, review or lead is open, and for its checkout until the sweep is done with it
-function stillNeeded(b, a, text) {
+function stillNeeded(root, b, a, text) {
   const batch = b.batches.get(a.ref);
-  if (batch ? b.isOpenBatch(batch) : b.reviews.has(a.ref) ? !b.reviews.get(a.ref).verdict : b.leads.get(a.ref)?.state === 'open') return true;
+  const review = b.reviews.get(a.ref);
+  const lead = b.leads.get(a.ref);
+  if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : lead?.state === 'open') return true;
+  // the checkout of a repository the board no longer names is one no sweep can reach
+  const repo = (batch ?? review ?? lead)?.repo;
+  if (repo && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
   return !a.checkout && /"(threadId|runId)":"/.test(text) && !/"minions":"checkout"[^\n]*"state":"(removed|none)"/.test(text);
 }
 
@@ -92,22 +97,27 @@ export function writeLog(root, name, text) {
 export const reportLog = (batch, report) => `B${batch.first}.report-${report.n}.log`;
 export const siftLog = (sift) => `sift-${sift.n}.log`;
 
+// the day the log of an entry goes, from the record alone so that every machine says the same: counted from its verdict or its end,
+// and for one still at work from its start, but never earlier than tomorrow
+function goesDay(x, days) {
+  const goes = goesOn(x.endAt ?? x.at, days);
+  return x.state === 'running' && goes <= today() ? goesOn(today(), 1) : goes;
+}
+
 // where the log of an entry stands for the one who reads: here with its file, on the machine that made it, or gone
 export function logOf(ctx, x, name) {
   const days = ctx.board().config.get('log.days');
-  const gone = (goes) => (goes <= today() ? { gone: true, days, goes } : null);
   const made = x.verdict?.writer ? x.verdict : x;
-  const writer = made.writer ?? splitId(x.id)[0];
-  if (writer !== writerId(ctx.root)) return gone(goesOn(made.at, days)) ?? { there: made.machine ?? 'the machine that made it', days, goes: goesOn(made.at, days) };
-  // a log that is here goes by the folder it lies in: a resumed agent starts a new one, and one still being written stays
+  const goes = goesDay(made, days);
+  if (goes <= today()) return { gone: true, days, goes };
+  if ((made.writer ?? splitId(x.id)[0]) !== writerId(ctx.root)) return { there: made.machine ?? 'the machine that made it', days, goes };
   const file = findLog(ctx.root, name);
-  if (file) return { file, days, goes: goesOn(path.basename(path.dirname(file)), days) };
-  return gone(goesOn(made.at, days)) ?? { days, goes: goesOn(made.at, days) };
+  return file ? { file, days, goes } : { days, goes };
 }
 
 export const goneText = (days) => `its log went after ${days} days`;
 
-// a day's folder goes whole, but for a log still being written; what an agent is still needed for is taken out of its log first.
+// a day's folder goes whole, but for the log of a run or an agent whose day has not come; what an agent is still needed for is taken out of its log first.
 // Logs from before the day folders are read by nothing and go by their age
 export function sweepLogs(root, b) {
   const days = b.config.get('log.days');
@@ -119,19 +129,19 @@ export function sweepLogs(root, b) {
   ownerOnlyDir(logRoot(root));
   fs.writeFileSync(mark, now);
   const agents = ownAgents(root, b);
-  const running = new Set([...agents].filter(([, a]) => a.state === 'running').map(([no]) => `${no}.log`));
-  for (const r of b.runs.values()) if (r.state === 'running' && splitId(r.id)[0] === writerId(root)) running.add(`R${r.first}.log`);
+  const own = [...[...agents.values()].map((a) => [`A${a.first}.log`, a]), ...[...b.runs.values()].filter((r) => splitId(r.id)[0] === writerId(root)).map((r) => [`R${r.first}.log`, r])];
+  const staying = new Set(own.filter(([, x]) => goesDay(x, days) > today()).map(([name]) => name));
   for (const day of dayFolders(root).reverse()) {
     if (goesOn(day, days) > today()) continue;
     const dir = path.join(logRoot(root), day);
     let names = [];
     try { names = fs.readdirSync(dir); } catch {}
     for (const n of names) {
-      if (running.has(n)) continue;
+      if (staying.has(n)) continue;
       const a = agents.get(n.replace(/\.log$/, ''));
       if (a) {
         const kept = distil(textOf(keptFile(root, a.first)) + textOf(path.join(dir, n)));
-        if (kept && stillNeeded(b, a, kept)) {
+        if (kept && stillNeeded(root, b, a, kept)) {
           ownerOnlyDir(localDir(root, 'agents'));
           fs.writeFileSync(keptFile(root, a.first), kept, { mode: 0o600 });
         }
@@ -142,7 +152,7 @@ export function sweepLogs(root, b) {
   }
   for (const [no, a] of agents) {
     const file = keptFile(root, a.first);
-    if (a.state !== 'running' && fs.existsSync(file) && !stillNeeded(b, a, agentText(root, a))) fs.rmSync(file, { force: true });
+    if (a.state !== 'running' && fs.existsSync(file) && !stillNeeded(root, b, a, agentText(root, a))) fs.rmSync(file, { force: true });
   }
   for (const kind of ['runs', 'agents']) {
     const dir = localDir(root, kind);

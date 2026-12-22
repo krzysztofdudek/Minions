@@ -116,7 +116,7 @@ test("a lead's choice asked as a question is in force at once, and an answer aga
   board(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  const asked = e.ok(['ask', 'which end date?', ...parts({ meanwhile: 'end of June' }), '--card', '1'], { env: { MINIONS_BY: 'lead' } });
+  const asked = e.ok(['ask', 'which end date?', ...parts({ meanwhile: 'end of June' }), '--blocks', '1'], { env: { MINIONS_BY: 'lead' } });
   assert.match(asked, /holds nothing; meanwhile: end of June/);
   assert.match(e.ok(['show', 'B1']), /^built under: Q1$/m);
   assert.match(e.ok(['brief', 'B1']), /## Choices that run until the owner answers\n- Q1: .* → end of June/);
@@ -225,7 +225,7 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
 test('a question asked about one card is put off and brought back by the card number, and the put-off list names it by that number', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'the header reads like paper', '--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
-  e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--nothing-waits', '--card', '1']);
+  e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--blocks', '1']);
   assert.match(e.ok(['later', '1', '--words', '1: later']), /^card 1 put off until .*: it leaves your list until then$/m);
   assert.deepEqual(putOff(e), [['1', `until ${tomorrow()}`, '1: later']]);
   assert.match(e.ok(['owner']), /^- 1 .* · until .*later 1 --back --words "…" \(he says 1: now\)$/m);

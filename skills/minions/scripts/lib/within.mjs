@@ -166,7 +166,7 @@ export function withinText(b, card, hold) {
 // the ways to mend a card read as beyond its requirement: an edit that keeps it within, which asks again, or the change of the requirement it needs, which the owner's yes agrees
 export function withinMend(ctx, card, hold) {
   const n = card.no;
-  if (hold.kind === 'unread') return [`ask again: ${ctx.cmd(`dispatch ${n}`)}, or the engine asks at its next round; ${ctx.cmd('set sift.timeout <seconds>')} gives the model longer`];
+  if (hold.kind === 'unread') return [`ask again: ${ctx.cmd(`dispatch ${n}`)}, or the engine asks at its next round; ${ctx.cmd('set sift.timeout <seconds> --words "<the owner\'s exact words>"')} gives the model longer`];
   const req = hold.reqs[0]?.no ?? '<requirement>';
   const first = hold.parts[0];
   return [

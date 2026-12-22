@@ -58,9 +58,9 @@ test("the engine raises no agent for what waits for whoever leads the board: eac
   assert.deepEqual(matters(e), [['tick', [4]]]);
   const [tickEvent] = decideEvents(e);
   assert.match(tickEvent.line, /^tick · card 4 waits for the owner's tick on 1 criterion: you put it to the owner$/);
-  assert.match(tickEvent.cmd, /minions ask .* --act "1 tick 4" --act "2 return 4" .*--card 4/);
+  assert.match(tickEvent.cmd, /minions ask .* --act "1 tick 4" --act "2 return 4" .*--blocks 4/);
   assert.equal(of(e, 'question').length, 0, 'the tool asks the owner nothing: the tick waits for the lead');
-  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '4']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--blocks', '4']);
   assert.deepEqual(matters(e), [], 'what the lead settled leaves the matters');
   assert.deepEqual(moves(e).filter((x) => x.settle), [], 'and is no move of the console');
   e.ok(['add', 'fourth idea', '--kind', 'idea', '--plain', 'You would keep your place.']);
@@ -93,7 +93,7 @@ test('without a lead runner the engine raises no call: next lists each thing as 
   assert.deepEqual(move(), ['card 1 waits for the owner\'s tick on 1 criterion: settle it, or write it up for the owner']);
   assert.equal(e.run(['next', '--check']).code, 0);
   assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
-  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: '1' })]);
   assert.deepEqual(move(), [], 'written up for the owner: no move of the console');
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1']);
   assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
@@ -112,9 +112,9 @@ test('a tag waits for the owner\'s tick only once its cards are done; written up
   assert.deepEqual(ticks(), [], 'its card is not finished yet');
   e.ok(['done', '1', '--words', 'w']);
   const [move] = ticks();
-  assert.match(move.cmd, /--nothing-waits --tag rel /);
-  assert.match(e.run(['ask', 'Does it ship?', ...parts(), '--tag', 'nope']).all, /there is no tag nope/);
-  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  assert.match(move.cmd, / --tag rel /);
+  assert.match(e.run(['ask', 'Does it ship?', ...parts({ tag: 'nope' })]).all, /there is no tag nope/);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
   assert.deepEqual(ticks(), [], 'written up for the owner');
   e.ok(['answer', 'Q1', 'yes, it ships', '--words', 'yes, it ships']);
   assert.deepEqual(ticks().map((x) => x.text), ['the tag rel: the owner answered Q1 "yes, it ships"; when that does not tick it, file a card for what he says is missing, and the tick waits until that card is done', move.text], 'his answer is acted on');
@@ -127,7 +127,7 @@ test('a question on a card that would go out under two references that does not 
   const no = e.ok(['add', 'two references', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']).match(/^(\d+)/m)[1];
   const refs = () => moves(e).filter((x) => x.settle === 'refs');
   assert.equal(refs().length, 1);
-  e.ok(['ask', 'Should the list show a logo?', ...parts(), '--card', no]);
+  e.ok(['ask', 'Should the list show a logo?', ...parts({ meanwhile: 'go on as planned', blocks: no })]);
   assert.equal(refs().length, 1, 'the question is about something else');
   e.ok(['ask', 'Which reference does it go out under?', ...parts({ blocks: no })]);
   assert.equal(refs().length, 0);
@@ -144,7 +144,7 @@ test("a tag's tick goes to the lead as one matter, whose command writes it up fo
   const [d] = decideEvents(e);
   assert.match(d.line, /^tick · the tag rel waits for the owner's tick on "it ships": you put it to the owner$/);
   assert.match(d.cmd, /--act "1 tick tag:rel" .*--tag rel/);
-  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
   assert.deepEqual(matters(e), []);
 }));
 
@@ -153,7 +153,7 @@ test("a no to a tag's tick, or an answer in free words, is acted on: the lead's 
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
   e.ok(['done', '1', '--words', 'w']);
-  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
   e.ok(['answer', 'Q1', 'no, the export is missing', '--words', 'no, the export is missing']);
   const [first] = decideEvents(e);
   assert.match(first.line, /he answered Q1 "no, the export is missing": when that does not tick it, file a card for what he says is missing$/);
@@ -171,7 +171,7 @@ test("a no to a tag's tick, or an answer in free words, is acted on: the lead's 
 test('a free answer to a card\'s tick is acted on the same way: the session that leads the board files a card caused by the card, and its tick comes back once that card is done', withEnv({}, async (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
-  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: '1' })]);
   e.ok(['answer', 'Q1', 'no, the list is empty', '--words', 'no, the list is empty']);
   const [first] = decideEvents(e);
   assert.match(first.line, /^tick · card 1 waits for the owner's tick on 1 criterion: you put it to the owner; he answered Q1 "no, the list is empty"/);
@@ -195,7 +195,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   const ticks = () => moves(e).filter((x) => x.settle === 'tick');
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
   const [ask] = ticks();
-  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: '1' })]);
   e.ok(['answer', 'Q1', NO, '--words', NO]);
   const [file, again] = ticks();
   assert.match(file.text, /the owner answered Q1 "no, the list is empty"; when that does not tick it, file a card/);
@@ -207,7 +207,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   assert.deepEqual(ticks(), [], 'the tick waits for the card in Ready');
   e.ok(['done', '2', '--words', 'w']);
   assert.deepEqual(ticks().map((x) => x.text), [ask.text], 'he is asked again, and his earlier answer is acted on already');
-  e.ok(['ask', 'Does the new screen look right now?', ...parts(), '--card', '1']);
+  e.ok(['ask', 'Does the new screen look right now?', ...parts({ blocks: '1' })]);
   e.ok(['answer', 'Q2', 'no, the button is gone', '--words', 'no, the button is gone']);
   assert.match(ticks()[0].cmd, /--from Q2$/, 'a second no is a new answer to act on');
   e.ok(['tick', '1', '--words', 'fine after all']);
@@ -215,7 +215,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
 
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['edit', '1', '--tag', 'rel', '--words', 'w']);
-  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
   e.ok(['answer', 'Q3', NO, '--words', NO]);
   const [missing] = ticks();
   assert.match(missing.cmd, /--tag rel --caused-by 1 --plain "[^"]+" --from Q3$/);

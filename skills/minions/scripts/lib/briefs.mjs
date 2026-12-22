@@ -22,7 +22,7 @@ import { inboxPath } from './input.mjs';
 import { CHANGELOG, hasChangelog, releasedIn } from './changelog.mjs';
 import { guardedDescription } from './description.mjs';
 import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
-import { flagLines } from './flags.mjs';
+import { clearsGround, flagLines } from './flags.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
@@ -786,7 +786,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const twins = twinLines(b, batches);
   if (twins.length) saw.push(`Probe replacements the worker reported, each to judge (${twins.length}):`, ...twins);
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
-  if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
+  const ground = flags.length ? clearsGround(b) : null;
+  if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one${ground ? `, ${ground}` : ''}:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
   const last = debt ? null : b.lastVerdict(batch);
   const prev = last && last.id !== review.id && last.n < review.n ? last : null;
@@ -857,7 +858,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
-function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?', more = '') {
+function ownerAsk(ctx, waits = '--blocks <cards or references>|--nothing-waits', question = '<one question>?', more = '') {
   return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${more}`);
 }
 

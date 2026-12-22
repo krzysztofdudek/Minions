@@ -7,5 +7,5 @@ function leadQuestionDone(b, q) {
 }
 
 export function withdrawalFor(b, q) {
-  return q.to === 'lead' && leadQuestionDone(b, q) ? { why: `every card it holds (${b.heldAll(q).map((c) => c.no).join(' ')}) is done, dropped or landed` } : null;
+  return q.to === 'lead' && q.waits !== 'option' && leadQuestionDone(b, q) ? { why: `every card it holds (${b.heldAll(q).map((c) => c.no).join(' ')}) is done, dropped or landed` } : null;
 }
