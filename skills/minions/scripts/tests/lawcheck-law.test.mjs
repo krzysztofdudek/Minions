@@ -233,8 +233,9 @@ test('the Lawcheck law fails a change in which the rules of an area, its use cas
 
 test('the Lawcheck law names a border that lacks its real side, its simulated side or the suite that runs on both', () => {
   const S = 'skills/minions/scripts';
-  for (const [file, text] of Object.entries(CLEAN)) plant(path.posix.join(T, file), text);
-  const [port, real, sim, contract] = [`${S}/lib/planted/ports/clean.mjs`, `${S}/lib/planted/adapters/clean/git.mjs`, `${T}/sim/planted/clean.mjs`, `${T}/contracts/planted/clean.test.mjs`];
+  // an area of its own, with none of the files the other tests plant
+  for (const [file, text] of Object.entries(CLEAN)) if (file.includes('/planted/')) plant(path.posix.join(T, file.replace('planted', 'borders')), text.replaceAll('/planted/', '/borders/'));
+  const [port, real, sim, contract] = [`${S}/lib/borders/ports/clean.mjs`, `${S}/lib/borders/adapters/clean/git.mjs`, `${T}/sim/borders/clean.mjs`, `${T}/contracts/borders/clean.test.mjs`];
   const said = (file) => {
     const found = json(lawcheck(copy, ['check', file, '--json'])).findings.filter((f) => f.rule === 'port-has-two-sides');
     assert.ok(found.every((f) => f.severity === 'error' && f.file === file), JSON.stringify(found));
@@ -253,18 +254,18 @@ test('the Lawcheck law names a border that lacks its real side, its simulated si
     }
   };
   assert.deepEqual([port, real, contract].flatMap(said), []);
-  assert.deepEqual(without(real, null, port), [`the port planted/clean has no real side in ${S}/lib/planted/adapters/clean/`]);
-  assert.deepEqual(without(sim, null, port), [`the port planted/clean has no simulated side ${sim}`]);
-  assert.deepEqual(without(contract, null, port), [`the port planted/clean has no contract ${contract}`]);
-  assert.deepEqual(without(port, null, real), ["the port planted/clean does not exist; an adapter's folder is named after its port"]);
-  assert.deepEqual(without(port, null, contract), ['the port planted/clean has a contract and does not exist']);
-  for (const [side, place] of [['real', `${S}/lib/planted/adapters/clean/`], ['simulated', sim]]) {
-    const missing = [`the port planted/clean has a contract that does not run contract('${side}', …) on ${place}`];
+  assert.deepEqual(without(real, null, port), [`the port borders/clean has no real side in ${S}/lib/borders/adapters/clean/`]);
+  assert.deepEqual(without(sim, null, port), [`the port borders/clean has no simulated side ${sim}`]);
+  assert.deepEqual(without(contract, null, port), [`the port borders/clean has no contract ${contract}`]);
+  assert.deepEqual(without(port, null, real), ["the port borders/clean does not exist; an adapter's folder is named after its port"]);
+  assert.deepEqual(without(port, null, contract), ['the port borders/clean has a contract and does not exist']);
+  for (const [side, place] of [['real', `${S}/lib/borders/adapters/clean/`], ['simulated', sim]]) {
+    const missing = [`the port borders/clean has a contract that does not run contract('${side}', …) on ${place}`];
     assert.deepEqual(without(contract, (text) => text.replace(new RegExp(`^contract\\('${side}'.*\\n`, 'm'), ''), contract), missing);
-    assert.deepEqual(without(contract, (text) => text.replace(side === 'real' ? 'adapters/clean/git.mjs' : 'sim/planted/clean.mjs', 'elsewhere.mjs'), contract), missing);
+    assert.deepEqual(without(contract, (text) => text.replace(side === 'real' ? 'adapters/clean/git.mjs' : 'sim/borders/clean.mjs', 'elsewhere.mjs'), contract), missing);
   }
-  assert.deepEqual(without(contract, (text) => text.replace('  test(', '  said('), contract), ['the port planted/clean has a contract with no test in it']);
-  assert.equal(said(plant(`${S}/lib/planted/ports/mail.mjs`, "export const MAIL = Object.freeze(['send']);\n")).length, 3, 'a port with nothing behind it');
+  assert.deepEqual(without(contract, (text) => text.replace('  test(', '  said('), contract), ['the port borders/clean has a contract with no test in it']);
+  assert.equal(said(plant(`${S}/lib/borders/ports/mail.mjs`, "export const MAIL = Object.freeze(['send']);\n")).length, 3, 'a port with nothing behind it');
 });
 
 test('a port that waits for its real side still needs the other two, says in its contract that it waits, and breaks the law when the real side stands and the port is still said to wait', () => {
