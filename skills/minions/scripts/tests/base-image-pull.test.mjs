@@ -21,7 +21,7 @@ function runScript(e, { present, failing }) {
   const pulls = path.join(e.base, 'pulls');
   fs.mkdirSync(path.join(e.dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(e.dir, '.devcontainer'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'scripts', 'test.sh'), path.join(e.dir, 'scripts', 'test.sh'));
+  for (const f of ['test.sh', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(e.dir, 'scripts', f));
   linkTool(e.dir);
   fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), `FROM ${IMAGE}\nRUN true\n`);
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
@@ -41,7 +41,7 @@ esac`);
   const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
     cwd: e.dir,
     encoding: 'utf8',
-    env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: undefined }),
+    env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: undefined, GITHUB_ACTIONS: undefined }),
   });
   const log = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [];
   return { code: r.status, all: r.stdout + r.stderr, calls: log };
@@ -57,7 +57,8 @@ test('scripts/test.sh: a base image the machine has is never pulled', { skip: SK
 test('scripts/test.sh: a base image the machine lacks is pulled before the dev container comes up; a failed pull is tried again and its error is shown', { skip: SKIP }, withEnv({ git: false }, (e) => {
   const r = runScript(e, { present: false, failing: 1 });
   assert.equal(r.code, 0, r.all);
-  assert.deepEqual(r.calls.slice(0, 5), [`docker image inspect ${IMAGE}`, `docker pull ${IMAGE}`, 'sleep 10', `docker pull ${IMAGE}`, 'devcontainer up']);
+  assert.deepEqual(r.calls.slice(0, 4), [`docker image inspect ${IMAGE}`, `docker pull ${IMAGE}`, 'sleep 10', `docker pull ${IMAGE}`]);
+  assert.ok(r.calls.indexOf('devcontainer up') > 3, r.all);
   assert.match(r.all, /^Get https:\/\/registry\.example\/v2\/: net\/http: TLS handshake timeout$/m);
   assert.match(r.all, /^pulling registry\.example\/base:1 failed, trying again in 10 seconds$/m);
 }));

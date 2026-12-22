@@ -59,8 +59,22 @@ else if (args[0] === 'top') {
 `;
 
 const DEVCONTAINER = `
-if (args[0] === 'build') fs.writeFileSync(path.join(images, valuesOf('--image-name')[0]), '');
-else if (args[0] === 'up') {
+if (args[0] === 'build') {
+  const hang = path.join(state, 'silent-builds');
+  const left = fs.existsSync(hang) ? Number(fs.readFileSync(hang, 'utf8')) : 0;
+  const end = () => fs.writeFileSync(path.join(images, valuesOf('--image-name')[0]), '');
+  if (left > 0) {
+    fs.writeFileSync(hang, String(left - 1));
+    fs.appendFileSync(path.join(state, 'hanging'), process.pid + '\\n');
+    setInterval(() => {}, 1000);
+  } else if (fs.existsSync(path.join(state, 'hold-build'))) {
+    const t = setInterval(() => {
+      if (fs.existsSync(path.join(state, 'hold-build'))) return void process.stderr.write('building\\n');
+      clearInterval(t);
+      end();
+    }, 50);
+  } else end();
+} else if (args[0] === 'up') {
   // the real command leaves the client that started the container, which ends by no other signal than a kill
   const client = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { detached: true, stdio: 'ignore' });
   client.unref();
@@ -92,7 +106,7 @@ function setup(e) {
   const main = path.join(fs.realpathSync(e.base), 'product', 'main');
   fs.mkdirSync(path.join(main, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(main, '.devcontainer'));
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(main, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(main, 'scripts', f));
   fs.writeFileSync(path.join(main, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   // a test that says where it ran and what git answers there
   fs.writeFileSync(path.join(main, 'where.test.mjs'), "import { execFileSync } from 'node:child_process';\nconsole.log(`ran in ${process.cwd()} on ${execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()}.`);\n");
@@ -107,8 +121,8 @@ function setup(e) {
     return dir;
   };
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined, GITHUB_ACTIONS: undefined });
-  const run = (dir, args = ['where.test.mjs'], started = () => {}) => new Promise((done) => {
-    const child = spawn('sh', [path.join(dir, 'scripts', 'test.sh'), ...args], { cwd: dir, env });
+  const run = (dir, args = ['where.test.mjs'], started = () => {}, more = {}) => new Promise((done) => {
+    const child = spawn('sh', [path.join(dir, 'scripts', 'test.sh'), ...args], { cwd: dir, env: { ...env, ...more } });
     started(child);
     let all = '';
     child.stdout.on('data', (d) => { all += d; });
@@ -166,7 +180,8 @@ test('scripts/test.sh: a clone, and a working copy whose folder holds more than 
   const r = await run(beside);
   assert.equal(r.code, 0, r.all);
   assert.equal(calls(/^devcontainer up/).length, 2);
-  assert.deepEqual(calls(/^devcontainer (build|up .*--id-label)/), []);
+  assert.equal(calls(/^devcontainer build/).length, 1);
+  assert.deepEqual(calls(/^devcontainer up .*--id-label/), []);
 }));
 
 test('scripts/test.sh: a working copy whose .devcontainer changed gets a dev container of that content; the one no checkout needs any more goes with its volumes and image, never while a run or a process of its user is in it', { skip: SKIP }, withEnv({ git: false }, async (e) => {
@@ -382,4 +397,71 @@ test('scripts/test.sh: the docker client that devcontainer up leaves behind ends
   const clients = fs.readFileSync(path.join(state, 'clients'), 'utf8').trim().split('\n').map(Number);
   assert.equal(clients.length, 2);
   await until('the end of the clients', () => !clients.some(pidAlive));
+}));
+
+// a content of .devcontainer that no other test has, so that its lock is this test's alone
+const own = (main) => {
+  fs.appendFileSync(path.join(main, '.devcontainer', 'Dockerfile'), `# ${main}\n`);
+  git(main, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-a', '-m', 'own');
+};
+const cloneOf = (main, name) => {
+  const dir = path.join(path.dirname(path.dirname(main)), name);
+  git(main, 'clone', '-q', main, dir);
+  linkTool(dir);
+  return dir;
+};
+
+test('scripts/test.sh: clones that start at once need one image of the content of .devcontainer: one builds it, the other says it waits, and each keeps a dev container of its own', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const { state, main, run, calls, boxes } = setup(e);
+  own(main);
+  const clones = ['first-clone', 'second-clone'].map((n) => cloneOf(main, n));
+  fs.writeFileSync(path.join(state, 'hold-build'), '');
+  let said = '';
+  const ended = Promise.all(clones.map((d) => run(d, undefined, (child) => child.stderr.on('data', (x) => { said += x; }))));
+  await until('the line of the run that waits', () => said.includes('waiting for the dev container image'));
+  fs.rmSync(path.join(state, 'hold-build'));
+  for (const r of await ended) assert.equal(r.code, 0, r.all);
+  assert.match(said, /^waiting for the dev container image minions-dev-box:[0-9a-f]{32}, which another run builds \(pid \d+\), for at most 30 minutes$/m);
+  assert.equal(calls(/^devcontainer build/).length, 1);
+  assert.equal(boxes().length, 2);
+  assert.equal(calls(/^devcontainer up .*--override-config /).length, 2);
+}));
+
+test('scripts/test.sh: a run waits for another build of its image for a limited time and then stops before its tests', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const { state, main, run, calls } = setup(e);
+  own(main);
+  const [first, second] = ['first-clone', 'second-clone'].map((n) => cloneOf(main, n));
+  fs.writeFileSync(path.join(state, 'hold-build'), '');
+  const building = run(first);
+  await until('the build of the first run', () => calls(/^devcontainer build/).length === 1);
+  try {
+    const r = await run(second, undefined, undefined, { DEV_IMAGE_WAIT_SECONDS: '1' });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.all, /^the dev container image minions-dev-box:[0-9a-f]{32} is still being built after 1 seconds by the process \d+: .+ is held$/m);
+    assert.doesNotMatch(r.all, /ran in/);
+  } finally {
+    fs.rmSync(path.join(state, 'hold-build'));
+    assert.equal((await building).code, 0);
+  }
+}));
+
+test('scripts/test.sh: a build that gives no sign is ended and said so, and is tried once more', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+  const { state, main, run, calls } = setup(e);
+  own(main);
+  const short = { DEV_IMAGE_SILENCE_SECONDS: '2' };
+  const hung = () => fs.readFileSync(path.join(state, 'hanging'), 'utf8').trim().split('\n').map(Number);
+  fs.writeFileSync(path.join(state, 'silent-builds'), '2');
+  const twice = await run(main, undefined, undefined, short);
+  assert.equal(twice.code, 1, twice.all);
+  assert.match(twice.all, /^the build of the dev container image \S+ gave no sign for 2 seconds and was ended: trying once more$/m);
+  assert.match(twice.all, /^the dev container image \S+ could not be built: 2 builds gave no sign$/m);
+  assert.doesNotMatch(twice.all, /ran in/);
+  assert.equal(calls(/^devcontainer build/).length, 2);
+  await until('the end of the silent builds', () => !hung().some(pidAlive));
+
+  fs.writeFileSync(path.join(state, 'silent-builds'), '1');
+  const once = await run(main, undefined, undefined, short);
+  assert.equal(once.code, 0, once.all);
+  assert.match(once.all, /ran in /);
+  assert.equal(calls(/^devcontainer build/).length, 4);
 }));
