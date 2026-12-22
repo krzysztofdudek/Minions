@@ -146,6 +146,18 @@ export function holderLine(ctx, card, nowMs = clockMs()) {
   return { held: false, text: `nobody${w ? ` since ${w.since}` : ''}: it waits for ${h.text}`, long: w?.long ?? howLong(nowMs - new Holders(ctx, { nowMs }).since(card)), move: w?.move ?? h.move ?? ctx.cmd(`show ${card.no}`) };
 }
 
+// what a requirement with no work left on it waits for: the proof it lacks and the move that gives it, the owner only for his tick
+export function proofLine(ctx, card, nowMs = clockMs()) {
+  const b = ctx.board();
+  if (card.kind !== 'requirement' || b.column(card) !== 'agreed') return null;
+  const st = b.requirementState(card);
+  if (st.changed || st.holds || !st.lacks.length || b.holdsNoText(card)) return null;
+  const holders = new Holders(ctx, { nowMs });
+  if (holders.holdingRequirement(card, st).length) return null;
+  const h = holders.of(card);
+  return `waits for ${h.text}${h.move ? ` → ${h.move}` : ''}`;
+}
+
 export function allWaits(ctx, nowMs = clockMs()) {
   return unheldWaits(ctx, nowMs).sort((x, y) => y.ms - x.ms);
 }
