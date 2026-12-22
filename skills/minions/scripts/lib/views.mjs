@@ -499,6 +499,7 @@ function criterionEvidence(ctx, card, it) {
   const b = ctx.board();
   {
     const t = criterionText(it.c);
+    if (it.held) return { level: 'pending', text: `${t}: not met until card ${it.held.no}, which the owner returned, lands again` };
     if (it.c.by === 'run' && it.named) {
       const n = it.named;
       const at = n.run ? ` on the target at ${short(n.run.commit)}` : '';

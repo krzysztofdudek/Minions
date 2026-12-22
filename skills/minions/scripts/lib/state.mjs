@@ -1218,15 +1218,30 @@ export class Board {
     return best?.commit ?? null;
   }
 
-  // the proof of a requirement's own criteria on the target: each counts since it reads as it does, or since the owner returned the requirement
+  // the last time work that brought the code to a criterion of a requirement was taken back, by a revert or by the owner's return of its card, and held: the
+  // card he returned, while it has not landed again
+  takenBack(req, index) {
+    let n = 0;
+    let held = null;
+    for (const x of req.taken ?? []) {
+      if (!sameWords(x.c, req.criteria[index])) continue;
+      n = Math.max(n, x.n);
+      const card = x.returned ? this.cards.get(x.card) : null;
+      if (card && !workIn(card) && card.mark !== 'dropped') held = card;
+    }
+    return { n, held };
+  }
+
+  // the proof of a requirement's own criteria on the target: each counts since it reads as it does, since the owner returned the requirement, or since work
+  // that brought the code to it was taken back
   ownProof(card) {
-    const start = card.backN ?? 0;
-    const from = (n) => Math.max(n, start);
+    const back = card.criteria.map((_, i) => this.takenBack(card, i));
+    const from = (n, i) => Math.max(n, card.backN ?? 0, back[i].n);
     const builders = card.criteria.some((c) => c.by === 'see') ? this.buildersOf(card) : [];
     const landCheck = this.landCheckName();
-    const items = card.criteria.map((c, i) => {
+    const proven = (c, i) => {
       if (c.by === 'run') {
-        const since = from(this.saidSince(card, i));
+        const since = from(this.saidSince(card, i), i);
         const counts = (r) => r.n > since;
         const check = c.check || landCheck;
         if (card.kind === 'requirement') {
@@ -1249,13 +1264,18 @@ export class Board {
         return { c, index: i, ok: !!run, run, check, first, once: first, ...(card.kind === 'requirement' ? { tests: [], untested: true, suite: true } : {}) };
       }
       if (c.by === 'see') {
-        const since = from(this.saidSince(card, i));
-        const all = [...card.sees.filter((x) => x.n > since && !builders.includes(x.by)), ...this.looksAtCards(card, i, start, builders)].sort((x, y) => x.n - y.n);
+        const since = from(this.saidSince(card, i), i);
+        const all = [...card.sees.filter((x) => x.n > since && !builders.includes(x.by)), ...this.looksAtCards(card, i, from(0, i), builders)].sort((x, y) => x.n - y.n);
         return { c, index: i, ok: all.length > 0, see: all.at(-1) ?? null, first: all[0] ?? null, once: all[0] ?? null };
       }
-      const since = from(card.agreed?.act ?? card.agreed?.n ?? 0);
+      const since = from(card.agreed?.act ?? card.agreed?.n ?? 0, i);
       const tick = [card.tickWhen?.[i], card.tickWhen?.all].filter((t) => t && t.n > since).sort((x, y) => x.n - y.n)[0] ?? null;
       return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since, first: tick, once: tick };
+    };
+    const items = card.criteria.map((c, i) => {
+      const x = proven(c, i);
+      if (!back[i].held) return x;
+      return { ...x, ok: false, first: null, once: null, held: back[i].held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
     });
     return { items, ok: items.length > 0 && items.every((x) => x.ok) };
   }
@@ -1276,11 +1296,11 @@ export class Board {
       if (card.mark === 'dropped' || !(card.landed || card.done) || !card.whence) continue;
       const k = card.whence.findIndex((x, i) => x?.ref === req.id && this.leafAt(card, i)?.index === index);
       if (k < 0) continue;
-      const since = Math.max(card.said?.[k]?.n ?? 0, req.backN ?? 0, brought?.cards.includes(card.id) ? 0 : this.saidSince(req, index));
+      const since = Math.max(card.said?.[k]?.n ?? 0, start, brought?.cards.includes(card.id) ? 0 : this.saidSince(req, index));
       const inAt = card.landed ?? card.done;
       for (const x of this.looksGiven(card)) {
         const n = Math.max(x.n, inAt.n);
-        if (x.n > since && n >= start && !builders.includes(x.by)) out.push({ ...x, n, card: card.id });
+        if (x.n > since && !builders.includes(x.by)) out.push({ ...x, n, card: card.id });
       }
     }
     return out;
@@ -3012,8 +3032,22 @@ const actText = (c) => agreedText({ title: '', criteria: c.criteria, doc: c.doc 
 // before the text of a requirement changes: the product goes on doing the text that is in it, until the new one comes in
 function keepsDoing(b, req) {
   if (!req.agreed || changedSinceAgreed(req)) return;
-  if (b.provenOnce(req)) req.did = req.agreed.text;
-  else if (!req.criteria.length || hasLanded(b, req)) req.did = b.settled(() => productText(b, req)) ?? req.did;
+  const did = b.provenOnce(req) ? req.agreed.text : !req.criteria.length || hasLanded(b, req) ? b.settled(() => productText(b, req)) : null;
+  if (did == null) return;
+  req.did = did;
+  req.didN = b.n;
+}
+
+// Work of a finished card is taken back: what proved the criteria it brought the code to proved other code, and an earlier text it built goes with it.
+// The criteria a change brought turn back with that change, and the text it replaced keeps its proof.
+function takeBack(b, card, e, returned = false) {
+  if (!workIn(card)) return;
+  for (const req of b.requirementsOf(card)) {
+    const ch = card.brings ? null : b.travellingOn(req).find((x) => x.cards.includes(card.id));
+    const named = ch ? newCriteria(b, ch).filter((x) => x.req.id === req.id).map((x) => x.c) : req.criteria.filter((c) => namesCriterion(card, req, c));
+    req.taken = [...(req.taken ?? []).filter((x) => x.card !== card.id || !named.some((c) => sameWords(c, x.c))), ...named.map((c) => ({ c, card: card.id, returned, n: e.n }))];
+    if (!returned && (card.landed ?? card.done).n < (req.didN ?? 0)) req.did = null;
+  }
 }
 
 // a text not proven came into the product only with a card or a change of its requirement; asked first, since most edits of one meet neither
@@ -3909,6 +3943,7 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (!c) return;
     if (c.kind === 'requirement') keepsDoing(b, c);
+    else takeBack(b, c, e, true);
     c.returns.push({ why: e.why ?? e.words ?? null, by: e.by, words: e.words, n: e.n, at: e.at });
     c.landed = null;
     c.done = null;
@@ -4461,6 +4496,7 @@ const HANDLERS = {
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (c) {
+        takeBack(b, c, e);
         c.landed = null;
         c.resetN = e.n;
         c.backN = e.n;

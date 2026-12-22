@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, git } from './helpers.mjs';
-import { fold } from '../lib/state.mjs';
+import { withEnv, script, commitFile, git } from '../helpers.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -10,7 +9,7 @@ const TAX = '[run] the tax is rounded once';
 const CENTS = '[run] a total shows cents';
 const DATE = '[run] an invoice shows its date';
 const text = (list) => list.flatMap((c) => ['--replace-c', c]);
-const criteria = (e) => fold(e.events().sort((x, y) => x.n - y.n)).find('card', 2).criteria.map((c) => `[run] ${c.text}`);
+const criteria = (e) => [...e.ok(['show', '2']).matchAll(/^ {2}\d+\. \w+: (\[run\] [^:]+)/gm)].map((m) => m[1]);
 const state = (e, label = 'C1') => e.json(['show', label]).state;
 const way = (e, label = 'C1') => e.ok(['show', label]).match(/^on its way: .*$/m)?.[0] ?? null;
 
@@ -42,7 +41,6 @@ function cards(e, n) {
 }
 
 const done = (e, no) => e.ok(['done', String(no), '--note', 'built']);
-const last = (e) => e.events().reduce((x, y) => (y.n > x.n ? y : x));
 
 test('a change stays on its way while the earlier text is in force, and comes into force in the write that lands the last card that names a criterion it adds or rewords', withEnv({}, (e) => {
   board(e);
@@ -55,8 +53,7 @@ test('a change stays on its way while the earlier text is in force, and comes in
   assert.deepEqual(criteria(e), [ADDS, TAX]);
   assert.equal(e.json(['show', '2']).column, 'delivered', 'the earlier text keeps its proof');
   done(e, 4);
-  assert.equal(last(e).do, 'card.done', 'the landing of the last card is the write that turns the text');
-  assert.equal(state(e), 'in force');
+  assert.equal(state(e), 'in force', 'the landing of the last card turns the text, with nothing done after it');
   assert.deepEqual(criteria(e), [ADDS, TAX, CENTS, DATE]);
   assert.match(e.ok(['show', '2']), /its own criteria not proven on the target: 2 of 4 met \(not met: 3, 4\)/);
 }));
