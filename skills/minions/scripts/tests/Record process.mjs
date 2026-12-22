@@ -2,6 +2,8 @@
 //
 //   { do: 'write', dir, old, step, from, changes, lines }   that write made and moved to
 //   { do: 'act', dir, old, step, changes, lines }           the same as an act, with its reading
+//   { do: 'begin', dir, old, go, held, answer, from, changes, lines }   that write made, and moved to by a git that holds the lock on the
+//                                                           tip, makes the file held, and goes on once go is there; answer gets what the move said
 //   { do: 'file', dir, by, cards, go }                      so many cards filed one after another, once the file go is there
 //
 // A job with a step kills itself there and says "cut", or says "ended" when it came to its end first. The steps are: before each start
@@ -77,7 +79,36 @@ function cuttingStart(argv, options) {
   return result;
 }
 
-const store = gitStore(job.dir, { ...(job.old && { old: job.old }), ...(job.step && { start: cuttingStart }) });
+// git moves the branch as it was asked to, and waits while it holds the lock; its answer is waited for here, so it runs in a process of its own
+function slowStart(argv, options) {
+  if (!argv.includes('update-ref')) return spawnSync('git', argv, options);
+  return spawnSync(process.execPath, [process.argv[1], JSON.stringify({ do: 'hold', argv, go: job.go, held: job.held })], options);
+}
+
+function holdTheLock() {
+  const at = job.argv.indexOf('update-ref');
+  const [branch, to, from] = job.argv.slice(-3);
+  const child = spawn(realGit(), [...job.argv.slice(0, at), 'update-ref', '-m', 'move', '--stdin'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  let out = '';
+  const goOn = () => {
+    if (!fs.existsSync(job.go)) return void setTimeout(goOn, 5);
+    child.stdin.end('commit\n');
+  };
+  child.stdout.on('data', (chunk) => {
+    const before = out;
+    out += chunk;
+    if (/prepare: ok/.test(before) || !/prepare: ok/.test(out)) return;
+    fs.writeFileSync(job.held, '');
+    goOn();
+  });
+  child.stdin.on('error', () => {});
+  child.on('close', (code) => { process.exitCode = code ?? 1; });
+  child.stdin.write(`start\nupdate ${branch} ${to} ${from}\nprepare\n`);
+}
+
+const START = { begin: slowStart };
+const start = job.step ? cuttingStart : START[job.do];
+const store = job.dir && gitStore(job.dir, { ...(job.old && { old: job.old }), ...(start && { start }) });
 const given = { store, now: realMs, pause: sleepSync, chance: Math.random };
 
 const JOBS = {
@@ -88,6 +119,13 @@ const JOBS = {
   act() {
     return act(given, () => ({ changes: new Map(job.changes), lines: job.lines })).tip !== undefined;
   },
+  begin() {
+    const tip = store.make({ from: job.from, changes: new Map(job.changes), lines: job.lines });
+    const said = store.move(job.from, tip);
+    fs.writeFileSync(`${job.answer} part`, said);
+    fs.renameSync(`${job.answer} part`, job.answer);
+    return true;
+  },
   file() {
     while (!fs.existsSync(job.go)) sleepSync(2);
     for (let i = 1; i <= job.cards; i++) if (act(given, fileCard(`card ${i} of ${job.by}`, job.by)).tip === undefined) return false;
@@ -95,7 +133,8 @@ const JOBS = {
   },
 };
 
-try {
+if (job.do === 'hold') holdTheLock();
+else try {
   if (!JOBS[job.do]()) throw new Error(`the job did not go through: ${process.argv[2]}`);
   say('ended');
 } catch (e) {

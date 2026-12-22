@@ -57,7 +57,7 @@ The place where the machines of a shared board meet, `lib/record/ports/remote.mj
 
 The first port is the record's store, `lib/record/ports/store.mjs`, and no command uses it yet. It makes a write and moves the tip to it in two operations, so what has to happen between them, such as a push to a remote, needs nothing from the store.
 
-- Its real side, `lib/record/adapters/store/git.mjs`, keeps the record in a bare git repository of its own: a state is a commit, and the newest one is the tip of the branch `board`. Git gets none of the person's settings there. A lock on the branch older than ten seconds is taken away by the next move or sweep, and a write outside the branch goes with a sweep once it is ten minutes old.
+- Its real side, `lib/record/adapters/store/git.mjs`, keeps the record in a bare git repository of its own: a state is a commit, and the newest one is the tip of the branch `board`. Git gets none of the settings of the person or the machine there, runs no hook and is told who writes, so nothing outside the record lengthens a lock. A lock on the branch older than ten seconds, or dated further ahead than that by a clock that was set back since, is taken away by the next move or sweep. A write whose lock was taken so reads the branch again and is told that it went in only when it did. A write outside the branch goes with a sweep once it is ten minutes old. A branch that is there and names no write that can be read is reported as damage, and a sweep then touches nothing.
 - `lib/record/use-cases/act.mjs` is one act on it: it reads the newest state, asks what the act changes there, makes that write and moves the tip. When another write came first it starts again from the newest state; when another write holds the tip it tries the same move again. After two minutes it gives up, says so and has written nothing.
 - The contract also holds what the simulated side hides: how often a read, an act and the past of a file may start git. On the real side a test makes the files of the record older instead of moving the clock, and a write is cut off at each step by a process that kills itself (`tests/Record process.mjs`), inside git too.
 
@@ -201,4 +201,8 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - Eight processes that file ten things each at once on one record leave eighty, each with a number of its own.
 - An act on the record that changes three things, cut off at each step by a kill, leaves all of them changed or none, and the next act goes through, also when a lock of git was left behind.
 - An act on the record gives up after two minutes when other writes always come first or always hold the tip, says so, and has written nothing.
+- A write that lost its lock to another while it was at work is told that it went in only when it did, and each write is in the record once.
+- A lock on the record from before the clock was set back holds no act up.
+- A record whose branch or newest write is damaged says so, and is not taken for an empty one.
+- The objects of a write are flushed to the disk before the branch of the record moves to it, with each version of git the README names.
 - The record reads and writes the same under any git settings of the person and inside a hook of another repository.

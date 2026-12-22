@@ -5,6 +5,10 @@
 //   cut(step, write)  that write made and moved to by one process that is killed after its step number step, or false when the
 //                     process ended before that step.
 //   hold()            another write that is alive takes the lock on the tip now; what it returns lets the lock go.
+//   begin(write)      that write made by another command, whose move stops while it holds the lock on the tip; what it returns lets the
+//                     move go on and gives its answer.
+//   spoil(way)        the tip or the newest write is damaged in the way of that number, from 1, or false when there is no such way.
+//   back(ms)          the clock of the record is set back by so much.
 //   pass(ms)          the clock of the record goes on by so much; it stands still otherwise, or goes on as the real one does.
 //   left()            how many locks and how many writes outside the line lie in the record, with anything else of theirs.
 //   starts()          how many times git was started on that record so far.
@@ -315,6 +319,95 @@ const LINES = [
       }
     },
     fault: (make) => wrong(make, (store, record) => ({ move: (from, to) => { const answer = store.move(from, to); if (answer !== 'locked') return answer; record.pass(OLD.lock + NEAR); return store.move(from, to); } })),
+  },
+  {
+    name: 'a write whose lock was taken for an old one while it was at work is told that it went in only when it did, and each write is in once',
+    holds(make) {
+      const record = make(OLD);
+      const from = put(record.open(), { 'board.json': '1' });
+      const [slow, quick] = [line('files 1'), line('files 1', { person: 'Olek' })];
+      const first = record.begin({ from, changes: files({ 'cards/00/1.json': 'slow' }), lines: [slow] });
+      record.pass(OLD.lock + NEAR);
+      const second = record.begin({ from, changes: files({ 'cards/00/1.json': 'quick' }), lines: [quick] });
+      const told = [first(), second()];
+      const store = record.open();
+      const state = store.read();
+      assert.deepEqual(told.map((answer) => answer === 'moved'), [slow, quick].map(({ id }) => store.lines(from).some((one) => one.id === id)));
+      assert.equal(told.filter((answer) => answer === 'moved').length, 1);
+      assert.equal(state.files.get('cards/00/1.json'), told[0] === 'moved' ? 'slow' : 'quick');
+      assert.equal(store.move(state.tip, made(store, state.tip, { 'cards/00/2.json': 'the other' })), 'moved', 'the one that was late, made again');
+      assert.equal(store.lines(from).length, 2);
+      record.pass(OLD.write + NEAR);
+      store.sweep();
+      assert.equal(record.left(), 0);
+    },
+    fault: (make) => (old) => {
+      const record = make(old);
+      return { ...record, begin: (write) => { const goOn = record.begin(write); return () => { goOn(); return 'moved'; }; } };
+    },
+  },
+  {
+    name: 'a write that is in the record is told so again, also when others came after it, and a move back is not',
+    holds(make) {
+      const store = make(OLD).open();
+      const first = put(store, { a: '1' });
+      const second = made(store, first, { a: '2' });
+      assert.equal(store.move(first, second), 'moved');
+      assert.equal(store.move(first, second), 'moved', 'asked once more');
+      const third = put(store, { b: '3' });
+      assert.equal(store.move(first, second), 'moved', 'with another write on it');
+      assert.equal(store.move(second, first), 'late', 'back from a tip that is not the newest');
+      assert.equal(store.read().tip, third);
+      assert.equal(store.move(third, second), 'moved');
+      assert.equal(store.move(third, second), 'moved', 'back, asked once more');
+      assert.equal(store.read().tip, second);
+    },
+    fault: (make) => wrong(make, (store) => ({ move: (from, to) => (store.read().tip === from ? store.move(from, to) : 'late') })),
+  },
+  {
+    name: 'a lock left before the clock was set back is taken away as an old one, by a move and by a sweep',
+    holds(make) {
+      for (const swept of [false, true]) {
+        const record = make(OLD);
+        const store = record.open();
+        const from = put(store, { 'board.json': '1' });
+        const tip = made(store, from, { 'board.json': '2' });
+        record.hold();
+        record.back(3_600_000);
+        if (swept) {
+          const before = record.left();
+          store.sweep();
+          assert.equal(record.left(), before - 1);
+        }
+        assert.equal(store.move(from, tip), 'moved');
+        assert.equal(record.left(), 0);
+      }
+    },
+    fault: (make) => (old) => {
+      const record = make(old);
+      let back = false;
+      const open = (inside) => { const store = record.open(inside); return { ...store, move: (from, to) => (back ? 'locked' : store.move(from, to)) }; };
+      return { ...record, open, back: (ms) => { back = true; record.back(ms); } };
+    },
+  },
+  {
+    name: 'a record whose tip or newest write is damaged says so to who reads it or sweeps it, and is not taken for an empty one',
+    holds(make) {
+      for (let way = 1; ; way++) {
+        const record = make(OLD);
+        put(record.open(), { 'cards/00/1.json': 'one' });
+        put(record.open(), { 'cards/00/2.json': 'two' });
+        if (!record.spoil(way)) {
+          assert.ok(way > 1, 'a record that cannot be damaged shows nothing');
+          return;
+        }
+        const store = record.open();
+        for (const [what, ask] of Object.entries({ read: () => store.read(), lines: () => store.lines(), versions: () => store.versions('cards/00/1.json'), sweep: () => store.sweep() })) {
+          assert.throws(ask, /cannot be read/, `${what}, damaged in way ${way}`);
+        }
+      }
+    },
+    fault: (make) => wrong(make, (store) => ({ read: (tip) => { try { return store.read(tip); } catch { return { tip: null, files: new Map() }; } } })),
   },
   {
     name: 'a move back or aside takes writes off the line, and their tips are read as any other until a sweep takes them, when they are old',

@@ -15,48 +15,60 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const ID = /^[0-9a-f]{40}$/;
 const WINDOWS = process.platform === 'win32';
 
-// The person's own settings must not change what the record reads or writes, so git gets none of them, and these on every call. Git
-// before 2.32 still reads the person's file, so what it could change there is named here too.
+// What the record reads and writes, and how long git holds a lock, must not hang on the settings of the person or the machine: git gets
+// none of them, and these on every call. The record's own settings may take in those of the repository beside it, so what could change an
+// answer there is named here too.
 const SETTINGS = Object.entries({
   'core.logAllRefUpdates': 'always',
   // git leaves loose objects and branches to the disk's own time, and a machine that loses power then keeps a branch without its write
   'core.fsync': 'all',
   // one flush for all the objects of a write: with one for each, a first write of 900 files took half a minute on a busy disk
   'core.fsyncMethod': 'batch',
+  // git before 2.36 knows only this one; a later git flushes as the two above say and warns
+  'core.fsyncObjectFiles': 'true',
+  'core.filesRefLockTimeout': '100',
   'core.ignoreCase': 'false',
   'core.precomposeUnicode': 'false',
   'core.autocrlf': 'false',
   'core.eol': 'lf',
   'core.attributesFile': '/dev/null',
+  // a hook on the branch would run while its lock is held
   'core.hooksPath': '/dev/null',
+  'gc.auto': '0',
+  'maintenance.auto': 'false',
   // packs with ages inside them came with git 2.37, and packed refs and the commit graph only add locks a stopped git leaves behind
   'gc.cruftPacks': 'false',
   'gc.packRefs': 'false',
   'gc.writeCommitGraph': 'false',
   'log.showSignature': 'false',
+  'log.follow': 'false',
 }).flatMap(([name, value]) => ['-c', `${name}=${value}`]);
 
-// a hook of git that calls the tool hands down GIT_DIR and more, which name another repository
-function environment() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
-  return { ...env, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1', GIT_DEFAULT_REF_FORMAT: 'files', GIT_DEFAULT_HASH: 'sha1' };
+// Not told who writes, git asks the network for the name of the machine while it holds the lock on the branch, for longer than a lock lives.
+const WRITER = { GIT_AUTHOR_NAME: 'record', GIT_AUTHOR_EMAIL: 'record@localhost', GIT_COMMITTER_NAME: 'record', GIT_COMMITTER_EMAIL: 'record@localhost' };
+
+// A hook of git that calls the tool hands down GIT_DIR and more, which name another repository. Git before 2.32 does not know
+// GIT_CONFIG_GLOBAL and looks for the person's settings in these two folders.
+function environment(dir) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_|HOME$|XDG_CONFIG_HOME$)/i.test(name)));
+  return { ...env, ...WRITER, HOME: dir, XDG_CONFIG_HOME: dir, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_DEFAULT_REF_FORMAT: 'files', GIT_DEFAULT_HASH: 'sha1' };
 }
 
 const startGit = (argv, options) => spawnSync('git', argv, options);
 
-function caller(start, before) {
+function caller(start, dir, before) {
   return (args, input) => {
-    const { status, signal, stdout, stderr, error } = start([...SETTINGS, ...before, ...args], { input, env: environment(), maxBuffer: Infinity, windowsHide: true });
+    const { status, signal, stdout, stderr, error } = start(['--no-pager', ...SETTINGS, ...before, ...args], { input, env: environment(dir), maxBuffer: Infinity, windowsHide: true });
     // git that refuses a long write closes its input early, which is an error here too, but it has answered
     if (error && status === null && !signal) throw new Error(`git cannot run for the record: ${error.message}`, { cause: error });
-    return { ok: status === 0, killed: status === null, out: stdout, err: stderr.toString('utf8').trim() };
+    return { ok: status === 0, killed: status === null, out: stdout, err: stderr.toString('utf8').replace(/^(warning|hint): .*fsyncObjectFiles.*\n?/gim, '').trim() };
   };
 }
 
 // a new and empty record in a folder that is not there yet
 export function newRecord(dir, { start = startGit } = {}) {
   // HEAD names a branch nobody writes: on board, git would lock HEAD too with every move
-  const made = caller(start, [])(['init', '-q', '--bare', '--template=', '--initial-branch=empty', dir]);
+  const made = caller(start, dir, [])(['init', '-q', '--bare', '--template=', '--initial-branch=empty', dir]);
   if (!made.ok) throw new Error(`the record cannot be made in ${dir}: ${made.err}`);
 }
 
@@ -140,7 +152,7 @@ function textsOf(out, names) {
 
 // the store of the record in dir; old holds the ages in milliseconds past which a lock and a write outside the line belong to nobody alive
 export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = startGit } = {}) {
-  const git = caller(start, [`--git-dir=${dir}`]);
+  const git = caller(start, dir, [`--git-dir=${dir}`]);
   const failed = (what, { err }) => new Error(`the record in ${dir} cannot ${what}: ${err || 'git was stopped'}`);
 
   // the ids of these commits, null for one the record does not hold
@@ -149,13 +161,51 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
     if (!r.ok) throw failed('be read', r);
     return r.out.toString('utf8').trimEnd().split('\n').map((line) => line.match(/^([0-9a-f]{40}) commit$/)?.[1] ?? null);
   }
-  const holds = (tip) => tip === null || (ID.test(tip) && ids(tip)[0] !== null);
+  const textOf = (file) => {
+    try {
+      return fs.readFileSync(path.join(dir, file), 'utf8');
+    } catch (e) {
+      if (['ENOENT', 'ENOTDIR'].includes(e.code)) return null;
+      throw new Error(`the record in ${dir} cannot be read: ${e.message}`, { cause: e });
+    }
+  };
 
-  // true when it took the lock away. Of two that find it old, the second must not take the new lock of the first, so they look and take one at a time
+  // git says of a write it cannot read what it says of one that is not there
+  function holds(tip) {
+    if (tip === null) return true;
+    if (!ID.test(tip)) return false;
+    if (ids(tip)[0] !== null) return true;
+    if (textOf(`objects/${tip.slice(0, 2)}/${tip.slice(2)}`) !== null) throw new Error(`the record in ${dir} cannot be read: its write ${tip} is damaged`);
+    return false;
+  }
+
+  // the newest tip, null only while there is no branch, and after it the ids of the others. A branch that is there and gives no write is damage, never an empty record
+  function newest(...others) {
+    for (let again = true; ; again = false) {
+      const [tip, ...rest] = ids(TIP, ...others);
+      if (tip !== null) return [tip, ...rest];
+      const named = textOf(TIP) ?? textOf('packed-refs')?.match(new RegExp(`^(\\S+) ${TIP}$`, 'm'))?.[1];
+      if (named === undefined) return [null, ...rest];
+      // the first write of the record may have come between the two looks
+      if (again) continue;
+      const id = named.trim();
+      throw new Error(`the record in ${dir} cannot be read: ${ID.test(id) ? `its newest write ${id} is gone or damaged` : `the file ${TIP} of its branch names no write`}`);
+    }
+  }
+
+  const isUnder = (a, b) => {
+    const r = git(['merge-base', '--is-ancestor', a, b]);
+    if (r.ok) return true;
+    if (r.err || r.killed) throw failed('compare two writes', r);
+    return false;
+  };
+
+  // A lock dated further ahead than it may be old was left before the clock was set back.
+  // True when it took the lock away. Of two that find it old, the second must not take the new lock of the first, so they look and take one at a time
   function takeOld(lock) {
     const isOld = () => {
       try {
-        return realMs() - fs.statSync(lock).mtimeMs > old.lock;
+        return Math.abs(realMs() - fs.statSync(lock).mtimeMs) > old.lock;
       } catch (e) {
         if (e.code === 'ENOENT') return false;
         throw e;
@@ -192,7 +242,7 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
     if (tip !== undefined && !ID.test(tip)) return null;
     const r = git(['archive', '--format=tar', tip ?? TIP]);
     if (r.ok) return filesOf(r.out);
-    if (tip === undefined) return read(ids(TIP)[0]);
+    if (tip === undefined) return read(newest()[0]);
     if (!holds(tip)) return null;
     throw failed('be read', r);
   }
@@ -210,13 +260,19 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
       if (!ID.test(to) || (from !== null && !ID.test(from))) return 'late';
       for (;;) {
         const r = git(['update-ref', '-m', 'move', TIP, to, from ?? NO_TIP]);
-        if (r.ok) return 'moved';
-        const [newest, held] = ids(TIP, to);
-        if (r.killed && newest === to) return 'moved';
-        if (newest !== from || held === null) return 'late';
+        if (r.ok && textOf(TIP)?.trim() === to) return 'moved';
+        // A move that held its lock for too long had it taken away, and then git puts the lock of the other in the branch's place and tells
+        // the wrong one that it went in. So what stands in the branch says who did.
+        const [tip, held] = newest(to);
+        if (held === null) return 'late';
+        if (tip === to) return 'moved';
+        if (tip !== null && tip !== from && isUnder(to, tip) && !(from !== null && isUnder(to, from))) return 'moved';
+        // it was in, and a later move from it took it off again
+        if (r.ok && textOf(`logs/${TIP}`)?.includes(`\n${to} `)) return 'moved';
+        if (r.ok || tip !== from) return 'late';
         if (takeOld(path.join(dir, LOCKS[0]))) continue;
         // the branch may have gone away and come back between the two looks
-        const taken = /File exists|but expected|already exists/.test(r.err) || (WINDOWS && /Permission denied|Invalid argument/.test(r.err));
+        const taken = /File exists|but expected|already exists|couldn't set/i.test(r.err) || (WINDOWS && /Permission denied|Invalid argument/.test(r.err));
         if (taken) return 'locked';
         throw failed('move to a write', r);
       }
@@ -229,13 +285,13 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
         return r.out.toString('utf8').split('\0').filter(Boolean).flatMap((entry) => linesOf(entry.slice(41)).map((line) => ({ ...line, tip: entry.slice(0, 40) })));
       }
       if (!holds(after)) return null;
-      if (ids(TIP)[0] === null) return [];
+      if (newest()[0] === null) return [];
       throw failed('read its lines', r);
     },
     versions(file, most) {
       const r = git(['--literal-pathspecs', 'log', '--format=%H', ...(Number.isFinite(most) ? [`--max-count=${most}`] : []), TIP, '--', file]);
       if (!r.ok) {
-        if (ids(TIP)[0] === null) return [];
+        if (newest()[0] === null) return [];
         throw failed(`read the past of ${file}`, r);
       }
       const tips = r.out.toString('utf8').split('\n').filter(Boolean);
@@ -257,6 +313,8 @@ export function gitStore(dir, { old = { lock: 10_000, write: 600_000 }, start = 
       throw failed('compare two states', r);
     },
     sweep() {
+      // to git a branch that names no write holds nothing, and it would take the whole record away
+      newest();
       for (const lock of LOCKS) takeOld(path.join(dir, lock));
       dropReports();
       const before = `@${seconds(realMs() - old.write)} +0000`;

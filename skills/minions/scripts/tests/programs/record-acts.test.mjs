@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { gitStore, newRecord } from '../../lib/record/adapters/store/git.mjs';
 import { act } from '../../lib/record/use-cases/act.mjs';
 import { PROCESS, cutOff, recordOnDisk } from '../Git record kit.mjs';
@@ -71,7 +71,7 @@ test('an act that changes three things, cut off at any step by a kill, leaves al
   assert.ok(seen.before >= 5 && seen.after >= 1 && seen.locks === 1, JSON.stringify(seen));
 });
 
-test('an act on the record starts git three times with its reading, and once more for each time another write came first', () => {
+test('an act on the record starts git three times with its reading, and five times for each time another write came first', () => {
   const record = make(OLD);
   act(atOnce(record), fileCard('one', 'Iga'));
   let before = record.starts();
@@ -80,7 +80,7 @@ test('an act on the record starts git three times with its reading, and once mor
   const store = record.open(() => act(atOnce(record), fileCard('theirs', 'Olek')));
   before = record.starts();
   assert.equal(act({ ...atOnce(record), store }, fileCard('three', 'Iga')).tries, 2);
-  assert.equal(record.starts() - before, 3 + 3 + 3 + 1);
+  assert.equal(record.starts() - before, 5 + 3 + 3);
 });
 
 test('the record reads and writes the same under any settings of the person, and inside a hook of another repository', () => {
@@ -92,8 +92,15 @@ test('the record reads and writes the same under any settings of the person, and
   fs.writeFileSync(path.join(hooks, 'reference-transaction'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const settings = path.join(other, 'settings');
   fs.writeFileSync(settings, `[core]\n\tautocrlf = true\n\thooksPath = ${hooks.split(path.sep).join('/')}\n[log]\n\tshowSignature = true\n[i18n]\n\tlogOutputEncoding = ISO-8859-2\n[transfer]\n\tfsckObjects = true\n`);
+  // where git before 2.32 looks, whatever GIT_CONFIG_GLOBAL says
+  fs.copyFileSync(settings, path.join(other, '.gitconfig'));
   const was = { ...process.env };
-  Object.assign(process.env, { GIT_DIR: path.join(other, '.git'), GIT_INDEX_FILE: path.join(other, '.git', 'index'), GIT_OBJECT_DIRECTORY: path.join(other, 'objects'), GIT_CONFIG_GLOBAL: settings });
+  let given = null;
+  const seen = (argv, options) => {
+    given = options.env;
+    return spawnSync('git', argv, options);
+  };
+  Object.assign(process.env, { HOME: other, XDG_CONFIG_HOME: other, EMAIL: 'person@example.com', GIT_DIR: path.join(other, '.git'), GIT_INDEX_FILE: path.join(other, '.git', 'index'), GIT_OBJECT_DIRECTORY: path.join(other, 'objects'), GIT_CONFIG_GLOBAL: settings });
   try {
     const text = 'one\ntwo\r\n';
     const said = line('answers Q7', { person: 'Zo\u00eb <N.>\n', words: '\u017b\u00f3\u0142w' });
@@ -103,11 +110,16 @@ test('the record reads and writes the same under any settings of the person, and
     assert.deepEqual(store.lines(), [{ ...said, tip }]);
     assert.deepEqual(store.versions('a.txt'), [{ tip, text, lines: [said] }]);
     store.sweep();
+    gitStore(record.dir, { start: seen }).read();
   } finally {
     for (const name of Object.keys(process.env)) if (!(name in was)) delete process.env[name];
     Object.assign(process.env, was);
   }
   assert.equal(fs.existsSync(path.join(other, 'objects')), false);
+  // git that is not told who writes makes an address up, and asks the network for the name of the machine while it holds the lock
+  assert.match(fs.readFileSync(path.join(record.dir, 'logs', 'refs', 'heads', 'board'), 'utf8'), /^0{40} [0-9a-f]{40} record <record@localhost> \d+ \+0000\tmove\n$/);
+  const { GIT_CONFIG_GLOBAL: _, ...older } = given;
+  assert.equal(spawnSync('git', ['config', '--list'], { cwd: record.dir, env: older, encoding: 'utf8' }).stdout.includes('showsignature'), false);
   fs.rmSync(other, { recursive: true });
 });
 
@@ -145,6 +157,38 @@ test('a write that was packed and then left the line goes with a later sweep, an
   assert.equal(store.read(second), null);
   assert.equal(record.left(), 0);
   assert.equal(store.read().files.size, 1200);
+});
+
+test('an act goes through within its two minutes when a killed command left a lock on the branch whose time lies an hour ahead of the clock', () => {
+  const record = make(OLD);
+  put(record.open(), { 'board.json': '{"next":1}' });
+  record.hold();
+  record.back(3_600_000);
+  let waited = 0;
+  const hands = { ...atOnce(record), now: () => waited, pause: () => { waited += 1_000; } };
+  assert.equal(act(hands, fileCard('the next one', 'Olek')).tries, 1);
+  assert.ok(waited < 120_000, `it waited ${waited} ms`);
+  assert.deepEqual(cardsOf(record.open().read().files).map(({ title }) => title), ['the next one']);
+});
+
+test('the objects of a write are flushed to the disk before the branch moves to it, also by a git that knows only the setting from before 2.36', () => {
+  const record = make(OLD);
+  const trace = path.join(tmpDir('minions-flush-'), 'trace');
+  const flushed = (setting) => {
+    fs.rmSync(trace, { force: true });
+    const start = (argv, options) => spawnSync('git', setting(argv), { ...options, env: { ...options.env, GIT_TRACE2_EVENT: trace } });
+    const store = gitStore(record.dir, { start });
+    const tip = store.make({ from: store.read().tip, changes: new Map([[`${setting.name}.json`, 'x']]), lines: [line('writes')] });
+    const flushes = fs.readFileSync(trace, 'utf8').split('\n').filter((one) => one.includes('hardware-flush')).map((one) => JSON.parse(one));
+    assert.equal(store.move(store.read().tip, tip), 'moved');
+    return flushes.reduce((sum, one) => sum + Number(one.value ?? one.count), 0);
+  };
+  const asGiven = (argv) => argv;
+  // an older git takes no notice of the two settings it does not know, and flushes no loose object by itself
+  const older = (argv) => argv.map((one) => one.replace(/^core\.fsync=.*/, 'core.fsync=none').replace(/^core\.fsyncMethod=.*/, 'core.fsyncMethod=fsync'));
+  assert.ok(flushed(asGiven) >= 1);
+  assert.ok(flushed(older) >= 3, 'the text, its folder and the write');
+  fs.rmSync(path.dirname(trace), { recursive: true });
 });
 
 test('a record that cannot be read or written says so, and is not taken for an empty one or a late write', () => {
