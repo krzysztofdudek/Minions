@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, git } from '../helpers.mjs';
+import { withEnv } from '../board.mjs';
+import { script, probeScript, commitFile, git } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const owner = (e, args) => e.ok([...args, ...words]);

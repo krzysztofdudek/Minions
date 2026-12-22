@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, SCRIPT, script, git, commitFile } from '../helpers.mjs';
+import { withEnv } from '../board.mjs';
+import { SCRIPT, script, git, commitFile } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const column = (e) => e.json(['show', '2']).column;
