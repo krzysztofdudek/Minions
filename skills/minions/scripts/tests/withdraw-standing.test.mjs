@@ -45,12 +45,15 @@ function totals(e, cmd) {
 }
 
 test('a question about open work stays on the owner\'s list when its cards stand under an agreed requirement and when an earlier decision of his is close to it', withEnv({}, (e) => {
-  totals(e, script(e, 'model.cjs', MODEL));
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'totals', '--c', '[see] the total adds up', '--words', 'make it']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'tak']);
   e.ok(['add', 'bills add up', '--kind', 'requirement', '--from', '2', '--plain', 'Every bill adds up.', '--c', '[see] every bill total adds up', '--words', 'tak']);
-  e.older(['add', 'invoice totals round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
+  e.older(['add', 'round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
   e.ok(['home', '4', '3']);
   e.ok(['accept', '4', '--words', 'tak']);
+  e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), '--words', 'włącz model decyzyjny']);
+  e.ok(['decide', 'every release goes out on a Monday', '--scope', 'all', '--words', 'wydania w poniedziałki']);
   e.ok(['ask', 'Should each line round?', ...parts({ blocks: '4' })]);
   e.ok(['ask', '[ruled] which way for the totals?', ...parts({ blocks: '1' })]);
   e.ok(['ask', '[again] which way for the totals after all?', ...parts({ blocks: '1' })]);
