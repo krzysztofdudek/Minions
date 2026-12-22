@@ -238,7 +238,7 @@ test('close is refused while a batch is open, with his words or without them, an
 
 test('three systems: no shell in the code, a root with a space, placeholders, runner prompts, the cmd shim', withEnv({ name: 'my repo' }, (e) => {
   const libDir = path.resolve(BIN, '..', 'skills', 'minions', 'scripts');
-  for (const f of [...fs.readdirSync(path.join(libDir, 'lib')).map((x) => path.join(libDir, 'lib', x)), path.join(libDir, 'minions.mjs')]) {
+  for (const f of [...fs.readdirSync(path.join(libDir, 'lib'), { recursive: true }).map((x) => path.join(libDir, 'lib', x)).filter((x) => fs.statSync(x).isFile()), path.join(libDir, 'minions.mjs')]) {
     const src = fs.readFileSync(f, 'utf8');
     assert.doesNotMatch(src, /spawn(Sync)?\(\s*['"`](sh|bash|cmd|cmd\.exe|rm|cp|mv|cat|grep|find|kill|xargs|sed|awk)['"`]/, f);
     assert.doesNotMatch(src, /(^|[^.\w])exec(Sync|File|FileSync)?\(/, f);
