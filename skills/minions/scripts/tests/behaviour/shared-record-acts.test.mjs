@@ -565,6 +565,42 @@ test('shared act: a write with several lines counts as there only with all of th
   assert.deepEqual(mine.open().lines().slice(1).map(({ id }) => id), ['b', 'a', 'b']);
 });
 
+test('shared act: a taking found at the place is named by the write that brought it there, also when it is asked for by an earlier try', () => {
+  const { place, mine, theirs, unanswered } = askedFor();
+  theirs.does('Olek', { do: 'file', title: 'theirs' });
+  place.lose('after');
+  mine.pausing(() => place.away(true));
+  const later = mine.does('Iga', { do: 'take', no: 1 }, { asked: unanswered }).unanswered;
+  mine.pausing(() => {});
+  place.away(false);
+  assert.notEqual(later.to, unanswered.to);
+  assert.deepEqual(mine.does('Iga', { do: 'take', no: 1 }, { asked: unanswered }), { tip: later.to, tries: 1 });
+});
+
+test('shared act: a no of the host counts anew each time another machine wrote there', () => {
+  const { place, mine, theirs } = shared();
+  let others = 0;
+  place.refuse('the branch is held');
+  mine.pausing(() => {
+    place.refuse(null);
+    if (others === 3) return;
+    others += 1;
+    theirs.does('Olek', { do: 'file', title: `theirs ${others}` });
+    place.refuse('the branch is held');
+  });
+  assert.equal(mine.does('Iga', { do: 'file', title: 'mine' }).tries, 5);
+  same(mine, theirs);
+  assert.equal(mine.titles().at(-1), '5 mine');
+});
+
+test('shared act: a taking whose answer never came stays open when somebody changed the line by hand since', () => {
+  const { place, mine, unanswered } = askedFor();
+  place.byHand('Zoe', { 'board.json': '{"next":9}' });
+  const said = mine.does('Iga', { do: 'take', no: 1 }, { asked: unanswered });
+  assert.match(said.byHand, /made by hand by Zoe/);
+  assert.deepEqual(said.unanswered, unanswered);
+});
+
 // numbers that look random and are the same in each run
 function numbers(seed) {
   let at = seed;
