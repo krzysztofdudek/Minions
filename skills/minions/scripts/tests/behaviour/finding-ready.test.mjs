@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, wtOf, commitFile } from './helpers.mjs';
-import { fold } from '../lib/state.mjs';
+import { withEnv, script, codeOf, wtOf, commitFile } from '../board.mjs';
 
 const PLAIN = 'The owner would lose time.';
 const words = ['--words', 'tak'];
@@ -12,7 +11,7 @@ const titled = (e, title) => {
   const c = e.json(['list', 'cards', '--all']).cards.find((x) => x.title === title);
   return c && e.json(['show', String(c.no)]);
 };
-const checksOf = (e, title) => [...fold(e.events()).cards.values()].find((c) => c.title === title).criteria.map((c) => c.by);
+const checksOf = (e, title) => titled(e, title).evidence.map((x) => x.text.match(/^\[(\w+)/)[1]);
 const column = (e, no) => e.json(['show', String(no)]).column;
 
 function inbox(e, label, data) {
@@ -23,12 +22,12 @@ function inbox(e, label, data) {
 
 // a tree whose one requirement has a criterion, a task cut from it, and the engine on one tag
 function shop(e, { tags = ['epic:shop'] } = {}) {
-  e.ok(['init', 'a shop that sells', ...words]);
+  e.board('a shop that sells', words);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
   for (const t of tags) e.ok(['tag', t, '--title', t, ...words]);
   if (tags.length) e.ok(['set', 'engine.tags', tags.join(' '), ...words]);
-  e.older(['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.', ...words]);
+  owner(e, ['add', '--under', '2.1']);
 }
 
 function reportFound(e, found) {
@@ -43,11 +42,10 @@ test('a found entry is filed as a defect or a proposed requirement and a review 
   const r = reportFound(e, [
     { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w' },
   ]);
-  const before = e.events().length;
-  const refused = r.run();
+  let refused;
+  assert.equal(e.wrote(() => { refused = r.run(); }), false, 'a refused report records nothing');
   assert.equal(refused.code, 1);
   assert.match(refused.all, /found entry 1 \("a receipt shows the shop name"\) has no \[run\] or \[see\] criterion; give it "criteria": \["\[run\] <what a test shows once it is fixed>"\] or \["\[see\] <what a person sees once it is fixed>"\]; nothing is recorded/);
-  assert.equal(e.events().length, before, 'a refused report records nothing');
   const owned = r.data;
   owned.found = [{ beyond: true, plain: PLAIN, title: 'an owner criterion only', why: 'w', criteria: ['[owner] he likes it'] }];
   const onlyOwner = e.run(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(owned) });
@@ -101,9 +99,12 @@ test("a card an agent files carries no engine tag, whatever cards it came from; 
   e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(r.data) });
   assert.deepEqual(titled(e, 'a till opens by itself').tags, [], 'a finding carries no engine tag of the batch\'s card');
 
-  e.older(['add', 'untagged work', '--from', '2', '--c', '[see] done', '--plain', 'Work.', ...words]);
-  e.older(['add', 'a follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
-  assert.deepEqual(titled(e, 'a follow-up of untagged work').tags, [], 'nor the board\'s one engine tag');
+  const untagged = e.card('untagged work', '[see] done', words);
+  const followUp = (title) => {
+    const leaf = e.leaf(title, '[see] done');
+    return Number(e.ok(['add', '--under', `${leaf}.1`, '--from', String(untagged), '--by', 'V9']).match(/^(\d+) /m)[1]);
+  };
+  assert.deepEqual(e.thing(followUp('a follow-up of untagged work')).tags, [], 'nor the board\'s one engine tag');
 
   const counter = path.join(e.base, 'count.txt');
   const flaky = script(e, 'flaky.mjs', `import fs from 'node:fs';\nconst f = ${JSON.stringify(counter)};\nconst n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;\nfs.writeFileSync(f, String(n + 1));\nprocess.exit(n % 2 === 0 ? 1 : 0);\n`);
@@ -114,8 +115,7 @@ test("a card an agent files carries no engine tag, whatever cards it came from; 
 
   e.ok(['tag', 'epic:post', '--title', 'Post', ...words]);
   e.ok(['set', 'engine.tags', 'epic:shop epic:post', ...words]);
-  e.older(['add', 'another follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
-  assert.deepEqual(titled(e, 'another follow-up of untagged work').tags, []);
+  assert.deepEqual(e.thing(followUp('another follow-up of untagged work')).tags, []);
 }));
 
 test("accepting a filed finding with the owner's words takes a defect into Ready and a proposed requirement into the tree with no further command, and the lead's accept of either is refused", withEnv({}, (e) => {

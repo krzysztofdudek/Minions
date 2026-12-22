@@ -4,6 +4,7 @@ import path from 'node:path';
 import { PATIENCE, until } from './helpers.mjs';
 import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 export const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
 
@@ -201,7 +202,7 @@ export async function drive(e, until, what) {
   }
 }
 
-export const agentLog = (e, no) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8');
+export const agentLog = (e, no) => fs.readFileSync(logPath(e.dir, `A${no}.log`), 'utf8');
 export const waits = (e) => e.json(['health', 'waits']).items;
 
 // a board's watch looks at T3 every 30 seconds; the tests look every half second, so a test does not wait out the watch's period

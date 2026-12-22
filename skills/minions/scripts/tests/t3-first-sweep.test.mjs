@@ -6,6 +6,7 @@ import { withEnv, git } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { engineSweep } from '../lib/leftovers.mjs';
 import { writerId } from '../lib/store.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 const HOUR = 60 * 60 * 1000;
 const TEN_MIN = 10 * 60 * 1000;
@@ -46,7 +47,7 @@ if (args[0] === 'thread' && args[1] === 'show') {
 function endedAgent(e, no, thread) {
   const agents = path.join(e.dir, '.minions', 'local', 'agents');
   fs.mkdirSync(agents, { recursive: true });
-  fs.writeFileSync(path.join(agents, `A${no}.log`), `${JSON.stringify({ threadId: thread, status: 'completed' })}\n`);
+  fs.writeFileSync(logPath(e.dir, `A${no}.log`), `${JSON.stringify({ threadId: thread, status: 'completed' })}\n`);
   return { id: `${writerId(e.dir)}.${no}`, no, first: no, ref: `B${no}`, state: 'done', runner: 't3', checkout: null };
 }
 
@@ -67,7 +68,7 @@ test('the first sweep of an engine process removes the T3 checkout of an ended a
   const t0 = 1_900_000_000_000;
 
   const said = fakeT3(e, threads).run(() => engineSweep(ctx, t0));
-  assert.ok(!fs.existsSync(first), `the first sweep removes the checkout of the ended agent without an hour passing: ${JSON.stringify(said)} ${fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8')}`);
+  assert.ok(!fs.existsSync(first), `the first sweep removes the checkout of the ended agent without an hour passing: ${JSON.stringify(said)} ${fs.readFileSync(logPath(e.dir, 'A1.log'), 'utf8')}`);
 
   board.agents = new Map([[agents[1].id, agents[1]]]);
   fakeT3(e, threads).run(() => engineSweep(ctx, t0 + TEN_MIN));
