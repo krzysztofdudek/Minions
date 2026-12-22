@@ -558,19 +558,6 @@ minions decide "<text>" --scope <s>… --in C<n>
 - `--boundary`: marks a "do not" that every brief and the session digest print first.
 - `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`, and without his words now. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
 
-#### `narrow`
-
-Console, or any agent, without his words, on a rule in force that is not a boundary; a boundary is the console's. Makes a rule reach less, never more. The rule keeps its number and text, and work built under it is kept. On a rule with requirements under its tags or cards, a narrowing without his words is filed as a change that waits for him.
-
-```
-minions narrow <D> --scope <s>… [--in C<n>]
-minions narrow <D> --back
-```
-
-- `--scope <s>…`: the new reach, written as in `decide`. It must lie inside the old reach for every card and role, now and for cards filed later: its roles among the old ones, and each tag, area or card of the old reach met by one that sits on it or under it. A wider reach, a partly overlapping one, the same one, `once` and `--boundary` are refused: to change a rule otherwise, ask him for a decision that replaces it (`decide … --replaces`).
-- `--in C<n>`: files the narrowing as a part of the change `C<n>` on its way, after the same checks of the new reach. The rule keeps its reach until that change comes into force, and a boundary narrowed this way takes the yes on the change.
-- `--back`: gives the rule the reach the owner last gave it, past every narrowing an agent made since. Anyone may run it, without his words; it never undoes a narrowing of his. He sees each narrowing of a rule of his in his daily line. It is refused when nothing is left to take back.
-
 #### `overturn`
 
 His words; without them the console only proposes it, and an agent is refused with nothing recorded. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the ruling only says `D<n> no longer holds`: nothing takes the rule's place, so no rule is in force from it.
@@ -691,7 +678,6 @@ Console; his words to apply a change that alters what he gets. In the forms belo
 minions change [list] [--all]
 minions change show <C>
 minions change apply <C> --words "…"
-minions change apply <C> --note "…"
 minions change agree <C> --words "…"
 minions change drop <C> --why "…"
 ```
@@ -699,8 +685,7 @@ minions change drop <C> --why "…"
 - `change` and `change list`: list the changes that wait, each with its counts of what it touches: requirements, cards in work, checks and other things. `--all` adds the applied and dropped ones. A change, as it is proposed and in `show C<n>`, lists its candidates found with no model: the agreed requirements under the text it changes, those naming the same commands, settings or screens, the changes on their way to the same criterion and the owner's rules that reach it. With a decision model on, each gets one pick: the same, contradicts, narrows or unrelated. None of this links or applies anything.
 - `change show <C>`: reads one change back, whether it waits, is applied or is dropped. It prints the text the change proposes as a difference from the text in force (a change already in force is read against the text it stood on), the words it came from, every card it touches by number and title, and, for each card under the requirement it edits, whether the change touches it. `--json` gives the same parts as fields. It changes nothing.
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
-- `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
-- `change apply <C> --note "…"`: the session applies a narrowing of a rule that alters nothing he gets, saying why in `--note`. A change of what a requirement promises, a lift, a rule replaced or ended, and the narrowing of a boundary are refused to the session: each is his.
+- `change apply <C> --words "…"`: applies it with his words; without them it is refused to anyone. The answer names what it touched and each requirement it made stale.
 - `change agree <C> --words "…"`: his yes to a change that travels with cards; it comes into force by itself, as Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>), says, which also covers its parts (`--in C<n>`), `--onto` and dropping its cards.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed with his words.
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.

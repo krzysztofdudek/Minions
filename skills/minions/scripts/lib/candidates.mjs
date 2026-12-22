@@ -56,7 +56,7 @@ function partText(b, ch, p) {
   const card = p.on ? b.cards.get(p.on) : null;
   if (p.what === 'edit' && card) return textOf({ ...card, ...(p.set ?? {}), criteria: p.set?.criteria ?? card.criteria });
   if (p.what === 'new' && card) return textOf(card);
-  if (p.what === 'rule' || p.what === 'narrow') return b.decisions.get(p.decision)?.text ?? '';
+  if (p.what === 'rule') return b.decisions.get(p.decision)?.text ?? '';
   return p.primary ? ch.summary : '';
 }
 

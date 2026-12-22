@@ -88,15 +88,18 @@ test("a rule without the owner's words is refused to the lead, a session and an 
   }
   assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.text]), [['D1', 'answers stay short'], ['D2', 'reviews name the file']]);
   assert.match(e.ok(['brief', 'B1']), /answers stay short/);
+  assert.match(e.ok(['decide', 'answers stay short', '--scope', 'worker', '--scope', 'area:ui', '--replaces', 'D1']), /^C4 proposed: replace D1 with "answers stay short"\. Nothing of it holds/m, 'the same rule with a smaller reach is a proposal too');
+  assert.notEqual(e.run(['narrow', 'D1', '--scope', 'worker', '--scope', 'area:ui']).code, 0, 'nothing gives a rule a smaller reach at once');
+  assert.deepEqual(e.json(['show', 'D1']).scope, ['worker']);
   const apart = e.ok(['decide', 'reviews name the line', '--scope', 'reviewer', '--replaces', 'D2']);
   assert.match(apart, /^next: it is the owner's: one question to him with what it touches, applied on his yes: /m, 'a proposal on another rule does not wait for these');
-  const alone = e.run(['change', 'apply', 'C4', '--note', 'the same in other words']);
+  const alone = e.run(['change', 'apply', 'C5']);
   assert.equal(alone.code, 1, alone.all);
-  assert.match(alone.err, /C4 is the owner's: it changes a rule only his words change/);
-  const told = e.json(['owner']).waiting.find((x) => x.name === 'C4').told.join(' ');
+  assert.match(alone.err, /C5 is the owner's: it changes a rule, which only his words change/);
+  const told = e.json(['owner']).waiting.find((x) => x.name === 'C5').told.join(' ');
   assert.match(told, /A change to a rule you set, with your words: "nazwa pliku"/);
   assert.match(told, /It would say instead: reviews name the line/);
-  e.ok(['change', 'apply', 'C4', '--words', 'tak, z linią']);
+  e.ok(['change', 'apply', 'C5', '--words', 'tak, z linią']);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.text]), [['D1', 'answers stay short'], ['D3', 'reviews name the line']]);
   assert.match(e.ok(['show', 'D3']), /^D3 \(owner: "tak, z linią"\): reviews name the line$/m);
   const late = e.run(['decide', 'reviews name both', '--scope', 'reviewer', '--replaces', 'D2']);
@@ -123,7 +126,7 @@ test("only the owner's words end a rule of his: an agent is refused with nothing
   assert.match(e.ok(['overturn', 'D1', 'answers may be long']), /^C1 proposed: overturn D1, with "answers may be long" in its place\. Nothing of it holds/m);
   assert.match(e.ok(['overturn', 'D2']), /^C2 proposed: overturn D2\. Nothing of it holds/m);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => d.label), ['D1', 'D2']);
-  assert.match(e.run(['change', 'apply', 'C1', '--note', 'the same']).err, /C1 is the owner's: it changes a rule only his words change/);
+  assert.match(e.run(['change', 'apply', 'C1']).err, /C1 is the owner's: it changes a rule, which only his words change/);
   assert.match(e.ok(['overturn', 'D1', 'answers may be long', '--words', 'mogą być długie']), /^D1 overturned: D3 in its place, reaches workers$/m);
   assert.match(e.ok(['show', 'D3']), /^D3 \(owner: "mogą być długie"\): answers may be long$/m);
   e.ok(['change', 'apply', 'C2', '--words', 'tak']);

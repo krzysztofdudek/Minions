@@ -23,7 +23,7 @@ function landHere(e, no, file) {
 }
 
 // requirement 1 (tax) gets a criterion, 2 (rounding) is narrowed, 3 (old totals screen) is retired into the new requirement 6,
-// D1 is replaced, D2 ended, D3 narrowed, and a situation under 2 is pruned: all of it one change that card 4 builds
+// D1 is replaced, D2 ended, D3 replaced with a smaller reach, and a situation under 2 is pruned: all of it one change that card 4 builds
 function bigChange(e) {
   board(e);
   requirement(e, 'invoices show the tax', '[see] an invoice shows the tax');
@@ -44,17 +44,17 @@ function bigChange(e) {
   assert.match(replaced, /^C1 takes a part: D1 is replaced by D4: "totals come from the wall";/m);
   assert.match(replaced, /^until then D1 holds as written for every other card; the workers of cards 4 are told the rule as it will be$/m);
   assert.match(e.ok(['overturn', 'D2', '--in', 'C1']), /^C1 takes a part: D2 ends;/m);
-  assert.match(e.ok(['narrow', 'D3', '--scope', 'worker', '--in', 'C1']), /^C1 takes a part: D3 is narrowed to worker;/m);
+  assert.match(e.ok(['decide', 'every amount carries its currency', '--scope', 'worker', '--replaces', 'D3', '--in', 'C1']), /^C1 takes a part: D3 is replaced by D6: "every amount carries its currency";/m);
   assert.match(e.ok(['prune', '2', 'rounding in old exports', '--why', 'the old exports go with the old screen', '--in', 'C1']), /^C1 takes a part: X1 prunes: rounding in old exports;/m);
 }
 
 test('one yes agrees a change with parts across several requirements and rules, and nothing of it holds before it comes into force', withEnv({}, (e) => {
   bigChange(e);
   const ch = e.json(['show', 'C1']);
-  assert.deepEqual(ch.parts.map((p) => p.what), ['edit', 'new', 'edit', 'retire', 'rule', 'rule', 'narrow', 'prune']);
-  assert.match(e.ok(['show', 'C1']), /^its 8 parts, which turn together in the write that brings it into force:\n {2}1\. the criteria of requirement 1 change\n {2}2\. requirement 6 is new\n {2}3\. the criteria of requirement 2 change\n {2}4\. requirement 3 is retired, replaced by requirement 6\n {2}5\. D1 is replaced by D4: "totals come from the wall"\n {2}6\. D2 ends\n {2}7\. D3 is narrowed to worker\n {2}8\. X1 prunes: rounding in old exports$/m);
+  assert.deepEqual(ch.parts.map((p) => p.what), ['edit', 'new', 'edit', 'retire', 'rule', 'rule', 'rule', 'prune']);
+  assert.match(e.ok(['show', 'C1']), /^its 8 parts, which turn together in the write that brings it into force:\n {2}1\. the criteria of requirement 1 change\n {2}2\. requirement 6 is new\n {2}3\. the criteria of requirement 2 change\n {2}4\. requirement 3 is retired, replaced by requirement 6\n {2}5\. D1 is replaced by D4: "totals come from the wall"\n {2}6\. D2 ends\n {2}7\. D3 is replaced by D6: "every amount carries its currency"\n {2}8\. X1 prunes: rounding in old exports$/m);
   assert.ok(ruleHolds(e, 1) && ruleHolds(e, 2) && !ruleHolds(e, 4) && !ruleHolds(e, 5), 'a rule part holds nothing, and ends nothing, before the change comes into force');
-  assert.deepEqual(rule(e, 3).scope, ['worker', 'reviewer']);
+  assert.ok(ruleHolds(e, 3) && !ruleHolds(e, 6));
   assert.equal(pruneHolds(e, 1), false);
   assert.match(e.ok(['list', 'prunings']), /^X1 · .* · a part of C1: it prunes nothing until that change comes into force, and then holds with all its parts/m, 'a pruning that is a part waits in the change, not on its own');
   const alone = e.run(['prune', 'X1', '--words', 'tak']);
@@ -91,7 +91,7 @@ test('all parts turn in the one write that lands the last card, a retired requir
   const out = landHere(e, 4, 'rate.txt');
   assert.match(out, /^C1 in force now: all 8 of its parts hold: the criteria of requirement 1 change; requirement 6 is new; .*, and it is proven as a requirement is delivered$/m);
   const written = e.events().slice(before);
-  assert.deepEqual(written.filter((x) => x.do.startsWith('change') || ['card.edit', 'card.mark', 'decision', 'decision.narrow', 'prune.accept'].includes(x.do)), [], 'no write of its own turns a part: the landing does');
+  assert.deepEqual(written.filter((x) => x.do.startsWith('change') || ['card.edit', 'card.mark', 'decision', 'prune.accept'].includes(x.do)), [], 'no write of its own turns a part: the landing does');
   assert.deepEqual(card(e, 1).criteria.map((c) => c.text), ['an invoice shows the tax', 'an invoice shows the rate']);
   assert.deepEqual(card(e, 2).criteria.map((c) => c.text), ['amounts are rounded to cents']);
   const retired = card(e, 3);
@@ -99,7 +99,9 @@ test('all parts turn in the one write that lands the last card, a retired requir
   assert.equal(retired.retired.change, fold(e.events()).find('change', 1).id);
   assert.match(e.ok(['show', '3']), /^retired by C1 on \d{4}-\d{2}-\d{2}, replaced by requirement 6: it promises nothing, nobody judges work against it, and it stays in the record with that change/m);
   assert.ok(!ruleHolds(e, 1) && !ruleHolds(e, 2) && ruleHolds(e, 4) && !ruleHolds(e, 5), 'D5 ends D2 with nothing in its place, so it holds no rule');
-  assert.deepEqual(rule(e, 3).scope, ['worker']);
+  assert.ok(!ruleHolds(e, 3) && ruleHolds(e, 6));
+  assert.deepEqual(rule(e, 6).scope, ['worker']);
+  assert.match(e.ok(['show', 'D4']), /^D4 \(owner: "tak"\): totals come from the wall$/m, 'the rule stands on his yes to the change');
   assert.equal(pruneHolds(e, 1), true);
   assert.equal(e.json(['show', 'C1']).state, 'in force');
 
@@ -109,7 +111,7 @@ test('all parts turn in the one write that lands the last card, a retired requir
   assert.equal(card(e, 3).mark, null, 'the retired requirement returns');
   assert.equal(card(e, 3).retired, null);
   assert.ok(ruleHolds(e, 1) && ruleHolds(e, 2) && !ruleHolds(e, 4) && !ruleHolds(e, 5));
-  assert.deepEqual(rule(e, 3).scope, ['worker', 'reviewer']);
+  assert.ok(ruleHolds(e, 3) && !ruleHolds(e, 6));
   assert.equal(pruneHolds(e, 1), false);
   assert.equal(e.json(['show', 'C1']).state, 'on its way');
 }));
