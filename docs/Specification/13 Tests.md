@@ -47,6 +47,7 @@ An area of the tool, `lib/<area>/`, meets what lies outside it through ports. Th
 A port whose real side is not written yet is named in `.lawcheck/lib/waits.mjs` with what brings it. The law then asks for its simulated side and its contract, and the contract says with `test.todo('real …')` that it waits, so each run of the tests shows it as not finished. The name breaks the law as soon as the real side stands.
 The record's store, `lib/record/ports/store.mjs`, waits this way, and no command uses it yet. Its contract also holds what the simulated side hides: how often a read and an act may start git.
 
+A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves.
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
 Scenarios the suite must hold, each as its own test.
