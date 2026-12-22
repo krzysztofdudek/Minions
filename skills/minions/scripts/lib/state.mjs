@@ -16,6 +16,7 @@ import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
 import { isMatter } from './door.mjs';
 import { notRunOf } from './runs.mjs';
+import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what the owner agrees of an item that goes out: the exact text, the place and whom it goes to
@@ -191,6 +192,7 @@ export class Board {
     this.sifts = [];
     this.siftIdx = new Map();
     this.cis = new Map();
+    this.lasts = newLasts();
     this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
@@ -239,6 +241,7 @@ export class Board {
     if (e.by === 'owner') this.ownerActs.push(e);
     const h = HANDLERS[e.do];
     if (h) h(this, e);
+    keepLasts(this, e);
     if (TURNS.has(e.do) && this.travelling.size) turnChanges(this, e);
     if (this.bringing.size && MOVES_LEAVES.has(e.do)) followAll(this, e);
   }
@@ -655,8 +658,7 @@ export class Board {
         if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
-      const green = (k) => this.runsOfKnown(k).some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
-        && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
+      const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
         // the gate of standing probes an older version ran is the one gate named probes
@@ -669,21 +671,14 @@ export class Board {
     });
   }
 
-  runsOfKnown(k) {
-    return k.probe ? this.runsOfProbe(k.probe) : this.runsOfCheck(k.check);
-  }
-
-  runOfKnown(k, r) {
-    return k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured;
-  }
-
   // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
     const since = this.runs.get(k.run)?.n ?? 0;
     let last = null;
-    for (const r of this.runsOfKnown(k)) {
-      if (r.n < since || r.state !== 'done' || r.tampered || r.dirty || (r.repo ?? null) !== (k.repo ?? null) || !this.runOfKnown(k, r) || !this.onTarget(r)) continue;
-      if (!last || r.n > last.n) last = r;
+    for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
+      if (r.n < since || (r.repo ?? null) !== (k.repo ?? null) || !this.onTarget(r)) continue;
+      last = r;
+      break;
     }
     return last && last.exit !== 0 ? last : null;
   }
@@ -1595,7 +1590,7 @@ export class Board {
     return this.m(`redTargetFix:${card.repo ?? ''}`, () => new Set([
       ...this.knownFixes(card.repo ?? null).map((k) => k.card.id),
       ...this.gateKnown(card.repo ?? null).map((k) => k.card.id),
-      ...this.events.filter((e) => e.do === 'ci' && e.state === 'red' && e.card && (e.repo ?? null) === (card.repo ?? null)).map((e) => e.card),
+      ...(this.lasts.redCi.get(card.repo ?? '')?.keys() ?? []),
     ])).has(card.id);
   }
 

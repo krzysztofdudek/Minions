@@ -184,6 +184,6 @@ test('engine off: on a shared board the machine that recorded the newest landing
   assert.equal(pushesHere(ctx, null), true, 'this machine recorded the landing');
   const mine = writerId(e.dir);
   const landing = b.events.findLast((x) => x.do === 'batch.land');
-  b.events.push({ ...landing, do: 'push', state: 'pushed', id: `${mine === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa'}.1` });
+  b.apply({ ...landing, do: 'push', state: 'pushed', remote: 'origin', branch: 'next', n: b.n + 1, id: `${mine === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa'}.1` });
   assert.equal(pushesHere(ctx, null), false, 'another machine pushed since');
 }));
