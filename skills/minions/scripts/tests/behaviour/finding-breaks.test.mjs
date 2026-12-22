@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript } from '../board.mjs';
+import { withEnv, commitFile, codeOf, inlineScript } from '../board.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 
@@ -37,7 +37,7 @@ const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last
 
 test('a blocking finding of a debt review that its probe confirms waits on the list of findings and holds the release', withEnv({}, (e) => {
   const { d, totals } = landedOwnerCard(e);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, 'V1', { findings: [finding({ blocks: true, probe: fail, about: totals, breaks: { card: totals, quote: 'adds up every line' } })], covered: 'all' });
   const out = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const blocker = e.json(['list', 'findings']).findings[0].no;
