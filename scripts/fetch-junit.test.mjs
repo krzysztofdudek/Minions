@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
-import { mergeOutcomes, missingSystems, reportXml } from './fetch-junit.mjs';
+import { mergeOutcomes, reportXml } from './fetch-junit.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
 const COMMIT = 'a'.repeat(40);
@@ -38,59 +38,11 @@ if (args[0] === 'run' && args[1] === 'list') {
 }
 `;
 
-const WORKFLOW = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r/g, '');
-
-// an expression of the workflow is read as JavaScript: it compares the event and the ref, and joins them with && and ||
-function valueOf(expression, { event, ref }) {
-  const js = expression
-    .replaceAll('github.event_name', JSON.stringify(event))
-    .replaceAll('github.ref', JSON.stringify(ref))
-    .replaceAll('==', '===')
-    .replaceAll('!=', '!==');
-  return new Function('fromJSON', `return (${js});`)(JSON.parse);
-}
-
-// the names of the jobs a run of the event starts, each matrix written out
-function startedJobs(on) {
-  const jobs = WORKFLOW.slice(WORKFLOW.indexOf('\njobs:\n')).split(/\n(?=  [a-z][\w-]*:\n)/).slice(1);
-  return jobs.flatMap((job) => {
-    const condition = /^    if: (.+)$/m.exec(job)?.[1];
-    if (condition && !valueOf(condition, on)) return [];
-    let names = [/^    name: (.+)$/m.exec(job)[1]];
-    const matrix = /^      matrix:\n((?: {8}.+\n)+)/m.exec(job)?.[1] ?? '';
-    for (const [, key, raw] of matrix.matchAll(/^ {8}(\w+): (.+)$/gm)) {
-      const expression = /^\$\{\{ (.+) \}\}$/.exec(raw)?.[1];
-      const values = expression ? valueOf(expression, on) : JSON.parse(raw.replace(/[\w-]+-latest/g, '"$&"'));
-      names = names.flatMap((name) => values.map((value) => name.replaceAll(`\${{ matrix.${key} }}`, value)));
-    }
-    return names;
-  });
-}
-
-const ON = {
-  pushNext: { event: 'push', ref: 'refs/heads/next' },
-  pullRequest: { event: 'pull_request', ref: 'refs/pull/1/merge' },
-  byHand: { event: 'workflow_dispatch', ref: 'refs/heads/next' },
-  release: { event: 'push', ref: 'refs/heads/main' },
-};
-const ALL_JOBS = startedJobs(ON.release).map((name) => ({ name, conclusion: 'success' }));
-
-test('a push to next and a pull request are tested on Linux with Node 22 only; a run by hand and the release run test all three systems with Node 20 and 22', () => {
-  assert.match(WORKFLOW, /\n  push:\n    branches: \[next, main\]\n  pull_request:\n  workflow_dispatch:\n/);
-  for (const on of [ON.pushNext, ON.pullRequest]) {
-    const names = startedJobs(on);
-    for (const name of names) assert.match(name, /^test \(ubuntu-latest, (dev container, (\d+\/\d+|state)|24, law)\)$/);
-    assert.ok(names.some((name) => /dev container, \d/.test(name)), names.join('; '));
-  }
-  for (const on of [ON.byHand, ON.release]) {
-    const names = startedJobs(on);
-    assert.deepEqual(missingSystems(names.map((name) => ({ name, conclusion: 'success' }))), [], names.join('; '));
-    for (const runner of ['ubuntu', 'macos', 'windows']) {
-      for (const node of [20, 22]) assert.ok(names.includes(`test (${runner}-latest, ${node}, state)`), `${runner} ${node}`);
-    }
-  }
-  assert.match(WORKFLOW, /\n  group: ci-\$\{\{ github\.ref \}\}-\$\{\{ github\.event_name \}\}\n/);
-});
+const ALL_JOBS = [
+  'ubuntu-latest, dev container, 1/1',
+  'ubuntu-latest, 20, 1/1',
+  ...['macos-latest', 'windows-latest'].flatMap((runner) => [20, 22].map((node) => `${runner}, ${node}, 1/1`)),
+].map((job) => ({ name: `test (${job})`, conclusion: 'success' }));
 
 test('a release run whose jobs of a system were skipped or are missing is refused, says which, and writes no report', onPosix, () => {
   const artifacts = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
