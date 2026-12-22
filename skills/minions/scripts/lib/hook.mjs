@@ -1,10 +1,11 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from './spawns.mjs';
 import { locateRoot, isRecord } from './root.mjs';
 import { digest, consoleRules, openTagRules, movesText, movesEntryLines } from './views.mjs';
 import { groupMoves } from './moves.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
-import { awaitsFirstSync } from './store.mjs';
+import { awaitsFirstSync, localDir } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { stopIntents } from './live.mjs';
 import { realMs } from './clock.mjs';
@@ -150,21 +151,22 @@ function startBuild(root, cwd, env, key) {
   return ended;
 }
 
-async function startPage(root, cwd, env) {
+async function startPage(root, cwd, env, fresh) {
+  const whole = (text) => (fresh(), head + text);
   const hctx = hookCtx(root, cwd, env);
   const head = `${toolLine(hctx)} `;
   const key = pageKey(env, cwd);
   const code = codeStamp();
   const mark = recordMark(root);
-  if (mark.reduce((sum, m) => sum + m.size, 0) < INLINE_BYTES) return head + pageBody(hctx);
+  if (mark.reduce((sum, m) => sum + m.size, 0) < INLINE_BYTES) return whole(pageBody(hctx));
   const kept = readPage(root, key);
-  if (upToDate(kept, mark, code)) return head + kept.text;
+  if (upToDate(kept, mark, code)) return whole(kept.text);
   const own = building(root, key) ? null : startBuild(root, cwd, env, key);
   const end = realMs() + READY_BY_MS - process.uptime() * 1000;
   for (;;) {
     const ended = own?.done;
     const page = readPage(root, key);
-    if (upToDate(page, mark, code)) return head + page.text;
+    if (upToDate(page, mark, code)) return whole(page.text);
     if (ended || realMs() >= end) break;
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
@@ -197,7 +199,7 @@ export async function cmdHook(ctx) {
   let out = NOTHING[platform] ?? '';
   try {
     const env = ENVELOPES[platform];
-    if (a.pos[0] !== 'session-start' || !env) return;
+    if (!['session-start', 'summary'].includes(a.pos[0]) || !env) return;
     let input = {};
     try {
       input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
@@ -206,9 +208,35 @@ export async function cmdHook(ctx) {
     if (!cwd) return;
     const found = locateRoot({ cwd, env: {}, flagRoot: null });
     if (!found || !isRecord(found.root)) return;
-    out = JSON.stringify(env(await startPage(found.root, cwd, ctx.env))) + '\n';
+    if (a.pos[0] === 'summary') return markSummary(found.root, cwd, ctx.env);
+    const page = await startPage(found.root, cwd, ctx.env, () => clearSummary(found.root, cwd, ctx.env, input.source));
+    out = JSON.stringify(env(page)) + '\n';
   } catch {
   } finally {
     if (out) process.stdout.write(out);
   }
+}
+
+const summaryMark = (root) => localDir(root, 'summarised');
+
+function markSummary(root, cwd, env) {
+  if (!isConsole(hookCtx(root, cwd, env))) return;
+  fs.mkdirSync(path.dirname(summaryMark(root)), { recursive: true });
+  fs.writeFileSync(summaryMark(root), '');
+}
+
+// a session that starts anew is another one than the summarised: the console still has to get its page
+function clearSummary(root, cwd, env, source) {
+  if (['startup', 'new'].includes(source) || !fs.existsSync(summaryMark(root))) return;
+  if (isConsole(hookCtx(root, cwd, env))) fs.rmSync(summaryMark(root), { force: true });
+}
+
+export function pageAfterSummary(ctx) {
+  const mark = summaryMark(ctx.root);
+  if (!fs.existsSync(mark)) return;
+  const by = ctx.args.get('by');
+  const hctx = hookCtx(ctx.root, ctx.cwd, ctx.env);
+  if ((by && !['lead', 'console', 'owner'].includes(by)) || !isConsole(hctx)) return;
+  process.stdout.write(`${toolLine(hctx)} ${pageBody(hctx)}\n\n`);
+  fs.rmSync(mark, { force: true });
 }

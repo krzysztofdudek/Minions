@@ -59,3 +59,7 @@ You are not this board's console: this session is <name>. Before you touch the b
 ```
 
 A session that names itself only with `--by` is not seen by the hook and gets the console's line.
+
+`minions hook summary --platform <claude|codex|copilot|cursor>` is what a platform that announces a summary of its conversation calls then: the hook files of Claude Code and Codex on `PreCompact`, of Copilot and Cursor on `preCompact`. Antigravity documents no such event. It prints nothing and, when the caller is the console, marks the board's console as summarised in `local/summarised`, one mark for a board.
+On a marked board the console's next command prints the page above, whole or cut as at a session start, before its own answer and clears the mark. A command of another caller, a command with `--json`, the engine and a server leave the mark.
+A session start of the console that prints the page as the record now stands clears the mark too, unless its input's `source` is `startup` or `new`: that session is a new one, not the summarised.

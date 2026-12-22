@@ -121,7 +121,7 @@ export const COMMANDS = {
   runner: { purpose: 'Chooses how the engine starts agents, or tests a role\'s runner. Minions starts agents through T3 Code.', usage: 'runner preset <t3|t3-workflow> [--role <role>]   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
   _engine: { purpose: 'Runs the engine loop of a board, which the server or the hub starts. Do not run it by hand.', usage: '_engine [--once]', booleans: ['once', 'carry', 'parent-pipe'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
   use: { purpose: 'Runs one command that loads a resource the machine names, such as a GPU, and holds the resource while that command runs.', usage: 'use <resource> -- <command> [<argument>…]', root: false, run: lazy('./use.mjs', 'cmdUse') },
-  hook: { purpose: 'Runs at each platform\'s session start to print the board\'s state. The plugin sets it up, so do not run it by hand.', usage: 'hook session-start --platform <claude|codex|copilot|cursor|antigravity>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
+  hook: { purpose: 'Runs at each platform\'s session start to print the board\'s state, and when a platform announces a summary of its conversation, so that the next command prints it again. The plugin sets it up, so do not run it by hand.', usage: 'hook session-start|summary --platform <claude|codex|copilot|cursor|antigravity>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
   help: { purpose: 'Lists the commands with what each takes, or, given a command, prints what that command is for and what it takes.', usage: 'help [<command>]', root: false, run: helpCmd },
 };
 
