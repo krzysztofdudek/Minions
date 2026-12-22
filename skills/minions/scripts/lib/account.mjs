@@ -34,7 +34,6 @@ function partAnswers(b, ch) {
       const d = b.decisions.get(p.decision);
       for (const old of d?.replaces ?? []) set(old, d.overturns ? 'retired' : 'changed', d.overturns ? `a part of C${ch.no} ends it` : `a part of C${ch.no} replaces it with D${d.no}`);
     }
-    if (p.what === 'narrow') set(p.decision, 'narrowed', `a part of C${ch.no} narrows it`);
     if (p.what === 'prune') {
       const x = b.prunings.get(p.pruning);
       if (x?.on && b.cards.get(x.on)?.kind === 'requirement') set(x.on, 'retired', `a part of C${ch.no} prunes it`);
@@ -42,7 +41,7 @@ function partAnswers(b, ch) {
   }
   if (!ch.travels && ch.what === 'rule') {
     const verb = ch.argv?.[0];
-    for (const id of ch.rules ?? []) set(id, verb === 'overturn' ? 'retired' : verb === 'narrow' ? 'narrowed' : 'changed', `C${ch.no} ${verb === 'overturn' ? 'ends' : verb === 'narrow' ? 'narrows' : 'replaces'} it`);
+    for (const id of ch.rules ?? []) set(id, verb === 'overturn' ? 'retired' : 'changed', `C${ch.no} ${verb === 'overturn' ? 'ends' : 'replaces'} it`);
   }
   return out;
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, Env, script, wtOf, commitFile } from './helpers.mjs';
+import { withEnv, Env, script, wtOf, commitFile, ruledByLead } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
@@ -121,7 +121,7 @@ test('a card that becomes a matter gives no requirement a line in the release no
 
 test('a matter an agent filed waits for the owner\'s yes under any intake and any rule of the lead, and an accept without his words is refused', withEnv({}, (e) => {
   tree(e, ['--intake', 'open']);
-  e.ok(['decide', 'every task goes into work', '--scope', 'all', '--accepts', 'kind:task']);
+  ruledByLead(e, 'every task goes into work', ['all'], { accepts: 'kind:task' });
   assert.match(e.ok(['add', 'a note of prices', ...NOTE]), /^5 ideas \(waits for the owner: .* accept 5 --words "…"\)$/m);
   e.ok(['add', 'a mock of the till', '--result', 'show', '--from', '4', '--c', '[see] shown', '--plain', PLAIN]);
   e.ok(['add', 'call the supplier', '--for', 'owner', '--plain', PLAIN, '--why', 'the price']);

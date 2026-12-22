@@ -110,7 +110,6 @@ skills/minions/scripts/tests/leftovers.test.mjs,20.2,18.7,42.6
 skills/minions/scripts/tests/list-tags-areas.test.mjs,4.5,3.3,9.7
 skills/minions/scripts/tests/many-cards.test.mjs,28.7,29.1,139.9
 skills/minions/scripts/tests/named-tests.test.mjs,25.4,17.5,78.9
-skills/minions/scripts/tests/narrow-rule.test.mjs,9.3,9.7,19.4
 skills/minions/scripts/tests/new-tag.test.mjs,3.9,2.7,12.2
 skills/minions/scripts/tests/next-put-off.test.mjs,2.8,3.2,6.2
 skills/minions/scripts/tests/not-run.test.mjs,25.8,22.5,39.3

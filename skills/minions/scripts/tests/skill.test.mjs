@@ -34,7 +34,7 @@ test('the console asks the owner one thing at a time, with something to look at'
     'A proposal beyond what he asked is filed as an idea',
     'and not argued in the conversation.',
     'Small points that can be undone you decide.',
-    'Record each as your own ruling',
+    'None of them becomes a rule',
     'and list them to him; do not ask.',
   ]) assert.ok(part.includes(sentence), sentence);
 });

@@ -1150,10 +1150,8 @@ function wlWaitRow(w) {
 function dayIntakeHtml(i) {
   if (!i) return '';
   const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped', handed: 'Given back to the agents' };
-  const ruleRows = (i.rules || []).map((r) => '<li class="dl-row" data-k="dl-' + esc(r.label) + '"><span class="dl-what">Your rule narrowed</span><span class="dl-card">' + esc(r.label) + ' · ' + esc(r.text) + '</span><span class="dl-card">by ' + esc(r.by) + ', ' + esc(r.reach) + '</span>' +
-    (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
   const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
-    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + ruleRows;
+    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('');
   return '<section class="wl-sec dayline" aria-labelledby="dl-h" data-k="wl-day"><h2 class="wl-h" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
 }
 function wlAnswered(list) {

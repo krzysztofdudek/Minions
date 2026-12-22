@@ -179,13 +179,23 @@ function plainTmpDir(prefix = 'minions-test-') {
 }
 
 // the checkout a batch or a review opened, read from the line that opened it: its path may hold spaces
+function recordOfLead(e, fields) {
+  const last = e.events().reduce((a, x) => (x.n > a.n ? x : a));
+  const n = last.n + 1;
+  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${n}`, n, at: last.at, by: 'lead', ...fields })}\n`);
+}
+
+const cardId = (e, no) => e.events().find((x) => x.do === 'card.add' && x.no === Number(no)).id;
+
 // no command agrees a requirement for the session any more, but the records of older boards hold such agreements
 export function agreedBySession(e, ...nos) {
-  const all = e.events();
-  const last = all.reduce((a, x) => (x.n > a.n ? x : a));
-  const cards = nos.map((no) => all.find((x) => x.do === 'card.add' && x.no === no).id);
-  const n = last.n + 1;
-  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${n}`, n, at: last.at, by: 'lead', do: 'card.accept', cards, session: true, tests: 'own' })}\n`);
+  recordOfLead(e, { do: 'card.accept', cards: nos.map((no) => cardId(e, no)), session: true, tests: 'own' });
+}
+
+// no command records a rule without the owner's words any more, but the lead's answer to a question is a ruling of its own, and the records of older boards hold such rulings
+export function ruledByLead(e, text, scopes, fields = {}) {
+  const no = Math.max(0, ...e.events().filter((x) => x.do === 'decision').map((x) => x.no)) + 1;
+  recordOfLead(e, { do: 'decision', no, text, scope: scopes.map((s) => (s.startsWith('card:') ? `card:${cardId(e, s.slice(5))}` : s)), replaces: [], meets: 'card', ...fields });
 }
 
 export function wtOf(out) {

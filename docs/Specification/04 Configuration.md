@@ -97,6 +97,7 @@ One table holds his acts, and these always need his words:
 - the keys `sync.push`, `engine.tags`, `deliver` and `merge.by`, and every `push.`, `deliver.` and `merge.by.` key;
 - taking in an idea of a new feature, or a finding an agent filed;
 - agreeing what a requirement promises or a change to it, and the setting of a branch; on an accepted requirement, an edit that changes its agreed text;
+- recording, replacing and ending a rule, and applying a change to one;
 - putting a pruning in force, and lifting one;
 - moving another board's requirements and cards onto this one, rewriting commits, and the table of what is owed outside (6.8);
 - agreeing what goes out from a matter, for exactly its text, and taking back an item he agreed (6.8);
@@ -104,7 +105,7 @@ One table holds his acts, and these always need his words:
 - his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them), the board's first question on tracing its work (`trace`), and what the lead does with an event of the watch (`watch react`).
 
 Every other act that once took his words is the console's: the session that leads the board does it without them, and the record says `by: lead`.
-That covers every other configuration key, turning the engine on, a decision with `--accepts` or `--boundary` and one that replaces, holds over, narrows or ends a decision of the owner, accepting any other card, dropping, putting away or reopening an accepted card, starting a new tag and every change to a tag, dropping a proposed pruning, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
+That covers every other configuration key, turning the engine on, accepting any other card, dropping, putting away or reopening an accepted card, starting a new tag and every change to a tag, dropping a proposed pruning, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
 The free keys `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max` and `product` anyone sets.
 A caller that is not the session that leads the board and gives no words of his is refused a console act, with nothing recorded.
 

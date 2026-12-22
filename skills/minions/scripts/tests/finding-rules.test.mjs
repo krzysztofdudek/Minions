@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, ruledByLead } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const RELEASE = 'release:1.0';
@@ -20,12 +20,12 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
   assert.equal(c.column, 'ideas', 'no rule selects it: it waits for his word');
   assert.ok(!c.tags.includes(RELEASE));
 
-  e.ok(['decide', 'findings of workers on the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`]);
+  ruledByLead(e, 'findings of workers on the release go into work', ['worker'], { accepts: `by:w* tag:${RELEASE}` });
   finding(e, 'a total rounds the wrong way', '--by', 'w9');
   assert.equal(titled(e, 'a total rounds the wrong way').column, 'ideas', 'a rule of the lead lets no finding in');
 
   e.ok(['decide', 'findings workers file against the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`, '--words', 'let them in']);
-  const rule = e.events().filter((x) => x.do === 'decision').at(-1);
+  const rule = e.events().find((x) => x.do === 'decision' && x.no === 2);
   finding(e, 'a total skips a discount', '--by', 'w9');
   assert.equal(titled(e, 'a total skips a discount').column, 'ideas', 'w9 is a name the caller gave itself, not a worker the tool raised: his rule does not select it');
 

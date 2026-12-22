@@ -152,7 +152,7 @@ function lift(ctx, rest) {
   if (p.proposed) throw new Refusal(`X${p.no} is a proposal and not in force, so there is nothing to lift; ${NONE}`, ctx.cmd(`prune drop X${p.no} --why "…" --words "…"`));
   if (p.dropped) throw new Refusal(`X${p.no} is dropped: there is nothing to lift; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.lifted && waitsAsProposal(ctx, { what: 'lift', on: p.id })) {
-    proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), owner: true, summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
+    proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
     return;
   }
   ctx.requireOwner('lift', `lifting X${p.no}`);

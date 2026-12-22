@@ -38,10 +38,10 @@ test('a requirement hangs under a tag or another requirement, and rules and prun
   ].join('\n'));
   assert.deepEqual(e.json(['requirements', 'feature:y']).tree, [{ tag: 'feature:y', prunings: [], children: [{ card: 4, title: 'credit notes', kind: 'requirement', stage: 'agreed', column: 'agreed', pruned: [], prunings: [], delivery: { by: null, delivered: null, notMet: null, tests: [] }, children: [{ card: 5, title: 'a credit note screen', kind: 'task', stage: null, column: 'ready', pruned: [], prunings: [], delivery: null, children: [] }] }] }]);
 
-  e.ok(['decide', 'feature x keeps its flag', '--scope', 'tag:feature:x']);
-  e.ok(['decide', 'the release keeps its api', '--scope', 'tag:release:2.2.0']);
-  e.ok(['decide', 'the tax is rounded once', '--scope', 'card:1']);
-  e.ok(['decide', 'lines show the rate', '--scope', 'card:2']);
+  e.ok(['decide', 'feature x keeps its flag', '--scope', 'tag:feature:x', '--words', 'his word']);
+  e.ok(['decide', 'the release keeps its api', '--scope', 'tag:release:2.2.0', '--words', 'his word']);
+  e.ok(['decide', 'the tax is rounded once', '--scope', 'card:1', '--words', 'his word']);
+  e.ok(['decide', 'lines show the rate', '--scope', 'card:2', '--words', 'his word']);
   assert.deepEqual(ruleTexts(e, '3'), ['the release keeps its api', 'feature x keeps its flag', 'the tax is rounded once', 'lines show the rate'], 'a card cut from a requirement under a tag gets the rules of the tag, of every requirement above it and of its own');
   assert.deepEqual(ruleTexts(e, '5'), ['the release keeps its api'], 'a card on another branch gets only the rules above both');
 
@@ -82,7 +82,7 @@ test('a card with no requirement is treated as its own requirement, its criteria
   assert.match(e.ok(['requirements', '3']), /^card 3 hangs under requirement 2 \(the tax per line\), requirement 1 \(invoices show the tax\): /m);
   assert.match(e.ok(['requirements']), /^1 card came from no requirement: each is its own requirement, its criteria its boundary$/m);
 
-  e.ok(['decide', 'the export stays a csv', '--scope', 'card:6']);
+  e.ok(['decide', 'the export stays a csv', '--scope', 'card:6', '--words', 'his word']);
   e.ok(['prune', '--branch', '6', 'an excel export', '--why', 'csv is enough', '--words', 'tylko csv']);
   assert.deepEqual(ruleTexts(e, '6'), ['the export stays a csv']);
   assert.equal(e.json(['show', '6']).stage, 'pruned');

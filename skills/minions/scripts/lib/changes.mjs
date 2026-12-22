@@ -114,17 +114,11 @@ export function replayArgv(ctx) {
   return out;
 }
 
-// only a change to a rule may alter nothing the owner gets: a change to what a requirement promises, a pruning or a lift is always his
-export function keepable(ch) {
-  return !ch.owner && ch.what === 'rule';
-}
-
 function nextLine(ctx, ch) {
   const label = `C${ch.no}`;
   const his = ctx.cmd(`change apply ${label} --words "<his exact words>"`);
   const drop = ctx.cmd(`change drop ${label} --why "…"`);
-  if (!keepable(ch)) return unanswered(ctx.board(), ch).length ? accountNext(ctx, label) : `next: it is the owner's: one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
-  return `next: if it alters nothing the owner gets, the session applies it: ${ctx.cmd(`change apply ${label} --note "<why it alters nothing he gets>"`)}; any other change is one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
+  return unanswered(ctx.board(), ch).length ? accountNext(ctx, label) : `next: it is the owner's: one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
 }
 
 // taken before a write that moves a requirement's text: the changes on their way to be read again, each by the requirement and the write that marked it, and what each card in work reads from the requirements it names
@@ -196,10 +190,10 @@ export function partsText(keys) {
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
 }
 
-export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv, rules, scope, owner, summary, cards, also = [] }) {
+export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv, rules, scope, summary, cards, also = [] }) {
   const b = ctx.board();
   const t = touchOf(b, { what, on, rules, scope });
-  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, ...(baseParts ? { baseParts } : {}), ...(after ? { after } : {}), argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(owner ? { owner: true } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
+  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, ...(baseParts ? { baseParts } : {}), ...(after ? { after } : {}), argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
   const nb = ctx.board();
   const ch = nb.changes.get(e.id);
   if (ch.travels) ctx.out(`C${ch.no} filed: ${summary}, ${travelsWith(nb, ch)}. ${FORCE_TEXT}; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read`);
@@ -250,7 +244,7 @@ function doneBy(b, ch, x, as) {
     if (x.kind === 'requirement' && parts.some((p) => p.on === x.ref.id && (as === 'retired' ? p.what === 'retire' : p.what === 'edit'))) return y;
     if (x.kind === 'rule') {
       if (!y.travels && y.what === 'rule' && (y.rules ?? []).includes(x.ref.id)) return y;
-      if (parts.some((p) => (p.what === 'narrow' && p.decision === x.ref.id && as === 'narrowed') || (p.what === 'rule' && b.decisions.get(p.decision)?.replaces?.includes(x.ref.id)))) return y;
+      if (parts.some((p) => p.what === 'rule' && b.decisions.get(p.decision)?.replaces?.includes(x.ref.id))) return y;
     }
   }
   return null;
@@ -475,7 +469,6 @@ export function partText(b, p) {
     if (d.overturns) return `${olds} ends${d.text.startsWith(`${olds} no longer holds`) ? '' : `, with D${d.no} in its place: "${cut(d.text, 80)}"`}`;
     return olds ? `${olds} is replaced by D${d.no}: "${cut(d.text, 80)}"` : `D${d.no} holds: "${cut(d.text, 80)}"`;
   }
-  if (p.what === 'narrow') return `D${b.decisions.get(p.decision)?.no} is narrowed to ${(p.scope ?? []).join(' ')}`;
   if (p.what === 'prune') {
     const x = b.prunings.get(p.pruning);
     return x ? `X${x.no} prunes: ${cut(x.what, 80)}` : 'a pruning no longer on the board';
@@ -508,7 +501,7 @@ export function partLines(ctx, id) {
   const now = b.changes.get(id);
   const p = now.parts.at(-1);
   ctx.out(`C${now.no} takes a part: ${partText(b, p)}; it holds nothing until C${now.no} comes into force, and then all ${changeParts(now).length} of its parts turn in that one write`);
-  if (p.what === 'rule' || p.what === 'narrow') ctx.out(`until then ${ruleNow(b, p)} holds as written for every other card; the workers of cards ${changeCards(b, now).live.map((c) => c.no).join(' ')} are told the rule as it will be`);
+  if (p.what === 'rule') ctx.out(`until then ${ruleNow(b, p)} holds as written for every other card; the workers of cards ${changeCards(b, now).live.map((c) => c.no).join(' ')} are told the rule as it will be`);
   const held = settleHeld(ctx, id);
   held.forEach((l) => ctx.out(l));
   if (!held.length) ctx.out(travelNext(ctx, ctx.board(), ctx.board().changes.get(id)));
@@ -517,7 +510,6 @@ export function partLines(ctx, id) {
 
 function ruleNow(b, p) {
   const d = b.decisions.get(p.decision);
-  if (p.what === 'narrow') return `D${d?.no}, with the reach it has now,`;
   return d?.replaces.length ? d.replaces.map((id) => `D${b.decisions.get(id)?.no}`).join(' ') : 'no rule of it';
 }
 
@@ -620,7 +612,7 @@ export function waitsAsProposal(ctx, ch) {
 
 function stateText(ch, b = null) {
   if (ch.travels && b) return travelState(b, ch);
-  if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''}${ch.applied.keeps ? `, as altering nothing the owner gets: ${ch.applied.note}` : ''} on ${localDay(ch.applied.at)}`;
+  if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''} on ${localDay(ch.applied.at)}`;
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   return 'proposed: it waits, and the earlier text holds';
 }
@@ -686,7 +678,6 @@ export function changeJson(b, ch) {
     state: ch.applied ? 'applied' : ch.dropped ? 'dropped' : ch.inForce ? 'in force' : ch.travels && changeAgreed(b, ch) ? 'on its way' : 'proposed',
     ...(ch.travels ? { travels: travelJson(b, ch), parts: changeParts(ch).map((p) => ({ what: p.what, ...(p.on ? { requirement: b.cards.get(p.on)?.no ?? null } : {}), ...(p.after ? { onto: `C${b.changes.get(p.after)?.no}` } : {}), ...(p.into ? { into: p.into.map((id) => b.cards.get(id)?.no ?? null) } : {}), ...(p.decision ? { rule: b.label(p.decision) } : {}), ...(p.pruning ? { pruning: b.label(p.pruning) } : {}), text: partText(b, p) })) } : {}),
     applied: ch.applied, dropped: ch.dropped,
-    owner: !keepable(ch),
     diff: ch.what === 'edit' ? editDiff(b, ch) : null,
     touches: open ? touchJson(b, touchOf(b, ch)) : null,
     candidates: open ? candidatesJson(b, candidatesOf(b, ch)) : null,
@@ -706,17 +697,16 @@ const REPLAY = {
   prune: { run: (x) => R.cmdPrune(x), booleans: ['branch'] },
   decide: { run: (x) => B.cmdDecide(x), booleans: ['boundary'] },
   overturn: { run: (x) => B.cmdOverturn(x), booleans: [] },
-  narrow: { run: (x) => B.cmdNarrow(x), booleans: ['back'] },
 };
 
-function replay(ctx, ch, keeps) {
+function replay(ctx, ch) {
   const [command, ...rest] = ch.argv;
   const how = REPLAY[command];
   if (!how) throw new Refusal(`C${ch.no} holds a command the tool does not replay (${command}); ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
   const w = ctx.isOwner ? ['--words', ctx.who.words, ...(ctx.who.via && ctx.who.via !== 'lead' ? ['--by', ctx.who.via] : [])] : ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
   const sub = new Ctx({ args: parseArgs([...rest, ...w], new Set(how.booleans)), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
   sub.root = ctx.root;
-  sub.applying = { change: ch.id, keeps };
+  sub.applying = { change: ch.id };
   how.run(sub);
   ctx.invalidate();
   return sub.lines;
@@ -779,25 +769,18 @@ function cmdApply(ctx, ch) {
     const b = ctx.board();
     throw new Refusal(`${label} travels with cards and is never applied: ${FORCE_TEXT.replace(/^It/, 'it')}; ${travelState(b, ch)}; ${NONE}`, changeAgreed(b, ch) ? ctx.cmd(`show ${label}`) : travelNext(ctx, b, ch).replace(/^next: /, 'do: '));
   }
-  const note = ctx.args.get('note');
-  let keeps = false;
   if (!ctx.isOwner) {
     if (!ctx.isSession) {
       const who = ctx.agentHere() ?? ctx.who.by;
-      throw new Refusal(`${who} proposes changes and never applies one: ${label} holds once the owner says yes, or once the session applies it as altering nothing he gets; ${NONE}`, ctx.cmd(`show ${label}`));
+      throw new Refusal(`${who} proposes changes and never applies one: ${label} holds once the owner says yes; ${NONE}`, ctx.cmd(`show ${label}`));
     }
-    if (!keepable(ch)) throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes the text of an agreed requirement', rule: 'changes a rule only his words change' }[ch.what]}, which alters what he gets; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
-    if (note == null || !hasWords(note)) throw new UsageError(`the session applies ${label} only when it alters nothing the owner gets: say why in --note; any other change is one question to him`, ctx.retry('--note "<why it alters nothing he gets>"', { drop: ['note'] }));
-    keeps = true;
-    // a change that alters nothing he gets leaves every candidate as it is, for the reason its note gives
-    const left = unanswered(ctx.board(), ch);
-    if (left.length) ctx.append([{ do: 'change.account', change: ch.id, on: left.map((x) => x.id), answer: 'untouched', why: note }]);
+    throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes the text of an agreed requirement', rule: 'changes a rule, which only his words change' }[ch.what]}; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
   }
   if (ch.what !== 'edit') openAccount(ctx, ch, 'applied');
   const before = readingAgainKeys(ctx.board());
-  const lines = ch.what === 'edit' ? applyEdit(ctx, ch) : replay(ctx, ch, keeps);
-  ctx.append([{ do: 'change.apply', change: ch.id, ...(keeps ? { keeps: true, note } : {}) }]);
-  ctx.out(`${label} applied${keeps ? ', as altering nothing the owner gets: nothing under it turns stale' : ''}`);
+  const lines = ch.what === 'edit' ? applyEdit(ctx, ch) : replay(ctx, ch);
+  ctx.append([{ do: 'change.apply', change: ch.id }]);
+  ctx.out(`${label} applied`);
   lines.filter((l) => !l.startsWith('read as:')).forEach((l) => ctx.out(l));
   tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
 }

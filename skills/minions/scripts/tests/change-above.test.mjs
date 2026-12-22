@@ -25,7 +25,7 @@ function tree(e) {
   e.older(['add', 'invoice totals', '--from', '2', '--c', '[run] the total tests pass', '--c', '[see] a total adds up', '--area', 'a', '--probe', fail, '--words', 'w']);
   e.older(['add', 'credit note totals', '--from', '2', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   e.older(['add', 'totals on the receipt', '--from', '2', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
-  e.ok(['decide', 'round the total once per invoice', '--scope', 'worker', '--scope', 'tag:feature:x']);
+  e.ok(['decide', 'round the total once per invoice', '--scope', 'worker', '--scope', 'tag:feature:x', '--words', 'his word']);
   const landed = wtOf(e.ok(['dispatch', '4']));
   commitFile(landed, 'card-4.txt', 'x\n', '4: work');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'card-4.txt'], { cwd: landed });
@@ -51,18 +51,20 @@ test('a change to an agreed requirement, a pruning or a rule with anything under
   assert.match(rule, /^requirements under it: 1 \(agreed\) · 2 \(agreed\)$/m);
   assert.match(rule, /^C2 touches 2 requirements, 1 card in work and 2 checks; 2 other cards hang under it$/m);
   assert.match(e.ok(['overturn', 'D1']), /^C3 proposed: overturn D1\. Nothing of it holds/m);
-  assert.match(e.ok(['narrow', 'D1', '--scope', 'worker', '--scope', 'tag:feature:x', '--scope', 'area:a']), /^C4 proposed: narrow D1 so that it reaches only /m);
+  assert.match(e.ok(['decide', 'round the total once per invoice', '--scope', 'worker', '--scope', 'tag:feature:x', '--scope', 'area:a', '--replaces', 'D1']), /^C4 proposed: replace D1 with "round the total once per invoice"\./m, 'a smaller reach of the same rule is proposed too');
   assert.deepEqual(e.json(['list', 'changes']).changes.map((c) => [c.label, c.what, c.state]), [['C1', 'edit', 'proposed'], ['C2', 'rule', 'proposed'], ['C3', 'rule', 'proposed'], ['C4', 'rule', 'proposed']]);
 
-  e.ok(['decide', 'name the files by the card', '--scope', 'worker', '--scope', 'card:5']);
-  assert.match(e.ok(['decide', 'name the files by the card and the day', '--scope', 'worker', '--scope', 'card:5', '--replaces', 'D2']), /^D3 recorded: .* · replaces D2$/m, 'nothing hangs under card 5: the rule changes at once, as before');
+  e.ok(['decide', 'name the files by the card', '--scope', 'worker', '--scope', 'card:5', '--words', 'his word']);
+  const loose = e.ok(['decide', 'name the files by the card and the day', '--scope', 'worker', '--scope', 'card:5', '--replaces', 'D2']);
+  assert.match(loose, /^C5 proposed: replace D2 with "name the files by the card and the day"\. Nothing of it holds/m, 'nothing hangs under card 5, and a rule still changes only with his words');
+  assert.match(loose, /^next: it is the owner's: one question to him with what it touches/m);
 
   const own = e.ok(['edit', '2', '--plain', 'The total is the sum of the lines, rounded once.', '--words', 'raz zaokrąglamy']);
   assert.match(own, /^2 edited: plain · /m, 'the owner\'s words make the change at once');
   assert.match(own, /^the change touches 0 requirements, 1 card in work and 2 checks; 2 other cards hang under it$/m);
 }));
 
-test('until the owner answers, the earlier text holds; the session applies alone only a change that alters nothing he gets, and his yes or no settles the rest', withEnv({}, (e) => {
+test('until the owner answers, the earlier text holds; nobody applies a change without his words, and his yes or no settles it', withEnv({}, (e) => {
   const wt = tree(e);
   e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.']);
   e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet']);
@@ -84,12 +86,17 @@ test('until the owner answers, the earlier text holds; the session applies alone
   assert.match(worker.err, /proposes changes and never applies one/);
   const bare = e.run(['change', 'apply', 'C1']);
   assert.notEqual(bare.code, 0, bare.all);
-  assert.match(bare.err, /C1 is the owner's: it changes the text of an agreed requirement, which alters what he gets/);
+  assert.match(bare.err, /C1 is the owner's: it changes the text of an agreed requirement; nothing is recorded/);
   const pruning = e.run(['prune', 'X1']);
   assert.equal(pruning.code, 1, pruning.all);
   assert.match(pruning.err, /putting X1 in force is the owner's: it needs his exact words/);
 
-  assert.match(e.ok(['change', 'apply', 'C2', '--note', 'the same rounding in clearer words']), /^C2 applied, as altering nothing the owner gets: nothing under it turns stale$/m);
+  assert.match(e.run(['change', 'apply', 'C2', '--note', 'the same rounding in clearer words']).err, /change has no option --note; nothing is recorded/);
+  const replacing = e.run(['change', 'apply', 'C2']);
+  assert.equal(replacing.code, 1, replacing.all);
+  assert.match(replacing.err, /C2 is the owner's: it changes a rule, which only his words change; nothing is recorded/);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => d.label), ['D1']);
+  assert.match(e.ok(['change', 'apply', 'C2', '--words', 'tak, raz na linię']), /^C2 applied$/m);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => d.label), ['D2']);
   brief = e.ok(['brief', 'B2'], { cwd: wt });
   assert.match(brief, /round the total once per line/);
@@ -99,8 +106,8 @@ test('until the owner answers, the earlier text holds; the session applies alone
   assert.match(e.ok(['show', 'X1']), /^dropped by .* on .*: the shop sells credit notes after all$/m);
   assert.match(e.run(['prune', 'drop', 'X1', '--why', 'again']).err, /X1 is dropped already/);
 
-  assert.match(e.run(['change', 'apply', 'C1', '--words', 'tak']).err, /C1 cannot be applied while its account leaves 1 candidate unanswered: requirement 2/);
-  e.ok(['change', 'account', 'C1', '2', '--as', 'untouched', '--why', 'the total of a credit note adds its lines the same way']);
+  assert.match(e.run(['change', 'apply', 'C1', '--words', 'tak']).err, /C1 cannot be applied while its account leaves 2 candidates unanswered: requirement 2, D2/);
+  e.ok(['change', 'account', 'C1', '2', 'D2', '--as', 'untouched', '--why', 'the total of a credit note adds its lines the same way']);
   assert.match(e.ok(['change', 'apply', 'C1', '--words', 'tak']), /^C1 applied$/m);
   assert.match(e.ok(['show', '1']), /^for the owner: Every invoice and credit note adds up\.$/m);
   assert.deepEqual(e.json(['list', 'changes']).changes, []);
@@ -154,13 +161,13 @@ test('a requirement agreed under an earlier text above it is stale and suspended
 
   e.ok(['add', 'a requirement for refunds', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
   e.ok(['edit', '1', '--title', 'invoices are right, every time']);
-  assert.match(e.run(['change', 'apply', 'C1', '--note', 'a wording fix of the same promise']).all, /C1 is the owner's: it changes the text of an agreed requirement, which alters what he gets; nothing is recorded/, 'no change to a requirement passes as altering nothing he gets');
-  e.ok(['change', 'account', 'C1', '2', '6', '--as', 'untouched', '--why', 'a wording fix of the same promise']);
+  assert.match(e.run(['change', 'apply', 'C1']).all, /C1 is the owner's: it changes the text of an agreed requirement; nothing is recorded/, 'a wording fix of the same promise needs his words too');
+  e.ok(['change', 'account', 'C1', '2', '6', 'D1', '--as', 'untouched', '--why', 'a wording fix of the same promise']);
   e.ok(['change', 'apply', 'C1', '--words', 'tak']);
   assert.match(e.ok(['show', '6']), /^requirement: agreed · /m, 'a candidate his account answers untouched does not turn stale');
 }));
 
-test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; a change the session may apply alone is not on it, and putting it off takes it away until it comes back', withEnv({}, (e) => {
+test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; one whose account is open is not on it yet, and putting it off takes it away until it comes back', withEnv({}, (e) => {
   tree(e);
   e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet', '--words', 'nie sprzedajemy']);
   e.ok(['prune', 'lift', 'X1', '--why', 'the shop sells credit notes after all']);
@@ -172,7 +179,7 @@ test('a change above that only his words apply is on For you under its name C<n>
   assert.deepEqual(c1.say.map((s) => s.said), ['C1: yes', 'C1: drop', 'C1: later']);
   assert.match(c1.line, /^C1 · change above: lift X1, so that "credit notes" is no longer out of requirement 2 \(the total adds the lines\) · touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it$/);
   assert.deepEqual(c1.touches, ['requirements under it: 2 (pruned)', 'cards in work under it: 3 (B2)', 'checks of those cards: card 3: [run] the total tests pass · P1 of card 3']);
-  assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'the session may apply it alone, so it is not his to answer');
+  assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'its account is open, so it is not his to answer yet');
 
   const owner = e.ok(['owner']);
   assert.match(owner, /^\d\. C1 {3}→ minions change apply C1 --words "…"\n {3}A proposal to bring back what you left out of a requirement you agreed: The total is the sum of the lines\.\n {3}What comes back: credit notes\.\n {3}It reaches 1 requirement and 1 piece of work in progress\.\n {3}If you say "yes", it is applied, and what it touches changes now\.$/m);
@@ -187,7 +194,7 @@ test('a change above that only his words apply is on For you under its name C<n>
 
   e.ok(['change', 'apply', 'C1', '--words', 'tak']);
   assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'his yes applies it, and it leaves the list');
-  assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'still the session\'s to apply');
+  assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'its account is still open');
   const answers = skillPart('Recording his answers');
   assert.match(answers, /Every command in the right column runs with `--words "<his whole message>"`/);
   assert.match(answers, /^\| `C1: yes` · `C1: drop` · `C1: later` \(a change above\) \| `change apply C1` · `change drop C1` · `later C1` \|$/m);

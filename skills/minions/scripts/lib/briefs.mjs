@@ -43,7 +43,7 @@ function comingRules(b, cards) {
     for (const ch of changesOfCard(b, c)) {
       if (seen.has(ch.id)) continue;
       seen.add(ch.id);
-      for (const p of changeParts(ch).filter((x) => ['rule', 'narrow', 'prune'].includes(x.what))) out.push(`- C${ch.no}, which cards ${ch.cards.map((id) => b.cards.get(id)?.no).join(' ')} build: ${partText(b, p)}. Build to it as it will be; it holds for every other card only once C${ch.no} comes into force`);
+      for (const p of changeParts(ch).filter((x) => ['rule', 'prune'].includes(x.what))) out.push(`- C${ch.no}, which cards ${ch.cards.map((id) => b.cards.get(id)?.no).join(' ')} build: ${partText(b, p)}. Build to it as it will be; it holds for every other card only once C${ch.no} comes into force`);
     }
   }
   return out;
