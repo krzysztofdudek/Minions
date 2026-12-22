@@ -2,7 +2,7 @@ import { cardsAbout } from './about.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, localDay } from './util.mjs';
 import { ownTested } from './state.mjs';
-import { notMetJson } from './outcomes.mjs';
+import { notMetJson, couldNotStart } from './outcomes.mjs';
 import { originCounts, orderedOf } from './ordered.mjs';
 import { isMatter } from './door.mjs';
 
@@ -151,7 +151,7 @@ export function runCards(b, r) {
   return [];
 }
 
-export const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
+export const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && !couldNotStart(r) && r.expect !== 'fail';
 
 // how a requirement is proven, one kind each: not met, a [run] criterion with no test of its own, the owner's tick when only his criteria say it, its own proof, or not delivered yet
 export function proofKind(b, r) {

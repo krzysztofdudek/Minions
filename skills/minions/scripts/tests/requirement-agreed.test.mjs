@@ -67,12 +67,12 @@ test('a requirement is delivered once each of its own criteria is proven on the 
   e.ok(['run', 'fast']);
   assert.equal(e.json(['show', '1']).column, 'agreed', 'its cards are done and none of its own criteria is proven');
   assert.match(e.ok(['show', '1']), /^requirement: agreed · 1 card came from it, all done · its own criteria not proven on the target: 0 of 2 met \(not met: 1, 2\) · no test of its own: \[run\] 1$/m, 'a green run of the whole suite proves no [run] criterion of a requirement');
-  e.ok(['probe', '1', 'node -e "process.exit(0)"', '--criterion', '1']);
+  e.ok(['probe', '1', '--test', 'fast', '--criterion', '1']);
   assert.match(e.ok(['show', '1']), /^requirement: agreed · .* · its own criteria not proven on the target: 1 of 2 met \(not met: 2\)$/m);
   e.ok(['see', '1', '--note', 'an invoice shows 23%', '--by', 'tester']);
   const show = e.ok(['show', '1']);
   assert.match(show, /^requirement: delivered · its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 1 card came from it, all done$/m);
-  assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: its test P1 green on the target at [0-9a-f]{7} \(R\d+\)$/m);
+  assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: the result of check fast itself: passed in R\d+ on the target at [0-9a-f]{7}$/m);
   assert.equal(e.json(['board']).requirements[0].delivered_by, 'proof');
 
   e.ok(['add', 'a second tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -139,7 +139,7 @@ test('the agreed text is the title, the plain line, the criteria and the documen
     assert.doesNotMatch(e.ok(['show', '1']), /changed since agreed/, args.join(' '));
     e.ok(['change', 'apply', `C${n}`, '--words', 'yes']);
   }
-  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:full\] the tax tests pass: no test of its own: minions probe 1 "<a command that runs only its test>" --criterion 1, or minions probe 1 --test "<test name>" --criterion 1$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:full\] the tax tests pass: no test of its own: minions probe 1 --test "<test name>" --criterion 1$/m);
 
   e.ok(['edit', '1', '--doc', '-', '--words', 'credit notes too'], { input: 'Credit notes show the tax too.\n' });
   show = e.ok(['show', '1']);

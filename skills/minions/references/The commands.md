@@ -379,12 +379,11 @@ Console; the reading forms are anyone's. Gives a tag a title and criteria, sets 
 
 #### `probe`
 
-Console. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
+Console. Attaches a probe to a card, a command that exits 1 while the defect exists, or names the results that prove one `[run]` criterion. A command proves no requirement and is refused on one: the script that proves lies in the product, as a check or a test of one. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
 
 ```
 minions probe <card> "<command>" [--at <commit>]
 minions probe <card>
-minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
 minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>] [--why "<why it still covers the changed text>"]
 minions probe <requirement> --test "<test name>"… --criterion <n> --in <C>
 minions probe <requirement> --every [--check <check>] [--criterion <n>]
@@ -395,10 +394,9 @@ minions probe exclusive <P> [--off] --why "…"
 
 - `probe <card> "<command>"`: registers the command as the card's probe. `--at <commit>` runs its first check at that commit, in a checkout the tool makes there: use it when the defect is already fixed on the target, so the probe shows red at a commit before the fix. It is refused when the probe passes at that commit too.
 - `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
-- `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
-- `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
+- `--test "<test name>"`: names a result that proves a `[run]` criterion; once for each. It is a test, by the name the check's run lists, or the name of a check for its own result (passed when a whole run ends with exit 0), given alone. It is settled from that check's runs. `--criterion <n>` says which criterion, by its number among all of them; without it, the only `[run]` criterion, or of several the one with no result yet, and when that leaves more than one it is refused and asks for the number. `--check <check>` names the check; without it, the check the criterion names, else the check the name itself is, else the first check (the landing check).
 - `--in <C>` with `--test`, on a requirement a change is on its way to: `--criterion <n>` is a `[run]` criterion that change adds or rewords, by its number in the text it leaves (`show C<n>`). Use it for a criterion the code meets already and no card names: the change does not wait for a card then.
-- `--why "<…>"` with a result that was named on the earlier text of a criterion (a test, a command or `--every`): why it still covers the text as it reads now. Without it naming the same result again is refused.
+- `--why "<…>"` with a result that was named on the earlier text of a criterion (a test, a check itself or `--every`): why it still covers the text as it reads now. Without it naming the same result again is refused.
 - `--every`: the criterion holds over a whole scope, such as every read-only command, and one check measures it: each result a whole run of the check lists is one item of the scope. It is met when there is at least one item and every one passes, and `requirements` shows how many do. The check needs `checks.<name>.outcomes`. Nothing runs now: `run <check>` takes the first measure.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
 - `probe retire <P> --why "…"`: takes a probe off its card, with no words: a probe of a done card guards nothing.
@@ -956,7 +954,7 @@ Console. Takes a landed batch back out of the target. It makes the revert commit
 - `--commit <commit>`: with `deliver pr`, after a squash or a rebase, names the commit that brought the revert into the target.
 - `--closed`: with `deliver pr`, the revert's pull request was closed. It forgets the waiting revert and deletes its branch.
 
-A revert whose landing checks are red is refused and moves nothing: read the run (`minions log R<n>`) and file what must be fixed first. A held check is one that did not run (its dev container waits for the board's start, or it hit its time limit twice): settle that, then run the revert again.
+A revert whose landing checks are red is refused and moves nothing: read the run (`minions log R<n>`) and file what must be fixed first. A held check is one that did not run (its command could not start, or it hit its time limit twice): settle that, then run the revert again.
 
 #### `ended`
 
@@ -1037,7 +1035,7 @@ A review that did not approve spends a round. The rounds are counted since the b
 
 #### `verdict`
 
-Reviewer. Hands in the review's findings. The reviewer chooses no verdict word: the tool computes it. A finding that blocks must carry a probe; the tool runs it, and a failing probe confirms the finding. A finding without a probe is confirmed only when the review is of one batch that holds a critical card or replaces a probe of its own card.
+Reviewer. Hands in the review's findings. The reviewer chooses no verdict word: the tool computes it. A finding that blocks carries what shows it: `test`, a named result that fails now, or `probe`, one command that exits 1 now and names only files the judged commit holds. The tool looks at it in the review's checkout, and a failure confirms the finding. One that shows nothing (it passes, is not listed, names a file that is not there, fails with another code) refuses the verdict with nothing recorded. A finding with neither is confirmed only when the review is of one batch that holds a critical card or replaces a probe of its own card.
 
 `minions verdict <V> --code <code> [-|--file <path>]`
 
@@ -1046,11 +1044,11 @@ Reviewer. Hands in the review's findings. The reviewer chooses no verdict word: 
 - `-`: reads the verdict JSON from standard input.
 - `--file <path>`: reads it from that file. With neither, it is read from the inbox, the file the brief names (`.minions/local/inbox/<V>.json`).
 
-The JSON, which the reviewer's brief describes in full: `findings` (each with its `title`, `plain` line, `why`, `where`, whether it `blocks`, its `probe`, the card it is `about`, its `kind` and `difficulty`, and what it breaks (a criterion, a requirement, the owner's words, or a test by its name), or `beyond` when it goes past what is written, or `argues` when it says what is written is wrong), `covered` and `not_covered` (what the review looked at and did not), `drift` (work beyond what was asked, which goes to the lead) and, when the board asks, `flags` (its judgement of each protection change). A verdict that is not well formed is refused before any probe runs and records nothing: fix what the refusal names and hand it in again with the same code.
+The JSON, which the reviewer's brief describes in full: `findings` (each with its `title`, `plain` line, `why`, `where`, whether it `blocks`, the `test` or `probe` that shows it, the card it is `about`, its `kind` and `difficulty`, and what it breaks (a criterion, a requirement, the owner's words, or a test by its name), or `beyond` when it goes past what is written, or `argues` when it says what is written is wrong), `covered` and `not_covered` (what the review looked at and did not), `drift` (work beyond what was asked, which goes to the lead) and, when the board asks, `flags` (its judgement of each protection change). `findings` has to be there (`[]` when there is none), and each finding has to give `title` and `blocks`. Whatever the tool does not understand in a verdict (a field missing, misspelt, unknown, given twice or of another type) refuses it before anything runs, and nothing is recorded: fix what the refusal names and hand it in again with the same code.
 
 The outcomes:
 
-- `changes`: a batch review with at least one confirmed finding. A finding sends the batch back only for an unmet criterion of a card in the batch or of an agreed requirement the batch stands under, a test the change broke, or a boundary of the owner; a blocking finding that names anything else is refused with nothing recorded, and given `"blocks": false` it waits in Ideas as the reviewer's remark (it comes `from` the review, which the selector `from:review` selects). The batch goes back to its worker, the probes attach to the card in `about`, and the worker's brief lists the findings. When every confirmed finding had a probe and every probe passes after the next report, the batch needs no further review. A confirmed finding without a probe needs a delta round: a review that reads only what changed since and the open findings.
+- `changes`: a batch review with at least one confirmed finding. A finding sends the batch back only for an unmet criterion of a card in the batch or of an agreed requirement the batch stands under, a test the change broke, or a boundary of the owner; a blocking finding that names anything else is refused with nothing recorded, and given `"blocks": false` it waits in Ideas as the reviewer's remark (it comes `from` the review, which the selector `from:review` selects). The batch goes back to its worker, the commands attach to the card in `about` as its probes, and the worker's brief lists the findings with the result or the command that shows each. When every confirmed finding had a probe and every probe passes after the next report, the batch needs no further review. A confirmed finding with no command on the card, one shown by a named result included, needs a delta round: a review that reads only what changed since and the open findings.
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
 - `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
 

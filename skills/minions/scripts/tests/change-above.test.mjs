@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript, skillPart } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, skillPart, inlineScript } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -21,7 +21,7 @@ function tree(e) {
   e.ok(['set', 'engine.tags', 'feature:x', '--words', 'on']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--tag', 'feature:x', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'agreed']);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   e.older(['add', 'invoice totals', '--from', '2', '--c', '[run] the total tests pass', '--c', '[see] a total adds up', '--area', 'a', '--probe', fail, '--words', 'w']);
   e.older(['add', 'credit note totals', '--from', '2', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   e.older(['add', 'totals on the receipt', '--from', '2', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
@@ -139,7 +139,7 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   const label = review.match(/^(V\d+) open/m)[1];
   const brief = e.ok(['brief', label]);
   assert.match(brief, /^## Suspended, not yours to enforce\n- requirement 2 · the total adds the lines: stale, agreed under the earlier text of requirement 1\. Suspended until it is agreed again, rewritten or pruned: no finding names it as what it breaks, and nothing goes back because of it\.$/m);
-  const fail = probeScript(e, 'red.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, label, { covered: 'all', findings: [{ plain: PLAIN, title: 'a credit note does not lower the total', why: 'a refund', blocks: false, about: 4, kind: 'defect', probe: fail, breaks: { requirement: 2, quote: 'its total is the sum of its lines' } }] });
   const verdict = e.run(['verdict', label, '--code', codeOf(review)]);
   assert.equal(verdict.code, 1, verdict.all);

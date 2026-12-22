@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, inlineScript } from './helpers.mjs';
 
 const CARDS = [
   { title: 'sign in', area: 'auth', class: 'critical' },
@@ -26,15 +26,12 @@ function inbox(e, label, data) {
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${label}.json`), JSON.stringify(data));
 }
 
-function probeFor(e, label, file) {
-  const dir = path.join(e.dir, '.minions', 'probes', label);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'there.mjs'), `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(file)}) ? 0 : 1);\n`);
-  return `node {probes}/${label}/there.mjs`;
+function probeFor(file) {
+  return inlineScript(`import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(file)}) ? 0 : 1);\n`);
 }
 
 function finding(e, label, about, blocks) {
-  return { breaks: { card: about, quote: 'green' }, plain: 'The owner would lose work.', title: `card ${about} misses a case`, why: 'users hit it', blocks, about, probe: probeFor(e, label, `fixed-${about}.txt`) };
+  return { breaks: { card: about, quote: 'green' }, plain: 'The owner would lose work.', title: `card ${about} misses a case`, why: 'users hit it', blocks, about, probe: probeFor(`fixed-${about}.txt`) };
 }
 
 function standIns(e) {
