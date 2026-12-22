@@ -40,7 +40,7 @@ test("a requirement's [run] criterion is proven only by the results named on it:
   assert.doesNotMatch(e.ok(['show', '1']), /no test of its own/);
 }));
 
-test('requirements and show name each [run] criterion with no test of its own, and the release gate lists a requirement with no test of its own, runs no test of a delivered one again and holds nothing for either', withEnv({}, (e) => {
+test('requirements and show name each [run] criterion with no test of its own, and the release gate lists a requirement with no test of its own, runs no test of a delivered one again, and holds on the one whose named result fails at the tip and not on the one with no test', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'suite.mjs', 'process.exit(0)\n')}`]);
   listsResults(e);
   e.ok(['set', 'checks.fast.only', 'node -e 0 {tests}', '--words', 'chosen tests']);
@@ -69,12 +69,14 @@ test('requirements and show name each [run] criterion with no test of its own, a
   e.ok(['add', 'the totals add up', '--kind', 'requirement', '--c', '[run] the totals test passes', '--words', 'agreed']);
   commitFile(e.dir, 'results.txt', 'failed tax\npassed rounding\npassed start\n', 'the tax breaks');
   const gate = e.run(['gate']);
-  assert.equal(gate.code, 0, gate.all);
+  assert.equal(gate.code, 1, gate.all);
   const tip = git(e.dir, 'rev-parse', 'main').trim();
   assert.ok(!e.events().some((x) => x.do === 'run' && x.asked && x.commit === tip), 'no test of a delivered requirement runs again at the tip');
   assert.match(gate.out, /^requirements with a \[run\] criterion that has no test of its own: 1 \(minions probe <requirement> --test "<test name>" --criterion <n>\)$/m);
   assert.match(gate.out, /^ {2}5 · the totals add up · \[run\] 1$/m);
-  assert.match(gate.out, /^ready$/m);
+  assert.match(gate.out, /^not ready: 1 requirement built and not proven$/m, 'the one with no test has no work in the product, so it holds nothing');
+  assert.match(gate.out, /^no longer proven at [0-9a-f]{7}: 1, a test or check of their own red there$/m);
+  assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: "tax" failed \(R\d+\)$/m);
 }));
 
 test('a requirement delivered by a green run of the whole suite before tests of their own is still delivered, and shows it is proven by the whole suite only until a test of its own is attached', withEnv({}, (e) => {

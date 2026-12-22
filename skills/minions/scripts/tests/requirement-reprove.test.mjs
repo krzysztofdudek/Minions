@@ -81,7 +81,7 @@ test('every requirement shows the day and the target commit it was delivered at,
   assert.equal(tree.find((n) => n.card === 3).delivery.delivered.commit, ticked);
 }));
 
-test('the release gate proves every delivered requirement\'s [run] criteria again with the runs of their own tests at the tip and adds no run of a check for them; at a new tip it runs none of their tests again and holds only on the check red there', withEnv({}, (e) => {
+test("the release gate proves every delivered requirement's [run] criteria again with the runs of their own tests at the tip and adds no run of a check for them; at a new tip it runs none of their tests again and holds on the check red there and on each requirement whose named result fails there", withEnv({}, (e) => {
   const reads = "import fs from 'node:fs';\nprocess.exit(fs.existsSync('state.txt') && fs.readFileSync('state.txt', 'utf8').trim() === 'red' ? 1 : 0);\n";
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', reads)}`]);
   for (const [title, from] of [['invoices show the tax', 1], ['the app starts', 3]]) {
@@ -109,7 +109,7 @@ test('the release gate proves every delivered requirement\'s [run] criteria agai
   assert.equal(red.code, 1, red.all);
   assert.equal(fastRuns(), before + 1, 'one run of fast at the new tip, none added for the requirements');
   assert.equal(probeRuns(), probesBefore, 'no test of a delivered requirement runs again');
-  assert.match(red.out, /^not ready: fast red at the tip$/m);
+  assert.match(red.out, /^not ready: fast red at the tip, 2 requirements built and not proven$/m);
   assert.doesNotMatch(red.out, /proven again/);
-  assert.match(red.out, /^no longer proven at [0-9a-f]{7}, holding nothing: 2, a test or check of their own red there$/m, 'both name the result of the check that is red there');
+  assert.match(red.out, /^no longer proven at [0-9a-f]{7}: 2, a test or check of their own red there$/m, 'both name the result of the check that is red there');
 }));
