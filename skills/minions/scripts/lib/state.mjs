@@ -3717,6 +3717,7 @@ const HANDLERS = {
       if (c) c.shelved = null;
       const rule = e.by === 'owner' ? null : e.let_in?.[id];
       if (c && !c.accepted && rule) c.accepted = { rule: 'decision', decision: rule, by: e.by, n: e.n };
+      if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, openTestCard, testBackers } from './backing.mjs';
+import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, openTestCard, testBackers, waitsAsFinding } from './backing.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { eventsMark, writerId } from './store.mjs';
 import { cut, short, plural, processCache, dirLock, readJson, writeJson, LockHeld } from './util.mjs';
@@ -332,8 +332,10 @@ function dueFailures(b, repo, branch, failed, reopened) {
   const jobNamed = jobsNamed(b, repo);
   const cards = [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null));
   // a test a criterion names is held by the card that holds it, as fileTestCards attaches it; any other test by a defect that runDefect would take: open, or done, checking or parked with its fix missing
+  // a defect that waits on the list of findings does not hold a test yet: one red result of it may be a flake, as for a test with no card
+  const holding = (c) => !!c && !waitsAsFinding(b, c);
   const held = (t) => (testBackers(b, t, { repo }).length
-    ? !!openTestCard(b, t, repo)
+    ? holding(openTestCard(b, t, repo))
     : cards.some((c) => named.get(c.id)?.has(t) && (!['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) || (['done', 'checking', 'parked'].includes(b.column(c)) && reopened(c)))));
   const jobHeld = (j) => cards.some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && jobNamed.get(c.id)?.has(jobKey(j)));
   const due = [];
