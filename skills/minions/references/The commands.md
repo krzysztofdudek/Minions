@@ -1191,32 +1191,16 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 
 #### `engine`
 
-Console, with no words, also `serve --stop` and `hub --stop`. Turns the engine on or off. Off starts nothing new and lets running agents finish. On is refused without a worker runner.
+Console, with no words. Turns the engine on or off; the hub drives a board whose engine is on (`hub`). Off starts nothing new and lets running agents finish. On is refused without a worker runner.
 
 `minions engine on|off`
 
 - `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start marks the first day (The first day, in [Keeping the requirements](<Keeping the requirements.md>)) and says how many requirements are in force and how many are listed.
 - `off`: turns it off.
 
-#### `serve`
-
-Console. Serves the state of this record as JSON until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
-
-```
-minions serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]
-minions serve --stop | --status
-```
-
-- `--port <n>`: the port. Default the first free one from 4517.
-- `--host <h>`: the host to bind. Default `127.0.0.1`.
-- `--allow-host <name>`: another name the server may be reached by. Give it once per name.
-- `--drive`: also turns the engine on.
-- `--stop`: stops the server and its engine, and records the engine as off.
-- `--status`: prints the URL, or `not running`.
-
 #### `hub`
 
-Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One server and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds. Its state lists what goes out from every board.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. The one program that drives the boards of the machine: each board whose engine is on, in a process of its own, and the sync of each shared record it holds.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]
@@ -1229,14 +1213,15 @@ minions hub key [--new | - | --drop]
 ```
 
 - `--port <n>`: the port. Default the `hub.port` of the user's own Minions settings file (Environment, above), else 4516; no command sets it: it is written there by hand as `{"hub": {"port": 4516}}`.
-- `--host <h>`, `--allow-host <name>`: as for `serve`.
+- `--host <h>`: the address to listen on. Default `127.0.0.1`. On it the hub answers one question, whether it runs, for `--status`, `--stop` and a second `hub`.
+- `--allow-host <name>`: another name the hub may be reached by. Give it once per name.
 - `--sync-every <seconds>`: how often shared records are synced. Default 60; 0 turns it off.
 - `--door <host>`: opens the door for other machines on that address, such as `0.0.0.0`, on a port of its own, `--door-port <n>` (default 4517). It opens no board and no act of the hub: it answers only the requests hubs make to each other, under `/peer/v1/`, each with the machine's key in the header `x-minions-key`. Without a key it refuses every request. `hello` answers the machine's name, the tool's version and the resources it keeps; `resources` lists them with what uses each and what waits; `resources/<name>/take` puts another machine's command in the line of a resource this machine names, or of `suites`, in the same table as its own commands, and answers `granted`, `waiting` with the number ahead, or `lost` for an entry that says it holds and is no longer there; `resources/<name>/free` ends it. An entry whose takes stopped is dropped after 60 seconds, counted only while the hub ran. A request of another version is refused with the versions the hub speaks; a resource the machine does not name, or one it hands on to a keeper of its own, is refused with that reason. On a network others can read, put the hub behind TLS.
-- `--status`: prints the URL, the door's address when it is open, the boards it holds and drives, and stale work. `--stop` ends it and every engine it started; each board's engine stays on in its record.
+- `--status`: prints the URL, the door's address when it is open, the boards it holds and drives, and stale work. `--stop` ends it and returns once it and every engine it started are gone: an engine first ends the step it is in, and the stop says which one it waits for. Each board's engine stays on in its record.
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
 - `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
 - `suites <n>`: at most that many full-suite check runs at once on this machine, across every board. Each run of a configured check (`checks.<name>.cmd`) counts, at a landing, a gate, a release or a worker's proof; a probe does not. A run past the limit waits for a place and says what it waits for, and a landing's, a gate's or a release's run goes ahead of a worker's. Default 1. `none` removes the limit. Alone, it prints the limit and what runs and waits now. Raise it when he asks, for a machine with room for several suites at once. The places belong to the resource `suites`, which every machine has without naming it. `hub resource suites --keeper <address>` hands the line to another machine's hub: the limit set there then holds for every machine that names it, and `hub suites` there names the machine of each run. `--what` and `--drop` are refused for `suites`.
-- `resource [<name> [--what "<what loads it>"] [--keeper <address>|none] [--unreachable run|wait] | <name> --drop]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`. The hub's state gives one line per resource: what uses it and what waits, each with its machine.
+- `resource [<name> [--what "<what loads it>"] [--keeper <address>|none] [--unreachable run|wait] | <name> --drop]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`.
   - `--keeper <address>`: the door of the hub of another machine that keeps this resource's queue, such as `http://host.internal:4517`; a `use` of the resource then stands in that machine's line, with the commands of every machine that names the same keeper. `--keeper none` brings the queue back to this machine. A resource can be named with `--keeper` alone.
   - `--unreachable run|wait`: what a command does when the keeper does not answer, refuses this machine's key, or names no such resource. `run`, the default, takes its place in this machine's own queue and runs; `wait` waits until the keeper lets it in.
   - With no name, a resource that names a keeper shows the keeper, whether it answers now, and this machine's own commands that hold or wait there.

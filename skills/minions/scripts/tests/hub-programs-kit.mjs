@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, script, until } from '../board.mjs';
-import { PATIENCE } from '../helpers.mjs';
+import { git, script, until } from './board.mjs';
+import { PATIENCE } from './helpers.mjs';
 
 export const TAG = ['--tag', 'feature:work'];
 

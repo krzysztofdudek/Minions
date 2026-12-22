@@ -48,7 +48,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Also yours:** looking at a card's result when you worked none of it (`see`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; and dropping a change you filed (`change drop`). Agreeing a requirement or a change to one is his alone.
 
-**Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`): leave them to the console.
+**Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `hub`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`): leave them to the console.
 
 ### Letting your cards into work
 

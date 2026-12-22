@@ -9,7 +9,7 @@ import { SCRIPT, track, until, withEnv } from '../board.mjs';
 import { BEAT_MS, engineDriver, engineLockDir } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { home, startHub, stopHub } from '../hub-drive-kit.mjs';
-import { TAG, driven, slowPush } from './hub-kit.mjs';
+import { TAG, driven, slowPush } from '../hub-programs-kit.mjs';
 
 const IDLE = 'setInterval(() => {}, 1000)';
 const idle = () => track(spawn(process.execPath, ['-e', IDLE], { stdio: 'ignore' }));

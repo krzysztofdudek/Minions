@@ -159,14 +159,14 @@ if [ -n "$program" ]; then set -- node "$program" "$@"; else set -- node --test 
 in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; exec "$@"' "$wrappers" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ] && [ -z "$(docker ps -q --filter "id=$box")" ]; then
-  echo "the dev container of this checkout no longer runs, so its engines, servers and agents cannot be checked" >&2
+  echo "the dev container of this checkout no longer runs, so its engines, hubs and agents cannot be checked" >&2
   exit 1
 fi
 tagged='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; c=$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline"); printf "%s %s\n" "$p" "${c% }"; done'
 listed=$(in_container --workspace-folder . sh -c "$tagged" sh "$run") || { echo "cannot list the processes of the dev container" >&2; exit 1; }
-alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs (serve|hub)( |$)' || true)
+alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs hub( |$)' || true)
 if [ -n "$alive" ]; then
-  echo "engines or servers started by this run are still alive in the dev container:" >&2
+  echo "engines or hubs started by this run are still alive in the dev container:" >&2
   echo "$alive" >&2
   status=1
 fi

@@ -7,7 +7,7 @@ import { engineDriver } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { home, startHub, stopHub } from '../hub-drive-kit.mjs';
 import { ENV, world } from '../sync-kit.mjs';
-import { TAG, driven, slowPush } from './hub-kit.mjs';
+import { TAG, driven, slowPush } from '../hub-programs-kit.mjs';
 
 test('hub --status answers and the other boards go on while the engine of one board is in a slow step and the sync of another waits for its remote, each in a process of its own', withEnv({ git: false }, async (e) => {
   const slow = driven(e, 'slow');

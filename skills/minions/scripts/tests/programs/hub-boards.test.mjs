@@ -5,7 +5,7 @@ import path from 'node:path';
 import { until, withEnv } from '../board.mjs';
 import { engineDriver } from '../../lib/engine.mjs';
 import { home, startHub, stopHub } from '../hub-drive-kit.mjs';
-import { driven } from './hub-kit.mjs';
+import { driven } from '../hub-programs-kit.mjs';
 
 test('hub --status gives the address and one line for each board found, an unreadable one with its reason; a second hub names the running one; a record made later is found and driven', withEnv({ git: false }, async (e) => {
   const alpha = driven(e, 'alpha');

@@ -10,7 +10,7 @@ The status lines below say how each part was checked:
 - **verified by structure**: the files match the platform's documentation and a working plugin, but no session of that platform ran.
 - **unverified**: the documentation does not settle it.
 
-No session was run on Windows or macOS. The tool's own tests pass on both. On Windows a board's folder cannot be removed while its server or its engine runs: stop them first with `minions serve --stop`.
+No session was run on Windows or macOS. The tool's own tests pass on both. On Windows a board's folder cannot be removed while its engine runs: stop it first with `minions hub --stop`.
 
 ## Threads, checkouts and the engine
 
@@ -51,7 +51,7 @@ Pull requests in care. With `deliver pr` a batch that is green waits for its pul
 | the checkout T3 makes for a visit, removed when the visit ends | verified by the tool's own tests, with a script that makes a checkout as T3 does; not yet seen with T3 itself |
 | the wake from T3's watch | unverified: no T3 thread was woken by a pull request in a test |
 
-The engine in T3. T3 on Linux keeps every process a thread starts in that thread's own group and ends them when the thread goes quiet. An engine started from a thread's shell with `minions serve --drive` stops there. Start it outside the thread: in a terminal of your own, or as a service of your user.
+The engine in T3. T3 on Linux keeps every process a thread starts in that thread's own group and ends them when the thread goes quiet. A hub started from a thread's shell with `minions hub` stops there, and its engines with it. Start it outside the thread: in a terminal of your own, or as a service of your user.
 
 A thread's agent runs the version of the plugin that was installed when its session began. A board led by one thread and worked by others can therefore be read by two versions of the tool at once. Update the plugin between pieces of work, not in the middle of one.
 

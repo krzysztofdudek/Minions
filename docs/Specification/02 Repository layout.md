@@ -14,7 +14,7 @@ skills/minions/scripts/lib/<area>/        an area whose borders with the outside
   adapters/<port>/*.mjs                   the real side of the port
 skills/minions/scripts/tests/             node:test suites, each kind in its own folder (13)
   behaviour/**/*.test.mjs                 what the tool does, asked through its commands in the test's own process
-  programs/**/*.test.mjs                  tests that need a second process: the engine, the hub, a server
+  programs/**/*.test.mjs                  tests that need a second process: the engine, the hub
   contracts/<area>/<port>.test.mjs        one suite for the real and the simulated side of a port
   sim/<area>/<port>.mjs                   the simulated side of the port
   *.test.mjs                              test files not moved into a folder yet
