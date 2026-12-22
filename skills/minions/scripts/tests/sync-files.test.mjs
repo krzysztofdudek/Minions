@@ -9,7 +9,7 @@ import { tamperedFile } from '../lib/probes.mjs';
 import { readBoard } from '../lib/boards.mjs';
 import { TOPIC, at, clone, write, commit, world, lineFiles, served } from './sync-kit.mjs';
 
-test('pictures and run logs travel with sync: the other clone shows the log and the picture, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
+test('pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
   one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   one.m.ok(['add', 'the card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
@@ -19,7 +19,8 @@ test('pictures and run logs travel with sync: the other clone shows the log and 
   one.m.ok(['exhibit', '1', path.join(e.base, 'from one', 'shot.txt'), '--caption', 'one']);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
-  assert.match(two.m.ok(['log', 'R1']), /^42017$/m);
+  assert.match(two.m.run(['log', 'R1']).err, /no log for R1 on this machine: it is on .+ until \d{4}-\d\d-\d\d/);
+  assert.match(one.m.ok(['log', 'R1']), /^42017$/m);
   two.m.ok(['exhibit', '1', path.join(e.base, 'from two', 'shot.txt'), '--caption', 'two']);
   two.m.ok(['sync']);
   one.m.ok(['sync']);
@@ -29,7 +30,8 @@ test('pictures and run logs travel with sync: the other clone shows the log and 
       const shown = {};
       for (const x of card.exhibits) shown[x.caption] = (await get(x.url)).text;
       assert.deepEqual(shown, { one: 'the picture of one', two: 'the picture of two' });
-      assert.match((await get('log/R1')).text, /^42017$/m);
+      if (m === one.m) assert.match((await get('log/R1')).text, /^42017$/m);
+      else assert.equal((await get('log/R1')).status, 404);
     });
   }
   assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all', '--', TOPIC.join('/')).split('\n').filter((l) => !/\.minions\/events\//.test(l) && l).length, 0);
@@ -137,7 +139,7 @@ test('a card added on a clone that does not drive answers with its label, and it
   }
 }));
 
-test('the line drops the pictures, run logs and probe files of finished and retired things once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {
+test('the line drops the pictures and probe files of finished and retired things once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {
   const { one, two, line } = world(e);
   one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   one.m.ok(['add', 'finished card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
@@ -157,7 +159,7 @@ test('the line drops the pictures, run logs and probe files of finished and reti
   const probe = sha('process.exit(1);\n');
   const before = files();
   assert.ok([finished, open, probe].every((f) => before.includes(f)));
-  assert.ok(before.length > 3, 'the run logs travel too');
+  assert.equal(before.length, 3, 'no run log travels');
 
   one.m.ok(['done', '1', '--note', 'built', '--words', 'w']);
   one.m.ok(['see', '1', '--note', 'looked', '--by', 'someone']);

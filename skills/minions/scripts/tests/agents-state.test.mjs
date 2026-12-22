@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 const id = (e, kind, no) => e.events().find((x) => x.do === `${kind}.open` && x.no === no)?.id;
 const agentNo = (e) => e.events().filter((x) => x.do === 'agent.start').length;
@@ -14,7 +15,7 @@ function start(e, role, ref, said) {
   const label = `A${agentNo(e)}`;
   if (said) {
     fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'agents'), { recursive: true });
-    fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'agents', `${label}.log`), `${said}\n`);
+    fs.writeFileSync(logPath(e.dir, `${label}.log`), `${said}\n`);
   }
   return label;
 }
