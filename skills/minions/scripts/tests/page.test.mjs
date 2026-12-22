@@ -80,7 +80,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
   commitFile(e.dir, 'tests/a.test.js', 'test(1)\ntest(2)\ntest(3)\n', 'tests');
   e.ok(['add', 'loosen', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   e.ok(['add', 'later', '--c', '[see] ok', '--area', 'api', '--words', 'w']);
-  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' })]);
+  e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'gold' })]);
   const wt = worktreeOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'tests/a.test.js', 'test(1)\n', '1: fewer tests');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });

@@ -24,7 +24,7 @@ test('a question to someone outside is listed on its own in next, the owner dige
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] looks right', '--words', 'w']);
   e.ok(ask);
-  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' })]);
+  e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'gold' })]);
   const next = e.ok(['next']);
   assert.match(next, /^on the owner: 1 question written \(1 running on its default\) · 0 things to write up/m);
   assert.match(next, /^waiting outside: 1 question, meanwhile the work runs on its default$/m);
@@ -81,7 +81,7 @@ test('a yes against the default prints no undo line, and an owner answer from ou
 
 test('--who goes only with a question to someone outside, both when asking and when answering', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' })]);
+  e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'gold' })]);
   e.ok(['ask', 'is the api frozen?', '--to', 'lead']);
   const onOwner = e.run(['answer', 'Q1', 'gold', '--who', 'Anna', '--words', 'gold']);
   assert.equal(onOwner.code, 1);
