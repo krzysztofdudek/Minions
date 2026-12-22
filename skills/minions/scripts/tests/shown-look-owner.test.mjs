@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, wtOf } from './helpers.mjs';
 
-test('a review that gives a shown result its look puts its card on the owner\'s list with what to look at, until the owner has looked', withEnv({}, (e) => {
+test("a review that gives a shown result its look puts its card on the owner's list with what to look at, until the owner has looked", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'review.standard', 'before', '--words', 'w']);
   e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--plain', 'A first look at the new screen.', '--words', 'w']);

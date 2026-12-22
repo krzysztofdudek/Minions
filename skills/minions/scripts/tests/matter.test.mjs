@@ -235,7 +235,7 @@ test('only the owner\'s tick or his words close a matter for him, and an agent\'
 const inputOf = (cards, more = {}) => JSON.stringify({ cards, ...more });
 const gitState = (dir) => [git(dir, 'for-each-ref', '--format=%(refname)', 'refs/heads'), git(dir, 'worktree', 'list', '--porcelain'), git(dir, 'rev-parse', 'HEAD')];
 
-test('a matter on a board with a product is worked in the board\'s folder with no branch and no copy, and a report that brings a change of the product is refused', withEnv({}, (e) => {
+test("a matter on a board with a product is worked in the board's folder with no branch and no copy, and a report that brings a change of the product is refused", withEnv({}, (e) => {
   tree(e);
   owner(e, ['add', 'a note of prices', ...NOTE]);
   owner(e, ['add', 'a mock of the till', '--result', 'show', '--plain', PLAIN, '--c', '[see] the till shows the total']);
@@ -258,7 +258,7 @@ test('a matter on a board with a product is worked in the board\'s folder with n
   }
 }));
 
-test('the result of a matter lies in the board\'s folder as it is written, with no side copy, and its report meets its [run] criteria with no run of any check', withEnv({}, (e) => {
+test("the result of a matter lies in the board's folder as it is written, with no side copy, and its report meets its [run] criteria with no run of any check", withEnv({}, (e) => {
   e.ok(['init', 'a shop', '--check', 'fast=node -e "process.exit(1)"', ...words]);
   owner(e, ['add', 'a note of prices', '--result', 'record', '--plain', PLAIN, '--c', '[run] the note holds the prices']);
   const place = wtOf(e.ok(['dispatch', '1']));

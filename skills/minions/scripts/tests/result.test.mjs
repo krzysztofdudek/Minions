@@ -145,7 +145,7 @@ test('a matter gets no copy to keep: a report from its folder makes no branch an
   assert.ok(fs.existsSync(path.join(wt, 'notes.md')));
 }));
 
-test('cancel of a matter leaves what was written in the board\'s folder', withEnv({}, (e) => {
+test("cancel of a matter leaves what was written in the board's folder", withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'analyse', '--result', 'record', '--c', '[see] ok', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));

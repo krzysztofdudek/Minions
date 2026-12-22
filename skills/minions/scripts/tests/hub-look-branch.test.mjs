@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, wtOf } from './helpers.mjs';
 import { boardSummary } from '../lib/hub.mjs';
 
-test('the hub\'s For you shows a shown result with what to look at and no branch', withEnv({}, (e) => {
+test("the hub's For you shows a shown result with what to look at and no branch", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'review.standard', 'before', '--words', 'w']);
   e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--plain', 'A first look at the new screen.', '--words', 'w']);
