@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { SCRIPT, track, until, withEnv } from '../board.mjs';
-import { BEAT_MS, engineDriver, engineLockDir } from '../../lib/engine.mjs';
+import { engineDriver, engineLockDir } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { home, startHub, stopHub } from '../hub-drive-kit.mjs';
-import { changedHub, hubPid } from '../hub-restart-kit.mjs';
+import { changedHub, codeCopy, hubPid, pinged } from '../hub-restart-kit.mjs';
 import { TAG, driven, slowPush } from '../hub-programs-kit.mjs';
 
 const IDLE = 'setInterval(() => {}, 1000)';
@@ -66,6 +66,101 @@ test('hub --stop returns only once the hub and its engines are gone: it waits fo
   }
 }));
 
+// boards whose engines are each in one step until their go, and the numbers of those engines
+async function inStep(e, h, hub, names) {
+  const boards = names.map((name) => driven(e, name));
+  const pushes = boards.map((b) => slowPush(e, b));
+  boards.forEach((b) => e.card('the slow work', '[see] it is there', TAG, b.at));
+  const { child } = await hub();
+  for (const p of pushes) await p.begun();
+  const engines = boards.map((b) => engineDriver(b.dir));
+  assert.deepEqual(engines.map((d) => d.parent), names.map(() => child.pid));
+  return { child, boards, pushes, pids: engines.map((d) => d.pid) };
+}
+
+// longer than the hub takes between two looks at its boards
+const nextLook = () => new Promise((r) => setTimeout(r, 6000));
+
+// a stop that names every one of these engines, returns only after the last of them ended, and leaves none
+async function waitsForEach(e, h, names, pids, pushes) {
+  const stop = hubCommand(e, ['--stop'], { MINIONS_HOME: h });
+  await until(() => `the stop says what it waits for: ${stop.all}`, () => stop.code !== null || stop.all.includes('waiting for the step'));
+  names.forEach((name, i) => assert.ok(stop.all.includes(`${name} (pid ${pids[i]})`), `${name}: ${stop.all}`));
+  for (const [i, push] of pushes.entries()) {
+    assert.ok(pidAlive(pids[i]), `the engine of ${names[i]} is in its step`);
+    assert.equal(stop.code, null, `the stop has not returned while the engine of ${names[i]} runs`);
+    push.go();
+    await until(`the engine of ${names[i]} ends`, () => !pidAlive(pids[i]));
+  }
+  await stop.ended;
+  assert.equal(stop.code, 0, stop.all);
+}
+
+test('hub --stop waits for the engine of a board that left the hub while the engine was in a step: its pattern taken off, its folder moved, its engine switched off', withEnv({ git: false }, async (e) => {
+  const names = ['unlisted', 'moved', 'off'];
+  const at = (name) => path.join(e.base, 'boards', name);
+  const h = home(e, 'machine', { hub: { find: names.map(at) } });
+  const cmd = { cwd: e.base, env: { MINIONS_HOME: h } };
+  const { child, pushes, pids } = await inStep(e, h, () => startHub(e, h), names);
+  try {
+    e.ok(['hub', 'find', 'remove', at('unlisted')], cmd);
+    fs.renameSync(at('moved'), path.join(e.base, 'elsewhere'));
+    e.ok(['engine', 'off'], { cwd: at('off') });
+    await nextLook();
+    await waitsForEach(e, h, names, pids, pushes);
+  } finally {
+    for (const p of pushes) p.go();
+    await stopHub(e, h, child);
+  }
+}));
+
+test('hub --stop waits for an engine that a hub ended outright left in a step, with the next hub and with none, though the board is under no pattern by then', withEnv({ git: false }, async (e) => {
+  const at = path.join(e.base, 'boards', 'slow');
+  const h = home(e, 'machine', { hub: { find: [at] } });
+  const cmd = { cwd: e.base, env: { MINIONS_HOME: h } };
+  const { child, pushes, pids } = await inStep(e, h, () => startHub(e, h), ['slow']);
+  let next = null;
+  try {
+    const gone = new Promise((r) => child.once('close', r));
+    child.kill('SIGKILL');
+    await gone;
+    e.ok(['hub', 'find', 'remove', at], cmd);
+    const none = hubCommand(e, ['--stop'], { MINIONS_HOME: h });
+    await until(() => `the stop with no hub waits: ${none.all}`, () => none.all.includes(`slow (pid ${pids[0]})`));
+    assert.equal(none.code, null);
+    next = await startHub(e, h);
+    await waitsForEach(e, h, ['slow'], pids, pushes);
+    assert.match((await none.ended).all, /^not running$/m);
+  } finally {
+    for (const p of pushes) p.go();
+    if (next) await stopHub(e, h, next.child);
+  }
+}));
+
+test('hub --stop right after the hub restarted on new code waits for the engine of a board the hub had let go before', withEnv({ git: false }, async (e) => {
+  const at = path.join(e.base, 'boards', 'slow');
+  const h = home(e, 'machine', { hub: { find: [at] } });
+  const code = codeCopy(e);
+  let out = () => '';
+  const { child, pushes, pids } = await inStep(e, h, async () => {
+    const hub = await startHub(e, h, [], { script: path.join(code, 'minions.mjs') });
+    out = hub.out;
+    return hub;
+  }, ['slow']);
+  try {
+    e.ok(['hub', 'find', 'remove', at], { cwd: e.base, env: { MINIONS_HOME: h } });
+    await nextLook();
+    fs.appendFileSync(path.join(code, 'lib', 'engine.mjs'), '\n');
+    await until(() => `the hub restarts\n${out()}`, () => hubPid(h) && hubPid(h) !== child.pid);
+    await until('the restarted hub answers', async () => (await pinged(out().match(/^http:\S+/m)[0])) === hubPid(h));
+    await waitsForEach(e, h, ['slow'], pids, pushes);
+    assert.ok(!pidAlive(child.pid), 'the process that ran the restart is gone too');
+  } finally {
+    for (const p of pushes) p.go();
+    await stopHub(e, h, child);
+  }
+}));
+
 test('hub --stop of a hub that restarted on new code returns only once the process that ran the restart is gone too', withEnv({ git: false }, async (e) => {
   const { h, code, hub } = await changedHub(e);
   try {
@@ -87,13 +182,11 @@ test('hub --stop never ends a process that only reuses the number of a hub or of
   const other = track(spawn(process.execPath, ['-e', "process.stdin.on('data', () => {}).on('end', () => process.exit(7))"], { stdio: ['pipe', 'ignore', 'ignore'] }));
   const ended = new Promise((resolve) => other.once('exit', (code, signal) => resolve(signal ?? code)));
   record(e, { pid: other.pid, port: 1, url: 'http://127.0.0.1:1/' });
-  const lock = engineLockDir(e.dir);
-  fs.mkdirSync(lock, { recursive: true });
-  fs.writeFileSync(path.join(lock, 'owner'), `${other.pid}\n`);
-  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: other.pid, via: 'hub', url: null, parent: spawnSync(process.execPath, ['-e', '']).pid, beat: BEAT_MS }));
+  const stale = path.join(e.base, 'home', 'hub-started', 'gone.json');
+  fs.mkdirSync(path.dirname(stale), { recursive: true });
+  fs.writeFileSync(stale, JSON.stringify({ pid: other.pid, root: e.dir }));
   const long = new Date(Date.now() - 60 * 60 * 1000);
-  fs.writeFileSync(path.join(lock, 'beat'), '');
-  fs.utimesSync(path.join(lock, 'beat'), long, long);
+  fs.utimesSync(stale, long, long);
   assert.equal(e.ok(['hub', '--status']).trim(), 'not running');
   assert.equal(e.ok(['hub', '--stop']).trim(), 'not running');
   other.stdin.end();

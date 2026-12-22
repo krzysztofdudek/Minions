@@ -29,14 +29,15 @@ spawnSync('minions', ['report', label, '--done', 'all', '--note', 'see work-' + 
 
 // the push of what lands on the board waits in a hook until go: its engine is in one step all that time
 export function slowPush(e, { dir, at }) {
-  const origin = path.join(e.base, 'pushed.git');
+  const name = path.basename(dir);
+  const origin = path.join(e.base, `pushed-${name}.git`);
   git(e.base, 'clone', '-q', '--bare', dir, origin);
   git(dir, 'remote', 'add', 'origin', origin);
-  const pushing = path.join(e.base, 'pushing');
-  const go = path.join(e.base, 'go');
+  const pushing = path.join(e.base, `pushing-${name}`);
+  const go = path.join(e.base, `go-${name}`);
   const hook = path.join(dir, '.git', 'hooks', 'pre-push');
   fs.mkdirSync(path.dirname(hook), { recursive: true });
-  const waits = script(e, 'waits.mjs', `import fs from 'node:fs';
+  const waits = script(e, `waits-${name}.mjs`, `import fs from 'node:fs';
 fs.writeFileSync(${JSON.stringify(pushing)}, '');
 for (const end = Date.now() + ${PATIENCE}; !fs.existsSync(${JSON.stringify(go)}) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
 `);

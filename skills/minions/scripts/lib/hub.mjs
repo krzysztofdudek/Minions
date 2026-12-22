@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
 import { holds } from './holds.mjs';
-import { engineDriver, driverText, drivenElsewhere, orphaned, stillEnding, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
+import { engineDriver, driverText, drivenElsewhere, orphaned, noteStarted, startedFile, startedList, startedLives, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
 import { LANE_REST_MS } from './lander.mjs';
 import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { compareEvents } from './ids.mjs';
@@ -198,20 +198,28 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     if (e?.child && e.child.exitCode == null && e.child.signalCode == null) endEngine(e.child);
   };
 
+  const startOn = (root, args, stdin) => {
+    const file = startedFile(env, randomBase36(16));
+    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', ...args, '--root', root, '--parent', String(process.pid), '--started', file], {
+      cwd: root, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
+    });
+    if (child.pid) noteStarted(file, child.pid, root);
+    child.once('exit', () => fs.rmSync(file, { force: true }));
+    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
+    return child;
+  };
+
   const start = (root) => {
     // Windows ends every child that is not detached together with the hub, before the engine can let go of its lock;
     // a lock left behind whose process number a new process takes makes the board look driven while nothing drives it.
     // Windows also gives a freed process number to the next new process at once, so the engine learns that the hub is gone
     // from the end of its input, which only the hub holds open, and not from the hub's process number alone
-    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', url], {
-      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
-    });
+    const child = startOn(root, ['--parent-pipe', '--via', 'hub', '--url', url], 'pipe');
     // a write to an engine that has just ended fails here, and its exit is handled below
     child.stdin.on('error', () => {});
     const e = engines.get(root) ?? { fails: 0, next: 0 };
     Object.assign(e, { child, started: realMs() });
     engines.set(root, e);
-    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
     child.once('exit', () => {
       const lived = realMs() - e.started;
       e.fails = lived < 30000 ? e.fails + 1 : 0;
@@ -226,12 +234,9 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     const c = carriers.get(root) ?? { child: null, at: 0, quiet: null };
     const since = realMs() - c.at;
     if (c.child || since < carryEvery || (c.quiet === sig && since < LANE_REST_MS) || engineDriver(root)) return;
-    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--carry', '--root', root, '--parent', String(process.pid)], {
-      cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
-    });
+    const child = startOn(root, ['--carry'], 'ignore');
     Object.assign(c, { child, at: realMs(), quiet: null });
     carriers.set(root, c);
-    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
     child.once('error', () => { c.child = null; });
     child.once('exit', (code) => {
       c.child = null;
@@ -687,12 +692,11 @@ async function resourceCmd(ctx) {
 }
 
 // an engine ends after the step it is in, and nothing here ends it: a stop waits for it and says so
-function enginesEnd(env, hubPid) {
-  const roots = findBoards(patternsOf(env), env);
+function enginesEnd(started) {
   const start = realMs();
   let told = false;
   for (;;) {
-    const left = roots.map((root) => ({ root, pid: stillEnding(root, hubPid) })).filter((x) => x.pid);
+    const left = started.filter(startedLives);
     if (!left.length) return;
     if (!told && realMs() - start > 2000) {
       told = true;
@@ -735,17 +739,20 @@ export async function cmdHub(ctx) {
     if (silent) throw silentRefusal(ctx, silent, file);
     if (!running) {
       fs.rmSync(file, { force: true });
-      enginesEnd(env, null);
+      enginesEnd(startedList(env));
       ctx.out('not running');
       return { running: false };
     }
     writeJson(stopFile(env), { pid: running.pid });
     stopPid(running.pid);
+    // a hub that starts from here on is not the one being stopped, and neither is what it starts
+    const started = startedList(env);
     // before the wait, during which another hub may start and write a record of its own
     fs.rmSync(file, { force: true });
     // the process that runs each restarted hub ends right after it, by itself
     for (let i = 0; i < 50 && running.starter && pidAlive(running.starter); i++) sleepSync(100);
-    enginesEnd(env, running.pid);
+    enginesEnd(started);
+    startedList(env);
     ctx.out(`stopped the hub at ${running.url}; every engine stays on in its record`);
     return { stopped: running.url };
   }

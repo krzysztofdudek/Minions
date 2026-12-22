@@ -34,7 +34,7 @@ test('hub --status answers and the other boards go on while the engine of one bo
     assert.equal(new Set([hub.child.pid, ...engines.map((d) => d.pid)]).size, 3, 'the hub and each engine are processes of their own');
     assert.equal((await fetch(new URL('/ping', hub.url))).status, 200, 'the hub itself answers');
     assert.ok(hung.every(pidAlive), 'the sync still waits for its remote');
-    assert.equal(git(path.join(e.base, 'pushed.git'), 'branch', '--list', 'next'), '', 'the slow board is still in its step');
+    assert.equal(git(path.join(e.base, 'pushed-slow.git'), 'branch', '--list', 'next'), '', 'the slow board is still in its step');
   } finally {
     push.go();
     git(two.dir, 'config', '--unset', 'core.sshCommand');

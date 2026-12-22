@@ -28,7 +28,7 @@ import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
-import { machineName } from './machine.mjs';
+import { machineName, userDir } from './machine.mjs';
 import { markDoorStart } from './door.mjs';
 import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
@@ -882,13 +882,12 @@ export function carryPass(root, { parent = null, log = () => {} } = {}) {
   if (engineDriver(root)) return false;
   let release;
   try {
-    release = dirLock(carryLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
+    release = dirLock(path.join(root, '.minions', 'local', 'carry.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
   } catch (e) {
     if (e instanceof LockHeld) return true;
     throw e;
   }
   try {
-    writeJson(path.join(carryLockDir(root), 'holder.json'), { pid: process.pid, parent });
     const ctx = engineCtx(root);
     const t = new Tick(ctx);
     if (t.b.engine.on || t.b.paused) return false;
@@ -940,29 +939,50 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
-const carryLockDir = (root) => path.join(root, '.minions', 'local', 'carry.lock');
-
-// The process of a hub that is gone which still ends its step on a board: its engine, or its pass that pushes landed work. Each ends by itself.
-export function stillEnding(root, hubPid) {
-  const d = engineDriver(root);
-  if (d && (d.parent === hubPid || orphaned(d))) return d.pid;
-  const pid = lockHolder(carryLockDir(root));
-  const c = readJson(path.join(carryLockDir(root), 'holder.json'), null);
-  return pid && c?.pid === pid && (c.parent === hubPid || orphaned(c)) && pidAlive(pid) ? pid : null;
-}
-
 export { BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 
 // Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
 // proves nothing: an engine that beats holds the lock only while its beat is fresh
 // the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
-function beating(dir) {
-  const file = beatFile(dir);
-  fs.writeFileSync(file, '');
+function beatInto(file) {
   const w = new Worker(new URL('./beat.mjs', import.meta.url), { workerData: { file, ms: BEAT_MS } });
   w.on('error', () => {});
   w.unref();
   return () => w.terminate();
+}
+
+// What the hub starts on a board, an engine or a pass that pushes landed work, has a file beside the hub's settings with its number and its board,
+// and beats into it for as long as it lives. The lock in the board does not say the same: the folder may be moved, or its pattern taken off the hub,
+// while the engine is still in a step.
+const startedDir = (env) => path.join(userDir(env), 'hub-started');
+export const startedFile = (env, id) => path.join(startedDir(env), `${id}.json`);
+
+export const noteStarted = (file, pid, root) => writeJson(file, { pid, root });
+
+const beats = (file) => {
+  try {
+    return realMs() - fs.statSync(file).mtimeMs <= BEAT_LOST_MS;
+  } catch {
+    return false;
+  }
+};
+
+export const startedLives = (x) => pidAlive(x.pid) && beats(x.file);
+
+// the file of one that ended while no hub was there to see it goes here
+export function startedList(env) {
+  let names = [];
+  try {
+    names = fs.readdirSync(startedDir(env)).filter((n) => n.endsWith('.json'));
+  } catch {}
+  const out = [];
+  for (const n of names) {
+    const file = path.join(startedDir(env), n);
+    const x = readJson(file, null);
+    if (x && !pidAlive(x.pid)) fs.rmSync(file, { force: true });
+    else if (x && beats(file)) out.push({ file, ...x });
+  }
+  return out;
 }
 
 export function engineDriver(root) {
@@ -1026,7 +1046,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
-  const stopBeat = beating(engineLockDir(root));
+  fs.writeFileSync(beatFile(engineLockDir(root)), '');
+  const stopBeat = beatInto(beatFile(engineLockDir(root)));
   writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso(), beat: BEAT_MS, ...thisCopy() });
   let timer = null;
   let pending = false;
@@ -1153,6 +1174,7 @@ export async function cmdEngineLoop(ctx) {
   delete process.env[ARENAS];
   // the hub that reads this output may be gone: the engine still ends its step and lets go of its lock
   for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
+  if (ctx.args.has('started')) beatInto(ctx.args.get('started'));
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;

@@ -18,7 +18,8 @@ Every other request answers 404.
   A hub that does not answer is not called gone while its process lives: `--status` prints `no answer from <url>; its process <pid> still runs`, and `--stop` fails, keeps `hub.json` and says what to do.
 - `hub --stop` returns only when the hub, the process that runs each restarted hub, and every engine and pass the hub started are gone, on every system, so a board's folder can be removed right after.
   It ends no engine: each ends by itself after the step it is in (Driving, below), and after two seconds the stop says which it waits for (`the hub is stopped; waiting for the step its engine is in to end: <board> (pid <n>)`).
-  It knows them by the lock each holds with its beat and its hub's process number, so a process that only reuses the number of one that is gone is neither waited for nor ended.
+  It knows them by a file each has in `hub-started/` beside the settings (`pid`, `root`), which the hub writes when it starts one and into which that process beats while it lives. So the stop waits for each that still runs, whatever became of its board meanwhile: the pattern taken off the hub, the folder moved, the engine switched off, the hub restarted on new code, or an earlier hub ended outright.
+  A process that only reuses the number of one that is gone beats into no such file, and is neither waited for nor ended.
 
 ### 10.1.1 One hub for every board of the machine
 
