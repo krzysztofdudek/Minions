@@ -420,7 +420,7 @@ export function verdict(ctx, review, data, code, text) {
       if (raw.kind != null && raw.kind !== 'defect') throw new Refusal(`${at} breaks a criterion of a requirement, so it is a defect: its kind is defect or left out; nothing is recorded`, fix);
       leaves.set(raw, leafOf(ctx, review, raw, named, at, `do: write it in one of the forms that block nothing (${LEAF_HOW}), then ${ctx.retry()}`));
     }
-    if (raw.test != null && !raw.blocks && !leaves.has(raw)) throw new Refusal(`${at} blocks nothing and gives "test", which is read only of a finding that blocks or breaks a criterion of an agreed requirement: leave it out and name the test in "why"; nothing is recorded`, fix);
+    if (raw.test != null && proposes(named)) throw new Refusal(`${at} proposes and gives "test": no result shows what nothing written promises yet, so leave it out; nothing is recorded`, fix);
     if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, named.breaks.test, at);
     if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
     if (raw.kind != null && !KINDS.includes(raw.kind)) throw new Refusal(`${at}: kind is ${KINDS_TEXT}, got ${raw.kind}; nothing is recorded`, fix);
@@ -450,7 +450,7 @@ export function verdict(ctx, review, data, code, text) {
       if (missing) throw new Refusal(`${at} ${missing}; nothing is recorded`, fix);
     }
   });
-  const drift = (data.drift ?? []).map(driftParts);
+  const drift = (data.drift ?? []).map((d) => (typeof d === 'string' ? { text: d } : driftParts(d)));
   drift.forEach((p, i) => {
     if (p.held) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") holds cards: a drift entry holds none, so give "meanwhile": <n> or "nothing_waits": true; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
     const problem = partsProblem(p);
@@ -460,7 +460,7 @@ export function verdict(ctx, review, data, code, text) {
   for (const raw of data.findings) {
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
+    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
     const result = f.blocks && !f.pruned ? resultGiven(raw, breaks.get(raw)) : null;
     const where = { where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, repo: review.repo ?? null };
     // a blocking finding whose proof shows nothing is refused, so none is turned into an approval in silence

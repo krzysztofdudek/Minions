@@ -108,6 +108,8 @@ export function verdictProblem(data, text = '') {
   }
   for (const [name, of, fields] of [['drift entry', data.drift, DRIFT], ['flag entry', data.flags, FLAG]]) {
     for (const [i, raw] of (of ?? []).entries()) {
+      // a drift entry of plain text is told, further on, each part a question to the owner needs
+      if (name === 'drift entry' && typeof raw === 'string') continue;
       const problem = isObject(raw) ? fieldProblem(raw, fields) : `is ${got(raw)}, not one object`;
       if (problem) return `${name} ${i + 1} ${problem}`;
     }

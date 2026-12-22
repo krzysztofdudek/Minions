@@ -245,7 +245,7 @@ test('a review that covers a card gives the requirement its look, also when it c
   const r = report(e, 'B1', wt, { 3: { state: 'done', proof: 'the total shows' } });
   assert.equal(r.code, 0, r.all);
   const sent = e.ok(['review', 'B1', '--by', 'lead']);
-  const v = e.run(['verdict', 'V1', '-', '--code', codeOf(sent)], { input: JSON.stringify({ verdict: 'approve', findings: [], covered: 'all', not_covered: 'nothing' }) });
+  const v = e.run(['verdict', 'V1', '-', '--code', codeOf(sent)], { input: JSON.stringify({ findings: [], covered: 'all', not_covered: 'nothing' }) });
   assert.equal(v.code, 0, v.all);
   if (column(e, 3) !== 'done') e.ok(['land', 'B1']);
   assert.equal(met(e, 2), '3 of 3 · 1 met · 2 met · 3 met', v.all);

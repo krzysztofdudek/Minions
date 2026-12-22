@@ -725,7 +725,7 @@ A verdict that gives `changelog` is refused with nothing recorded: no card carri
 - The verdict is one object. It has to give `findings`, a list, `[]` when there is nothing to find; `covered`, `not_covered` (each one string), `drift` and `flags` (each a list) may be left out. `flags` on a review whose brief lists no change to judge is refused.
 - Each finding is one object and has to give `title` (one string with words in it), `blocks` (`true` or `false`, never left to be guessed), `plain`, and what it breaks or that it is beyond. The rest may be left out: `why`, `where`, `test`, `check`, `probe`, `about`, `kind`, `difficulty`, `done`, `stops`, `adds_to`, `pruned`, `for`, `needs`, `result`, `on`.
 - A field the tool does not know, one of another type, an empty one and one given twice in one object are refused, in the verdict, a finding, its `breaks` or `argues`, a drift entry and a judgment alike. A field given as `null` is one left out.
-- A field that says nothing where it stands is refused too: `check` with no `test`, `test` on a finding that neither blocks nor breaks a criterion of an agreed requirement, `about` that names no card, a `criterion` that does not hold the quote, a quote beside a test.
+- A field that says nothing where it stands is refused too: `check` with no `test`, `test` on one that proposes, `about` that names no card, a `criterion` that does not hold the quote, a quote beside a test.
 
 Every finding carries `plain` (6.1): any finding can become a card.
 A verdict with a finding without one is refused before any probe runs, and records nothing.
