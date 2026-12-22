@@ -90,6 +90,16 @@ test('a file of the judged commit that the reviewer changed in the checkout show
   const { wt, judge } = board(e, { files: { 'green.mjs': '\n' } });
   fs.writeFileSync(path.join(wt, 'green.mjs'), 'process.exit(1);\n');
   refused(e, judge, { probe: 'node green.mjs' }, /its command names green\.mjs, which differs in the checkout from what [0-9a-f]{7} holds/);
+  refused(e, judge, { probe: 'node -e "process.exit(1)"' }, /the checkout holds changes [0-9a-f]{7} does not \(green\.mjs\): put them back/);
+  refused(e, judge, { test: 'the page is safe' }, /the checkout holds changes [0-9a-f]{7} does not \(green\.mjs\)/);
+}));
+
+test('a test the reviewer wrote into the checkout, or a commit made there after the report, shows nothing of the judged commit', withEnv({}, (e) => {
+  const { wt, judge } = board(e);
+  fs.writeFileSync(path.join(wt, 'mine.test.mjs'), "test('the page is safe', () => {});\n");
+  refused(e, judge, { test: 'the page is safe' }, /the test "the page is safe" stands in mine\.test\.mjs, a file [0-9a-f]{7} does not hold/);
+  commitFile(wt, 'later.txt', 'x\n', 'after the report');
+  refused(e, judge, { probe: 'node -e "process.exit(1)"' }, /the checkout stands at [0-9a-f]{7}, not at [0-9a-f]{7}, which this review judges/);
 }));
 
 test('a verdict that names a script of the board\'s folder is refused with the forms that work, whether its finding blocks or not', withEnv({}, (e) => {

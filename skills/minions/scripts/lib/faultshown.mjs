@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { git } from './git.mjs';
+import { git, head } from './git.mjs';
 import { insidePath, samePath, short, cut } from './util.mjs';
 import { namedOutcomes, coversNames } from './outcomes.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
@@ -66,6 +66,29 @@ function held(dir, commit, file) {
 
 const ignored = (dir, commit, file) => !!commit && git(dir, ['check-ignore', '-q', '--', file], { allowFail: true }).ok;
 
+// what is run in the review's checkout speaks for the judged commit only while the checkout holds that commit as it is
+function checkoutProblem(dir, commit) {
+  if (!commit) return null;
+  const at = head(dir);
+  if (at !== commit) return `the checkout stands at ${at ? short(at) : 'no commit'}, not at ${short(commit)}, which this review judges (a checkout of your own at that commit serves too: hand the verdict in from there)`;
+  const changed = git(dir, ['status', '--porcelain', '--untracked-files=no'], { allowFail: true, raw: true }).out.split('\n').filter(Boolean).map((l) => l.slice(3));
+  return changed.length ? `the checkout holds changes ${short(commit)} does not (${cut(changed.join(', '), 200)}): put them back` : null;
+}
+
+// a test the reviewer wrote into the checkout is no result of the judged commit
+function strayHolding(dir, commit, name) {
+  if (!commit) return null;
+  const own = name.split(' > ').at(-1);
+  const files = git(dir, ['ls-files', '-o', '--exclude-standard', '-z'], { allowFail: true, raw: true }).out.split('\0').filter(Boolean);
+  return files.find((f) => {
+    try {
+      return fs.readFileSync(path.join(dir, f), 'utf8').includes(own);
+    } catch {
+      return false;
+    }
+  }) ?? null;
+}
+
 // why a command given to show a finding cannot show it, before it is run, or null
 export function commandProblem(cmd, dir, commit) {
   if (typeof cmd !== 'string' || !cmd.trim()) return 'its command is not one string';
@@ -95,7 +118,7 @@ export function commandProblem(cmd, dir, commit) {
       return there ? `its command names ${name}, a file ${at} does not hold` : `its command runs ${name}, which cannot be found: ${at} holds no such file`;
     }
   }
-  return null;
+  return checkoutProblem(dir, commit);
 }
 
 // How a named result went at the judged commit: only its own test runs when its check can run chosen ones, else a whole run recorded at that commit speaks for it, or one made now
@@ -105,6 +128,9 @@ export function resultNow(ctx, { name, check: asked = null, criteria = [], repo 
   const chk = check ? b.config.check(check) : null;
   if (asked && !chk) return { why: `there is no check named ${asked}` };
   if (!chk) return { why: `no check of this board says how each test went, so the result "${cut(name, 80)}" can be read nowhere: a command can show the finding instead` };
+  const stray = name === check ? null : strayHolding(cwd, commit, name);
+  const problem = checkoutProblem(cwd, commit) ?? (stray ? `the test "${cut(name, 80)}" stands in ${stray}, a file ${short(commit)} does not hold` : null);
+  if (problem) return { why: problem };
   const g = { check, names: [name] };
   const recorded = b.runsOfCheck(check).filter((r) => !r.asked && r.commit === commit && (r.repo ?? null) === repo && b.outcomeRun(r, check) && coversNames(r, [name]));
   const at = { cwd, where, batch, review, repo, always: true };
