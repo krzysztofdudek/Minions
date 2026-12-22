@@ -420,6 +420,43 @@ process.once('exit', () => {
   }
 });
 
+// every process started with a folder's environment inherits the folder's path under this name, so the folder's removal finds it in whatever group or
+// session it put itself, and finds no process the folder did not start. Only Linux shows the environment of another process.
+const STARTED_IN = 'SUITE_FOLDER';
+const liveEnvs = new Set();
+
+function killStarted(base) {
+  if (process.platform !== 'linux') return [];
+  const mark = `${STARTED_IN}=${base}`;
+  const found = fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).map(Number).filter((pid) => pid !== process.pid && readOr(`/proc/${pid}/environ`, '').split('\0').includes(mark));
+  for (const pid of found) {
+    try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
+  return found;
+}
+
+async function endStarted(base) {
+  const end = Date.now() + PATIENCE;
+  for (let left = killStarted(base); left.length; left = killStarted(base)) {
+    if (Date.now() > end) throw new Error(`processes started in ${base} did not end: ${left.join(' ')}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+// a test file told to stop reaches neither a test's finally nor after(): it ends what its folders started, then stops as it was told
+for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    for (const child of liveChildren) {
+      if (alive(child)) { try { child.kill('SIGKILL'); } catch {} }
+    }
+    for (const e of liveEnvs) {
+      endAgents(e.base);
+      killStarted(e.base);
+    }
+    process.kill(process.pid, signal);
+  });
+}
+
 // a command runs in a process group of its own: a kill stops only the command, and the group is where what it started and left running is found
 const GROUPED = process.platform !== 'win32';
 
@@ -477,6 +514,7 @@ export class Env {
     if (withGit) makeRepo(this.dir);
     else fs.mkdirSync(this.dir, { recursive: true });
     this.wt = path.join(this.base, 'worktrees');
+    liveEnvs.add(this);
   }
   env(extra = {}) {
     const PATH = [BIN, process.env.PATH].join(path.delimiter);
@@ -493,7 +531,7 @@ export class Env {
     delete base.MINIONS_HUB_KEY;
     // init takes the T3 thread of the session that runs it as the board's lead thread: a board of a test has none unless the test gives one
     delete base.T3CODE_THREAD_ID;
-    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
+    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), [STARTED_IN]: this.base, ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
@@ -573,10 +611,12 @@ export class Env {
     // read before the removal begins: a removal that fails has deleted part of the folder by then
     const left = leftBehind(this.dir);
     endAgents(this.base);
+    await endStarted(this.base);
     // not rmSync's own maxRetries: on Node 22 it does not return while a process still writes into the folder
     for (let i = 0; ; i++) {
       try {
         fs.rmSync(this.base, { recursive: true, force: true });
+        liveEnvs.delete(this);
         return;
       } catch (err) {
         if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw failing(err, left);

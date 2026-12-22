@@ -122,6 +122,9 @@ test('a command from no board waits while a command from a board uses the resour
   const r = await second.done;
   assert.equal(r.code, 0, r.err);
   go(e, 'first');
+  // the killed use's command runs on and holds its pipes: they close when it ends
+  await first.done;
+  assert.ok(order(e).includes('end first'));
 }));
 
 test('an entry whose process lives while its beat stands still is taken over once the beat stood still for the limit, and never while the beat moves', withEnv({ git: false }, async (e) => {

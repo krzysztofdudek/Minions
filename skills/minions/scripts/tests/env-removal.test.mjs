@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { Env, PATIENCE, tmpDir, until } from './helpers.mjs';
+import { Env, PATIENCE, firstPid, tmpDir, until, withEnv } from './helpers.mjs';
 import { killTree } from '../lib/runs.mjs';
 
 // a process that writes files into a folder a few thousand a second and keeps trying after the folder is gone, until ms pass or the file stop appears
@@ -74,3 +74,60 @@ test('env: removing a folder waits for a process that still writes into it to st
     fs.rmSync(stopDir, { recursive: true, force: true });
   }
 });
+
+const NOT_LINUX = process.platform !== 'linux' && 'reads /proc';
+const IDLE = 'setInterval(() => {}, 1000)';
+const running = (pid) => {
+  try {
+    return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
+  } catch {
+    return false;
+  }
+};
+// starts an idle process in a session of its own, writes its number and ends, as a command that leaves its own process behind
+const leaver = (file) => `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(IDLE)}], { detached: true, stdio: 'ignore' }); c.unref(); require('node:fs').writeFileSync(${JSON.stringify(file)}, c.pid + '\\n');`;
+
+test('cleanup: a process a test\'s command left running is ended with the test\'s folder, and no process the test did not start is touched', { skip: NOT_LINUX }, async () => {
+  const e = new Env({ git: false });
+  const other = new Env({ git: false });
+  const mine = path.join(other.base, 'mine');
+  const theirs = path.join(other.base, 'theirs');
+  const bystander = spawn(process.execPath, ['-e', IDLE], { stdio: 'ignore' });
+  const left = [];
+  try {
+    spawn(process.execPath, ['-e', leaver(mine)], { env: e.env(), stdio: 'ignore' });
+    spawn(process.execPath, ['-e', leaver(theirs)], { env: other.env(), stdio: 'ignore' });
+    left.push(await firstPid(mine), await firstPid(theirs));
+    await e.cleanup();
+    assert.ok(!running(left[0]), 'what the folder started has ended when its removal returns');
+    assert.ok(running(left[1]), 'what another folder started runs on');
+    assert.ok(running(bystander.pid), 'a process no folder started runs on');
+  } finally {
+    bystander.kill('SIGKILL');
+    await e.cleanup();
+    await other.cleanup();
+  }
+});
+
+test('cleanup: a test file told to stop ends what its tests started, and stops by that signal', { skip: NOT_LINUX }, withEnv({ git: false }, async (e) => {
+  const file = path.join(e.base, 'left');
+  const script = path.join(e.base, 'interrupted.mjs');
+  fs.writeFileSync(script, `import { spawn } from 'node:child_process';
+import { Env } from ${JSON.stringify(new URL('./helpers.mjs', import.meta.url).href)};
+const inner = new Env({ git: false });
+spawn(process.execPath, ['-e', ${JSON.stringify(leaver(file))}], { env: inner.env(), stdio: 'ignore' });
+setInterval(() => {}, 1000);
+`);
+  const env = e.env({ TMPDIR: e.base });
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawn(process.execPath, [script], { env, stdio: 'ignore' });
+  const ended = new Promise((r) => run.once('exit', (code, signal) => r(signal)));
+  const pid = await firstPid(file);
+  try {
+    run.kill('SIGTERM');
+    assert.equal(await ended, 'SIGTERM');
+    await until('the process the interrupted test started has ended', () => !running(pid));
+  } finally {
+    if (running(pid)) process.kill(pid, 'SIGKILL');
+  }
+}));
