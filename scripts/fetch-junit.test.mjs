@@ -21,7 +21,10 @@ const args = process.argv.slice(2);
 if (args[0] === 'run' && args[1] === 'list') {
   const runs = JSON.parse(fs.readFileSync(path.join(here, 'runs.json'), 'utf8'));
   const branch = args.indexOf('--branch') < 0 ? null : args[args.indexOf('--branch') + 1];
-  process.stdout.write(JSON.stringify(branch === null ? runs : runs.filter((r) => r.headBranch === branch)));
+  const event = args.indexOf('--event') < 0 ? null : args[args.indexOf('--event') + 1];
+  process.stdout.write(JSON.stringify(runs.filter((r) => (branch === null || r.headBranch === branch) && (event === null || r.event === event))));
+} else if (args[0] === 'run' && args[1] === 'view') {
+  process.stdout.write(fs.readFileSync(path.join(here, 'jobs.json'), 'utf8'));
 } else if (args[0] === 'run' && args[1] === 'download') {
   const src = path.join(here, 'artifacts');
   if (!fs.existsSync(src)) {
@@ -35,15 +38,43 @@ if (args[0] === 'run' && args[1] === 'list') {
 }
 `;
 
+const ALL_JOBS = [
+  'ubuntu-latest, dev container, 1/1',
+  'ubuntu-latest, 20, 1/1',
+  ...['macos-latest', 'windows-latest'].flatMap((runner) => [20, 22].map((node) => `${runner}, ${node}, 1/1`)),
+].map((job) => ({ name: `test (${job})`, conclusion: 'success' }));
+
+test('a release run whose jobs of a system were skipped or are missing is refused, says which, and writes no report', onPosix, () => {
+  const artifacts = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
+  const jobs = ALL_JOBS.filter((j) => !j.name.startsWith('test (windows-latest'))
+    .map((j) => (/^test \(macos-latest, 20, \d/.test(j.name) ? { ...j, conclusion: 'skipped' } : j));
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'success' }], artifacts, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /CI run 42 of commit aaaaaaa did not test macOS with Node 20, Windows with Node 20, Windows with Node 22:/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
+  }, jobs);
+});
+
+test('the release check never reads a run started by hand', onPosix, () => {
+  withGh([{ databaseId: 41, event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }], {}, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /no CI run of commit aaaaaaa on GitHub for the branch main/);
+  });
+});
+
 // a folder with a gh that answers from the runs and the artifacts given, and a checkout to run the command in
-function withGh(runs, artifacts, fn) {
+function withGh(runs, artifacts, fn, jobs = ALL_JOBS) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-junit-test-'));
   try {
     const bin = path.join(base, 'bin');
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'gh.mjs'), FAKE_GH);
     fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs.map((r) => ({ headBranch: 'main', ...r }))));
+    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs.map((r) => ({ headBranch: 'main', event: 'push', ...r }))));
+    fs.writeFileSync(path.join(bin, 'jobs.json'), JSON.stringify({ jobs }));
     for (const [folder, files] of Object.entries(artifacts)) {
       fs.mkdirSync(path.join(bin, 'artifacts', folder), { recursive: true });
       for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(bin, 'artifacts', folder, file), text);
