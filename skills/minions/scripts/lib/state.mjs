@@ -700,7 +700,7 @@ export class Board {
   }
 
   roundsSpent(b) {
-    return b.tally.rounds;
+    return b.tally.rounds.size;
   }
 
   lastVerdict(b) {

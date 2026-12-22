@@ -104,6 +104,14 @@ test('With nothing but the present state, the tool tells how many tries and roun
   assert.equal(judged.rounds, 1);
   assert.deepEqual(judged.open, ['the door is wrong']);
   assert.match(judged.brief, /- V1 finding: the door is wrong: it opens nothing/);
+  e.ok(['set', 'rounds', '1', '--words', 'w']);
   e.ok(['takeover', 'B3', '--why', 'a fresh pair of eyes']);
-  assert.match(same(e, 'B3').brief, /- V1 finding: the door is wrong/);
+  const anew = same(e, 'B3');
+  assert.equal(anew.rounds, 0);
+  assert.match(anew.brief, /- V1 finding: the door is wrong/);
+  commitFile(wt3, 'door.txt', 'door, mended\n', 'mend the door');
+  assert.match(report('B3', wt3), /waits for a review/);
+  assert.match(e.ok(['review', 'B3']), /^V2 open: batch B3 /m);
+  assert.match(e.ok(['brief', 'V2']), /- V1 finding: the door is wrong[\s\S]*and the open findings below/);
+  assert.equal(same(e, 'B3').rounds, 1);
 }));

@@ -250,8 +250,8 @@ const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).s
 const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name for it on the card: "tests": {"<card>.<n>": ["<test>"]}, or on the one whose text is its exact name. A [run] criterion of a requirement your card brings into force needs its tests named so. A criterion whose text changed since a test was named on it needs one named again; a test that stood on the earlier text covers the new one only with a word why: {"test": "<test>", "why": "…"} in place of its name. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve stands on no criterion, and nothing asks for it.';
 
 // the criteria the worker was sent with that read otherwise now: the first change since its last report holds them
-function readThen(b, batch, id, since) {
-  const was = batch.tally.criteria.get(id)?.n > since ? batch.tally.criteria.get(id).was : null;
+function readThen(b, batch, id) {
+  const was = batch.tally.criteria.get(id)?.was;
   if (!was) return '';
   const now = b.cards.get(id).criteria.map(criterionText);
   const then = was.map(criterionText);
@@ -497,7 +497,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
-    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card, since)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
+    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now.${readThen(b, batch, c.card)} Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
     for (const x of batch.tally.readAgain.filter((y) => batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
@@ -791,7 +791,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'What the tool saw', saw);
   const last = debt ? null : b.lastVerdict(batch);
   const prev = last && last.id !== review.id && last.n < review.n ? last : null;
-  const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes' && !review.passed;
+  const delta = !debt && prev?.verdict.verdict === 'changes' && !review.passed;
   if (delta) {
     section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
   }

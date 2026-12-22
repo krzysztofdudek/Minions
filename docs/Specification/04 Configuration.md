@@ -46,7 +46,7 @@ Configuration is the fold of `config` events over these defaults.
 | `checkpoint.cards` | none | review debt threshold in cards; with none, the debt is reviewed at the release (6.6) |
 | `checkpoint.lines` | none | review debt threshold in changed lines; with none, the same |
 | `checkpoint.look` | none | minutes a card may wait for someone's look (a `[see]` criterion, 6.3) before a debt review starts, whatever the debt's count (6.6, 7.6, 11.1); with none, its look comes with the debt review at the release |
-| `rounds` | `2` | most review rounds on one batch |
+| `rounds` | `2` | most review rounds on one batch, counted since its last takeover |
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |
 | `takeovers` | `2` | most times one batch is taken over; after that the batch waits for the lead, who cancels it, and only the owner raises this |
 | `batch.max` | `8` | most cards the tool proposes for one batch |

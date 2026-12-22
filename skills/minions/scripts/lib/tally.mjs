@@ -6,7 +6,7 @@ export function newTally() {
     workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false,
     conflicts: 0, conflicted: new Set(), said: null, criteria: new Map(), wording: new Map(), readAgain: [], ruled: null,
     stuckSaid: new Set(), askedStuck: new Map(),
-    rounds: 0, verdict: null, lastTo: undefined, probed: null, approvedTwins: new Set(), greens: new Map(),
+    rounds: new Set(), verdict: null, lastTo: undefined, probed: null, approvedTwins: new Set(), greens: new Map(),
   };
 }
 
@@ -18,7 +18,7 @@ export const greenKey = (commit, check) => `${commit}\0${check}`;
 
 // the counts that start over when another worker takes the batch
 function takenOver(t) {
-  Object.assign(t, { workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false });
+  Object.assign(t, { rounds: new Set(), workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false });
 }
 
 // tries: the workers raised since the last takeover, less those the batch came back to for nothing its worker caused
@@ -72,7 +72,8 @@ function keepFail(b, batch, e, freeKinds) {
   if (f.kind === 'question') {
     for (const q of f.questions ?? []) t.askedStuck.set(q, new Set([...(t.askedStuck.get(q) ?? []), ...t.stuckSaid]));
   }
-  if (f.kind === 'criteria' && f.card) t.criteria.set(f.card, f);
+  // the latest change, with the criteria as the worker was sent them: those before the first change since its last report
+  if (f.kind === 'criteria' && f.card) t.criteria.set(f.card, { ...f, was: t.criteria.has(f.card) ? t.criteria.get(f.card).was : f.was });
   if (f.kind === 'wording' && f.card) t.wording.set(f.card, f);
   if (f.kind === 'readagain') t.readAgain.push(f);
   if (batch.lastBack !== f) return;
@@ -128,7 +129,7 @@ function keepVerdict(b, e, freeKinds) {
   const t = batch.tally;
   const findings = r.verdict.findings.filter((f) => f.confirmed);
   if (e.verdict === 'approve') {
-    t.rounds--;
+    t.rounds.delete(r.id);
     for (const twin of batch.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []) t.approvedTwins.add(twinKey(twin));
   }
   if (!t.verdict || batch.reviews.indexOf(r.id) >= batch.reviews.indexOf(t.verdict.id)) {
@@ -171,7 +172,7 @@ export function keepTally(b, e, freeKinds) {
     const r = b.reviews.get(e.id);
     const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
     if (batch) {
-      batch.tally.rounds++;
+      batch.tally.rounds.add(r.id);
       batch.tally.lastTo = r.to;
     }
     return;
