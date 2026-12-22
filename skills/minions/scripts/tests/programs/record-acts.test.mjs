@@ -131,6 +131,7 @@ test('a write that was packed and then left the line goes with a later sweep, an
   assert.equal(store.make({ from: 'a'.repeat(40), changes: new Map([['long', 'x'.repeat(5_000_000)]]), lines: [line('writes')] }), null, 'git refuses it before it has read all of it');
   const second = put(store, { 'board.json': '2' });
   store.sweep();
+  record.pass(2 * OLD.write);
   assert.equal(store.move(second, first), 'moved');
   for (let i = 0; i < 2; i++) {
     store.sweep();
