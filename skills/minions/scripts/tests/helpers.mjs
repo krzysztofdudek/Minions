@@ -926,12 +926,3 @@ export function olderRecordCard(e, no, fields) {
     fs.utimesSync(file, at, at);
   }
 }
-
-export function pagePiece(source, name) {
-  const lines = source.split('\n');
-  const heads = [`function ${name}(`, `async function ${name}(`, `const ${name} = `, `let ${name} = `, `${name} = `];
-  const at = lines.findIndex((l) => heads.some((h) => l.startsWith(h)));
-  if (at < 0) throw new Error(`the page has no ${name}`);
-  if (!/[{[]$/.test(lines[at])) return lines[at];
-  return lines.slice(at, lines.findIndex((l, i) => i > at && /^[}\]]/.test(l)) + 1).join('\n');
-}

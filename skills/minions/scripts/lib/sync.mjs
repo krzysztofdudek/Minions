@@ -51,6 +51,9 @@ export function isSharedRecord(root) {
   }
 }
 
+// nobody reads what a sync run this way prints
+export const BACKGROUND = 'MINIONS_BACKGROUND';
+
 export function syncInBackground(root, env = process.env, { limit = 0 } = {}) {
   return new Promise((resolve) => {
     let out = '';
@@ -59,7 +62,7 @@ export function syncInBackground(root, env = process.env, { limit = 0 } = {}) {
     const secs = Math.max(1, Math.round(limit / 1000));
     const group = process.platform !== 'win32';
     try {
-      child = spawn(process.execPath, [SCRIPT, 'sync', '--root', root], { cwd: root, env: { ...env, GIT_TERMINAL_PROMPT: '0', ...(limit > 0 ? { [WITHIN]: String(secs) } : {}) }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: group });
+      child = spawn(process.execPath, [SCRIPT, 'sync', '--root', root], { cwd: root, env: { ...env, GIT_TERMINAL_PROMPT: '0', [BACKGROUND]: '1', ...(limit > 0 ? { [WITHIN]: String(secs) } : {}) }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: group });
     } catch (e) {
       resolve({ code: null, out: e.message });
       return;

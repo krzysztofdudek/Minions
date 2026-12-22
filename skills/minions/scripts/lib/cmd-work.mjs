@@ -188,7 +188,7 @@ export function cmdRun(ctx) {
 
 // a check that reads the CI result runs on the CI after a landing: an agent's run of it executes nothing here and reports what was read last
 function ciResult(ctx, b, name) {
-  const last = [...b.runs.values()].filter((r) => r.check === name && r.state !== 'running' && !r.probe).at(-1) ?? null;
+  const last = b.lasts.ran.get(name) ?? null;
   const ci = b.cis.get('') ?? null;
   const ciLine = ci ? `the CI on ${ci.branch} at ${short(ci.commit)} is ${ci.state}${ci.said ? `: ${cut(ci.said, 160)}` : ''}` : null;
   ctx.out(`${name} reads the result of the CI, which runs it after a landing: nothing runs on this machine`);

@@ -36,7 +36,7 @@ test('a question that would hold only finished work is refused with the flag tha
     assert.match(refused.all, /--nothing-waits/);
   }
   assert.doesNotMatch(e.ok(['owner']), /Which way\?/, 'nothing was recorded');
-  assert.match(e.ok(['ask', 'Which way?', ...parts()]), /^Q1 asked to the owner: holds nothing$/m);
+  assert.match(e.ok(['ask', '--scope', 'once', 'Which way?', ...parts()]), /^Q1 asked to the owner: holds nothing$/m);
   assert.match(e.ok(['ask', 'Which order for the card?', ...parts(), '--card', '1']), /^Q2 asked to the owner: holds nothing$/m, 'a question about a finished card is still asked');
   assert.match(e.ok(['owner']), /Q1: Which way\?/);
   assert.match(e.ok(['owner']), /Q2: Which order for the card\?/);

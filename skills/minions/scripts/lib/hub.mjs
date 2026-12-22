@@ -17,14 +17,13 @@ import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGI
 import { LANE_REST_MS } from './lander.mjs';
 import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { compareEvents } from './ids.mjs';
-import { asset, sendAsset } from './wire.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import { makeLeadSender } from './leadthread.mjs';
 import { leadSilence } from './watch.mjs';
 import {
-  PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
+  NO_FRAMES, send, sendJson, sendPacked, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
   actAllowed, readBody, isItemAct, itemAct,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
@@ -42,17 +41,12 @@ import { clockNow, realMs } from './clock.mjs';
 export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
 
 export const HUB_PORT = 4516;
-export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
 export const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
 
 const SCAN_EVERY = 5000;
 const CARRY_EVERY = 60 * 1000;
 export const SYNC_EVERY = 60;
 export const SYNC_LIMIT = 300;
-
-export function hubPage(token) {
-  return pageWithToken(token, HUB_PAGE).replace(/\r\n/g, '\n');
-}
 
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
 const stopFile = (env) => path.join(userDir(env), 'hub-stop.json');
@@ -259,11 +253,6 @@ export function machineStands(boards, name = machineName(), seats = null) {
     counts.away ? 'a place this machine cannot reach' : null,
   ].filter(Boolean).join(' · ').replace(/^n/, 'N');
   return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale, seats };
-}
-
-function framed(headers) {
-  if (!headers || typeof headers !== 'object' || headers['x-frame-options'] !== 'DENY') return headers;
-  return { ...headers, 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'" };
 }
 
 function ownWriter(root) {
@@ -537,18 +526,13 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
         if (!byKey.has(key)) scan();
         const s = boardServer(key);
         if (!s) return send(res, 404, 'the hub holds no such board');
-        if (!m[2]) {
-          res.writeHead(301, { location: `/b/${m[1]}/${url.search}`, 'cache-control': 'no-store', ...NO_FRAMES });
-          return res.end();
-        }
+        if (!m[2]) return send(res, 404, 'not found');
         req.url = m[2] + url.search;
         const acted = req.method === 'POST' && m[2] === '/act';
         const writeHead = res.writeHead;
         res.writeHead = function (status, ...rest) {
           // a summary held from before the switch would show the old engine for three times its build, seconds on a slow machine
           if (acted && status === 200) cache.delete(s.root);
-          const i = rest.length - 1;
-          if (i >= 0 && rest[i] && typeof rest[i] === 'object') rest[i] = framed(rest[i]);
           return writeHead.call(this, status, ...rest);
         };
         s.server.emit('request', req, res);
@@ -560,9 +544,6 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       }
       if (req.method !== 'GET') return send(res, 404, 'not found');
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
-      if (p === '/' || p === '/index.html') return sendAsset(res, asset(`hub:${token}`, Buffer.from(hubPage(token))), TYPES['.html'], NO_FRAMES);
-      if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
-      if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();

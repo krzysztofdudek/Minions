@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
-import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
-import { makeHub, hubState, hubPage, HUB_PAGE } from '../lib/hub.mjs';
+import { act } from '../lib/server.mjs';
+import { hubState } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -59,8 +59,8 @@ test('a question asked --not-before a day, a card or a tag is recorded and holds
   assert.equal(e.events().length, before);
 
   assert.match(e.ok(['ask', 'by day?', ...parts({ blocks: 3 }), '--not-before', FUTURE]), /holds card 3 · not shown to him until 2999-01-01$/m);
-  e.ok(['ask', 'by card?', ...parts(), '--not-before', '1']);
-  e.ok(['ask', 'by tag?', ...parts(), '--not-before', 'rel']);
+  e.ok(['ask', '--scope', 'once', 'by card?', ...parts(), '--not-before', '1']);
+  e.ok(['ask', '--scope', 'once', 'by tag?', ...parts(), '--not-before', 'rel']);
   assert.deepEqual(waiting(e), []);
   assert.doesNotMatch(e.ok(['owner']), /by day\?|by card\?/);
   assert.doesNotMatch(e.ok(['next']), /on the owner/);
@@ -86,7 +86,7 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'sign the paper', '--for', 'owner', '--words', 'I sign it myself']);
   e.ok(['add', 'other work', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['ask', 'which way?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'which way?', ...parts()]);
   assert.deepEqual(waiting(e), ['question:Q1', 'task:1']);
 
   const agent = e.run(['later', 'Q1']);
@@ -112,26 +112,6 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.deepEqual(later(e)[0], ['question', 'Q1', { day: FUTURE }, `until ${FUTURE}`]);
   finish(e, '2');
   assert.deepEqual(waiting(e), ['task:1']);
-}));
-
-test('the hub says on each item how to put it off through an agent, the board page lists what to say with each, neither offers a Not yet of its own, and the hub page carries its own token', withEnv({ git: false }, async (e) => {
-  const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.doesNotMatch(page, /data-act="notyet"|notyet:|notyetsave/);
-  assert.match(page, /Tell an agent: ' \+ esc\(w\.say\.map\(\(x\) => x\.said/, 'the wall lists every sentence an item offers, putting it off among them');
-  const home0 = hubPage('t');
-  assert.doesNotMatch(home0, /data-act="notyet"|notyet:|notyetsave/);
-  assert.match(home0, /const later = say\.find\(\(x\) => \/: later\$\/\.test\(x\.said\)\);/);
-  assert.match(home0, /' To put it off: ' \+ code\(later\.said\)/);
-  e.ok(['init', 'g', '--words', 'go']);
-  const hub = makeHub({ env: { ...e.env(), MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
-  const port = await listenFree(hub.server, '127.0.0.1', 0);
-  try {
-    const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
-    assert.equal(home.match(/<meta name="minions-token" content="([a-z0-9]+)">/)?.[1], hub.token);
-  } finally {
-    hub.server.closeAllConnections?.();
-    await new Promise((r) => hub.server.close(r));
-  }
 }));
 
 test("a lead's choice asked as a question is in force at once, and an answer against it holds and sends back the work built under it", withEnv({}, (e) => {
@@ -184,8 +164,8 @@ const putOff = (e) => e.json(['board']).later.map((x) => [x.label, x.text, x.wor
 test('what he put off is listed to him, and he can bring any of it back at once', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'sign the paper', '--for', 'owner', '--tag', 'rel', '--words', 'I sign it myself']);
-  e.ok(['ask', 'which way?', ...parts()]);
-  e.ok(['ask', 'not shown yet?', ...parts(), '--not-before', FUTURE]);
+  e.ok(['ask', '--scope', 'once', 'which way?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'not shown yet?', ...parts(), '--not-before', FUTURE]);
   assert.deepEqual(putOff(e), []);
   assert.doesNotMatch(e.ok(['owner']), /put off by you|not shown yet/);
 

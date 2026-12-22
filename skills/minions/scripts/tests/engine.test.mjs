@@ -161,5 +161,5 @@ test("engine: a batch that used its tries and takeovers reaches the lead's threa
   await sender.pass([e.dir]);
   const aboutB1 = sends.filter((m) => /\bB1\b/.test(m));
   assert.equal(aboutB1.length, 1, aboutB1.join('\n---\n'));
-  assert.match(aboutB1[0], /\nescalated · B1 \(cards 1\) gets no worker until you decide: .* {3}→ minions cancel B1 --why "…"\n/);
+  assert.match(aboutB1[0], /\nescalated · B1 \(cards 1\) gets no worker until you decide: .* {3}→ minions cancel B1 --why "…"$/);
 }));

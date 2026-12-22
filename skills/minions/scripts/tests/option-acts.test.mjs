@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, probeScript } from './helpers.mjs';
+import { withEnv, probeScript, makeRepo } from './helpers.mjs';
 import fs from 'node:fs';
-import { act, PAGE_FILE } from '../lib/server.mjs';
-import { HUB_PAGE } from '../lib/hub.mjs';
+import path from 'node:path';
+import { act, listenFree } from '../lib/server.mjs';
+import { makeHub } from '../lib/hub.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
 function ask(e, extra, { options = ['take them => they go to work', 'leave them => they wait'], waits = ['--nothing-waits'] } = {}) {
-  return e.run(['ask', 'Should the invoice work come in now?', '--context', 'Two ideas about invoices wait for you.',
+  return e.run(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'Two ideas about invoices wait for you.',
     ...options.flatMap((o) => ['--option', o]), '--recommend', '1', '--because', 'customers asked for it', ...waits, ...extra], AGENT);
 }
 
@@ -171,20 +172,32 @@ test('the page keeps no default: picking the option the work goes on with throug
   assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
 }));
 
-test('hub: an option shows its act as text, and nothing on its first list or on the board page does it', () => {
-  assert.doesNotMatch(fs.readFileSync(PAGE_FILE, 'utf8'), /do: 'answer'|do: 'keep'/, 'the board page posts no answer');
-  const html = fs.readFileSync(HUB_PAGE, 'utf8');
-  const code = (name) => {
-    const lines = html.split('\n');
-    const at = lines.findIndex((l) => l.startsWith(`function ${name}(`));
-    assert.ok(at >= 0, `the page has no ${name}`);
-    return lines.slice(at, lines.findIndex((l, i) => i > at && l === '}') + 1).join('\n');
-  };
-  const opts = code('optionsHtml');
-  assert.match(opts, /'<small class="qact">Picking it ' \+ esc\(p\.options\[i\]\.act\.text\)/, 'each option shows the act it carries');
-  assert.doesNotMatch(opts, /<button|data-act=/, 'an option is text, not a control');
-  assert.doesNotMatch(html, /do: 'answer'|do: 'keep'/, 'the page posts no answer');
-});
+test('hub: an option shows its act as text, and nothing sent to the hub does it', withEnv({}, async (e) => {
+  const dir = path.join(e.base, 'boards', 'alpha');
+  const at = { cwd: dir };
+  makeRepo(dir);
+  e.ok(['init', 'g', '--words', 'go'], at);
+  e.ok(['add', 'invoice page', '--plain', 'The invoice page.', '--c', '[see] it has a colour'], { ...at, ...AGENT });
+  e.ok(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'One idea about invoices waits for you.', '--option', 'take it => it goes to work', '--option', 'leave it => it waits',
+    '--recommend', '1', '--because', 'customers asked for it', '--nothing-waits', '--act', '1 accept 1'], { ...at, ...AGENT });
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
+  const hub = makeHub({ env: e.env(), syncEvery: 0 });
+  const url = `http://127.0.0.1:${await listenFree(hub.server, '127.0.0.1', 0)}/`;
+  try {
+    const d = await (await fetch(new URL('state', url))).json();
+    const q = d.items.find((i) => i.kind === 'question');
+    assert.match(q.parts.options[0].act.text, /invoice page/);
+    const before = fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join('');
+    for (const path_ of ['act', `b/${d.boards[0].key}/act`]) {
+      const r = await fetch(new URL(path_, url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': hub.token, origin: new URL(url).origin }, body: JSON.stringify({ do: 'answer', board: d.boards[0].key, question: 'Q1', pick: 1 }) });
+      assert.notEqual(r.status, 200, path_);
+    }
+    assert.equal(fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join(''), before);
+  } finally {
+    hub.server.closeAllConnections();
+    await new Promise((r) => hub.server.close(r));
+  }
+}));
 
 test('an option that holds a card until another is done records that wait at his pick: the card stays out of every dispatch until the other card is done or dropped, and no question about it is left open', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
