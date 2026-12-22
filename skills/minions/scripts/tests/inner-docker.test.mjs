@@ -24,7 +24,7 @@ function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir 
   fs.writeFileSync(things, inner.map((x) => `${x}\n`).join(''));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
   linkTool(dir);
   fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
@@ -171,7 +171,7 @@ test('scripts/test.sh: the dev container it makes of a worktree holds the board\
   const wt = path.join(e.base, 'worktree');
   git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
   fs.mkdirSync(path.join(wt, 'scripts'));
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(wt, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(wt, 'scripts', f));
   linkTool(wt);
   fs.writeFileSync(path.join(wt, 'a.test.mjs'), '');
 
