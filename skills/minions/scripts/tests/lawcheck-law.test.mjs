@@ -126,10 +126,20 @@ test('a server', async () => {
 `,
   'contracts/planted/clean.test.mjs': `import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
+import { CLEAN } from '../../../lib/planted/ports/clean.mjs';
 import { memory } from '../../sim/planted/clean.mjs';
-test('gives back what it was given', () => { memory(); spawnSync('git', ['--version']); });
+import { real } from '../../../lib/planted/adapters/clean/git.mjs';
+function contract(side, make) {
+  test(\`\${side} clean: gives back what it was given at https://example.com\`, () => { make()[CLEAN[0]](); spawnSync('git', ['--version']); });
+}
+contract('simulated', memory);
+contract('real', real);
 `,
-  'sim/planted/clean.mjs': "import { answer } from './answers.mjs';\nexport const memory = () => answer;\n",
+  '../lib/planted/domain/next.mjs': "export const next = (state, self) => ({ ...state, at: new Date(state.at), next: Math.max(state.next, self.no) + 1 });\n",
+  '../lib/planted/ports/clean.mjs': "export const CLEAN = Object.freeze(['read']);\n",
+  '../lib/planted/use-cases/act.mjs': "import { next } from '../domain/next.mjs';\nexport const act = ({ clean, id, pause }) => { pause(5); return next(clean.read(), { no: id() }); };\n",
+  '../lib/planted/adapters/clean/git.mjs': "import fs from 'node:fs';\nimport { git } from '../../../git.mjs';\nexport const real = () => ({ read: () => git(fs.realpathSync('.'), ['--version']) });\n",
+  'sim/planted/clean.mjs': "import { answer } from './answers.mjs';\nexport const memory = () => ({ read: () => answer });\n",
   'sim/planted/answers.mjs': "export const answer = 'yes';\n",
   'planted-kit.mjs': "import { spawn } from 'node:child_process';\nexport const start = () => spawn('node', []);\n",
   // a file not moved yet keeps what it does today
@@ -170,8 +180,123 @@ const FAULTS = {
   },
 };
 
+// faults in an area, its port, its contract and its simulated side: what is wrong, the file and its text; the port, where another file shows it
+const AREA_FAULTS = {
+  'nothing-from-outside': [
+    ['the rules read a file', 'lib/planted/domain/reads-a-file.mjs', "import fs from 'node:fs';\nexport const n = fs.readFileSync;"],
+    ['the rules read the clock', 'lib/planted/domain/reads-the-clock.mjs', 'export const n = () => new Date();', 'one-clock'],
+    ['a use case reads the environment', 'lib/planted/use-cases/reads-the-environment.mjs', 'export const n = () => process.env.HOME;'],
+    ['a use case asks a server', 'lib/planted/use-cases/asks-a-server.mjs', "export const n = () => fetch('/');"],
+    ['a use case hides what it imports', 'lib/planted/use-cases/hides-an-import.mjs', 'export const n = (name) => import(name);'],
+    ['a simulated side starts a program', 'tests/sim/planted/starts-a-program.mjs', "import { spawnSync } from 'node:child_process';\nexport const n = spawnSync;"],
+    ['a simulated side reads the machine', 'tests/sim/planted/reads-the-machine.mjs', 'export const n = () => process.env.HOME;'],
+    ['a simulated side reads the clock', 'tests/sim/planted/reads-the-clock.mjs', 'export const n = () => Date.now();'],
+  ],
+  'timers-in-one-place': [
+    ['a new module makes up an id', 'lib/planted-id.mjs', "import { randomUUID } from 'node:crypto';\nexport const n = randomUUID;"],
+    ['a new module starts a timer', 'lib/planted-timer.mjs', 'export const n = (f) => setTimeout(f, 5);'],
+    ['the real side starts a timer', 'lib/planted/adapters/clean/starts-a-timer.mjs', 'export const n = (f) => setInterval(f, 5);'],
+    ['the real side makes up an id', 'lib/planted/adapters/clean/makes-an-id.mjs', "import { randomBase36 } from '../../../util.mjs';\nexport const n = () => randomBase36(8);"],
+    ['a use case rolls a die', 'lib/planted/use-cases/rolls-a-die.mjs', 'export const n = () => Math.random();'],
+    ['a simulated side starts a timer', 'tests/sim/planted/starts-a-timer.mjs', 'export const n = (f) => setImmediate(f);'],
+  ],
+  'invented-only': [
+    ['a simulated side names an address', 'tests/sim/planted/names-an-address.mjs', "export const n = 'https://records.somebody-real.com/board';"],
+    ['a simulated side names a person', 'tests/sim/planted/names-a-person.mjs', "export const n = 'iga@somebody-real.com';"],
+    ['a simulated side names a machine', 'tests/sim/planted/names-a-machine.mjs', "export const n = '10.20.30.40';"],
+    ['a simulated side names a phone', 'tests/sim/planted/names-a-phone.mjs', "export const n = '+48 600 700 800';"],
+  ],
+};
+
+test('the Lawcheck law fails a change in which the rules of an area, its use cases or a simulated side reach outside, a timer or an id is made out of its place, or a simulated side names what could be real', () => {
+  const expected = new Set();
+  const files = [];
+  for (const [rule, faults] of Object.entries(AREA_FAULTS)) {
+    for (const [, at, text, ...also] of faults) {
+      const file = plant(`skills/minions/scripts/${at}`, `${text}\n`);
+      files.push(file);
+      for (const one of [rule, ...also]) expected.add(`${one} ${file}`);
+    }
+  }
+  const uses = [
+    ['lib/planted/domain/uses-the-real-side.mjs', '../adapters/clean/git.mjs'],
+    ['lib/planted/use-cases/uses-the-tool.mjs', '../../util.mjs'],
+    ['lib/planted/adapters/clean/uses-the-simulated-side.mjs', '../../../../tests/sim/planted/clean.mjs'],
+    ['lib/planted-uses-an-area.mjs', './planted/domain/next.mjs'],
+  ].map(([at, name]) => plant(`skills/minions/scripts/${at}`, `import '${name}';\n`));
+  for (const file of uses) expected.add(`forbidden-use ${file}`);
+  for (const [file, text] of Object.entries(CLEAN)) plant(path.posix.join(T, file), text);
+  const r = lawcheck(copy, ['check', ...files, ...uses, '--json']);
+  assert.equal(r.code, 1, `the planted faults pass:\n${r.out}\n${r.err}`);
+  assert.deepEqual([...new Set(errorsOf(r))], [...expected].sort());
+});
+
+test('the Lawcheck law names a border that lacks its real side, its simulated side or the suite that runs on both', () => {
+  const S = 'skills/minions/scripts';
+  for (const [file, text] of Object.entries(CLEAN)) plant(path.posix.join(T, file), text);
+  const [port, real, sim, contract] = [`${S}/lib/planted/ports/clean.mjs`, `${S}/lib/planted/adapters/clean/git.mjs`, `${T}/sim/planted/clean.mjs`, `${T}/contracts/planted/clean.test.mjs`];
+  const said = (file) => {
+    const found = json(lawcheck(copy, ['check', file, '--json'])).findings.filter((f) => f.rule === 'port-has-two-sides');
+    assert.ok(found.every((f) => f.severity === 'error' && f.file === file), JSON.stringify(found));
+    return found.map((f) => f.message).sort();
+  };
+  // the law's words about one file while another is gone or reads otherwise
+  const without = (file, change, asked) => {
+    const at = path.join(copy, file);
+    const text = fs.readFileSync(at, 'utf8');
+    fs.rmSync(at);
+    if (change) fs.writeFileSync(at, change(text));
+    try {
+      return said(asked);
+    } finally {
+      fs.writeFileSync(at, text);
+    }
+  };
+  assert.deepEqual([port, real, contract].flatMap(said), []);
+  assert.deepEqual(without(real, null, port), [`the port planted/clean has no real side in ${S}/lib/planted/adapters/clean/`]);
+  assert.deepEqual(without(sim, null, port), [`the port planted/clean has no simulated side ${sim}`]);
+  assert.deepEqual(without(contract, null, port), [`the port planted/clean has no contract ${contract}`]);
+  assert.deepEqual(without(port, null, real), ["the port planted/clean does not exist; an adapter's folder is named after its port"]);
+  assert.deepEqual(without(port, null, contract), ['the port planted/clean has a contract and does not exist']);
+  for (const [side, place] of [['real', `${S}/lib/planted/adapters/clean/`], ['simulated', sim]]) {
+    const missing = [`the port planted/clean has a contract that does not run contract('${side}', …) on ${place}`];
+    assert.deepEqual(without(contract, (text) => text.replace(new RegExp(`^contract\\('${side}'.*\\n`, 'm'), ''), contract), missing);
+    assert.deepEqual(without(contract, (text) => text.replace(side === 'real' ? 'adapters/clean/git.mjs' : 'sim/planted/clean.mjs', 'elsewhere.mjs'), contract), missing);
+  }
+  assert.deepEqual(without(contract, (text) => text.replace('  test(', '  said('), contract), ['the port planted/clean has a contract with no test in it']);
+  assert.equal(said(plant(`${S}/lib/planted/ports/mail.mjs`, "export const MAIL = Object.freeze(['send']);\n")).length, 3, 'a port with nothing behind it');
+});
+
+test('a port that waits for its real side still needs the other two, says in its contract that it waits, and breaks the law when the real side stands and the port is still said to wait', () => {
+  const S = 'skills/minions/scripts';
+  const WAITS = '.lawcheck/lib/waits.mjs';
+  const law = fs.readFileSync(path.join(copy, WAITS), 'utf8');
+  const [port, sim, contract] = [`${S}/lib/late/ports/post.mjs`, `${T}/sim/late/post.mjs`, `${T}/contracts/late/post.test.mjs`];
+  const suite = `import { test } from 'node:test';
+import { memory } from '../../sim/late/post.mjs';
+const contract = (side, make) => test(side, () => make());
+contract('simulated', memory);
+`;
+  const said = (file) => json(lawcheck(copy, ['check', file, '--json'])).findings.filter((f) => f.rule === 'port-has-two-sides').map((f) => f.message);
+  try {
+    plant(WAITS, "export const WAITS_FOR_ITS_REAL_SIDE = { 'late/post': 'the post office' };\n");
+    plant(port, "export const POST = Object.freeze(['send']);\n");
+    assert.deepEqual(said(port).sort(), [`the port late/post has no contract ${contract}`, `the port late/post has no simulated side ${sim}`]);
+    plant(sim, 'export const memory = () => ({ send: () => {} });\n');
+    plant(contract, suite);
+    assert.deepEqual(said(port), []);
+    assert.deepEqual(said(contract), ["the port late/post waits for its real side, and its contract does not say so with test.todo('real …')"]);
+    plant(contract, `${suite}test.todo('real post: the post office runs the same contract');\n`);
+    assert.deepEqual(said(contract), []);
+    plant(`${S}/lib/late/adapters/post/office.mjs`, 'export const office = () => ({ send: () => {} });\n');
+    assert.deepEqual(said(port), ['the port late/post has its real side and is still named in .lawcheck/lib/waits.mjs; take its name out']);
+  } finally {
+    plant(WAITS, law);
+  }
+});
+
 test('the Lawcheck law fails a test in the folder of its kind that reads the files of the record, starts a second process or waits for time, and passes a clean file of each kind', () => {
-  const clean = Object.entries(CLEAN).map(([file, text]) => plant(`${T}/${file}`, text));
+  const clean = Object.entries(CLEAN).map(([file, text]) => plant(path.posix.join(T, file), text));
   const passes = lawcheck(copy, ['check', ...clean, '--json']);
   assert.equal(passes.code, 0, `the clean files do not pass:\n${passes.out}\n${passes.err}`);
   assert.deepEqual(json(passes).findings, []);
@@ -186,11 +311,14 @@ test('the Lawcheck law fails a test in the folder of its kind that reads the fil
   for (const [rule, faults] of Object.entries(FAULTS)) for (const [what, text] of Object.entries(faults)) put(rule, 'behaviour', what, text);
   put('tests-ask-the-tool', 'programs', 'counts the events', FAULTS['tests-ask-the-tool']['counts the events']);
   put('tests-never-wait', 'contracts/planted', 'sleeps', FAULTS['tests-never-wait'].sleeps);
+  put('invented-only', 'contracts/planted', 'names an address', "export const n = 'git@somebody-real.com:board';");
+  // neither is the contract of a port
+  for (const file of files.slice(-2)) expected.push(`port-has-two-sides ${file}`);
   const fails = lawcheck(copy, ['check', ...files, '--json']);
   assert.equal(fails.code, 1, `the planted faults pass:\n${fails.out}\n${fails.err}`);
   assert.deepEqual([...new Set(errorsOf(fails))], expected.sort());
 
-  assert.deepEqual(rulesOfLaw(), [...Object.keys(BREACHES), ...Object.keys(FAULTS)].sort(), 'a rule of the law has no planted fault here');
+  assert.deepEqual(rulesOfLaw(), [...Object.keys(BREACHES), ...Object.keys(FAULTS), ...Object.keys(AREA_FAULTS), 'port-has-two-sides'].sort(), 'a rule of the law has no planted fault here');
 });
 
 test('the Lawcheck law fails a file under tests that no folder of a kind takes, and a simulated side that uses the tool or a test helper', () => {

@@ -13,6 +13,14 @@ rules:
     why: A test of behaviour runs inside one process, so a test that needs a second one says so by its place, tests/programs (spec 13).
   tests-never-wait:
     why: A pause is too long on a fast machine and too short on a busy one (spec 13).
+  nothing-from-outside:
+    why: The rules of an area and the simulated sides run in memory only as long as they reach no file, no program and no clock (spec 13).
+  timers-in-one-place:
+    why: A timer or an id made out of sight makes a test wait, or pass once and fail the next time (spec 13).
+  port-has-two-sides:
+    why: One suite on the real and the simulated side is the only proof that both behave alike (spec 13).
+  invented-only:
+    why: A test that names a real address can reach a person (spec 13).
   known-place:
     why: Every file has a known place in the layout of spec 2, so scratch work an agent leaves behind never sits in the repository (D592).
 
@@ -39,11 +47,39 @@ types:
             about: Every other module of the tool and its command.
             paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/clock.mjs"]
             rules: [one-clock]
+            types:
+              keeps-time:
+                about: The modules that hold a timer or make an id today; a name leaves this list and none joins it.
+                paths: ["skills/minions/scripts/lib/{beat,bounded,engine,hook,hub,keeper,peers,runs,server,sift,state-worker,suites,sync,use,util,watch}.mjs"]
+              holds-no-timer:
+                about: Every other module.
+                paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/{clock,beat,bounded,engine,hook,hub,keeper,peers,runs,server,sift,state-worker,suites,sync,use,util,watch}.mjs"]
+                rules: [timers-in-one-place]
+      area-domain:
+        about: What an area of the tool knows and decides, with nothing from outside.
+        paths: ["skills/minions/scripts/lib/*/domain/*.mjs"]
+        rules: [english-only, one-clock, nothing-from-outside, timers-in-one-place]
+        may_use: [area-domain]
+      area-port:
+        about: What an area needs from one thing outside it, as the list of its operations; one port in a file.
+        paths: ["skills/minions/scripts/lib/*/ports/*.mjs"]
+        rules: [english-only, one-clock, nothing-from-outside, timers-in-one-place, port-has-two-sides]
+        may_use: [area-domain, area-port]
+      area-use-case:
+        about: One thing an area does with its ports, which it is handed.
+        paths: ["skills/minions/scripts/lib/*/use-cases/*.mjs"]
+        rules: [english-only, one-clock, nothing-from-outside, timers-in-one-place]
+        may_use: [area-domain, area-port, area-use-case]
+      area-adapter:
+        about: The real side of the port its folder is named after.
+        paths: ["skills/minions/scripts/lib/*/adapters/*/*.mjs"]
+        rules: [english-only, built-ins-only, one-clock, timers-in-one-place, port-has-two-sides]
+        may_use: [area-domain, area-port, area-use-case, area-adapter, tool]
       tests:
         about: The node:test suites of the tool and their helpers; their data may be in another language where a test checks how the tool handles it. A file that no kind below takes lies in no known place.
         paths: ["skills/minions/scripts/tests/**"]
         rules: [built-ins-only]
-        may_use: [tests, tool, support-files]
+        may_use: [tests, tool, area-domain, area-port, area-use-case, area-adapter, support-files]
         types:
           behaviour-test:
             about: What the tool does, asked through its commands inside the test's own process.
@@ -56,11 +92,12 @@ types:
           contract:
             about: What the tool asks of one thing outside it, one suite run on the real side and on the simulated one.
             paths: ["skills/minions/scripts/tests/contracts/*/*.test.mjs"]
-            rules: [tests-never-wait]
+            rules: [tests-never-wait, port-has-two-sides, invented-only]
           simulated-side:
             about: The simulated side of one thing outside the tool, which its contract holds to the real one.
             paths: ["skills/minions/scripts/tests/sim/*/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs"]
-            may_use: [simulated-side]
+            rules: [nothing-from-outside, timers-in-one-place, invented-only]
+            may_use: [area-domain, area-port, simulated-side]
           old-test:
             about: A test file not moved into a folder of its kind yet.
             paths: ["skills/minions/scripts/tests/*.test.mjs"]

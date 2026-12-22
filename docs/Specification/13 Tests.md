@@ -23,16 +23,26 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 |---|---|---|
 | `tests/behaviour/` | what the tool does, asked through its commands inside the test's own process | `tests-ask-the-tool`, `tests-start-no-program`, `tests-never-wait` |
 | `tests/programs/` | tests that need a second process | `tests-ask-the-tool` |
-| `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait` |
-| `tests/sim/<area>/` | the simulated sides; they use no module of the tool and no test helper | none of the three |
-| `tests/*.test.mjs` | files not moved yet | none of the three |
+| `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait`, `port-has-two-sides`, `invented-only` |
+| `tests/sim/<area>/` | the simulated sides; they use no flat module of the tool and no test helper | `nothing-from-outside`, `timers-in-one-place`, `invented-only` |
+| `tests/*.test.mjs` | files not moved yet | none of these |
 
 - `tests-ask-the-tool`: a test asks the tool what happened. It does not read or write the event files, take `store.mjs` or `state.mjs`, or use a helper that does so. Another `.jsonl` file is no file of the record.
 - `tests-start-no-program`: a test starts no second process, engine, hub or server, and runs none of its commands as a process. git, and the small programs that play agents and checks, are started by the tool and the helpers, and stay real.
 - `tests-never-wait`: a test does not pause for a time. It waits for an event, moves the clock, or lets a stand-in wait for its go.
+- `invented-only`: a contract and a simulated side name no address, mail address or phone number that could be real, only this machine and what is reserved for examples.
 - `known-place` refuses a file under `tests/` that none of these folders takes.
 
 A new test goes straight into its folder. The rules hold only there, so a file takes them on when it moves in, and the files left in `tests/` itself are the ones not moved yet.
+An area of the tool, `lib/<area>/`, meets what lies outside it through ports. Three rules hold its borders:
+
+- `port-has-two-sides`: a port `lib/<area>/ports/<port>.mjs` has its real side in `lib/<area>/adapters/<port>/`, its simulated side in `tests/sim/<area>/<port>.mjs`, and one contract, `tests/contracts/<area>/<port>.test.mjs`, that runs `contract('simulated', …)` and `contract('real', …)`. The law names whichever is missing.
+- `nothing-from-outside`: the domain, the ports, the use cases and the simulated sides import only files of the repository, and reach no file, program, network, environment or clock.
+- `timers-in-one-place`: a timer and an id are made only in the flat modules that make them today, which the law lists by name (the type `keeps-time`). Every other module, and every area, takes them as an argument.
+
+A port whose real side is not written yet is named in `.lawcheck/lib/waits.mjs` with what brings it. The law then asks for its simulated side and its contract, and the contract says with `test.todo('real …')` that it waits, so each run of the tests shows it as not finished. The name breaks the law as soon as the real side stands.
+The record's store, `lib/record/ports/store.mjs`, waits this way, and no command uses it yet. Its contract also holds what the simulated side hides: how often a read and an act may start git.
+
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
 Scenarios the suite must hold, each as its own test.
