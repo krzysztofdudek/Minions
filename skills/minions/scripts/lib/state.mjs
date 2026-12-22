@@ -1881,6 +1881,31 @@ export class Board {
   }
 
   // the changes that wait on someone: a change that travels with cards waits only for the owner's yes, and one that brings a new requirement waits as that requirement
+  // the rule that stands where this one stood, through every replacement
+  heirOf(d) {
+    let x = d;
+    while (x.ended && this.decisions.get(x.ended.by)) x = this.decisions.get(x.ended.by);
+    return x;
+  }
+
+  // the change on its way whose yes already replaces or ends this rule once it comes into force
+  claimOn(ruleId, except = null) {
+    for (const id of this.travelling) {
+      const ch = this.changes.get(id);
+      if (!ch || ch.dropped || ch.inForce || ch.id === except) continue;
+      const yes = ch.held ?? changeAgreed(this, ch);
+      if (!yes) continue;
+      const part = changeParts(ch).find((p) => p.what === 'rule' && this.decisions.get(p.decision)?.replaces.includes(ruleId));
+      if (part) return { ch, yes, rule: this.decisions.get(part.decision) };
+    }
+    return null;
+  }
+
+  // a proposal about a rule that has ended since: it can only be dropped
+  overtaken(ch) {
+    return !ch.travels && ch.what === 'rule' && !ch.applied && !ch.dropped && (ch.rules ?? []).some((id) => this.decisions.get(id) && !this.decisionInForce(this.decisions.get(id)));
+  }
+
   pendingChanges(on = null) {
     return [...this.changes.values()].filter((ch) => !ch.applied && !ch.dropped && (on == null || ch.on === on) && !(ch.travels && (ch.what === 'new' || ch.inForce || changeAgreed(this, ch)))).sort(byNo);
   }

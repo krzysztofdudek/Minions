@@ -1290,7 +1290,7 @@ export const SAYS = 'he answers an agent with: ';
 // one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account, or whose account still leaves a candidate unanswered, waits on whoever drafted it
 function ownerChanges(b) {
   const brings = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch?.what === 'new' && !ch.dropped && !ch.inForce && !changeAgreed(b, ch));
-  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !b.laterOf(`change:${ch.id}`) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
+  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !b.overtaken(ch) && !b.laterOf(`change:${ch.id}`) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
 }
 
 function changeItemParts(b, ch) {

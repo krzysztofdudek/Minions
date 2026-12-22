@@ -190,6 +190,52 @@ export function partsText(keys) {
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
 }
 
+const whose = (x) => `by ${x.by === 'owner' ? 'the owner' : x.by}${x.words ? ` ("${x.words}")` : ''}`;
+
+export function replacedText(b, old) {
+  const heir = b.heirOf(old);
+  if (heir === old) return `D${old.no} is not in force: no rule holds in its place`;
+  if (b.endsWithNothing(heir)) return `D${old.no} is no longer in force: nothing holds in its place, since D${heir.no} ended it, ${whose(heir)}`;
+  return `D${old.no} is no longer in force: D${heir.no} holds now in its place: "${heir.text}", ${whose(heir)}`;
+}
+
+// A rule is replaced once: the first yes holds. `held` asks for a rule in force, which a yes to an earlier proposal or to a part needs;
+// without it a rule that ran out by its own tag, card or date may still be written again.
+export function refuseReplaced(ctx, olds, { held = false, change = null, yes = true, drop = null } = {}) {
+  const b = ctx.board();
+  for (const old of olds) {
+    if (old.ended || (held && !b.decisionInForce(old))) {
+      throw new Refusal(`${replacedText(b, old)}; ${NONE}`, drop ? `do: drop it, and propose again on the rule that holds now if it should still change: ${ctx.cmd(`change drop C${drop.no} --why "D${old.no} has ended since"`)}` : ctx.cmd('list decisions'));
+    }
+    const claim = yes ? b.claimOn(old.id, change) : null;
+    if (claim) throw new Refusal(`D${old.no} holds as written until C${claim.ch.no} comes into force, and then D${claim.rule.no} takes its place: "${claim.rule.text}", by the yes to C${claim.ch.no} already given ${whose(claim.yes)}; ${NONE}`, ctx.cmd(`show C${claim.ch.no}`));
+  }
+}
+
+const rulesOfParts = (b, ch) => changeParts(ch).filter((p) => p.what === 'rule').flatMap((p) => b.decisions.get(p.decision)?.replaces ?? []).map((id) => b.decisions.get(id));
+
+// a part that replaces or ends a rule: one change does that to a rule once, and on a change already agreed it is a yes like any other
+export function refuseReplacedInPart(ctx, ch, olds) {
+  const b = ctx.board();
+  refuseReplaced(ctx, olds, { held: true, change: ch.id, yes: !!(ch.held || changeAgreed(b, ch)) });
+  for (const old of olds) {
+    if (rulesOfParts(b, ch).some((x) => x?.id === old.id)) throw new Refusal(`C${ch.no} replaces or ends D${old.no} already, and a rule is replaced once; ${NONE}`, ctx.cmd(`show C${ch.no}`));
+  }
+}
+
+// one yes that agrees several changes at once takes no two of them that replace the same rule
+export function refuseSameRule(ctx, changes) {
+  const b = ctx.board();
+  const taken = new Map();
+  for (const ch of changes) {
+    for (const old of rulesOfParts(b, ch)) {
+      const first = taken.get(old.id);
+      if (first && first !== ch) throw new Refusal(`C${first.no} and C${ch.no} both replace or end D${old.no}, and a rule is replaced once: agree one and drop the other; ${NONE}`, ctx.cmd(`show C${first.no}`));
+      taken.set(old.id, ch);
+    }
+  }
+}
+
 export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv, rules, scope, summary, cards, also = [] }) {
   const b = ctx.board();
   const t = touchOf(b, { what, on, rules, scope });
@@ -612,6 +658,7 @@ export function waitsAsProposal(ctx, ch) {
 
 function stateText(ch, b = null) {
   if (ch.travels && b) return travelState(b, ch);
+  if (b && b.overtaken(ch)) return `cannot be applied: ${ch.rules.map((id) => b.decisions.get(id)).filter((d) => d && !b.decisionInForce(d)).map((d) => replacedText(b, d)).join('; ')}. Drop it`;
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''} on ${localDay(ch.applied.at)}`;
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   return 'proposed: it waits, and the earlier text holds';
@@ -776,6 +823,7 @@ function cmdApply(ctx, ch) {
     }
     throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes the text of an agreed requirement', rule: 'changes a rule, which only his words change' }[ch.what]}; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
   }
+  if (ch.what === 'rule') refuseReplaced(ctx, (ch.rules ?? []).map((id) => ctx.board().decisions.get(id)), { held: true, drop: ch });
   if (ch.what !== 'edit') openAccount(ctx, ch, 'applied');
   const before = readingAgainKeys(ctx.board());
   const lines = ch.what === 'edit' ? applyEdit(ctx, ch) : replay(ctx, ch);
@@ -806,6 +854,7 @@ function cmdDrop(ctx, ch) {
 // what the owner's yes on a change that travels with cards needs first: every candidate of its account answered, and every requirement it retires placed
 export function readyToAgree(ctx, ch) {
   const b = ctx.board();
+  refuseReplaced(ctx, rulesOfParts(b, ch), { held: true, change: ch.id });
   openAccount(ctx, ch, 'agreed');
   for (const p of ch.parts ?? []) {
     const left = p.what === 'retire' ? unplaced(b, ch, p) : [];
