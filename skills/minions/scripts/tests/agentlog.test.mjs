@@ -133,7 +133,7 @@ test('runner test shows the last twenty messages it read', withEnv({}, (e) => {
   assert.doesNotMatch(out, /^line 5$/m);
 }));
 
-test('an agent\'s output: log prints its messages, --raw the lines, the state shows what it said last; a run stays as it was', withEnv({}, async (e) => {
+test("an agent's output: log prints its messages, --raw the lines, the state shows what it said last; a run stays as it was", withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const lines = 'I will run the check.\nminions run fast\ngreen\n';
   const worker = script(e, 'worker.mjs', `process.stdout.write(${JSON.stringify(lines)});\nsetInterval(() => {}, 1000);\n`);

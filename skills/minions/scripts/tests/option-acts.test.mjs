@@ -56,7 +56,7 @@ test('an agent only proposes the act: asking records nothing of it, and the owne
   assert.match(e.ok(['show', 'Q1']), /picking it accepts “The invoice page” and “The invoice mail”/);
 }));
 
-test('the owner\'s pick said to an agent records the answer and the act by him, with the words he gave', withEnv({ git: false }, async (e) => {
+test("the owner's pick said to an agent records the answer and the act by him, with the words he gave", withEnv({ git: false }, async (e) => {
   board(e);
   ask(e, ['--act', '1 accept 1']);
   assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · option 1 accepts “The invoice page”: 1 of the 1 it named let in$/m);

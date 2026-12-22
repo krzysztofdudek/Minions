@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv, PROCESSES } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 
-test('the engine switched off by the console carries no words and is recorded again a day later, and words given with it sign as the owner\'s', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({ git: false }, (e) => {
+test("the engine switched off by the console carries no words and is recorded again a day later, and words given with it sign as the owner's", { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   try {
     for (let day = 0; day < 2; day++) {
