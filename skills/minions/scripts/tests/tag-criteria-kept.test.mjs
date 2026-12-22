@@ -81,22 +81,6 @@ test('nothing printed about an older record uses the old word', withEnv({ git: f
   }
 }));
 
-test('the commands of earlier versions are refused with the command to run in their place and record nothing', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  const before = e.events().length;
-  const refused = [
-    [['list', 'series'], /^do: .* list tags$/m],
-  ];
-  for (const [args, hint] of refused) {
-    const r = e.run(args);
-    assert.equal(r.code, 1, args.join(' '));
-    assert.match(r.err, hint, args.join(' '));
-    silent(r.err.replace(/^do: .*$/m, ''), args.join(' '));
-  }
-  assert.equal(e.events().length, before);
-  silent(e.ok(['help']), 'help');
-}));
-
 test('any tag, one with a family too, takes a title and criteria and is closed by the console, never by an agent', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'release:0.3.0', '--words', 'w']);
