@@ -15,6 +15,7 @@ function threeCards(e) {
 test('--from takes cards and a label on add; show prints both ends; list --from lists what came from a card', withEnv({ git: false }, (e) => {
   threeCards(e);
   assert.deepEqual(e.thing(2).links.from, [1]);
+  assert.equal(e.thing('D1').text, 'take the meeting items one by one', 'D1 is the decision it came from');
   const two = e.ok(['show', '2']);
   assert.match(two, /^from: D1$/m);
   assert.match(two, /^came from: 1 a meeting item \(ready\)$/m);
