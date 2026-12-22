@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, withEnv, linkTool } from './helpers.mjs';
+import { containerStandIns } from './container-stand-ins.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
 
@@ -16,7 +17,9 @@ function standIn(dir, name, code) {
 
 const leftovers = (inside) => withEnv({ git: false }, (e) => {
   fs.mkdirSync(path.join(e.dir, 'scripts'));
-  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
+  fs.mkdirSync(path.join(e.dir, '.devcontainer'));
+  fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
   linkTool(e.dir);
   const bin = path.join(e.base, 'stand-ins');
   const outside = path.join(e.base, 'outside');
@@ -24,16 +27,14 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
     standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${JSON.stringify(outside)}; exit 1`);
     // inside, docker is the dev container's own: asked only what it holds, never the machine's questions
     standIn(bin, 'docker', `case "$1 $2" in "info "|"ps -a"|"images -a") exit 0 ;; esac; echo "docker $*" >> ${JSON.stringify(outside)}; exit 1`);
-  } else {
-    standIn(bin, 'devcontainer', 'what=$1; shift; while [ "${1#--}" != "$1" ]; do shift 2; done; [ "$what" = up ] || exec "$@"');
-    standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; inspect) case "$3" in *Source*) pwd -P ;; esac ;; esac');
   }
+  const PATH = inside ? [bin, process.env.PATH].join(path.delimiter) : containerStandIns(path.join(e.base, 'containers')).PATH;
   const pidsFile = path.join(e.base, 'pids');
   const pids = () => (fs.existsSync(pidsFile) ? fs.readFileSync(pidsFile, 'utf8').trim().split('\n').map(Number) : []);
   fs.writeFileSync(path.join(e.base, 'idle.mjs'), 'setInterval(() => {}, 1000);\n');
   const suite = (name, code) => {
     fs.writeFileSync(path.join(e.dir, name), code);
-    const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined });
+    const env = e.env({ PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined });
     const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), name], { encoding: 'utf8', env });
     return { code: r.status, all: r.stdout + r.stderr };
   };
