@@ -59,8 +59,8 @@ test('a question asked --not-before a day, a card or a tag is recorded and holds
   assert.equal(e.events().length, before);
 
   assert.match(e.ok(['ask', 'by day?', ...parts({ blocks: 3 }), '--not-before', FUTURE]), /holds card 3 · not shown to him until 2999-01-01$/m);
-  e.ok(['ask', 'by card?', ...parts(), '--not-before', '1']);
-  e.ok(['ask', 'by tag?', ...parts(), '--not-before', 'rel']);
+  e.ok(['ask', '--scope', 'once', 'by card?', ...parts(), '--not-before', '1']);
+  e.ok(['ask', '--scope', 'once', 'by tag?', ...parts(), '--not-before', 'rel']);
   assert.deepEqual(waiting(e), []);
   assert.doesNotMatch(e.ok(['owner']), /by day\?|by card\?/);
   assert.doesNotMatch(e.ok(['next']), /on the owner/);
@@ -86,7 +86,7 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'sign the paper', '--for', 'owner', '--words', 'I sign it myself']);
   e.ok(['add', 'other work', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['ask', 'which way?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'which way?', ...parts()]);
   assert.deepEqual(waiting(e), ['question:Q1', 'task:1']);
 
   const agent = e.run(['later', 'Q1']);
@@ -184,8 +184,8 @@ const putOff = (e) => e.json(['board']).later.map((x) => [x.label, x.text, x.wor
 test('what he put off is listed to him, and he can bring any of it back at once', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'sign the paper', '--for', 'owner', '--tag', 'rel', '--words', 'I sign it myself']);
-  e.ok(['ask', 'which way?', ...parts()]);
-  e.ok(['ask', 'not shown yet?', ...parts(), '--not-before', FUTURE]);
+  e.ok(['ask', '--scope', 'once', 'which way?', ...parts()]);
+  e.ok(['ask', '--scope', 'once', 'not shown yet?', ...parts(), '--not-before', FUTURE]);
   assert.deepEqual(putOff(e), []);
   assert.doesNotMatch(e.ok(['owner']), /put off by you|not shown yet/);
 

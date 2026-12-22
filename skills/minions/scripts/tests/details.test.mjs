@@ -68,7 +68,7 @@ test('own name: outputs of several lines name the long form once; counts take si
 
 test('ask --option keeps the choices on the question for show, owner and the board JSON', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  assert.match(e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]), /Q1 asked to the owner/);
+  assert.match(e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]), /Q1 asked to the owner/);
   const show = e.ok(['show', 'Q1']);
   assert.match(show, /^option 1: gold => the work goes on that way$/m);
   assert.match(show, /^option 2: bone => the work goes on that way$/m);
@@ -91,5 +91,5 @@ test('a probe of the batch that fails only after the merge is a landing failure 
   assert.match(out, /B1 back to you: P1 still fails after the merge/);
   const fail = e.events().find((x) => x.do === 'batch.fail');
   assert.equal(fail.kind, 'probe');
-  assert.match(e.ok(['health']), /red landings: 1 · red 0, probe 1, guard 0/);
+  assert.match(e.ok(['health']), /red landings: 1 · red 0, tests 0, probe 1, guard 0/);
 }));

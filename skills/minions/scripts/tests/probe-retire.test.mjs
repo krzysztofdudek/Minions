@@ -13,7 +13,7 @@ function board(e, probes = 1) {
 }
 
 function ask(e, extra) {
-  return e.run(['ask', 'Should the probe of the old screen be retired?', '--context', 'The screen it guards was removed on purpose.',
+  return e.run(['ask', '--scope', 'once', 'Should the probe of the old screen be retired?', '--context', 'The screen it guards was removed on purpose.',
     '--option', 'retire it => the probe leaves and the screen stays gone', '--option', 'keep it => the probe stays on guard',
     '--recommend', '1', '--because', 'the screen is gone', '--nothing-waits', ...extra], AGENT);
 }

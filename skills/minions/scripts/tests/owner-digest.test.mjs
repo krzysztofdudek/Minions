@@ -16,7 +16,7 @@ function setup(e) {
   e.ok(['add', 'receipt page', '--c', '[see] it has a colour', '--words', 'w']);
   e.ok(['add', 'search box', '--kind', 'idea', '--plain', PLAIN]);
   e.ok(['add', 'deploy to production', '--for', 'owner', '--words', 'I deploy it myself']);
-  ask(e, 'Which colour should the receipt use?', ['--nothing-waits']);
+  ask(e, 'Which colour should the receipt use?', ['--scope', 'once', '--nothing-waits']);
   ask(e, 'Which colour should the invoice use?', ['--blocks', '1']);
   e.ok(['ask', 'may the template change?', '--to', 'outside', '--who', 'Anna', '--default', 'keep it']);
   ruledByLead(e, 'dates stay as written', ['card:1']);

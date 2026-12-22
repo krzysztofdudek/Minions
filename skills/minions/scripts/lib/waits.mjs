@@ -34,11 +34,13 @@ function checkoutSign(dir) {
   return Math.max(commit, changed);
 }
 
-function unlanded(ctx, b) {
+function unlanded(ctx, b, nowMs) {
+  const holders = new Holders(ctx, { nowMs });
   const out = [];
   for (const x of b.openBatches()) {
     if (b.deliversPr(x.repo ?? null) || x.state !== 'reported' || ctx.awayBatch(x) || b.needsReview(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id) || landsAfter(ctx, x)) continue;
     if (landingRuns(ctx.repoDir(x.repo ?? null, { quiet: true }))) continue;
+    if (b.engine.on && (b.config.get('land.auto') || x.own) && holders.batch(x).held) continue;
     const at = x.reports[x.reports.length - 1]?.at ?? x.at;
     out.push({ kind: 'unlanded', key: `unlanded:${x.id}`, ref: x.id, cards: [...x.active], since: at, what: `B${x.no} reported and not landed`, move: ctx.cmd(`land B${x.no}`) });
   }
@@ -124,7 +126,7 @@ export function isCardWait(x) {
 // what waits with nobody holding it, the longest first: once it has waited wait.limit minutes, the watch sends it to the lead
 export function unheldWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
-  const known = [...unlanded(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
+  const known = [...unlanded(ctx, b, nowMs), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
   return timed(b, [...known, ...unheldCards(ctx, b, known, nowMs)], nowMs);
 }
 
@@ -140,7 +142,7 @@ export function holderLine(ctx, card, nowMs = clockMs()) {
   const h = new Holders(ctx, { nowMs }).of(card);
   if (h.held) return { held: true, text: h.text };
   const w = unheldWaits(ctx, nowMs).find((x) => !mayStay(x) && waitIds(x).includes(card.id));
-  return { held: false, text: `nobody${w ? ` since ${w.since}` : ''}: it waits for ${h.text}` };
+  return { held: false, text: `nobody${w ? ` since ${w.since}` : ''}: it waits for ${h.text}`, long: w?.long ?? howLong(nowMs - new Holders(ctx, { nowMs }).since(card)), move: w?.move ?? h.move ?? ctx.cmd(`show ${card.no}`) };
 }
 
 export function allWaits(ctx, nowMs = clockMs()) {
