@@ -165,7 +165,8 @@ test('scripts/test.sh: the dev container it makes of a worktree holds the board\
   const r = run();
   assert.equal(r.code, 0, r.all);
   const board = fs.realpathSync.native(repo);
-  for (const folder of [board, path.join(board, '.git')]) assert.ok(stand.box('c1').mounts.includes(folder), stand.box('c1').mounts.join(' '));
+  const { mounts } = stand.box('c1');
+  for (const folder of [fs.realpathSync.native(wt), board, path.join(board, '.git')]) assert.ok(mounts.some((m) => folder === m || folder.startsWith(`${m}${path.sep}`)), mounts.join(' '));
 
   const saved = process.env.PATH;
   process.env.PATH = stand.PATH;
