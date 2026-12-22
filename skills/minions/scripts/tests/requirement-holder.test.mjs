@@ -18,8 +18,8 @@ function land(e, no, file) {
 
 function tree(e) {
   e.ok(['add', 'invoices', '--kind', 'requirement', '--tag', 'billing', '--plain', 'The app makes invoices.', '--words', 'agreed']);
-  e.ok(['add', 'tax per line', '--kind', 'requirement', '--from', '1', '--plain', 'Each line of an invoice shows its tax.', '--words', 'agreed']);
-  e.ok(['add', 'totals in the footer', '--kind', 'requirement', '--from', '1', '--plain', 'The footer of an invoice shows its totals.', '--words', 'agreed']);
+  e.ok(['add', 'tax per line', '--kind', 'requirement', '--from', '1', '--plain', 'Each line of an invoice shows its tax.', '--c', '[owner] the tax is right', '--words', 'agreed']);
+  e.ok(['add', 'totals in the footer', '--kind', 'requirement', '--from', '1', '--plain', 'The footer of an invoice shows its totals.', '--c', '[owner] the totals are right', '--words', 'agreed']);
 }
 
 test('a requirement with no criteria that holds others is delivered when every agreed requirement under it is, and only then; nobody ticks it', withEnv({}, (e) => {
@@ -29,8 +29,8 @@ test('a requirement with no criteria that holds others is delivered when every a
   assert.equal(stage(), 'agreed');
   assert.match(e.ok(['show', '1']), /^requirement: agreed · holds 2 agreed requirements: 0 delivered · delivered when every requirement under it is: waits for 2 3$/m);
   e.ok(['tick', '2', '--words', 'seen']);
-  e.ok(['tick', '1', '--words', 'all of it']);
-  assert.equal(stage(), 'agreed', 'his tick does not deliver it while a requirement under it is not delivered');
+  assert.equal(e.run(['tick', '1', '--words', 'all of it']).code, 1);
+  assert.equal(stage(), 'agreed', 'nobody ticks it while a requirement under it is not delivered');
   e.ok(['tick', '3', '--words', 'seen']);
   assert.equal(stage(), 'delivered');
   const one = e.json(['show', '1']).delivery;
@@ -79,23 +79,16 @@ test('the gate counts the requirements under a holder that are not delivered, no
   assert.doesNotMatch(gate.out, /re-prove|not delivered/);
 }));
 
-test('a ticked requirement with no criteria stays delivered while a requirement under it is proposed and not agreed, and the agreed ones under it deliver it once one is agreed', withEnv({}, (e) => {
+test('a requirement with no criteria is not delivered while the one under it is only proposed, and is once an agreed one under it is', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--plain', 'The app makes invoices.', '--words', 'agreed']);
-  e.ok(['tick', '1', '--words', 'all of it']);
   const stage = () => e.json(['show', '1']).stage;
-  assert.equal(stage(), 'delivered');
+  assert.match(e.run(['tick', '1', '--words', 'all of it']).err, /requirement 1 has no \[owner\] criterion/);
   e.ok(['add', 'a currency per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their currency.']);
   assert.equal(e.json(['show', '2']).stage, 'proposed');
-  assert.equal(stage(), 'delivered', 'a requirement proposed under it and not agreed does not take his tick away');
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.card === 1), [], 'his list does not show it again');
-  assert.doesNotMatch(e.run(['gate']).out, /^ {2}1 · invoices/m);
-  assert.doesNotMatch(e.run(['gate']).out, /requirements? not delivered/);
-  e.ok(['drop', '2', '--why', 'not needed', '--words', 'no']);
-  assert.equal(stage(), 'delivered', 'turning that proposal down changes nothing on the requirement above');
-  e.ok(['add', 'a tax rate per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their tax rate.', '--words', 'agreed']);
-  assert.equal(stage(), 'agreed', 'once a requirement under it is agreed, the requirements under it deliver it');
+  assert.equal(stage(), 'agreed');
+  e.ok(['add', 'a tax rate per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their tax rate.', '--c', '[owner] the rate is right', '--words', 'agreed']);
   e.ok(['tick', '3', '--words', 'seen']);
-  assert.equal(stage(), 'delivered');
+  assert.equal(stage(), 'delivered', 'one only proposed under it changes nothing');
   assert.equal(e.json(['show', '1']).delivery.by, 'under');
 }));

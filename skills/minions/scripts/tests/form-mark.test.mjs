@@ -25,16 +25,15 @@ function leaf(e, top, title) {
   return add(e, title, '--kind', 'requirement', '--from', String(top), '--c', `[see] ${title} works`);
 }
 
-function cutDone(e, req) {
-  e.ok(['cut', String(req), '--finished', '--note', 'all of it']);
+function proven(e, req) {
   e.ok(['see', String(req), '--note', 'looked', '--by', 'tester']);
 }
 
-// a requirement under the one top branch, built by a card that landed, with its cutting finished
+// a requirement under the one top branch, built by a card that landed and proven
 function built(e, top, title) {
   const req = leaf(e, top, title);
   finish(e, add(e, `build: ${title}`, '--from', String(req), '--c', '[see] ok'));
-  cutDone(e, req);
+  proven(e, req);
   return req;
 }
 
@@ -94,8 +93,8 @@ test('a requirement marked as being about the form of the code gives no line in 
   e.ok(['edit', String(renamed), '--title', 'A receipt prints the day', '--replace-c', '[see] the day prints', ...words]);
   finish(e, add(e, 'tax in the total', '--from', String(total), '--c', '[see] ok'));
   finish(e, add(e, 'the day on receipts', '--from', String(renamed), '--c', '[see] ok'));
-  cutDone(e, total);
-  cutDone(e, renamed);
+  proven(e, total);
+  proven(e, renamed);
   finish(e, add(e, 'off by a cent', '--kind', 'defect', '--from', String(price), '--c', '[see] ok'));
   finish(e, add(e, 'the telex fails', '--kind', 'defect', '--from', String(broken), '--c', '[see] ok'));
   for (const no of [gone, old]) e.ok(['drop', String(no), '--why', 'nobody uses it', ...words]);

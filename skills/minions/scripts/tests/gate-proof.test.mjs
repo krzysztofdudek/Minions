@@ -43,7 +43,6 @@ function deliveredBoard(e) {
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   landCard(e, 2, 'tax.txt');
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   e.ok(['add', 'the tax rounding', '--c', '[see] ok', '--words', 'w']);
@@ -205,7 +204,7 @@ test('a landing that adds a test named on no criterion is not refused, and no ev
   e.ok(['land', batch]);
   const after = e.events().slice(before);
   assert.deepEqual(after.filter((x) => x.do === 'outside.taken' || x.do === 'outside.take' || x.do === 'criterion.tests'), []);
-  assert.equal(e.events().filter((x) => x.do === 'batch.land').at(-1).served?.[idOf(e, 'the footer')]?.tests?.length ?? 0, 0);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.land').at(-1).served[idOf(e, 'the footer')].tests.map((x) => x.tests), [['tax']], 'only the test named on the criterion the landing brings');
 }));
 
 test('no command yields a standing probe: a probe of a done card is run by no gate or landing and holds nothing, and retiring it takes no words', withEnv({}, (e) => {

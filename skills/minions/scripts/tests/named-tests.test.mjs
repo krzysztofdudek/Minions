@@ -30,7 +30,6 @@ function cutAndFinish(e, req, card) {
   e.older(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', String(card), '--note', 'built']);
   e.ok(['see', String(card), '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', String(req), '--finished', '--note', 'all of it']);
 }
 
 test('a requirement names the tests of a check for a [run] criterion; naming them runs only those tests on the target', withEnv({}, (e) => {

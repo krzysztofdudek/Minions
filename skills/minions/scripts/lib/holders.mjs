@@ -125,17 +125,16 @@ export class Holders {
   in_agreed(card) {
     const st = this.b.requirementState(card);
     const open = st.cut.filter((c) => !this.b.isDone(c));
-    if (st.changed || (st.cut.length && !open.length)) return held('the owner, whose agreement or tick it waits for');
-    const waits = open.length ? open : this.b.cutChangesOn(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+    if (st.changed) return held('the owner, whose agreement it waits for');
+    const waits = open.length ? open : this.b.bringingChanges(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
     if (waits.length) return this.all(waits.map((c) => this.behindCard(c)));
-    if (st.cutFinished || card.criteria.length) return this.proofWait(card, st);
+    if (card.criteria.length) return this.proofWait(card, st);
     return none('a card that brings the code to it', { move: this.ctx.cmd(`${cutForm(this.b, card.no, '…')}`) });
   }
 
   // no card waits on it: what waits is the requirement's own criteria, proven on the target
   proofWait(card, st) {
-    if (!st.own.checkable) return held('the owner, whose tick it waits for');
-    const x = st.own.items.find((i) => !i.ok);
+    const x = st.own.items.find((i) => !i.ok && i.c.by !== 'owner') ?? st.own.items.find((i) => !i.ok);
     if (!x || x.c.by === 'owner') return held('the owner, whose tick it waits for');
     if (x.c.by === 'see') return this.look(card);
     if (x.named) return this.runWait(card, x.named.check, x.named.every ? null : x.named.tests);

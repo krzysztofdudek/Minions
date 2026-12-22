@@ -110,6 +110,7 @@ function parseOne(ctx, n, name, rest, choice, held) {
       const p = parseLabel(tokens[0].replace(/^#/, ''));
       if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
         const card = parseCards(ctx, [tokens[0]], { what: 'card' })[0];
+        if (card.kind === 'requirement' && !card.criteria.some((c) => c.by === 'owner')) throw new Refusal(`requirement ${card.no} has no [owner] criterion, which is all a tick meets`);
         if (tokens[1] == null) return { do: name, cards: [card.id] };
         const i = Number(tokens[1]) - 1;
         if (!Number.isInteger(i) || !card.criteria[i]) throw new Refusal(`card ${card.no} has no criterion ${tokens[1]}`);

@@ -25,10 +25,9 @@ test('a landing that changes a delivered requirement\'s places, or any landing f
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   land(e, 2, 'tax.txt');
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  e.ok(['add', 'the app opens', '--kind', 'requirement', '--words', 'what the app does already']);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--c', '[owner] the app opens', '--words', 'what the app does already']);
   e.ok(['tick', '3', '--words', 'it does']);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'the tax rounding', '--c', '[see] ok', '--words', 'w']);
@@ -56,9 +55,8 @@ test('every requirement shows the day and the target commit it was delivered at,
   land(e, 2, 'tax.txt');
   const proven = tip(e);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
-  e.ok(['add', 'the app opens', '--kind', 'requirement', '--words', 'what the app does already']);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--c', '[owner] the app opens', '--words', 'what the app does already']);
   commitFile(e.dir, 'readme.txt', 'by hand\n', 'a commit by hand');
   const ticked = tip(e);
   e.ok(['tick', '3', '--words', 'it does']);
@@ -68,13 +66,13 @@ test('every requirement shows the day and the target commit it was delivered at,
   assert.equal(one.delivered.commit, proven);
   assert.match(one.delivered.day, new RegExp(`^${DAY}$`));
   const three = e.json(['show', '3']).delivery;
-  assert.equal(three.by, 'tick');
+  assert.equal(three.by, 'proof');
   assert.equal(three.delivered.commit, ticked);
 
   assert.match(e.ok(['show', '1']), new RegExp(`^requirement: delivered · its own criteria proven on the target on ${DAY} at ${proven.slice(0, 7)} · 1 card came from it, all done$`, 'm'));
-  assert.match(e.ok(['show', '3']), new RegExp(`^requirement: delivered · by the owner's tick on ${DAY} at ${ticked.slice(0, 7)} · nothing cut from it yet$`, 'm'));
+  assert.match(e.ok(['show', '3']), new RegExp(`^requirement: delivered · its own criteria proven on the target on ${DAY} at ${ticked.slice(0, 7)} · nothing cut from it yet$`, 'm'));
   assert.match(e.ok(['requirements']), new RegExp(`^3 · the app opens · requirement, delivered on ${DAY} at ${ticked.slice(0, 7)}$`, 'm'));
-  assert.match(e.ok(['board']), new RegExp(`by the owner's tick on ${DAY} at ${ticked.slice(0, 7)}`));
+  assert.match(e.ok(['board']), new RegExp(`its own criteria proven on the target on ${DAY} at ${ticked.slice(0, 7)}`));
 
   const rows = Object.fromEntries(e.json(['board']).requirements.map((r) => [r.no, r.delivery.delivered]));
   assert.equal(rows[1].commit, proven);
@@ -93,7 +91,6 @@ test('the release gate proves every delivered requirement\'s [run] criteria agai
     e.ok(['add', `a card of ${title}`, '--from', String(from), '--c', '[see] ok', '--words', 'w']);
     e.ok(['done', String(from + 1), '--note', 'built']);
     e.ok(['see', String(from + 1), '--note', 'looked', '--by', 'tester']);
-    e.ok(['cut', String(from), '--finished', '--note', 'all of it']);
   }
   e.run(['gate']);
   assert.deepEqual(['1', '3'].map((no) => e.json(['show', no]).column), ['delivered', 'delivered']);

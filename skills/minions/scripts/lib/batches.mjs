@@ -26,7 +26,7 @@ import { windowsText } from './windows.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
-import { forceText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
+import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -1935,7 +1935,7 @@ function forceLines(b, batch) {
     if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: ${forceText(b, ch)}, and it is proven as a requirement is delivered`, ...rewriteLines(b, ch, 'force'));
     else if (!ch.inForce) {
       const { live, landed } = changeCards(b, ch);
-      out.push(`C${ch.no} on its way: ${landed.length} of ${live.length} cards landed${ch.cut ? '' : ', cutting not finished'}; the earlier text of requirement ${req?.no} holds`);
+      out.push(`C${ch.no} on its way: ${landed.length} of ${live.length} cards landed${lackText(b, ch) && `, ${lackText(b, ch)}`}; the earlier text of requirement ${req?.no} holds`);
     }
   }
   return out;

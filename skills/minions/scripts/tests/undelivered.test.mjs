@@ -16,11 +16,10 @@ test('a command lists the agreed requirements no done card delivers', withEnv({ 
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--tag', 'feature:x', '--words', 'agreed']);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
   e.ok(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--words', 'w']);
-  e.ok(['add', 'credit notes', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
+  e.ok(['add', 'credit notes', '--kind', 'requirement', '--tag', 'feature:y', '--c', '[owner] a credit note cancels', '--words', 'agreed']);
   e.ok(['add', 'a proposed requirement', '--kind', 'requirement', '--tag', 'feature:y', '--plain', PLAIN]);
-  e.ok(['add', 'a delivered requirement', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
+  e.ok(['add', 'a delivered requirement', '--kind', 'requirement', '--c', '[owner] he takes it', '--tag', 'feature:y', '--words', 'agreed']);
   e.ok(['add', 'a card of it', '--from', '6', '--done', '--note', 'shipped', '--words', 'w']);
-  e.ok(['cut', '6', '--finished', '--note', 'nothing more']);
   e.ok(['tick', '6', '--words', 'delivered']);
   e.ok(['add', 'a pruned requirement', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
   e.ok(['prune', '--branch', '8', 'all of it', '--why', 'not sold', '--words', 'tnij']);
@@ -39,7 +38,6 @@ test('a command lists the agreed requirements no done card delivers', withEnv({ 
   assert.deepEqual(e.json(['requirements', '--undelivered', 'feature:y']).undelivered.map((r) => r.card), [4]);
   assert.deepEqual(e.json(['requirements', '--undelivered', '1']).undelivered.map((r) => [r.card, r.cut]), [[1, [{ card: 2, column: 'agreed' }]], [2, [{ card: 3, column: 'ready' }]]]);
   e.ok(['add', 'credit note screen', '--from', '4', '--done', '--note', 'shipped', '--words', 'w']);
-  e.ok(['cut', '4', '--finished', '--note', 'nothing more']);
   e.ok(['tick', '4', '--words', 'delivered']);
   assert.equal(e.ok(['requirements', '--undelivered', 'feature:y']), 'every agreed requirement under tag feature:y is delivered\n');
 }));

@@ -662,7 +662,7 @@ function undelivered(ctx) {
     return { r, st, cut: st.cut.map((c) => ({ card: c.no, column: b.column(c) })) };
   });
   if (ctx.json) {
-    return { undelivered: rows.map(({ r, st, cut: cards }) => ({ card: r.no, title: r.title, stage: b.requirementStage(r), under: hangsText(b, r), cut: cards, done: st.done.length, cutFinished: !!st.cutFinished })) };
+    return { undelivered: rows.map(({ r, st, cut: cards }) => ({ card: r.no, title: r.title, stage: b.requirementStage(r), under: hangsText(b, r), cut: cards, done: st.done.length })) };
   }
   if (!rows.length) {
     ctx.out(`every agreed requirement${where} is delivered`);

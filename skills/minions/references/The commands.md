@@ -280,7 +280,7 @@ On a board that traces its work, a card that changes the product takes no `--tit
 - `--title "…"`: changes the title.
 - `--priority <n>|none`: gives the card a priority, a whole number from 1, or clears it with `none`, as `move --priority` does: the card joins the back of the cards that share its number. A requirement, a card in work, landed, done or dropped, and a fix the tool filed for a red check take no priority. A list of cards takes none here: `move <cards> --priority <n>` gives each card of a list its number.
 - `--window <from>-<to>|none`: sets the card's window, as `add --window` does, or clears it with `none`. A requirement and a card landed, done or dropped take none. The answer names each tag's window that still reaches the card, since the card starts only while all of them are open.
-- `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way and opens its cutting again.
+- `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way.
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
 - `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it is the console's.
@@ -386,6 +386,7 @@ minions probe <card> "<command>" [--at <commit>]
 minions probe <card>
 minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
 minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>] [--why "<why it still covers the changed text>"]
+minions probe <requirement> --test "<test name>"… --criterion <n> --in <C>
 minions probe <requirement> --every [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
 minions probe retire <P> --why "…"
@@ -396,6 +397,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
+- `--in <C>` with `--test`, on a requirement a change is on its way to: `--criterion <n>` is a `[run]` criterion that change adds or rewords, by its number in the text it leaves (`show C<n>`). Use it for a criterion the code meets already and no card names: the change does not wait for a card then.
 - `--why "<…>"` with a result that was named on the earlier text of a criterion (a test, a command or `--every`): why it still covers the text as it reads now. Without it naming the same result again is refused.
 - `--every`: the criterion holds over a whole scope, such as every read-only command, and one check measures it: each result a whole run of the check lists is one item of the scope. It is met when there is at least one item and every one passes, and `requirements` shows how many do. The check needs `checks.<name>.outcomes`. Nothing runs now: `run <check>` takes the first measure.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
@@ -424,19 +426,6 @@ minions pick <cards> --clear
 - `--reviewer "…"`: the same for the reviewer.
 - `--data <yyyy-mm-dd>`: the day of the model data the pick was taken from.
 - `--clear`: takes the pick away.
-
-#### `cut`
-
-Console. Marks that nothing more is cut from an agreed requirement, or takes the mark back. A requirement is delivered on its own proof and waits for no such mark; a change that travels with cards does. Any change to the agreed text takes the mark back.
-
-```
-minions cut <requirement or C> --finished --note "…"
-minions cut <requirement or C> --open --why "…"
-```
-
-- `--finished`: marks cutting finished; `--note "…"` says why nothing more is cut from it.
-- `--open`: takes the mark back; `--why "…"` says why.
-- On a requirement a change that travels with cards is on its way to, or with `cut C<n>`, the mark is that change's, which comes into force as Changing what is agreed, in Keeping the requirements, says.
 
 #### `home`
 
@@ -1079,7 +1068,7 @@ Anyone but the card's author. Records that you looked at the card's result, whic
 
 #### `tick`
 
-His words. Ticks an `[owner]` criterion, or a tag's, and closes his own task (a card `--for owner`): it records his acceptance when an agent proposed it, the tick of its criteria and that it is done. On a requirement without `<n>` it delivers it; that is refused while the requirement waits for his agreement or changed since agreed. A set is ticked as one act of his.
+His words. Ticks an `[owner]` criterion, or a tag's, and closes his own task (a card `--for owner`): it records his acceptance when an agent proposed it, the tick of its criteria and that it is done. On a requirement without `<n>` it meets the requirement's `[owner]` criteria and no other; that is refused on a requirement with none, and while the requirement waits for his agreement or changed since agreed. A set is ticked as one act of his.
 
 ```
 minions tick <card or tag> [<n>] --words "…"

@@ -15,7 +15,6 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s"><testcase classname="s" n
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax test passes', '--words', 'agreed']);
   e.older(['add', 'build the tax line', '--from', '2', '--c', '[see] the tax line shows', '--words', 'w']);
-  e.ok(['cut', '2', '--finished', '--note', 'all of it']);
 }
 
 const TAX = `import { test } from 'node:test';

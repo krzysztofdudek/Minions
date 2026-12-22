@@ -21,7 +21,6 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<te
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--words', 'agreed']);
   e.ok(['add', 'build the tax line', '--from', '1', '--c', '[see] the tax line shows', '--words', 'w']);
-  e.ok(['cut', '1', '--finished', '--note', 'all of it']);
 }
 
 const TAX = `import { test } from 'node:test';
@@ -107,6 +106,7 @@ test('a test a criterion of the batch\'s cards names by its exact name stands on
   board(e);
   e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--c', '[run] a credit note cancels', '--words', 'agreed']);
   e.ok(['add', 'credit note line', '--from', '3', '--c', '[run] test: a credit note cancels the line', '--c', '[run] test: a credit note keeps the tax', '--words', 'w']);
+  e.ok(['add', 'credit note print', '--from', '3', '--c', '[see] it prints', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   const named = "import { test } from 'node:test';\ntest('a credit note cancels the line', () => {});\ntest('a credit note keeps the tax', () => {});\n";
   write(wt, 'tests/credit.test.mjs', named + "\ntest('a credit note is printed', () => {});\n", 'credit note line and its tests');
