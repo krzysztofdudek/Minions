@@ -76,7 +76,7 @@ test('group landing: with the engine on, workers report while another landing ho
   assert.equal(run.batch, undefined);
   assert.equal(run.group.length, 3);
   const runNo = /together at .*\(R(\d+)\)/.exec(landed)[1];
-  assert.match(e.ok(['show', 'B1']), new RegExp(`^log here, goes .*: .*\bR${runNo}\b`, 'm'));
+  assert.match(e.ok(['show', 'B1']), new RegExp(`^log here, goes .*: .*\\bR${runNo}\\b`, 'm'));
   assert.equal(git(e.dir, 'rev-parse', 'main'), run.commit);
   assert.deepEqual(firstParents(e, 3, '%H').sort(), [1, 2, 3].map((no) => landOf(e, no).commit).sort());
   for (const s of firstParents(e, 3)) assert.match(s, /^Merge branch '[a-z0-9-]+'$/);
