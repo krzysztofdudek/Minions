@@ -76,6 +76,19 @@ function runGoes(pid, start) {
   return !!s && s.start === start && s.state !== 'Z' && s.state !== 'X';
 }
 
+// names a process so that it is told later from another one that has its number; null where the processes cannot be read
+export function ownerOf(pid) {
+  const ns = namespaceOf(pid);
+  const start = statOf(pid)?.start;
+  return ns && start ? `${ns}.${pid}.${start}` : null;
+}
+
+// true or false for an owner of this pid namespace, null for one that cannot be seen from here
+export function ownerLives(owner) {
+  const [ns, pid, start] = String(owner).split('.');
+  return ns === namespaceOf(process.pid) ? runGoes(pid, start) : null;
+}
+
 function cmdOf(pid) {
   try {
     return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
