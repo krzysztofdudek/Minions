@@ -10,6 +10,7 @@ import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } fr
 import { FIX_PRIORITY } from './state.mjs';
 import { sortRedTests, redTests, testCardSpecs, letHeldIn, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
 import { pushBranch } from './pushes.mjs';
+import { delivery, resultKey } from './lasts.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 
@@ -79,10 +80,9 @@ function greenRun(b, g, part, r) {
 
 // the commits of the target after the last commit each part was seen green at, the oldest first; null when none of them was ever seen green there
 function sinceGreen(b, g, parts, tip, repoDir) {
-  const runs = [...b.runs.values()].reverse();
   let best = null;
   for (const part of parts) {
-    const green = runs.find((r) => greenRun(b, g, part, r) && isAncestor(repoDir, r.commit, tip));
+    const green = (b.lasts.greens.get(resultKey(part)) ?? []).find((r) => greenRun(b, g, part, r) && isAncestor(repoDir, r.commit, tip));
     if (!green) continue;
     const after = git(repoDir, ['rev-list', '--first-parent', '--reverse', `${green.commit}..${tip}`], { allowFail: true }).out.split('\n').filter(Boolean);
     if (!best || after.length > best.after.length) best = { run: green, after };
@@ -320,10 +320,8 @@ export function ciCheckOwed(b, repo, check) {
   if (!b.config.check(check)?.ci) return null;
   const branch = pushBranch(b, repo);
   if (!branch) return null;
-  const last = b.events.findLast((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
-  if (!last) return null;
-  const read = b.runsOfCheck(check).some((r) => r.commit === last.commit && (r.repo ?? null) === (repo ?? null) && r.n > last.n);
-  return read ? null : last;
+  const last = delivery(b, repo, branch).concluded;
+  return !last || last.read.has(check) ? null : last;
 }
 
 export function ciChecksOwed(b, repo) {

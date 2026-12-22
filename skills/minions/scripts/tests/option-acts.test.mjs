@@ -9,7 +9,7 @@ import { makeHub } from '../lib/hub.mjs';
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
 function ask(e, extra, { options = ['take them => they go to work', 'leave them => they wait'], waits = ['--nothing-waits'] } = {}) {
-  return e.run(['ask', 'Should the invoice work come in now?', '--context', 'Two ideas about invoices wait for you.',
+  return e.run(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'Two ideas about invoices wait for you.',
     ...options.flatMap((o) => ['--option', o]), '--recommend', '1', '--because', 'customers asked for it', ...waits, ...extra], AGENT);
 }
 

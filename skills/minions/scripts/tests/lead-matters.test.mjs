@@ -57,7 +57,7 @@ test('the engine has no lead call of any kind: a round that meets every matter o
   assert.match(e.run(['set', 'runner.lead.cmd', 'node -e 0 {prompt}', '--words', 'w']).err, /runner\.lead\.cmd is not a setting any more/);
   assert.match(e.run(['runner', 'test', 'lead']).err, /runner test takes worker or reviewer/);
   for (const f of ['agents/lead.md', 'com.github.copilot/agents/lead.agent.md']) assert.equal(fs.existsSync(path.join(REPO, f)), false, `${f} is gone`);
-  const lib = fs.readdirSync(path.join(SCRIPTS, 'lib')).map((f) => fs.readFileSync(path.join(SCRIPTS, 'lib', f), 'utf8')).join('\n');
+  const lib = fs.readdirSync(path.join(SCRIPTS, 'lib'), { recursive: true }).map((f) => path.join(SCRIPTS, 'lib', f)).filter((f) => fs.statSync(f).isFile()).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   assert.doesNotMatch(lib, /do: 'lead\.open', (?:no|situation)/, 'nothing writes a lead call');
   assert.doesNotMatch(lib, /function leadBrief|# Lead brief/, 'there is no lead brief');
   assert.equal(fs.existsSync(path.join(SCRIPTS, 'lib', 'calls.mjs')), false);

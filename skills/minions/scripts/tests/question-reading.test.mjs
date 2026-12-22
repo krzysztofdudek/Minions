@@ -72,16 +72,16 @@ test('with a decision model on, a question to the owner is read once and filed e
     weak: 'yours and easy to undo · product: it changes what the product does',
   };
   for (const [mark, line] of Object.entries(lines)) {
-    const out = e.ok(['ask', `[${mark}] which way for the totals?`, ...parts({ meanwhile: 'go on as planned' })]);
+    const out = e.ok(['ask', '--scope', 'once', `[${mark}] which way for the totals?`, ...parts({ meanwhile: 'go on as planned' })]);
     assert.match(out, /^Q\d+ asked to the owner: /m, mark);
     assert.ok(out.includes(`read for the owner: ${line} (1,005 tokens`), `${mark}: ${out}`);
   }
   assert.deepEqual(Object.keys(asked(e).at(-1).questions.same.criteria), ['Q1', 'Q2', 'Q3', 'Q4', 'none'], 'the questions asked before');
 
-  const again = e.ok(['ask', '[again] put the release notes on the website?', ...parts({ meanwhile: 'go on as planned' })]);
+  const again = e.ok(['ask', '--scope', 'once', '[again] put the release notes on the website?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.match(again, /read for the owner: yours and easy to undo · product: it changes what the product does \(/, 'Q1 is not answered yet: it is one matter with it, not settled by it');
   e.ok(['answer', 'Q1', 'not yet', '--pick', '2', '--words', 'jeszcze nie']);
-  const settled = e.ok(['ask', '[again] the release notes on the website after all?', ...parts({ meanwhile: 'go on as planned' })]);
+  const settled = e.ok(['ask', '--scope', 'once', '[again] the release notes on the website after all?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.match(settled, /read for the owner: an agent could decide this · product: asked before as Q1 \(/);
 
   assert.equal(sifts(e).length, 7, 'one call per question');
@@ -90,10 +90,10 @@ test('with a decision model on, a question to the owner is read once and filed e
 
 test('owner and show Q print the reading under each waiting question, the ones that are his and hard to undo first, and stats counts them per reading', withEnv({}, (e) => {
   board(e, script(e, 'model.cjs', MODEL));
-  e.ok(['ask', '[easy] show the total on the receipt?', ...parts({ meanwhile: 'go on as planned' })]);
+  e.ok(['ask', '--scope', 'once', '[easy] show the total on the receipt?', ...parts({ meanwhile: 'go on as planned' })]);
   e.ok(['ask', '[tech] which library for the totals?', ...parts({ blocks: '1' })]);
-  e.ok(['ask', '[hard] publish the release notes now?', ...parts({ meanwhile: 'go on as planned' })]);
-  e.ok(['ask', '[again] the total on the receipt as well?', ...parts({ meanwhile: 'go on as planned' })]);
+  e.ok(['ask', '--scope', 'once', '[hard] publish the release notes now?', ...parts({ meanwhile: 'go on as planned' })]);
+  e.ok(['ask', '--scope', 'once', '[again] the total on the receipt as well?', ...parts({ meanwhile: 'go on as planned' })]);
   let owner = e.ok(['owner']);
   let items = owner.split('\n').filter((l) => /^\d+\. /.test(l));
   assert.deepEqual(items.map((l) => l.match(/^\d+\. (Q\d+)/)[1]), ['Q3', 'Q2', 'Q1', 'Q4'], 'his and hard to undo comes first, before a question that holds a card');
@@ -102,7 +102,7 @@ test('owner and show Q print the reading under each waiting question, the ones t
   assert.match(owner, /^ {3}sifted: yours and easy to undo · product: it changes what the product does; the same matter as Q4$/m);
   assert.match(owner, /^ {3}sifted: yours and easy to undo · product: it changes what the product does; the same matter as Q1$/m);
 
-  e.ok(['ask', '[hard] [again] print the total on the website too?', ...parts({ meanwhile: 'go on as planned' })]);
+  e.ok(['ask', '--scope', 'once', '[hard] [again] print the total on the website too?', ...parts({ meanwhile: 'go on as planned' })]);
   owner = e.ok(['owner']);
   items = owner.split('\n').filter((l) => /^\d+\. /.test(l));
   assert.deepEqual(items.map((l) => l.match(/^\d+\. (Q\d+)/)[1]), ['Q1', 'Q3', 'Q4', 'Q5', 'Q2'], 'one matter takes the hardest reading of its questions');
@@ -125,7 +125,7 @@ test('owner and show Q print the reading under each waiting question, the ones t
 
 test('with no decision model, with one that gives no answer, and for a question outside, ask prints and records what it does without one', withEnv({}, (e) => {
   board(e, null);
-  const off = e.ok(['ask', '[hard] publish now?', ...parts({ meanwhile: 'go on as planned' })]);
+  const off = e.ok(['ask', '--scope', 'once', '[hard] publish now?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.equal(off.trim(), 'Q1 asked to the owner: holds nothing; meanwhile: go on as planned');
   assert.equal(sifts(e).length, 0);
   assert.doesNotMatch(e.ok(['owner']), /sifted/);
@@ -141,7 +141,7 @@ test('with no decision model, with one that gives no answer, and for a question 
 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
   const before = e.events().length;
-  const failed = e.ok(['ask', '[hard] publish today?', ...parts({ meanwhile: 'go on as planned' })]);
+  const failed = e.ok(['ask', '--scope', 'once', '[hard] publish today?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.equal(failed.trim(), 'Q4 asked to the owner: holds nothing; meanwhile: go on as planned');
   const added = e.events().slice(before);
   assert.deepEqual(added.map((x) => x.do), ['question', 'sift'], 'the question and its own sift event, nothing else');
@@ -153,9 +153,9 @@ test('with no decision model, with one that gives no answer, and for a question 
 
 test('a question about who may decide in his place is his and hard to undo, whatever the model answers on differ and undo', withEnv({}, (e) => {
   board(e, script(e, 'model.cjs', MODEL));
-  const quiet = e.ok(['ask', '[authority] [quiet] may the session agree the tax wording by itself?', ...parts({ meanwhile: 'go on as planned' })]);
+  const quiet = e.ok(['ask', '--scope', 'once', '[authority] [quiet] may the session agree the tax wording by itself?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.ok(quiet.includes(`read for the owner: yours and hard to undo · authority: who may decide in your place (1,005 tokens; ${NOT_PROOF})`), quiet);
-  const undoable = e.ok(['ask', '[authority] may the session take the release date away from the lead?', ...parts({ meanwhile: 'go on as planned' })]);
+  const undoable = e.ok(['ask', '--scope', 'once', '[authority] may the session take the release date away from the lead?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.ok(undoable.includes(`read for the owner: yours and hard to undo · authority: who may decide in your place (1,005 tokens; ${NOT_PROOF})`), undoable);
   const [first, second] = sifts(e);
   assert.equal(first.answers.differ.choice, 'no', 'the model said he would not notice a difference, and the question is his anyway');
@@ -222,7 +222,7 @@ test('with a decision model on, a question to the owner a stranger could not fol
   assert.deepEqual([q2.refused, q2.unclear], [1, undefined]);
   assert.doesNotMatch(e.ok(['show', 'Q2']), /hard to follow/);
   assert.match(e.run(['ask', 'print the receipt twice?', ...murky(), '--card', '2']).err, /This is refusal 1 of 2 for card 2/, 'another card counts on its own');
-  assert.match(e.run(['ask', 'print the receipt twice?', ...murky()]).err, /This is refusal 1 of 2 for your questions to him that name no card/);
+  assert.match(e.run(['ask', '--scope', 'once', 'print the receipt twice?', ...murky()]).err, /This is refusal 1 of 2 for your questions to him that name no card/);
 
   assert.match(e.ok(['stats']), /^questions to the owner read as a stranger would: refused 5 · rewritten after a refusal and filed 1 · filed marked as hard to follow 1$/m);
   assert.deepEqual(e.json(['stats']).sift.strangers, { refused: 5, rewritten: 1, marked: 1 });

@@ -163,7 +163,7 @@ test("server: the engine switch is the one act of a board's server, and every ot
   e.ok(['done', '1', '--note', 'made']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
   e.ok(['add', 'ready a', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'] })]);
+  e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ options: ['gold', 'bone'] })]);
   const { url, token, close } = await inProcess(e.dir);
   const send = (body) => fetch(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) });
   const gone = [

@@ -374,7 +374,7 @@ test('a question that runs on its default holds nothing, and an answer against t
 test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['ask', 'the list of changes was rewritten too, though nothing asked for it: keep it?', ...parts({ meanwhile: 'leave it' })]);
+  e.ok(['ask', '--scope', 'once', 'the list of changes was rewritten too, though nothing asked for it: keep it?', ...parts({ meanwhile: 'leave it' })]);
   e.ok(['dispatch', '1']);
   assert.doesNotMatch(e.ok(['show', 'B1']), /^built under:.*Q1/m);
   const out = e.ok(['answer', 'Q1', 'no, put it back', '--words', 'no, put it back']);

@@ -8,7 +8,7 @@ const AGENT = { env: { MINIONS_BY: 'w1' } };
 const LEAD = { env: { MINIONS_BY: 'lead' } };
 
 function ask(e, extra) {
-  return e.run(['ask', 'Which of the planned invoice work goes to work?', '--context', 'Three ideas of the release wait for you.',
+  return e.run(['ask', '--scope', 'once', 'Which of the planned invoice work goes to work?', '--context', 'Three ideas of the release wait for you.',
     '--option', 'all three => all the proposed cards go to work', '--option', 'only the first => the first part goes to work, the rest waits', '--option', 'none => nothing starts',
     '--recommend', '2', '--because', 'the page unlocks the rest', '--nothing-waits', ...extra], AGENT);
 }
