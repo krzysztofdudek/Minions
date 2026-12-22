@@ -12,7 +12,6 @@ skills/minions/scripts/lib/<area>/        an area whose borders with the outside
   ports/<port>.mjs                        what the area needs from one thing outside it, as the list of its operations
   use-cases/*.mjs                         what the area does with its ports, which it is handed
   adapters/<port>/*.mjs                   the real side of the port
-skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
 skills/minions/scripts/tests/             node:test suites, each kind in its own folder (13)
   behaviour/**/*.test.mjs                 what the tool does, asked through its commands in the test's own process
   programs/**/*.test.mjs                  tests that need a second process: the engine, the hub, a server

@@ -21,7 +21,7 @@ The engine starts agents with one of two runners. Choosing one is the owner's:
 - `minions runner preset t3-workflow --words "…"` starts each agent as a step of a T3 workflow, so its thread stays off your thread list. T3 groups it under its run on the Workflows page.
 - `minions runner preset t3 --words "…"` starts each agent as a thread of its own, on your thread list.
 
-A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot` or `cursor`) starts no agent. The engine and the board page name the command that switches it, and turning the engine on is refused until then.
+A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot` or `cursor`) starts no agent. The engine names the command that switches it, and turning the engine on is refused until then.
 
 A thread as the console, its child threads as the crew, without the engine:
 
@@ -61,6 +61,7 @@ Every agent gets the same parts from the plugin:
 
 - **The skill** `skills/minions/SKILL.md`, which turns the session into the board's console.
 - **The session-start hook.** It runs `minions hook session-start --platform <name>` through `node`. When the folder holds a Minions record, the agent's first context is the board's state, whose first line holds the tool's full command and `Minions board at <path>`. Without a record it prints nothing. When the tool fails, it prints nothing and exits 0. If the script itself is missing, `node` exits with an error. Claude Code and Cursor document that a failed session-start hook does not stop the session; the Copilot and Codex documentation does not say.
+- **The summary hook.** When the program announces a summary of the conversation, it runs `minions hook summary --platform <name>`, and the console's next command prints the board's state again before its answer. Claude Code and Codex announce it (`PreCompact`) and also start the session hook after it (`source: "compact"`); Copilot and Cursor announce it (`preCompact`, notification only) and start no session after it. Antigravity documents no such event, so it gets nothing. Read from each program's hook documentation on 22 December 2026, not yet tried live.
 - **The tool.** The first line of the session-start context gives its full command, `node "<plugin folder>/skills/minions/scripts/minions.mjs"`. In Claude Code you can also run it as plain `minions`.
 - **Two agents**, `worker` and `reviewer`, for the agents that take them from a plugin. Each one tells the agent to run the brief command named in its prompt and follow only the brief. They name no model: whoever raises the agent picks it.
 

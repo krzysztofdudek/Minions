@@ -173,7 +173,7 @@ test('state: the git side of the page is read once per moment, and requests in o
   });
 }));
 
-test('state: the page and its state, compressed as a browser receives them, answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e, t) => {
+test('state: compressed as a browser receives it, it answers every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e, t) => {
   bigBoard(e);
   await serving(e, async (url) => {
     const ready = async () => (await boardOf(async () => JSON.parse((await get(url, 'state')).body))).columns.ready.length;
@@ -194,8 +194,8 @@ test('state: the page and its state, compressed as a browser receives them, answ
         landed += 1;
       }
     })();
-    // the page, the board it loads, and a visit that opened at one of six moments no page holds: each of them within the minute
-    const asks = ['/', 'state', ...[1, 2, 3, 4, 5, 6].map((h) => `state?since=${encodeURIComponent(new Date(Date.now() - h * 3600e3).toISOString())}`)];
+    // the board's state, and the state counted from one of six moments nothing holds: each of them within the minute
+    const asks = ['state', ...[1, 2, 3, 4, 5, 6].map((h) => `state?since=${encodeURIComponent(new Date(Date.now() - h * 3600e3).toISOString())}`)];
     const slowest = [];
     const timed = [];
     const statuses = [];
