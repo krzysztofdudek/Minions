@@ -142,7 +142,7 @@ export function requirementCounts(b) {
   return { nothingCut: rows.filter((x) => !x.cut.length).length, inWork: rows.filter((x) => x.cut.length && !x.delivered).length, delivered: rows.filter((x) => x.delivered).length, total: rows.length };
 }
 
-export function requirementCountText(k) {
+function requirementCountText(k) {
   return `${k.nothingCut} agreed with nothing cut from them · ${k.inWork} in work · ${k.delivered} delivered`;
 }
 
