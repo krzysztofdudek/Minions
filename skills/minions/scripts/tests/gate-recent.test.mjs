@@ -23,7 +23,6 @@ test('a probe of a requirement delivered from its cards is listed with its card 
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows 23%', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   e.ok(['probe', '1', has('missing.txt')]);

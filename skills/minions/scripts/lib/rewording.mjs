@@ -84,7 +84,7 @@ export function namedEarlier(b, req, index) {
 }
 
 // the same for a criterion a card names that only a change on its way says yet: what stands on the criteria that change takes the place of
-function namedBeforeChange(b, req, criteria, index) {
+export function namedBeforeChange(b, req, criteria, index) {
   const taken = standing(req.criteria, criteria).took[index] ?? [];
   return together(b, taken.flatMap((i) => [{ named: req.named?.[i] ?? null, probes: probesOn(b, req, i) }, ...setAside(b, req, req.criteria[i])]));
 }

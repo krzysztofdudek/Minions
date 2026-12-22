@@ -96,7 +96,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'the note', doc: '# Prices' } } }) });
   e.ok(['done', '4', '--note', 'printed']);
   owner(e, ['tick', '6']);
-  e.ok(['cut', '3', '--finished', '--note', 'all of it']);
   const lines = (version) => e.json(['release', version]).leaves.map((x) => [x.no, x.group, x.cards]);
   assert.deepEqual(lines('0.1.0'), [[3, 'added', [4]]]);
   const note = e.ok(['release', '0.1.0', '--date', '2026-12-19']);
@@ -114,7 +113,6 @@ test('a card that becomes a matter gives no requirement a line in the release no
   tree(e);
   e.older(['add', 'print the totals', '--from', '4', '--plain', 'Totals.', '--c', '[see] the totals print', ...words]);
   e.ok(['done', '4', '5', '--note', 'printed']);
-  e.ok(['cut', '3', '--finished', '--note', 'all of it']);
   const cards = () => e.json(['release', '0.1.0']).leaves.map((x) => [x.no, x.cards]);
   assert.deepEqual(cards(), [[3, [4, 5]]]);
   owner(e, ['edit', '5', '--result', 'record']);
