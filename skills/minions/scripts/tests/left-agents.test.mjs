@@ -16,7 +16,7 @@ function standIn(dir, name, code) {
 
 const leftovers = (inside) => withEnv({ git: false }, (e) => {
   fs.mkdirSync(path.join(e.dir, 'scripts'));
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
   linkTool(e.dir);
   const bin = path.join(e.base, 'stand-ins');
   const outside = path.join(e.base, 'outside');
