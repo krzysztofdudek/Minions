@@ -156,6 +156,7 @@ The numbers I have are from small trials with Claude Code, Haiku as the worker a
 | The board's record | `.minions/` in the folder where the board started. Its own `.gitignore` keeps it out of git. | until you close the board |
 | A branch and a working copy for each batch | your repository, and a folder `<repository>.minions/` beside it | while the batch is in work. Both go once it lands. |
 | One merge commit for each batch | your branch | for good, like any commit |
+| The board page | a server on `127.0.0.1` | while you want to look |
 | The hub's settings | `~/.config/minions/settings.json` (`%APPDATA%\minions` on Windows) | only when you use the hub |
 
 The engine removes what ended work left behind: working copies, branches and temporary folders. It does that after a crash too. Without the engine, `minions tidy` does the same.

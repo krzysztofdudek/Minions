@@ -740,10 +740,11 @@ export async function cmdHub(ctx) {
     }
     writeJson(stopFile(env), { pid: running.pid });
     stopPid(running.pid);
+    // before the wait, during which another hub may start and write a record of its own
+    fs.rmSync(file, { force: true });
     // the process that runs each restarted hub ends right after it, by itself
     for (let i = 0; i < 50 && running.starter && pidAlive(running.starter); i++) sleepSync(100);
     enginesEnd(env, running.pid);
-    fs.rmSync(file, { force: true });
     ctx.out(`stopped the hub at ${running.url}; every engine stays on in its record`);
     return { stopped: running.url };
   }
