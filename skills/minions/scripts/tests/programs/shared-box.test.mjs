@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, withEnv, git, linkTool, until } from '../helpers.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { ownerOf } from '../../lib/marks.mjs';
@@ -311,26 +311,67 @@ test('scripts/test.sh: the processes, the containers and the temporary folder of
   }
 }));
 
-test('scripts/test.sh: a run whose process cannot be seen from here, as one on another machine or in another container, keeps its processes; a process number taken by another process since does not count as the run', { skip: SKIP }, withEnv({ git: false }, async (e) => {
+// a process that belongs to the run `made`, with the note that run left; the owner of a run that is gone has the number of this process and another start
+const idle = (made) => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', env: { ...process.env, SUITE_RUN: made } });
+const runNumber = (n) => `${process.pid}${process.hrtime.bigint()}-${n}`;
+const noteOf = (main, pid, made, owner) => fs.writeFileSync(path.join(main, '.git', 'minions-dev-box-uses', `c1.${pid}`), JSON.stringify({ run: made, owner }));
+const goneOwner = () => {
+  const [ns, pid, start, boot] = ownerOf(process.pid).split('.');
+  return [ns, pid, Number(start) + 1, boot].join('.');
+};
+
+test('scripts/test.sh: a run whose process cannot be seen from here, as one on another machine or in another container, keeps its processes, and the next run says so; a process number taken by another process since does not count as the run', { skip: SKIP }, withEnv({ git: false }, async (e) => {
   const { main, copy, run, uses } = setup(e);
   const one = copy('one');
   assert.equal((await run(one)).code, 0);
-  const idle = (made) => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', env: { ...process.env, SUITE_RUN: made } });
-  const number = `${process.pid}${process.hrtime.bigint()}`;
-  const [away, taken] = [`${number}-1`, `${number}-2`];
-  const [far, old] = [idle(away), idle(taken)];
-  const note = (pid, made, owner) => fs.writeFileSync(path.join(main, '.git', 'minions-dev-box-uses', `c1.${pid}`), JSON.stringify({ run: made, owner }));
-  const [ns, pid, start] = ownerOf(process.pid).split('.');
+  const [ns, pid, start, boot] = ownerOf(process.pid).split('.');
+  const ended = spawnSync(process.execPath, ['-e', '']).pid;
+  const unsure = [
+    [1, [Number(ns) + 1, 1, start, boot].join('.')],
+    [2, [ns, ended, start, 'another-boot'].join('.')],
+    [ended, null],
+  ].map(([number, owner], i) => ({ number, owner, made: runNumber(i) }));
+  const taken = runNumber(9);
+  const kept = unsure.map((x) => idle(x.made));
+  const old = idle(taken);
   try {
-    note(1, away, `${Number(ns) + 1}.1.${start}`);
-    note(pid, taken, `${ns}.${pid}.${Number(start) + 1}`);
+    for (const x of unsure) noteOf(main, x.number, x.made, x.owner);
+    noteOf(main, pid, taken, goneOwner());
     const r = await run(one);
     assert.equal(r.code, 0, r.all);
     await until('the end of the run whose number was taken', () => !pidAlive(old.pid));
-    assert.ok(pidAlive(far.pid), 'a process of a run that may live was ended');
-    assert.deepEqual(uses(), ['c1.1']);
+    unsure.forEach((x, i) => {
+      assert.ok(pidAlive(kept[i].pid), `a process of a run that may live was ended: ${x.owner}`);
+      assert.ok(r.all.includes(`cannot tell whether run ${x.made} still goes in the shared dev container: its processes are left alone`), r.all);
+    });
+    assert.deepEqual(uses(), ['c1.1', 'c1.2']);
   } finally {
-    for (const child of [far, old]) child.kill('SIGKILL');
+    for (const child of [...kept, old]) child.kill('SIGKILL');
+  }
+}));
+
+test('scripts/test.sh: a folder of a killed run that cannot be removed is named and stops no later run', { skip: SKIP || (process.getuid?.() === 0 && 'root empties every folder') }, withEnv({ git: false }, async (e) => {
+  const { main, copy, run, uses } = setup(e);
+  const [one, two] = [copy('one'), copy('two')];
+  assert.equal((await run(one)).code, 0);
+  const made = runNumber(1);
+  const folder = `/tmp/minions-suite-${made}`;
+  const closed = path.join(folder, 'closed');
+  fs.mkdirSync(closed, { recursive: true });
+  fs.writeFileSync(path.join(closed, 'file'), '');
+  fs.chmodSync(closed, 0o500);
+  try {
+    noteOf(main, process.pid, made, goneOwner());
+    const first = await run(one);
+    assert.equal(first.code, 0, first.all);
+    assert.ok(first.all.includes(`the folder ${folder} of a killed run could not be removed: remove it by hand`), first.all);
+    assert.deepEqual(uses(), []);
+    const second = await run(two);
+    assert.equal(second.code, 0, second.all);
+    assert.doesNotMatch(second.all, /killed run/);
+  } finally {
+    fs.chmodSync(closed, 0o700);
+    fs.rmSync(folder, { recursive: true, force: true });
   }
 }));
 

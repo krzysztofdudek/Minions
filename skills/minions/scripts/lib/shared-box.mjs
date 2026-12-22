@@ -74,7 +74,8 @@ function noteUse(place, id, pid, run) {
   return file;
 }
 
-// what a run left in the container: its processes, a new one included that one of them starts meanwhile, then what it made in the Docker there
+// what a run left in the container: its processes, a new one included that one of them starts meanwhile, then what it made in the Docker there and its folder. The folder goes here,
+// where the command runs as root: a test can leave a folder closed to writing, which the machine's user cannot empty
 const END_RUN = `i=0
 while :; do
   found=
@@ -93,17 +94,20 @@ made=$(docker ps -a -q --filter "label=suite-run=$1" 2>/dev/null)
 [ -z "$made" ] || docker rm -f -v $made >/dev/null 2>&1
 made=$(docker images -a -q --filter "label=suite-run=$1" 2>/dev/null)
 [ -z "$made" ] || docker rmi -f $made >/dev/null 2>&1
-exit 0`;
+rm -rf "/tmp/minions-suite-$1" "/tmp/minions-machine-$1" || exit 2`;
 
+const say = (line) => process.stderr.write(`${line}\n`);
+
+// whether the note of the run can go: its processes have ended. What cannot be removed besides is said and stops nobody
 function endRun(box, run) {
   const r = dockerSync(['exec', box.id, 'sh', '-c', END_RUN, 'sh', run], { stdio: 'ignore', timeout: FIND_MS });
-  if (r.status !== 0) return false;
-  for (const f of ['suite', 'machine']) fs.rmSync(`/tmp/minions-${f}-${run}`, { recursive: true, force: true });
-  return true;
+  if (r.status === 2) say(`the folder /tmp/minions-suite-${run} of a killed run could not be removed: remove it by hand`);
+  else if (r.status !== 0) say(`the processes of run ${run}, which was killed, could not all be ended in the shared dev container; the next run tries again`);
+  return r.status === 0 || r.status === 2;
 }
 
-// A run that was killed outright could end nothing it had started: the next one does, told by the note the run left.
-// A run whose process cannot be seen from here (it goes in another pid namespace) counts as one that lives, as long as its container runs
+// A run that was killed outright could end nothing it had started: the next one does, told by the note the run left. Only a run that is
+// certainly gone is ended; where that cannot be told, its processes are left alone, and its note keeps the container as long as that runs
 function dropEndedUses(place, boxes) {
   if (!fs.existsSync(usesDir(place))) return;
   for (const n of fs.readdirSync(usesDir(place))) {
@@ -111,11 +115,13 @@ function dropEndedUses(place, boxes) {
     const [id, pid] = n.split('.');
     const box = boxes.find((x) => x.id === id && x.running);
     const { run, owner } = readJson(file, null) ?? {};
-    if (owner ? ownerLives(owner) ?? !!box : pidAlive(Number(pid))) continue;
-    if (box && /^\d+-\d+$/.test(run ?? '') && !endRun(box, run)) {
-      process.stderr.write(`the processes of run ${run}, which was killed, could not all be ended in the shared dev container; the next run tries again\n`);
-      continue;
+    const lives = owner ? ownerLives(owner) : pidAlive(Number(pid)) || null;
+    if (lives) continue;
+    if (box && lives === null) {
+      say(`cannot tell whether run ${run ?? `with the process number ${pid}`} still goes in the shared dev container: its processes are left alone`);
+      if (owner) continue;
     }
+    if (box && lives === false && /^\d+-\d+$/.test(run ?? '') && !endRun(box, run)) continue;
     fs.rmSync(file, { force: true });
   }
 }

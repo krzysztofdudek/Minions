@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { randomBase36 } from './util.mjs';
+import { pidAlive, randomBase36 } from './util.mjs';
 
 // Every process a probe or a check starts inherits this variable. Its value is the run's mark: the process that started the run (its pid and
 // start time, in the pid namespace it runs in) and the board it runs for. A detached process keeps the variable, so it is found by the mark
@@ -76,17 +76,28 @@ function runGoes(pid, start) {
   return !!s && s.start === start && s.state !== 'Z' && s.state !== 'X';
 }
 
-// names a process so that it is told later from another one that has its number; null where the processes cannot be read
-export function ownerOf(pid) {
-  const ns = namespaceOf(pid);
-  const start = statOf(pid)?.start;
-  return ns && start ? `${ns}.${pid}.${start}` : null;
+// two machines can have the same number for their pid namespace, and none has the same boot
+function bootOf() {
+  try {
+    return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
 }
 
-// true or false for an owner of this pid namespace, null for one that cannot be seen from here
+// names a process so that it is told later from another one that has its number; null where the processes cannot be read
+export function ownerOf(pid) {
+  const parts = [namespaceOf(pid), pid, statOf(pid)?.start, bootOf()];
+  return parts.every(Boolean) ? parts.join('.') : null;
+}
+
+// true or false only when it is certain; null for an owner that cannot be seen from here: of another machine, boot or pid namespace, or one whose entry cannot be read
 export function ownerLives(owner) {
-  const [ns, pid, start] = String(owner).split('.');
-  return ns === namespaceOf(process.pid) ? runGoes(pid, start) : null;
+  const [ns, pid, start, boot] = String(owner).split('.');
+  if (!boot || ns !== namespaceOf(process.pid) || boot !== bootOf()) return null;
+  const s = statOf(pid);
+  if (!s) return pidAlive(Number(pid)) ? null : false;
+  return s.start === start && s.state !== 'Z' && s.state !== 'X';
 }
 
 function cmdOf(pid) {
