@@ -7,6 +7,8 @@ import { SCRIPT, withEnv, git, linkTool, until, askTheRealDocker } from '../boar
 import { pidAlive } from '../../lib/util.mjs';
 import { ownerOf } from '../../lib/marks.mjs';
 
+askTheRealDocker();
+
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
 
@@ -280,7 +282,6 @@ const HANGS = `import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 
-askTheRealDocker();
 test('hangs', async () => {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
   fs.writeFileSync('started.part', JSON.stringify({ run: process.env.SUITE_RUN, folder: process.env.TMPDIR, pids: [process.pid, child.pid] }));
