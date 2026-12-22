@@ -351,8 +351,8 @@ Exempt is a matter (6.1): the owner's own task (`--for owner`) and a card whose 
 
 Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
 `dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.
-`land --here`, `done --note`, `add --done`, `carry` and `send` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
-A card that comes back by `reopen`, `return`, `cancel` or `revert`, or that `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
+`land --here`, `done --note`, `add --done` and `carry` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
+A card that comes back by `reopen`, `return`, `cancel` or `revert`, or that `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
 `edit --unfrom` that would take away the last link that backs an accepted card not done is refused, and names `home <card> <requirement>` to put its replacement first.
 `accept <defect> --under <requirement>.<n>` on a defect accepted already records only what it breaks: a link, which takes nobody's words.
 A card in work (in a batch, or carried) finishes as it is.
@@ -515,7 +515,6 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   Other moves that would put unfinished work under a closed tag are refused too.
   `tag <tag> --parent <parent>` is refused while a card of `<tag>`, or of a tag under it, is neither done nor dropped.
   `reopen` of a dropped card and `return` of a done card are refused while the card carries a closed tag or a tag under one.
-  A card taken new from a file (`take`) is not refused: it leaves off each tag that is closed here, and the take says which tags it left off.
   A release is a tag of the family `release` with criteria.
 - `tag <tag> --park [--why "…"]` puts the whole tag away: its cards that are not done show as parked and nobody works them.
   `--unpark` brings it back.
@@ -630,5 +629,5 @@ The owner's table says when such a change is owed and in what words; the board r
 - A matter with items closes by itself in the write that leaves all of them out, one or more, whatever its criteria and its batch still wait for. That is the write that records the last one as out, or that turns down the last one left beside those out.
   It never closes before: its report and its criteria leave it in `checking`, and `done` and the tick that closes the owner's own task are refused while an item is still to go out.
   When every item was turned down nothing went out, and the matter closes as any other does. One he sent back (`return`) is open again; what went out before does not close it.
-- The items of a dropped matter are listed nowhere and cannot be agreed. `send` refuses a matter with an item still to go out, since his yes stays on this board.
+- The items of a dropped matter are listed nowhere and cannot be agreed.
 - `duties` lists the items still to go out beside the duties, each with its stage and the command that moves it. `next` and `owner` print them in a block of their own (`to go out: 1 item for the owner's yes, 1 agreed, for a caller with access to the place`), and `show <matter>` prints all of them.

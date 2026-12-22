@@ -27,3 +27,14 @@ test('exhibit copies the file under the card, records it and shows it; a missing
   assert.match(gone.err, /^minions: no file .*missing\.png$/m);
   assert.equal(e.events().filter((x) => x.do === 'exhibit').length, 2);
 }));
+
+test('a worker brief lists the exhibits of its cards, with where each file is', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'login', '--words', 'w', '--c', '[see] ok']);
+  fs.writeFileSync(path.join(e.dir, 'how.txt'), 'how\n');
+  e.ok(['exhibit', '1', 'how.txt', '--caption', 'the steps']);
+  e.ok(['dispatch', '1']);
+  const brief = e.ok(['brief', 'B1']);
+  const file = path.join(e.dir, '.minions', 'local', 'exhibits', '1', 'how.txt');
+  assert.ok(brief.includes(`   exhibits, look at each:\n   - ${fs.realpathSync(file)} (the steps)`), brief);
+}));

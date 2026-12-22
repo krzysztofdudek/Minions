@@ -77,7 +77,6 @@ skills/minions/scripts/tests/group-landing.test.mjs,51.0,54.9,295.1
 skills/minions/scripts/tests/guide-tags.test.mjs,3.3,2.5,6.4
 skills/minions/scripts/tests/guide.test.mjs,0.0,0.0,0.0
 skills/minions/scripts/tests/handed.test.mjs,11.3,9.3,42.5
-skills/minions/scripts/tests/handover.test.mjs,28.4,28.3,49.1
 skills/minions/scripts/tests/health-owner-sentences.test.mjs,0.9,0.7,1.9
 skills/minions/scripts/tests/holders.test.mjs,60.1,71.8,301.6
 skills/minions/scripts/tests/holds.test.mjs,26.3,20.5,50.1

@@ -430,7 +430,7 @@ function waitList(ctx, v) {
   return [];
 }
 
-export const DOC_MAX = 20000;
+const DOC_MAX = 20000;
 
 export function normDoc(text) {
   return String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
