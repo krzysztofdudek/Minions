@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, wtOf, commitFile, script } from './helpers.mjs';
-import { HEAD, SLOW, setup, tick, of, settle, go } from './engine-kit.mjs';
+import { HEAD, SLOW, setup, tick, of, settle, go, openQuestions } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { allWaits, cardWaits, holderLine } from '../lib/waits.mjs';
@@ -222,6 +222,13 @@ test('a checking card that waits for a green run of full is held by the open car
   e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
   assert.equal(holder(e, 2, DAYS).held, false);
   assert.match(holder(e, 2, DAYS).text, /a green run of full on main$/);
+}));
+
+test('a question that no lead asked about a defect it could not show is never taken back', withEnv({}, (e) => {
+  setup(e);
+  const no = STATES.ready['a question to the owner'][0](e);
+  assert.equal(holder(e, no).text, 'the owner, asked in Q1');
+  assert.deepEqual(cardWaits(libCtx(e)), []);
 }));
 
 test("the lead's matter on a requirement no card brings the code to names the proof its criteria wait for, and the card to file when it has none of its own", withEnv({}, async (e) => {
