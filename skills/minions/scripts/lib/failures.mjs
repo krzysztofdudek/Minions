@@ -34,13 +34,18 @@ function outputOf(root, run) {
   return run.tail ?? '';
 }
 
-// the failing tests a run names, each line made comparable across checkouts, machines and timings; empty when the output names none
-export function failuresOf(root, run) {
+// the failing tests an output names, each line made comparable across checkouts, machines and timings
+export function failingLines(output) {
   const out = new Set();
-  if (!run) return out;
-  for (const raw of outputOf(root, run).split('\n')) {
+  for (const raw of output.split('\n')) {
     const line = raw.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').trim();
     if (FAILING.some((re) => re.test(line))) out.add(normal(line));
   }
-  return out;
+  return [...out];
+}
+
+// those of a run: as its record keeps them, which outlives its log; empty when the output names none
+export function failuresOf(root, run) {
+  if (!run) return new Set();
+  return new Set(run.failing ?? failingLines(outputOf(root, run)));
 }

@@ -1,3 +1,4 @@
+import { writeLog } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
@@ -517,6 +518,7 @@ export function verdict(ctx, review, data, code) {
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
+  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
   lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && review.kind === 'batch') && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
   const entries = b.reviewEntries(review.id, 'drift').map((x) => entryLabel(b, x));

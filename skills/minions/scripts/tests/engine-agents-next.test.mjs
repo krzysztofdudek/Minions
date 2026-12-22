@@ -13,6 +13,7 @@ import { NEXT } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, PROMPT_SEEN, runner, setup, tick, of, settle, coming, started } from './engine-kit.mjs';
 import { world, onMachine } from './sync-kit.mjs';
+import { logPath } from '../lib/logs.mjs';
 
 test('engine: what is coming next leaves out a review opened by hand, which the engine does not start', withEnv({}, async (e) => {
   setup(e);
@@ -151,7 +152,7 @@ test('engine: each stop of an agent is written into its log, with the agent, the
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const pidFile = path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid');
-  const agentLog = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const agentLog = logPath(e.dir, 'A1.log');
   const child = await until('the agent recorded its process number', () => {
     try {
       return Number(fs.readFileSync(pidFile, 'utf8').trim()) || null;
