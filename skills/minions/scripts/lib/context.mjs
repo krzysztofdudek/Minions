@@ -238,6 +238,7 @@ export class Ctx {
     const read = this.readBefore(list);
     const evs = this.write((events) => (check?.(events), list), who);
     if (evs.length) this.wrote = true;
+    else this.invalidate();
     this.sendBack(read, evs);
     return evs;
   }
@@ -261,7 +262,7 @@ export class Ctx {
       }
     };
     const evs = appendWith(this.root, who ?? this.who, build, this.env, { judge });
-    this._board = after;
+    if (evs.length) this._board = after;
     return evs;
   }
 

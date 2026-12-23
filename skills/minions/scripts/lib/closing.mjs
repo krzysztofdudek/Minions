@@ -59,11 +59,11 @@ const standings = (b) => new Map(Object.entries(STANDING).flatMap(([kind, of]) =
 
 function actOf(was, now) {
   // a dropped card that is then deferred is put away, and one that only shows again the put away tag it stands under is brought back
-  if (was.state !== now.state) return now.state === 'dropped' ? 'drop' : now.state && (!was.state || now.deferred) ? 'put away' : 'bring back';
-  return null;
+  if (was.state === now.state) return null;
+  return now.state === 'dropped' ? 'drop' : now.state && (!was.state || now.deferred) ? 'put away' : 'bring back';
 }
 
-// what each act takes: his words once more for whatever they hold where it is, else what the table says
+// what each act takes: his words once more for whatever they hold where it is, else what the table says, and his words for what it says nothing of
 function changes(before, after) {
   const out = [];
   for (const [key, was] of before) {
@@ -72,7 +72,7 @@ function changes(before, after) {
     const act = actOf(was, now) ?? (lost ? 'bring back' : null);
     if (!act) continue;
     const byWords = lost || (act === 'drop' && was.his.length > 0);
-    out.push({ ...was, act, byWords, rule: byWords ? 'words' : CLOSING[was.thing][act] });
+    out.push({ ...was, act, byWords, rule: byWords ? 'words' : CLOSING[was.thing]?.[act] ?? 'words' });
   }
   return out;
 }

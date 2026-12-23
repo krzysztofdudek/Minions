@@ -217,7 +217,7 @@ export function cmdTag(ctx) {
   const said = () => moved && ctx.out(moved.text + (moved.event ? awayNote(away, heldAway(ctx.board(), tag)) : ''));
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
-    ctx.requireConsole(`${{ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change]} the tag ${tag}`);
+    ctx.requireConsole({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the tag ${tag}`);
     if (change === 'park') {
       ctx.append([...before, { do: 'tag', tag, state: 'parked', why: a.get('why') }]);
       said();
