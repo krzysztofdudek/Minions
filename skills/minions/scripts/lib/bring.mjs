@@ -109,7 +109,7 @@ function sayUnshown(ctx, test, check, { repo, where }) {
   const score = new Map(names.map((n) => [n, Math.max(likeness(test, n), likeness(test, n.split(' > ').at(-1)))]));
   const near = names.sort((x, y) => score.get(y) - score.get(x)).slice(0, NAMES_OFFERED);
   const found = last ? `R${last.no}, the last run of ${last.check} on ${b.branchOf(repo)}, does not list it` : `no run on ${b.branchOf(repo)} lists a result yet`;
-  ctx.out(`${where}no run has shown the test "${cut(test, 100)}" yet: ${found}${near.length ? `; the likeliest of its results: ${near.map((n) => `"${cut(n, 100)}"`).join(', ')}` : ''}`);
+  ctx.after.push(`${where}no run has shown the test "${cut(test, 100)}" yet: ${found}${near.length ? `; the likeliest of its results: ${near.map((n) => `"${cut(n, 100)}"`).join(', ')}` : ''}`);
 }
 
 // the criteria a card names that one check measures over every item of a scope
