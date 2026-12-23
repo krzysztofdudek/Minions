@@ -14,7 +14,7 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { settings: 0, landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
+  return { settings: 0, landCheck: null, recent: new Map(), tests: new Map(), byList: new WeakMap(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -149,15 +149,22 @@ function keyOf(named) {
 // The values of the tests a criterion names. Tests first named together now begin with the results the board keeps, and so do those that stand on a run
 // that is no longer one of the check as it is set.
 function valuesOf(b, req, named) {
-  const { tests, settings, recent } = b.proofs;
+  const { tests, byList, settings, recent } = b.proofs;
+  const repo = b.repoKey(req.repoGiven);
+  const near = byList.get(named.tests);
+  if (near && near.settings === settings && near.repo === repo && near.check === named.check && near.every === !!named.every) return near;
   if (!tests.has(named.check)) tests.set(named.check, new Map());
   const ofCheck = tests.get(named.check);
   const key = keyOf(named);
-  const repo = b.repoKey(req.repoGiven);
   const had = ofCheck.get(`${repo}\0${key}`);
-  if (had && (had.settings === settings || stillSet(b, had))) return Object.assign(had, { settings });
+  if (had && (had.settings === settings || stillSet(b, had))) {
+    had.settings = settings;
+    byList.set(named.tests, had);
+    return had;
+  }
   const x = { key, check: named.check, tests: named.tests, every: !!named.every, repo, settings, last: null, green: null, first: null, once: null, kept: null, broken: null };
   ofCheck.set(`${repo}\0${key}`, x);
+  byList.set(named.tests, x);
   for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, repo || null)) takeNamed(b, x, r);
   return x;
 }
@@ -517,6 +524,7 @@ function nameProduct(b) {
   const p = b.proofs;
   for (const k of ['tips', 'reverts']) p[k] = new Map([...p[k]].map(([repo, commit]) => [b.repoKey(repo || null), commit]));
   p.whole = new Map([...p.whole].map(([key, x]) => [wholeKey(b, x.green.repo, x.green.check), x]));
+  p.byList = new WeakMap();
   for (const [check, ofCheck] of p.tests) {
     const now = new Map();
     for (const x of ofCheck.values()) {

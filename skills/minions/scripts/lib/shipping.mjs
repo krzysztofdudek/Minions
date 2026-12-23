@@ -130,8 +130,7 @@ const travellingCards = (b) => new Set([...b.changes.values()].filter((ch) => ch
 // and either without a criterion, proven at some moment since its text reads so, or each criterion of it named by a landed card or met on the target.
 export function textInForce(b, r, inChanges = travellingCards(b)) {
   if (r.kind !== 'requirement' || !r.accepted || r.mark || changedSinceAgreed(r)) return false;
-  const stage = b.requirementStage(r);
-  if (['pruned', 'proposed', 'stale'].includes(stage)) return false;
+  if (b.prunedBy(r).length || b.staleQuotes(r).length || b.staleAbove(r).length) return false;
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return false;
   // with no criterion it promises nothing to prove, so his yes is all its text waits for
   if (!r.criteria.length || b.provenOnce(r)) return true;
