@@ -53,7 +53,7 @@ A finding about one card goes into that card: into its document (`minions edit <
 | one card, and the cards that came from it | `card:1` |
 | everything, when you say so | `all` |
 
-This example files a release with two features and three rules, one for each kind of scope. The shop's requirements come first, because a card that changes the product holds no text: it names the criterion it brings the code to. Run it as written in an empty folder. The last three lines show where each rule holds.
+This example files a release with two features and three rules, one for each kind of scope. The shop's requirements come first, because a card that changes the product holds no text: it names the criterion it brings the code to. Run it as written in an empty folder. The last four lines show where each rule holds: the lead's list holds those that hold for no card.
 
 ```
 minions init "Run the shop" --check "fast=npm test" --words "Run the shop and ship the next release."
