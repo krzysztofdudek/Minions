@@ -1,18 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script } from './board.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
 
 function okCheck(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
+// a card of the product, under a requirement of its own that a look proves; its number
+const card = (e, title, flags) => String(e.card(title, '[see] ok', flags));
+
 test('a worker started after a conflict with a new target tip is not an attempt; one after the same tip again, or after a red, is', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['dispatch', '1']);
+  const c1 = card(e, 'menu', ['--tag', 'feature:work', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', c1]);
   const ctx = engineCtx(e.dir, e.env());
   const batch = () => [...ctx.board().batches.values()][0];
   const worker = () => ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch().id, runner: 'x', pid: 999999 }]);
@@ -39,8 +42,8 @@ test('a worker started after a conflict with a new target tip is not an attempt;
 
 test('after two reds, a conflict with a new target tip as the latest return leaves an attempt for the worker that resolves it', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['dispatch', '1']);
+  const c1 = card(e, 'menu', ['--tag', 'feature:work', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', c1]);
   const ctx = engineCtx(e.dir, e.env());
   const batch = () => [...ctx.board().batches.values()][0];
   const worker = () => ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch().id, runner: 'x', pid: 999999 }]);
@@ -63,8 +66,8 @@ test('after two reds, a conflict with a new target tip as the latest return leav
 
 test('with no agent on record, next counts attempts from the returns: conflicts with a new tip of the target are free, reds are not', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['dispatch', '1']);
+  const c1 = card(e, 'menu', ['--tag', 'feature:work', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', c1]);
   const ctx = engineCtx(e.dir, e.env());
   const batch = () => [...ctx.board().batches.values()][0];
   const fail = (kind, tip) => ctx.append([{ do: 'batch.fail', batch: batch().id, kind, detail: 'README.md', commit: tip ? tip.repeat(40) : undefined }]);
