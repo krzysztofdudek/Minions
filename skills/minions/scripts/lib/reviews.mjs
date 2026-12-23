@@ -12,7 +12,7 @@ import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { spawnLines, workerPrompt, placeRoot, notLandedLines, worktreePath, removeWorktree, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
-import { leavesNamed, failingTest, brokenAt, notAgreed } from './bring.mjs';
+import { leavesNamed, brokenAt, notAgreed, shownBy } from './bring.mjs';
 import { liveAgent } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { boardFolder } from './health.mjs';
@@ -467,7 +467,7 @@ function sentBackFor(b, named) {
   return c.kind === 'requirement' ? `requirement ${c.no}` : `card ${c.no}`;
 }
 
-// on a board with a requirement tree, a finding that blocks nothing and proposes nothing names the criterion of an agreed requirement it breaks and the failing test that shows it
+// on a board with a requirement tree, a finding that blocks nothing and proposes nothing names the criterion of an agreed requirement it breaks and what shows it
 function leafOf(ctx, review, raw, named, at, fix) {
   const b = ctx.board();
   const x = named.breaks;
@@ -478,8 +478,10 @@ function leafOf(ctx, review, raw, named, at, fix) {
   const brings = leavesNamed(ctx, `${req.no}.${k}`, { where: `${at}: `, fix: () => fix });
   const why = notAgreed(b, req);
   if (why) throw new Refusal(`${at}: requirement ${req.no} ${why}, so the code breaks nothing agreed there; nothing is recorded`, fix);
-  if (typeof raw.test !== 'string' || !hasWords(raw.test)) throw new Refusal(`${at} names no failing test: give "test": "<the failing test that shows it, by its exact name>", as one string; nothing is recorded`, fix);
-  return { brings, redTest: failingTest(ctx, raw.test, brings, { repo: review.repo ?? null, where: `${at}: ` }), breaks: brokenAt(b, brings) };
+  const { redTest, seen } = shownBy(ctx, { test: raw.test, cmd: raw.probe, seen: raw.seen }, brings, { repo: review.repo ?? null, where: `${at}: `, refuse: (what) => {
+    throw new Refusal(`${at} ${what}; nothing is recorded`, fix);
+  } });
+  return { brings, redTest, seen, breaks: brokenAt(b, brings) };
 }
 
 const landedMeanwhile = (ctx, review) => review.kind === 'batch' && ctx.board().batches.get(review.batch)?.state === 'landed';
@@ -528,6 +530,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   const addsTo = new Map();
   const breaks = new Map();
   const leaves = new Map();
+  data.findings = data.findings.map((x) => (x.cmd != null && x.probe == null ? { ...x, probe: x.cmd } : x));
   data.findings.forEach((raw, i) => {
     if (raw.difficulty != null && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}; nothing is recorded`, ctx.retry());
     const at = `finding ${i + 1} ("${cut(String(raw.title), 50)}")`;
@@ -596,7 +599,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   for (const raw of data.findings) {
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: leaves.has(raw) ? b.readsAs({ kind: 'defect', redTest: leaves.get(raw).redTest }, leaves.get(raw).brings).plain : raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
+    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: leaves.has(raw) ? b.readsAs({ kind: 'defect', redTest: leaves.get(raw).redTest }, leaves.get(raw).brings).plain : raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, seen: leaves.get(raw)?.seen ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
     const result = f.blocks && !f.pruned ? resultGiven(raw, breaks.get(raw)) : null;
     const where = { where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, repo: review.repo ?? null };
     // a blocking finding whose proof shows nothing is refused, so none is turned into an approval in silence
@@ -605,16 +608,18 @@ function verdictIn(ctx, review, data, code, text, dir) {
       if (f.blocks) throw new Refusal(`"${cut(f.title, 60)}" blocks, and ${why}: nothing shows it at ${review.to ? short(review.to) : 'the work as it stands'}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, or give it "blocks": false, then ${ctx.retry()}`);
       lines.push(`"${cut(f.title, 60)}": ${why}: it becomes a card without it`);
     };
+    // a finding its command alone shows is nothing without it
+    const only = !!f.brings && !f.redTest && !f.seen;
     if (raw.probe && !f.pruned) {
       const problem = commandProblem(raw.probe, dir, review.to);
       if (problem) {
         f.cmd = null;
-        showsNothing(problem);
+        showsNothing(problem, only);
       } else {
         const run = runCommand(ctx, { ...where, check: 'probe', cmd: raw.probe, timeout: PROBE_TIMEOUT, expect: 'fail' });
         f.run = run.id;
         f.failed = showsFault(run);
-        if (!f.failed) showsNothing(run.exit === 0 ? `its command passes (R${run.no})` : `its command shows nothing (R${run.no}): ${unrunText(run)}`, !!run.refused);
+        if (!f.failed) showsNothing(run.exit === 0 ? `its command passes (R${run.no})` : `its command shows nothing (R${run.no}): ${unrunText(run)}`, only || !!run.refused);
       }
     }
     if (result) {
@@ -678,7 +683,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
       class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result ?? (holdsMatters(b) ? 'record' : null), on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
       after: [], caused_by: offered || f.brings ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
-      brings: f.brings ?? undefined, redTest: f.redTest ?? undefined,
+      brings: f.brings ?? undefined, redTest: f.redTest ?? undefined, seen: f.seen ?? undefined,
     }], { silent: true });
     f.card = res[0].card.id;
     if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);
@@ -686,7 +691,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' || (late && confirmed.length) ? 'findings' : confirmed.length ? 'changes' : 'approve';
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
-  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned, shown }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(shown ? { shown } : {}), ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
+  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned, shown, seen, brings }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(shown ? { shown } : {}), ...(seen ? { seen } : {}), ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && (brings || !(named && failed && cmd)) ? { waits: true } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
   writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
   lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && !filesBlockers) && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));

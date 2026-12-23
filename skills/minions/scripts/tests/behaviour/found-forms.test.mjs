@@ -78,7 +78,7 @@ test('the worker brief asks for one of the two forms of a found entry on a board
   const wt = shop(e);
   const brief = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(brief, /^\d+\. Something outside your cards goes into `found`\. .* Each entry takes one of two forms:$/m);
-  assert.match(brief, /^ {3}- the code breaks an agreed requirement: "under" names it and its criterion, "test" the failing test that shows it, by its exact name\. It takes no text of its own\. Give it a difficulty, /m);
+  assert.match(brief, /^ {3}- the code breaks an agreed requirement: "under" names it and its criterion, with exactly one of "test": .*"cmd": .*"seen": .*\. It takes no text of its own\. Give it a difficulty, /m);
   assert.match(brief, /^ {3}- no requirement says it: propose one, with a "title" .*, a plain line and at least one \[run\] or \[see\] criterion; "requirement" names the one it concerns\. It carries "plain": 1 to 3 sentences for the owner/m);
   assert.match(brief, /^ "found": \[\{"under": "<requirement>\.<n>", "test": "…", "difficulty": "…"\}, \{"requirement": <n>, "title": "…", "plain": "…", "criteria": \["\[run\] …"\]\}\],$/m);
   assert.doesNotMatch(brief, /"kind": "defect"/);

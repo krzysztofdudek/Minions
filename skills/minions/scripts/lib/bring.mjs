@@ -4,6 +4,7 @@ import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { cut, hasWords, Refusal, UsageError } from './util.mjs';
 import { checkMissing } from './input.mjs';
+import { SHOWS_HOW } from './breaks.mjs';
 
 // What a card that changes the product is filed and edited with: the criteria of requirements it brings the code to, and for a defect what shows it broken.
 
@@ -88,6 +89,25 @@ export function failingTest(ctx, name, brings, { repo = null, where = '' } = {})
 }
 
 // the criteria a card names that one check measures over every item of a scope
+const SHOWING = ['test', 'cmd', 'seen'];
+
+// what shows a criterion broken in a finding of a report or a verdict
+export function shownBy(ctx, raw, brings, { repo, where, refuse }) {
+  const b = ctx.board();
+  const keys = SHOWING.filter((k) => given(raw[k]));
+  if (!keys.length) refuse(`names nothing that shows it broken: give it ${SHOWS_HOW}`);
+  if (keys.length > 1) refuse(`gives ${keys.map((k) => `"${k}"`).join(' and ')}: give it ${SHOWS_HOW}`);
+  const [key] = keys;
+  const value = raw[key];
+  if (typeof value !== 'string' || !hasWords(value)) refuse(`gives "${key}", which is not one string with words: give it ${SHOWS_HOW}`);
+  if (key === 'seen' && brings.some((x) => x.criteria.some((n) => b.cards.get(x.ref).criteria[n - 1].by !== 'see'))) refuse('gives "seen" on a criterion no person judges: only a [see] criterion takes what was seen, so give "test" or "cmd"');
+  return {
+    redTest: key === 'test' ? failingTest(ctx, value, brings, { repo, where }) : null,
+    cmd: key === 'cmd' ? value.trim() : null,
+    seen: key === 'seen' ? value.trim() : null,
+  };
+}
+
 const measured = (b, brings) => brings.flatMap((x) => x.criteria.map((n) => ({ req: b.cards.get(x.ref), n }))).filter((x) => x.req?.named?.[x.n - 1]?.every);
 
 // --about "<item>", one or more: the items of a measured criterion's scope the card brings the code to, by the names its check gives them; the card is done once those pass
@@ -221,7 +241,7 @@ export function bringsEdit(ctx, card, set) {
     set.red_test = failingTest(ctx, a.get('test'), names, { repo: card.repo });
   }
   if (!names || kind !== 'defect') return;
-  if (!set.red_test && !card.redTest && !a.has('probe') && !card.probes.some((id) => !b.probes.get(id)?.retired)) throw new Refusal(`a defect names the requirement it breaks and what shows it broken, and ${no} has neither a failing test nor a command; ${NONE}`, ctx.retry('--test "<test name>"'));
+  if (!set.red_test && !card.redTest && !card.seen && !a.has('probe') && !card.probes.some((id) => !b.probes.get(id)?.retired)) throw new Refusal(`a defect names the requirement it breaks and what shows it broken, and ${no} has neither a failing test nor a command; ${NONE}`, ctx.retry('--test "<test name>"'));
 }
 
 // what a card names, as a record writes it
@@ -239,7 +259,7 @@ export function bringsText(b, card) {
     const ns = x.criteria.length ? x.criteria : card.brings[i].points.map((p) => p.n);
     return `${ns.length ? `${ns.length > 1 ? 'criteria' : 'criterion'} ${ns.join(', ')} of ` : ''}requirement ${b.cards.get(x.ref)?.no ?? '?'}${ns.length ? '' : ', with no criterion named'}`;
   });
-  return `brings the code to ${at.join('; ')}${card.about.length ? ` · for the items ${card.about.map((x) => `"${x}"`).join(', ')} of its scope, and done once those pass` : ''}${card.redTest ? ` · shown broken by the test "${cut(card.redTest.test, 200)}"` : ''}`;
+  return `brings the code to ${at.join('; ')}${card.about.length ? ` · for the items ${card.about.map((x) => `"${x}"`).join(', ')} of its scope, and done once those pass` : ''}${card.redTest ? ` · shown broken by the test "${cut(card.redTest.test, 200)}"` : ''}${card.seen ? ` · seen broken: "${cut(card.seen, 300)}"` : ''}`;
 }
 
 // what a card that names no criterion in force yet waits for

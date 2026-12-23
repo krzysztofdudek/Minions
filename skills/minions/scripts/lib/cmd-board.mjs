@@ -881,6 +881,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.under?.agreed ? { under: true } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
+      ...(inp.seen ? { seen: inp.seen } : {}),
       ...(brings && inp.about?.length ? { about: inp.about } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
@@ -903,7 +904,8 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     let attach = null;
     let outcome = null;
     let waiting = false;
-    if (probe && !deferred) {
+    if (probe && inp.probeRun) attach = { run: inp.probeRun };
+    else if (probe && !deferred) {
       const run = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
       // a found card of a report is filed while its probe waits for the board's start, so the report goes on; an add by hand files nothing
       if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start')}, then add the card again`);
