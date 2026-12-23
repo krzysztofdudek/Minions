@@ -340,7 +340,6 @@ export function readingOf(state) {
 export function withoutWindowStarts(state) {
   const s = JSON.parse(JSON.stringify(state));
   for (const period of ['day', 'week']) {
-    if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
     if (s.branches?.periods) delete s.branches.periods[period];
   }
   return s;
@@ -637,7 +636,7 @@ export class Env {
   }
   // what the owner's list is made of; what another program reads of it is owner --json
   owner(opts = {}) {
-    return ownerState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env), period: opts.period });
+    return ownerState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env) });
   }
   events() {
     const dir = path.join(this.dir, '.minions', 'events');

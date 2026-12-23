@@ -9,7 +9,6 @@ import { budgetUse, holdLines, holds } from '../lib/holds.mjs';
 import { clock, creditLine, creditOut } from '../lib/credit.mjs';
 import { syncState } from '../lib/sync.mjs';
 import { boardLead, enginePlan, handedList, stopState } from '../lib/live.mjs';
-import { decidedWithout, PERIODS } from '../lib/sift.mjs';
 import { leadMatters } from '../lib/matters.mjs';
 import { dutyJson, openDuties } from '../lib/owed.mjs';
 import { consoleThings } from '../lib/settle.mjs';
@@ -32,7 +31,7 @@ const hold = ({ line, short, ...rest }) => ({ ...rest, line: line(clock), short:
 const plain = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 // what the owner's list is made of, each part as the command `owner` takes it before it prints it
-export function ownerState({ cwd, env, period = 'day' }) {
+export function ownerState({ cwd, env }) {
   const ctx = new Ctx({ args: parseArgs([], new Set()), cwd, env, stdin: () => '', command: 'owner' });
   const b = ctx.board();
   return lazy({
@@ -53,7 +52,6 @@ export function ownerState({ cwd, env, period = 'day' }) {
     credit: () => (creditOut(b) ? creditLine(b, creditOut(b)) : null),
     unsynced: () => (b.mode === 'shared' ? syncState(ctx) : null),
     decided: () => views.decidedJson(b),
-    decided_without: () => decidedWithout(b, period, clockMs()),
     words: () => b.ownerSentences(b.since.n).map((g) => ({ words: g.words, what: views.actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })),
     landed: () => [...b.batches.values()].filter((x) => x.landed && x.landed.n > b.since.n).map((x) => `B${x.no}`),
     health: () => health(ctx),
@@ -125,6 +123,5 @@ export function boardState({ cwd, env }) {
     health: () => Object.fromEntries(Object.entries(health(ctx)).map(([k, { cmd, ...v }]) => [k, v])),
     intake: () => views.intakeOf(ctx, b),
     decided: () => views.decidedJson(b),
-    decidedWithout: () => Object.fromEntries(Object.keys(PERIODS).map((p) => [p, decidedWithout(b, p, clockMs())])),
   });
 }
