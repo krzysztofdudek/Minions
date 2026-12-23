@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { PATIENCE, SCRIPT, track, withEnv } from '../board.mjs';
+import { PATIENCE, SCRIPT, commitFile, git, makeRepo, track, withEnv } from '../board.mjs';
+import { cloneRepo } from '../helpers.mjs';
 import { forgetProcessCaches, pidAlive } from '../../lib/util.mjs';
 import { LEAD_SEND, makeLeadSender } from '../../lib/leadthread.mjs';
 import { engineCtx, engineLoop, engineTick } from '../../lib/engine.mjs';
@@ -11,12 +12,18 @@ import { HEAD, runner } from '../engine-kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 
 // a worker that writes down each of its turns, stops on a question in the first one and ends the others without a report
-const ASKS_ONCE = `${HEAD}const turns = path.join(process.env.MINIONS_ROOT, '..', 'turns.txt');
+const ASKS_ONCE = `${HEAD}const inCode = fs.existsSync('stock.txt');
+if (inCode && !fs.existsSync('door.txt')) {
+  fs.writeFileSync('door.txt', 'red\\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'the door');
+}
+const turns = path.join(process.env.MINIONS_ROOT, '..', 'turns.txt');
 fs.appendFileSync(turns, label + '\\n');
 if (fs.readFileSync(turns, 'utf8') === label + '\\n') {
   const [card] = JSON.parse(spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'show', label, '--json'], { encoding: 'utf8' }).stdout).cards;
   const file = path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json');
-  fs.writeFileSync(file, JSON.stringify({ cards: { [card]: { state: 'stuck', note: 'Which colour is the door?', doc: 'The door as it stands.' } } }));
+  fs.writeFileSync(file, JSON.stringify({ cards: { [card]: { state: 'stuck', note: 'Which colour is the door?', ...(inCode ? {} : { doc: 'The door as it stands.' }) } } }));
   m('report', label);
 }
 `;
@@ -73,6 +80,39 @@ test('an engine that slept while another machine worked looks at the shared reco
   two.ok('drop', '1', '--why', 'the door is new', ...WORDS);
   assert.match(await round(e, one), /B1 dispatched: 1 card/);
   assert.deepEqual(one.json('show', 'B1').cards, [2], 'the card dropped elsewhere meanwhile is not handed out');
+}));
+
+test('a landing of another machine that touches the files of a returned batch starts one turn on it, and one that touches others none', withEnv(ON_TRIAL, async (e) => {
+  const code = makeRepo(path.join(e.base, 'code'));
+  commitFile(code, 'stock.txt', 'shoes\n', 'the stock');
+  const shopOf = (m) => path.join(e.base, `shop of ${m.name}`);
+  let byHand;
+  const { machines: [one, two] } = sharedBoard(e, ['one', 'two'], (m) => {
+    m.ok('repo', 'add', 'shop', cloneRepo(code, shopOf(m)));
+    for (const [name, value] of [['product', 'shop'], ['worktrees', path.join(e.base, 'trees', '{name}')], ['engine.tags', 'feature:work'], ['runner.worker.cmd', runner(e, 'worker.mjs', ASKS_ONCE)]]) m.ok('set', name, value, ...WORDS);
+    m.ok('tag', 'feature:work', '--title', 'The work', ...WORDS);
+    e.card('Paint the door', '[see] it is red', ['--tag', 'feature:work'], { cwd: m.dir });
+    byHand = ['Wash the window', 'Mend the door'].map((title) => e.card(title, `[see] ${title} is done`, [], { cwd: m.dir }));
+    m.ok('engine', 'on', ...WORDS);
+  });
+  two.ok('repo', 'add', 'shop', cloneRepo(code, shopOf(two)));
+  await round(e, one);
+  await round(e, one);
+  one.ok('answer', 'Q1', 'red');
+  await round(e, one);
+  await round(e, one);
+  assert.equal(turnsOf(one).length, 2, 'its worker has met all there is');
+  two.ok('sync');
+  const turnsAfter = async (no, file) => {
+    const [, batch, checkout] = two.ok('dispatch', String(no)).match(/^(B\d+) open: .* · (.+)$/m);
+    commitFile(checkout, file, 'new\n', `${no}: ${file}`);
+    e.ok(['report', batch, '--done', 'all'], { cwd: checkout, env: { MINIONS_WORKTREES: undefined } });
+    git(shopOf(one), 'pull', '-q', '--ff-only', shopOf(two), 'main');
+    for (let i = 0; i < 3; i++) await round(e, one);
+    return turnsOf(one).length;
+  };
+  assert.equal(await turnsAfter(byHand[0], 'window.txt'), 2);
+  assert.equal(await turnsAfter(byHand[1], 'door.txt'), 3);
 }));
 
 test('an engine stopped in the middle of a round leaves the rest to the next one, which starts nothing twice', withEnv(ON_TRIAL, async (e) => {

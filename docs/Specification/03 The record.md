@@ -647,3 +647,20 @@ A line says `by` only when a person filed the card, and it holds no agent. What 
 | `cuts` | the entries that joined it, each with `what` and `why` |
 
 **The line of an act** in the history holds `id`, `n`, `person`, `machine`, `at`, `act`, `words` and `by`. An agent stands there as `agent`. A few facts that a command asks of the past stand under `of`; the list is in `lib/record/domain/lines.mjs`. `work` says that a worker made the edit with its report. What an act did to the board stands in the files of its write.
+
+### 3.8 Who reacts to what stands
+
+This holds for the record that holds only what stands now. Only the tests can make such a board so far (13).
+The watch, the hub that writes to the lead's thread and the engine each keep, on their own machine, what they have told or handled, and compare it with what stands. None of them reads what came since a place in the past, so a break of any length costs nothing: what still stands is told or handled once, what ended meanwhile never is, and what ended and came back is told again.
+
+| Who | What it keeps | Where |
+|---|---|---|
+| the watch | the keys of what it printed and what stands still | `local/watch.json` |
+| the hub, for the lead's thread | the keys of what it sent there and what stands still | `local/lead-thread-sent.json` |
+| the engine | what stood when a worker's turn started: `tip`, the target's commit, and `stood`, for each card the names of what its worker could learn | `met` of the agent |
+| the engine, for a finding nobody could reproduce | the same, when the report was handed in | the card's report |
+
+- **A key of the watch and the hub says what stands and since when**, never the number of an act: a shared board gives the acts that waited on a machine new numbers. A red gate keeps for that `since_at`, when its unbroken run of red began.
+- **A name the engine compares** is an answer with its question, the last act that changed a card's criteria or why (`editId`), a card it waits on with how that ended, and for a finding nobody could reproduce also the text of a requirement, a rule and a probe. The landings that came are the commits the target holds and `tip` does not.
+- **A shared board is looked at first**, before anything is told or handled: by the engine at the start of each round, by the watch once a minute, and by the command that names a lead thread. While the remote is away, the machine goes on with what it holds and asks again a minute later.
+- **Two machines keep their own**: each tells its own lead what stands, and none knows what the other told.
