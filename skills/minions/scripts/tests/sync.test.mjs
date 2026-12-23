@@ -107,7 +107,7 @@ test('two clones that wrote one file differently stop the sync loudly with the f
   const why = `two clones wrote ${file} differently`;
   assert.match(two.m.ok(['next']), new RegExp(`^record unsynced since ${since}: ${why} +→ .*sync$`, 'm'));
   assert.match(two.m.ok(['owner']), new RegExp(`^the record stands unsynced since ${since}: ${why}`, 'm'));
-  assert.equal(two.m.json(['owner']).unsynced.since, since);
+  assert.equal(two.m.owner().unsynced.since, since);
   const { unsynced } = two.m.state().board;
   assert.deepEqual(unsynced, { since, why, file, at: unsynced.at });
   assert.match(two.m.run(['sync']).all, /sync stopped/);
@@ -123,7 +123,7 @@ test('a sync that cannot reach the remote stands unsynced until one goes through
   fs.renameSync(origin + '.away', origin);
   assert.match(one.m.ok(['sync']), /pushed to origin$/m);
   assert.doesNotMatch(one.m.ok(['next']), /unsynced/);
-  assert.equal(one.m.json(['owner']).unsynced, null);
+  assert.equal(one.m.owner().unsynced, null);
 }));
 
 test('a git failure the sync did not expect stops it as unsynced, says what git said, and the next sync goes through', withEnv({ git: false }, (e) => {

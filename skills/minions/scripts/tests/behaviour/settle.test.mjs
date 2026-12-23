@@ -52,7 +52,7 @@ test("the engine raises no agent for what waits for whoever leads the board: eac
   const fourth = Number(e.ok(['add', 'fourth idea', '--kind', 'idea', '--result', 'record', '--plain', 'You would keep your place.']).match(/^(\d+) /m)[1]);
   tick(e);
   assert.deepEqual(matters(e), [], 'an idea with a plain line goes to the owner, not to the lead');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '3'], ['idea', String(fourth)]]);
+  assert.deepEqual(e.owner().waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '3'], ['idea', String(fourth)]]);
 }));
 
 test('without a lead runner the engine raises no call: next lists each thing as a move of the console; a question to the owner about it takes the move away, and his answer brings it back to be acted on; gate counts the tick all along', withEnv({}, (e) => {
@@ -66,7 +66,7 @@ test('without a lead runner the engine raises no call: next lists each thing as 
   assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: String(screen) })]);
   assert.deepEqual(move(), [], 'written up for the owner: no move of the console');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1']);
+  assert.deepEqual(e.owner().waiting.map((w) => w.label), ['Q1']);
   assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
   e.ok(['answer', 'Q1', 'yes, it does', '--words', 'yes, it does']);
   assert.deepEqual(move(), [`card ${screen}: the owner answered Q1 "yes, it does"; when that does not tick it, file a card for what he says is missing, and the tick waits until that card is done`, `card ${screen} waits for the owner's tick on 1 criterion: settle it, or write it up for the owner`], 'his answer is acted on');

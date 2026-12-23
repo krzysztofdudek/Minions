@@ -156,7 +156,7 @@ test('with deliver pr an area with an open pull request takes a new batch standi
   assert.doesNotMatch(e.ok(['next']), /^on the owner:/m, 'a pull request still in care waits on nobody\'s yes');
   const owner = e.ok(['owner']);
   assert.match(owner, new RegExp(`^1 pull request to merge, holding 1 area:\\n- B1 \\(card ${a}\\) · area pages · https://forge\\.example/pull/1   → .*land B1 once it is merged$`, 'm'));
-  const oj = e.json(['owner']).merges;
+  const oj = e.owner().merges;
   assert.deepEqual([oj.count, oj.areas], [1, ['pages']]);
   assert.deepEqual(e.state().merges.batches.map((x) => [x.batch, x.url, x.area]), [['B1', 'https://forge.example/pull/1', 'pages']]);
 

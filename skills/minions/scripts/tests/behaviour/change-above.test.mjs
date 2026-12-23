@@ -175,7 +175,7 @@ test('a change above that only his words apply is on For you under its name C<n>
   e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet', '--words', 'nie sprzedajemy']);
   e.ok(['prune', 'lift', 'X1', '--why', 'the shop sells credit notes after all']);
   e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.']);
-  const waiting = () => e.json(['owner']).waiting;
+  const waiting = () => e.owner().waiting;
 
   const c1 = waiting().find((x) => x.name === 'C1');
   assert.equal(c1.kind, 'change');
@@ -191,7 +191,7 @@ test('a change above that only his words apply is on For you under its name C<n>
 
   e.ok(['later', 'C1', '--words', 'później']);
   assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'put off: it leaves the list until then');
-  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), ['C1']);
+  assert.deepEqual(e.owner().later.map((x) => x.label), ['C1']);
   e.ok(['later', 'C1', '--back', '--words', 'wracam']);
   assert.ok(waiting().find((x) => x.name === 'C1'), 'brought back: it is on the list again');
 

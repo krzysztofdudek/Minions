@@ -54,12 +54,10 @@ test('`ask` records a question to the owner with each part as a field of its own
       assert.ok(out.includes(said), `${said}\nis not in\n${out}`);
     }
   }
-  const json = e.json(['owner']).waiting.find((w) => w.label === 'Q1').parts;
-  for (const k of ['short', 'context', 'details', 'weight', 'stands', 'stands_short', 'meanwhile', 'without', 'by', 'permanent']) assert.deepEqual(json[k], q[k], k);
-  assert.equal(json.question, q.text);
-  assert.deepEqual(json.options.map((o) => [o.choice, o.leads, o.preview]), q.options.map((o) => [o.choice, o.leads, o.preview]));
-  assert.deepEqual([json.recommend, json.because], [1, q.options[0].recommended]);
-  assert.deepEqual(json.look, [{ exhibit: `${card}/shot.png` }, { url: q.links[0] }]);
+  const json = e.json(['owner']).waits.find((w) => w.item === 'Q1').shown;
+  for (const k of ['short', 'text', 'context', 'details', 'weight', 'stands', 'stands_short', 'meanwhile', 'without', 'by', 'permanent', 'links']) assert.deepEqual(json[k], q[k], k);
+  assert.deepEqual(json.options.map((o) => [o.choice, o.leads, o.recommended, o.preview]), q.options.map((o) => [o.choice, o.leads, o.recommended ?? null, o.preview ?? null]));
+  assert.deepEqual(json.files.map((f) => [f.name, f.type]), [['shot.png', 'image/png']]);
   assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: Invoice colour$/m);
   assert.deepEqual(e.json(['show', 'Q2']).parts.details, q.details);
 }));

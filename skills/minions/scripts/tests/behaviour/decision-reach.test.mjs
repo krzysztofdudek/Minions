@@ -96,7 +96,7 @@ test("a rule without the owner's words is refused to the lead, a session and an 
   const alone = e.run(['change', 'apply', 'C5']);
   assert.equal(alone.code, 1, alone.all);
   assert.match(alone.err, /C5 is the owner's: it changes a rule, which only his words change/);
-  const told = e.json(['owner']).waiting.find((x) => x.name === 'C5').told.join(' ');
+  const told = e.owner().waiting.find((x) => x.name === 'C5').told.join(' ');
   assert.match(told, /A change to a rule you set, with your words: "nazwa pliku"/);
   assert.match(told, /It would say instead: reviews name the line/);
   e.ok(['change', 'apply', 'C5', '--words', 'tak, z linią']);
