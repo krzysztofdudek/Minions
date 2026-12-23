@@ -18,7 +18,7 @@ import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
 import { keepWords, takeWords } from './gaps.mjs';
 import { landedDebt, landedFlags } from './flags.mjs';
-import { newProofs, keepProofs, followedProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
+import { newProofs, keepProofs, movedProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -308,13 +308,11 @@ export class Board {
     keepTally(this, e, FREE_BACKS);
     keepProofs(this, e, from);
     const follows = this.bringing.size > 0 && MOVES_LEAVES.has(e.do);
-    if (follows) {
-      followAll(this, e);
-      followedProofs(this, e);
-    }
+    if (follows) followAll(this, e);
     const turned = (TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size > 0 && turnChanges(this, e);
     if (turned && this.bringing.size) followAll(this, e);
     if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);
+    if (MOVES_LEAVES.has(e.do)) movedProofs(this, e, turned);
     settleProofs(this, e);
     keepCuts(this, e);
     if (this.letOut.size || this.commitsLetOut.size) keepWords(this, e, TURNS.has(e.do) || PROVES.has(e.do));
@@ -3909,6 +3907,7 @@ const HANDLERS = {
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.redTest = e.red_test ?? null;
+    card.passed = null;
     card.seen = e.seen ?? null;
     card.beyond = !!e.beyond;
     card.argues = e.argues ?? null;
@@ -3956,7 +3955,10 @@ const HANDLERS = {
       c.brings = namedLeaves(set.brings, c.brings ?? []);
       b.bringing.add(c.id);
     }
-    if ('red_test' in set) c.redTest = set.red_test ?? null;
+    if ('red_test' in set) {
+      c.redTest = set.red_test ?? null;
+      c.passed = null;
+    }
     if (old && !sameText(old, textOf(c))) {
       c.reread = null;
       settleWay(b, c.id, e, { cause: e.change ? 'apply' : 'edit', by: e.change ?? null }, old);
@@ -4411,7 +4413,10 @@ const HANDLERS = {
     const at = b.leafAt(c, e.criterion);
     const from = at ? null : c.whence?.[e.criterion];
     if (from?.point) from.point.named = tests;
-    else if (from && tests) c.redTest = { ...c.redTest, check: tests.check, tests: tests.tests };
+    else if (from && tests) {
+      if (c.redTest?.check !== tests.check) c.passed = null;
+      c.redTest = { ...c.redTest, check: tests.check, tests: tests.tests };
+    }
     const on = at ? at.req : c;
     const index = at ? at.index : e.criterion;
     on.named ??= {};

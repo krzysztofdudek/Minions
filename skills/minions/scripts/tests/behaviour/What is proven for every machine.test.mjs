@@ -139,3 +139,44 @@ test('a run that says again what the one before it said changes the file of its 
   const changed = [...changesBetween(once, writeBoard(board).shared).keys()];
   assert.deepEqual(changed.filter((name) => PROVEN.test(name) || name.startsWith('cards/')), ['checks/no name/slow.json']);
 }));
+
+// a requirement met by one result of a check, with an open defect that another result of it shows; the check ran on this machine only
+function mendedOnce(e) {
+  const lists = script(e, 'lists.mjs', "import fs from 'node:fs';\nconsole.log(`passed the list opens\\n${fs.readFileSync('app.txt', 'utf8').trim() === 'mended' ? 'passed' : 'failed'} the list closes`);\n");
+  commitFile(e.dir, 'app.txt', 'broken\n', 'the app');
+  e.board('a shop', ['--check', 'fast=exit 0', '--check', `slow=${script(e, 'ok.mjs', '')}`]);
+  e.ok(['set', 'checks.slow.outcomes', `command ${lists}`, '--words', 'yes']);
+  const req = e.leaf('the list works', '[run:slow] it works');
+  e.ok(['probe', String(req), '--test', 'the list opens', '--criterion', '1']);
+  e.ok(['run', 'slow']);
+  e.ok(['add', '--kind', 'defect', '--under', `${req}.1`, '--test', 'the list closes', '--again', '--words', 'mend it']);
+  const state = (text) => {
+    commitFile(e.dir, 'app.txt', `${text}\n`, text);
+    e.ok(['run', 'slow']);
+    const board = boardOf(actsIn(e));
+    board.ownerActs = [];
+    return board;
+  };
+  return { req, state };
+}
+
+test('while an open defect is shown by a result that passes on the target, a machine that never ran the check reads its criterion as met, and what it writes of the requirement takes nothing away', withEnv({}, (e) => {
+  const { req, state } = mendedOnce(e);
+  const met = (board) => readings(board).find(([no]) => no === req)[1].map((x) => x.met);
+  assert.deepEqual(met(boardOf(actsIn(e))), [false]);
+  const here = state('mended');
+  const { id } = [...here.cards.values()].find((card) => card.no === req);
+  const { id: defect, passed } = [...here.cards.values()].find((card) => card.kind === 'defect');
+  assert.equal(passed.commit, here.runs.get([...here.runs.keys()].at(-1)).commit);
+  const edit = (card, set) => ({ do: 'card.edit', card, by: 'owner', words: 'yes', set });
+  const acts = [edit(id, { plain: 'It lists, please.' }), edit(defect, { why: 'seen twice' }), edit(id, { rank: 7 })];
+  acts.forEach((act, i) => {
+    const [there, again] = [elsewhere(here), writtenAndRead(here)];
+    for (const board of [there, again]) board.more([{ id: `garret.${i + 1}`, n: here.n + 1, at: here.at, ...structuredClone(act) }]);
+    assert.deepEqual(met(there), [true]);
+    assert.deepEqual(readings(there), readings(again));
+    assert.deepEqual([...changesBetween(writeBoard(again).shared, writeBoard(there).shared).keys()], []);
+  });
+  const broken = state('broken');
+  assert.deepEqual([broken, elsewhere(broken)].map(met), [[false], [false]]);
+}));
