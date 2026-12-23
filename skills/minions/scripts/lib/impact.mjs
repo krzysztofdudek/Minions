@@ -192,7 +192,7 @@ function ofChange(ctx, ch, read) {
 }
 
 // what the argument names: a card or requirement by number, a change by C<n>, then a commit of the repository the record holds, then a file
-export function impactOf(ctx, raw, { repo = null } = {}) {
+function impactOf(ctx, raw, { repo = null } = {}) {
   const b = ctx.board();
   const read = cardPlaces(ctx, RECORD);
   const text = String(raw ?? '').trim();

@@ -123,8 +123,10 @@ export const budgetOfOne = (e) => {
 export const openQuestions = (e) => e.json(['list', 'questions']).questions.filter((q) => !q.answered).map((q) => q.label);
 export const coming = (e) => e.json(['board']).next.map((x) => [x.kind, x.label, x.waits]);
 export const started = (e) => of(e, 'agent.start').map((a) => a.role);
-export function serveUntilUrl(e, extra = []) {
-  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
+// the hub of this test's machine, with this board under its patterns, once it says its address
+export function hubUntilUrl(e) {
+  e.ok(['hub', 'find', 'add', e.dir]);
+  const child = track(spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.dir, env: e.env() }));
   child.said = '';
   child.stderr.on('data', (d) => {
     child.said += d;
@@ -136,7 +138,7 @@ export function serveUntilUrl(e, extra = []) {
       child.said += d;
       if (/^http:\/\/\S+\n/m.test(out)) resolve(child);
     });
-    child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
+    child.on('close', (code) => reject(new Error(`the hub ended with ${code}: ${out}`)));
   });
 }
 export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;

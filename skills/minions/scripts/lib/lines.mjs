@@ -433,10 +433,9 @@ const whereOf = (plan) => plan.targets.map((t) => `${t.repo ? `${t.repo} ` : ''}
 const fileRow = (f, ranges) => `  ${f.repo ? `${f.repo}: ` : ''}${f.file}: ${rangesText(ranges, 6)}`;
 const countOf = (ranges) => ranges.reduce((n, [x, y]) => n + y - x + 1, 0);
 
-export function briefCodeLines(ctx, r, dl, reads = true) {
+export function briefCodeLines(ctx, r, dl) {
   const head = `requirement ${r.no} · ${cut(r.title, 80)}`;
   const cmd = ctx.cmd(`impact ${r.no} --lines`);
-  if (!reads) return [`${head}: its lines: ${cmd}`];
   const x = readNow(ctx, r, dl);
   if (!x) return [`${head}: the map gave no answer here: ${cmd}`];
   if (!x.plan.landed) return [`${head}: no line comes from it: no card under it has landed`];
