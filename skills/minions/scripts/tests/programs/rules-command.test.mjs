@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script } from '../board.mjs';
 
 const context = (e) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
 const ruleNos = (text) => [...text.matchAll(/^- D(\d+) \(/gm)].map((m) => Number(m[1]));
@@ -8,13 +8,13 @@ const ruleLines = (text) => text.split('\n').filter((l) => /^- D\d+ \(/.test(l))
 
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
+  e.board('the goal of the board', ['--check', `fast=${chk}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
 function tree(e) {
-  e.ok(['add', 'seed of x', '--c', 'works', '--tag', 'feature:x', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
-  e.ok(['add', 'seed of y', '--c', 'works', '--tag', 'feature:y', '--words', 'w']);
+  e.card('seed of x', 'works', ['--tag', 'feature:x', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
+  e.card('seed of y', 'works', ['--tag', 'feature:y', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'ecom under x']);
@@ -56,10 +56,10 @@ test('the rules printed for a card equal those in the worker brief of that card,
   e.ok(['decide', 'every card names what it changed', '--scope', 'all', '--words', 'his word']);
   e.ok(['decide', 'the lead checks ecom pages', '--scope', 'lead', '--scope', 'tag:ecom-template:1.0.0', '--words', 'his word']);
   e.ok(['decide', 'views rule', '--scope', 'area:views', '--words', 'his word']);
-  e.ok(['add', 'a page of the ecom template', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
-  e.ok(['dispatch', '3']);
+  const page = String(e.card('a page of the ecom template', 'works', ['--tag', 'ecom-template:1.0.0', '--words', 'w']));
+  e.ok(['dispatch', page]);
   const brief = e.ok(['brief', 'B1']);
-  const card = e.ok(['rules', '3']);
+  const card = e.ok(['rules', page]);
   assert.deepEqual(ruleNos(brief), [5, 1, 2, 3]);
   assert.deepEqual(ruleLines(card), ruleLines(brief));
   const branch = e.ok(['rules', 'tag:ecom-template:1.0.0']);

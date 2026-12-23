@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, parts } from './helpers.mjs';
+import { withEnv, script, parts } from '../board.mjs';
 
 const NOT_PROOF = 'not proof: it creates, closes and changes nothing; the lead or the owner decides';
 
@@ -37,19 +37,21 @@ function asked(e) {
   return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
 }
 
-const sifts = (e) => e.events().filter((x) => x.do === 'sift');
+const sifts = (e) => e.json(['stats']).sift?.calls ?? 0;
+const shownSift = (e, q) => e.thing(q).sifted ?? [];
+const questions = (e) => e.json(['list', 'questions', '--all']).questions.length;
 
 function board(e, cmd) {
-  e.ok(['init', 'the goal', '--words', 'go']);
+  e.board('the goal');
   if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
   e.ok(['decide', 'every release goes out on a Monday', '--scope', 'all', '--words', 'wydania w poniedziałki']);
-  e.ok(['add', 'invoices add up', '--c', '[see] the total adds up', '--words', 'make it']);
+  return e.card('invoices add up', '[see] the total adds up', ['--words', 'make it']);
 }
 
 test('owner and show Q print the reading under each waiting question, the ones that are his and hard to undo first, and stats counts them per reading', withEnv({}, (e) => {
-  board(e, script(e, 'model.cjs', MODEL));
+  const card = board(e, script(e, 'model.cjs', MODEL));
   e.ok(['ask', '--scope', 'once', '[easy] show the total on the receipt?', ...parts({ meanwhile: 'go on as planned' })]);
-  e.ok(['ask', '[tech] which library for the totals?', ...parts({ blocks: '1' })]);
+  e.ok(['ask', '[tech] which library for the totals?', ...parts({ blocks: String(card) })]);
   e.ok(['ask', '--scope', 'once', '[hard] publish the release notes now?', ...parts({ meanwhile: 'go on as planned' })]);
   e.ok(['ask', '--scope', 'once', '[again] the total on the receipt as well?', ...parts({ meanwhile: 'go on as planned' })]);
   let owner = e.ok(['owner']);
@@ -85,7 +87,7 @@ test('with no decision model, with one that gives no answer, and for a question 
   board(e, null);
   const off = e.ok(['ask', '--scope', 'once', '[hard] publish now?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.equal(off.trim(), 'Q1 asked to the owner: holds nothing; meanwhile: go on as planned · the owner\'s sentence that lets it: "go on with what you recommend"');
-  assert.equal(sifts(e).length, 0);
+  assert.equal(sifts(e), 0);
   assert.doesNotMatch(e.ok(['owner']), /sifted/);
   assert.doesNotMatch(e.ok(['show', 'Q1']), /sifted/);
   assert.doesNotMatch(e.ok(['stats']), /questions read/);
@@ -95,20 +97,14 @@ test('with no decision model, with one that gives no answer, and for a question 
   assert.match(lead, /^Q2 asked to the lead: holds nothing; meanwhile: main\nsifted, Q2, read for the owner: an agent could decide this · technical: a choice of how to build, test or repair \(/);
   const outside = e.ok(['ask', '[hard] may we publish?', '--to', 'outside', '--who', 'the shop', '--default', 'we wait']);
   assert.equal(outside.trim(), 'Q3 asked to someone outside (the shop): holds nothing; meanwhile: we wait');
-  assert.deepEqual(sifts(e).map((x) => x.on), [e.events().find((x) => x.do === 'question' && x.no === 2).id], 'a question to the lead is read as one to the owner is; one to someone outside is not');
+  assert.deepEqual([sifts(e), ...['Q1', 'Q2', 'Q3'].map((q) => shownSift(e, q).length)], [1, 0, 1, 0], 'a question to the lead is read as one to the owner is; one to someone outside is not');
 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
-  const before = e.events().length;
+  const before = [sifts(e), questions(e)];
   const failed = e.ok(['ask', '--scope', 'once', '[hard] publish today?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.equal(failed.trim(), 'Q4 asked to the owner: holds nothing; meanwhile: go on as planned · the owner\'s sentence that lets it: "go on with what you recommend"');
-  const added = e.events().slice(before);
-  assert.deepEqual(added.map((x) => x.do), ['question', 'sift'], 'the question and its own sift event, nothing else');
-  assert.equal(added[1].task, 'question');
-  assert.equal(added[1].failed, 'the command ended with 3: the gateway is off');
+  assert.deepEqual([sifts(e) - before[0], questions(e) - before[1]], [1, 1], 'the question and its own sift event, nothing else');
+  assert.equal(e.json(['stats']).sift.tasks.question.failed, 1);
   assert.doesNotMatch(e.ok(['owner']), /sifted/);
   assert.match(e.ok(['show', 'Q4']), /^ {2}the decision model gave no answer: the command ended with 3: the gateway is off · /m);
 }));
-
-// MODEL, and it reads a part as one a stranger could not follow when that part holds [murky]
-const STRANGER = MODEL.replace('const answers = {};', "const answers = {};\nfor (const id of Object.keys(req.questions).filter((k) => k.startsWith('clear_'))) plan[id] = req.questions[id].instructions.includes('[murky]') ? ['no', 0.9] : ['yes', 0.9];");
-const murky = (more = {}) => parts({ meanwhile: 'go on as planned', context: 'It works the way [murky] said.', because: 'it is what [murky] does', ...more });

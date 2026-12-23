@@ -2,14 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE, yesterday } from './helpers.mjs';
-import { dirLock, OWNERLESS_MS } from '../lib/util.mjs';
-
-const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+import { withEnv, script, commitFile, tmpDir, wtOf } from '../board.mjs';
+import { dirLock, OWNERLESS_MS } from '../../lib/util.mjs';
 
 test('the worker of an open batch edits none of its cards; on an accepted card only the console or the owner removes or changes a judged criterion', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'page', '--c', '[run] it builds', '--c', '[see] it reads well', '--area', 'p', '--words', 'make the page']);
+  e.board('the goal');
+  e.matter('page', ['--c', '[run] it builds', '--c', '[see] it reads well', '--area', 'p', '--words', 'make the page']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const own = e.run(['edit', '1', '--title', 'a smaller page'], { cwd: wt });
   assert.equal(own.code, 1);
@@ -28,18 +26,18 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   e.ok(['edit', '1', '--class', 'critical']);
   assert.equal(e.json(['show', '1']).class, 'critical');
   e.ok(['edit', '1', '--replace-c', '[see] it reads well', '--words', 'only the reading matters']);
-  assert.equal(e.events().filter((x) => x.do === 'card.edit').pop().by, 'owner');
-  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea of an agent']);
+  assert.ok(e.json(['owner']).words.some((w) => w.words === 'only the reading matters'));
+  e.ok(['add', '--plain', 'The owner would lose time.', '--result', 'record', 'an idea of an agent']);
   e.ok(['edit', '2', '--kind', 'defect', '--c', '[see] x']);
   e.ok(['drop', '2', '--why', 'not needed']);
   assert.equal(e.json(['show', '2']).column, 'dropped');
 }));
 
 test('fine clears a protection change; it is an act of the console', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
+  e.board('the goal');
   commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\n', 'tests');
-  e.ok(['add', 'trim the tests', '--c', '[see] fine', '--area', 't', '--words', 'trim']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const trim = e.card('trim the tests', '[see] fine', ['--area', 't', '--words', 'trim']);
+  const wt = wtOf(e.ok(['dispatch', String(trim)]));
   commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(e.ok(['health']), /^protection changes: 1/m);
@@ -202,9 +200,9 @@ test('a lock whose owner file cannot be read at its release is left marked relea
 });
 
 test('a refusal with no single command that sets it right says what to do with a do: line', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'page', '--c', '[see] ok', '--area', 'p', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.board('the goal');
+  const page = e.card('page', '[see] ok', ['--area', 'p', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(page)]));
   fs.writeFileSync(path.join(wt, 'loose.txt'), 'x');
   const r = e.run(['report', 'B1', '--done', 'all', '--root', e.dir], { cwd: wt });
   assert.match(r.err, /^do: commit them in .*, then minions report B1 --done all --root /m);
@@ -212,15 +210,15 @@ test('a refusal with no single command that sets it right says what to do with a
 }));
 
 test('an act of the owner needs words with a letter or a digit; the board lists acts in his name for the day, and nothing marks them seen', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  const r = e.run(['add', 'x', '--words', '...']);
+  e.board('the goal');
+  const r = e.run(['add', 'x', '--result', 'record', '--words', '...']);
   assert.equal(r.code, 1);
   assert.match(r.err, /--words holds no letter or digit/);
-  e.ok(['add', 'a card', '--words', '1']);
+  e.matter('a card', ['--words', '1']);
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
   assert.equal(e.run(['seen', '--words', 'seen it']).code, 2);
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
-  yesterday(e);
+  e.clock.shift(86400000);
   assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'), 'a new day starts the list again');
 }));
