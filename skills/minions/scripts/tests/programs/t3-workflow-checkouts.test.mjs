@@ -338,7 +338,7 @@ test('t3-workflow: a worker whose wrapper a restart ended and whose thread T3 no
   fs.writeFileSync(path.join(t.state, `gone-${thread.replace(/^workflow:/, '')}`), '');
   await drive(e, () => recorded(e, 'agent.start').length >= 2, 'a new agent');
   assert.deepEqual(recorded(e, 'agent.resume'), []);
-  assert.deepEqual(sent(t), [], 'no thread was sent a message');
+  assert.deepEqual(t.calls().filter((c) => c[0] === 'thread' && c[1] === 'send'), [], 'no thread was sent a message');
   assert.equal(recorded(e, 'agent.end')[0].state, 'lost');
   assert.deepEqual(recorded(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1, 2], 'a new agent');
   assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 2);
@@ -366,7 +366,7 @@ test('t3-workflow: a worker whose thread T3 no longer has when its question is a
   assert.match(e.ok(['_engine', '--once']), /A1 worker w1: T3 no longer has its thread\n.*A\d+ worker w1 started on B1/);
   assert.deepEqual(recorded(e, 'agent.gone').map((x) => x.agent), [workersRaised(e)[0].id]);
   assert.deepEqual(recorded(e, 'agent.resume'), []);
-  assert.deepEqual(sent(t), [], 'no thread was sent a message');
+  assert.deepEqual(t.calls().filter((c) => c[0] === 'thread' && c[1] === 'send'), [], 'no thread was sent a message');
   assert.equal(workersRaised(e).length, 2, 'a new worker, on an attempt a question does not use up');
   await settle(e);
 }));

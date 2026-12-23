@@ -84,7 +84,7 @@ test('stop: the board reads stopping while an agent asked to stop still works, a
   assert.equal(e.state().board.stop.state, 'stopping');
   const wt = e.json(['show', 'B1']).worktree;
   assert.match(e.run(['runs'], { cwd: wt }).err, /^minions: The board's agents are being stopped\. Stop at your next safe point/m, 'an agent hears it from the tool on its next call');
-  assert.doesNotMatch(e.run(['runs']).err, /stopping the board's agents/, 'the owner does not');
+  assert.doesNotMatch(e.run(['runs']).err, /The board's agents are being stopped/, 'the owner does not');
   e.ok(['stop', '--hard', '--words', 'now']);
   await until('the agent is stopped', () => !pidAlive(a1.pid), 20000);
 }));
