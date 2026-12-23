@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, commitFile, script, wtOf } from '../board.mjs';
+import { withEnv, git, commitFile, script, wtOf, codeOf } from '../board.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { leafEntries, firstWorked } from '../../lib/shipping.mjs';
@@ -406,6 +406,55 @@ test('a result from a checkout that lacks a revert the board knows proves nothin
   commit(e, 'export-2.txt');
   both();
   assert.deepEqual(reads(), [true, true], 'the result at the target is heard after the one from behind');
+}));
+
+// a batch sent back for one finding that a text alone describes, and a review of that finding which calls it wrong
+for (const [about, whose] of [[true, 'the card'], [false, 'no card']]) {
+  test(`a review that judged only a finding about ${whose} is no look at the work, and the look that found it meets nothing`, withEnv({}, (e) => {
+    board(e);
+    const req = leaf(e, 'the list exports', '[see] a file comes out');
+    const no = card(e, `${req}.1`);
+    owner(e, 'edit', String(no), '--class', 'critical');
+    const wt = wtOf(e.ok(['dispatch', String(no)]));
+    commitFile(wt, 'export.txt', 'x\n', 'the export');
+    assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /waits for a review/);
+    const judge = (out, verdict) => {
+      const label = out.match(/^(V\d+) open/m)[1];
+      return e.run(['verdict', label, '-', '--code', codeOf(out)], { cwd: wt, input: JSON.stringify(verdict) }).all;
+    };
+    const finding = { title: 'the file is empty', plain: 'The file is empty.', why: 'it holds no line', blocks: true, ...(about ? { about: no } : {}), breaks: { card: no, quote: 'a file comes out' }, done: ['[see] it holds lines'] };
+    assert.match(judge(e.ok(['review', 'B1']), { findings: [finding], covered: 'all' }), /^V1 changes: B1 back/m);
+    assert.match(judge(e.ok(['review', 'B1', '--finding', 'V1.1', '--why', 'it holds one']), { says: 'wrong', because: 'the file holds a line' }), /^V2 judged V1\.1 wrong/m);
+    e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+    if (e.thing('B1').state !== 'landed') e.ok(['land', 'B1']);
+    assert.deepEqual(met(e, req), [false]);
+    see(e, req);
+    assert.deepEqual(met(e, req), [true]);
+  }));
+}
+
+test('a verdict that comes after the landing is a look at what landed, and its blocker holds that look until it is done', withEnv({}, (e) => {
+  board(e);
+  const req = leaf(e, 'the list exports', '[see] a file comes out');
+  const no = card(e, `${req}.1`);
+  owner(e, 'edit', String(no), '--class', 'critical');
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, 'export.txt', 'x\n', 'the export');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const out = e.ok(['review', 'B1']);
+  owner(e, 'edit', String(no), '--class', 'routine');
+  e.ok(['land', 'B1']);
+  owner(e, 'edit', String(no), '--class', 'critical');
+  assert.deepEqual(met(e, req), [false]);
+  const finding = { title: 'the file is empty', plain: 'The file is empty.', why: 'it holds no line', blocks: true, about: no, breaks: { card: no, quote: 'a file comes out' }, done: ['[see] it holds lines'] };
+  const said = e.run(['verdict', 'V1', '-', '--code', codeOf(out)], { cwd: e.dir, input: JSON.stringify({ findings: [finding], covered: 'all' }) }).all;
+  assert.match(said, /^V1 findings: B1 landed before this verdict/m);
+  assert.deepEqual(met(e, req), [false]);
+  const [blocker] = e.json(['list', 'findings']).findings;
+  owner(e, 'accept', String(blocker.no));
+  e.ok(['done', String(blocker.no), '--note', 'it holds lines']);
+  see(e, blocker.no);
+  assert.deepEqual(met(e, req), [true]);
 }));
 
 test('naming the product anew takes nothing from what was proven before, however many runs came since', withEnv({}, (e) => {

@@ -23,7 +23,7 @@ test('a sentence a batch adds to the product description reaches the reviewer as
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- B1: new sentence in the product description \(README\.md\): Minions also mails you\.$/m);
-  assert.match(brief, /A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way/);
+  assert.match(brief, /A new sentence of the product description, or a new command that shows a defect on a card this batch does not carry, is judged the same way/);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
 }));
 
@@ -37,7 +37,7 @@ test('a standing check a batch files for a card it does not carry reaches the re
   e.ok(['review', 'B1']);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
-  assert.match(brief, /^- B1: new standing check P1 guards card 2, which this batch does not carry: node \{probes\}\/t\/f\.mjs$/m);
+  assert.match(brief, /^- B1: new command P1 shows a defect on card 2, which this batch does not carry: node \{probes\}\/t\/f\.mjs$/m);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
 }));
 
@@ -51,7 +51,7 @@ test('a batch that adds neither a sentence to the product description nor a stan
   const brief = e.ok(['brief', 'V1']);
   assert.doesNotMatch(brief, /Changes to what protects/);
   assert.doesNotMatch(brief, /new sentence in the product description/);
-  assert.doesNotMatch(brief, /new standing check/);
+  assert.doesNotMatch(brief, /new command P/);
 }));
 
 test('a standing check a batch files for a card it does not carry reaches the debt review when the batch lands without a review', withEnv({}, (e) => {
@@ -65,5 +65,5 @@ test('a standing check a batch files for a card it does not carry reaches the de
   const fail = probeScript(e, 'f.mjs', 'process.exit(1)\n');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ breaks: { card: 1, quote: 'y' }, plain: PLAIN, title: 'the page jumps', kind: 'defect', area: 'a', probe: fail }] }) });
   e.ok(['review', '--debt']);
-  assert.match(e.ok(['brief', 'V1']), /new standing check P1 guards card 2, which this batch does not carry/);
+  assert.match(e.ok(['brief', 'V1']), /new command P1 shows a defect on card 2, which this batch does not carry/);
 }));

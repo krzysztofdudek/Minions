@@ -370,10 +370,10 @@ export function carryProof(b, from, to, c) {
   b.proofs.touched.add(to.id);
 }
 
-// a verdict is kept with the batches it judged and with the cards it was asked to look at
+// A verdict is kept with the batches it judged and with the cards it was asked to look at. One on a single finding says nothing of the work.
 function keepVerdict(b, e) {
   const r = b.reviews.get(e.review);
-  if (!r) return;
+  if (!r || r.finding) return;
   const v = { kind_: 'review', id: r.id, no: r.no, kind: r.kind, batch: r.batch, reviewer: r.reviewer, n: r.n, tip: b.proofs.tips.get(b.repoKey(r.repo)) ?? null, verdict: { verdict: r.verdict.verdict, n: r.verdict.n, at: r.verdict.at, findings: r.verdict.findings.filter((f) => f.confirmed) } };
   const put = (list) => [...list.filter((x) => x.id !== v.id), v].sort((x, y) => x.n - y.n);
   for (const id of r.kind === 'batch' ? [r.batch] : r.covered) {
