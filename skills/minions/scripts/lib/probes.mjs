@@ -179,7 +179,8 @@ const TOOL_FILE = /^minions(?:\.(?:mjs|cjs|js|cmd))?$/i;
 
 // The recording command of the tool (any command but the reads) that a probe command runs against the board the probe belongs to, or null. With --root or --record it runs against the board that names; with neither, against the board of the folder the probe runs in, which is the probe's own board: a check's own board never wins there.
 export function recordingOnBoard(root, cmd, cwd = process.cwd()) {
-  for (const words of shellCommands(cmd)) {
+  for (const line of shellCommands(cmd)) {
+    const words = line.map((w) => w.split('{root}').join(root));
     const inner = innerCommands(words).map((x) => recordingOnBoard(root, x, cwd)).find(Boolean);
     if (inner) return inner;
     const at = words.findIndex((w) => TOOL_FILE.test(w.split(/[\\/]/).pop()));

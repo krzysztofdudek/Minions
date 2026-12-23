@@ -4881,6 +4881,7 @@ const HANDLERS = {
   seen() {},
   fine(b, e) {
     if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
+    const p = b.probes.get(e.ref);
     for (const d of b.flagDoubts(e.ref)) {
       const said = `the ${e.by === 'owner' ? 'owner' : 'lead'} said the change is fine`;
       if (d.entry.state === 'open') closeEntry(d.entry, { ...e, note: said }, null);

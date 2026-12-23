@@ -37,7 +37,7 @@ test('a standing check a batch files for a card it does not carry reaches the re
   e.ok(['review', 'B1']);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
-  assert.match(brief, /^- B1: new command P1 shows a defect on card 2, which this batch does not carry: node \{probes\}\/t\/f\.mjs$/m);
+  assert.match(brief, /^- B1: new command P1 shows a defect on card 2, which this batch does not carry: node -e "import\('data:/m);
   assert.match(brief, /"flags": \[\{"flag": "B1", "clear": "<why it is right>"\}\]/);
 }));
 
