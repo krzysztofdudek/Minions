@@ -6,7 +6,6 @@ import { withEnv, script, git, commitFile, wtOf, explainFailure } from '../board
 import { makeDriver } from '../../lib/hub.mjs';
 import { engineDriver } from '../../lib/engine.mjs';
 import { followCi, pushesHere } from '../../lib/pushes.mjs';
-import { writerId } from '../../lib/store.mjs';
 import { dirLock } from '../../lib/util.mjs';
 import { libCtx } from '../engine-kit.mjs';
 import { setup } from '../engine-tree-kit.mjs';
@@ -198,8 +197,8 @@ test('engine off: on a shared board the machine that recorded the newest landing
   assert.equal(pushesHere(ctx, null), true);
   Object.defineProperty(b, 'mode', { value: 'shared' });
   assert.equal(pushesHere(ctx, null), true, 'this machine recorded the landing');
-  const mine = writerId(e.dir);
   const landing = b.events.findLast((x) => x.do === 'batch.land');
+  const [mine] = landing.id.split('.');
   b.apply({ ...landing, do: 'push', state: 'pushed', remote: 'origin', branch: 'next', n: b.n + 1, id: `${mine === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa'}.1` });
   assert.equal(pushesHere(ctx, null), false, 'another machine pushed since');
 }));
