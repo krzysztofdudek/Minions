@@ -103,7 +103,7 @@ test('with a decision model on, a question to the owner or to the lead is filed 
   assert.deepEqual(asked(e).map((r) => Object.keys(r.questions).filter((k) => !k.startsWith('clear_'))), [[]], 'the one call asks about the parts a stranger reads, and a question to the lead makes none');
 }));
 
-test('nothing decided in the owner\'s place is written up or listed: an answer of the lead takes no write-up, and the list takes no period', withEnv({}, (e) => {
+test('nothing decided in place of the owner is written up or listed: an answer of the lead takes no write-up, and the list takes no period', withEnv({}, (e) => {
   const card = String(board(e, script(e, 'model.cjs', MODEL)));
   e.ok(['ask', 'which branch?', '--to', 'lead', '--blocks', card]);
   for (const flag of ['--about', '--decided', '--means']) assert.equal(e.run(['answer', 'Q1', 'main', flag, 'The totals show on the receipt.']).code, 2, flag);
