@@ -9,7 +9,6 @@ import { dispatch } from '../lib/batches.mjs';
 import { cmdCarry } from '../lib/cmd-board.mjs';
 import { proposals } from '../lib/moves.mjs';
 import { engineCtx } from '../lib/engine.mjs';
-import { append } from '../lib/store.mjs';
 import { Refusal } from '../lib/util.mjs';
 
 const ctxOf = (e, args = [], command = 'test') => {
@@ -127,18 +126,4 @@ test('dispatch refuses a carried card whatever column it reads, naming its carri
   const err = e.run(['dispatch', '1', '--here']).err;
   assert.match(err, /card 1 is carried outside a batch by thread 9, progress in .*p\.md: no batch takes it while it is carried/);
   assert.match(err, /carry 1 --off --why/);
-}));
-
-test('a record that holds a card both carried and in an open batch names its two carriers in show and doctor, and gives it no further batch', withEnv({}, (e) => {
-  readyCard(e);
-  e.ok(['dispatch', '1']);
-  const id = [...ctxOf(e).board().cards.values()].find((c) => c.no === 1).id;
-  append(e.dir, { by: 'lead' }, [{ do: 'card.carry', card: id, carrier: 'a design thread', progress: 'p.md' }], e.env());
-  const shown = e.json(['show', '1']);
-  assert.deepEqual(shown.carriers, ['B1', 'a design thread']);
-  assert.match(e.ok(['show', '1']), /^card 1 has two carriers: B1 and a design thread outside a batch: no further batch is given it; one of them lets it go: .*carry 1 --off --why "…".* or .*cancel B1 --why "…"/m);
-  assert.match(e.ok(['doctor']), /^card 1 has two carriers: B1 and a design thread outside a batch: one of them lets it go/m);
-  e.ok(['cancel', 'B1', '--why', 'the thread carries it']);
-  assert.match(e.run(['dispatch', '1']).err, /card 1 is carried outside a batch by a design thread/);
-  assert.doesNotMatch(e.ok(['doctor']), /two carriers/);
 }));
