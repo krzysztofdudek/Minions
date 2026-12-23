@@ -91,6 +91,7 @@ Two batches opened on one card, in two clones that had not seen each other, are 
 The card follows the first, or the one that landed.
 `next` shows `card 12 is in B3 and B4 at once, opened in two places: neither lands until one is cancelled → minions cancel B4 --why "…"`, or, when one landed, `…: B3 brought it to the target already, so B4 cannot land: cancel it`.
 Landing the open one is refused and its report ends `B4 reported, held: …`; cancelling it settles the conflict.
+The same holds for two cards the engines of two clones filed for the same criteria (11.1, step 2e): a batch opened on the card that is then dropped as the later one does not land, `next` shows `cards 7 and 1008 name the same criteria, filed in two places: …, so B1001 cannot land: cancel it`, and when that batch had landed already, a batch open on the first card is held instead.
 
 ### 3.4 Event types
 
