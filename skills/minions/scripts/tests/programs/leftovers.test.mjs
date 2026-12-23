@@ -142,7 +142,8 @@ test('leftovers: a cancelled batch whose card landed in another batch goes on th
   const env = { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...(docker ? { PATH: docker.PATH } : {}) };
   const out = e.ok(['_engine', '--once'], { env });
   assert.match(out, new RegExp(`${AT}leftovers of ended work: removed 1 checkout, 1 branch`, 'm'), out);
-  assert.doesNotMatch(out, /kept/, 'nothing of it stays');
+  assert.doesNotMatch(out, / stays|· kept /, 'nothing of it stays');
+  assert.match(out, /kept under refs\/keep\/[0-9a-f]{16}/, 'and the pass names where its commit is');
   assert.ok(!fs.existsSync(b1.worktree), 'the checkout is removed');
   assert.ok(!branchesOf(e).includes(b1.branch), 'and its branch');
   assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/keep/').split('\n').includes(made), 'its commit stays under a reference of the record');
@@ -165,7 +166,8 @@ test('leftovers: a landed batch whose checkout holds a commit made after its rep
   const env = { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...(docker ? { PATH: docker.PATH } : {}) };
   const out = e.ok(['_engine', '--once'], { env });
   assert.match(out, new RegExp(`${AT}leftovers of ended work: removed 1 checkout, 1 branch`, 'm'), out);
-  assert.doesNotMatch(out, /kept/, 'nothing of it stays');
+  assert.doesNotMatch(out, / stays|· kept /, 'nothing of it stays');
+  assert.match(out, /kept under refs\/keep\/[0-9a-f]{16}/, 'and the pass names where its commit is');
   assert.ok(!fs.existsSync(b1.worktree), 'the checkout is removed');
   assert.ok(!branchesOf(e).includes(b1.branch), 'and its branch');
   assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/keep/').split('\n').includes(late), 'its commit stays under a reference of the record');
