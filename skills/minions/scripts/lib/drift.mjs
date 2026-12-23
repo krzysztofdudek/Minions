@@ -26,7 +26,7 @@ export function driftOf(b, review) {
   const entries = b.reviewEntries(review.id, 'drift');
   return driftEntries(review).map((d, i) => {
     const x = entries.find((y) => y.entry === i + 1);
-    if (x) return { question: d.question, entry: x, became: became(b, x) };
+    if (x) return { question: d.question, entry: x, call: x.call, became: became(b, x) };
     const q = [...b.questions.values()].find((y) => y.review === review.id && y.text === d.question);
     return { question: d.question, entry: null, call: null, became: q ? askedText(b, q) : 'not recorded' };
   });

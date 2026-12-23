@@ -11,6 +11,7 @@ import { oneRef } from './refs.mjs';
 import { candidatesOf, candidateCriteria } from './candidates.mjs';
 import { targetOf } from './batches.mjs';
 import { placesOf } from './places.mjs';
+import { changedSinceAgreed } from './state.mjs';
 import { nearestRequirements } from './door.mjs';
 import { unreadText } from './history.mjs';
 import { treeIndex } from './tree.mjs';
@@ -431,6 +432,43 @@ export function strangerStreak(b, key) {
 }
 
 const yesOf = (a) => (a ? (a.choice === 'yes' ? a.p ?? 1 : 1 - (a.p ?? 1)) : null);
+// Readings of whose a question is are made no longer. Those an older record holds still set the order of what waits: hard to undo first,
+// also for the other questions of the same matter.
+const OLD_KINDS = ['product', 'scope', 'outward', 'protection', 'resources', 'taste', 'conflict', 'meaning', 'authority'];
+const pointed = (a, at) => (a && a.choice !== 'none' && (a.p ?? 1) >= at ? a.choice : null);
+
+function oldReading(b, q) {
+  const e = b.siftsOn(q.id).filter((x) => x.task === 'question' && !x.failed).at(-1);
+  if (!e) return null;
+  if (cardsAbout(b, q).some((c) => c.kind === 'requirement' && c.mark !== 'dropped' && (!c.accepted || changedSinceAgreed(c)))) return { kind: 'agreement', hard: true, same: null };
+  const a = e.answers ?? {};
+  const kind = a.kind?.choice;
+  if (!OLD_KINDS.includes(kind)) return null;
+  const gives = kind === 'authority';
+  if (!gives && (yesOf(a.differ) ?? 1) < 0.5) return null;
+  if (pointed(a.rule, 0.7) ?? pointed(a.prior, 0.6)) return null;
+  const same = pointed(a.same, 0.6);
+  const before = same ? b.findLabel?.(parseLabel(same)) : null;
+  if (before?.answer && !before.answer.rewritten && before.answer.n < e.n) return null;
+  return { kind, hard: gives || (yesOf(a.undo) ?? 0) < 0.5, same: before?.id ?? null };
+}
+
+export function hardFirst(b, qs) {
+  const read = new Map(qs.map((q) => [q.id, { q, r: oldReading(b, q) }]).filter(([, x]) => x.r));
+  const up = new Map([...read.keys()].map((id) => [id, id]));
+  const top = (id) => (up.get(id) === id ? id : top(up.get(id)));
+  const byCard = new Map();
+  for (const [id, { q, r }] of read) {
+    if (r.same && read.has(r.same)) up.set(top(id), top(r.same));
+    if (!q.card) continue;
+    const k = `${q.card}|${r.kind}`;
+    if (byCard.has(k)) up.set(top(id), top(byCard.get(k)));
+    else byCard.set(k, id);
+  }
+  const hard = new Set([...read].filter(([, x]) => x.r.hard).map(([id]) => top(id)));
+  return new Set([...read.keys()].filter((id) => hard.has(top(id))));
+}
+
 
 const tokenWords = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'token' : 'tokens'}`;
 

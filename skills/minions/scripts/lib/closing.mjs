@@ -47,7 +47,7 @@ const STANDING = {
   }),
 };
 // the kinds that are never put away, dropped or brought back: each ends by a command of its own
-const ENDS_ITS_OWN_WAY = ['batch', 'run', 'probe', 'review', 'decision', 'question', 'agent', 'duty'];
+const ENDS_ITS_OWN_WAY = ['batch', 'run', 'probe', 'review', 'decision', 'question', 'agent', 'lead', 'duty'];
 for (const kind of Object.keys(KINDS)) if (!(kind in STANDING) && !ENDS_ITS_OWN_WAY.includes(kind)) throw new Error(`nobody says who may put away, drop or bring back a ${kind}: name it in closing.mjs`);
 
 const standings = (b) => new Map(Object.entries(STANDING).flatMap(([kind, of]) => of(b).map((x) => [`${kind} ${x.id}`, x])));

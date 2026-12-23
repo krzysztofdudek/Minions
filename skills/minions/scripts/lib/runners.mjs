@@ -477,7 +477,7 @@ function leftWork(b, a) {
     const x = b.batches.get(a.ref);
     return !!x && (x.looks.some((l) => l.n > a.n) || x.reports.some((r) => r.n > a.n) || (x.pr?.n ?? 0) > a.n || !b.isOpenBatch(x));
   }
-  return false;
+  return b.leads.get(a.ref)?.state === 'closed';
 }
 
 function remoteGone(ctx, a) {

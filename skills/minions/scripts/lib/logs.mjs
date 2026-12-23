@@ -77,13 +77,14 @@ function distil(text) {
   return lines.length ? `${lines.join('\n')}\n` : '';
 }
 
-// an agent is still asked for its thread while its batch or review is open, and for its checkout until the sweep is done with it
+// an agent is still asked for its thread while its batch, review or lead is open, and for its checkout until the sweep is done with it
 function stillNeeded(root, b, a, text) {
   const batch = b.batches.get(a.ref);
   const review = b.reviews.get(a.ref);
-  if (batch ? b.isOpenBatch(batch) : review && b.isOpenReview(review)) return true;
+  const lead = b.leads.get(a.ref);
+  if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : lead?.state === 'open') return true;
   // the checkout of a repository the board no longer names is one no sweep can reach
-  const repo = (batch ?? review)?.repo;
+  const repo = (batch ?? review ?? lead)?.repo;
   const aroundBoard = b.sameRepo(repo, null) && samePath(topLevel(root) ?? '', root);
   if (repo && !aroundBoard && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
   return !a.checkout && /"(threadId|runId)":"/.test(text) && !/"minions":"checkout"[^\n]*"state":"(removed|none)"/.test(text);

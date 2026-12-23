@@ -801,7 +801,7 @@ minions quote context <system>:<key>#<lines>…
 
 #### `sift`
 
-Console, or a session beside the board. Asks the decision model, when the owner turned it on. At the door it reads by itself each card against the requirement it hangs under (`accept`, `dispatch`, the engine, `gate`, and again after an `edit` of a card it read), and that reading alone holds work: a card read beyond or against its requirement at `sift.beyond` or more stays out of work until it is mended. On an agent's question to him it reads by itself `yours and hard to undo`, `yours and easy to undo` or `an agent could decide this`, with why. Its other answers are never proof: they create, close, move and change nothing, and the lead or the owner acts on them with the commands they already have. With the model off the command is refused and prints how to turn it on.
+Console, or a session beside the board. Asks the decision model, when the owner turned it on. At the door it reads by itself each card against the requirement it hangs under (`accept`, `dispatch`, the engine, `gate`, and again after an `edit` of a card it read), and that reading alone holds work: a card read beyond or against its requirement at `sift.beyond` or more stays out of work until it is mended. On a question to him it reads by itself how the question is written, as a stranger reads it. Its other answers are never proof: they create, close, move and change nothing, and the lead or the owner acts on them with the commands they already have. With the model off the command is refused and prints how to turn it on.
 
 ```
 minions sift <requirement>
