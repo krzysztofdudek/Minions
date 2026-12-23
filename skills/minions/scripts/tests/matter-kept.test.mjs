@@ -70,3 +70,11 @@ test('product work that went in without the owner\'s words becomes a matter only
   assert.equal(card(e, 1).column, 'ready');
 }));
 
+
+test('a matter the lead filed waits also on a replay without its mark: no open intake lets one in', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  e.ok(['add', 'a note of prices', ...NOTE]);
+  const events = e.events();
+  assert.equal(fold(events).find('card', 1).accepted, null);
+  assert.equal(fold(events.map(({ matter, ...x }) => x)).find('card', 1).accepted, null);
+}));
