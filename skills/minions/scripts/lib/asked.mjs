@@ -1,5 +1,5 @@
 import { aboutOf, cardsHeld, meanwhileOf, wentOnWith } from './about.mjs';
-import { plainProblem, jargonProblem } from './plain.mjs';
+import { jargonProblem } from './plain.mjs';
 import { overLimits } from './question-form.mjs';
 import { hasWords } from './util.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
@@ -38,46 +38,54 @@ function jargonParts(p) {
   return found;
 }
 
-export function partsProblem(p, { waits: asksWaits = true } = {}) {
+// Every fault of the parts at once, each part named once, so that one rewrite settles them all. `found` are those of the file they came
+// in; a part that does not stand there is not told again as missing.
+export function partsProblem(p, { waits: asksWaits = true, found = [], strict = true } = {}) {
+  const faults = [...found];
+  const unread = new Set(found.map((f) => f.part));
+  const say = (part, problem) => faults.push({ part, problem });
+  const lacks = (part, problem) => { if (!unread.has(part)) say(part, problem); };
+  faults.push(...overLimits(p));
+  if (strict) wholeParts(p, asksWaits, say, lacks);
+  if (!faults.length) return null;
+  const parts = new Map();
+  for (const f of faults) parts.set(f.part, [...(parts.get(f.part) ?? []), f.problem]);
+  const [[part, problems], ...rest] = [...parts].map(([name, list]) => [name, list]);
+  return { part, problem: [problems.join(', and '), ...rest.map(([name, list]) => `${name} does not stand: ${list.join(', and ')}`)].join('; ') };
+}
+
+function wholeParts(p, asksWaits, say, lacks) {
+  for (const j of jargonParts(p)) say(j.part, j.problem);
+  const wordless = (part, t) => { if (t && !hasWords(t)) say(part, 'it holds no letter or digit'); };
   const text = String(p.text ?? '').trim();
-  const say = (part, problem) => ({ part, problem });
-  const over = overLimits(p);
-  if (over.length) return say('the length of its parts', over.join('; '));
-  const jargon = jargonParts(p);
-  if (jargon.length) return say(jargon[0].part, [jargon[0].problem, ...jargon.slice(1).map((j) => `${j.part} does not stand: ${j.problem}`)].join('; '));
-  if (!text) return say('the question', 'it is missing');
-  const q = plainProblem(text);
-  if (q) return say('the question', q);
-  if (!text.endsWith('?')) return say('the question', 'it does not end with a question mark: ask one thing, as a question');
-  if ((text.match(/\?/g) ?? []).length > 1) return say('the question', 'it holds two questions: ask one at a time');
-  if (p.context == null || !String(p.context).trim()) return say('the context', 'it is missing: say what he needs to know to answer');
-  if (!hasWords(p.context)) return say('the context', 'it holds no letter or digit');
+  if (!text) lacks('the question', 'it is missing');
+  else {
+    wordless('the question', text);
+    if (!text.endsWith('?')) say('the question', 'it does not end with a question mark: ask one thing, as a question');
+    else if ((text.match(/\?/g) ?? []).length > 1) say('the question', 'it holds two questions: ask one at a time');
+  }
+  if (p.context == null || !String(p.context).trim()) lacks('the context', 'it is missing: say what he needs to know to answer');
+  else wordless('the context', p.context);
   const options = p.options ?? [];
-  if (options.length < 2) return say('the number of options', `there ${options.length === 1 ? 'is one' : `are ${options.length}`}: give two to four`);
-  if (options.length > 4) return say('the number of options', `there are ${options.length}: give two to four`);
+  if (options.length < 2) lacks('the number of options', `there ${options.length === 1 ? 'is one' : `are ${options.length}`}: give two to four`);
   for (const [i, o] of options.entries()) {
-    if (!o.choice) return say(`option ${i + 1}`, 'it has no choice before =>');
-    const pc = plainProblem(o.choice);
-    if (pc) return say(`option ${i + 1}`, pc);
-    if (!o.leads) return say(`option ${i + 1}`, 'it does not say what it leads to: write "<choice> => <what it leads to>"');
-    const pl = plainProblem(o.leads);
-    if (pl) return say(`option ${i + 1}`, pl);
+    const at = `option ${i + 1}`;
+    if (!o.choice) lacks(at, 'it has no choice before =>');
+    else wordless(at, o.choice);
+    if (!o.leads) lacks(at, 'it does not say what it leads to: write "<choice> => <what it leads to>"');
+    else wordless(at, o.leads);
   }
-  if (p.recommend == null || p.recommend === '') return say('the recommendation', 'it is missing: --recommend <n> names the option you advise');
-  const r = Number(p.recommend);
-  if (!Number.isInteger(r) || r < 1 || r > options.length) return say('the recommendation', `it is ${p.recommend}: name an option from 1 to ${options.length}`);
-  if (p.because == null || !String(p.because).trim()) return say('the reason', 'it is missing: --because says why you advise that option');
-  const bc = plainProblem(p.because);
-  if (bc) return say('the reason', bc);
-  if (!asksWaits) return null;
+  const names = (n) => Number.isInteger(n) && n >= 1 && n <= options.length;
+  if (p.recommend == null || p.recommend === '') lacks('the recommendation', 'it is missing: --recommend <n> names the option you advise');
+  else if (!names(Number(p.recommend))) say('the recommendation', `it is ${p.recommend}: name an option from 1 to ${options.length}`);
+  if (p.because == null || !String(p.because).trim()) {
+    if (p.recommend != null && p.recommend !== '') lacks('the reason', 'it is missing: --because says why you advise that option');
+  } else wordless('the reason', p.because);
+  if (!asksWaits) return;
   const waits = waitsOf(p);
-  if (!waits.length) return say('what happens meanwhile', 'it is not said: give --blocks <cards or references> or --tag <tag>, or --nothing-waits, or --meanwhile <n> with --allowed-by');
-  if (waits.length > 1) return say('what happens meanwhile', 'it is said more than once: the work goes on with --meanwhile <n>, or its cards wait, or it is about no card and nothing waits');
-  if (p.meanwhile != null) {
-    const m = Number(p.meanwhile);
-    if (!Number.isInteger(m) || m < 1 || m > options.length) return say('what happens meanwhile', `--meanwhile is ${p.meanwhile}: name an option from 1 to ${options.length}`);
-  }
-  return null;
+  if (!waits.length) say('what happens meanwhile', 'it is not said: give --blocks <cards or references> or --tag <tag>, or --nothing-waits, or --meanwhile <n> with --allowed-by');
+  else if (waits.length > 1) say('what happens meanwhile', 'it is said more than once: the work goes on with --meanwhile <n>, or its cards wait, or it is about no card and nothing waits');
+  else if (p.meanwhile != null && !names(Number(p.meanwhile))) say('what happens meanwhile', `--meanwhile is ${p.meanwhile}: name an option from 1 to ${options.length}`);
 }
 
 export function partsComplete(q) {

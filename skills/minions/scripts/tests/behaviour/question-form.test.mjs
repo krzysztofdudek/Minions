@@ -73,11 +73,11 @@ test('a question file that does not stand, or gives a part the command line give
     assert.notEqual(r.code, 0);
     assert.match(r.all, pattern);
   };
-  refused({ ...full(), colour: 'x' }, [], /"colour": there is no such part.*Its form/);
-  refused({ ...full(), weight: 7, by: '2090-01-31' }, [], /"weight".*"by": a moment still to come, with its hour/);
-  refused({ ...full(), weight: 0 }, [], /"stands_short": only with a "weight" of 1 to 3/);
-  refused(full(), ['--context', 'x'], /the context: it is in the file and on the command line/);
-  refused('{"short":"a","short":"b"}', [], /"short": it is given twice/);
+  refused({ ...full(), colour: 'x' }, [], /"colour" does not stand: there is no such part.*The form of the file/);
+  refused({ ...full(), weight: 7, by: '2090-01-31' }, [], /"weight" is 0.*"by" does not stand: it is a moment still to come/);
+  refused({ ...full(), weight: 0 }, [], /what stands still in short does not stand: it goes only with a "weight" of 1 to 3/);
+  refused(full(), ['--context', 'x'], /the context does not stand: it is in the file and on the command line/);
+  refused('{"short":"a","short":"b"}', [], /"short" does not stand: it is given twice/);
 }));
 
 test('A part over its limit is refused with nothing recorded, and the refusal names every such part with its length and its limit: a context over 12,000 characters, technical details over 6,000 or outside 15 to 400 words, an effect of an option over 400, more than 12 pictures, and the limits of the other parts as the specification lists them.', withEnv({ git: false }, (e) => {
@@ -103,7 +103,7 @@ test('A part over its limit is refused with nothing recorded, and the refusal na
   let r;
   assert.equal(e.wrote(() => { r = e.run(ask(e, fileOf(e, 'q.json', q))); }), false);
   assert.notEqual(r.code, 0);
-  for (const said of ['the short name is 46 characters, at most 45', 'the question is 301 characters, at most 300', 'the context is 12001 characters, at most 12000', 'the details are 6001 characters, at most 6000', 'the details are 1 words, from 15 to 400', 'option 1, the choice is 121 characters, at most 120', 'option 1, what it leads to is 401 characters, at most 400', 'the reason is 401 characters, at most 400', 'option 1 has 7 pairs in its preview, at most 6', 'pair 7 of its preview is 80 characters, at most 79', 'the pictures and files are 13, at most 12', 'what stands still is 401 characters, at most 400', 'what stands still in short is 26 characters, at most 25', 'what is done meanwhile is 201 characters, at most 200', 'what happens without an answer is 401 characters, at most 400']) {
+  for (const said of ['it is 46 characters, at most 45', 'the question does not stand: it is 301 characters, at most 300', 'the context does not stand: it is 12001 characters, at most 12000', 'the details does not stand: they are 6001 characters, at most 6000, and they are 1 words, from 15 to 400', 'its choice is 121 characters, at most 120', 'what it leads to is 401 characters, at most 400', 'the reason does not stand: it is 401 characters, at most 400', 'its preview has 7 pairs, at most 6', 'pair 7 of its preview is 80 characters, at most 79', 'they are 13, at most 12', 'what stands still does not stand: it is 401 characters, at most 400', 'what stands still in short does not stand: it is 26 characters, at most 25', 'what is done meanwhile does not stand: it is 201 characters, at most 200', 'what happens without an answer does not stand: it is 401 characters, at most 400']) {
     assert.ok(r.all.includes(said), `${said}\nis not in\n${r.all}`);
   }
   const fits = full();
@@ -111,4 +111,34 @@ test('A part over its limit is refused with nothing recorded, and the refusal na
   fits.details = Array.from({ length: 400 }, () => 'word').join(' ');
   fits.files = pictures.slice(1);
   e.ok(['ask', '--blocks', String(card), '--file', fileOf(e, 'fits.json', fits)]);
+}));
+
+test('A question with five options and a context over its limit is refused once, with the number of options and the length of the context both named, each with its limit.', withEnv({ git: false }, (e) => {
+  made(e);
+  const q = { ...full(), context: 'z'.repeat(LIMITS.context + 1), weight: 0, by: '2090-02-31T10:00' };
+  q.options = [q.options[0], ...Array.from({ length: 4 }, (_, i) => ({ choice: `way ${i}`, leads: 'it follows' }))];
+  const r = e.run(ask(e, fileOf(e, 'q.json', q)));
+  assert.notEqual(r.code, 0);
+  for (const said of ['there are 5: give two to four', 'it is 12001 characters, at most 12000', 'it goes only with a "weight" of 1 to 3', 'on a day that exists']) assert.ok(r.all.includes(said), `${said}\nis not in\n${r.all}`);
+  assert.equal(r.all.split('the context does not stand').length, 2);
+}));
+
+test('A question, a choice, an effect and an advice exactly at their limits, written in letters with combining marks or in emoji, are recorded.', withEnv({ git: false }, (e) => {
+  made(e);
+  const marked = (n) => 'e\u0301'.repeat(n);
+  const q = full();
+  q.text = `${marked(LIMITS.text - 1)}?`;
+  q.options[0] = { choice: `a${'👨‍👩‍👧'.repeat(LIMITS.choice - 1)}`, leads: marked(LIMITS.leads), recommended: marked(LIMITS.recommended) };
+  e.ok(ask(e, fileOf(e, 'q.json', q)));
+}));
+
+test('A question whose preview holds a pair with a text of one sign, such as a dash or a tick, is recorded and shown with that pair as written.', withEnv({ git: false }, (e) => {
+  made(e);
+  const q = full();
+  q.options[0].preview = [['price', '–'], ['✓', 'print']];
+  q.by = '2090-01-31T10:00';
+  e.ok(ask(e, fileOf(e, 'q.json', q)));
+  const shown = e.ok(['show', 'Q1']);
+  assert.ok(shown.includes('price | –') && shown.includes('✓ | print'), shown);
+  assert.match(shown, /^answer wanted by: 2090-01-31T10:00[+-]\d\d:\d\d$/m);
 }));
