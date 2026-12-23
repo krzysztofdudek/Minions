@@ -61,7 +61,9 @@ function changes(before, after) {
     if (was.state === now.state && !lost) return [];
     const act = was.state === now.state ? 'bring back' : now.state === 'dropped' ? 'drop' : now.state && (!was.state || now.deferred) ? 'put away' : 'bring back';
     const byWords = lost || (act === 'drop' && was.his.length > 0);
-    return [{ ...was, act, byWords, rule: byWords ? 'words' : CLOSING[was.thing]?.[act] ?? 'words' }];
+    // a card that ended says what it is and who filed it once the act has brought it back
+    const whose = { thing: was.thing ?? now.thing, filer: was.filer ?? now.filer };
+    return [{ ...was, ...whose, act, byWords, rule: byWords ? 'words' : CLOSING[whose.thing]?.[act] ?? 'words' }];
   });
 }
 

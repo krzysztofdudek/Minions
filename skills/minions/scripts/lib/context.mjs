@@ -456,7 +456,7 @@ export class Ctx {
     }
     const ent = b.findLabel(p);
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
-    return ent;
+    return b.wholeOf(ent);
   }
 
   inside(dir) {

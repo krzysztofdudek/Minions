@@ -4,10 +4,15 @@ import path from 'node:path';
 import { actsOf } from './record.mjs';
 import { fold } from '../lib/state.mjs';
 import { clashes, firstOf, madeAgain, saidOf } from '../lib/record/domain/clash.mjs';
-import { writeBoard } from '../lib/record/domain/board.mjs';
+import { withWholes, writeBoard } from '../lib/record/domain/board.mjs';
 
 const copied = (acts) => structuredClone(acts);
-const files = (...acts) => writeBoard(fold(copied(acts.flat()))).shared;
+// the shared files of the board these acts give, and those with the whole of each thing that ended, as the history has it
+function stateOf(...acts) {
+  const wholes = new Map();
+  const { shared } = writeBoard(fold(copied(acts.flat())), undefined, wholes);
+  return { files: shared, whole: withWholes(shared, wholes) };
+}
 
 // met(first, second) runs both lists of commands on the board of e as it stands now, each by a writer of another name, and gives { said, onNewest }: what the
 // clashes of the second say, and what is left of them when it is made on the state it meets
@@ -27,9 +32,10 @@ export function twoWriters(e) {
       const others = written('firstone', first, seen.length);
       const given = written('secondin', second, seen.length + others.length);
       const mine = madeAgain(given, fold(copied(seen)), fold(copied([...seen, ...others])));
-      const [was, meant, now, after] = [files(seen), files(seen, given), files(seen, others), files(seen, others, mine)];
+      const states = [stateOf(seen), stateOf(seen, given), stateOf(seen, others), stateOf(seen, others, mine)];
+      const [was, meant, now, after] = states.map(({ whole }) => whole);
       const line = (tip) => ({ tip, person: tip === 'new' ? 'one' : 'nobody', machine: 'attic', at: 'noon' });
-      const versions = (file) => [now, was].map((state, i) => ({ text: state.get(file) ?? null, lines: [line(['new', 'old'][i])] }));
+      const versions = (file) => [states[2], states[0]].map(({ files }, i) => ({ text: files.get(file) ?? null, lines: [line(['new', 'old'][i])] }));
       return {
         said: clashes({ seen: was, meant, now, after, events: mine }).map((clash) => saidOf(clash, firstOf(clash, versions(clash.path)))),
         onNewest: clashes({ seen: now, meant: after, now, after, events: mine }),

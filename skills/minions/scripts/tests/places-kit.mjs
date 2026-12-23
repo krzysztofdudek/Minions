@@ -7,11 +7,12 @@ import { git, markRunnable } from './helpers.mjs';
 // What git can be made unable to read of a repository, and what the places of the work in it then say: the columns of the table of
 // behaviour/places-recorded.test.mjs, whose rows are the ways the work got there.
 
-// git on the PATH answers a call whose words match one of the patterns of `case` with the shell lines given, and every other call as it does
+// git on the PATH answers a call whose words match one of the patterns of `case` with the shell lines given, and every other call as it does. What the board
+// asks of its own record is no reading of the code, so it is answered.
 export function withGit(patterns, lines, act) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'other-git-'));
   const was = process.env.PATH;
-  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/sh\ncase " $* " in\n  ${patterns.map((p) => `*" ${p} "*`).join('|')}) ${lines} ;;\nesac\nexport PATH="$MINIONS_TEST_GIT_PATH"\nexec git "$@"\n`);
+  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/sh\ncase " $* " in\n  *" --git-dir="*"/.minions/record "*) ;;\n  ${patterns.map((p) => `*" ${p} "*`).join('|')}) ${lines} ;;\nesac\nexport PATH="$MINIONS_TEST_GIT_PATH"\nexec git "$@"\n`);
   markRunnable(path.join(dir, 'git'));
   process.env.MINIONS_TEST_GIT_PATH = was;
   process.env.PATH = `${dir}${path.delimiter}${was}`;
