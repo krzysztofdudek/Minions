@@ -6,7 +6,7 @@ const limits = { git: 100, node: 10, docker: 3 };
 const within = { git: 100, node: 10, docker: 3 };
 
 test('a job within its limits of starts and of processor time per file passes', () => {
-  assert.deepEqual(judge({ starts: within, seconds: [['a.test.mjs', 30], ['slow.test.mjs', 90]], jobs: 3, processes: false, limits, slow: { 'slow.test.mjs': 'why' } }), []);
+  assert.deepEqual(judge({ starts: within, seconds: [['a.test.mjs', 30], ['tests/slow.test.mjs', 90]], jobs: 3, processes: false, limits, slow: { 'slow.test.mjs': 'why' } }), []);
 });
 
 test('a job above a limit of starts, or with a file above 30 s of processor time that is not named, is red', () => {
