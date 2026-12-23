@@ -336,7 +336,7 @@ test('the brief of a batch does not tell its worker to report a card waiting whe
   e.ok(['edit', `${one}`, '--after', `${two}`, '--words', 'it waits for the second piece']);
   e.ok(['answer', 'Q1', `it waits for card ${two}`]);
   assert.doesNotMatch(e.ok(['next']), new RegExp(`B1 waits: card ${one} waits for card ${two}`));
-  assert.doesNotMatch(e.ok(['brief', 'B1'], { cwd: wt }), new RegExp(`Card 1 waits for card ${two}`));
+  assert.doesNotMatch(e.ok(['brief', 'B1'], { cwd: wt }), new RegExp(`Card ${one} waits for card ${two}`));
 }));
 
 test('a card whose only wait is a card of its own batch that is already done is not sent back to Ready: reported waiting it is refused, and reported done it lands with that batch', withEnv({}, (e) => {

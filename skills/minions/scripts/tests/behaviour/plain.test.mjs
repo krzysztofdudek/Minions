@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, parts, inlineScript, wtOf } from '../board.mjs';
-import { plainProblem, readsEnglish, ownerReadsEnglish } from '../../lib/plain.mjs';
+import { plainProblem, readsEnglish } from '../../lib/plain.mjs';
 
 const PLAIN = 'Twoje zdjęcia znikają po powrocie do listy, więc ich szukasz od nowa.';
 const tryLine = (r) => r.err.split('\n').find((l) => l.startsWith('try: ') || l.startsWith('do: ')) ?? '';
@@ -113,6 +113,26 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   assert.equal(e.thing('V1').verdict.findings[1].plain, 'Anyone can get in without a password.');
 }));
 
+test("the worker and reviewer briefs say how to write the plain line and quote the owner's words, and neither tells the agent to write to him as to a stranger", withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  const leaf = e.leaf('x', '[see] y', ['--words', HIS]);
+  const x = filedAs(e.ok(['add', '--under', `${leaf}.1`, '--area', 'a', '--words', HIS]));
+  const wt = wtOf(e.ok(['dispatch', x]));
+  const stranger = /Write to (?:the owner|him) as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name\. Not "Keep P12 of card 1482\?" but "A slow invoice test runs on every change: keep it, or only before releases\?"/;
+  const wb = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.match(wb, /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./);
+  assert.doesNotMatch(wb, stranger);
+  assert.match(wb, /"found": \[\{"under": "<requirement>\.<n>", "test": "…", "difficulty": "…"\}, \{"requirement": <n>, "title": "…", "plain": "…"/);
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  const rb = e.ok(['brief', 'V1']);
+  assert.match(rb, /Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./);
+  assert.doesNotMatch(rb, stranger);
+  assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
+}));
+
 test("an idea waiting for the owner carries its plain line to the owner's list and the board", withEnv({ git: false }, (e) => {
   e.board('g', ['--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--result', 'record', '--why', 'cache', '--plain', PLAIN]);
@@ -198,14 +218,12 @@ test('the labels a clone that does not drive the board gives are refused as a nu
 
 test('short English sentences, also with an accented word or a foreign quote, read as English; words English shares with other languages do not make a sentence English', () => {
   for (const said of ['add dark mode toggle to settings page', 'fix login bug on Safari first', 'looks good, go ahead', 'ship it as soon as possible', 'fix the café page layout', 'don’t touch the billing module', 'we are done for today', 'move “Zażółć gęślą jaźń” to the top', 'I deploy it myself', 'Each invoice gets its own number']) assert.equal(readsEnglish(said), true, said);
-  assert.equal(ownerReadsEnglish({ ownerActs: [{ words: 'I deploy it myself', via: 'chat' }] }), true);
   for (const said of ['Bitte macht das schneller fertig', 'das ist gut so, weiter', 'zrob to do jutra', 'dzial IT musi to zatwierdzic', 'my to zrobimy by go nie bylo', 'la page a un bug', 'het is een test of niet', 'vi har brug for at se den', 'Сделай это до завтра', 'zmien napis "Add new card" na polski', 'Zmień napis Add a new card na polski, żeby było jasne']) assert.equal(readsEnglish(said), false, said);
 });
 
 test('a short English sentence made only of words English shares with other languages and of ordinary words reads as English, unless it holds a word of another language', () => {
   for (const said of ['Go for option 2', 'Option 1 is fine', 'I test it on staging', 'Write tests for it', 'I review it on my phone', 'it is on example.com']) {
     assert.equal(readsEnglish(said), true, said);
-    assert.equal(ownerReadsEnglish({ ownerActs: [{ words: said, via: 'chat' }] }), true, said);
   }
   for (const said of ['my to zrobimy by go nie bylo', 'zrob to do jutra', 'dodaj to do listy', 'go na produkcje', 'das ist so', 'het is een test', 'la page a un bug', 'alles so lassen', 'no cambies nada', 'it to przerzuci']) assert.equal(readsEnglish(said), false, said);
 });
