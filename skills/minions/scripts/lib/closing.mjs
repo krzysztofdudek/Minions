@@ -7,23 +7,19 @@ import { Refusal } from './util.mjs';
 //   filer: his words, or the one who filed it; the session that leads the board is refused unless it filed it
 //   lead:  his words, or the session that leads the board
 //   own:   his words, the session that leads the board, or the one who filed it
-export const CLOSING = Object.freeze({
-  requirement: { 'put away': 'words', drop: 'words', 'bring back': 'lead' },
-  promise: { drop: 'words' },
-  matter: { 'put away': 'words', drop: 'words', 'bring back': 'lead' },
-  task: { 'put away': 'words', drop: 'words', 'bring back': 'lead' },
-  card: { 'put away': 'words', drop: 'lead', 'bring back': 'lead' },
-  finding: { 'put away': 'filer', drop: 'filer', 'bring back': 'lead' },
-  'waiting matter': { 'put away': 'filer', drop: 'filer', 'bring back': 'lead' },
-  proposal: { 'put away': 'filer', drop: 'filer', 'bring back': 'lead' },
-  word: { 'put away': 'words', drop: 'words', 'bring back': 'lead' },
-  unaccepted: { 'put away': 'own', drop: 'own', 'bring back': 'lead' },
-  tag: { 'put away': 'lead', 'bring back': 'lead' },
-});
-
-const NAMES = {
-  requirement: 'an agreed requirement', promise: 'what he agreed', matter: 'a matter he ordered', task: 'a task of his own', card: 'an accepted card',
-  finding: 'a finding that waits for him', 'waiting matter': 'a matter that waits for him', proposal: 'a proposal that waits for him', word: 'what he filed himself', unaccepted: 'a card not yet taken in', tag: 'a tag',
+// name: what the thing is called to whoever is refused
+const CLOSING = {
+  requirement: { 'put away': 'words', drop: 'words', 'bring back': 'lead', name: 'an agreed requirement' },
+  promise: { drop: 'words', name: 'what he agreed' },
+  matter: { 'put away': 'words', drop: 'words', 'bring back': 'lead', name: 'a matter he ordered' },
+  task: { 'put away': 'words', drop: 'words', 'bring back': 'lead', name: 'a task of his own' },
+  word: { 'put away': 'words', drop: 'words', 'bring back': 'lead', name: 'what he filed himself' },
+  card: { 'put away': 'words', drop: 'lead', 'bring back': 'lead', name: 'an accepted card' },
+  finding: { 'put away': 'filer', drop: 'filer', 'bring back': 'lead', name: 'a finding that waits for him' },
+  'waiting matter': { 'put away': 'filer', drop: 'filer', 'bring back': 'lead', name: 'a matter that waits for him' },
+  proposal: { 'put away': 'filer', drop: 'filer', 'bring back': 'lead', name: 'a proposal that waits for him' },
+  unaccepted: { 'put away': 'own', drop: 'own', 'bring back': 'lead', name: 'a card not yet taken in' },
+  tag: { 'put away': 'lead', 'bring back': 'lead', name: 'a tag' },
 };
 
 // the entries that can put away, drop or bring back; a pruning that closes a proposal, a landing and a revert stand on his words already
@@ -32,7 +28,6 @@ export const canClose = (e) => CLOSES.has(e.do) || (e.do === 'card.edit' && !!e.
 
 const parked = (b, tag) => [tag, ...b.tagAncestors(tag)].map((t) => b.series.get(t)).filter((s) => s?.state === 'parked');
 const tagHolds = (held) => held.filter((s) => s.parkedBy === 'owner').map((s) => `tag ${s.tag}`);
-const over = (x) => (x ? 'dropped' : null);
 
 // Each kind of thing the board can put away, drop or bring back, with how each of its things stands: state, and the holds his words put on it
 const STANDING = {
@@ -45,10 +40,10 @@ const STANDING = {
     const held = parked(b, tag);
     return { id: tag, name: `the tag ${tag}`, thing: 'tag', filer: null, state: held.length ? 'away' : null, his: tagHolds(held) };
   }),
-  change: (b) => [...b.changes.values()].map((c) => ({ id: c.id, name: `C${c.no}`, thing: hisChange(b, c) ? 'promise' : 'proposal', filer: c.by, state: over(c.dropped), his: [] })),
+  change: (b) => [...b.changes.values()].map((c) => ({ id: c.id, name: `C${c.no}`, thing: hisChange(b, c) ? 'promise' : 'proposal', filer: c.by, state: c.dropped && 'dropped', his: [] })),
   pruning: (b) => [...b.prunings.values()].map((p) => {
     const his = p.change ? hisChange(b, b.changes.get(p.change)) : !p.proposal || !!p.accepted;
-    return { id: p.id, name: p.proposed ? `X${p.no}, proposed by ${p.by},` : `X${p.no}`, thing: his ? 'promise' : 'proposal', filer: p.by, state: over(p.dropped ?? p.lifted), his: [] };
+    return { id: p.id, name: p.proposed ? `X${p.no}, proposed by ${p.by},` : `X${p.no}`, thing: his ? 'promise' : 'proposal', filer: p.by, state: (p.dropped ?? p.lifted) && 'dropped', his: [] };
   }),
 };
 // the kinds that are never put away, dropped or brought back: each ends by a command of its own
@@ -57,24 +52,17 @@ for (const kind of Object.keys(KINDS)) if (!(kind in STANDING) && !ENDS_ITS_OWN_
 
 const standings = (b) => new Map(Object.entries(STANDING).flatMap(([kind, of]) => of(b).map((x) => [`${kind} ${x.id}`, x])));
 
-function actOf(was, now) {
-  // a dropped card that is then deferred is put away, and one that only shows again the put away tag it stands under is brought back
-  if (was.state === now.state) return null;
-  return now.state === 'dropped' ? 'drop' : now.state && (!was.state || now.deferred) ? 'put away' : 'bring back';
-}
-
-// what each act takes: his words once more for whatever they hold where it is, else what the table says, and his words for what it says nothing of
+// What the act did to each thing, and what that takes: his words once more for whatever they hold where it is, else what the table says, and his words
+// for what it says nothing of. A dropped card that is then deferred is put away, and one that only shows again the put away tag it stands under is brought back.
 function changes(before, after) {
-  const out = [];
-  for (const [key, was] of before) {
+  return [...before].flatMap(([key, was]) => {
     const now = after.get(key);
     const lost = was.his.some((h) => !now.his.includes(h));
-    const act = actOf(was, now) ?? (lost ? 'bring back' : null);
-    if (!act) continue;
+    if (was.state === now.state && !lost) return [];
+    const act = was.state === now.state ? 'bring back' : now.state === 'dropped' ? 'drop' : now.state && (!was.state || now.deferred) ? 'put away' : 'bring back';
     const byWords = lost || (act === 'drop' && was.his.length > 0);
-    out.push({ ...was, act, byWords, rule: byWords ? 'words' : CLOSING[was.thing]?.[act] ?? 'words' });
-  }
-  return out;
+    return [{ ...was, act, byWords, rule: byWords ? 'words' : CLOSING[was.thing]?.[act] ?? 'words' }];
+  });
 }
 
 const DOING = { 'put away': 'putting away', drop: 'dropping', 'bring back': 'bringing back' };
@@ -95,7 +83,7 @@ export function judgeClosing(ctx, b, written) {
   }
   const what = said(words);
   ctx.refuseAgent(what);
-  const why = (x) => (x.byWords ? 'his words put it where it is' : `it is ${NAMES[x.thing]}`);
+  const why = (x) => (x.byWords ? 'his words put it where it is' : `it is ${CLOSING[x.thing].name}`);
   const takes = (x) => (x.rule === 'filer' ? `it takes his exact words, or ${x.filer}, who filed it` : 'it needs his exact words');
   const reasons = words.length === 1 ? `${why(words[0])}, so ${takes(words[0])}` : words.map((x) => `${x.name}: ${why(x)}, so ${takes(x)}`).join('; ');
   throw new Refusal(`${what} is the owner's: ${reasons}; nothing is recorded`, ctx.retry(`--words "<the owner's exact words>"`, { drop: ['words', 'by'] }));
