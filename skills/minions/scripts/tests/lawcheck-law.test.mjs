@@ -154,6 +154,7 @@ test('a card is filed after a while', withEnv({}, async (e) => {
   fs.writeFileSync(path.join(e.dir, 'asked.jsonl'), '{}');
   testClock.shift(1000);
   assert.equal(e.json(['show', '1']).title, 'hub');
+  assert.ok(/hub/.test('hub'));
 }));
 `,
   'programs/planted-clean.test.mjs': `import { test } from 'node:test';
@@ -214,6 +215,10 @@ const FAULTS = {
     'takes the kit of the engine': "import { settle } from '../engine-kit.mjs';\nsettle({});",
     'has a check that calls the tool': "import { TOOL } from '../helpers.mjs';\nexport const n = `${TOOL} show 1`;",
     'asks a server': "export const n = () => fetch('http://127.0.0.1:1/');",
+  },
+  'tests-stand-alone': {
+    'calls a subtest': "test('one', async (t) => { await t.test('two', () => {}); });",
+    'calls a test inside a test': "test('one', () => { test('two', () => {}); });",
   },
   'tests-never-wait': {
     'sleeps': "test('one', async () => { await new Promise((r) => setTimeout(r, 50)); });",

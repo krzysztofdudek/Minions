@@ -61,6 +61,19 @@ test('The check that lands the last card of a requirement counts as its proof wh
   assert.equal(column(e, 2), 'delivered', show(e, 2));
 }));
 
+test('the landing of the last card of a requirement is no proof while the check does not list a result named on one of its criteria as passed', withEnv({}, (e) => {
+  board(e);
+  requirement(e, 'invoices add up', 1, '[run] every total adds up', '[run] a total shows cents');
+  e.ok(['probe', '2', '--test', 'totals', '--criterion', '1']);
+  e.ok(['probe', '2', '--test', 'cents', '--criterion', '2']);
+  owner(e, ['add', '--under', '2.1', '--under', '2.2']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'work.txt', 'work\n', 'work');
+  e.ok(['land', '--here', '3', '--since', start]);
+  assert.match(show(e, 2), /1 of 2 met \(not met: 2\)/);
+  assert.notEqual(column(e, 2), 'delivered');
+}));
+
 test('A requirement with no criteria that holds others is delivered when every agreed requirement under it is, and only then, without a tick; one only proposed under it changes nothing; and taking every criterion off a requirement that holds others marks nothing under it as stale.', withEnv({}, (e) => {
   board(e);
   requirement(e, 'invoices', 1, '[run] an old promise of its own');

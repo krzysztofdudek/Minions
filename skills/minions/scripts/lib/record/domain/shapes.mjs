@@ -170,14 +170,11 @@ export const byRepository = (field) => ({
   folder: true,
 });
 
-// The fields of the things of a part that another line of the list writes without them, because they name what only this machine has. A name with a dot is a
-// field inside a field. n says which act made what they belong to: another machine may have made that anew since, and then they say nothing of it.
-const inside = (thing, name) => name.split('.').slice(0, -1).reduce((at, key) => at?.[key], thing);
-const last = (name) => name.split('.').at(-1);
-const madeAt = (thing, name) => inside(thing, name)?.n ?? thing.n ?? null;
+// The fields of the things of a part that another line of the list writes without them, because they name what only this machine has. n says which act
+// made the thing: another machine may have made it anew since, and then they say nothing of it.
 export const ownFields = (names) => ({
   write({ file, place }, map, { spell }) {
-    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.map((name) => [name, inside(thing, name)?.[last(name)], madeAt(thing, name)]).filter(([, value]) => value != null).map(([name, value, n]) => [name, { n, value }]))]);
+    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.filter((name) => thing[name] != null).map((name) => [name, { n: thing.n ?? null, value: thing[name] }]))]);
     return held.filter(([, fields]) => Object.keys(fields).length).map(([key, fields]) => [file, key, spell(fields, [...place, key, 'here'])]);
   },
   read({ file, place }, files, { value, after }) {
@@ -186,7 +183,7 @@ export const ownFields = (names) => ({
       const map = place.reduce((at, key) => at[key], board);
       for (const [key, fields] of held) {
         const thing = map.get(key);
-        for (const [name, { n, value: said }] of thing ? Object.entries(fields) : []) if (inside(thing, name) && madeAt(thing, name) === n) inside(thing, name)[last(name)] = said;
+        for (const [name, { n, value: said }] of thing ? Object.entries(fields) : []) if ((thing.n ?? null) === n) thing[name] = said;
       }
     });
   },

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, makeRepo, withEnv } from '../board.mjs';
+import { eachCase } from '../Cases kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard, workspaces } from '../Shared present kit.mjs';
 
 const HIS_WORDS = /the owner's: it needs his exact words/;
@@ -123,28 +124,26 @@ const MEANWHILE = {
 };
 
 test('what is written while the remote is away stays on that machine alone and goes with its next sync, on the state that others left: it fits, or it is set aside and next names it there', async (t) => {
-  for (const [name, { away, there, aside, holds }] of Object.entries(MEANWHILE)) {
-    await t.test(name, withEnv(ON_TRIAL, (e) => {
-      const { machines: [one, two], there: tip } = sharedBoard(e);
-      one.files('paint the door');
-      const start = tip();
-      one.goesAway();
-      away(one);
-      assert.equal(tip(), start);
-      assert.match(one.ok('next'), /^record: shared, with 1 act that waits on this machine for origin/m);
-      there(two);
-      one.comesBack();
-      const said = one.ok('sync');
-      assert.equal(one.tip(), tip());
-      two.ok('sync');
-      assert.equal(two.tip(), tip());
-      assert.match(said, aside ? /nothing waited here|^set aside/m : /sent 1 act/);
-      for (const text of [said, one.ok('next')]) aside ? assert.match(text, aside) : assert.doesNotMatch(text, /set aside/);
-      assert.doesNotMatch(two.ok('next'), /set aside/, 'only the machine that made the act names it');
-      assert.doesNotMatch(one.ok('next'), /unsynced|waits? on this machine/);
-      holds(one, two, said);
-    }));
-  }
+  await eachCase(Object.entries(MEANWHILE), ({ away, there, aside, holds }) => withEnv(ON_TRIAL, (e) => {
+    const { machines: [one, two], there: tip } = sharedBoard(e);
+    one.files('paint the door');
+    const start = tip();
+    one.goesAway();
+    away(one);
+    assert.equal(tip(), start);
+    assert.match(one.ok('next'), /^record: shared, with 1 act that waits on this machine for origin/m);
+    there(two);
+    one.comesBack();
+    const said = one.ok('sync');
+    assert.equal(one.tip(), tip());
+    two.ok('sync');
+    assert.equal(two.tip(), tip());
+    assert.match(said, aside ? /nothing waited here|^set aside/m : /sent 1 act/);
+    for (const text of [said, one.ok('next')]) aside ? assert.match(text, aside) : assert.doesNotMatch(text, /set aside/);
+    assert.doesNotMatch(two.ok('next'), /set aside/, 'only the machine that made the act names it');
+    assert.doesNotMatch(one.ok('next'), /unsynced|waits? on this machine/);
+    holds(one, two, said);
+  })(t));
 });
 
 test('with the remote away an act that must happen once is refused and leaves nothing, and a matter, a question and an edit are written', withEnv(ON_TRIAL, (e) => {

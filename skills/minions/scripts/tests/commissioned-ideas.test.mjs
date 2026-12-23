@@ -35,19 +35,10 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.match(owner, /You would be told sooner/);
   assert.doesNotMatch(owner, /You would see it fail/);
   assert.equal(e.json(['show', '4']).column, 'ideas');
+  assert.notEqual(e.run(['accept', '4', '--note', 'a fault in landed work']).code, 0, 'with no criterion named nobody takes it in');
+  e.ok(['edit', '4', '--under', '2.1', '--probe', 'exit 1']);
   assert.match(e.ok(['accept', '4', '--note', 'a fault in landed work']), /accepted 4/);
   assert.equal(e.json(['show', '4']).column, 'ready');
   assert.notEqual(e.run(['accept', '6', '--note', 'nobody sent it']).code, 0, 'a task with no source is not the lead\'s');
   assert.equal(e.json(['show', '6']).column, 'ideas');
-}));
-
-test('a task caused by work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ traces: true }, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
-  e.ok(['add', 'the first card works', '--kind', 'requirement', '--from', '1', '--plain', 'The first card works.', '--c', '[see] it works', '--words', 'w']);
-  e.older(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--from', '2', '--words', 'w']);
-  e.older(['add', 'the rest of it', '--caused-by', '3', '--plain', 'You would find the rest sooner.']);
-  assert.equal(e.json(['show', '4']).column, 'ideas');
-  assert.match(e.ok(['accept', '4', '--note', 'it finishes the first card the owner commissioned']), /accepted 4/);
-  assert.equal(e.json(['show', '4']).column, 'ready');
 }));

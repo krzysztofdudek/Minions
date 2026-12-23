@@ -12,7 +12,7 @@
 // A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
 // thing without it, the second writes it into a file of this machine.
 import { BESIDE, BESIDE_A_CARD, LATER, LATER_MERGE, LATER_OF_NOTHING, WAITS } from './beside.mjs';
-import { GREEN_RUN, LAST_RUN, RETIRED, STANDING } from './criteria.mjs';
+import { GREEN_RUN, LAST_RUN, STANDING } from './criteria.mjs';
 import { NAMES } from './labels.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
@@ -40,8 +40,8 @@ export const KINDS = Object.freeze([
   kind('cards', 'cards', numbered({ standing: STANDING }, [], BESIDE_A_CARD), SHARED),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
   kind('batches', 'work', THINGS.batches, OWN),
-  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN, retired: RETIRED }, OF_A_PROBE), SHARED),
-  kind('probes', 'work/probes.json', ownFields([...OF_A_PROBE, 'retired.mended']), OWN),
+  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN }, OF_A_PROBE), SHARED),
+  kind('probes', 'work/probes.json', ownFields(OF_A_PROBE), OWN),
   kind('decisions', 'rules', RULES, SHARED),
   kind('questions', 'questions', QUESTIONS, SHARED),
   kind('duties', 'duties', OWED, SHARED),

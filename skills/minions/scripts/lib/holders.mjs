@@ -178,7 +178,6 @@ export class Holders {
       if (x.kind === 'release') return held('the release');
       if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);
       if (x.kind === 'unbacked') return held(x.why.kind === 'unagreed' ? `the owner, whose yes agrees ${x.why.changes.map((ch) => `C${ch.no}`).join(' ')} with it` : 'the session that leads the board, which puts it under the agreed requirement it builds or keeps, or files the requirement it needs for the owner\'s yes');
-      if (x.kind === 'beyond') return held('the session that leads the board, which edits it to fit its requirement, or brings the change the requirement needs for the owner\'s yes');
       return none('what blocks it');
     });
     if (blocking.length) return this.all(blocking);
