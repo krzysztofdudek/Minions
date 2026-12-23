@@ -4329,7 +4329,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0] });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], exclusive: false, repairs: [] });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], repairs: [] });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -4387,18 +4387,6 @@ const HANDLERS = {
     b.fine.delete(p.id);
     b.cleared.delete(p.id);
     for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.entry.id);
-  },
-  'probe.exclusive'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (p) p.exclusive = !!e.on;
-  },
-  'probe.move'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    p.cmd = e.cmd;
-    const moved = (f) => (f.path === e.from ? { ...f, path: e.to } : f);
-    p.files = p.files.map(moved);
-    p.repairs = p.repairs.map((r) => ({ ...r, files: r.files.map(moved) }));
   },
   'probe.attach'(b, e) {
     const p = b.probes.get(e.probe);
