@@ -96,6 +96,9 @@ export const LIST = {
       'a batch opened on the card that the sync then drops as the later one does not land, and next shows the command that cancels it': 'sync',
       'two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync': 'sync',
     },
+    'programs/Words over a defect outlast its number.test.mjs': {
+      'words over an open defect still hold after the shared board gives the defect its number': 'sync',
+    },
     'programs/copies.test.mjs': {
       'while an engine runs, a write from a copy of minions whose code differs is refused with the engine\'s tool, also at the same version; a copy of the same code and every read pass': 'copy',
       'with no engine running, a write from a copy whose code differs from the last writer\'s is recorded with one warning naming both copies; reads say nothing': 'copy',
