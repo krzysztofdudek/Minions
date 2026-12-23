@@ -13,7 +13,7 @@ test('doctor names a damaged line of an event file, and the fold goes on without
   assert.equal(e.json(['show', '1']).title, 'after it');
 }));
 
-test('a damaged line shows in health, next and the owner\'s list, and a whole record shows none', withEnv({ git: false }, (e) => {
+test("a damaged line shows in health, next and the owner's list, and a whole record shows none", withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   assert.doesNotMatch(e.ok(['health']), /damaged/);
   assert.doesNotMatch(e.ok(['next']), /damaged/);
