@@ -275,7 +275,7 @@ test('a drift entry the lead passes on keeps the option the reviewer names, writ
   const code = codeOf(e.ok(['review', '--debt']));
   inbox(e, 'V1', { findings: [], drift: [{ question: 'Zmieniła się strona logowania, o co nie prosisz: zostawić tę zmianę?', context: 'Ekran logowania dostał nowy układ przy innej pracy.', options: ['zostawić jak jest => nowy układ zostaje', 'cofnąć => ekran wraca do poprzedniego wyglądu'], recommend: 1, because: 'nic się na nim nie zepsuło' }] });
   e.ok(['verdict', 'V1', '--code', code]);
-  const ask = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd.match(/(ask "Zmieniła się.*--because "nic się na nim nie zepsuło" --scope card:1), then minions drift V1 1 --asked <Q>/)[1];
+  const ask = e.state().matters.find((m) => m.kind === 'drift').cmd.match(/(ask "Zmieniła się.*--because "nic się na nim nie zepsuło" --scope card:1), then minions drift V1 1 --asked <Q>/)[1];
   assert.match(ask, /--option "zostawić jak jest => nowy układ zostaje"/);
   assert.match(e.ok(ask.match(/"[^"]*"|\S+/g).map((x) => x.replace(/^"|"$/g, ''))), /^Q1 asked to the owner: /m);
   assert.match(e.ok(['drift', 'V1', '1', '--asked', 'Q1', '--note', 'he sees the screen']), /^V1 drift 1 settled: asked the owner as Q1 · he sees the screen$/m);
@@ -293,7 +293,7 @@ test('the lead settles a drift entry with what became of it: kept by his words, 
   const entry = (question) => ({ question, context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' });
   inbox(e, 'V1', { findings: [], drift: [entry('A page changed: keep it?'), entry('A footer changed: keep it?')] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /^V1 approve: B1 · 2 drift entries to the lead \(V1 drift 1, V1 drift 2\)$/m);
-  const [first] = e.json(['board']).matters.filter((m) => m.kind === 'drift');
+  const [first] = e.state().matters.filter((m) => m.kind === 'drift');
   assert.match(first.line, /^V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?"$/);
   assert.match(first.cmd, /^minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note "<why, one line>" {3}or {3}when he has said it stays: minions drift V1 1 --words "<his exact words>" --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--because "nothing broke" --scope card:1, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/);
   assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);

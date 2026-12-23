@@ -95,10 +95,10 @@ test('whether a call wrote is answered for every board of the test, a clone\'s a
   assert.equal(e.wrote(() => e.board('g', [], { cwd: clone })), true);
   const outside = helper.tmpDir();
   try {
-    assert.throws(() => e.wrote(() => e.run(['board'], { cwd: outside })), /cannot tell what minions board wrote/);
-    assert.throws(() => e.wrote(() => e.run(['--root', outside, 'board'])), /cannot tell what/);
-    await assert.rejects(e.wrote(async () => { await null; e.run(['board'], { cwd: outside }); }), /cannot tell what/);
-    assert.equal(e.run(['board'], { cwd: outside }).code, 1);
+    assert.throws(() => e.wrote(() => e.run(['next'], { cwd: outside })), /cannot tell what minions next wrote/);
+    assert.throws(() => e.wrote(() => e.run(['--root', outside, 'next'])), /cannot tell what/);
+    await assert.rejects(e.wrote(async () => { await null; e.run(['next'], { cwd: outside }); }), /cannot tell what/);
+    assert.equal(e.run(['next'], { cwd: outside }).code, 1);
   } finally {
     fs.rmSync(outside, { recursive: true, force: true });
   }

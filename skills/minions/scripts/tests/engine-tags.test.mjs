@@ -167,7 +167,7 @@ test('the board page reads the engine tags and marks a Ready card outside them',
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
   const outside = numberOf(e.ok(['add', 'after the release', '--c', '[see] ok', '--tag', 'release:0.5.0', '--words', 'w']));
-  const board = e.json(['board']);
+  const board = e.state();
   assert.deepEqual(board.board.engineTags, ['release:0.4.0']);
   assert.equal(board.columns.ready.find((c) => String(c.no) === outside).outside, true);
 }));

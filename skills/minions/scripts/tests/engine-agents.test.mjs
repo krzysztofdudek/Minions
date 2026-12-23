@@ -15,22 +15,18 @@ test('engine: with nothing ready it starts nothing and records nothing; a restar
   const before = e.events().length;
   assert.equal(tick(e), '');
   assert.equal(e.events().length, before);
-  const st = e.json(['board']);
+  const st = e.state();
   assert.equal(st.board.engine.on, true);
-  assert.equal(st.board.engine.idle, true);
   e.ok(['add', '--tag', 'feature:work', 'slow one', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   assert.equal(tick(e), '');
-  assert.equal(e.json(['board']).columns.doing[0].alive, true);
-  assert.equal(e.json(['board']).next.length, 0);
+  assert.equal(e.state().columns.doing[0].alive, true);
+  assert.equal(e.state().next.length, 0);
   go(e, 'B1');
   await settle(e);
   assert.match(tick(e), /A1 ended: done/);
   assert.equal(of(e, 'agent.start').length, 1);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
-  const live = e.json(['board']);
-  assert.equal(live.finished[0].outcome, 'landed');
-  assert.equal(live.landings[0].batch, 'B1');
 }));
 
 test('engine: an agent that runs past its timeout is stopped and recorded as timeout', withEnv({}, async (e) => {

@@ -86,7 +86,7 @@ test('on a generated board of 8,000 things and 25,000 acts each command that onl
   const board = largeBoard(e.dir, git(e.dir, 'rev-parse', 'HEAD').trim());
   assert.ok(board.things >= THINGS && board.acts >= ACTS, `${board.things} things and ${board.acts} acts`);
   const slow = [];
-  for (const command of [['show', `${board.card}`], ['show', `${board.requirement}`], ['next'], ['list'], ['list', 'runs'], ['brief', `B1`], ['health'], ['board'], ['board', '--json'], ['requirements'], ['plan'], ['owner'], ['stats'], ['runs'], ['config']]) {
+  for (const command of [['show', `${board.card}`], ['show', `${board.requirement}`], ['next'], ['list'], ['list', 'runs'], ['brief', `B1`], ['health'], ['today'], ['today', '--json'], ['requirements'], ['owner'], ['stats'], ['runs'], ['config']]) {
     let secs = Infinity;
     // other work on the machine only ever adds time, so a command over the bound is judged by the fastest of three runs
     for (let i = 0; i < 3 && secs >= 5; i++) {

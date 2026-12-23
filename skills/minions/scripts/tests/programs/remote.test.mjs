@@ -77,7 +77,7 @@ function board(e, dir) {
   const card = (title, criteria, flags) => e.card(title, criteria, flags, opts);
   const settle = async () => {
     const end = Date.now() + PATIENCE;
-    while (e.json(['board'], opts).agents.some((a) => a.alive)) {
+    while (e.state(opts).agents.some((a) => a.alive)) {
       if (Date.now() > end) throw new Error('agents still running');
       await new Promise((r) => setTimeout(r, 100));
     }

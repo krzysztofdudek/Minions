@@ -232,7 +232,6 @@ test('with a decision model on, a question to the owner a stranger could not fol
 
   assert.match(e.ok(['stats']), /^questions to the owner read as a stranger would: refused 5 · rewritten after a refusal and filed 1 · filed marked as hard to follow 1$/m);
   assert.deepEqual(e.json(['stats']).sift.strangers, { refused: 5, rewritten: 1, marked: 1 });
-  assert.ok(e.json(['board']).feed.some((f) => new RegExp(`the decision model sifted a question to the owner about card ${card} before it was filed, and read the context, the reason as hard to follow: it was refused`).test(f.text)), 'the board\'s feed tells the refusal');
 }));
 
 test('with a decision model that does not read the parts, a question a stranger could not follow is filed as without the reading', withEnv({}, (e) => {

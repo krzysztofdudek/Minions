@@ -77,28 +77,14 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 - `--from <card>`: keeps the cards that came from that card. Narrows `list cards` only.
 - `--all`: widens the list to what is hidden by default, such as the lifted, dropped and ended prunings and changes, and rulings that reach nobody.
 
-#### `board`
+#### `today`
 
-Anyone. Prints every card by column (ideas, ready, his own, doing, checking, the last ten done, parked, and the requirements with the cards cut from them), or the state as JSON. Use it for the whole picture in text or for a script; `next` gives the moves, `plan` the order.
+Anyone. Prints what changed on the board since the start of today: each card and requirement that is new, reworded, moved, put away or dropped, with the earlier value of what changed. A card going into work or landing is no such change. It records nothing. Read it before you answer the owner about the plan.
 
-`minions board [--json]`
+`minions today [--tag <tag>] [--json]`
 
-- `--json`: prints the state as JSON instead of text.
-
-#### `plan`
-
-Anyone. Prints the outline of the work: cards grouped by tag family, request or area, in the order work would take them. Use it to speak of the same groups and cards the owner sees.
-
-```
-minions plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]
-minions plan --changes [--tag <tag>]
-```
-
-- `--by <level>[,<level>…]`: groups by one tag family, `request` (one group for each outside reference) or `area`. With several, separated by commas, each group is cut again by the next. A name that is no family and no level is refused with the families there are. Without `--by`, the tags with no family are the groups.
-- `--tag <tag>`: keeps the cards that carry the tag, in the outline and in `--changes`.
-- `--done`: lists the done cards; by default each group shows them as one line.
-- `--changes`: prints what changed in the plan since the start of today, each changed row with its marks (reworded, moved, accepted, new, dropped). Takes no `--by` or `--done`.
-- `--json`: prints the outline as data.
+- `--tag <tag>`: keeps the cards that carry the tag.
+- `--json`: prints the same as data.
 
 #### `rules`
 

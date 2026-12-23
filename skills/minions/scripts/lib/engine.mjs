@@ -19,7 +19,7 @@ import { enginePlan } from './live.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
-import { remoteDown, remoteTryDue, budgetUse, budgetReached } from './holds.mjs';
+import { remoteDown, remoteTryDue, budgetReached } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, followCi, followCiThrough, unpushed, pushesHere, pushesWait, recallTries, keepTries } from './pushes.mjs';
 import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciChecksOwed, runCiCheck } from './gates.mjs';
@@ -41,7 +41,7 @@ export const TICK_SECS = 15;
 // how the hub's pass over a board whose engine is off ends while a later pass may find more to do
 export const CARRY_WAITS = 3;
 
-export { budgetUse, budgetReached };
+export { budgetReached };
 
 // The engine folds the whole board many times a round, in its main thread and in each lane. Left to itself, V8 keeps a large
 // nursery for new objects in every thread, lets the garbage of many folds pile up and keeps the heap it grew once it is free

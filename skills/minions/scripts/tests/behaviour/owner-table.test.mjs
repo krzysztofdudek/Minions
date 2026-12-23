@@ -15,7 +15,6 @@ function board(e) {
   return { menu: String(menu), footer: String(footer), header: String(header), dark: String(dark) };
 }
 
-const feed = (e) => e.json(['board']).feed.map((f) => f.text);
 const signed = (e) => e.json(['owner']).words.length;
 test('an agent of the board does no console act, and its refusal names the lead, not the owner', withEnv({}, (e) => {
   const no = board(e);
@@ -47,9 +46,9 @@ test('the session that leads the board files a card with a new tag and drops a p
   }
   const words = signed(e);
   const card = Number(e.ok(tour).match(/^(\d+) /m)[1]);
-  assert.match(feed(e).find((text) => text.includes(` filed ${card}: `)), /^lead filed /);
+  assert.equal(e.state().record.filter((x) => x.do === 'card.add').at(-1).by, 'lead');
   assert.deepEqual([signed(e), e.thing(card).tags], [words, ['onboarding']]);
   e.ok(['prune', 'drop', 'X1', '--why', 'paper stays']);
-  assert.match(feed(e)[0], /^lead prune\.drop\b/);
+  assert.deepEqual(['by', 'do'].map((k) => e.state().record.at(-1)[k]), ['lead', 'prune.drop']);
   assert.equal(signed(e), words);
 }));

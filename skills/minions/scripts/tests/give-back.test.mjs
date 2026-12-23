@@ -14,7 +14,7 @@ test('the agent that filed an owner\'s task hands it back while nobody has taken
   assert.equal(e.json(['show', '1']).column, 'owner');
   assert.match(e.ok(['edit', '1', '--for', 'agents', '--by', 'agentA']), /^1 edited: for · 1 ideas \(waits for the owner: /m);
   assert.equal(e.json(['show', '1']).column, 'ideas');
-  const day = e.json(['board']).intake;
+  const day = e.state().intake;
   assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[1, 'handed', null]]);
   assert.match(e.ok(['owner']), /^the lead's intake of the last day: 1 card given back to the agents \(1\)/m);
   assert.doesNotMatch(e.ok(['next']), /intake of the last day/, 'the daily line is the owner\'s, read in owner, not a list in next');
@@ -27,7 +27,7 @@ test('only the agent that filed it hands an owner\'s task back: another agent is
   assert.match(other.err, /card 1 is the owner's own task, added by agentA: only the agent that added it hands it back to the agents/);
   assert.equal(e.events().filter((x) => x.do === 'card.edit').length, 0);
   assert.equal(e.json(['show', '1']).column, 'owner');
-  assert.equal(e.json(['board']).intake, null);
+  assert.equal(e.state().intake, null);
 }));
 
 test('once the owner has taken it, an agent cannot hand it back; his own words can, and that change is his, so it is not in the day line', withEnv({ git: false }, (e) => {
@@ -39,7 +39,7 @@ test('once the owner has taken it, an agent cannot hand it back; his own words c
   assert.equal(e.json(['show', '1']).column, 'owner');
   e.ok(['edit', '1', '--for', 'agents', '--words', 'give it to them']);
   assert.equal(e.json(['show', '1']).column, 'ready');
-  assert.equal(e.json(['board']).intake, null);
+  assert.equal(e.state().intake, null);
 }));
 
 test('a task the owner ticked stays his: the agent that filed it cannot hand it back', withEnv({ git: false }, (e) => {

@@ -71,7 +71,7 @@ test('a landing check red on the target by itself too charges the batch nothing:
   assert.equal(defect.kind, 'defect');
   assert.equal(defect.column, 'ready');
   assert.match(e.ok(['next']), /^known red, being fixed, holding no landing: fast \(card 3 fixes it\) on main +→ minions show 3$/m);
-  assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card, k.target]), [['fast', 3, 'main']]);
+  assert.deepEqual(e.state().known.map((k) => [k.check, k.card, k.target]), [['fast', 3, 'main']]);
   assert.match(e.ok(['brief', 'B2']), /^## Red on the target, known and being fixed\ncheck fast is red on main since \w+: card 3 fixes it\. What it fails on main is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on main is yours\.$/m);
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
   const runs = e.events().filter((x) => x.do === 'run' && x.where === 'target').length;
@@ -85,7 +85,7 @@ test('a landing check red on the target by itself too charges the batch nothing:
   git(wt3, 'rm', '-q', 'broken.txt');
   git(wt3, 'commit', '-q', '-m', '3: main is green again');
   assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 landed at \w+ · fast green in /m);
-  assert.deepEqual(e.json(['board']).known, []);
+  assert.deepEqual(e.state().known, []);
   for (const lbl of ['B1', 'B2']) assert.equal(e.json(['show', lbl]).fails.filter((f) => f.kind !== 'known').length, 0);
 }));
 
@@ -494,7 +494,7 @@ test('a batch held for its conflict markers is a move for whoever leads the boar
   assert.match(next, /^on the owner: 0 questions written · 1 thing to write up {5}→ minions owner$/m);
   assert.match(next, /^\d+\. B1 came back for conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: settle it, or write it up for the owner → minions ask "<one question>\?" .* --blocks 1$/m);
   assert.match(next, /^\d+\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --hand --why "…"$/m);
-  const board = () => e.json(['board']);
+  const board = () => e.state();
   assert.deepEqual(board().waiting, []);
   assert.deepEqual(board().settle.map((x) => [x.kind, x.cards]), [['markers', [1]]]);
   e.ok(['takeover', 'B1', '--worker', 'w2', '--why', 'they are leftovers']);

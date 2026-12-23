@@ -79,8 +79,8 @@ for (const first of Object.keys(ANSWERS)) {
           state = after(state, look);
           assert.equal(health(), TEXT[state.shows](state.said), `after ${order.slice(0, i + 1).join(', ')}`);
         });
-        const lines = e.json(['board']).feed.map((f) => f.text).filter((t) => t.includes(tip.slice(0, 7)));
-        if (!state.seen) assert.deepEqual(lines.filter((t) => /ended without a result| runs/.test(t)), [], order.join(', '));
+        const lines = e.state().record.filter((x) => x.do === 'ci' && x.commit === tip);
+        if (!state.seen) assert.deepEqual(lines.filter((x) => (x.state === 'ended' && !x.none) || (x.state === 'going' && !x.unseen)), [], order.join(', '));
         answers(tip, { state: 'passed' });
         e.round();
         assert.equal(health(), 'CI green', order.join(', '));
