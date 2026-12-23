@@ -2,20 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf, explainFailure } from './helpers.mjs';
-import { makeDriver } from '../lib/hub.mjs';
-import { engineDriver } from '../lib/engine.mjs';
-import { followCi, pushesHere } from '../lib/pushes.mjs';
-import { writerId } from '../lib/store.mjs';
-import { dirLock } from '../lib/util.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { setup, of } from './engine-kit.mjs';
-import { fakeCi, bareRemote } from './push-kit.mjs';
-import { until } from './hub-drive-kit.mjs';
+import { withEnv, script, git, commitFile, wtOf, explainFailure } from '../board.mjs';
+import { makeDriver } from '../../lib/hub.mjs';
+import { engineDriver } from '../../lib/engine.mjs';
+import { followCi, pushesHere } from '../../lib/pushes.mjs';
+import { writerId } from '../../lib/store.mjs';
+import { dirLock } from '../../lib/util.mjs';
+import { libCtx } from '../engine-kit.mjs';
+import { setup } from '../engine-tree-kit.mjs';
+import { fakeCi, bareRemote } from '../push-kit.mjs';
+import { until } from '../hub-drive-kit.mjs';
 
 const short = (sha) => sha.slice(0, 7);
 const tip = (e) => git(e.dir, 'rev-parse', 'HEAD');
+const of = (e, kind) => e.state().record.filter((x) => x.do === kind);
+const WHOLE = 'the whole suite';
 
 // a board led by hand: the engine is off, the target is pushed to next, and the check full reads the CI run of next
 function board(e) {
@@ -27,11 +28,18 @@ function board(e) {
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', script(e, 'full.mjs', 'process.exit(0)\n'), '--words', 'the whole suite']);
   e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
+  e.ok(['set', 'checks.full.outcomes', `command ${script(e, 'full names.mjs', `process.stdout.write('passed ${WHOLE}\\n');\n`)}`, '--words', 'the whole suite names its tests']);
   return { ci, next: () => remote.at('next') };
 }
 
-function handOut(e, title, criterion = 'it works') {
-  const no = e.ok(['add', '--tag', 'feature:work', title, '--c', criterion, '--area', `area-${title.split(' ').pop()}`, '--words', 'w']).match(/^(\d+) /m)[1];
+function fileCard(e, title, criterion = '[run] it works') {
+  const leaf = e.leaf(title, criterion);
+  if (criterion.startsWith('[run:full]')) e.ok(['probe', String(leaf), '--test', WHOLE, '--check', 'full', '--criterion', '1']);
+  return e.ok(['add', '--under', `${leaf}.1`, '--tag', 'feature:work', '--area', `area-${title.split(' ').pop()}`, '--words', 'w']).match(/^(\d+) /m)[1];
+}
+
+function handOut(e, title, criterion) {
+  const no = fileCard(e, title, criterion);
   const out = e.ok(['dispatch', no]);
   const wt = wtOf(out);
   commitFile(wt, `work-${no}.txt`, 'x\n', `work of ${title}`);
@@ -60,12 +68,6 @@ function hubDriver(e, env) {
     pause: () => driver.pause(),
     close: () => driver.close(),
   };
-}
-
-function libCtx(e) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  return ctx;
 }
 
 test('engine off: a landing is pushed to the CI branch once the CI run of the push before it has ended, and the finished run is read into the full check, with no command of the lead', withEnv({}, explainFailure(async (e) => {
@@ -105,21 +107,21 @@ test('engine off: a landing is pushed to the CI branch once the CI run of the pu
 
 test('engine off: the tool starts no batch, review or agent by itself while it pushes landed work and reads its CI run', withEnv({}, explainFailure(async (e) => {
   const { ci, next } = board(e);
-  e.ok(['add', '--tag', 'feature:work', 'ready work', '--c', 'it works', '--area', 'ready', '--words', 'w']);
+  fileCard(e, 'ready work');
   landByHand(e, 'make one');
   e.ok(['set', 'review.standard', 'before', '--words', 'a review before each landing']);
   const waits = handOut(e, 'make two');
   e.ok(['report', waits.batch, '--done', 'all'], { cwd: waits.wt });
   const one = tip(e);
   ci.run(one, 11, 'success', [{ name: 'test', conclusion: 'success' }]);
-  const before = e.events().length;
+  const before = e.state().record.length;
   const hub = hubDriver(e, ci.env);
   try {
     await hub.until('the landing is pushed, its run read and the full check run', () => next() === one && of(e, 'run').some((r) => r.check === 'full' && r.exit === 0));
   } finally {
     await hub.close();
   }
-  const by = e.events().slice(before).map((x) => x.do);
+  const by = e.state().record.slice(before).map((x) => x.do);
   assert.deepEqual([...new Set(by)].sort(), ['ci', 'push', 'run'], 'the push, the CI result and the check that reads it are all that was recorded');
   assert.equal(of(e, 'agent.start').length, 0);
   assert.equal(of(e, 'review').length, 0);

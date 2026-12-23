@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, askTheRealDocker } from './helpers.mjs';
-import { containerStandIns } from './container-stand-ins.mjs';
-import { CONTAINER_DOWN } from '../lib/runs.mjs';
+import { withEnv, script, commitFile, SCRIPT, askTheRealDocker } from '../board.mjs';
+import { containerStandIns } from '../container-stand-ins.mjs';
+import { CONTAINER_DOWN } from '../../lib/runs.mjs';
 
 askTheRealDocker();
 
@@ -23,28 +23,35 @@ function hiddenMarker(e) {
 }
 
 const text = (r) => r.stdout + r.stderr;
+const probeRuns = (e) => e.json(['list', 'runs', '--all']).runs.map((r) => e.thing(r.label)).filter((r) => r.check === 'probe');
+const cards = (e) => e.json(['list', 'cards']).cards;
+const okFast = (e) => e.passing(script(e, 'ok.mjs', 'process.exit(0)\n'));
+const defect = (leaf, probe) => ['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', probe, '--words', 'w'];
 
 test('a paused board starts no dev container: add --probe, probe and edit --probe say the container waits for the start, a check says nothing about it, and nothing is built; after the start the container is used again', withEnv({}, (e) => {
   const { bin, log } = stubs(e);
   const hide = hiddenMarker(e);
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "paused" }\n', 'dev container');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'the page breaks', '--plain', 'The page breaks when a card is added.', '--c', '[run] green', '--words', 'w']);
+  e.board('the goal', okFast(e));
+  const page = e.card('the page breaks', '[run] green', ['--words', 'w']);
+  const form = e.leaf('the form breaks', '[run] green');
+  const menuLeaf = e.leaf('the menu breaks', '[run] green');
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) });
   const tool = (args) => spawnSync(process.execPath, ['-r', hide, SCRIPT, ...args], { cwd: e.dir, encoding: 'utf8', env });
 
   assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
 
-  const added = tool(['add', 'the form breaks', '--plain', 'The form breaks.', '--c', '[run] green', '--probe', 'sh -c "exit 1"', '--words', 'w']);
+  const before = cards(e).length;
+  const added = tool(defect(form, 'sh -c "exit 1"'));
   assert.equal(added.status, 1, text(added));
   assert.match(text(added), /the dev container of this checkout waits for the board's start: nothing is built; no card is filed/);
-  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 1, 'the card with the probe is not filed');
+  assert.equal(cards(e).length, before, 'the card with the probe is not filed');
 
-  const probed = tool(['probe', '1', 'sh -c "exit 1"']);
+  const probed = tool(['probe', String(page), 'sh -c "exit 1"']);
   assert.equal(probed.status, 1, text(probed));
   assert.match(text(probed), /the probe shows nothing \(R\d+\): the dev container of this checkout waits for the board's start: nothing is built/);
 
-  const edited = tool(['edit', '1', '--probe', 'sh -c "exit 1"', '--words', 'w']);
+  const edited = tool(['edit', String(page), '--probe', 'sh -c "exit 1"', '--words', 'w']);
   assert.notEqual(edited.status, 0, text(edited));
   assert.match(text(edited), /the dev container of this checkout waits for the board's start: nothing is built/);
 
@@ -56,10 +63,10 @@ test('a paused board starts no dev container: add --probe, probe and edit --prob
   assert.deepEqual(beyondListing(), [], 'nothing ran but the listing that ends the folder of the check');
 
   assert.equal(tool(['start', '--words', 'go on']).status, 0);
-  const menu = tool(['add', 'the menu breaks', '--plain', 'The menu breaks.', '--c', '[run] green', '--probe', 'sh -c "exit 1"', '--words', 'w']);
+  const menu = tool(defect(menuLeaf, 'sh -c "exit 1"'));
   assert.equal(menu.status, 0, text(menu));
   assert.deepEqual(beyondListing(), [], 'filing the card starts no container');
-  tool(['probe', '2']);
+  tool(['probe', menu.stdout.match(/^(\d+) /m)[1]]);
   // on Windows a dev-container probe is refused before any container is brought up
   if (process.platform !== 'win32') assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, the first run of its probe brings the dev container up again');
 }));
@@ -68,66 +75,71 @@ test('a paused board starts no dev container: add --probe, probe and edit --prob
 function pausedScene(e) {
   const { bin, log } = stubs(e);
   const hide = hiddenMarker(e);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', okFast(e));
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'a file is missing', '--plain', 'A file is missing.', '--c', '[run] green', '--probe', 'sh -c "test -f a.txt || exit 1"', '--words', 'w']);
+  const leaf = e.leaf('a file is missing', '[run] green');
+  const out = e.ok(defect(leaf, 'sh -c "test -f a.txt || exit 1"'));
+  const no = Number(out.match(/^(\d+) /m)[1]);
+  const probe = out.match(/\b(P\d+) registered/)[1];
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "paused" }\n', 'dev container');
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_OPTIONS: `--require ${hide}` });
   const tool = (args, { cwd = e.dir, input } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env, input });
-  const d = tool(['dispatch', '1']);
+  const d = tool(['dispatch', String(no)]);
   const wt = text(d).match(/^B\d+ open: .* · (.+)$/m)?.[1];
   assert.ok(wt, text(d));
   commitFile(wt, 'a.txt', '1\n', '1: a');
-  return { tool, wt, log };
+  return { tool, wt, log, no, probe };
 }
 
 test('on a paused board a landing whose probe would need the dev container waits for the start: the batch is not sent back, and it lands after the start', withEnv({}, (e) => {
-  const { tool, wt, log } = pausedScene(e);
+  const { tool, wt, log, no, probe } = pausedScene(e);
   // Windows refuses a dev-container probe on a running board, so there the batch is reported after the pause, where the probe waits as on the other systems
   const windows = process.platform === 'win32';
   if (windows) assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
   const reported = text(tool(['report', 'B1', '--done', 'all'], { cwd: wt }));
-  if (windows) assert.match(reported, /B1 waits: P1 not run/);
+  if (windows) assert.match(reported, new RegExp(`B1 waits: ${probe} not run`));
   else {
     assert.match(reported, /ready to land/);
     assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
   }
   fs.rmSync(log, { force: true });
-  const at = e.events().length;
   const land = tool(['land', 'B1']);
-  assert.match(text(land), /B1 waits: P1 not run, the dev container of this checkout waits for the board's start: nothing is built \(R\d+\); main was not touched; the check runs again at the next landing/);
-  assert.deepEqual(e.events().slice(at).filter((x) => x.do === 'batch.fail' || x.do === 'batch.land'), [], 'nothing is sent back and nothing lands');
+  assert.match(text(land), new RegExp(`B1 waits: ${probe} not run, the dev container of this checkout waits for the board's start: nothing is built \\(R\\d+\\); main was not touched; the check runs again at the next landing`));
+  assert.equal(e.thing('B1').state, 'reported', 'nothing is sent back and nothing lands');
   assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered while the board was paused');
   assert.equal(tool(['start', '--words', 'go on']).status, 0);
   const landed = tool(['land', 'B1']);
   // once the board runs, Windows refuses the probe, and a probe that cannot look holds the batch: it is not sent back, and nothing lands
   if (windows) {
-    assert.match(text(landed), /B1 waits: P1 not run/);
-    assert.ok(!e.events().slice(at).some((x) => x.do === 'batch.fail' || x.do === 'batch.land'), text(landed));
-  } else assert.ok(e.events().some((x) => x.do === 'batch.land'), text(landed));
+    assert.match(text(landed), new RegExp(`B1 waits: ${probe} not run`));
+    assert.equal(e.thing('B1').state, 'reported', text(landed));
+  } else assert.equal(e.thing('B1').state, 'landed', text(landed));
 }));
 
 test('a report on a paused board waits at its probe instead of sending the batch back, and files every found card, the one with a probe too', withEnv({}, (e) => {
-  const { tool, wt, log } = pausedScene(e);
-  e.ok(['add', 'a menu', '--plain', 'A menu.', '--c', '[see] the menu opens and shows its items', '--words', 'w']);
-  e.ok(['done', '2', '--note', 'built']);
+  const { tool, wt, log, no, probe } = pausedScene(e);
+  const menu = e.leaf('the menu breaks', '[see] the menu opens and shows its items');
+  const built = Number(e.ok(['add', '--under', `${menu}.1`, '--words', 'w']).match(/^(\d+) /m)[1]);
+  const footer = e.leaf('the footer is wrong', '[run] the footer shows the current year');
+  e.ok(['done', String(built), '--note', 'built']);
   assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
   fs.rmSync(log, { force: true });
-  const breaks = { card: 2, quote: 'the menu opens and shows its items' };
   const found = [
-    { title: 'the menu breaks', plain: 'The menu breaks when it opens.', why: 'seen while working', kind: 'defect', difficulty: 'ordinary', breaks, probe: 'sh -c "exit 1"' },
-    { title: 'the footer is wrong', plain: 'The footer shows the wrong year.', why: 'seen while working', kind: 'defect', difficulty: 'mechanical', breaks, criteria: ['[run] the footer shows the current year'] },
+    { under: `${menu}.1`, test: 'the menu opens', kind: 'defect', difficulty: 'ordinary', probe: 'sh -c "exit 1"' },
+    { under: `${footer}.1`, test: 'the footer is current', kind: 'defect', difficulty: 'mechanical' },
   ];
-  const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found }) });
+  const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: 'done' }, found }) });
   assert.equal(rep.status, 0, text(rep));
-  assert.match(text(rep), /P2 registered with no run yet: the dev container of this checkout waits for the board's start: nothing is built; its first run, in its dev container, happens after the start/);
-  assert.match(text(rep), /B1 waits: P1 not run, the dev container of this checkout waits for the board's start: nothing is built \(R\d+\); the check runs again at the next landing\. Your part is done\./);
+  const added = text(rep).match(/(P\d+) registered with no run yet: the dev container of this checkout waits for the board's start: nothing is built; its first run, in its dev container, happens after the start/)?.[1];
+  assert.ok(added, text(rep));
+  assert.match(text(rep), new RegExp(`B1 waits: ${probe} not run, the dev container of this checkout waits for the board's start: nothing is built \\(R\\d+\\); the check runs again at the next landing\\. Your part is done\\.`));
   assert.doesNotMatch(text(rep), /back to you/);
-  assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), [], 'the batch is not sent back');
-  const titles = e.events().filter((x) => x.do === 'card.add').map((x) => x.title);
-  assert.ok(titles.includes('the menu breaks') && titles.includes('the footer is wrong'), titles.join(' | '));
-  const p2 = e.events().find((x) => x.do === 'probe.add' && x.no === 2);
-  assert.equal(p2?.run, undefined, 'the found card\'s probe has no run yet');
+  assert.equal(e.thing('B1').state, 'reported', 'the batch is not sent back');
+  const titles = cards(e).map((c) => c.title);
+  assert.ok(titles.includes('the menu breaks (criterion 1): the test "the menu opens" fails') && titles.includes('the footer is wrong (criterion 1): the test "the footer is current" fails'), titles.join(' | '));
+  const second = e.thing(added);
+  assert.equal(second.label, added);
+  assert.equal(second.run ?? null, null, 'the found card\'s probe has no run yet');
   assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered while the board was paused');
 }));
 
@@ -135,13 +147,14 @@ test('a board that turns its probes\' container off runs a probe of a checkout w
   const { bin, log } = stubs(e);
   const hide = hiddenMarker(e);
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "host probes" }\n', 'dev container');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', okFast(e));
   e.ok(['set', 'probes.container', 'off', '--words', 'the machine runs the probes']);
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_OPTIONS: `--require ${hide}` });
   const tool = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: e.dir, encoding: 'utf8', env });
-  const added = tool(['add', 'the form breaks', '--plain', 'The form breaks.', '--c', '[run] green', '--probe', 'sh -c "exit 1"', '--words', 'w']);
+  const form = e.leaf('the form breaks', '[run] green');
+  const added = tool(defect(form, 'sh -c "exit 1"'));
   assert.equal(added.status, 0, text(added));
-  const runs = e.events().filter((x) => x.do === 'run' && x.check === 'probe');
+  const runs = probeRuns(e);
   assert.equal(runs.length, 1, 'the probe ran once, at the add, on the machine');
   assert.equal(runs[0].exit, 1, 'its own exit: the fault is there');
   assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered');
@@ -158,47 +171,49 @@ function brokenStubs(e) {
 function brokenScene(e) {
   const { bin, log } = brokenStubs(e);
   const hide = hiddenMarker(e);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', okFast(e));
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'a file is missing', '--plain', 'A file is missing.', '--c', '[run] green', '--probe', 'sh -c "test -f a.txt || exit 1"', '--words', 'w']);
+  const leaf = e.leaf('a file is missing', '[run] green');
+  const out = e.ok(defect(leaf, 'sh -c "test -f a.txt || exit 1"'));
+  const no = Number(out.match(/^(\d+) /m)[1]);
+  const probe = out.match(/\b(P\d+) registered/)[1];
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "broken" }\n', 'dev container');
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_OPTIONS: `--require ${hide}` });
   const tool = (args, { cwd = e.dir } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env });
-  const d = tool(['dispatch', '1']);
+  const d = tool(['dispatch', String(no)]);
   const wt = text(d).match(/^B\d+ open: .* · (.+)$/m)?.[1];
   assert.ok(wt, text(d));
   commitFile(wt, 'a.txt', '1\n', '1: a');
-  return { tool, wt, log };
+  return { tool, wt, log, no, probe };
 }
 
 test('a dev container that cannot be brought up: its probe says so in plain words and is not red, and the landing waits instead of sending the batch back', withEnv({}, (e) => {
-  const { tool, wt } = brokenScene(e);
+  const { tool, wt, no, probe } = brokenScene(e);
   // Windows refuses a dev-container probe before any container is brought up: there the probe shows nothing, its run logs the refusal, and nothing lands
   if (process.platform === 'win32') {
-    const probed = tool(['probe', '1', 'sh -c "exit 1"']);
+    const probed = tool(['probe', String(no), 'sh -c "exit 1"']);
     assert.equal(probed.status, 1, text(probed));
     assert.match(text(probed), /the probe shows nothing \(R\d+\): it exits 125, not 1/);
     assert.doesNotMatch(text(probed), /could not be brought up/);
     tool(['report', 'B1', '--done', 'all'], { cwd: wt });
     tool(['land', 'B1']);
-    assert.ok(!e.events().some((x) => x.do === 'batch.land'), 'nothing lands while the probe is refused');
-    const run = e.events().filter((x) => x.do === 'run' && x.check === 'probe' && x.exit === 125).at(-1);
+    assert.notEqual(e.thing('B1').state, 'landed', 'nothing lands while the probe is refused');
+    const run = probeRuns(e).filter((x) => x.exit === 125).at(-1);
     assert.ok(run, 'the run of the probe ended with the refusal code');
-    assert.match(e.ok(['log', `R${run.no}`]), /Dev-container probes are not supported on Windows/);
+    assert.match(e.ok(['log', run.label]), /Dev-container probes are not supported on Windows/);
   } else {
-    const probed = tool(['probe', '1', 'sh -c "exit 1"']);
+    const probed = tool(['probe', String(no), 'sh -c "exit 1"']);
     assert.equal(probed.status, 1, text(probed));
     assert.match(text(probed), /the probe shows nothing \(R\d+\): the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe; nothing is recorded/);
     assert.doesNotMatch(text(probed), /RED/);
     const reported = text(tool(['report', 'B1', '--done', 'all'], { cwd: wt }));
-    assert.match(reported, /B1 waits: P1 not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \(R\d+\); the check runs again at the next landing\. Your part is done\./);
+    assert.match(reported, new RegExp(`B1 waits: ${probe} not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \\(R\\d+\\); the check runs again at the next landing\\. Your part is done\\.`));
     assert.doesNotMatch(reported, /back to you|RED/);
-    const at = e.events().length;
     const land = tool(['land', 'B1']);
-    assert.match(text(land), /B1 waits: P1 not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \(R\d+\); main was not touched; the check runs again at the next landing/);
-    assert.deepEqual(e.events().slice(at).filter((x) => x.do === 'batch.fail' || x.do === 'batch.land'), [], 'nothing is sent back and nothing lands');
-    const run = e.events().filter((x) => x.do === 'run' && x.check === 'probe' && x.exit === CONTAINER_DOWN).at(-1);
+    assert.match(text(land), new RegExp(`B1 waits: ${probe} not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \\(R\\d+\\); main was not touched; the check runs again at the next landing`));
+    assert.equal(e.thing('B1').state, 'reported', 'nothing is sent back and nothing lands');
+    const run = probeRuns(e).filter((x) => x.exit === CONTAINER_DOWN).at(-1);
     assert.ok(run, 'the run of the probe ended with the environment code');
-    assert.match(e.ok(['log', `R${run.no}`]), /^the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe$/m);
+    assert.match(e.ok(['log', run.label]), /^the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe$/m);
   }
 }));
