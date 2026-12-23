@@ -24,7 +24,7 @@ const UNTOLD = { batch: null, group: null, review: null, tail: '', not_covered: 
 // the things made from their facts: they are written back as facts
 const AWAY = new WeakSet();
 
-export const isFact = (text) => typeof text === 'string' && FACT.test(text);
+const isFact = (text) => typeof text === 'string' && FACT.test(text);
 
 // parts: the maps of the board that hold what only this machine has, by their names
 export function namesOf(parts) {

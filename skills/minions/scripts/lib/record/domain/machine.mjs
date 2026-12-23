@@ -12,7 +12,7 @@ import { before, inOrder } from './shapes.mjs';
 
 // Every field a thing may have. One that is not here is an error at the first write, so nothing lies in these files that nobody described.
 const MADE = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
-export const FIELDS = {
+const FIELDS = {
   batches: [
     'state', 'cards', 'active', 'joined', 'left', 'prior', 'brought', 'result', 'area', 'repo', 'branch', 'base', 'on', 'onTip', 'tip', 'worktree', 'machine', 'here', 'own', 'snapshot', 'copyOf', 'bring', 'adopted',
     'worker', 'workers', 'model', 'carrier', 'stands', 'built', 'reports', 'links', 'marks', 'fails', 'backs', 'lastBack', 'takeovers', 'tally', 'markersFine', 'reviews', 'verdicts', 'coveredBy',
