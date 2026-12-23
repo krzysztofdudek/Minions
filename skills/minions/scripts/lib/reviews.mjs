@@ -25,7 +25,7 @@ import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
-import { isMatter, matterNames, requirementsNamed, holdsMatters, namesRequirements } from './door.mjs';
+import { isMatter, matterNames, requirementsNamed, holdsMatters, changesProduct } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing, emptyCriterion } from './input.mjs';
@@ -514,7 +514,7 @@ function blockersWait(b, blockerCards) {
 
 function verdictIn(ctx, review, data, code, text, dir) {
   let b = ctx.board();
-  const tree = namesRequirements(b);
+  const tree = changesProduct(b);
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
   checkCode(ctx, review, code);
   const by = review.reviewer;

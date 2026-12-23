@@ -68,7 +68,7 @@ Column of a card, derived:
 
 A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add --under <requirement>.<n>`, 7.2).
 It waits in `ideas` as an idea does; accepting it, by the same means that let a card into Ready (the owner's words, or a decision whose `accepts` matches it), puts it in `agreed` instead of Ready.
-It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add --under 12.<n>` (on a board that does not trace its work `add "<a task cut from it>" --from 12`); `done` refuses it (`it is delivered once each of its own criteria is proven on the target, an [owner] criterion by the owner's tick`, with the move `show 12`); no proposal of `next` holds it, so the engine never takes it.
+It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add --under 12.<n>` (on a board that changes no product `add "<a task cut from it>" --from 12`); `done` refuses it (`it is delivered once each of its own criteria is proven on the target, an [owner] criterion by the owner's tick`, with the move `show 12`); no proposal of `next` holds it, so the engine never takes it.
 A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
 
 Agreeing a requirement **pins its text**: the record keeps what it was agreed on, which is its title, its plain line, its criteria (with the check of each `[run]` one) and its document.
@@ -261,12 +261,12 @@ It has no place in the requirement tree, whatever card it came from: `requiremen
 It gives no requirement a line in a version's section of the changelog, also when it came from a card that builds one, and `release` does not name it among the cards that went out with the version.
 
 A **card that changes the product** is a task, a defect or an idea that is no matter.
-On a board that traces its work (6.2.1) it holds no text of its own. It names what it brings the code to: one or two criteria of requirements (`--under 12.3`, 7.2), which the card keeps as `brings`. A defect names the criterion it breaks, and the failing test (`red_test`) the probe that shows it broken or, on a [see] or [owner] criterion, what was seen (`seen`). It is done when every criterion it names is met: a `[run]` one by the results named on the criterion of the requirement, passed for the card's work; one no test stands on keeps the card in Checking (`no test stands on it`), since a green run of the whole check proves it no more than it proves the requirement, except under a requirement agreed before tests of their own.
+On a board that changes a product (6.2.1) it holds no text of its own. It names what it brings the code to: one or two criteria of requirements (`--under 12.3`, 7.2), which the card keeps as `brings`. A defect names the criterion it breaks, and the failing test (`red_test`) the probe that shows it broken or, on a [see] or [owner] criterion, what was seen (`seen`). It is done when every criterion it names is met: a `[run]` one by the results named on the criterion of the requirement, passed for the card's work; one no test stands on keeps the card in Checking (`no test stands on it`), since a green run of the whole check proves it no more than it proves the requirement, except under a requirement agreed before tests of their own.
 Its title, plain line, criteria and document are read from those requirements. The title is the requirement's with the numbers of the criteria (`Invoices add up (criterion 3)`). The criteria are the requirement's own, with the tests named on them, so one test proves the criterion on both.
 The title of a defect ends in what shows it broken (`: the test "totals round" fails`, or `: broken` with a probe), and a failing test adds one criterion: that test passes.
 A card that travels with a change of the requirement reads as that change leaves it. A card that names the requirement and no criterion takes the criteria the change brings. Until a change brings one it has none, and its title ends in `(no criterion yet)`.
 When a requirement is edited, each criterion a card names is followed by its words, under whatever number it now stands. Once the work of a card is in (landed or declared done), the card keeps the text it was built to.
-A card filed before this rule keeps its own text. So does a card on a board that does not trace its work.
+A card filed before this rule keeps its own text. So does a card on a board that changes no product.
 
 A requirement marked as being about the form of the code (`form`; his words alone set the mark and take it off) gives no line in a version's section, whether it was added, changed, fixed or retired. Its cards go out with the version as any other card does, and `release` names the requirements it left out, so he sees what the mark holds back.
 Product work becomes a matter once its links to requirements are taken back in the same edit (`edit 7 --result record --unfrom 3`). When it went into Ready without the owner's words, that edit needs his words, or a rule of his that selects the matter.
@@ -347,8 +347,7 @@ A later `edit` of its kind, `from` or `caused_by` does not accept it.
 
 #### 6.2.1 No work without an agreed requirement behind it
 
-A board traces its work from its `init` on: his words that make it are its answer to the board's first question (7.1), so no question is asked.
-A board written before that traces its work once it has a requirement tree (a requirement that holds an agreed requirement under it), or once the owner started one from the goal (`trace start`, 7.1).
+A board that changes a product (its `product` setting names one, 6.1) works only from its requirement tree, from `init` on, and no command or setting lifts this.
 There a task or an idea goes into Ready only with an agreed requirement behind it: among the requirements it came from, the nearest through the cards between, one that can back work (agreed, with criteria of its own, in the tree, not a holder, not proposed, put away, pruned, stale or dropped), or a change on its way that it travels with (`--with`, 7.2).
 The decision model's place is never backing.
 The rules above still decide acceptance at `card.add`, but only for a card already backed. A card filed without the owner's words and not backed waits in `ideas`, whatever rule or intake it came with. Its filing line says so (`13 ideas, held: the owner's accept is refused until an agreed requirement stands behind it`), with what the decision model offers and the three ways to mend it (7.2, `accept`). With his words on the command line (`add --words`), the same card is refused instead, as `accept` refuses it, and nothing is recorded (7.2).
@@ -369,15 +368,9 @@ A fix for a check red on the target goes to work at once; once landed it stays i
 With the decision model on, a card with a requirement behind it is also read against that requirement at `accept`, `dispatch` and the engine's hand-out (4.2): a card is a cut of its requirement, so one whose line for the owner or a criterion the model reads as promising beyond or against it, at `sift.beyond` or more, is refused by `accept` and held in Ready with the blocker `the decision model, which reads it beyond its requirement: …`, until an edit keeps it within (the edit asks again) or the change the requirement needs is brought with it for his one yes.
 `owner` shows one line with how many accepted cards wait for a requirement (`<k> cards wait for a requirement before anyone works them: the lead puts each under one, in rank order`), and `next` lists them in rank order with the command that backs the first.
 
-The engine's first start or round under this rule, on a board that traces its work, records `door.start` with the target's tip.
+The engine's first start or round under this rule, on a board that changes a product, records `door.start` with the target's tip.
 From then on, first-parent commits of the target that no batch brought (the side work of 9) read `not integrated` at each landing and at `gate`, which names them and the `land --here <card> --since <commit>` that adopts them; `land --here` takes only a card with a requirement behind it.
 
-
-A board that names no product and holds no requirement has nothing to trace: it holds matters, and neither `next` nor `owner` asks for a tree. Once a product is named, the rule holds.
-
-A board written before `init` began tracing its work, with no tree, enforces nothing until the owner answers its first question: once the board holds open work, `owner` shows it apart from what waits on him (`the board's first question, which holds nothing until you answer: …`), `next` says the board's work cannot be traced and how a tree is started.
-On such a board, `trace start --words "…"` starts the tree from the board's goal: a top requirement agreed by his words, under which the session proposes what the product already does for his yes, and from then on the rule holds.
-`trace out --words "…"` takes the board out: it goes on as before, says so in `next`, and does not ask again; a board he took out stays out, also when a tree grows on it later.
 
 A defect accepted under rule 2 and filed with no class is `routine`: the probe or the check that showed it decides whether it is fixed, so below `strict` its landing is not reviewed again (6.6).
 It is `critical` when a card it is charged to is critical.
@@ -547,7 +540,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`); it reaches nobody while the tag or a tag above it is closed.
   A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag or of a tag under it.
-- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`, and on a board that traces its work `add --under <requirement>.<n> --done`.
+- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`, and on a board that changes a product `add --under <requirement>.<n> --done`.
 - `list tags [--family <f>]` shows the tags by family (7.3).
 
 ### 6.6 Review policy

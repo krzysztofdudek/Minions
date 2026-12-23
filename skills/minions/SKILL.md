@@ -1,6 +1,6 @@
 ---
 name: minions
-description: Runs a board of cards that the owner and agents shape together, and a crew of agents that works it for days without drifting from what he asked. Work moves in batches, the tool observes every proof and lands the work itself, probes stay on guard, review follows risk. Use when the owner invokes /minions with a goal, when a .minions/ directory exists in the checkout or above it (the session start shows its state), when work splits into more cards than one agent can hold, or when the owner asks to see or steer the board. An agent raised with a worker, reviewer or visit brief follows only that brief and does not read this skill. After a summary of your context, take the page before your next action: a summary is not the state of the board.
+description: Runs a board of cards that the owner and agents shape together, and a crew of agents that works it for days without drifting from what he asked. Work moves in batches, the tool observes every proof and lands the work itself, probes stay on guard, review follows risk. Use when the owner invokes /minions with a goal, when a .minions/ directory exists in the checkout or above it (the session start shows its state), when work splits into more cards than one agent can hold, or when the owner asks to see or steer the board. An agent raised with a worker, reviewer or visit brief takes its task from that brief, not from this skill; its person's general rules hold beside it. After a summary of your context, take the page before your next action: a summary is not the state of the board.
 ---
 
 # Minions
@@ -47,7 +47,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Change and pruning.** A change, `C<n>`, is an edit of what is agreed that the tool holds instead of making it: a change above waits for a yes and is then applied at once; a change on its way travels with the cards that build it and comes into force by itself (Changing what is agreed, in Keeping the requirements); `show C<n>` says which. A pruning says that a situation or a whole branch is out; filed without his words it is a proposal, `X<n>` (Changing what is agreed, in Keeping the requirements).
 - **Selector.** Space-separated terms that must all match, such as `kind:defect area:billing` (the terms: The commands, under `accept`).
 - **Finding.** Every card neither his words nor the session that leads the board files: what a worker's report (its `found` list) or a reviewer's verdict files beside its cards, any card another agent files, and a card from a remark on a pull request. On a board with a requirement tree a worker's is a defect on the criterion it breaks with what shows it, or a proposed requirement. It is not work: it waits in Ideas, with no release or engine tag, on one list the owner reads at the release (`minions list findings`). It enters work by his `accept --words`, by a rule of his whose `--accepts` selects it, or by the console's `accept` when it came from a remark on a pull request or a named test of it fails at the tip of the target.
-- **Question.** To the owner: the question, what he needs to know, two to four options, one advised with why, what happens meanwhile; more parts: `ask --file`. Until he answers, the work goes on with its default, or its cards wait.
+- **Question.** To the owner: the question, what he needs to know, two to four options, one advised with why, what happens meanwhile; more parts: `ask --file`. Until he answers its cards wait, unless a sentence of his lets the work go on with its default.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** For the owner, on a requirement or matter filed without his words (`--plain`, item 2 of Shaping the board).
 - **His views.** The tool has no page of its own: he sees the board through you and through what `minions` prints. `minions hub` drives the engine and serves nothing to look at. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
@@ -61,8 +61,8 @@ Find yourself here before you act.
 - **owner**: the person the board works for. His acts carry his words.
 - **console**: you, unless a line below fits. You lead the board with him, and drive it by hand while the engine is off; your T3 thread is the board's lead thread, and a thread that leads a board, such as a product's lead thread, is its console. The tool records your acts under the name `lead`, and "the lead" everywhere in this skill, in the tool's lines and in `watch` means you.
 - **a session beside the board**: feeds or reads a board another session leads, under a name of its own (`MINIONS_BY` or `--by`): [A session that is not the console](<references/A session that is not the console.md>).
-- **worker**, **reviewer**, **visit**: agents raised for one batch, one review, or one look after a batch's pull request (a visit has no agent definition: its prompt names `minions visit B<n>`). Each follows only its brief (`minions brief B<n>`, `brief V<n> --code <code>`, `minions visit B<n>`), never this skill. Driving by hand says how you raise one. None judges its own work. No agent is raised to decide one thing for you: that is yours, sent by the watch.
-- **carrier**: a thread you named as carrying a batch you handed out (`dispatch --carrier`) or a card worked outside a batch (`carry`): Driving by hand. A carrier follows only the prompt it was given.
+- **worker**, **reviewer**, **visit**: agents raised for one batch, one review, or one look after a batch's pull request (a visit has no agent definition: its prompt names `minions visit B<n>`). Each takes its task from its brief (`minions brief B<n>`, `brief V<n> --code <code>`, `minions visit B<n>`), not from this skill; its person's general rules hold beside it. Driving by hand says how you raise one. None judges its own work. No agent is raised to decide one thing for you: that is yours, sent by the watch.
+- **carrier**: a thread you named as carrying a batch you handed out (`dispatch --carrier`) or a card worked outside a batch (`carry`): Driving by hand. A carrier takes its task from the prompt it was given.
 - **engine**: no agent, the process that raises them.
 - **someone outside**: a person asked what is not the owner's (`ask --to outside`); his reply is never the owner's words.
 
@@ -74,7 +74,7 @@ The console never carries a card itself, not even with `dispatch --here`: a work
 | Carries a card | a worker, raised by the engine | a worker, raised by the console |
 | Judges a batch | a reviewer, raised by the engine | a reviewer, raised by the console |
 | Sends landed work to CI | the tool | the tool |
-| Shapes the work with the owner, settles | the console | the console |
+| Shapes the work with the owner, settles by his rules | the console | the console |
 
 ## First moves
 
@@ -112,10 +112,10 @@ The chat is where the owner works; you are his view of it. Take each thing he sa
 |---|---|---|
 | a task | "do", "add", "change" | a card to work |
 | a defect | "broken", "wrong", "fails" | a defect card, with a probe when one command can show it |
-| an idea | "maybe", "some day", "let's think about" | `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, with no words of his, so it waits as proposed (on a board that does not trace its work `minions add "<title>" --kind idea --plain "<his sentence>"`: it waits in Ideas, whatever words come with it. When he says it is to be done, `accept <card> --words "<his words>"` takes it into Ready as a task |
+| an idea | "maybe", "some day", "let's think about" | `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, with no words of his, so it waits as proposed (on a board that changes no product `minions add "<title>" --kind idea --plain "<his sentence>"`: it waits in Ideas, whatever words come with it. When he says it is to be done, `accept <card> --words "<his words>"` takes it into Ready as a task |
 | a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or rule that exists, never a new one |
-| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that traces its work, `add --under <requirement>.<n> --done` with the requirement it delivers) |
+| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that changes a product, `add --under <requirement>.<n> --done` with the requirement it delivers) |
 | a question, or thinking aloud | a question mark, "I wonder" | answer it, and file nothing as his decision |
 
 When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.
@@ -140,14 +140,13 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Relay a recorded question whole**, in its five parts as `minions owner` prints them, with what there is to look at; never a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`.
 - **He answers by name.** A message of his shaped `<name>: <answer>` is his answer to that thing. Record it at once, with his whole message as `--words`, then say back in one line what you recorded: [Recording his answers](<references/Recording his answers.md>) gives each name's command.
-- **Only what he can decide.** Ask him only what he could answer from knowing the product alone; what needs the code, the tool or the board is yours. File it with `minions ask`, which refuses a question that lacks a part.
+- **Decide within his rules.** The board's rules and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, ask him, in words he can answer from knowing the product alone, and hold only what waits on the answer. File it with `minions ask`, which refuses a question that lacks a part.
 - **A plan made without him is closed with one question per tag he plans by**: Shaping a plan with him, in Shaping the board.
 - **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
 - **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits until he has answered it.
 - **Before you propose, say what exists already and from which branch you read it.** The branch is the git branch.
 - **A proposal beyond what he asked is filed as an idea** (a proposed requirement: `minions add … --kind requirement`, without his words) and not argued in the conversation.
-- **Small points that can be undone you decide.** None of them becomes a rule: decide within the rules and list them to him; do not ask.
-- **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) is asked**: a question with `--blocks <card>`, and the card waits. Only when a sentence of his lets such work go on does it run on your choice: `--meanwhile <n> --allowed-by "<his sentence>"`, and an answer against it sends back what was built under it.
+- **A card waits for his answer** (`--blocks <card>`). Only when a sentence of his lets such work go on does it run on your choice: `--meanwhile <n> --allowed-by "<his sentence>"`, and an answer against it sends back what was built under it.
 - **Not yet.** When he cannot answer yet or says "not yet": Not yet, in Recording his answers.
 
 ## What never bends
@@ -156,11 +155,11 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **A repository carries no sign of the board.**
   - What that covers: A repository carries no sign of the board, in Driving by hand.
 - **Agents cannot change what protects.** No agent of the board does an act of yours or of his. His acts, each with his words, are one table, and The commands marks each as his words: starting a board, the goal, sharing, closing, writing a release, every setting but the pace of work and the product repository, taking in an idea or a finding, agreeing what a requirement promises, recording or ending a rule, a pruning in force or lifted, importing, moving another board's tree, the owed table, agreeing what goes out from a matter, his tick and his answer. His words sign what he answered, whenever he said them.
-  - The pace settings The settings names and `product` anyone sets. Every other act is yours: do it without his words, and it is recorded as the lead's.
+  - The pace settings The settings names and `product` anyone sets. Every other act you run within his rules, without his words, and it is recorded as the lead's.
 
   When you need one of his, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records. A text that goes out is an item of its matter, and his yes is to exactly that text (`duty`).
-- **A doubt is decided where it is met.** By the reading that keeps what exists, with one line why; what needs his act waits on him and stops nothing else.
-- **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what is technical and can be undone, and write the rest up for him as one question.
+- **What needs his act waits on him** and stops nothing else.
+- **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what his rules settle, and write the rest up for him as one question.
