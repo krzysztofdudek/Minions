@@ -19,7 +19,7 @@ function landedUnderRequirement(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
-  e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
+  e.older(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'card-2.txt', 'x\n', '2: work');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'card-2.txt'], { cwd: wt });
@@ -31,10 +31,10 @@ const asked = (e) => e.owner();
 const waitingNos = (o) => o.waiting.flatMap((x) => x.cards ?? []);
 const leadNos = (o) => o.to_write_up.flatMap((x) => x.cards ?? []);
 
-test('a beyond finding is no requirement: it becomes a task under its branch on the list of findings, and starts no work and no question', withEnv({}, (e) => {
+test('a beyond finding is no requirement: it becomes a task on the list of findings, and starts no work and no question', withEnv({}, (e) => {
   const d = landedUnderRequirement(e);
   const fail = inlineScript('process.exit(1)\n');
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement', probe: fail })] });
+  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'task', probe: fail })] });
   const out = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.match(out, /^V1 findings: 1 batch leaves the debt · 1 card filed \(3\)$/m);
   assert.doesNotMatch(out, /proposed as a requirement/);
@@ -42,7 +42,7 @@ test('a beyond finding is no requirement: it becomes a task under its branch on 
   assert.equal(three.kind, 'task', 'an agent files no requirement');
   assert.equal(three.column, 'ideas');
   assert.equal(three.beyond, true);
-  assert.deepEqual(three.links.from, [1]);
+  assert.deepEqual(three.links.from, []);
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0, 'a finding beyond what is written carries no probe: it is no work');
   assert.ok(!e.events().some((x) => x.do === 'question'));
   const o = asked(e);
@@ -55,7 +55,7 @@ test('a beyond finding is no requirement: it becomes a task under its branch on 
 
 test('a found entry of a worker follows the same rule: named with a failing probe it waits on the list of findings, beyond it becomes a task there and no requirement; the brief says so', withEnv({}, (e) => {
   landedUnderRequirement(e);
-  e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
+  e.older(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '3']));
   const brief = e.ok(['brief', 'B2'], { cwd: wt });
   assert.doesNotMatch(brief, /straight to Ready/);
@@ -64,7 +64,7 @@ test('a found entry of a worker follows the same rule: named with a failing prob
   const fail = inlineScript('process.exit(1)\n');
   const out = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [
     { title: 'a credit note on a paid invoice is lost', plain: PLAIN, kind: 'defect', probe: fail, breaks: { card: 3, quote: 'a credit note lowers the total' } },
-    { criteria: ['[see] it is settled'], title: 'credit notes could be printed', plain: PLAIN, kind: 'requirement', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'credit notes could be printed', plain: PLAIN, kind: 'task', beyond: true },
   ] }) });
   assert.doesNotMatch(out, /proposed as a requirement/);
   assert.match(out, /^filed 4 ideas \(waits for the owner: minions accept 4 --words "…"\) · 5 ideas \(waits for the owner: minions accept 5 --words "…"\)$/m);
@@ -82,7 +82,7 @@ test('a finding that argues with a written requirement is a task on the list of 
   const r = e.run(['verdict', 'V1', '--code', codeOf(d)]);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /it says both what it breaks and what it argues with: give one/);
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'a total should leave out the tax', argues: { requirement: 1, quote: 'its total is the sum of its lines' }, kind: 'requirement' })] });
+  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'a total should leave out the tax', argues: { requirement: 1, quote: 'its total is the sum of its lines' }, kind: 'task' })] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^V1 findings: 1 batch leaves the debt · 1 card filed \(3\)$/m);
   const three = e.json(['show', '3']);
   assert.equal(three.kind, 'task', 'an agent files no requirement');
@@ -118,23 +118,23 @@ test('a task a finding beyond or against what is written filed waits on the list
   const filedNo = (out) => Number(out.match(/^V\d+ findings: .* · 1 card filed \((\d+)\)$/m)[1]);
   const item = (no) => asked(e).waiting.find((x) => (x.cards ?? []).includes(no));
 
-  const no = filedNo(round([finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })]));
+  const no = filedNo(round([finding({ title: 'invoices could be sent by post', beyond: true, kind: 'task' })]));
   assert.equal(item(no), undefined, 'once: it stays on its branch');
-  assert.match(round([finding({ title: 'Invoices could be sent by post!', beyond: true, kind: 'requirement' })]), new RegExp(`^added to ${no}: Invoices could be sent by post!$`, 'm'));
+  assert.match(round([finding({ title: 'Invoices could be sent by post!', beyond: true, kind: 'task' })]), new RegExp(`^added to ${no}: Invoices could be sent by post!$`, 'm'));
   assert.equal(item(no), undefined, 'twice: it still stays');
-  assert.doesNotMatch(round([finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })]), /goes to the owner/);
+  assert.doesNotMatch(round([finding({ title: 'invoices could be sent by post', beyond: true, kind: 'task' })]), /goes to the owner/);
   assert.equal(item(no), undefined, 'the third time it still waits on the list of findings');
   assert.equal(e.ok(['show', String(no)]).match(/^added by a finding of V\d+ /gm).length, 2, 'it came back twice and was added to the first each time');
 
-  const against = filedNo(round([finding({ title: 'a fee on top of the lines', argues: { owner: 'D1', quote: 'nikt nie płaci więcej' }, kind: 'requirement' })]));
+  const against = filedNo(round([finding({ title: 'a fee on top of the lines', argues: { owner: 'D1', quote: 'nikt nie płaci więcej' }, kind: 'task' })]));
   assert.equal(item(against), undefined, 'one that goes against his words waits there too');
 
-  const ordered = Number(e.ok(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']).match(/^(\d+)\b/m)[1]);
-  const stopping = filedNo(round([finding({ title: 'a statement needs a cut-off day', beyond: true, kind: 'requirement', stops: ordered })]));
+  const ordered = Number(e.older(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']).match(/^(\d+)\b/m)[1]);
+  const stopping = filedNo(round([finding({ title: 'a statement needs a cut-off day', beyond: true, kind: 'task', stops: ordered })]));
   e.ok(['edit', String(ordered), '--plain', 'A customer gets one statement of every invoice.']);
   assert.equal(item(stopping), undefined, 'one that stops work he ordered waits there too');
 
-  const quiet = filedNo(round([finding({ title: 'a second currency', beyond: true, kind: 'requirement' })]));
+  const quiet = filedNo(round([finding({ title: 'a second currency', beyond: true, kind: 'task' })]));
   assert.equal(item(quiet), undefined);
   for (const n of [no, against, stopping, quiet]) assert.ok(e.json(['list', 'findings']).findings.some((c) => c.no === n), `proposal ${n} is on the list of findings`);
   assert.ok(!e.events().some((x) => x.do === 'question'));

@@ -118,11 +118,6 @@ const own = (e, name) => {
   return dir;
 };
 const empty = (e) => own(e, 'empty');
-const untraced = (e) => {
-  const dir = empty(e);
-  e.ok(['trace', 'out', '--words', 'w'], { cwd: dir });
-  return dir;
-};
 const shareable = (e) => {
   const repo = path.join(e.base, 'ws');
   const dir = path.join(repo, 'Topics', 'A topic');
@@ -262,7 +257,6 @@ const CALLS = {
   "change": [["apply C1 --words w", change, true], ["list", null], ["show C1", change], ["drop C1 --why w", change], ["account C1 {card} --as untouched --why w", change, true]],
   "requirements": [["", null], ["export {base}/out", base], ["import {base}/out --dry", exported], ["import {base}/out --words w", exported, true]],
   "source": [["jira:A-1 --file {note}", null], ["jira:A-1 --under jira:A-2", source], ["words --file {note}", null]],
-  "trace": [["", null], ["start --words w", untraced], ["out --words w", null]],
   "outside": [["take code:lib/x.mjs --by {leaf}", unclaimed], ["", null], ["cut code:lib/x.mjs --why w --on {leaf} --words w", unclaimed]],
   "impact": [["{leaf}", null]],
   "sift": [["{leaf}", sifting, true]],

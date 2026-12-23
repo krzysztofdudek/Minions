@@ -15,7 +15,6 @@ function other(e, name) {
 // the old board: a tree of three requirements, two quoting a source, and open cards under it linked to each other, besides a done card and a card under no requirement
 function oldBoard(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   fs.writeFileSync(path.join(e.dir, 'abc-1.txt'), 'Invoices\nEvery invoice shows the tax.\nThe total adds the lines.\n');
   e.ok(['source', 'jira:ABC-1', '--file', 'abc-1.txt']);
   e.ok(['tag', 'feature:x', '--title', 'invoices', '--words', 'x']);
@@ -34,13 +33,15 @@ function oldBoard(e) {
 
 test('a requirement tree with its open cards, exported from one board and imported on another, arrives whole, in the stage it had, with its links under the new numbers', withEnv({}, (e) => {
   oldBoard(e);
+  e.ok(['set', 'product', 'repo']);
   const dir = path.join(e.dir, 'tree');
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 3 requirements to .* and 3 open cards under them to Open cards in it: 6 written, 0 unchanged$/m);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'Open cards')).sort(), ['4 build the total.md', '5 test the totals.md', '7 a rounding bug.md']);
   assert.match(e.ok(['requirements', 'import', dir, '--dry']), /^3 files read: the files and the board agree$/m, 'the board it came from reads its own export as before, its open cards apart');
 
   const neu = other(e, 'new');
-  e.ok(['add', 'a card the new board had first', '--plain', 'First.', '--words', 'w'], { cwd: neu });
+  e.older(['add', 'a card the new board had first', '--plain', 'First.', '--words', 'w'], { cwd: neu });
+  e.ok(['set', 'product', 'new'], { cwd: neu });
   const oldRecord = recordText(e.dir);
   const dry = e.ok(['requirements', 'import', dir, '--dry'], { cwd: neu });
   assert.match(dry, /^6 files of board \w+ read: 3 requirements and 3 open cards would be filed here/m);
@@ -96,6 +97,7 @@ test('a card filed from finished work, and a card put under a requirement by han
   assert.doesNotMatch(head('5 show the total in bold.md'), /^home:/m);
 
   const neu = other(e, 'new');
+  e.ok(['set', 'product', 'new'], { cwd: neu });
   const out = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
   assert.match(out, /^numbers, there → here: 1 → 1, 2 → 2, 4 → 4, 5 → 5$/m);
   const text = (no) => e.ok(['show', String(no)], { cwd: neu });

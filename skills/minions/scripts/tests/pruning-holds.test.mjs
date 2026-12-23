@@ -5,10 +5,9 @@ import { engineCtx } from '../lib/engine.mjs';
 import { proposals } from '../lib/moves.mjs';
 
 // cards 3 and 6 are Ready inside the engine's tag, card 3 cut from requirement 1 through requirement 2; card 5 is outside the engine's tag
-// the board is taken out of tracing, so a card with no agreed requirement behind it is accepted as before: the prunings are under test here
+// the board names no product, so a card with no agreed requirement behind it is accepted as before: the prunings are under test here
 function tree(e) {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['tag', 'feature:x', '--title', 'The invoices', '--words', 'the invoices are on']);
   e.ok(['tag', 'feature:y', '--title', 'The credit notes', '--words', 'the credit notes are on']);
   e.ok(['set', 'engine.tags', 'feature:x', '--words', 'drive']);

@@ -7,6 +7,7 @@ const column = (e, no) => e.json(['show', String(no)]).column;
 
 test('the command the tool prints agrees a proposed requirement and takes its card into Ready in one act; the card alone, with that requirement not in the act, stays in Ideas', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints', ...words]);
   e.ok(['add', 'the till opens', '--kind', 'requirement', '--from', '1', '--plain', 'The till opens.', '--c', '[see] the till opens at eight']);
@@ -39,6 +40,7 @@ process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 100, outpu
 
 test('with a decision model switched on, the printed command still takes the card into Ready in one act', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints', ...words]);
   e.ok(['add', 'the till opens', '--kind', 'requirement', '--from', '1', '--plain', 'The till opens.', '--c', '[see] the till opens at eight']);

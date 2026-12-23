@@ -46,14 +46,14 @@ function story(e, cmd) {
   if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', '--tag', 'feature:work', 'receipts come out', '--kind', 'requirement', '--plain', 'A receipt comes out of every sale.', '--c', '[owner] for every sale, a receipt comes out', '--words', 'and this']);
-  e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
+  e.older(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   e.ok(['prune', '--branch', '2', 'printing receipts on paper', '--why', 'every receipt goes by e-mail', '--words', 'papieru nie drukujemy']);
   const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   commitFile(wt, 'src/total.mjs', 'export const total = (lines) => lines.reduce((sum, line) => sum + line, 0);\n', '3: the total');
   const reported = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'card-3.txt' } }, found: [
     { criteria: ['[see] it is settled'], title: 'long invoices drop their last line', plain: PLAIN, kind: 'defect', breaks: { card: 3, quote: 'the total of an invoice adds up every line' } },
-    { criteria: ['[see] it is settled'], title: 'invoices could be printed and posted', plain: PLAIN, kind: 'requirement', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'invoices could be printed and posted', plain: PLAIN, beyond: true },
     { criteria: ['[see] it is settled'], title: 'a total could round each line', plain: PLAIN, kind: 'defect', argues: { requirement: 1, quote: 'its total is the sum of its lines' } },
   ] }) });
   e.ok(['see', '3', '--note', 'looked at the totals', '--by', 'tester']);
@@ -107,7 +107,7 @@ test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the r
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify({ covered: 'all', findings: [
-    { done: ['[see] it is settled'], title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, kind: 'requirement', beyond: true },
+    { done: ['[see] it is settled'], title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, beyond: true },
   ] }));
   const out = e.ok(['verdict', label, '--code', codeOf(d)]);
   assert.match(out, /^V\d+ findings: .*1 card filed \(7\)$/m);

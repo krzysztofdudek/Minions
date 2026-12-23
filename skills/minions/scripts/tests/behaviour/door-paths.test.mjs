@@ -268,18 +268,6 @@ test('his own task and work that is shown or recorded pass the door, and making 
   refused(e, ['edit', cut, '--result', 'show'], new RegExp(`card ${cut} brings the code to a requirement and holds no text: a matter has words of its own, so file it as one and drop this card; nothing is recorded`));
 }));
 
-test('a board that traces from init refuses his trace start, since it traces already; its tree grows from the requirements he agrees, and a card goes under one of them', withEnv({}, (e) => {
-  e.board('a shop that sells');
-  assert.match(e.run(['trace', 'start', ...words]).all, /^minions: this board traces its work already, since \d{4}-\d{2}-\d{2}; nothing is recorded$/m);
-  owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[see] the shop works']);
-  e.ok(['add', 'the till takes cash', '--kind', 'requirement', '--from', '1', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
-  e.ok(['add', '--under', '2.1']);
-  assert.equal(column(e, 3), 'ideas');
-  owner(e, ['accept', '2']);
-  assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
-  assert.equal(e.json(['trace']).state, 'on');
-}));
-
 test('a card with no agreed requirement behind it is taken into work by nobody, the owner\'s words included, and goes out to nobody; the requirement he files with it lets his one yes take both in', withEnv({}, (e) => {
   shop(e);
   const early = fileCard(e, '--under', '3.1', '--words', 'tak');

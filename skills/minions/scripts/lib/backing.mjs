@@ -1,7 +1,7 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
-import { namesRequirements, isMatter } from './door.mjs';
+import { changesProduct, isMatter } from './door.mjs';
 import { namedGroups } from './named.mjs';
 import { FIX_PRIORITY } from './state.mjs';
 import { delivery, resultKey } from './lasts.mjs';
@@ -265,7 +265,7 @@ export const nameCheckCmd = (ctx, check) => ctx.cmd(`probe <requirement> --test 
 
 // the configured checks whose own result no criterion of an agreed requirement names, on a board whose work stands under requirements
 export function unnamedChecks(b) {
-  if (!namesRequirements(b)) return [];
+  if (!changesProduct(b)) return [];
   return b.config.checks().map((c) => c.name).filter((name) => !checkBackers(b, name).length);
 }
 
