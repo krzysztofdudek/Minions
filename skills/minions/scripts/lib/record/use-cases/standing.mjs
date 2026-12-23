@@ -14,8 +14,8 @@ const REF = 'ref:';
 const isNew = (board, had, name) => !name.startsWith(REF) && !had.has(name.startsWith(TAG) ? name : idOf(board, name));
 const thingsOf = (board) => new Set([...board.cards.keys(), ...board.changes.keys(), ...[...board.series.keys()].map((tag) => `${TAG}${tag}`)]);
 
-// the questions and rules an act names and does something with
-const namedBy = (acts) => acts.flatMap((e) => [e.question, e.from, ...(Array.isArray(e.replaces) ? e.replaces : [])]).filter((id) => typeof id === 'string');
+// the questions and rules an act names and does something with; that an answer was heard changes nothing of a question that has gone
+const namedBy = (acts) => acts.filter((e) => e.do !== 'answer.taken').flatMap((e) => [e.question, e.from, ...(Array.isArray(e.replaces) ? e.replaces : [])]).filter((id) => typeof id === 'string');
 
 // the files of the state with those that come back with what these acts opened or name, or null when nothing does
 function withThoseBack(files, opened, named, past) {

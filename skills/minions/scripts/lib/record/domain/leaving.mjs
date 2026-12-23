@@ -68,7 +68,7 @@ function owedNames(board, question) {
   return [...new Set([...filed, ...(question.card ? [question.card] : [])].map((id) => labelOf(board, id))), ...(question.series ? [`tag:${question.series}`] : [])];
 }
 
-function questionLeaves(board, open, question, told) {
+function questionLeaves(board, open, question) {
   const { answer } = question;
   if (question.asked?.permanent && answer && !answer.rewritten && !answer.points) return null;
   if (board.leftToDo(question).length) return null;
@@ -81,9 +81,9 @@ function questionLeaves(board, open, question, told) {
     // it waits with the question it was passed on to
     if (answer.points) {
       const other = board.questions.get(answer.points);
-      return other && !other.answer ? questionLeaves(board, open, other, told) : [];
+      return other && !other.answer ? questionLeaves(board, open, other) : [];
     }
-    if (told.has(question.id)) return owedNames(board, question);
+    if (answer.ruled) return owedNames(board, question);
   }
   const { cards, refs, tags, meets } = board.namedBy(question);
   const names = [...[...cards].map((id) => labelOf(board, id)), ...[...refs].map((ref) => `ref:${ref}`), ...[...tags].map((tag) => `tag:${tag}`)];
@@ -94,10 +94,9 @@ function questionLeaves(board, open, question, told) {
 
 // What leaves with the acts that made this board: { label, file, names } for each, names being what brings it back
 export function leaving(board, open = openNames(board)) {
-  const told = new Set([...board.decisions.values()].filter((rule) => rule.answers && !rule.pending).map((rule) => rule.answers));
   const why = {
     decisions: (rule) => ruleLeaves(board, open, rule),
-    questions: (question) => questionLeaves(board, open, question, told),
+    questions: (question) => questionLeaves(board, open, question),
     duties: (text) => (text.state !== 'open' && !(text.card && board.cards.has(text.card)) ? [] : null),
   };
   return Object.entries(why).flatMap(([part, leaves]) => {

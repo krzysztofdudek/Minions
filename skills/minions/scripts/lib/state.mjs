@@ -4871,6 +4871,8 @@ const HANDLERS = {
     });
     // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force
     if (d.pending) return;
+    const answered = d.answers ? b.questions.get(d.answers)?.answer : null;
+    if (answered) answered.ruled = true;
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };

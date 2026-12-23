@@ -1,0 +1,168 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { commitFile, git, script, withEnv, wtOf } from '../board.mjs';
+import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { actsIn, keptBy } from '../Board on files kit.mjs';
+import { standAfter } from '../present.mjs';
+
+const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
+const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
+const YES = ['--words', 'yes'];
+const lead = (dir, title = 'Shop Lead') => {
+  fs.mkdirSync(path.join(dir, '.minions', 'local'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.minions', 'local', 'lead-thread.json'), JSON.stringify({ thread: 't1', title }));
+};
+const AT_LEAD = { env: { T3CODE_THREAD_ID: 't1' } };
+const shop = (e) => {
+  e.board('a shop');
+  lead(e.dir);
+  return String(e.matter('the export page'));
+};
+const questions = (e) => Object.keys(keptBy(e).files).filter((file) => file.startsWith('questions/'));
+const Q1 = ['questions/0/1.json'];
+
+test('an answer whose act was refused, or was not done before the process ended, stays with a move for it until the act went through or somebody settles it', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  const till = String(e.matter('the till'));
+  e.ok(['dispatch', till]);
+  e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--act', `2 drop ${till}`, '--blocks', page]);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /not done: /);
+  assert.match(e.ok(['next']), /Q1 was answered with option 2, and .* was not done: .* → minions answer Q1 --pick 2\|none --words "yes"/);
+  assert.match(e.ok(['show', 'Q1']), /Which way does the page go\?/);
+  const refused = actsIn(e);
+  e.ok(['answer', 'Q1', '--pick', 'none', ...YES], AT_LEAD);
+  assert.deepEqual(questions(e), [], 'settled, it has nothing left to do');
+  standAfter(e.dir, refused.slice(0, refused.findIndex((x) => x.do === 'answer.act')));
+  assert.deepEqual(questions(e), Q1);
+  assert.match(e.ok(['next']), /Q1 was answered with option 2, and nothing says that it was carried out: .* → minions answer Q1 --pick 2\|none/);
+  e.ok(['cancel', 'B1', '--why', 'stop']);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /option 2 “right” drops/);
+  assert.deepEqual(questions(e), []);
+}));
+
+test('what he said to a tick in his own words stays until the card for what is missing is finished, or whoever leads the board says that nothing is missing; then the tick is asked anew', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  e.ok(['tag', 'spring', '--title', 'Spring', '--c', '[owner] it looks right', ...YES]);
+  e.ok(['edit', page, '--tag', 'spring', ...YES]);
+  e.ok(['done', page, '--note', 'made', ...YES]);
+  const answered = (no, words) => {
+    e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
+    e.ok(['answer', no, words, '--words', words], AT_LEAD);
+  };
+  answered('Q1', 'the title is too small');
+  assert.match(e.ok(['next']), /the owner answered Q1 "the title is too small"; when that does not tick it, file a card .* --from Q1/);
+  const fix = e.ok(['add', 'a bigger title', '--result', 'record', '--c', '[see] ok', '--plain', 'A bigger title.', '--from', 'Q1', ...YES]).match(/^(\d+) /m)[1];
+  assert.doesNotMatch(e.ok(['next']), /the owner's tick/, 'the tick waits for that card');
+  assert.deepEqual(questions(e), Q1);
+  e.ok(['done', fix, '--note', 'made', ...YES]);
+  assert.deepEqual(questions(e), []);
+  const next = e.ok(['next']);
+  assert.match(next, /the tag spring waits for the owner's tick/);
+  assert.doesNotMatch(next, /the owner answered Q1/);
+  answered('Q2', 'it is fine for now');
+  assert.deepEqual(questions(e), ['questions/0/2.json']);
+  assert.match(e.ok(['answer', 'Q2', '--pick', 'none'], AT_LEAD), /Q2: nothing is left to do about the answer/);
+  assert.deepEqual(questions(e), []);
+}));
+
+test('an answer against the default the work went on with stays, with a move, until a card is filed for what must be undone or whoever leads the board says that nothing is', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  const against = (no) => {
+    e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--meanwhile', '1', '--allowed-by', 'go on', '--blocks', page]);
+    assert.match(e.ok(['answer', no, '--pick', '2', ...YES], AT_LEAD), new RegExp(`file what must be undone \\(.* --from ${no}\\)`));
+    assert.match(e.ok(['next']), new RegExp(`${no} was answered against the default the work went on with .* --from ${no}`));
+  };
+  against('Q1');
+  e.ok(['add', 'take the left way out', '--result', 'record', '--c', '[see] ok', '--plain', 'The left way goes.', '--from', 'Q1', ...YES]);
+  assert.deepEqual(questions(e), []);
+  against('Q2');
+  e.ok(['answer', 'Q2', '--pick', 'none'], AT_LEAD);
+  assert.deepEqual(questions(e), []);
+  assert.doesNotMatch(e.ok(['next']), /against the default/);
+}));
+
+test('a remark on a pull request filed as a question is known by its address until that pull request is closed, also after his answer', withEnv(onTrial, (e) => {
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0);')}`]);
+  e.ok(['set', 'deliver', 'pr', ...YES]);
+  lead(e.dir);
+  const leaf = e.leaf('a page', ['[run] green'], [], {});
+  const no = e.ok(['add', '--under', `${leaf}.1`, ...YES]).match(/\d+/)[0];
+  const wt = wtOf(e.ok(['dispatch', no]));
+  commitFile(wt, 'page.txt', 'the page', 'page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const url = 'https://forge.example/pull/1#r1';
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--remark', url, '--mergeable', 'no']);
+  const ask = ['ask', 'The reviewer asks for a darker heading: may I make it darker?', ...TWO_WAYS, '--blocks', no, '--from', 'B1', '--remark', url];
+  e.ok(ask);
+  e.ok(['answer', 'Q1', '--pick', '1', ...YES], AT_LEAD);
+  assert.match(e.run(ask).all, /is filed already, as Q1/);
+  assert.deepEqual(questions(e), Q1);
+  e.ok(['cancel', 'B1', '--why', 'not now', ...YES]);
+  assert.deepEqual(questions(e), []);
+}));
+
+test('with no lead thread his answer counts as heard once next has shown it to whoever leads the board, or once they act on what it is about', withEnv(onTrial, (e) => {
+  e.board('a shop');
+  const page = String(e.matter('the export page'));
+  const till = String(e.matter('the till'));
+  for (const no of ['Q1', 'Q2']) {
+    e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--blocks', page]);
+    e.ok(['answer', no, '--pick', '2', ...YES]);
+    e.ok(['edit', till, '--why', `it is near ${no}`, ...YES]);
+    assert.equal(questions(e).length, 1, 'an act on something else is no sign of it');
+    if (no === 'Q1') {
+      assert.match(e.ok(['next']), /^Q1 "Which way does the page go\?" answered by the owner at \S+: option 2 "right"/m);
+      assert.doesNotMatch(e.ok(['next']), /Q1/);
+    } else e.ok(['done', page, '--note', 'made', ...YES]);
+    assert.deepEqual(questions(e), []);
+  }
+  lead(e.dir);
+  e.ok(['ask', 'How wide is the till?', ...TWO_WAYS, '--blocks', till]);
+  e.ok(['answer', 'Q3', '--pick', '1', ...YES]);
+  e.ok(['next']);
+  assert.deepEqual(questions(e), ['questions/0/3.json'], 'a board with a lead thread waits until the answer has reached it');
+}));
+
+test('the move that closing a tag prints for a rule is taken as printed, and the tag opened again does not bring the old rule back beside the new one', withEnv(onTrial, (e) => {
+  e.board('a shop');
+  e.ok(['tag', 'spring', '--title', 'Spring', ...YES]);
+  e.ok(['decide', 'pages stay light', '--scope', 'tag:spring', ...YES]);
+  assert.match(e.ok(['tag', 'spring', '--close', ...YES]), /decide "pages stay light" --scope area:<area> --replaces D1 --words/);
+  const rules = () => Object.keys(keptBy(e).files).filter((file) => file.startsWith('rules/'));
+  assert.deepEqual(rules(), []);
+  assert.match(e.ok(['show', 'D1']), /pages stay light/);
+  assert.match(e.ok(['decide', 'pages stay light', '--scope', 'area:web', '--replaces', 'D1', ...YES]), /D2 recorded: .* replaces D1/);
+  assert.deepEqual(rules(), ['rules/0/2.json']);
+  e.ok(['tag', 'spring', '--reopen', ...YES]);
+  assert.deepEqual(rules(), ['rules/0/2.json']);
+}));
+
+test('what waits for his look stays written with the title of whoever asked, whichever machine acts next, until he has looked', withEnv(ON_TRIAL, (e) => {
+  const { machines: [one, two] } = sharedBoard(e);
+  lead(one.dir);
+  one.ok('add', 'the window', '--result', 'show', '--c', '[see] ok', '--plain', 'The window.', ...WORDS);
+  one.ok('dispatch', '1');
+  const file = path.join(e.base, 'report.json');
+  fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'made' } }, links: ['https://example.com/x'] }));
+  e.ok(['report', 'B1', '--file', file], { cwd: one.dir, env: { MINIONS_WORKTREES: undefined } });
+  one.ok('see', '1', '--note', 'looks ok');
+  two.ok('sync');
+  const waits = () => keptBy(two).files['cards/0/1.json'].waits;
+  const asked = waits();
+  assert.deepEqual([asked.kind, asked.asks], ['look', 'Shop Lead']);
+  lead(one.dir, 'Shop New lead');
+  two.files('something else');
+  assert.deepEqual(waits(), asked);
+  one.files('one more');
+  two.ok('sync');
+  assert.deepEqual(waits(), asked);
+  two.ok('see', '1', '--note', 'good', ...WORDS);
+  assert.equal(waits(), undefined);
+}));
