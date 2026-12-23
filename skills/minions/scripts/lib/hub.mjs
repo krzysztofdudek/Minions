@@ -30,14 +30,14 @@ import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural,
 import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
 
-export const HUB_PORT = 4516;
+const HUB_PORT = 4516;
 
 const SCAN_EVERY = 5000;
 const CARRY_EVERY = 60 * 1000;
-export const SYNC_EVERY = 60;
-export const SYNC_LIMIT = 300;
+const SYNC_EVERY = 60;
+const SYNC_LIMIT = 300;
 
-export const hubFile = (env) => path.join(userDir(env), 'hub.json');
+const hubFile = (env) => path.join(userDir(env), 'hub.json');
 const stopFile = (env) => path.join(userDir(env), 'hub-stop.json');
 
 function savePatterns(env, list) {
@@ -179,7 +179,7 @@ function engineWanted(root, cache, env) {
 
 // a signal on Windows ends a process outright, before the engine lets go of its lock; the end of its input reaches it on every system,
 // and it stops after its current step
-export function endEngine(child) {
+function endEngine(child) {
   try {
     child.stdin.end();
   } catch {}
@@ -343,7 +343,7 @@ const RESTART = 75;
 const PLUGIN = 'minions@minions-marketplace';
 const PLUGIN_ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 
-export function codeSignature(dir = CODE_DIR) {
+function codeSignature(dir = CODE_DIR) {
   const files = [path.join(dir, 'minions.mjs')];
   try {
     for (const f of fs.readdirSync(path.join(dir, 'lib'), { recursive: true })) if (String(f).endsWith('.mjs')) files.push(path.join(dir, 'lib', String(f)));
