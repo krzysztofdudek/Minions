@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
-import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
+import { compareEvents, splitId, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
+import { fold, engineApplies } from './state.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
 import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords, processCache } from './util.mjs';
@@ -95,7 +96,7 @@ function parseEvent(line) {
   }
 }
 
-function eventDirs(root) {
+export function eventDirs(root) {
   return [path.join(recDir(root), 'events'), sharedEventsDir(root)];
 }
 
@@ -111,6 +112,75 @@ export function eventFileStats(root) {
     if (st) out.push({ file, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs });
   }
   return out;
+}
+
+// each event and log file of the record with its size and time, for a signature that changes with them
+export function eventStamps(root) {
+  const out = [];
+  for (const dir of eventDirs(root)) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { continue; }
+    for (const n of names.sort()) {
+      if (!/\.(jsonl|log)$/.test(n)) continue;
+      const st = fileStat(path.join(dir, n));
+      if (st) out.push(`${n}:${st.size}:${st.mtimeMs}`);
+    }
+  }
+  return out;
+}
+
+// the event files this folder itself holds, as they travel
+export function ownEventNames(rec) {
+  try {
+    return fs.readdirSync(path.join(rec, 'events')).filter((f) => f.endsWith('.jsonl')).sort();
+  } catch {
+    return [];
+  }
+}
+
+// the text of a travelling event file, `there`, with the entries this folder has and it lacks; null when the two tell one entry differently
+export function joinEvents(there, rec, name) {
+  let local = '';
+  try {
+    local = fs.readFileSync(path.join(rec, 'events', name), 'utf8');
+  } catch {}
+  const known = new Map();
+  for (const line of there.split('\n')) {
+    const e = parseEvent(line);
+    if (e) known.set(e.id, JSON.stringify(e));
+  }
+  const added = [];
+  for (const line of local.split('\n')) {
+    const e = parseEvent(line);
+    if (!e) continue;
+    const had = known.get(e.id);
+    if (had == null) {
+      known.set(e.id, JSON.stringify(e));
+      added.push(e);
+    } else if (had !== JSON.stringify(e)) return null;
+  }
+  if (!added.length) return there;
+  added.sort((a, b) => splitId(a.id)[1] - splitId(b.id)[1]);
+  return there + (there && !there.endsWith('\n') ? '\n' : '') + added.map((e) => JSON.stringify(e)).join('\n') + '\n';
+}
+
+// an event file another clone wrote, taken in: it only ever grows, so a shorter or equal one is left
+export function takeShared(root, name, text) {
+  const dir = sharedEventsDir(root);
+  ensureDir(dir);
+  const file = path.join(dir, name);
+  let was = '';
+  try {
+    was = fs.readFileSync(file, 'utf8');
+  } catch {}
+  if (was === text || was.length > text.length) return;
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+export function makeEventsDir(rec) {
+  ensureDir(path.join(rec, 'events'));
 }
 
 // how many whole lines the file holds after byte `from`: the events appended since a reader stopped there
@@ -417,17 +487,102 @@ export function withRecordLock(root, fn) {
   }
 }
 
+export function readBoard(root) {
+  return fold(readEvents(root));
+}
+
+// A board of 80,000 events takes a second to fold, and the engine asks for its board several times a round, every round, while
+// the record mostly stands still: a reader that keeps its board folds again only once the record has an event it lacks.
+const keptBoards = processCache();
+
+// while a lane folds a board of its own the record moves under it anyway, and two boards held at once cost more than the folds saved
+export function dropKeptBoard(root) {
+  keptBoards.delete(root);
+}
+
+function sameEvents(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// `ahead`: acts an act of this command would record, read as if it had
+export function readKept(root, { keep, ahead, beforeFold }) {
+  const events = readEvents(root);
+  const kept = keep && !ahead.length ? keptBoards.get(root) : null;
+  if (kept && sameEvents(kept.events, events)) return kept.board.reused();
+  keptBoards.delete(root);
+  beforeFold?.();
+  const board = fold(ahead.length ? [...events, ...ahead] : events);
+  if (keep && !ahead.length) keptBoards.set(root, { events, board });
+  return board;
+}
+
+const newFacts = (writer) => ({ writer, place: null, mode: 'local', on: false, machine: null, pushes: new Map(), logDays: null, open: new Set() });
+
+// what the hub has to know of a board to drive it and to clear its logs, without the whole board
+function note(f, e) {
+  const own = (id) => f.writer != null && String(id).startsWith(`${f.writer}.`);
+  if (e.do === 'init') f.mode = e.mode ?? f.mode;
+  else if (e.do === 'share') f.mode = 'shared';
+  else if (e.do === 'engine') {
+    if (!engineApplies(f, e)) return;
+    f.on = !!e.on;
+    f.machine = e.machine ?? null;
+  } else if (e.do === 'config') {
+    if (/^push\.branch(\.|$)/.test(e.key)) f.pushes.set(e.key, e.value);
+    if (e.key === 'log.days') f.logDays = e.value;
+  } else if ((e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && own(e.id)) f.open.add(e.id);
+  else if (e.do === 'agent.end') f.open.delete(e.agent);
+  else if (e.do === 'run.end') f.open.delete(e.run);
+}
+
+// what comes into a record, followed by one long-lived reader: its facts, and its board for who asks for one
+export function followBoard(root) {
+  const record = followRecord(root);
+  let facts = null;
+  return {
+    facts(writer) {
+      try {
+        if (facts?.writer !== writer) facts = newFacts(writer);
+        const came = record.after(facts.place);
+        if (came.whole) facts = newFacts(writer);
+        for (const e of came.events) note(facts, e);
+        facts.place = came.place;
+        return facts;
+      } catch (e) {
+        facts = null;
+        throw e;
+      }
+    },
+    // the board that `was` at `place` became, or a new one when the record no longer follows from there
+    board(was, place) {
+      const came = record.after(place);
+      return { board: came.whole || !was ? fold(came.events) : came.events.length ? was.more(came.events) : was.reused(), place: came.place };
+    },
+  };
+}
+
 export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
 }
 
-export function appendWith(root, who, build, env = process.env, { dry = false, judge } = {}) {
+export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null } = {}) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
   return withRecordLock(root, () => {
     const events = readEvents(root);
     if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
-    const items = build(events) ?? [];
+    // The board of the record as it stands under the lock. `held`, the writer's own, serves while nothing came since it was read; only the judgement,
+    // which follows the items, may take it further.
+    let now = null;
+    const latest = ({ advance = false } = {}) => {
+      if (now) return now;
+      const mine = held && held.events.length <= events.length && held.events.every((e, i) => e.id === events[i].id) ? held : null;
+      if (mine?.events.length === events.length) return (now = mine);
+      return (now = mine && advance ? mine.more(events.slice(mine.events.length)) : fold(events));
+    };
+    const items = build(latest) ?? [];
     if (items.length && !events.length && sharedLoop(root)) throw unsyncedClone(root);
     let n = events.reduce((m, e) => Math.max(m, e.n), 0);
     let seq = events.reduce((m, e) => {
@@ -481,7 +636,7 @@ export function appendWith(root, who, build, env = process.env, { dry = false, j
       written.push(ev);
     }
     if (dry) return written;
-    judge?.(events, written);
+    judge?.(latest, written);
     ensureDir(path.dirname(file));
     if (written.length) {
       fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');

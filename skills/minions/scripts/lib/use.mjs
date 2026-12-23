@@ -7,8 +7,7 @@ import { RESOURCE_RE, SUITES, suitesCap, resourcesOf, keeperOf, unreachableOf } 
 import { realMs, clockNow } from './clock.mjs';
 import { locateRoot } from './root.mjs';
 import { topLevel } from './git.mjs';
-import { readEvents } from './store.mjs';
-import { fold } from './state.mjs';
+import { readBoard } from './store.mjs';
 import { ownName } from './context.mjs';
 import { commandHelp } from './commands.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
@@ -145,7 +144,7 @@ function placeOf(cwd, env) {
     const root = locateRoot({ cwd, env })?.root;
     if (!root) return place;
     place.board = path.basename(root);
-    const b = fold(readEvents(root));
+    const b = readBoard(root);
     const x = b.openBatches().find((y) => y.worktree && samePath(y.worktree, top));
     if (x) place.batch = b.label(x.id);
   } catch {}

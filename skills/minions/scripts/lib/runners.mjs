@@ -318,7 +318,7 @@ export function startedElsewhere(ctx, a) {
 
 export function machineOfAgent(ctx, a) {
   const writer = splitId(a.id)[0];
-  return ctx.board().events.filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer).pop()?.machine ?? null;
+  return ctx.board().machineOf(writer);
 }
 
 // a process number is given out again on Windows, so a stop record names what runs under the number when the stop is made

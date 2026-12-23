@@ -5,7 +5,7 @@ import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from '.
 import { isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
-import { numberingWriter, splitId } from './ids.mjs';
+import { splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
@@ -459,7 +459,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${b.otherRepo(p.repo) ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
   }
-  const numberer = numberingWriter(b.events);
+  const numberer = b.numbering;
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
   if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });
   for (const t of b.twinBatches()) add(twinText(t), `${m} cancel B${twinToCancel(t).no} --why "…"`, { engine: false });

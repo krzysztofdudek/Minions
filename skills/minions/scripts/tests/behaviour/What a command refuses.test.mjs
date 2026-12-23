@@ -87,7 +87,6 @@ test('An option a command does not use is refused, and the refusal names it; no 
     [['change', 'list', '--why', 'w'], 'why'],
     [['requirements', 'export', 'x', '--dry'], 'dry'],
     [['carry', String(leaf), '--off', '--why', 'w', '--progress', 'p'], 'progress'],
-    [['owner', '--wait', '--period', 'day'], 'period'],
     [['report', 'B1', '--done', 'all', '--file', 'x'], 'file'],
     [['land', 'B1', '--since', 'x'], 'since'],
     [['revert', 'B1', '--closed', '--why', 'w', '--message', 'm'], 'message'],

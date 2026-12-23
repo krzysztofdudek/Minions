@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git, wtOf } from '../board.mjs';
+import { withEnv, script, codeOf, commitFile, git, wtOf, handedIn } from '../board.mjs';
 
 const RED = 'node -e "process.exit(1)"';
 const probes = (e) => e.json(['list', 'probes']).probes;
@@ -133,9 +133,9 @@ test('a program of thirty lines stands whole as text on the defect and on the fi
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   assert.ok(e.ok(['brief', 'B1']).includes(PROGRAM));
   commitFile(wt, 'other.txt', 'x\n', 'not it');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 back to you: P1 still fails/m);
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: handedIn([no]) }), /^B1 back to you: P1 still fails/m);
   commitFile(wt, 'fixed.txt', 'x\n', 'mend it');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: handedIn([no]) });
   const code = codeOf(e.ok(['review', 'B1']));
   const cmd = PROGRAM.replace('fixed.txt', 'safe.txt');
   const verdict = { findings: [{ title: 'it is open', plain: 'Anyone reads it.', why: 'no lock', blocks: true, about: no, breaks: { requirement: leaf, quote: 'it opens' }, probe: cmd }], covered: 'all' };

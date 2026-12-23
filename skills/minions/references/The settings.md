@@ -35,7 +35,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checkpoint.check` | none | Older: reads as `release` for that check, which every check is at the release gate anyway |
 | `shell` | the system's | The shell that runs checks and probes, such as a path to bash on Windows |
 
-`probes.when`, `probes.recent` and `land.probes` are not settings any more: a probe proves only its own card, and none stands guard once its card is done, so no landing, gate or release runs the probe of a done card. `set` refuses them with that reason, and a record that holds them loads as before.
+`probes.when`, `probes.recent` and `land.probes` are not settings any more: a probe proves no criterion, and none stands guard once its card is done, so no landing, gate or release runs the probe of a done card. `set` refuses them with that reason, and a record that holds them loads as before.
 
 ### Review
 

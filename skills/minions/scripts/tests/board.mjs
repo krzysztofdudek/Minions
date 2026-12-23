@@ -40,7 +40,8 @@
 //      then lawcheck check.
 //   8. Compare the moved file with its old version and put what it says into the report:
 //        node "scripts/Long run.mjs" <name> <tip> faults <new path> --was <old path> --base <commit before the move> [<next file> …]
-//      It runs on GitHub, on a commit; only the short test files of a change run in the queue while somebody builds.
+//      It runs on GitHub, on a commit; only the short test files of a change run in the queue while somebody builds. The same command runs many files
+//      whole ("tests"), the same files over and over ("rounds") and counts what a file costs ("costs"): spec 13.
 //      0: nothing lost; 1: a fault the old file caught passes the new one, or it runs fewer assertions; 2: a wrong call, or the two cannot be compared.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -51,7 +52,7 @@ import { PROCESSES, runInside, script, withEnv as withFolder } from './helpers.m
 
 export {
   BIN, OTHERS_ENV, PATIENCE, POSIX_SHELL, PROCESSES, SCRIPT, TOOL,
-  askTheRealDocker, boardOf, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, inlineScript, jsonWhenWhole, linkTool, listsResults, makeRepo, markRunnable, midday, node,
+  askTheRealDocker, boardOf, handedIn, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, inlineScript, jsonWhenWhole, linkTool, listsResults, makeRepo, markRunnable, midday, node,
   oneLocalDay, parts, pidsWhenWhole, probeScript, readSpec, readingOf, script, shellPath, skillPart, stopByCommand, stopServer, stubDocker,
   tmpDir, track, until, waitForGo, withoutWindowStarts, wtOf,
 } from './helpers.mjs';

@@ -18,7 +18,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | what changed on the board since the start of today | `minions today [--tag <tag>]` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
-`minions next` and `minions owner` only read too. The moves they print are the console's. `watch` is the console's, and `owner --wait` is for a script where no console runs (The commands).
+`minions next` and `minions owner` only read too. The moves they print are the console's. `watch` is the console's.
 
 An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions today` before it answers and replies as that section says.
 

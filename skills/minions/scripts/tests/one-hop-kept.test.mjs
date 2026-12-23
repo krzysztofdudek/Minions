@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, commitFile, codeOf, probeScript, inlineScript } from './helpers.mjs';
+import { withEnv, git, commitFile, codeOf, probeScript, inlineScript, handedIn } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const col = (e, no) => e.json(['show', String(no)]).column;
@@ -21,7 +21,7 @@ function work(e, no, batch, input) {
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, `card-${no}.txt`, 'x\n', `${no}: work`);
   if (input) return e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify(input) });
-  return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
+  return e.ok(['report', batch, '-'], { cwd: wt, input: handedIn([no], `card-${no}.txt`) });
 }
 
 function ownerCardFixed(e, { see = false } = {}) {
@@ -50,7 +50,7 @@ test('one hop: a proven defect in the owner\'s card goes to Ready as routine and
 test('one hop: a proven defect found in the fix of a defect waits in ideas, by caused_by and by the scope of the batch or review it comes from', withEnv({}, (e) => {
   ownerCardFixed(e, { see: true });
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  const r = work(e, 2, 'B2', { cards: { 2: 'done' }, found: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'the fix leaks', kind: 'defect', probe: fail }] });
+  const r = work(e, 2, 'B2', { cards: { 2: { state: 'done', no_test: 'no test of the suite can show this fault' } }, found: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'the fix leaks', kind: 'defect', probe: fail }] });
   assert.match(r, /filed 3 ideas/);
   assert.equal(col(e, 3), 'ideas');
   assert.deepEqual(added(e, 3).caused_by, []);

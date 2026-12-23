@@ -62,7 +62,7 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 - `findings`: the findings agents filed that wait in Ideas for the owner, in the board's order, each with its plain line. Use it at the release, to put them before him. One enters work by his `accept --words`, by a rule of his whose `--accepts` selects it, or by the console's `accept` when it came from a remark on a pull request or a named test of it fails at the tip of the target.
 - `batches`: each batch with its state (open, back with the reason, reported and what it waits for, landed at its commit, shown, recorded), its cards, its worker and its area. Use it to see which batches are open and what each waits for.
 - `runs`: each run of a check or a probe with its result (green, RED with the exit code, running, not run, cut off, lost), its time and its commit. Use it to find the run whose output `log R<n>` shows.
-- `probes`: every probe with its card, how it runs and its last result. A probe proves its own card and stands guard over nothing once that card is done.
+- `probes`: every probe with its card, how it runs and its last result. A probe proves no criterion and leaves the record once it passes on what landed.
 - `reviews`: each review with its batch (or `debt`), its round, its reviewer and its verdict, `open` while none is in. Use it to see which reviews still wait for a verdict.
 - `decisions`: each decision in force that reaches someone, with its scope, and for one not his the line that overturns it; `--all` adds the ended ones and those that reach nobody. Use it before you decide, to find what already holds.
 - `prunings`: each pruning in force or proposed, with whether it puts out a situation or a whole branch, the branch, what is out, its state and how many findings it closed; `--all` adds the lifted, dropped and ended ones. Use it before you prune, and to find a proposal that waits for his words.
@@ -121,7 +121,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 #### `watch`
 
-Console. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `answer` (an answer of his that the lead has not taken: go on with what it freed), `stuck` (a card reported stuck, a batch with no sign of work for `stale` minutes, or a wait the engine cannot move by itself: a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it; each only when `decide` does not send it, so a stop whose question went to the lead and a batch you are to decide about come once; the engine asks him nothing about those), `red` (a gate red on the target), `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed) and `decide` (a matter only the lead decides, which no agent is raised for: a question an agent asked the lead, a batch that used its tries or rounds or that was handed out by hand and went stale, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds past `wait.limit`, a drift entry or a doubt of a review). The list is the same on every board, and the watch says nothing about whether to act or to tell: the owner's rules say that, and what they leave open you ask him. As a rule of thumb for what each event needs: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover; for a wait of the engine, the line says what ends it); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, `sync.push`), else tell him, and file a defect for a red CI; on `decide`, decide it by the reading that keeps what exists and run the command the line names (`answer`, `takeover`, `cancel`, `review`, `accept`, `defer`, `drop`, `fine`, `edit --ref`, `repo add`, `drift`, `doubt`, or an `ask` that puts to him what is his). Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine. The events: `owner` (each item that waits on him, as `owner` prints it), `answer` (an answer of his that the lead has not taken: go on with what it freed), `stuck` (a card reported stuck, a batch with no sign of work for `stale` minutes, or a wait the engine cannot move by itself: a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it; each only when `decide` does not send it, so a stop whose question went to the lead and a batch you are to decide about come once; the engine asks him nothing about those), `red` (a gate red on the target), `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed) and `decide` (a matter only the lead decides, which no agent is raised for: a question an agent asked the lead, a batch that used its tries or rounds or that was handed out by hand and went stale, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds past `wait.limit`, a drift entry or a doubt of a review). The list is the same on every board, and the watch says nothing about whether to act or to tell: the owner's rules say that, and what they leave open you ask him. As a rule of thumb for what each event needs: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover; for a wait of the engine, the line says what ends it); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, `sync.push`), else tell him, and file a defect for a red CI; on `decide`, decide it by the reading that keeps what exists and run the command the line names (`answer`, `takeover`, `cancel`, `review`, `accept`, `defer`, `drop`, `fine`, `edit --ref`, `repo add`, `drift`, `doubt`, or an `ask` that puts to him what is his). Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -137,9 +137,8 @@ minions watch thread here|<thread>|--off
 
 Anyone. Prints the owner's digest: what waits on him, in one numbered list, the most important first (questions, ticks of `[owner]` criteria, pull requests to merge, shown results, his own tasks, proposed requirements, the matters that wait for his yes, changes and prunings that wait on him, texts that are to go out), then, under `what you only read:`, what the console must still write up for him (`to be written up for you`), his words since the start of today and the rest that asks nothing of him. The counts in `next` and in the hub's line are counts of this list. What `next` lists for the console besides (an idea without a plain line or about work he commissioned, conflict markers, a missing reference or checkout, a stalled review) is the console's first.
 
-`minions owner [--wait] [--period day|week|all]`
+`minions owner [--period day|week|all]`
 
-- `--wait`: for a script that waits on him where no console runs; the console keeps `watch` running instead, which carries these items too, and a session beside the board never runs it. Prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
 - `--period day|week|all`: how far back the part `decided without you` reaches: the last 24 hours (the default), the last 7 days, or all.
 
 #### `health`
@@ -554,13 +553,26 @@ minions overturn <D> --in C<n> ["<what holds instead>"]
 
 Anyone. Files a question to the owner, to the lead, or to someone outside. A question to the owner has the five parts the core's model names, one flag each. Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command. A call that lacks a part is refused, records nothing, and prints the command to complete.
 
+A bigger matter has more parts than a command line holds. They come as one JSON file (`ask --file <path>`) or on standard input (`ask -`), with the flags of what waits (`--blocks`, `--nothing-waits`, `--meanwhile`, `--scope` and the others) beside it:
+
+```
+{"short": "the matter for the list", "text": "the question?", "context": "what he needs to know", "details": "what an architect would be told",
+ "options": [{"choice": "one way", "leads": "what follows", "recommended": "why you advise it", "preview": [["left", "right"]]}, {"choice": "another", "leads": "what follows"}],
+ "files": ["<card>/<exhibit>"], "links": ["https://…"], "weight": 1, "stands": "what stands still", "stands_short": "the same, short",
+ "meanwhile": "what is done until he answers", "without": "what happens without an answer", "by": "2030-01-31T10:00+01:00", "permanent": false}
+```
+
+`weight` is 0 (nothing stands still), 1 or 2 (something waits) or 3 (work stands), and `stands_short` goes only with 1 to 3. `by` is a moment still to come, with its hour. `recommended` stands on one option. `details` may name concepts and tools; every other part is written as the context is. A part given in the file and on the command line is refused, and so is a part the form does not have. `show`, `owner` and `owner --json` give each part as written; `list questions` shows the short name. The limits, in characters as a person counts them (a letter with its mark and an emoji are one): short 45, the question 300, context 12,000, details 6,000 and 15 to 400 words, 2 to 4 options, a choice 120, what it leads to 400, the advice 400, up to 12 pictures, up to 6 pairs of preview with texts of 79, stands 400, stands_short 25, meanwhile 200, without 400. Every part over its limit is named in one refusal, and nothing is recorded. The limits hold for a question to the owner alone.
+
 ```
 minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--blocks <cards or references> | --tag <tag> | --nothing-waits | --meanwhile <n> --allowed-by "<the owner's sentence>" [--blocks <cards or references>]) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--scope <scope>]… [--remark <address> --from <B>]
 minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions ask --file <question.json> | -   (to the owner with every part, the flags of what waits beside it)
 ```
 
 - `"<question>?"`: ends with one question mark and holds no other.
 - `--context`: what he needs to know to answer.
+- `--file <question.json>`, or `-` for standard input: a question to the owner with every part, in the form shown above; only the flags of what waits stand beside it.
 - `--option "<choice> => <what it leads to>"`: one choice and where it leads. Give two to four.
 - `--recommend <n>`: the number of the option you recommend. `--because` gives the reason.
 - `--meanwhile <n> --allowed-by "<his sentence>"`: work goes on with option `<n>` until he answers, and no card waits. It takes a sentence of his that lets such work go on, word for word; without one `ask` refuses it. The sentence stands with the question. The option's choice is the question's default, and an answer against it sends work back.
@@ -960,15 +972,6 @@ Console. Records what a helper's platform printed when it ended without the tool
 - `<B|V>`: the batch or review the helper worked.
 - `--said "<…>"`: the last text the platform printed, verbatim.
 
-#### `scrub`
-
-His words. Rewrites the target's commits that no remote holds yet, made since the board started, so that they carry no sign of the board: a landing gets the message its worker gave in the report (else git's own for a merge of its branch), a revert git's own, and any other commit loses the card numbers its subject starts with and the board's lines in its body. Files, authors and dates stay; the target moves to the rewritten tip and the record names the new commits. Use it once on a repository whose landings were made before the tool kept its marks out of repositories. Refused while an open batch started from a commit it would rewrite: let that batch land or cancel it first. It prints the branches that still hold the old commits.
-
-`minions scrub [--repo <name>] --words "…"`, or `minions scrub [--repo <name>] --dry`
-
-- `--repo <name>`: the repository registered with `repo add`; without it, the board's own.
-- `--dry`: shows how many commits it would rewrite and the first ten subjects before and after, and changes nothing. It needs no words.
-
 #### `keep`
 
 Console. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show (a card filed with `--result show`) after its cards are done or dropped. Use it when he wants that branch kept to look at or build on.
@@ -1100,13 +1103,17 @@ It counts the release's requirements waiting for work, in work and delivered, an
 
 It also holds the release for these, each until it is settled or his words release over it (`--over`):
 - a change partly landed: some of its cards are in the product and its text is not in force yet, counting only landings made after the rule that work stands under a requirement took hold. Each change stands with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words, after which the earlier text stays in force with its mark `being changed, k of n` and `gate` lists the landed parts;
-- a requirement with work in the product (a landed batch not reverted, whatever became of its card) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
+- a requirement with work in the product (a landed batch not reverted, whatever became of its card; a card finished with no commit of its own counts while it reads finished) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
 - commits on the target that no card brought, since that rule took hold (`not integrated`); `minions land --here <card> --since <commit>` adopts them.
 
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. Work that lands after his words, another criterion that loses its proof, a new commit no card brought or the next release holds it again.
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. The board keeps the list of the gaps he was shown, each as he saw it: a card's work with the landing that brought it, a card still open, a criterion with its text, its tests and what it lacks. The gate holds on every gap that is not on the list exactly so, and a gap leaves the list for good once it closes. What holds the release again, whatever a card reads as since:
+  - another gap, also of a criterion he let out: its text or the tests named on it changed (also when they were changed back), its result fails and did not before, or it was met in between; an open card dropped and brought back; a commit no card brought;
+  - any landing or revert of a card of the same requirement, also when that card is gone since;
+  - a later word of his against the same work: a card or the requirement returned, a landed card dropped with his words, a card of a change half landed dropped with `--revert`, a rule of his whose scope names the requirement or one of its cards. A rule with a wider scope ends nothing, and neither does a card the lead tidies away;
+  - the next release of the repository the work is in. A release of another one ends nothing.
 
 #### `release`
 

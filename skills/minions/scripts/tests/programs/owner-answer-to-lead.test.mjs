@@ -196,3 +196,14 @@ test('An answer of the owner to a question that was passed on to him reaches the
   assert.doesNotMatch(told[0], /green/);
   assert.doesNotMatch(e.ok(['next']), /has not taken/);
 }));
+
+test('the message about an answer to a question with parts holds its short name, the option picked and his words', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  fs.writeFileSync(path.join(e.dir, 'q.json'), JSON.stringify({ short: 'Colour of the invoice', text: 'Which colour should the invoice page use?', context: 'The page is plain grey today.', options: [{ choice: 'gold', leads: 'it matches the logo', recommended: 'the logo has it' }, { choice: 'bone', leads: 'it prints well' }] }));
+  e.ok(['ask', '--scope', 'once', '--nothing-waits', '--file', 'q.json']);
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'the gold one']);
+  await hub(t3, e.dir).pass();
+  assert.match(t3.got()[0].text, /^Q1 "Colour of the invoice" answered by the owner at \S+: option 1 "gold", his words "the gold one" /m);
+}));

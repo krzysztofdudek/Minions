@@ -91,7 +91,7 @@ function keepFail(b, batch, e, freeKinds) {
 
 // The tip on which what showed each finding of a verdict passed: that of the first report after it, or the mark before that report. While fresh, that report is the
 // batch's last, and a look at it that did not pass takes the tip away. unseen: the tip comes from a mark, where nothing was looked at.
-const NOT_PASSED = { held: false, fresh: false, unseen: false, tip: null };
+const NOT_PASSED = Object.freeze({ held: false, fresh: false, unseen: false, tip: null });
 
 function probedByReport(t, tip, carries) {
   if (!t.probed) return;

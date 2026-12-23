@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, askTheRealDocker } from '../board.mjs';
+import { withEnv, script, commitFile, SCRIPT, askTheRealDocker, handedIn } from '../board.mjs';
 import { containerStandIns } from '../container-stand-ins.mjs';
 import { CONTAINER_DOWN } from '../../lib/runs.mjs';
 
@@ -96,7 +96,7 @@ test('on a paused board a landing whose probe would need the dev container waits
   // Windows refuses a dev-container probe on a running board, so there the batch is reported after the pause, where the probe waits as on the other systems
   const windows = process.platform === 'win32';
   if (windows) assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
-  const reported = text(tool(['report', 'B1', '--done', 'all'], { cwd: wt }));
+  const reported = text(tool(['report', 'B1', '-'], { cwd: wt, input: handedIn([no]) }));
   if (windows) assert.match(reported, new RegExp(`B1 waits: ${probe} not run`));
   else {
     assert.match(reported, /ready to land/);
@@ -128,7 +128,7 @@ test('a report on a paused board waits at its probe instead of sending the batch
     { under: `${menu}.1`, test: 'the menu opens', kind: 'defect', difficulty: 'ordinary', probe: 'sh -c "exit 1"' },
     { under: `${footer}.1`, test: 'the footer is current', kind: 'defect', difficulty: 'mechanical' },
   ];
-  const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: 'done' }, found }) });
+  const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', no_test: 'no test of the suite can show this fault' } }, found }) });
   assert.equal(rep.status, 0, text(rep));
   const added = text(rep).match(/(P\d+) registered with no run yet: the dev container of this checkout waits for the board's start: nothing is built; its first run, in its dev container, happens after the start/)?.[1];
   assert.ok(added, text(rep));
@@ -179,7 +179,7 @@ function brokenScene(e) {
   const probe = out.match(/\b(P\d+) registered/)[1];
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "broken" }\n', 'dev container');
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_OPTIONS: `--require ${hide}` });
-  const tool = (args, { cwd = e.dir } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env });
+  const tool = (args, { cwd = e.dir, input } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env, input });
   const d = tool(['dispatch', String(no)]);
   const wt = text(d).match(/^B\d+ open: .* · (.+)$/m)?.[1];
   assert.ok(wt, text(d));
@@ -195,7 +195,7 @@ test('a dev container that cannot be brought up: its probe says so in plain word
     assert.equal(probed.status, 1, text(probed));
     assert.match(text(probed), /the probe shows nothing \(R\d+\): it exits 125, not 1/);
     assert.doesNotMatch(text(probed), /could not be brought up/);
-    tool(['report', 'B1', '--done', 'all'], { cwd: wt });
+    tool(['report', 'B1', '-'], { cwd: wt, input: handedIn([no]) });
     tool(['land', 'B1']);
     assert.notEqual(e.thing('B1').state, 'landed', 'nothing lands while the probe is refused');
     const run = probeRuns(e).filter((x) => x.exit === 125).at(-1);
@@ -206,7 +206,7 @@ test('a dev container that cannot be brought up: its probe says so in plain word
     assert.equal(probed.status, 1, text(probed));
     assert.match(text(probed), /the probe shows nothing \(R\d+\): the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe; nothing is recorded/);
     assert.doesNotMatch(text(probed), /RED/);
-    const reported = text(tool(['report', 'B1', '--done', 'all'], { cwd: wt }));
+    const reported = text(tool(['report', 'B1', '-'], { cwd: wt, input: handedIn([no]) }));
     assert.match(reported, new RegExp(`B1 waits: ${probe} not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \\(R\\d+\\); the check runs again at the next landing\\. Your part is done\\.`));
     assert.doesNotMatch(reported, /back to you|RED/);
     const land = tool(['land', 'B1']);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, track, withEnv, script, git, commitFile, wtOf } from '../board.mjs';
+import { SCRIPT, track, until, withEnv, script, git, commitFile, wtOf } from '../board.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { WATCH_EVENTS, WATCH_MINUTES, eventCovers, watchEvents } from '../../lib/watch.mjs';
@@ -17,6 +17,8 @@ function ask(e, text) {
 }
 
 // The in-process helper refuses a command that keeps running, so the watch runs as a process of its own.
+const watchFile = (e) => path.join(e.dir, '.minions', 'local', 'watch.json');
+
 function watch(e, ...args) {
   const child = track(spawn(process.execPath, [SCRIPT, 'watch', ...args], { cwd: e.dir, env: e.env(), stdio: ['ignore', 'pipe', 'pipe'] }));
   const got = { code: null, out: '', err: '' };
@@ -132,6 +134,30 @@ test('the watch keeps reporting while the lead works: it ends before an agent ho
   assert.equal(later.code, 0, later.err);
   assert.match(later.out, /^new on the board: 1$/m);
   assert.match(later.out, /Which colour should the invoice use\?/);
+}));
+
+test('a watch keeps waiting while nothing is new, prints what comes within a short while of each other together, and a newer watch on the machine replaces an older one', withEnv({ git: false }, async (e) => {
+  e.board('g');
+  ask(e, 'Which colour should the invoice use?');
+  await watch(e);
+  const token = () => JSON.parse(fs.readFileSync(watchFile(e), 'utf8')).waiter;
+  const before = token();
+  const older = watch(e);
+  await until('the older watch took the record over', () => token() !== before);
+  const first = token();
+  const newer = watch(e);
+  await until('the newer watch took the record over', () => token() !== first);
+  const replaced = await older;
+  assert.equal(replaced.code, 0, replaced.err);
+  assert.match(replaced.out, /^replaced by a newer watch on this machine/m);
+  ask(e, 'Which colour should the receipt use?');
+  ask(e, 'Which colour should the table use?');
+  const got = await newer;
+  assert.equal(got.code, 0, got.err);
+  assert.match(got.out, /^new on the board: 2$/m);
+  assert.match(got.out, /receipt/);
+  assert.match(got.out, /table/);
+  assert.doesNotMatch(got.out, /invoice use/);
 }));
 
 // every wait that the tool raises for the lead, and the words the list owes it

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, inlineScript } from '../board.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, inlineScript, handedIn } from '../board.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
@@ -199,7 +199,7 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   assert.equal(e.json(['show', String(blocker)]).column, 'ready');
   const wt2 = wtOf(e.ok(['dispatch', String(blocker)]));
   commitFile(wt2, 'fixed.txt', 'f\n', '2: fixed');
-  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), new RegExp(`B2 landed at .* cards ${blocker} done`));
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt2, input: handedIn([blocker]) }), new RegExp(`B2 landed at .* cards ${blocker} done`));
   assert.equal(e.json(['show', String(two)]).column, 'done');
 }));
 

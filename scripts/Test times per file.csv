@@ -2,6 +2,7 @@
 # declares each test. macOS and Windows: CI run 49106625082 on Node 22, and their median for a file it did not have. Read by Shard tests.mjs.
 file,linux,macos,windows
 scripts/Plant faults.test.mjs,165.6,9.0,22.2
+scripts/Long run.test.mjs,40.0,9.0,22.2
 scripts/Run chosen tests.test.mjs,1.1,9.0,22.2
 scripts/Shard tests.test.mjs,0.2,9.0,22.2
 scripts/Test costs.test.mjs,9.8,9.0,22.2
@@ -281,7 +282,6 @@ skills/minions/scripts/tests/owner-digest.test.mjs,0.9,4.0,17.7
 skills/minions/scripts/tests/owner-list-changes.test.mjs,0.8,9.0,22.2
 skills/minions/scripts/tests/owner-set-acts.test.mjs,0.6,13.0,19.0
 skills/minions/scripts/tests/owner-table.test.mjs,1.1,9.0,22.2
-skills/minions/scripts/tests/owner-wait.test.mjs,17.5,17.0,19.0
 skills/minions/scripts/tests/packaging.test.mjs,5.1,3.5,8.6
 skills/minions/scripts/tests/page.test.mjs,1.2,3.7,19.7
 skills/minions/scripts/tests/paused-container.test.mjs,20.9,7.9,21.1

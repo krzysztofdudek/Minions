@@ -194,7 +194,7 @@ export function answerEvents(ctx) {
       a.text !== picked ? `the answer "${a.text}"` : null,
       a.words ? `his words "${a.words}"` : null,
     ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
-    const line = `Q${q.no} "${cut(q.text, 80)}" answered by ${a.who ?? 'the owner'} at ${a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
+    const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${a.who ?? 'the owner'} at ${a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
     return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
   });
 }

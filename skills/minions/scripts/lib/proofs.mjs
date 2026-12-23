@@ -8,7 +8,8 @@ import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
 import { hold, keepHeld } from './shipping.mjs';
-import { changeParts, newCriteria } from './state.mjs';
+import { keepUnproven } from './gaps.mjs';
+import { changeParts, namesCriterion, newCriteria } from './state.mjs';
 
 // the newest results of a check or of a command kept for a criterion they are named on later, whole runs and runs of chosen tests each
 const KEPT = 20;
@@ -116,12 +117,13 @@ function counts(b, slot, r, { named = false, since = slot.n } = {}) {
 
 // What the runs on the target said of tests named together: a run that speaks for all of them and lists every one as passed proves them; until one does, the last
 // such run says which failed, which it does not list and which it skipped. A later run that lists one failed or not at all takes the proof away until a run lists
-// them all as passed again; kept is the green that run broke, and broken the run that broke it. Gives whether they turned.
+// them all as passed again; kept is the green that run broke, and broken the run that broke it. Gives whether they turned, or fail now and did not before.
 function takeNamed(b, x, r, byName) {
   if (r.cmd !== (r.asked ? x.only : x.cmd) || !speaksFor(r, x)) return false;
   const against = (x.green ?? x.broken ?? x.last)?.run;
   if (against && behind(b, r, against)) return false;
   const was = x.green;
+  const failed = !!x.broken;
   // most runs say again what the one before them said
   if (was && !x.every && allPassed(r, x.tests, byName)) {
     x.last = { run: r, outcomes: was.outcomes };
@@ -141,7 +143,7 @@ function takeNamed(b, x, r, byName) {
     x.first = null;
     x.broken = x.last;
   }
-  return !was !== !x.green;
+  return !was !== !x.green || failed !== !!x.broken;
 }
 
 const listed = new WeakMap();
@@ -544,6 +546,7 @@ function turnMarks(b, req, e) {
     }
     Object.assign(slot, { met: x.met, ok: x.ok });
   }
+  if (b.letOut.size) keepUnproven(b, req, own, slots.map((slot) => slot.met));
 }
 
 // a returned card that is dropped holds its criteria no longer, and a proof given after that counts; opened again, it holds them again
@@ -554,20 +557,6 @@ function marked(b, e) {
     if (!card || workIn(card) || card.markN !== e.n) continue;
     for (const slot of b.proofs.waiting.get(id) ?? []) clear(b, slot, e.n);
   }
-}
-
-// the history of the target written anew: the same commits under other names
-function renamed(b, e) {
-  const map = e.map && typeof e.map === 'object' ? e.map : {};
-  const to = (c) => map[c] ?? c;
-  const move = (m) => (m && b.sameRepo(m.repo, e.repo) ? { ...m, commit: to(m.commit), checked: to(m.checked) } : m);
-  for (const [was, now] of Object.entries(map)) if (b.targetMoves.has(was)) b.targetMoves.set(now, b.targetMoves.get(was));
-  for (const [was, now] of Object.entries(map)) if (b.commits?.has(was)) b.commits.set(now, b.commits.get(was));
-  for (const known of [b.proofs.tips, b.proofs.reverts]) {
-    const key = b.repoKey(e.repo);
-    if (known.has(key)) known.set(key, to(known.get(key)));
-  }
-  for (const req of b.proofs.requirements) for (const slot of [...slotsOf(b, req), ...req.standing.aside]) Object.assign(slot, { move: move(slot.move), born: move(slot.born) });
 }
 
 // what named no repository and what names the product are of one repository from now on
@@ -590,6 +579,22 @@ function nameProduct(b) {
   }
 }
 
+// A card finished with no commit of its own stands on work others brought, and the record does not say whose. A look or a tick at what only such cards bring was
+// given to the work on the target then, so a revert of a batch that was in at the time ends it.
+function goneUnder(b, e) {
+  const batch = b.batches.get(e.batch);
+  if (!batch?.landed || b.broughtNothing(batch)) return;
+  const bare = (card) => !card.landed || b.broughtNothing(b.batches.get(card.landed.batch));
+  for (const req of b.proofs.requirements) {
+    if (!sameRepo(b, req, batch)) continue;
+    slotsOf(b, req).forEach((slot, i) => {
+      if (!slot.met || slot.c.by === 'run') return;
+      const naming = b.ledTo(req).filter((card) => workIn(card) && card.mark !== 'dropped' && card.brings && namesCriterion(card, req, slot.c));
+      if (naming.length && naming.every(bare) && proven(b, req, slot, i).first?.n > batch.landed.n) clear(b, slot, e.n);
+    });
+  }
+}
+
 const TAKE = {
   run: (b, e) => arrive(b, b.runs.get(e.id)),
   'run.end': (b, e) => b.runs.has(e.run) && arrive(b, b.runs.get(e.run)),
@@ -597,11 +602,11 @@ const TAKE = {
   'batch.revert'(b, e) {
     if (e.commit) b.proofs.reverts.set(b.repoKey(b.batches.get(e.batch)?.repo), e.commit);
     takeTried(b, e.batch);
+    goneUnder(b, e);
   },
   'card.done': (b, e) => (e.cards ?? []).forEach((id) => mend(b, id, { n: e.n, commit: null })),
   'card.mark': marked,
   'review.verdict': keepVerdict,
-  'history.rewrite': renamed,
   config(b, e) {
     if (!/^(checks\.|land\.|product$)/.test(String(e.key))) return;
     if (e.key === 'product') nameProduct(b);
