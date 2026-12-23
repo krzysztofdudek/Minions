@@ -2,15 +2,18 @@
 // Shows whether a reworked test file still catches what it caught before. It plants faults in a copy of the checkout, in places the file really runs,
 // runs the old version of the file (from the base) and the new one under each, and compares them test by test. Run it in the dev container:
 //   node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>] [--least-limit <seconds>]
-// Exit codes: 0 nothing lost; 1 a test that turned red in the old version stays green in the new one, or the new version runs fewer assertions;
-// 2 a wrong call, or the two cannot be compared.
+// With --list it plants faults written by hand instead, each alone in a copy, and runs the one test file that has to turn red:
+//   node "scripts/Plant faults.mjs" --list <list file> [--lanes <n>] [--least-limit <seconds>]
+// The list file is JSON: [{"file": …, "was": <the text as it stands>, "to": <the text to put there>, "test": <test file>}], paths from the root.
+// Exit codes: 0 nothing lost; 1 a test that turned red in the old version stays green in the new one, the new version runs fewer assertions, or a
+// fault of the list is missed; 2 a wrong call, the two cannot be compared, or a text of the list does not stand exactly once in its file.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const USAGE = 'usage: node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>] [--least-limit <seconds>]';
+const USAGE = 'usage: node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>] [--least-limit <seconds>]\n       node "scripts/Plant faults.mjs" --list <list file> [--lanes <n>] [--least-limit <seconds>]';
 const MARK = 'PLANTED_FAULTS_RUN';
 
 const OPERATORS = [
@@ -32,7 +35,7 @@ function parseArgs(argv) {
   const options = { faults: 20, seed: 11, lanes: Math.min(4, os.availableParallelism()), 'least-limit': 20 };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
-    const named = /^--(base|was|faults|lanes|seed|least-limit)$/.exec(argv[i]);
+    const named = /^--(base|was|faults|lanes|seed|least-limit|list)$/.exec(argv[i]);
     if (!named) {
       if (argv[i].startsWith('--')) throw new Cannot(USAGE);
       rest.push(argv[i]);
@@ -41,13 +44,13 @@ function parseArgs(argv) {
     const value = argv[++i];
     if (value === undefined) throw new Cannot(USAGE);
     const key = named[1];
-    if (key === 'base' || key === 'was') options[key] = value;
+    if (key === 'base' || key === 'was' || key === 'list') options[key] = value;
     else {
       if (!/^[1-9]\d*$/.test(value)) throw new Cannot(USAGE);
       options[key] = Number(value);
     }
   }
-  if (rest.length !== 1) throw new Cannot(USAGE);
+  if (options.list ? rest.length || argv.some((a) => ['--base', '--was', '--faults', '--seed'].includes(a)) : rest.length !== 1) throw new Cannot(USAGE);
   return { ...options, file: rest[0] };
 }
 
@@ -555,6 +558,77 @@ async function compare(options, scratch) {
   return lost.length || fewer ? 1 : 0;
 }
 
+export function readList(text) {
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    throw new Cannot('the list of faults is not JSON');
+  }
+  const whole = (f) => f && ['file', 'was', 'to', 'test'].every((key) => typeof f[key] === 'string') && f.was !== '' && f.was !== f.to;
+  if (!Array.isArray(list) || !list.length || !list.every(whole)) throw new Cannot('the list of faults holds no list of {"file", "was", "to", "test"}, each a text and "was" another one than "to"');
+  return list.map(({ file, was, to, test }) => ({ file, was, to, test }));
+}
+
+async function plantList(options, scratch) {
+  const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  if (top.status !== 0) throw new Cannot('this is not a checkout of a git repository');
+  const root = fs.realpathSync(top.stdout.trim());
+  if (!fs.existsSync(options.list)) throw new Cannot(`there is no file ${options.list}`);
+  const list = readList(fs.readFileSync(options.list, 'utf8'));
+  const files = new Set(listed(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])));
+  for (const name of list.flatMap((f) => [f.file, f.test])) if (!files.has(name) || !fs.existsSync(path.join(root, name))) throw new Cannot(`the checkout has no file ${name}`);
+  writeReporter(scratch);
+  const limiter = writeTestLimiter(scratch);
+  const lanes = Array.from({ length: Math.min(options.lanes, list.length) }, (_, i) => {
+    const dir = path.join(scratch, `list-${i}`);
+    makeCopy(root, dir);
+    commitCopy(dir);
+    return dir;
+  });
+  const redIn = (result) => [...result.tests, ...result.suites].filter((t) => t.outcome === 'failed').map((t) => `"${t.name}"`);
+  const limits = new Map();
+  for (const test of new Set(list.map((f) => f.test))) {
+    const result = await runTests({ scratch, dir: lanes[0], file: test, limit: 600_000 });
+    if (result.killed || result.status !== 0 || result.fileFailed || !result.tests.length || redIn(result).length) {
+      throw new Cannot(`${test} is not green without any fault${redIn(result).length ? `: ${redIn(result).join(', ')}` : ''}: no fault can be tried with it`);
+    }
+    limits.set(test, { limit: Math.max(options['least-limit'] * 1000, Math.round(result.seconds * 5000)), tests: result.tests.length + result.suites.length });
+  }
+  const results = new Array(list.length);
+  let next = 0;
+  await Promise.all(lanes.map(async (dir) => {
+    while (next < list.length) {
+      const i = next++;
+      const fault = list[i];
+      const text = fs.readFileSync(path.join(dir, fault.file), 'utf8');
+      const stands = text.split(fault.was).length - 1;
+      const at = text.indexOf(fault.was);
+      if (stands !== 1) {
+        results[i] = { stands };
+        continue;
+      }
+      const line = text.slice(0, at).split('\n').length;
+      const result = await underFault(scratch, { file: fault.file, at, was: fault.was, to: fault.to }, { dir, file: fault.test }, limits.get(fault.test), limiter);
+      results[i] = { line, red: redIn(result), caught: result.killed || result.status !== 0 || result.fileFailed || redIn(result).length > 0 };
+    }
+  }));
+  const out = list.map((fault, i) => {
+    const { stands, line, red, caught } = results[i];
+    const which = `fault ${i + 1}, ${fault.file}`;
+    if (stands !== undefined) return `not planted: ${which}: its text stands ${stands} times in the file, not exactly once`;
+    if (!caught) return `missed: ${which}:${line}: ${fault.test} stays green`;
+    return `caught: ${which}:${line}: ${red.length ? red.join(', ') : `${fault.test} is red, no test of it is named`}`;
+  });
+  const count = (test) => results.filter(test).length;
+  const missed = count((r) => r.caught === false);
+  const unplanted = count((r) => r.stands !== undefined);
+  out.push(`${list.length} faults of the list: ${count((r) => r.caught)} caught, ${missed} missed, ${unplanted} not planted`);
+  console.log(out.join('\n'));
+  if (missed) return 1;
+  return unplanted ? 2 : 0;
+}
+
 async function main(argv) {
   let scratch;
   const clear = () => {
@@ -572,7 +646,7 @@ async function main(argv) {
   try {
     const options = parseArgs(argv);
     scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'faults-')));
-    return await compare(options, scratch);
+    return await (options.list ? plantList : compare)(options, scratch);
   } catch (error) {
     console.error(error instanceof Cannot ? error.message : error.stack);
     return 2;

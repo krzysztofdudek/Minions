@@ -164,7 +164,7 @@ export class Holders {
     if (card.finding) return held('the owner, who reads the findings agents filed at the release');
     if (isProposal(card) && !this.b.proposalAsks(card).length) return held('its branch, where it stays a proposal until work he ordered needs it, it comes back a third time or it goes against his words');
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
-    if (card.kind === 'idea' || isProposal(card) || isMatter(card)) return held('the session that leads the board, which writes its plain line so that the owner can take it in');
+    if ((card.kind === 'idea' && !this.b.namesAgreed(card)) || isProposal(card) || isMatter(card)) return held('the session that leads the board, which writes its plain line so that the owner can take it in');
     return held('the session that leads the board, whose word or the owner\'s lets it in');
   }
 

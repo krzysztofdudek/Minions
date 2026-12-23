@@ -195,7 +195,7 @@ test("a matter on a board with a product is worked in the board's folder with no
       let r;
       assert.equal(e.wrote(() => { r = e.run(['report', batch, '-'], { cwd: place, input: inputOf({ [no]: { state: 'done', proof: 'written' } }, { [key]: value }) }); }), false);
       assert.equal(r.code, 1, r.all);
-      assert.match(r.err, new RegExp(`a matter changes no product: its report brings a change of the product \\("${key}"\\).*nothing is recorded\\n.*add .*--kind requirement`, 's'));
+      assert.match(r.err, new RegExp(`a matter changes no product: its report brings a change of the product \\("${key}"\\).*nothing is recorded\\n.*under "found"`, 's'));
     }
     e.ok(['cancel', batch, '--why', 'next']);
   }

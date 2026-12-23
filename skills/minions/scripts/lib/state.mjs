@@ -1156,8 +1156,14 @@ export class Board {
     return out;
   }
 
+  // criteria he agreed are his order of the work
+  namesAgreed(card) {
+    return !!card.brings?.length && card.brings.every((x) => agreedRequirement(this.cards.get(x.ref)));
+  }
+
   // a matter waits for the owner's own yes, whatever work it came from
   aboutCommissioned(card) {
+    if (this.namesAgreed(card)) return true;
     if (card.kind === 'idea' || card.kind === 'requirement' || isMatter(card)) return false;
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
