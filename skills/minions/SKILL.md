@@ -74,7 +74,7 @@ The console never carries a card itself, not even with `dispatch --here`: a work
 | Carries a card | a worker, raised by the engine | a worker, raised by the console |
 | Judges a batch | a reviewer, raised by the engine | a reviewer, raised by the console |
 | Sends landed work to CI | the tool | the tool |
-| Shapes the work with the owner, settles | the console | the console |
+| Shapes the work with the owner, settles by his rules | the console | the console |
 
 ## First moves
 
@@ -140,14 +140,13 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Relay a recorded question whole**, in its five parts as `minions owner` prints them, with what there is to look at; never a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`.
 - **He answers by name.** A message of his shaped `<name>: <answer>` is his answer to that thing. Record it at once, with his whole message as `--words`, then say back in one line what you recorded: [Recording his answers](<references/Recording his answers.md>) gives each name's command.
-- **Only what he can decide.** Ask him only what he could answer from knowing the product alone; what needs the code, the tool or the board is yours. File it with `minions ask`, which refuses a question that lacks a part.
+- **Decide within his rules.** The board's rules and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, ask him, in words he can answer from knowing the product alone, and hold only what waits on the answer. File it with `minions ask`, which refuses a question that lacks a part.
 - **A plan made without him is closed with one question per tag he plans by**: Shaping a plan with him, in Shaping the board.
 - **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
 - **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits until he has answered it.
 - **Before you propose, say what exists already and from which branch you read it.** The branch is the git branch.
 - **A proposal beyond what he asked is filed as an idea** (a proposed requirement: `minions add … --kind requirement`, without his words) and not argued in the conversation.
-- **Small points that can be undone you decide.** None of them becomes a rule: decide within the rules and list them to him; do not ask.
-- **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) is asked**: a question with `--blocks <card>`, and the card waits. Only when a sentence of his lets such work go on does it run on your choice: `--meanwhile <n> --allowed-by "<his sentence>"`, and an answer against it sends back what was built under it.
+- **A card waits for his answer** (`--blocks <card>`). Only when a sentence of his lets such work go on does it run on your choice: `--meanwhile <n> --allowed-by "<his sentence>"`, and an answer against it sends back what was built under it.
 - **Not yet.** When he cannot answer yet or says "not yet": Not yet, in Recording his answers.
 
 ## What never bends
@@ -156,11 +155,11 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **A repository carries no sign of the board.**
   - What that covers: A repository carries no sign of the board, in Driving by hand.
 - **Agents cannot change what protects.** No agent of the board does an act of yours or of his. His acts, each with his words, are one table, and The commands marks each as his words: starting a board, the goal, sharing, closing, writing a release, every setting but the pace of work and the product repository, taking in an idea or a finding, agreeing what a requirement promises, recording or ending a rule, a pruning in force or lifted, importing, moving another board's tree, the owed table, agreeing what goes out from a matter, his tick and his answer. His words sign what he answered, whenever he said them.
-  - The pace settings The settings names and `product` anyone sets. Every other act is yours: do it without his words, and it is recorded as the lead's.
+  - The pace settings The settings names and `product` anyone sets. Every other act you run within his rules, without his words, and it is recorded as the lead's.
 
   When you need one of his, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records. A text that goes out is an item of its matter, and his yes is to exactly that text (`duty`).
-- **A doubt is decided where it is met.** By the reading that keeps what exists, with one line why; what needs his act waits on him and stops nothing else.
-- **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what is technical and can be undone, and write the rest up for him as one question.
+- **What needs his act waits on him** and stops nothing else.
+- **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what his rules settle, and write the rest up for him as one question.

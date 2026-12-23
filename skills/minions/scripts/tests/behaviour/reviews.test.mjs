@@ -254,7 +254,7 @@ test('the lead settles a drift entry with what became of it: kept by his words, 
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /^V1 approve: B1 · 2 drift entries to the lead \(V1 drift 1, V1 drift 2\)$/m);
   const [first] = e.state().matters.filter((m) => m.kind === 'drift');
   assert.match(first.line, /^V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?"$/);
-  assert.match(first.cmd, /^minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note "<why, one line>" {3}or {3}when he has said it stays: minions drift V1 1 --words "<his exact words>" --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--because "nothing broke" --scope card:\d+, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/);
+  assert.match(first.cmd, /^minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note "<why, one line>" {3}or {3}when he has said it stays: minions drift V1 1 --words "<his exact words>" --note "<why, one line>" {3}or {3}when it goes against his words or no rule of his settles it: minions ask "A page changed: keep it\?" .*--because "nothing broke" --scope card:\d+, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/);
   assert.match(first.cmd, new RegExp(`--scope card:${login}, then`));
   assert.equal(e.run(['show', 'L1']).code, 1);
   const settle = e.wrote(() => {

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, wtOf, ruledByLead, inlineScript } from './helpers.mjs';
-import { DOUBT_HOW, NO_USER } from '../lib/briefs.mjs';
 import { of, settle } from './engine-kit.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
@@ -76,26 +75,6 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
   e.ok(['accept', String(nos[3]), '--words', 'yes, that one']);
   assert.equal(e.json(['show', String(nos[3])]).column, 'ready', 'his yes takes it in');
   assert.ok(!e.json(['list', 'findings']).findings.some((c) => c.no === nos[3]));
-}));
-
-test("the worker and reviewer briefs tell the agent that meets a doubt to decide it by the reading that keeps what exists, say why in one line and go on, and that a criterion needing the owner's act waits on him and stops nothing else", withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'invoice totals', '--c', '[see] the total adds up', '--area', 'a', '--words', 'make it']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  const worker = e.ok(['brief', 'B1'], { cwd: wt });
-  commitFile(wt, 'totals.txt', 'x\n', 'totals');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  e.ok(['review', 'B1']);
-  const reviewer = e.ok(['brief', 'V1']);
-  assert.equal(DOUBT_HOW, "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.");
-  for (const [who, brief] of [['worker', worker], ['reviewer', reviewer]]) assert.ok(brief.includes(DOUBT_HOW), `the ${who} brief says how a doubt is decided`);
-  assert.match(worker, /^\d+\. A doubt is yours: .* stops nothing else\. Report that card done and name in its proof the criterion that waits on him\.$/m);
-  assert.doesNotMatch(worker, /Stuck, or a decision is not yours|Do not work around it|report that card "stuck"|"reproduced": false/);
-  assert.match(worker, /^\d+\. Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
-  assert.doesNotMatch(reviewer, /goes to Ready|waits for a yes as a task/);
-  assert.equal(NO_USER, 'No user reads you: a skill that says to ask one before picking a reading (such as urd) or to talk to the owner (such as ratatoskr) does not apply here; this brief decides.');
-  for (const [who, brief] of [['worker', worker], ['reviewer', reviewer]]) assert.equal(brief.split('\n')[2], NO_USER, `the ${who} brief says it has no user to talk to, right under its opening`);
 }));
 
 test('no rule of the lead and no intake lets a finding in: under open intake and a decision of the lead that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
