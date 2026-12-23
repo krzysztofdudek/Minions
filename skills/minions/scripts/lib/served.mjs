@@ -31,9 +31,9 @@ function declared(line) {
 // the last part of a name a report writes after its suite or class ("board > pin"), as the files hold it
 const ownName = (name) => name.split(' > ').at(-1);
 
-export const criterionKey = (card, index) => `${card.no}.${index + 1}`;
+const criterionKey = (card, index) => `${card.no}.${index + 1}`;
 
-export function servedOf(b, card) {
+function servedOf(b, card) {
   const requirements = nearestRequirements(b, card).filter((r) => canBack(b, r)).map((r) => ({ requirement: r.id, text: r.textN ?? r.agreed?.n ?? r.n, tense: tenseOf(b, card, r) ?? null }));
   const changes = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && ch.cards.includes(card.id)).map((ch) => ({ change: ch.id, text: ch.rewrites?.at(-1)?.n ?? ch.n }));
   return { requirements, changes };
@@ -60,7 +60,7 @@ function endsWith(b, card, r, along) {
 const hasTest = (b, owner, index) => !!(b.namedTests(owner, index) || b.testsOf(owner, index).length);
 
 // the [run] criteria a card brings: those of each requirement it builds, when its landing is the one that brings the requirement into force
-export function broughtCriteria(b, card, along = new Set()) {
+function broughtCriteria(b, card, along = new Set()) {
   const out = [];
   for (const r of nearestRequirements(b, card)) {
     if (!canBack(b, r) || tenseOf(b, card, r) !== 'builds' || !endsWith(b, card, r, along)) continue;
@@ -104,7 +104,7 @@ function changedFiles(dir, from, to) {
 }
 
 // the tests a branch declares that were not declared in the lines it took away
-export function addedTests(dir, from, to) {
+function addedTests(dir, from, to) {
   const files = changedFiles(dir, from, to).filter(isTestFile);
   const plus = new Set();
   const minus = new Set();
@@ -133,7 +133,7 @@ export function namedTestsOf(b, repo = null) {
 }
 
 // the named tests the branch takes out: held by a test file it changed before, held by no file after
-export function goneNamed(b, dir, from, to, repo = null) {
+function goneNamed(b, dir, from, to, repo = null) {
   const named = namedTestsOf(b, repo);
   const files = changedFiles(dir, from, to).filter(isTestFile);
   const names = [...new Set(named.map((x) => ownName(x.test)))];
@@ -159,7 +159,7 @@ function spans(text, name) {
 }
 
 // the named tests whose lines the branch changes: a hunk of a file that held the name before falls between its line and the next test's
-export function editedNamed(b, dir, from, to, repo = null) {
+function editedNamed(b, dir, from, to, repo = null) {
   const named = namedTestsOf(b, repo).filter((x) => x.owner.kind === 'requirement');
   if (!named.length) return [];
   const files = changedFiles(dir, from, to).filter(isTestFile);

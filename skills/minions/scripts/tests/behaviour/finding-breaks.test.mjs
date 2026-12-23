@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile, codeOf, inlineScript } from '../board.mjs';
-import { Ctx } from '../../lib/context.mjs';
-import { parseArgs } from '../../lib/args.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -14,12 +12,6 @@ function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
-}
-
-function libCtx(e) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  return ctx;
 }
 
 // card 1 is the owner's and landed; V1 is a review of the debt it left

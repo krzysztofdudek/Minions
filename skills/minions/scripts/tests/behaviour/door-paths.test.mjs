@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, git, commitFile, wtOf, script } from '../board.mjs';
+import { withEnv, git, commitFile, wtOf } from '../board.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
 import { proposals } from '../../lib/moves.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
 const column = (e, no) => e.thing(no).column;
-const lastNo = (e) => e.json(['list', 'cards']).cards.at(-1).no;
 
 const HELD = /blocked by:? no agreed requirement behind it/;
 const behind = new Map();
@@ -119,32 +118,6 @@ test('a fix for a check red on the target is handed out at once with nothing beh
   assert.equal(column(e, no), 'done', 'it closes with nothing behind it');
   assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 1 card \\(${no}\\)$`, 'm'));
 }));
-
-// a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome; given names, it runs only those it has
-const SUITE = `import fs from 'node:fs';
-const named = process.argv.slice(2);
-const all = fs.existsSync('results.txt') ? fs.readFileSync('results.txt', 'utf8').split('\\n').filter(Boolean).map((l) => { const at = l.lastIndexOf(' '); return { n: l.slice(0, at), o: l.slice(at + 1) }; }) : [];
-const cases = named.length ? all.filter((c) => named.includes(c.n)) : all;
-fs.mkdirSync('out', { recursive: true });
-fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
-process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
-`;
-
-function suiteBoard(e) {
-  const cmd = script(e, 'suite.mjs', SUITE);
-  e.board('a shop that sells', ['--check', `fast=${cmd}`]);
-  owner(e, ['set', 'checks.fast.outcomes', 'junit out/junit.xml']);
-  owner(e, ['set', 'checks.fast.only', `${cmd} {tests}`]);
-  owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);
-  commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
-}
-
-function named(e, title, from, tests) {
-  owner(e, ['add', title, '--kind', 'requirement', '--from', String(from), '--plain', `${title}.`, '--c', `[run] ${title}`]);
-  const no = lastNo(e);
-  if (tests) e.ok(['probe', String(no), ...tests.flatMap((t) => ['--test', t]), '--criterion', '1']);
-  return no;
-}
 
 test('commits on the target that no card brought, and a pull request merged outside, read not integrated at the next landing and at the gate, and a backed card that adopts them mends it', withEnv({}, (e) => {
   e.board('a shop that sells');
