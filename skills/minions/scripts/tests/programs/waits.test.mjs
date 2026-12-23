@@ -182,7 +182,7 @@ test('a defect whose check is green on the target gets no lead call and goes to 
 
 test('a ready defect no command shows is called on by no lead over several rounds, so no count of calls starts on it and the owner is asked nothing', withEnv({}, async (e) => {
   setup(e);
-  const box = jumps(e);
+  jumps(e);
   for (let i = 0; i < 3; i++) {
     tick(e);
     await settle(e);

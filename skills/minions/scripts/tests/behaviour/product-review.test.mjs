@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, probeScript, wtOf } from '../board.mjs';
-const PLAIN = 'The owner would lose time.';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
