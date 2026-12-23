@@ -13,7 +13,7 @@ Where the code and this file disagree, one of them has a defect.
 - [7. Commands](Specification/07%20Commands.md)
 - [8. Briefs](Specification/08%20Briefs.md)
 - [9. Health and stats](Specification/09%20Health%20and%20stats.md)
-- [10. The server and the hub](Specification/10%20The%20server%20and%20the%20hub.md)
+- [10. The hub](Specification/10%20The%20hub.md)
 - [11. The engine](Specification/11%20The%20engine.md)
 - [12. Session hook](Specification/12%20Session%20hook.md)
 - [13. Tests](Specification/13%20Tests.md)

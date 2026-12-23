@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand, track } from './helpers.mjs';
@@ -22,25 +21,6 @@ console.log(JSON.stringify({ status: 'failed', threadId: 'th1', error: said }));
 process.exit(1);
 `;
 
-export function raw(url, p = '/') {
-  const u = new URL(url);
-  const started = Date.now();
-  return new Promise((resolve, reject) => {
-    let answered = null;
-    const req = http.request({ host: u.hostname, port: u.port, path: p, headers: { host: u.host } }, (res) => {
-      answered = res.statusCode;
-      let data = '';
-      res.on('data', (d) => (data += d));
-      res.on('end', () => resolve({ status: res.statusCode, body: data }));
-    });
-    req.on('error', (err) => {
-      const how = `${req.reusedSocket ? 'on a connection kept open from an earlier request' : 'on a new connection'}, ${answered == null ? 'before any answer' : `after an answer ${answered} began`}, ${Date.now() - started} ms after it was sent`;
-      reject(Object.assign(new Error(`GET ${url.replace(/\/$/, '')}${p} failed ${how}: ${err.message}`, { cause: err }), { code: err.code }));
-    });
-    req.end();
-  });
-}
-
 // what a test that fails shows of each hub it started: whether it started, whether it still runs, and what it wrote
 export function hubsText(hubs) {
   if (!hubs.length) return '--- no hub started in this test';
@@ -49,13 +29,6 @@ export function hubsText(hubs) {
     return `--- hub ${name}: started at ${url} (pid ${child.pid}), ${ended}; it wrote:\n${out() || '(nothing)'}\n--- hub ${name}, its errors:\n${err() || '(nothing)'}`;
   }).join('\n');
 }
-
-export const state = async (url) => JSON.parse((await raw(url, '/state?scan')).body);
-// a hub looks at its boards again when its state is asked with scan, as the page does, not only every few seconds
-export const rescanned = (hub, fn) => async () => {
-  await state(hub.url);
-  return fn();
-};
 
 export function startHub(e, home, extra = [], { env = {}, script = SCRIPT } = {}) {
   const child = track(spawn(process.execPath, [script, 'hub', '--port', '0', ...extra], { cwd: e.base, env: e.env({ MINIONS_HOME: home, ...env }) }));
@@ -71,6 +44,12 @@ export function startHub(e, home, extra = [], { env = {}, script = SCRIPT } = {}
     child.on('close', (code) => reject(new Error(`hub ended with ${code}: ${out}${err}`)));
   });
   return got;
+}
+
+// what hub --status says of the machine and of each of its boards, by the board's name
+export function statusOf(e, home) {
+  const { stands, ...rest } = e.json(['hub', '--status'], { cwd: e.base, env: { MINIONS_HOME: home } });
+  return { ...rest, boards: Object.fromEntries((stands ?? []).map((b) => [b.name, b])) };
 }
 
 export async function stopHub(e, home, child) {

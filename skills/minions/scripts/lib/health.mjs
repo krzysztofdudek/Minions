@@ -263,7 +263,7 @@ export function t3Checkouts(ctx) {
   return worktreeList(dir).slice(1).filter((w) => T3_CHECKOUT.test(path.basename(w.path)) && !named.has(w.path) && fs.existsSync(w.path));
 }
 
-export function wordsHealth(ctx) {
+function wordsHealth(ctx) {
   const b = ctx.board();
   const acts = b.ownerActsSince(b.since.n);
   const byVia = {};

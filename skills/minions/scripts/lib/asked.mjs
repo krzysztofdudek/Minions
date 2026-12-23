@@ -1,6 +1,7 @@
 import { aboutOf, cardsHeld, meanwhileOf, wentOnWith } from './about.mjs';
 import { plainProblem, jargonProblem } from './plain.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
+import { exhibitFile } from './carried.mjs';
 import { actJson, actText } from './optacts.mjs';
 
 export const PARTS_HOW = 'a question to the owner has five parts: the question, ending with one question mark; --context, what he needs to know to answer it; two to four --option "<choice> => <what it leads to>"; --recommend <n> with --because, the option you advise and why; and what happens meanwhile: --blocks <cards or references> or --tag <tag> (those cards wait), --nothing-waits (the question is about no card), or --meanwhile <n> with --allowed-by "<the owner\'s sentence that lets such work go on>" (the work goes on with that option, and no card waits)';
@@ -123,7 +124,24 @@ export function scopeLine(b, q) {
   return q.scope ? `the answer will hold for: ${b.scopeCardNumbers(q.scope).join(' ')}` : null;
 }
 
-export function partsLines(b, q) {
+// where the file of an exhibit lies on this machine: its own copy, or the one a sync brought
+export function exhibitAt(ctx, x) {
+  const file = exhibitFile(ctx.root, x);
+  return file ? `at ${file}` : 'not on this machine';
+}
+
+export function lookLine(ctx, q) {
+  const cards = [...ctx.board().cards.values()];
+  const at = (l) => {
+    if (!l.exhibit) return lookWords(l);
+    const x = cards.flatMap((c) => c.exhibits).findLast((y) => y.file === l.exhibit);
+    return `${lookWords(l)}, ${x ? exhibitAt(ctx, x) : 'not on this machine'}`;
+  };
+  return `to look at: ${q.look.map(at).join(' · ')}`;
+}
+
+export function partsLines(ctx, q) {
+  const b = ctx.board();
   const out = [];
   if (q.context) out.push(`context: ${q.context}`);
   q.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${q.leads[i] ? ` => ${q.leads[i]}` : ''}${q.acts?.[i] ? ` · picking it ${actText(b, q.acts[i])}` : ''}`));
@@ -132,7 +150,7 @@ export function partsLines(b, q) {
   if (w) out.push(w);
   const s = scopeLine(b, q);
   if (s) out.push(s);
-  if (q.look.length) out.push(`to look at: ${q.look.map(lookWords).join(' · ')}`);
+  if (q.look.length) out.push(lookLine(ctx, q));
   return out;
 }
 

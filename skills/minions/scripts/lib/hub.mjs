@@ -5,43 +5,32 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ownerItems, ownJson, putOffItems, roleNames, intakeOf, carriedCards, carriedJson } from './views.mjs';
-import { saidToday } from './filed.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
-import { engineStatus, boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
-import { holds, holdJson } from './holds.mjs';
-import { sessionName } from './moves.mjs';
-import { releaseItems } from './owed.mjs';
-import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
+import { boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
+import { holds } from './holds.mjs';
+import { engineDriver, driverText, drivenElsewhere, orphaned, noteStarted, startedFile, startedList, startedLives, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
 import { LANE_REST_MS } from './lander.mjs';
-import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
+import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { compareEvents } from './ids.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import { makeLeadSender } from './leadthread.mjs';
-import { leadSilence } from './watch.mjs';
-import {
-  NO_FRAMES, send, sendJson, sendPacked, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
-  actAllowed, readBody, isItemAct, itemAct,
-} from './server.mjs';
+import { send, sendJson, hostAllowed, rootCtx, recordSignature, listen, stopPid, lookForServer, silentStatus, silentRefusal } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText } from './suites.mjs';
 import { RESOURCE_RE, SUITES, SUITES_DEFAULT, SUITES_WHAT, resourcesOf, setResource, keeperOf, unreachableOf, UNREACHABLE } from './resources.mjs';
 import { keeperAddress, lookAtKeeper } from './keeper.mjs';
-import { useView, entryText, resourcesFile } from './use.mjs';
-import { keyCmd, makeDoor, DOOR_PORT, resourceLines, hubKey } from './peers.mjs';
-import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
-import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath, lockHolder } from './util.mjs';
+import { useView, entryText } from './use.mjs';
+import { keyCmd, makeDoor, DOOR_PORT, hubKey } from './peers.mjs';
+import { patternsOf, findBoards, boardKey } from './boards.mjs';
+import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath, lockHolder, sleepSync } from './util.mjs';
 import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
 
-export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
-
 export const HUB_PORT = 4516;
-export const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
 
 const SCAN_EVERY = 5000;
 const CARRY_EVERY = 60 * 1000;
@@ -58,152 +47,25 @@ function savePatterns(env, list) {
   writeJson(settingsFile(env), s);
 }
 
-function cardIndex(b) {
-  const byNo = new Map();
-  for (const c of b.cards.values()) byNo.set(c.no, c);
-  return byNo;
+// what stops the board: the credit is used up, or work is left while the engine is off and no session leads
+function stopsOf(ctx, b) {
+  const left = b.cardsIn('ready').filter((c) => !b.blocked(c) && !b.unshaped(c) && !b.outsideEngine(c)).length + b.openBatches().flatMap((x) => b.cardsOf(x.active)).length;
+  const credit = holds(b).some((h) => h.kind === 'credit' && h.stops);
+  return (credit ? 1 : 0) + (left && !b.engine.on && boardLead(ctx).who !== 'session' ? 1 : 0);
 }
 
-function leadOf(ctx, b) {
-  const lead = boardLead(ctx);
-  if (lead.who === 'engine') {
-    const away = drivenElsewhere(b, ctx.env);
-    const line = away ? `the engine on ${away}` : `the engine: ${engineStatus(ctx).why ?? 'at work'}`;
-    return { who: 'engine', line, at: b.engine.at ?? null };
-  }
-  if (lead.who === 'session') {
-    const who = lead.sessions.join(', ');
-    const last = [...b.events].reverse().find((e) => e.by && lead.sessions.includes(sessionName(e.by, e.via)));
-    return { who, line: `${who} at the console`, at: last?.at ?? null };
-  }
-  if (b.engine.on) return { who: null, line: 'nobody: the engine is on, but nothing drives it', at: b.engine.at ?? null };
-  return { who: null, line: 'nobody', at: null };
-}
-
-function itemId(w) {
-  if (w.kind === 'question') return w.label;
-  return `${w.kind}-${w.label}`;
-}
-
-function boardItems(ctx, b, key, name) {
-  const byNo = cardIndex(b);
-  const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds: held, cards, by, card, url, base, look, lookParts, branch, why, plains, touches, today, will, alters, builds, branches, told, about, gist }) => (
-    { kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : { url, base, look, lookParts, branch }),...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches, today, will, alters, builds, branches } : {}), since, holds: held, cards, by, card }
-  ));
-  const own = ownJson(b).map((t) => ({
-    kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
-    holds: t.holds.length, waits: t.holds, cards: [t.no], by: t.by, card: t.no,
-  }));
-  return [...asked, ...own].map((w) => ({
-    board: key, boardName: name, ...w,
-    titles: Object.fromEntries([...w.cards, ...(w.waits ?? [])].filter((n) => byNo.has(n)).map((n) => [n, byNo.get(n).title])),
-    roles: roles[w.by] ? { [w.by]: roles[w.by] } : {},
-    open: `#/b/${key}/turn/${encodeURIComponent(itemId(w))}`,
-  }));
-}
-
-function turnOf(ctx, b) {
-  const row = (c) => ({ no: c.no, title: c.title });
-  return {
-    engine: { on: !!b.engine.on, why: engineStatus(ctx).why ?? null, stop: engineStatus(ctx).stop }, engineAt: b.engine.at ?? null, wip: b.config.get('wip'),
-    holds: holds(b).map(holdJson), lead: boardLead(ctx).who,
-    ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c), outside: b.outsideEngine(c) })),
-    doing: b.openBatches().flatMap((x) => b.cardsOf(x.active)).map(row),
-    carried: carriedCards(b).map((c) => ({ ...row(c), ...carriedJson(c) })),
-  };
-}
-
-export function stopCount(turn) {
-  if (!turn) return 0;
-  const left = turn.ready.filter((c) => !c.blocked && !c.unshaped && !c.outside).length + turn.doing.length;
-  return (turn.holds.some((h) => h.kind === 'credit' && h.stops) ? 1 : 0) + (!turn.engine.on && turn.lead !== 'session' && left ? 1 : 0);
-}
-
-function laterRows(b, key, name) {
-  const byNo = new Map([...b.cards.values()].map((c) => [c.no, c]));
-  return putOffItems(b).map((x) => {
-    const cards = x.cards.map((n) => byNo.get(n)).filter(Boolean);
-    return {
-      board: key, boardName: name, kind: x.kind, item: x.label, name: x.name, title: x.title, text: x.text, words: x.words, since: x.since,
-      tags: [...new Set(cards.flatMap((c) => c.tags ?? []))].sort(), refs: [...new Set(cards.flatMap((c) => c.refs ?? []))].sort(),
-    };
-  });
-}
-
-export function boardSummary(root, hubPid = process.pid, held = null) {
-  const key = boardKey(root);
-  const name = path.basename(root) || root;
-  const base = { key, name, root, url: `/b/${key}/` };
+export function boardSummary(root, hubPid = process.pid) {
+  const base = { key: boardKey(root), name: path.basename(root) || root };
   try {
     if (awaitsFirstSync(root)) throw unsyncedClone(root);
-    const ctx = held ?? rootCtx(root);
+    const ctx = rootCtx(root);
     const b = ctx.board();
-    const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
-    const items = boardItems(ctx, b, key, name);
-    const turn = turnOf(ctx, b);
-    const later = laterRows(b, key, name);
-    const release = releaseItems(b).map((x) => ({ board: key, boardName: name, ...x }));
-    const answered = saidToday(b).map((x) => ({ board: key, boardName: name, ...x }));
-    const tags = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
-    return {
-      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), silence: leadSilence(ctx), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
-      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, release, answered, intake: intakeOf(ctx, b), error: null,
-    };
+    return { ...base, stops: stopsOf(ctx, b), engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), error: null };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], release: [], answered: [], error: e.message || String(e) };
+    return { ...base, stops: 0, engine: null, stands: null, error: e.message || String(e) };
   }
-}
-
-// A state request reads the change the hub's poll took and never stats the agent logs itself: taken on each request,
-// the logs of every board would be stat-ed again and again as the runs grow.
-function boardSignature(root) {
-  let srv = '';
-  for (const f of [['server.json'], ['engine.lock', 'holder.json']]) {
-    try { srv += `${fs.statSync(path.join(root, '.minions', 'local', ...f)).mtimeMs};`; } catch {}
-  }
-  return `${root}#${changeSignature(root)}#${srv}`;
-}
-
-function signaturesOf(roots) {
-  return new Map(roots.map((root) => [root, boardSignature(root)]));
-}
-
-// a board the hub serves a page of has a thread that holds its build: its summary is made there, from that build, and the
-// answer waits for it; the hub's own thread would otherwise hold the board a second time. With such a board it is a promise.
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env, { servedBy = () => null, sigOf = () => null } = {}) {
-  const made = (root, sig, t0, summary) => {
-    cache.set(root, { sig, at: realMs(), summary, took: realMs() - t0 });
-    return summary;
-  };
-  const boards = roots.map((root) => {
-    const sig = sigOf(root);
-    const hit = cache.get(root);
-    // a board whose change the poll has not taken is built again: nothing is held for a change nobody has seen
-    if (hit && sig != null && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
-    const t0 = realMs();
-    const state = servedBy(root);
-    if (state) return state.summary(hubPid).then((summary) => made(root, sig, t0, summary), () => made(root, sig, t0, boardSummary(root, hubPid)));
-    return made(root, sig, t0, boardSummary(root, hubPid));
-  });
-  for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
-  const shaped = (boards) => shapeHub(boards, patterns, processes, env);
-  if (boards.some((x) => x instanceof Promise)) return Promise.all(boards).then(shaped);
-  return shaped(boards);
-}
-
-function shapeHub(boards, patterns, processes, env) {
-  const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
-  return {
-    at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)), resources: resourceLines(env),
-    later: boards.flatMap((b) => b.later),
-    release: boards.flatMap((b) => b.release).sort((x, y) => Date.parse(x.since) - Date.parse(y.since)),
-    answered: boards.flatMap((b) => b.answered).sort((x, y) => Date.parse(y.at) - Date.parse(x.at)),
-    boards: boards.map(({ items: _i, later: _l, release: _r, answered: _a, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
-    items: boards.flatMap((b) => b.items).sort(order),
-  };
 }
 
 export function machineStands(boards, name = machineName(), seats = null) {
@@ -264,7 +126,7 @@ function ownWriter(root) {
 }
 
 function engineWanted(root, cache, env) {
-  const sig = changeSignature(root);
+  const sig = recordSignature(root);
   const hit = cache.get(root);
   if (hit && hit.sig === sig) return hit;
   let on = false;
@@ -278,23 +140,23 @@ function engineWanted(root, cache, env) {
   const ended = new Set();
   const branches = [];
   try {
-    eachEvent(root, (e) => {
+    for (const e of readEvents(root)) {
       if (e.do === 'config' && /^push\.branch(\.|$)/.test(e.key)) {
         branches.push(e);
-        return;
+        continue;
       }
       if (e.do === 'init' || e.do === 'share' || e.do === 'engine') {
         if (!seen.has(e.id)) {
           seen.add(e.id);
           switches.push(e);
         }
-        return;
+        continue;
       }
-      if (!own) return;
+      if (!own) continue;
       if ((e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && e.id.startsWith(own)) started.add(e.id);
       else if (e.do === 'agent.end' && String(e.agent).startsWith(own)) ended.add(e.agent);
       else if (e.do === 'run.end' && String(e.run).startsWith(own)) ended.add(e.run);
-    });
+    }
     switches.sort(compareEvents);
     for (const e of switches) {
       if (e.do === 'init') mode = e.mode ?? mode;
@@ -336,21 +198,28 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     if (e?.child && e.child.exitCode == null && e.child.signalCode == null) endEngine(e.child);
   };
 
+  const startOn = (root, args, stdin) => {
+    const file = startedFile(env, randomBase36(16));
+    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', ...args, '--root', root, '--parent', String(process.pid), '--started', file], {
+      cwd: root, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
+    });
+    if (child.pid) noteStarted(file, child.pid, root);
+    child.once('exit', () => fs.rmSync(file, { force: true }));
+    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
+    return child;
+  };
+
   const start = (root) => {
-    const key = boardKey(root);
     // Windows ends every child that is not detached together with the hub, before the engine can let go of its lock;
     // a lock left behind whose process number a new process takes makes the board look driven while nothing drives it.
     // Windows also gives a freed process number to the next new process at once, so the engine learns that the hub is gone
     // from the end of its input, which only the hub holds open, and not from the hub's process number alone
-    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
-      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
-    });
+    const child = startOn(root, ['--parent-pipe', '--via', 'hub', '--url', url], 'pipe');
     // a write to an engine that has just ended fails here, and its exit is handled below
     child.stdin.on('error', () => {});
     const e = engines.get(root) ?? { fails: 0, next: 0 };
     Object.assign(e, { child, started: realMs() });
     engines.set(root, e);
-    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
     child.once('exit', () => {
       const lived = realMs() - e.started;
       e.fails = lived < 30000 ? e.fails + 1 : 0;
@@ -365,12 +234,9 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     const c = carriers.get(root) ?? { child: null, at: 0, quiet: null };
     const since = realMs() - c.at;
     if (c.child || since < carryEvery || (c.quiet === sig && since < LANE_REST_MS) || engineDriver(root)) return;
-    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--carry', '--root', root, '--parent', String(process.pid)], {
-      cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
-    });
+    const child = startOn(root, ['--carry'], 'ignore');
     Object.assign(c, { child, at: realMs(), quiet: null });
     carriers.set(root, c);
-    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
     child.once('error', () => { c.child = null; });
     child.once('exit', (code) => {
       c.child = null;
@@ -410,63 +276,19 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     return Promise.all([...kids, ...[...carriers.values()].map((c) => c.child).filter(Boolean)].map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
-  const processes = () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid]));
-  return { pass, pause, close, begin: (u) => { url = u; }, processes, driving: () => [...processes().keys()] };
+  return { pass, pause, close, begin: (u) => { url = u; } };
 }
 
-export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
+export function makeHub({ env = process.env, id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
   let roots = [];
-  let byKey = new Map();
-  let lastScan = 0;
-  let sig = '';
-  let sigs = new Map();
-  const cache = new Map();
-  const served = new Map();
-  const clients = new Set();
-
   const scan = () => {
-    lastScan = realMs();
     roots = findBoards(patternsOf(env), env);
-    byKey = new Map(roots.map((r) => [boardKey(r), r]));
-    for (const [key, s] of served) {
-      if (byKey.get(key) === s.root) continue;
-      s.changes.close();
-      s.state.close();
-      served.delete(key);
-    }
     driver?.pass(roots);
   };
-  const fresh = () => {
-    if (realMs() - lastScan >= scanEvery) scan();
-  };
-  // the machine's queue of resources changes the page as a board does
-  const queueSig = () => {
-    try {
-      return String(fs.statSync(resourcesFile(env)).mtimeMs);
-    } catch {
-      return '';
-    }
-  };
   scan();
-  sigs = signaturesOf(roots);
-  sig = [...sigs.values(), queueSig()].join('\n');
-
-  const broadcast = (text) => {
-    for (const res of clients) res.write(text);
-  };
-  const tick = () => {
-    fresh();
-    sigs = signaturesOf(roots);
-    const now = [...sigs.values(), queueSig()].join('\n');
-    if (now === sig) return;
-    sig = now;
-    broadcast(`event: change\ndata: ${JSON.stringify({ boards: roots.length })}\n\n`);
-  };
-  const poll = setInterval(tick, 2000);
-  const keep = setInterval(() => broadcast(': ping\n\n'), 20000);
+  const scans = setInterval(scan, scanEvery);
   const syncing = new Set();
   const syncAll = () => {
-    fresh();
     for (const root of roots) {
       if (syncing.has(root) || !isSharedRecord(root)) continue;
       syncing.add(root);
@@ -475,107 +297,17 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   };
   const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;
 
-  const servedBy = (root) => {
-    const s = served.get(boardKey(root));
-    return s && s.root === root ? s.state : null;
-  };
-
-  const boardServer = (key) => {
-    const root = byKey.get(key);
-    if (!root) return null;
-    let s = served.get(key);
-    if (!s) {
-      const made = makeServer(root, { token, id: randomBase36(16), allowHosts, hubbed: true });
-      s = { root, server: made.server, changes: made.changes, state: made.state };
-      served.set(key, s);
-    }
-    return s;
-  };
-
-  const actOnItem = async (req, res) => {
-    let body;
-    try {
-      body = JSON.parse((await readBody(req)) || '{}');
-    } catch {
-      body = null;
-    }
-    if (!isItemAct(body)) return send(res, 404, 'not found');
-    const why = actAllowed(req, token);
-    if (why) return sendJson(res, 403, { ok: false, said: why });
-    if (!byKey.has(body.board)) scan();
-    const root = byKey.get(body.board);
-    if (!root) return sendJson(res, 422, { ok: false, said: 'the hub holds no such board' });
-    const r = await itemAct(root, body);
-    // the page reads the list again right after the answer, before the poll has seen the change
-    cache.delete(root);
-    const s = served.get(body.board);
-    s?.state.drop();
-    s?.changes.soon();
-    return sendJson(res, r.ok ? 200 : 422, r);
-  };
-
   const server = http.createServer((req, res) => {
-    try {
-      if (!hostAllowed(req.headers.host, allowHosts)) return send(res, 403, 'this server answers only on the loopback address');
-      const url = new URL(req.url, 'http://localhost');
-      const p = url.pathname;
-      let m;
-      if ((m = p.match(/^\/b\/([^/]+)(\/.*)?$/))) {
-        let key;
-        try { key = decodeURIComponent(m[1]); } catch { return send(res, 404, 'not found'); }
-        if (!byKey.has(key)) scan();
-        const s = boardServer(key);
-        if (!s) return send(res, 404, 'the hub holds no such board');
-        if (!m[2]) return send(res, 404, 'not found');
-        req.url = m[2] + url.search;
-        const acted = req.method === 'POST' && m[2] === '/act';
-        const writeHead = res.writeHead;
-        res.writeHead = function (status, ...rest) {
-          // a summary held from before the switch would show the old engine for three times its build, seconds on a slow machine
-          if (acted && status === 200) cache.delete(s.root);
-          return writeHead.call(this, status, ...rest);
-        };
-        s.server.emit('request', req, res);
-        return;
-      }
-      if (req.method === 'POST' && p === '/act') {
-        actOnItem(req, res).catch((e) => sendJson(res, 500, { ok: false, said: `internal error: ${e.message}` }));
-        return;
-      }
-      if (req.method !== 'GET') return send(res, 404, 'not found');
-      if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
-      if (p === '/state') {
-        if (url.searchParams.has('scan')) scan();
-        else fresh();
-        const st = hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env, { servedBy, sigOf: (root) => sigs.get(root) ?? null });
-        if (!(st instanceof Promise)) return sendPacked(res, JSON.stringify(st));
-        return st.then((x) => sendPacked(res, JSON.stringify(x)), (err) => sendJson(res, 500, { ok: false, said: `internal error: ${err.message}` }));
-      }
-      if (p === '/events') {
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
-        res.write(`event: hello\ndata: ${JSON.stringify({ boards: roots.length })}\n\n`);
-        clients.add(res);
-        res.on('close', () => clients.delete(res));
-        return;
-      }
-      send(res, 404, 'not found');
-    } catch (e) {
-      if (!res.headersSent) sendJson(res, 500, { ok: false, said: `internal error: ${e.message}` });
-      else res.end();
-    }
+    if (!hostAllowed(req.headers.host, allowHosts)) return send(res, 403, 'the hub answers only on the loopback address');
+    const p = req.url.split('?')[0];
+    if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
+    send(res, 404, 'not found');
   });
   server.on('close', () => {
-    clearInterval(poll);
-    clearInterval(keep);
+    clearInterval(scans);
     if (syncs) clearInterval(syncs);
-    for (const res of clients) res.end();
-    for (const s of served.values()) {
-      s.changes.close();
-      s.state.close();
-    }
-    served.clear();
   });
-  return { server, token, id, boards: () => roots, scan };
+  return { server, id, boards: () => roots };
 }
 
 function hubAt(port) {
@@ -627,7 +359,7 @@ export function codeSignature(dir = CODE_DIR) {
 }
 
 // a landing into the repository the code runs from writes the new code file by file, and a round cut by the restart ends halfway:
-// the hub restarts only between them. The engine of a stopped hub or server ends by itself: its round is not waited for
+// the hub restarts only between them. The engine of a stopped hub ends by itself: its round is not waited for
 export function restartWaits(roots, dir = CODE_DIR) {
   for (const root of roots) {
     const r = readJson(localDir(root, 'engine.round.json'), null);
@@ -785,18 +517,6 @@ async function runRestarts(ctx, port, say) {
     if (!(await codeChangedFrom(before, env, () => stopping))) return end(0);
     say(`the hub's code changed: the hub starts again`);
   }
-}
-
-export async function runningHub(env = process.env) {
-  return runningServer(hubFile(env));
-}
-
-export async function hubHolding(root, env = process.env) {
-  const hub = await runningHub(env);
-  if (!hub) return null;
-  const roots = findBoards(patternsOf(env), env);
-  if (!roots.includes(root)) return null;
-  return { hub, url: `${hub.url}b/${boardKey(root)}/` };
 }
 
 function findCmd(ctx) {
@@ -971,6 +691,21 @@ async function resourceCmd(ctx) {
   return { name, what: all[name], keeper: keeperOf(env, name), unreachable: unreachableOf(env, name) };
 }
 
+// an engine ends after the step it is in, and nothing here ends it: a stop waits for it and says so
+function enginesEnd(started) {
+  const start = realMs();
+  let told = false;
+  for (;;) {
+    const left = started.filter(startedLives);
+    if (!left.length) return;
+    if (!told && realMs() - start > 2000) {
+      told = true;
+      process.stderr.write(`the hub is stopped; waiting for the step its engine is in to end: ${left.map((x) => `${path.basename(x.root)} (pid ${x.pid})`).join(', ')}\n`);
+    }
+    sleepSync(100);
+  }
+}
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
@@ -989,26 +724,35 @@ export async function cmdHub(ctx) {
       return { running: false };
     }
     const roots = findBoards(patternsOf(env), env);
-    const st = hubState(roots, new Map(), patternsOf(env), running.pid, new Map(), env);
+    const boards = roots.map((root) => boardSummary(root, running.pid));
+    const machine = machineStands(boards, machineName(env), seatsView(env));
     ctx.out(running.url);
     if (running.door) ctx.out(`door for other machines: ${running.door}${hubKey(env).key ? '' : ' · no key is set, so it refuses every request'}`);
-    ctx.out(`holds ${plural(roots.length, 'board')}, drives ${st.machine.driven} · patterns in ${settingsFile(env)}`);
-    ctx.out(st.machine.line);
-    if (st.machine.seats.cap != null) ctx.out(st.machine.seats.text);
-    for (const b of st.boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
-    for (const x of st.machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
-    return { url: running.url, door: running.door ?? null, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
+    ctx.out(`holds ${plural(roots.length, 'board')}, drives ${machine.driven} · patterns in ${settingsFile(env)}`);
+    ctx.out(machine.line);
+    if (machine.seats.cap != null) ctx.out(machine.seats.text);
+    for (const b of boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
+    for (const x of machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
+    return { url: running.url, door: running.door ?? null, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine, stands: boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
   }
   if (a.bool('stop')) {
-    if (silent) throw silentRefusal(ctx, 'hub', silent, file, 'hub --stop');
+    if (silent) throw silentRefusal(ctx, silent, file);
     if (!running) {
       fs.rmSync(file, { force: true });
+      enginesEnd(startedList(env));
       ctx.out('not running');
       return { running: false };
     }
     writeJson(stopFile(env), { pid: running.pid });
     stopPid(running.pid);
+    // a hub that starts from here on is not the one being stopped, and neither is what it starts
+    const started = startedList(env);
+    // before the wait, during which another hub may start and write a record of its own
     fs.rmSync(file, { force: true });
+    // the process that runs each restarted hub ends right after it, by itself
+    for (let i = 0; i < 50 && running.starter && pidAlive(running.starter); i++) sleepSync(100);
+    enginesEnd(started);
+    startedList(env);
     ctx.out(`stopped the hub at ${running.url}; every engine stays on in its record`);
     return { stopped: running.url };
   }
@@ -1038,7 +782,7 @@ export async function cmdHub(ctx) {
   const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {
-    port = await listenFree(server, host, port);
+    port = await listen(server, host, port);
   } catch (e) {
     server.close();
     const first = e.code === 'EADDRINUSE' ? await hubAt(port) : null;
@@ -1051,7 +795,7 @@ export async function cmdHub(ctx) {
   if (doorHost) {
     door = makeDoor({ env }).server;
     try {
-      const at = await listenFree(door, doorHost, doorPort);
+      const at = await listen(door, doorHost, doorPort);
       doorUrl = `http://${doorHost.includes(':') ? `[${doorHost}]` : doorHost}:${at}/`;
     } catch (e) {
       door.close();
@@ -1059,8 +803,9 @@ export async function cmdHub(ctx) {
       throw new Refusal(`cannot open the door for other machines on ${doorHost}:${doorPort}: ${e.code ?? e.message}`, ctx.retry('--door-port <another port>', { drop: ['door-port'] }));
     }
   }
+  const restarted = env.MINIONS_HUB_RESTART === String(process.ppid);
   fs.mkdirSync(userDir(env), { recursive: true });
-  writeJson(file, { pid: process.pid, port, url, ...(doorUrl ? { door: doorUrl } : {}), started: nowIso(), id, hub: true });
+  writeJson(file, { pid: process.pid, port, url, ...(doorUrl ? { door: doorUrl } : {}), started: nowIso(), id, hub: true, ...(restarted ? { starter: process.ppid } : {}) });
   process.stdout.write(`${url}\n`);
   if (doorUrl) process.stdout.write(`door for other machines: ${doorUrl}${hubKey(env).key ? '' : ` · no key is set, so it refuses every request until ${ctx.m} hub key --new`}\n`);
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
@@ -1102,7 +847,7 @@ export async function cmdHub(ctx) {
     for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
   if (ended !== 'restart') return null;
-  if (env.MINIONS_HUB_RESTART === String(process.ppid)) {
+  if (restarted) {
     ctx.exitCode = RESTART;
     setTimeout(() => process.exit(RESTART), 2000).unref();
     return null;

@@ -54,7 +54,7 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
-const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_exec']);
+const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
 if (!PROCESSES) await prepareAll();
 
 function setEnv(next) {
@@ -806,9 +806,18 @@ export async function stopByCommand(e, child, args, opts, ms = PATIENCE) {
   return r.out;
 }
 
+// the board as it stands while the hub drives it: a live process, this test's own, holds the engine's lock until the call it returns
+export function heldByHub(dir) {
+  const lock = path.join(dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
+  return () => fs.rmSync(lock, { recursive: true });
+}
+
 export async function stopServer(e, child, ms) {
   if (child.exitCode != null || child.signalCode != null) return;
-  await stopByCommand(e, child, ['serve', '--stop'], undefined, ms);
+  await stopByCommand(e, child, ['hub', '--stop'], undefined, ms);
 }
 
 // A shared record started before its folder ignored events/: git still tracks its event files.

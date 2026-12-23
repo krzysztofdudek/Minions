@@ -5,8 +5,8 @@ import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
 const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs', './hook.mjs'];
-// the engine and a server write through their own process; the copy check is for the commands an agent or a person runs beside them
-const OWN_WRITERS = new Set(['_engine', 'serve']);
+// the engine writes through its own process; the copy check is for the commands an agent or a person runs beside them
+const OWN_WRITERS = new Set(['_engine']);
 
 // A copy of the tool whose code differs from the running engine's could record what the engine's code reads otherwise.
 function copyCheck(ctx, command, spec) {
@@ -41,7 +41,7 @@ export async function prepareAll() {
   for (const m of ALONGSIDE) await loadModule(m);
 }
 
-// Returns the exit code, or a promise of it for a command that keeps running (serve, hub, hook, the engine loop).
+// Returns the exit code, or a promise of it for a command that keeps running (hub, hook, the engine loop).
 export function cli(argv, { cwd, env, stdin }) {
   const { command, named, index } = commandOf(argv);
   if (!named && argv.includes('--version')) {

@@ -617,7 +617,7 @@ The owner's table says when such a change is owed and in what words; the board r
   `duty done <n> --note "<what was done outside>"` and `duty skip <n> --why "…"` close one; anybody may, with no words, since the one who has access does it.
   The tool closes a duty by itself only to replace or withdraw it, as above, and never contacts the system.
   An open duty stays open when its line is taken off.
-- An open duty of the table never waits on the owner: `next`, `owner`, the session start and `board --json` show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+- An open duty of the table never waits on the owner: `next`, `owner`, the session start and `board --json` show the duties apart from what waits on him (7.3, 10.2, 12).
 
 **What goes out from a matter.** A matter (6.1) from which something goes out, such as a message, a comment or a post, holds one item for each thing. An item is a duty too, with a number of the same kind (`O3`), and the tool sends none of them.
 
@@ -629,7 +629,6 @@ The owner's table says when such a change is owed and in what words; the board r
 - `duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]` changes an item that is not out. Any change takes his yes back. An edit that changes nothing records nothing.
 - `duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]` records an agreed item as out, by whoever sent it, or by an agent the owner told that he sent it himself. Without `--at` it went out now. An item that waits for his yes is refused.
 - `duty skip <n> --why "…" [--read <mark>]` turns an item down or gives it up, and it is no item of the matter any more. Once he agreed it, that takes his words. With `--read` it is refused when the item reads otherwise than the mark says.
-- The hub gives the items of every board of the machine in one list, `release`, and takes his yes or no to each (10.1.1).
 - An act on an item that another process changed since it was read is refused.
 - A matter with items closes by itself in the write that leaves all of them out, one or more, whatever its criteria and its batch still wait for. That is the write that records the last one as out, or that turns down the last one left beside those out.
   It never closes before: its report and its criteria leave it in `checking`, and `done` and the tick that closes the owner's own task are refused while an item is still to go out.

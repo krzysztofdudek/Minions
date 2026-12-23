@@ -1,4 +1,4 @@
-// How much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. The command pace and the board page's line both read it.
+// How much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. The command pace and the state both read it.
 import { clockMs } from './clock.mjs';
 
 export const PACE_HOURS = [3, 12, 24];

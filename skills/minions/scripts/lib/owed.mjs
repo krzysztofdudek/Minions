@@ -233,17 +233,6 @@ export function openItems(b) {
   return standing(b).filter((d) => d.state === 'open' && d.card && b.cards.get(d.card)?.mark !== 'dropped');
 }
 
-// the items of every matter that is not dropped, in all three stages, each with its matter, as the hub's list To release shows them
-export function releaseItems(b) {
-  const out = [];
-  for (const d of standing(b)) {
-    const c = d.card ? b.cards.get(d.card) : null;
-    if (!c || !isMatter(c) || c.mark === 'dropped' || itemStage(d) === 'dropped') continue;
-    out.push({ ...itemJson(b, d), title: c.title });
-  }
-  return out;
-}
-
 // waits: for the owner's yes; agreed: and not out; out; dropped: turned down or given up, so no item any more
 export function itemStage(d) {
   if (d.state === 'done') return 'out';
@@ -259,7 +248,7 @@ export function itemStageText(d) {
 }
 
 // names the text, the place and whom it goes to as they stand, so that his yes names what he read
-export function itemMark(d) {
+function itemMark(d) {
   return createHash('sha256').update(JSON.stringify(ITEM_PARTS.map((k) => d[k]))).digest('hex').slice(0, 8);
 }
 

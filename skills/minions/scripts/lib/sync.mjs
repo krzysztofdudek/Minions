@@ -121,7 +121,7 @@ export function localText(ctx) {
 }
 
 // What the record's standing on this machine is: local, never synced, or with record commits the remote does not hold.
-// The moves are the tool's arguments, or a command of its own under raw: the page writes them under the tool's short name.
+// The moves are the tool's arguments, or a command of its own under raw.
 export function recordStanding(ctx) {
   const b = ctx.board();
   // A record an earlier version started reads as it did, so it shows no standing line.

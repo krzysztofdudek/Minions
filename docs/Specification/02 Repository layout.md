@@ -14,7 +14,7 @@ skills/minions/scripts/lib/<area>/        an area whose borders with the outside
   adapters/<port>/*.mjs                   the real side of the port
 skills/minions/scripts/tests/             node:test suites, each kind in its own folder (13)
   behaviour/**/*.test.mjs                 what the tool does, asked through its commands in the test's own process
-  programs/**/*.test.mjs                  tests that need a second process: the engine, the hub, a server
+  programs/**/*.test.mjs                  tests that need a second process: the engine, the hub
   contracts/<area>/<port>.test.mjs        one suite for the real and the simulated side of a port
   sim/<area>/<port>.mjs                   the simulated side of the port
   *.test.mjs                              test files not moved into a folder yet
@@ -66,4 +66,4 @@ This is a requirement of the owner, and these rules follow from it:
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
 
-Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `server` (HTTP, SSE, actions), `engine`, `runners`, `cli` (argument parsing, refusals).
+Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `hub` (finds and drives the boards), `server` (what the hub answers, and how a running hub is found and stopped), `engine`, `runners`, `cli` (argument parsing, refusals).

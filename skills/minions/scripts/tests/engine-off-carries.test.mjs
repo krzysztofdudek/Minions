@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, wtOf, explainFailure } from './helpers.mjs';
 import { makeDriver } from '../lib/hub.mjs';
+import { engineDriver } from '../lib/engine.mjs';
 import { followCi, pushesHere } from '../lib/pushes.mjs';
 import { writerId } from '../lib/store.mjs';
 import { dirLock } from '../lib/util.mjs';
@@ -51,7 +52,7 @@ function hubDriver(e, env) {
   driver.begin('http://127.0.0.1:1/');
   return {
     said,
-    driving: driver.driving,
+    driver: () => engineDriver(e.dir),
     until: (what, cond) => until(() => `${what}; the hub said:\n${said.join('\n')}`, () => {
       driver.pass([e.dir]);
       return cond();
@@ -95,7 +96,7 @@ test('engine off: a landing is pushed to the CI branch once the CI run of the pu
 
     ci.run(two, 12, 'success', [{ name: 'test', conclusion: 'success' }]);
     await hub.until('the run of the second push is read too', () => of(e, 'run').some((r) => r.check === 'full' && r.commit === two));
-    assert.deepEqual(hub.driving(), [], 'no engine ran for it');
+    assert.equal(hub.driver(), null, 'no engine ran for it');
   } finally {
     await hub.close();
   }
@@ -121,10 +122,10 @@ test('engine off: the tool starts no batch, review or agent by itself while it p
   assert.deepEqual([...new Set(by)].sort(), ['ci', 'push', 'run'], 'the push, the CI result and the check that reads it are all that was recorded');
   assert.equal(of(e, 'agent.start').length, 0);
   assert.equal(of(e, 'review').length, 0);
-  assert.deepEqual(hub.driving(), []);
+  assert.equal(hub.driver(), null);
 })));
 
-test('engine off: the engine process of a served board carries the push and the CI run in its rounds, and a stopped board carries nothing', withEnv({}, async (e) => {
+test('engine off: an engine process of the board carries the push and the CI run in its rounds, and a stopped board carries nothing', withEnv({}, async (e) => {
   const { ci, next } = board(e);
   landByHand(e, 'make one');
   const one = tip(e);

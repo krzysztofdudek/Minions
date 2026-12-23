@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, script, boardOf, codeOf, until } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
+import { withEnv, commitFile, script, codeOf, until } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
@@ -213,30 +212,6 @@ test('the command that reaches the decision model is the owner\'s, and no addres
   assert.equal(e.json(['config'])['sift.cmd'], 'sift-model --token "$SIFT_TOKEN"');
   e.ok(['set', 'sift.cmd', 'none', '--words', 'wyłącz']);
   assert.equal(e.json(['config'])['sift.cmd'], null, 'none turns it off');
-}));
-
-async function serve(e, fn) {
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const base = `http://127.0.0.1:${port}/`;
-  try {
-    await fn({ base, json: (p) => boardOf(async () => JSON.parse(await (await fetch(new URL(p, base))).text())) });
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
-}
-
-test('the board\'s state carries the decision model\'s answers as sifted, apart from the proof of the criteria', withEnv({}, async (e) => {
-  story(e, model(e));
-  e.ok(['sift', '1']);
-  await serve(e, async ({ json }) => {
-    assert.deepEqual((await json('state?requirements=1')).branch.sifted.map((x) => x.level), ['sifted']);
-    const card = (await json('state?card=6')).card;
-    assert.equal(card.sifted.length, 1);
-    assert.match(card.sifted[0].text, /its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper"/);
-    assert.ok(!(card.criteria || []).some((c) => c.level === 'sifted'), 'no criterion takes the model\'s answer as its proof');
-  });
 }));
 
 test('on a board whose folder is outside its repository, sift.cmd \'node .minions/x.mjs\' runs the file in the board\'s .minions folder', withEnv({}, (e) => {
