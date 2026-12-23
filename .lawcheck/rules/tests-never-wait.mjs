@@ -11,7 +11,6 @@ const WAITING = new Set([
   'Git record kit.mjs',
   'Record process.mjs',
   'agent-file.test.mjs',
-  'agentlog.test.mjs',
   'base-image-pull.test.mjs',
   'bring.test.mjs',
   'cleanup-ended-agents.test.mjs',
