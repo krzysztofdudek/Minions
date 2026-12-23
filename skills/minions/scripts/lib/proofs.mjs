@@ -11,16 +11,10 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { settings: 0, product: null, recent: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), cards: 0, requirements: [] };
+  return { settings: 0, product: null, landCheck: null, recent: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [] };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
-
-function requirementsNow(b) {
-  const p = b.proofs;
-  if (p.cards !== b.cards.size) Object.assign(p, { cards: b.cards.size, requirements: [...b.cards.values()].filter((c) => c.kind === 'requirement') });
-  return p.requirements;
-}
 
 const repoOf = (b, card) => card.repoGiven ?? b.proofs.product;
 const sameRepo = (b, req, x) => (x.repo ?? null) === (repoOf(b, req) ?? null);
@@ -186,24 +180,28 @@ function suiteOn(b, req, slot, check) {
 const provenByWhole = (b, req, index) => !!req.agreed && !req.agreed.ownTests && !b.testsOf(req, index).length;
 
 function takeCheck(b, r) {
-  const landCheck = b.landCheckName();
-  for (const req of requirementsNow(b)) {
-    const here = sameRepo(b, req, r);
-    slotsOf(b, req).forEach((slot, i) => {
-      if (slot.c.by !== 'run') return;
-      const x = namedIn(b, req, slot, i);
-      if (x) {
-        if (!here || x.of.check !== r.check || !counts(b, slot, r, { named: true })) return;
-        const was = !!x.green;
+  const { landCheck, touched } = b.proofs;
+  const whole = provesWhole(r);
+  for (const req of b.proofs.requirements) {
+    if (!sameRepo(b, req, r)) continue;
+    const slots = slotsOf(b, req);
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const named = req.named?.[i];
+      if (slot.c.by !== 'run' || (named ? named.check !== r.check : !whole || (slot.c.check || landCheck) !== r.check || !provenByWhole(b, req, i))) continue;
+      const was = slot.met;
+      if (named) {
+        if (!counts(b, slot, r, { named: true })) continue;
+        const x = namedIn(b, req, slot, i);
         takeNamed(b, x, r);
-        if (was !== !!x.green) b.proofs.touched.add(req.id);
-      } else if (here && provesWhole(r) && (slot.c.check || landCheck) === r.check && provenByWhole(b, req, i)) {
+        if (was !== !!x.green) touched.add(req.id);
+      } else {
         suiteOn(b, req, slot, r.check);
         if (counts(b, slot, r)) takeGreen(slot.suite, r.check, kept(r));
-        b.proofs.touched.add(req.id);
+        if (!was) touched.add(req.id);
       }
-    });
-    for (const slot of req.proof.aside) if (here && slot.named?.of.check === r.check && counts(b, slot, r, { named: true })) takeNamed(b, namedIn(b, req, slot), r);
+    }
+    for (const slot of req.proof.aside) if (slot.named?.of.check === r.check && counts(b, slot, r, { named: true })) takeNamed(b, namedIn(b, req, slot), r);
   }
   for (const id of b.travelling) {
     for (const x of b.changes.get(id)?.ahead ?? []) {
@@ -229,8 +227,10 @@ function takeCommand(b, r) {
     if (sameRepo(b, req, r) && counts(b, slot, r)) takeGreen(slot.commands, p.id, run);
   }
   if (!notRunOf(r) && !(p.last && older(b, r, p.last))) p.last = run;
-  if (green) p.greens = [...(p.greens ?? []).slice(1 - KEPT), run];
-  if (slot) b.proofs.touched.add(req.id);
+  if (slot && (!green || !slot.met)) b.proofs.touched.add(req.id);
+  if (!green) return;
+  (p.greens ??= []).push(run);
+  if (p.greens.length > KEPT) p.greens.shift();
 }
 
 function takeOnTarget(b, r) {
@@ -416,7 +416,7 @@ function proven(b, req, slot, index) {
   const { c } = slot;
   const at = { c, index };
   if (c.by === 'run') {
-    const check = c.check || b.landCheckName();
+    const check = c.check || b.proofs.landCheck;
     const tests = b.testsOf(req, index);
     const named = req.named?.[index];
     if (named) return { ...at, check: named.check, tests, ...ownTestsProof(b, req, slot, index, tests) };
@@ -494,7 +494,7 @@ function renamed(b, e) {
   for (const [was, now] of Object.entries(map)) if (b.targetMoves.has(was)) b.targetMoves.set(now, b.targetMoves.get(was));
   const tip = b.proofs.tips.get(e.repo ?? null);
   if (tip) b.proofs.tips.set(e.repo ?? null, to(tip));
-  for (const req of requirementsNow(b)) for (const slot of [...slotsOf(b, req), ...req.proof.aside]) Object.assign(slot, { move: move(slot.move), born: move(slot.born) });
+  for (const req of b.proofs.requirements) for (const slot of [...slotsOf(b, req), ...req.proof.aside]) Object.assign(slot, { move: move(slot.move), born: move(slot.born) });
 }
 
 const TAKE = {
@@ -507,10 +507,11 @@ const TAKE = {
   'review.verdict': keepVerdict,
   'history.rewrite': renamed,
   config(b, e) {
-    b.proofs.product = b.config.get('product') ?? null;
     if (!/^(checks\.|land\.|product$)/.test(String(e.key))) return;
+    b.proofs.product = b.config.get('product') ?? null;
+    b.proofs.landCheck = b.landCheckName();
     b.proofs.settings++;
-    for (const req of requirementsNow(b)) b.proofs.touched.add(req.id);
+    for (const req of b.proofs.requirements) b.proofs.touched.add(req.id);
   },
   'probe.add': relabelled,
   'probe.attach': relabelled,
@@ -543,7 +544,10 @@ function touch(b, card) {
 }
 
 export function keepProofs(b, e) {
-  if (e.do === 'card.edit' && e.set?.kind) b.proofs.cards = 0;
+  if ((e.do === 'card.add' ? e.kind : e.do === 'card.edit' && e.set?.kind) && b.cards.has(e.card ?? e.id)) {
+    const card = b.cards.get(e.card ?? e.id);
+    b.proofs.requirements = [...b.proofs.requirements.filter((x) => x !== card), ...(card.kind === 'requirement' ? [card] : [])];
+  }
   TAKE[e.do]?.(b, e);
   if (CARDS.has(e.do)) for (const card of cardsOf(b, e)) touch(b, card);
 }
