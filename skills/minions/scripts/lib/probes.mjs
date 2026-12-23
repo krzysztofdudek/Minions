@@ -1,9 +1,8 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
+import { runCommand, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -242,33 +241,14 @@ export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group
 
 const red = (r) => r.exit !== 0 || !!r.tampered;
 
-// Runs probes that should pass, several at once up to land.parallel (or the limit given), and records them as one after another would: in the order given, ending with the first red.
+// Runs probes that should pass, one after another, ending with the first red.
 export function runProbes(ctx, probes, cwd, opts = {}) {
-  const limit = opts.limit ?? ctx.board().config.get('land.parallel');
   const out = [];
-  let i = 0;
-  while (i < probes.length) {
-    let j = i;
-    while (j < probes.length && !tamperedFile(ctx.root, probes[j])) j++;
-    const runs = limit > 1 && j - i > 1 ? togetherProbes(ctx, probes.slice(i, j), cwd, opts, limit) : [runProbe(ctx, probes[i], cwd, opts)];
-    out.push(...runs);
-    if (red(runs.at(-1))) return out;
-    i += runs.length;
+  for (const probe of probes) {
+    out.push(runProbe(ctx, probe, cwd, opts));
+    if (red(out.at(-1))) break;
   }
   return out;
-}
-
-function togetherProbes(ctx, probes, cwd, { where, batch, group, review } = {}, limit) {
-  return runTogether(ctx, probeJobs(ctx, probes, cwd, { where, batch, group, review }), limit);
-}
-
-// the board is read in a call of its own, so no frame holds it while the probes run
-function probeJobs(ctx, probes, cwd, { where, batch, group, review }) {
-  const b = ctx.board();
-  return probes.map((p) => ({
-    alone: !!p.exclusive,
-    o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
-  }));
 }
 
 export function probeCheckout(ctx, card) {
@@ -490,62 +470,4 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   if (!showsFault(run)) return { unrun: true, run };
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };
-}
-
-const PROBE_TOKEN = /\{probes\}[\/\\]([^\s"']+)/g;
-const MOVED_PATH = /^[A-Za-z0-9._\/-]+$/;
-
-function retireWay(ctx, probe) {
-  return `do: have the console retire it, ${ctx.cmd(`probe retire P${probe.no} --why "…"`)}, then register the check again as a new probe`;
-}
-
-// A command may name a file of the board's folder through the home folder ($HOME/…, ${HOME}/…, ~/… or the home folder written out); such a name is the same file as the one written in full.
-function homeNamePattern(root) {
-  const home = os.homedir();
-  const rel = path.relative(home, probesDir(root)).split(path.sep).join('/');
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![^\\s"'=:(<>|;&])(?:\\$\\{HOME\\}|\\$HOME|~|${esc(home)})/${esc(rel)}/([^\\s"']+)`, 'g');
-}
-
-function homeNamedFiles(root, cmd) {
-  const re = homeNamePattern(root);
-  if (!re) return [];
-  const dir = probesDir(root);
-  const out = [];
-  for (const m of String(cmd).matchAll(re)) {
-    const rel = path.posix.normalize(m[1]);
-    const file = path.join(dir, ...rel.split('/'));
-    if (out.some((f) => f.path === rel) || !fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
-    out.push({ path: rel, sha256: sha256File(file) });
-  }
-  return out;
-}
-
-function homeNamesRewritten(root, cmd, from, to) {
-  const re = homeNamePattern(root);
-  if (!re) return cmd;
-  return String(cmd).replace(re, (all, name) => (path.posix.normalize(name) === from ? `{probes}/${to}` : all));
-}
-
-export function moveProbe(ctx, probe, text) {
-  const b = ctx.board();
-  const card = b.cards.get(probe.card);
-  if (card) refuseOwnWorker(b, card, ctx.who.by);
-  const recorded = probe.files ?? [];
-  const files = recorded.length ? recorded : homeNamedFiles(ctx.root, probe.cmd);
-  if (!files.length) throw new Refusal(`P${probe.no} names no file of the board's folder: there is nothing to move; nothing is recorded`, ctx.cmd('list probes'));
-  if (files.length > 1) throw new Refusal(`P${probe.no} names ${files.length} files of the board's folder: a move carries one script, and the others would stay where they are; nothing is recorded`, retireWay(ctx, probe));
-  const [from] = files;
-  const rel = path.posix.normalize(String(text).replace(/^\{probes\}[\/\\]/, '').split('\\').join('/'));
-  if (!MOVED_PATH.test(rel) || rel === '.' || rel === '..' || rel.startsWith('../') || rel.startsWith('/')) throw new Refusal(`"${text}" is no path below the board's probes folder: use letters, digits, dots, dashes, underscores and slashes, and stay inside the folder; nothing is recorded`, `do: name the file by such a path below {probes}, then move the probe again`);
-  if (rel === from.path) throw new Refusal(`P${probe.no} names {probes}/${rel} already: there is nothing to move; nothing is recorded`, ctx.cmd('list probes'));
-  const file = path.join(probesDir(ctx.root), ...rel.split('/'));
-  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Refusal(`there is no file at {probes}/${rel}: a move needs the script at its new path first; nothing is recorded`, `do: move the script to ${file}, then move the probe again`);
-  if (sha256File(file) !== from.sha256) throw new Refusal(`the file at {probes}/${rel} holds other text than P${probe.no} was recorded with: a move keeps the check as it is, and a changed check goes through retirement; nothing is recorded`, retireWay(ctx, probe));
-  const cmd = homeNamesRewritten(ctx.root, String(probe.cmd).replace(PROBE_TOKEN, (all, name) => (path.posix.normalize(name.split('\\').join('/')) === from.path ? `{probes}/${rel}` : all)), from.path, rel);
-  const named = probeFiles(ctx.root, cmd);
-  if (named.length !== 1 || named[0].path !== rel || named[0].sha256 !== from.sha256) throw new Refusal(`the file at {probes}/${rel} brings other files of the board's folder with it: P${probe.no} would name more than one file; nothing is recorded`, retireWay(ctx, probe));
-  ctx.append([{ do: 'probe.move', probe: probe.id, from: from.path, to: rel, cmd }]);
-  return { to: rel };
 }

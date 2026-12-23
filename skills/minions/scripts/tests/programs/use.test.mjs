@@ -11,6 +11,12 @@ import { containerEntry } from '../../lib/use.mjs';
 askTheRealDocker();
 
 const SENTENCE = 'loading or running a model';
+
+// the tool writes the hour a use began, so it is the hour the test started in or the one it ends in
+function hourWindow(hours) {
+  const all = [...new Set([...hours, new Date().getHours()])].map((h) => String(h).padStart(2, '0'));
+  return all.length === 1 ? all[0] : `(?:${all.join('|')})`;
+}
 const POSIX = process.platform !== 'win32';
 
 // a command that writes when it starts and ends into the log, and ends only once its go file is there
@@ -293,6 +299,7 @@ test('a use told to stop ends the job its docker exec started inside the contain
 }));
 
 test('hub resource alone names what uses each resource and what waits: the machine, the board and batch or the folder, the command, and since when', withEnv({}, async (e) => {
+  const hours = [new Date().getHours()];
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   assert.match(e.ok(['hub', 'resource']), /^gpu · loading or running a model\n {2}free: no command uses it$/m);
   e.board('g');
@@ -306,7 +313,7 @@ test('hub resource alone names what uses each resource and what waits: the machi
   await until('the second use waits', () => waiting(e) === 1);
   const listed = e.ok(['hub', 'resource']);
   const machine = JSON.parse(e.ok(['hub', 'resource', '--json'])).resources[0].using[0].machine;
-  const at = String(new Date().getHours()).padStart(2, '0');
+  const at = hourWindow(hours);
   assert.match(listed, new RegExp(`^ {2}used by B1 of repo on ${machine} \\(".*train\\.mjs"\\) since ${at}:\\d\\d$`, 'm'));
   assert.match(listed, new RegExp(`^ {2}waits: ${nowhere.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} on ${machine} \\(".* -e 0"\\) since ${at}:\\d\\d$`, 'm'));
   const json = JSON.parse(e.ok(['hub', 'resource', '--json'])).resources[0];
@@ -325,6 +332,7 @@ test('the skill\'s model names a resource and the command that holds it', () => 
 });
 
 test('show of a batch names the resource its command uses or waits for, and what uses it', withEnv({}, async (e) => {
+  const hours = [new Date().getHours()];
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   e.board('g');
   const train = e.card('train', '[run] green');
@@ -336,7 +344,7 @@ test('show of a batch names the resource its command uses or waits for, and what
   const waiter = use(e, ['gpu', '--', ...heavy(e, 'evaluate')], { cwd: second });
   await until('the second batch\'s command waits', () => waiting(e) === 1);
   const machine = JSON.parse(e.ok(['hub', 'resource', '--json'])).resources[0].using[0].machine;
-  const at = String(new Date().getHours()).padStart(2, '0');
+  const at = hourWindow(hours);
   assert.match(e.ok(['show', 'B1']), new RegExp(`^uses gpu since ${at}:\\d\\d \\(".*train\\.mjs"\\)$`, 'm'));
   assert.match(e.ok(['show', 'B2']), new RegExp(`^waits for gpu, used by B1 of repo on ${machine} \\(".*train\\.mjs"\\) since ${at}:\\d\\d$`, 'm'));
   go(e, 'train');

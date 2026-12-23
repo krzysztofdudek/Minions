@@ -46,10 +46,10 @@ test('a board configured with land.check, land.probes or checkpoint.check works 
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', 'full=node -e 0']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'land.check', 'full', '--words', 'w']);
-  e.ok(['set', 'land.parallel', '3', '--words', 'w']);
   e.ok(['set', 'checkpoint.check', 'full', '--words', 'w']);
+  e.ok(['set', 'land.size', '2048', '--words', 'w']);
   // land.probes is no setting now: a record an older version wrote holds it, so the line is put there by hand
-  oldSetting(e, 'land.parallel', 'land.probes', 'all');
+  oldSetting(e, 'land.size', 'land.probes', 'all');
   const written = e.events().length;
   const c = e.json(['config']);
   assert.deepEqual([c['land.check'], c['checks.full.when'], c['checks.fast.when'], 'land.probes' in c, 'probes.when' in c], ['full', 'landing', 'release', false, false]);
