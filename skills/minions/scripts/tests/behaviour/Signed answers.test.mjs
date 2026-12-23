@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { canonicalText } from '../../lib/signature/domain/canonical.mjs';
-import { checkAnswer, checkKey } from '../../lib/signature/domain/checks.mjs';
+import { checkAnswer, checkEnd, checkEnded, checkKey } from '../../lib/signature/domain/checks.mjs';
 import { digitsOf } from '../../lib/signature/domain/digits.mjs';
 import { nodeCrypto } from '../../lib/signature/adapters/crypto/node.mjs';
 import { canonical as canonicalOfPrint } from '../../lib/print.mjs';
@@ -26,6 +26,8 @@ const ASKED = {
   answer: ({ text, signed }, people, crypto) => checkAnswer({ text, signed, people }, crypto),
   key: ({ person, entry }, people, crypto) => checkKey({ person, entry, people }, crypto),
   digits: ({ person, entry }, people, crypto) => digitsOf({ person, entry, people }, crypto),
+  end: ({ person, end, counting }, people, crypto) => checkEnd({ person, end, people, counting: counting.people }, crypto),
+  ended: ({ person, entry }, people, crypto) => checkEnded({ person, entry, people }, crypto),
   canonical: ({ value }) => canonicalOf(value),
 };
 
@@ -39,8 +41,8 @@ const named = (name) => agreed.examples.find((example) => example.name === name)
 const { people } = agreed.people;
 const ask = ({ text, signed }, among = people) => checkAnswer({ text, signed, people: among }, nodeCrypto);
 
-test('every agreed example of a signed answer, of a key another key vouches for and of the digits of a first key gets the word it expects', () => {
-  assert.equal(agreed.examples.length, 201);
+test('every agreed example of a signed answer, of a key another key vouches for, of the digits of a first key and of the end of a key gets the word it expects', () => {
+  assert.equal(agreed.examples.length, 252);
   for (const [side, crypto] of Object.entries({ real: nodeCrypto, simulated: memoryCrypto })) {
     for (const example of agreed.examples) {
       // digits with no list of their own are asked over an empty one, as Front Desk asks them: the id of one stands in the common list by chance, with another key
@@ -131,7 +133,7 @@ test('a key counts only for the person it is handed with, and only while it is h
 });
 
 test('the print of an item and a signed text are written in one and the same canonical JSON', () => {
-  const values = agreed.examples.filter(({ expect }) => expect === 'good').map(({ value, text, entry }) => value ?? text ?? entry);
+  const values = agreed.examples.filter(({ expect }) => expect === 'good').map(({ value, text, entry, end }) => value ?? text ?? entry ?? end);
   assert.ok(values.length > 20);
   for (const value of values) assert.equal(canonicalText(value), canonicalOfPrint(value));
 });

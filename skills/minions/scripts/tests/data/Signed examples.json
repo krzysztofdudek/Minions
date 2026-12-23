@@ -1,6 +1,6 @@
 {
  "form": 1,
- "about": "Good and bad signatures of an answer, for every program that makes or checks them. People, boards and addresses are invented; the keys were made for this file and thrown away.",
+ "about": "Good and bad signatures of an answer, for every program that makes or checks them. People, boards and addresses are invented; the keys were made for this file and thrown away. An example with its own people is checked against that list, any other against the common one; an example of the 20 digits without its own people is checked against an empty list.",
  "people": {
   "form": 1,
   "people": [
@@ -7359,6 +7359,4280 @@
     ],
     "from": "2031-01-05T08:00:00Z",
     "until": null
+   }
+  },
+  {
+   "name": "a key ends another",
+   "what": "end",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"by\":\"Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q\",\"form\":\"minions end 1\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"person\":\"Dan Ellis\"}",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAEw",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIEPSEpAqWIvVRO-cDzz7nzh34mqXDDObBAoU6FyGLtw6AiEA4yShxFapqsBwlzOlNZZ056mE_hVzAa_p7zUNRjiaZJo"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key ends itself while another counts",
+   "what": "end",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"by\":\"Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q\",\"form\":\"minions end 1\",\"key\":\"Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q\",\"person\":\"Dan Ellis\"}",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAFA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUjZ0bWNDb2xwcE5XaWYzZ0NVcUNFRXJzc1VuVlI4LURFekZBdlBiZXFEbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQD_W9oWPdSQSX-bT7Ime97sb8jgfGIjsOxATJnJ4BLbAwIgRWO1iAPE1lFSlG92w9DXTep7J8avZzog1lF6SZYea_8"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key that still waits for its digits is ended",
+   "what": "end",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"by\":\"Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q\",\"form\":\"minions end 1\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"person\":\"Dan Ellis\"}",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEQCIHcRAKqQwiJFQIIQ64jTBVN1Qs5dxTuPtYBTrGEEllDVAiAT29vbLe9uYjBhIrgF9anN1vcE2P2RPThtpA9dsnfrjQ"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key vouched for in a newer form is ended",
+   "what": "end",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"by\":\"Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q\",\"form\":\"minions end 1\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"person\":\"Dan Ellis\"}",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQCcpKRP1GgkCnZxH-4RcP-fX1J81sqaY_bFoypRhjKZ2gIgMvWoZhTd3P47aPMwW1eWGkvAOSn0-9wUq5kJEeiwsUo"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null,
+        "vouched": {
+         "form": "minions key 2",
+         "reach": "all"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the only key ends itself",
+   "what": "end",
+   "made": "hand",
+   "broken": "no other key stands there",
+   "expect": "last-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUjZ0bWNDb2xwcE5XaWYzZ0NVcUNFRXJzc1VuVlI4LURFekZBdlBiZXFEbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEYCIQCAU5ckHaPXAAWhq7ltFQiMvswx-5PtRG9FJxCIkVXF8QIhAPebVkSF54ouQbScDD-OT3XnvwzDKRA27H1C9NRXWBGC"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the last key ends itself, another has ended",
+   "what": "end",
+   "made": "hand",
+   "broken": "the other key has ended",
+   "expect": "last-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUjZ0bWNDb2xwcE5XaWYzZ0NVcUNFRXJzc1VuVlI4LURFekZBdlBiZXFEbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEYCIQDMkK3gpe5uUmGrsJ4aPZhh6BDZ9ZgMmzEVp9HVhAl7dQIhAPl3_CoiWTM9Z5_SNpIkDnZh1Dg4F9AwxOKaRJoh4UD2"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the last key ends itself, another waits for its digits",
+   "what": "end",
+   "made": "hand",
+   "broken": "the other key does not count yet",
+   "expect": "last-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUjZ0bWNDb2xwcE5XaWYzZ0NVcUNFRXJzc1VuVlI4LURFekZBdlBiZXFEbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQDTmZ44f9RaEayFL33JzQCo5fhvgsYKB-tlZP8oVWF4AwIgWbBAPzwe6RSUT0Fp0_HWGb9l4vYZJdW3Icowv6O0Iwo"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the last key ends itself, another person has one",
+   "what": "end",
+   "made": "hand",
+   "broken": "the other key that counts is Ben's",
+   "expect": "last-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUjZ0bWNDb2xwcE5XaWYzZ0NVcUNFRXJzc1VuVlI4LURFekZBdlBiZXFEbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQDfGnQ9Kz6SPzlday7eEbGv8rMddcdPdh4mbCjVRQtFbQIgYCLfwxwQPNO896xlpRIRLOwkGu_2zxEfSINfWIWW50M"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key that has ended is ended again",
+   "what": "end",
+   "made": "hand",
+   "broken": "until is not null",
+   "expect": "already-ended",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEYCIQC-aJT3dVxeiZKp2e-k9RhrJrdeymF6IY-QMJat5ecCTQIhAJNc_9d_wijk5KClygbE_jDAxX0WptppHwxyMR3_BI8J"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending signed with a session",
+   "what": "end",
+   "made": "hand",
+   "broken": "a session signed it",
+   "expect": "finger-needed",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZE5TRkFhcjEwZUZRYUhTMHBOZGFtTmYtYk1VcVVBeHVIZUFYNVE3VE9KVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIHSDtffaNnpwhYfIejY9cJm9tVHktRGJb_OlIc0-zAg6AiEAmSb0RkKjkYOEw29EcCYPKEifst3UjJnin0Xy8aSgWUU"
+     },
+     "session": {
+      "public": "BLamssuqiOwPjAxVHHrz3i-QdRu-9JnC5MyzH5Day_eYgQuDF9ZNRstkf23pmAPZCHIaSso4GHQeCXYVaGTIqgU",
+      "from": "2031-03-10T09:00:00Z",
+      "until": "2031-03-10T11:00:00Z",
+      "signature": "IfAbuNubGs1WW0WjphmOGtG6vJaw6CqpjMCHSZsMHwfBFAbwuSumFYQzCS2qMKy6Ia5acnoBgsCPllvk45ysfg"
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending by a key that waits for its digits",
+   "what": "end",
+   "made": "hand",
+   "broken": "by does not count",
+   "expect": "unknown-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0YwVkdXQkMxSl9UN2hrUS1fUFhBMTJZUUFKRXNrVVNuYi1VNXg5UHdFayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIEpvVTt4QZdlmS6Se82kuluqRrrK5xMMrn2IFO8tZ0YIAiEAkSkkRULrain9UiTgR7C9G8O0xA_mBwWZWD6JFHcB7C4"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending by a key that has ended",
+   "what": "end",
+   "made": "hand",
+   "broken": "by has ended",
+   "expect": "unknown-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+    "by": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiS0ZhbHd5TW9hNXlqUUhMck5fUk1OTWs1U21VQ0hLeUhvOVd2WXNGZlJkcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIHpWcwBy4x_8L_BhX9_kMzadeSiAvvaV545HBsC5UcATAiEAkc6X4-t7R02K1_6W3JQn4f6OEy5eTaWl7r09yZfQuK4"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending by another person",
+   "what": "end",
+   "made": "hand",
+   "broken": "by is Ben's key",
+   "expect": "unknown-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "by": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0YwVkdXQkMxSl9UN2hrUS1fUFhBMTJZUUFKRXNrVVNuYi1VNXg5UHdFayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQCzj9d4uF8xPSga0hU9ARJXMzYwNd67w16NlaRTNbXrMwIgXEK4lFXkGIBa0pXnZqUhxCCsq0NQX9roZKyjlksJk6w"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the key of another person is ended",
+   "what": "end",
+   "made": "hand",
+   "broken": "the key stands under Ben",
+   "expect": "unknown-key",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIAcwUCj0lVoxvbh6plAEWHmHAUC3ydRjlMG0y2QU5ygsAiEArskGye_1diUAnjL3U8zMA9mcdiV1h_yR-2B3kA5ls80"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending handed in for another person",
+   "what": "end",
+   "made": "hand",
+   "broken": "the text names Dan, asked was for Ben",
+   "expect": "mismatch",
+   "person": "Ben Carter",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQCDcpC2HUKq-h6Rc6jKWBDPtNvTWuKQwemRgQmpJnq7CwIgYjM0Qy-C1Z5dEgQF_vlf5FWQF0FHhjIuSlQ6Ox1oNvM"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "by names another key than signed the ending",
+   "what": "end",
+   "made": "hand",
+   "broken": "by is the laptop, signed was with the phone",
+   "expect": "mismatch",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+    "by": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiS0ZhbHd5TW9hNXlqUUhMck5fUk1OTWs1U21VQ0hLeUhvOVd2WXNGZlJkcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEYCIQCBOqfuf-Tf9kWP-s3TIBmFY2e-bL_vRXIMuBAUeRDmkgIhAOnoWJwpT7Bl99Un2pAI66D3xqSMY_4foIg8p5oltz5e"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "another key in an ending",
+   "what": "end",
+   "made": "hand",
+   "broken": "key was changed after the finger",
+   "expect": "other-text",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEQCIE7MXFl-FFpqWjfWMPIpqOg6s5euDOISsPzplqVaVVpnAiBB0YQMoWKkZ9bC7Me_HB3-TFjQg_n3bigjkhkc4YifYg"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "another moment in an ending",
+   "what": "end",
+   "made": "hand",
+   "broken": "at was changed after the finger",
+   "expect": "other-text",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-06-01T00:00:00Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIFW1hqxGG0qpMx71WX7L0QvDCXrUmC1KWCIu_fzeyBPAAiEAxxpeJ7q2qp47cLEe5EHeReTVm6fEBgDpuX20Z2AqJ4s"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a vouching used as an ending",
+   "what": "end",
+   "made": "hand",
+   "broken": "the finger was given to a new key",
+   "expect": "other-text",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaWZZX3kzUUZtejJZc3VVaTlXQ05RVnlzMjc0LUZ3bExsOTFlSlpLRmtfNCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEQCIDLZH6YEc1SnUX4MRHxs9O8xJk-O_KdZOw8nVZwYQSHXAiBzanosI-pL_4RmrJteJpa9niuRKACLyu56cP85xPQwgQ"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an answer used as an ending",
+   "what": "end",
+   "made": "hand",
+   "broken": "the finger was given to an answer",
+   "expect": "other-text",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiajZkWVhOZXpMUzdwaE9FbVgxa0c2SHJPanNtMmlRV3F1TlU0SGtWT3BxWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEYCIQDqvGMI3IOMol_zjvuzN-5VIk-3fbXdBBXBg8N9TW_DFwIhAN2uEcfo5wegPLF-Eyc8JBbMzq2bJbRdpR4c8-lfslKC"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending given on another page",
+   "what": "end",
+   "made": "hand",
+   "broken": "given on a page that is not among those of by",
+   "expect": "wrong-page",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vbm90ZXMuZXhhbXBsZS5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "signature": "MEYCIQCkuiaK0y-AN-kG9QbKkPhDByTpbNiorxHldo3ir7O7PgIhANgXaoyvDbnnofpYjSolu9dBWQSnjsvjCO_p3f8KsqYo"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending without verification",
+   "what": "end",
+   "made": "hand",
+   "broken": "the finger is missing",
+   "expect": "not-verified",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcBAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQDaNve-1op08YAQ1cc4HtpVMKycRH5FxTrkwVBeLI2GJgIgY5dw4ts7PczTVbq9tOz8AgXoZyfrSHi2PLRTnk4oCp4"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending that names a board",
+   "what": "end",
+   "made": "hand",
+   "broken": "the text has one field more",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "board": "k7f3a90c2",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRERTMzY0WHBULW9yZ0FVUVh1NDBTRWt3M2lRSVgtSVhqN1Q2YXJ5eF8tTSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIQC5KMVNDIWE9fBMZDYUIP1ik1_czBy2yaj6MapIoANKFgIgbl63mYnQwDyQW4-ndaLwvwQCNS7R5TiH3U6icf_iW84"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending without its moment",
+   "what": "end",
+   "made": "hand",
+   "broken": "at is not there",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT1JqRkFuR1MwOGx1UHZJcks5UEJQT1ZtVGJPY1NWOXJnMGU0VzRRQkZOSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEQCIGiUjBPggtYo3BoatFGRcp26xOf8tOY7yr_eFeEEvjnnAiBfJcgBHxkl7g8lv8CPMrJuUMj5Q5Y2TIu7-R9OoecJXA"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending in the form of a key",
+   "what": "end",
+   "made": "hand",
+   "broken": "form is \"minions key 1\"",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions key 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSGU1azJORnBxcGdTN0N6aW9wREp0ZnB0ZDhISnVpcTZkOUh3TUo0QW1fQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEQCIHCae9_ml5qwJwG3yvXjgHsd7cqoe7PYcqPhfMIuiP4DAiAbnk1LfnrlpIO_q0Neq1n9IU7LgKs4Qpi1UmrOI-mnBg"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a newer form of an ending",
+   "what": "end",
+   "made": "hand",
+   "broken": "form is \"minions end 2\", with a field that nobody knows yet",
+   "expect": "unknown-form",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 2",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "reach": "all",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNE1QbTRieVpaWERwYzRLbGRPNUxuTjVtbmZsbm9jNzZZcVJ2czZSVjkyWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEQCIAq7dVUxMrJkvi3X4iquL-mOS3uziR1klJzvRPdAckYkAiBbd8LxX4TLwAWzdg3xgOLGzgDEr3UuDnUcvW1PQcWUkw"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key to end that stands twice",
+   "what": "end",
+   "made": "hand",
+   "broken": "the id stands under Ben too",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIFWHbBqp60h7b5zB0BF-6uzcVuK4P0n97RILoSU0ZANfAiEAp7AEHaMWU9AsxhEXtEdRaJWiuBC0DTa6Q3LSLFdEwLc"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key to end without until",
+   "what": "end",
+   "made": "hand",
+   "broken": "nobody can tell whether it has ended",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "end": {
+    "form": "minions end 1",
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z",
+    "signed": {
+     "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "proof": {
+      "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+      "signature": "MEUCIHLA0Pqy5iRCMgps1f1wYYUhW1WL9HHnd8l2LMokgd_uAiEA-4Ap6NRywFXLC99GDHxpwSwEAN6LGLHfoKp6oJ5xrkY"
+     },
+     "session": null
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z"
+       }
+      ]
+     }
+    ]
+   },
+   "counting": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an ending used as an answer",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the finger was given to the end of a key",
+   "expect": "other-text",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIBzwRZnweJ3TCshSYlA59UEF6AZgVaZCm4iS0mezERORAiAbyrhnWHZhAC6rTnmwHEUGIJPuLpdiNk5HozOLxEvDRQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an ending used to vouch",
+   "what": "key",
+   "made": "hand",
+   "broken": "the finger was given to the end of this key",
+   "expect": "other-text",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "public": "ab055784d263842274337fd00143372e33a3bcaca783cde1d42aba958879d238",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIHojBy71j6hQ-zcph5WBpP2vOx3kUN7CpAvAIezygqsXAiEA9IMrp1cQosuS4Lepc6Q_bfbNJasIqfwRDmV4okOAUXI"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "ended by the finger of another key",
+   "what": "ended",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIC3DcGVqWuF4Wk2Bb5Xz56r-8Ks3f07uwSH0IeUoB--pAiBa0vn95Gpr52oW5YyZjiyd6C5csLkqroTkvjHPY-19XQ"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIC3DcGVqWuF4Wk2Bb5Xz56r-8Ks3f07uwSH0IeUoB--pAiBa0vn95Gpr52oW5YyZjiyd6C5csLkqroTkvjHPY-19XQ"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended by its own finger",
+   "what": "ended",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibGFVT2kyMHFwdlBnVVF3YXozNEN0X183bEtxVmVpb0pJVkxjd1o4RkctdyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQDMdkmzgkD18I9m_1oTtQhPNVjsnDfkBwq2iPaangaTtAIgHyuufxe2jjukfDO6QRSBm8qabmBMjF-y_rqFo_uRPd8"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibGFVT2kyMHFwdlBnVVF3YXozNEN0X183bEtxVmVpb0pJVkxjd1o4RkctdyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEUCIQDMdkmzgkD18I9m_1oTtQhPNVjsnDfkBwq2iPaangaTtAIgHyuufxe2jjukfDO6QRSBm8qabmBMjF-y_rqFo_uRPd8"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended on the word of the person",
+   "what": "ended",
+   "made": "hand",
+   "broken": "nobody signed; the words stand there",
+   "expect": "not-signed",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "words": "My phone is gone. End its key.",
+     "at": "2031-03-10T09:12:41Z",
+     "on": "desk-1"
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "words": "My phone is gone. End its key.",
+         "at": "2031-03-10T09:12:41Z",
+         "on": "desk-1"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended before the field was there",
+   "what": "ended",
+   "made": "hand",
+   "broken": "ended is not there",
+   "expect": "not-signed",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da"
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "words that look like a signature",
+   "what": "ended",
+   "made": "hand",
+   "broken": "signed stands beside the words",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "words": "My phone is gone. End its key.",
+     "at": "2031-03-10T09:12:41Z",
+     "on": "desk-1",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIB85z-0qLacBA9Wd3yHm4ANT_mj2ZbMY8JgLhwMOR3A_AiBwZnVQ-B5iXf6kwvUb4v1fIC6R1chQrw38nxfUzX6uLQ"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "words": "My phone is gone. End its key.",
+         "at": "2031-03-10T09:12:41Z",
+         "on": "desk-1",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIB85z-0qLacBA9Wd3yHm4ANT_mj2ZbMY8JgLhwMOR3A_AiBwZnVQ-B5iXf6kwvUb4v1fIC6R1chQrw38nxfUzX6uLQ"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "words without the computer",
+   "what": "ended",
+   "made": "hand",
+   "broken": "on is not there",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "words": "My phone is gone. End its key.",
+     "at": "2031-03-10T09:12:41Z"
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "words": "My phone is gone. End its key.",
+         "at": "2031-03-10T09:12:41Z"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended is null",
+   "what": "ended",
+   "made": "hand",
+   "broken": "ended stands there with null",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended in a newer form",
+   "what": "ended",
+   "made": "hand",
+   "broken": "form is \"minions end 2\"",
+   "expect": "unknown-form",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 2",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRldEUkRkNk5Xa0ZIRTdJY3NFbmE4dUZKM1p3N00xZnltNnktN3EydUxtbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIHZcFFB8klCUKl7gsT3OF-tS_YoHBw5R_Bt0ReZRu07MAiBhwDhTpTyvH1p6-rA5uT1psABIhDmcW1rm_HYkddhbjQ"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 2",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRldEUkRkNk5Xa0ZIRTdJY3NFbmE4dUZKM1p3N00xZnltNnktN3EydUxtbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIHZcFFB8klCUKl7gsT3OF-tS_YoHBw5R_Bt0ReZRu07MAiBhwDhTpTyvH1p6-rA5uT1psABIhDmcW1rm_HYkddhbjQ"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the ending of another key",
+   "what": "ended",
+   "made": "hand",
+   "broken": "the text ends the tablet and stands with the laptop",
+   "expect": "mismatch",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRFhGOEpUOUxZZV9UX21FU0dKeEU3cXdIblhkbC1MY29KTVRYVHk1UHVNYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQCgnRnqmqMgO2c9QEfNnYLFSLu6NUqMsP7_EWzECXrungIgYhv4DdE0Vvlly2XC0W1gBRcgvUPfLiL9RUWifd8Wsis"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRFhGOEpUOUxZZV9UX21FU0dKeEU3cXdIblhkbC1MY29KTVRYVHk1UHVNYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEUCIQCgnRnqmqMgO2c9QEfNnYLFSLu6NUqMsP7_EWzECXrungIgYhv4DdE0Vvlly2XC0W1gBRcgvUPfLiL9RUWifd8Wsis"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "the ending of another person's key",
+   "what": "ended",
+   "made": "hand",
+   "broken": "the text names Ben",
+   "expect": "mismatch",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Ben Carter",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZG5DbkFFTDdTMzJwRnJyZkRmdGdzcmxlZEpTQnRSSndmX2NIVHNGaVRjUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICPtoPZQf9wTQN9q11huFeUjglp3RW1wZTxVwM2YMFPGAiEA3M1EuMEZadmN7PQDRfOItWxyIKzWnIiB_fs4OJQar70"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Ben Carter",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZG5DbkFFTDdTMzJwRnJyZkRmdGdzcmxlZEpTQnRSSndmX2NIVHNGaVRjUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEUCICPtoPZQf9wTQN9q11huFeUjglp3RW1wZTxVwM2YMFPGAiEA3M1EuMEZadmN7PQDRfOItWxyIKzWnIiB_fs4OJQar70"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended names another key than signed",
+   "what": "ended",
+   "made": "hand",
+   "broken": "by is the tablet, signed was with the phone",
+   "expect": "mismatch",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicDNZd0tKSlBuVldOcy1iMmF6dHp3LThzdVlRbjdOcFpDN3FRaUZQb0hrYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICfYdgVfROyzYi4jV3Rs457VcstEXUWV0z9ZOgM_VNmMAiEAuZsVVh3dLL1fAZh1a5A44mLU-emccXAgztNcMOBxYeQ"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicDNZd0tKSlBuVldOcy1iMmF6dHp3LThzdVlRbjdOcFpDN3FRaUZQb0hrYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIDuNw5z-e5RKQC6MlhJISYCqWgb6yHEAUUNwzP30ElFTAiBfWsYRq_xz7qnLuPZSU8zru3Df_syqqBG5OsyIhoHv4A"
+          },
+          "session": null
+         }
+        }
+       },
+       {
+        "id": "qbuCBmf0K1fz-o0bVoJ9kqJHVuxyqiKbrNsBn_rNvUA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEczDv2AsFNnzCTrmbOrJUb4rhLjOM7fLLfCFFoqkLLonn8QvFjqH_P6aTazBjG5G_B-lpZuwQjh1B0keMl8aWQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended with a session",
+   "what": "ended",
+   "made": "hand",
+   "broken": "a session signed it",
+   "expect": "finger-needed",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUXFqNzN1Nmc5dFVUSVowSkljOXE1c05MNE54bGptUmc2U0Z5R2JpLXlVUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIHlJ77voXGUXG-pV6XHNvZ7pmzxl4-zKiIlJ4Pq4xn36AiEAx-xtoBDvMketMceASJgAw2PIFYWa2QEtLPgfU74NDzg"
+      },
+      "session": {
+       "public": "BHTWLyB0mbLYuisKKbQ-I_ROrKc2MevNVGMNoo5M1SlY2HCt-we7UID9sShoAEY7FKxhTyE_u-N269NPvvX-STs",
+       "from": "2031-03-10T09:00:00Z",
+       "until": "2031-03-10T11:00:00Z",
+       "signature": "RPoU0WJSX2zgHyfKLXE4_3kIVc6ptgSDXs8opxiRwNJdyweem05BjlPUSedF36iwb-Jry9ko71x8c-ZB84hfDg"
+      }
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUXFqNzN1Nmc5dFVUSVowSkljOXE1c05MNE54bGptUmc2U0Z5R2JpLXlVUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEUCIHlJ77voXGUXG-pV6XHNvZ7pmzxl4-zKiIlJ4Pq4xn36AiEAx-xtoBDvMketMceASJgAw2PIFYWa2QEtLPgfU74NDzg"
+          },
+          "session": {
+           "public": "BHTWLyB0mbLYuisKKbQ-I_ROrKc2MevNVGMNoo5M1SlY2HCt-we7UID9sShoAEY7FKxhTyE_u-N269NPvvX-STs",
+           "from": "2031-03-10T09:00:00Z",
+           "until": "2031-03-10T11:00:00Z",
+           "signature": "RPoU0WJSX2zgHyfKLXE4_3kIVc6ptgSDXs8opxiRwNJdyweem05BjlPUSedF36iwb-Jry9ko71x8c-ZB84hfDg"
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended with a signature of something else",
+   "what": "ended",
+   "made": "hand",
+   "broken": "the finger was given to an answer",
+   "expect": "other-text",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiajZkWVhOZXpMUzdwaE9FbVgxa0c2SHJPanNtMmlRV3F1TlU0SGtWT3BxWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIEaggIdRTS_VUbL2krZPHwv_KzzJagZXCSqpbDqlUL4NAiBBOstHdvQvDBaNhwFH1tdPNdZWlfeqE4IoHLCmfsKZOQ"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiajZkWVhOZXpMUzdwaE9FbVgxa0c2SHJPanNtMmlRV3F1TlU0SGtWT3BxWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIEaggIdRTS_VUbL2krZPHwv_KzzJagZXCSqpbDqlUL4NAiBBOstHdvQvDBaNhwFH1tdPNdZWlfeqE4IoHLCmfsKZOQ"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended beside an until of null",
+   "what": "ended",
+   "made": "hand",
+   "broken": "the ending stands there, and until says that the key counts",
+   "expect": "unreadable",
+   "person": "Dan Ellis",
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "ended": {
+     "form": "minions end 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIEue0KT_3EKnJ6xqXpBDC_iuFl5DprzMVUEzES4MnbKyAiAKzVgpnV-4SHL71Oyn_H6hpliIYRNym-4K2gSD9B-PTw"
+      },
+      "session": null
+     }
+    }
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null,
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIEue0KT_3EKnJ6xqXpBDC_iuFl5DprzMVUEzES4MnbKyAiAKzVgpnV-4SHL71Oyn_H6hpliIYRNym-4K2gSD9B-PTw"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an old answer of a key that has ended, and ended is not there",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"kind\":\"question\",\"person\":\"Dan Ellis\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSVVSSUMyVlR6QTVVb0pKbXMtZ2RjMDNaM3pRVlIzQ25kZXdGZXhtMks2USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQC5OLb7b6MfxCa80Znw9NydIagrvdHAc9gQf3j_DWyO1QIhAM4-URXXtgPSNy_PKwQPKiOFuiTr7WboRe2bjYxtEUIe"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an old answer of a key that has ended, and ended is signed",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEUCIH28aLJJFLPHX6Zyq5NgATv3ufMPd9PVzi1crNEyaS23AiEAo4w0wj5W4ZrVnmhN9KgEFOdZrT-a-uJ-u3Sca5bDWEE"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"kind\":\"question\",\"person\":\"Dan Ellis\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSVVSSUMyVlR6QTVVb0pKbXMtZ2RjMDNaM3pRVlIzQ25kZXdGZXhtMks2USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCJrjV9vsobk6WmG2Ef_QV7jeKfQkN3jTvI3ZoBLCNfiwIhAO6VkDD2EH2us15Qd5IAjzO2P-eOWSwhoSR9Y3uNO7wh"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an old answer of a key that has ended, and ended holds words",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "words": "My phone is gone. End its key.",
+         "at": "2031-03-10T09:12:41Z",
+         "on": "desk-1"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"kind\":\"question\",\"person\":\"Dan Ellis\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSVVSSUMyVlR6QTVVb0pKbXMtZ2RjMDNaM3pRVlIzQ25kZXdGZXhtMks2USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIBWn_SVOuuF3YNjg8ikBUSZRudZE_i-UXRDDlC77Kwa1AiBm716sO3raJgCw4k1coVyJxzuCkJ3HBzdsD-qp-8Tj-g"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an old answer of a key that has ended, and ended has a newer form",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 2",
+         "reach": "all"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"kind\":\"question\",\"person\":\"Dan Ellis\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSVVSSUMyVlR6QTVVb0pKbXMtZ2RjMDNaM3pRVlIzQ25kZXdGZXhtMks2USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIDcB3mhmxYcV0VyWDG8XkULHVqSyrpx0hAXFo_HO_Tc-AiBS-jvekMs06iuSYoezizjYxgvkneA2jWLqzYL-X0EUfQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an old answer of a key that has ended, and ended is broken",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "anything": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"kind\":\"question\",\"person\":\"Dan Ellis\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSVVSSUMyVlR6QTVVb0pKbXMtZ2RjMDNaM3pRVlIzQ25kZXdGZXhtMks2USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCJWPUmeAftVYGOST_st6XDA7ceSLcsYBc1UyU_lKdcuwIgMOmrivKkMOxaAateasIOmaumz7RMn4vOTohyeSiST5M"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an answer of a key with an ending in its entry, though its until is null",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null,
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIBDGySItsGRVZmVrueXC8DGA212zBJwx06-t0XOlan5kAiAVtix48o7v4lVgMLavoV6nvEkrTdEwh8jtIGQyblleMA"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dan Ellis",
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI\",\"kind\":\"question\",\"person\":\"Dan Ellis\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSVVSSUMyVlR6QTVVb0pKbXMtZ2RjMDNaM3pRVlIzQ25kZXdGZXhtMks2USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIAORtOTYmieRT6FQRvLpYf4FIbgRtzGyyFJJAZK_auNlAiEAlew2pgph9yLJGN1YeQhD1neKXRgwt7-ChURdefPchbo"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an ended key that comes back with its ending",
+   "what": "key",
+   "made": "hand",
+   "broken": "the entry with this id has ended",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEasFjy37DbtRM26RJLrt3iMwnwdfnh1ChlZOLMSVvcFBY5u4UFq7paC6W4hb861uyV7sFivPlRkcfjCiB7wcciA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "ended": {
+         "form": "minions end 1",
+         "person": "Dan Ellis",
+         "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+         "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUFJWMFdHWWV6MS1OWnBGM1hEVWY1QnVFSV83VFFTNW5UOWlSaTBNZG1kbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEQCIBb-pY_RO9Z25FtY4uyfgpT_9kPShxfX4NOFkyceJzDpAiAvkz9yZDk46nrbd7r0xB8ghG7yW5Q4LVLnk4mbav3fDA"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8Axh4P5wqEA6vdU1AYoAHlFJc3XWIytJfvX7tm-aYP_VGeCQ0sBvDl-9J8PILYlXTL9SKQPPjaFAvWOdK_66Ag",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ifxdanAKrFdvv948E70SD_54Zoy_sQ-X_W3qIGNrdrI",
+     "public": "ab055784d263842274337fd00143372e33a3bcaca783cde1d42aba958879d238",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "Ls5WjnqZg8AeLZ3ej389HyUh_kbEJUnZ-tjtHQ3F79Q",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaWZZX3kzUUZtejJZc3VVaTlXQ05RVnlzMjc0LUZ3bExsOTFlSlpLRmtfNCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIHGB24ibSQdru_elzPlQxBDyF7UZvIrP_bJ11Al3eAA7AiEAnkKWBjJrQ9ph7PBnt02TcFDqus6GRThnjmlpoAHe-7g"
+      },
+      "session": null
+     }
+    }
    }
   }
  ]
