@@ -18,7 +18,7 @@ function landedUnderRequirement(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
-  e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
+  e.older(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'card-2.txt', 'x\n', '2: work');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'card-2.txt'], { cwd: wt });
@@ -36,7 +36,7 @@ function knockedThreeWays(e) {
   e.ok(['add', '--tag', 'feature:work', 'invoices could be sent by post', '--kind', 'requirement', '--from', '1', '--plain', PLAIN, '--c', '[see] every line is counted']);
   olderRecordCard(e, 3, { by: 'r1', from: e.events().find((x) => x.do === 'review.open').id, beyond: true, finding: true });
   assert.equal(e.json(['show', '3']).stage, 'proposed');
-  e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
+  e.older(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const out = e.ok(['dispatch', '4']);
   const wt = wtOf(out);
   const pruned = e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
@@ -46,7 +46,7 @@ function knockedThreeWays(e) {
 
   commitFile(wt, 'card-4.txt', 'x\n', '4: work');
   const reported = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: 'done' }, found: [
-    { criteria: ['[see] it is settled'], title: 'credit notes could be printed and posted', plain: PLAIN, kind: 'requirement', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'credit notes could be printed and posted', plain: PLAIN, beyond: true },
   ] }) });
   assert.match(reported, /^"credit notes could be printed and posted" falls under X1 \(sending invoices on paper\): closed there, no card and no question · X1 knocked on 2 times$/m);
   assert.equal(knocks(e), 2);

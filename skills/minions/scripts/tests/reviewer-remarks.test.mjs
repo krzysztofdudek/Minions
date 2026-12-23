@@ -22,6 +22,7 @@ function inbox(e, label, data) {
 // 1 the shop, 2 invoices add up (agreed, under 1), 3 receipts print (agreed, under 1), 4 the batch's card under 2, 5 an accepted card outside it, D1 his words, D2 his boundary
 function reviewed(e) {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up', ...words]);
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints for each sale', ...words]);

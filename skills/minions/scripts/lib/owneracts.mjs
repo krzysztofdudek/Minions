@@ -18,7 +18,6 @@ export const OWNER_ACTS = Object.freeze({
   out: 'agreeing what goes out from a matter, for exactly its text',
   tick: 'his tick, or sending back what he did not tick',
   answer: 'his answer to a question or another item on his list (not yet, now and withdrawing a question among them), and the act his pick does',
-  trace: "his answer to the board's first question: tracing its work from its goal, or taking it out",
   form: 'marking a requirement as being about the form of the code, or taking the mark off',
 });
 

@@ -112,10 +112,10 @@ The chat is where the owner works; you are his view of it. Take each thing he sa
 |---|---|---|
 | a task | "do", "add", "change" | a card to work |
 | a defect | "broken", "wrong", "fails" | a defect card, with a probe when one command can show it |
-| an idea | "maybe", "some day", "let's think about" | `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, with no words of his, so it waits as proposed (on a board that does not trace its work `minions add "<title>" --kind idea --plain "<his sentence>"`: it waits in Ideas, whatever words come with it. When he says it is to be done, `accept <card> --words "<his words>"` takes it into Ready as a task |
+| an idea | "maybe", "some day", "let's think about" | `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, with no words of his, so it waits as proposed (on a board that changes no product `minions add "<title>" --kind idea --plain "<his sentence>"`: it waits in Ideas, whatever words come with it. When he says it is to be done, `accept <card> --words "<his words>"` takes it into Ready as a task |
 | a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or rule that exists, never a new one |
-| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that traces its work, `add --under <requirement>.<n> --done` with the requirement it delivers) |
+| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that changes a product, `add --under <requirement>.<n> --done` with the requirement it delivers) |
 | a question, or thinking aloud | a question mark, "I wonder" | answer it, and file nothing as his decision |
 
 When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.

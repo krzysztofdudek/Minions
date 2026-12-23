@@ -150,16 +150,13 @@ test('a board at the top of a repository goes on working its cards there when th
   assert.equal(e.thing(till).column, 'done');
 }));
 
-const takenOut = (e, opts = {}) => {
-  e.board('a plan', ['--local'], opts);
-  e.ok(['trace', 'out', '--words', 'this board builds no product'], opts);
-};
+const plan = (e, opts = {}) => e.board('a plan', ['--local'], opts);
 
-test('on a board that names no product and was taken out of tracing, a card found in a report and one found in a verdict are matters, get no branch and stay matters once a product is named, and the worker is asked for no requirement', withEnv({ git: false }, (e) => {
+test('on a board that names no product, a card found in a report and one found in a verdict are matters, get no branch and stay matters once a product is named, and the worker is asked for no requirement', withEnv({ git: false }, (e) => {
   const work = makeRepo(path.join(e.base, 'work'));
   const at = { cwd: path.join(work, 'Topics', 'Plan') };
   fs.mkdirSync(at.cwd, { recursive: true });
-  takenOut(e, at);
+  plan(e, at);
   const matter = e.matter('ask the bank', ['--class', 'critical', '--c', '[see] ok'], at);
   const place = { cwd: wtOf(e.ok(['dispatch', String(matter)], at)) };
   assert.doesNotMatch(e.ok(['brief', 'B1'], place), /requirement/);
@@ -192,17 +189,6 @@ test('a report on a board that names no product is refused when an entry it foun
     const input = JSON.stringify({ cards: { [matter]: { state: 'done', doc: '# Rates' } }, found: [entry] });
     refused(e, ['report', 'B1', '-'], /is about a requirement, a promise of a product, and this board names no product/, { cwd: place, input });
   }
-}));
-
-test('trace start on a board that names no product is refused with the command that names it and records nothing, also after trace out', withEnv({ git: false }, (e) => {
-  const start = ['trace', 'start', '--words', 'w'];
-  const names = /this board names no product repository.*nothing is recorded\ndo: name the product, .* set product <repository name>, then .* trace start/;
-  e.board();
-  refused(e, start, names);
-  const out = path.join(e.base, 'out');
-  fs.mkdirSync(out);
-  takenOut(e, { cwd: out });
-  refused(e, start, names, { cwd: out });
 }));
 
 test('a matter worked in a folder too big to compare is reported by the file its proof names there, and a proof that names none is refused', withEnv({ git: false }, (e) => {

@@ -3,7 +3,7 @@ import { unprovable } from './tree.mjs';
 import { createHash } from 'node:crypto';
 import { partOn } from './state.mjs';
 import { siftOn, ask } from './sift.mjs';
-import { doorOn, exempt, redFix, unbacked, nearestRequirements } from './door.mjs';
+import { changesProduct, exempt, redFix, unbacked, nearestRequirements } from './door.mjs';
 import { textOf, leaves } from './rebase.mjs';
 import { cut, plural } from './util.mjs';
 
@@ -22,14 +22,14 @@ const threshold = (b) => b.config.get('sift.beyond') ?? 0.7;
 
 // a card the model reads: work that lands in the product, through the door, with the model on; a card that names its requirement's criteria reads as they do, and his own task, a register entry and a fix of a check red on the target are not read
 function inGate(b, card) {
-  if (!siftOn(b) || !doorOn(b)) return false;
+  if (!siftOn(b) || !changesProduct(b)) return false;
   if (!card || card.brings || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card)) return false;
   return !redFix(b, card);
 }
 
 // no agreed requirement behind a card in work's way: what dispatch and the engine hold a card for, read from the record alone
 export function doorHold(b, card) {
-  if (!doorOn(b) || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card) || redFix(b, card)) return null;
+  if (!changesProduct(b) || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card) || redFix(b, card)) return null;
   return unbacked(b, card, { light: true });
 }
 
