@@ -26,6 +26,11 @@ export const exempt = (card) => card.for === 'owner' || EXEMPT_RESULTS.has(card.
 // A matter: work that does not change the product, for the owner or for an agent. It has words of its own, names no requirement and stands outside the tree and the release note.
 export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
 
+export const MATTER_PLACE = 'none, it is a matter: work that does not change the product stands outside the tree';
+
+// an agent's matter that says nothing of when it is done: the session that leads the board closes it
+export const bareMatter = (card) => isMatter(card) && card.for !== 'owner' && !card.criteria.length;
+
 // a task handed back to the agents is a matter: nothing of it lands in the product
 export const resultAfter = (was, next) => (was.for === 'owner' && next.for !== 'owner' && next.result !== 'show' ? 'record' : next.result);
 

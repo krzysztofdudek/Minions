@@ -6,7 +6,7 @@ import { insidePath, readJson } from './util.mjs';
 
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
 // Not remembered between calls: a long-running engine must see the record once the workspace commits it.
-export function carriesRecord(top, rec) {
+function carriesRecord(top, rec) {
   return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
 }
 
@@ -32,7 +32,7 @@ export function matterFolder(ctx, card) {
 
 export const matterBatch = (batch) => !!batch.own && batch.result !== 'merge';
 
-export const FOLDER_FILES_MAX = 2000;
+const FOLDER_FILES_MAX = 2000;
 const FOLDER_BYTES_MAX = 64 * 1024 * 1024;
 
 // a digest of each file in a board's folder, hidden entries and the record left out; the digest is of the content, so it reads the same on every machine that holds the folder
@@ -59,7 +59,7 @@ export function folderSnapshot(root) {
 }
 
 // the files that differ between two snapshots: new and changed ones by name, removed ones marked so
-export function changedFiles(before, after) {
+function changedFiles(before, after) {
   const names = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...names].filter((n) => before[n] !== after[n]).sort().map((n) => (Object.hasOwn(after, n) ? n : `${n} (removed)`));
 }

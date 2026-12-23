@@ -25,7 +25,7 @@ export function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), n
 }
 
 // Two copies can both report the same version, so a copy is told by its code. Line ends are left out: a Windows checkout of one commit is the same code.
-export function codeAt(script) {
+function codeAt(script) {
   const key = path.resolve(script);
   if (codes.has(key)) return codes.get(key);
   let code = null;

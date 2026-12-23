@@ -12,18 +12,16 @@ import { cut, plural } from './util.mjs';
 // a part read as beyond or against at or above sift.beyond holds the card out of work until an edit makes it fit. The reading is kept with a key of
 // both texts, so an edit of the card or of its requirement asks again.
 
-export const BEYOND = 'beyond its requirement';
-
 const CHOICES = {
   inside: 'Inside: everything it promises a person using the product is said by the criteria above, or it only says how the work is built or checked',
   beyond: 'Beyond: it promises behaviour a person using the product would meet that no criterion above says',
   against: 'Against: it promises behaviour that a criterion above contradicts',
 };
 
-export const threshold = (b) => b.config.get('sift.beyond') ?? 0.7;
+const threshold = (b) => b.config.get('sift.beyond') ?? 0.7;
 
 // a card the model reads: work that lands in the product, through the door, with the model on; a card that names its requirement's criteria reads as they do, and his own task, a register entry and a fix of a check red on the target are not read
-export function inGate(b, card) {
+function inGate(b, card) {
   if (!siftOn(b) || !doorOn(b)) return false;
   if (!card || card.brings || card.kind === 'requirement' || card.mark === 'dropped' || exempt(card)) return false;
   return !redFix(b, card);
@@ -41,7 +39,7 @@ function travelsWith(b, card) {
 }
 
 // the texts a card is read against: each agreed requirement behind it as it reads in force, or as the change it travels with leaves it
-export function againstOf(b, card) {
+function againstOf(b, card) {
   const travels = travelsWith(b, card);
   const out = [];
   for (const r of nearestRequirements(b, card)) {
@@ -106,7 +104,7 @@ function partsBeyond(b, card, e) {
 }
 
 // the newest reading of a card for its texts as they stand, from the record alone: null when nothing is read, { e: null } when nothing is kept for these texts
-export function withinReading(b, card) {
+function withinReading(b, card) {
   if (!inGate(b, card)) return null;
   const read = () => {
     const against = againstOf(b, card);
