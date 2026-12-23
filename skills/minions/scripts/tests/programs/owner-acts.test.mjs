@@ -111,7 +111,7 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ code: r.status, err: 
   assert.ok(got.agent, 'the engine marks the agent it starts');
   assert.equal(got.code, 1, got.err);
   assert.match(got.err, /this call comes from A\d+, an agent of this board/);
-  assert.ok(!e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'menu'));
+  assert.ok(!e.json(['list', 'cards']).cards.some((c) => c.title === 'menu'));
   e.ok(ADD);
 }));
 

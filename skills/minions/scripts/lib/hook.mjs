@@ -210,7 +210,7 @@ export async function cmdHook(ctx) {
     if (!['session-start', 'summary'].includes(a.pos[0]) || !env) return;
     let input = {};
     try {
-      input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+      input = JSON.parse(ctx.stdin() || '{}');
     } catch {}
     const cwd = workspaceOf(platform, input, ctx.cwd);
     if (!cwd) return;

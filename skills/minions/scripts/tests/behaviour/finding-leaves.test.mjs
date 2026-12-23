@@ -8,7 +8,7 @@ const PLAIN = 'A customer would be charged a wrong total.';
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
 const column = (e, no) => e.json(['show', String(no)]).column;
-const titled = (e, title) => e.json(['list', 'cards', '--all']).cards.find((x) => x.title === title);
+const titled = (e, title) => e.json(['list', 'cards']).cards.find((x) => x.title === title);
 
 function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');

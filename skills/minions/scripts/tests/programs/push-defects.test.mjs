@@ -164,7 +164,7 @@ test('push: a red test whose card is in Checking, or put away, is still held by 
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
   e.ok(['set', 'engine.tags', 'feature:later', '--words', 'file them, start none yet']);
   e.ok(['_engine', '--once'], { env: ci.env });
-  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => / the test ".*" fails$/.test(c.title));
+  const testCards = () => e.json(['list', 'cards']).cards.filter((c) => / the test ".*" fails$/.test(c.title));
   const no = (name) => String(testCards().find((c) => c.title.includes(name)).no);
   assert.equal(testCards().length, 2, 'SETUP: one card for each red test');
   const hub = no('hub restarts');

@@ -17,7 +17,7 @@ test('difficulty: add, a list and edit take it, ordinary when not given, another
   const hard = e.card('a hard card', '[see] ok', ['--tag', 'feature:work', '--difficulty', 'hard', ...words]);
   const file = path.join(e.base, 'cards.json');
   fs.writeFileSync(file, JSON.stringify({ defaults: { difficulty: 'mechanical' }, cards: [{ title: 'listed one', criteria: ['[see] ok'], result: 'record' }, { title: 'listed two', criteria: ['[see] ok'], result: 'record', difficulty: 'hardest' }] }));
-  const listed = [...e.ok(['add', '--tag', 'feature:work', '--file', file, ...words]).matchAll(/^(\d+) /gm)].map((m) => Number(m[1]));
+  const listed = [...e.ok(['add', '--file', file, ...words]).matchAll(/^(\d+) /gm)].map((m) => Number(m[1]));
   assert.deepEqual([plain, hard, ...listed].map((n) => show(e, n)), ['ordinary', 'hard', 'mechanical', 'hardest']);
   assert.match(e.ok(['show', String(hard)]), /difficulty hard/);
   assert.doesNotMatch(e.ok(['show', String(plain)]), /difficulty/);

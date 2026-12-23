@@ -161,7 +161,7 @@ test('every lead of a board gets the same list of events, on a fresh board and o
   const got = await watch(e);
   assert.equal(got.code, 0, got.err);
   assert.doesNotMatch(got.out, VERDICT);
-  assert.match(e.run(['watch', 'react', 'stuck', 'act', '--words', 'w']).err, /watch takes events or thread, got react/);
+  assert.match(e.run(['watch', 'react', 'stuck', 'act']).err, /watch takes events or thread, got react/);
 }));
 
 test('the list names every way the delivery place or its CI reaches the lead, a refused or failed push among them', withEnv({}, async (e) => {
