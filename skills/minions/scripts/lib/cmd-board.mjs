@@ -1601,9 +1601,10 @@ function editCard(ctx, card) {
   const reading = card.kind === 'requirement' ? readingAgainKeys(b) : null;
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
+  const { title } = card;
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
-  const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
+  const follow = 'title' in set ? followTitle(ctx, title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
   const said = { brings: 'what it brings the code to', red_test: 'its failing test', about: 'the items it is about' };
   ctx.out(`${card.no} edited${shown.length ? `: ${shown.map((k) => said[k] ?? k).join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
@@ -2050,11 +2051,8 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
-  if (accepted.length) {
-    const what = `${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`;
-    ctx.requireConsole(what);
-  }
+  const doing = { dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state];
+  if (state !== 'open' && !String(a.get('why') ?? '').trim()) throw new Refusal(`${doing} a card keeps its reason, so that whoever meets it later knows why: give --why; nothing is recorded`, ctx.retry('--why "…"', { drop: ['why'] }));
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
       const bt = b.batchOf(c);

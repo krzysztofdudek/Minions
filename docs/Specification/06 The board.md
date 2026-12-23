@@ -100,7 +100,7 @@ A change filed with the owner's words while its account is open is held, not agr
 No change above is applied without the owner's words, a clearer wording of the same promise and a smaller reach of a rule included: each is one question to him with what it touches, applied on his yes (`change apply C1 --words "…"`).
 A lift, and a change that only his words make on an accepted card or a rule, are always his; a pruning is his too, and holds only once his words put it in force.
 A worker, a reviewer or the lead proposes and never applies.
-The one who proposed it, the session or the owner drops it (`change drop C1 --why "…"`), and the earlier text holds.
+His words drop it, or the one who proposed it while he has not agreed it (`change drop C1 --why "…"`), and the earlier text holds.
 An edit applies only to the text it was proposed on: when the requirement changed since, the apply is refused, so an old proposal never undoes a newer change.
 The owner's own words make the same change at once, and the answer names what it touched (`the change touches …`).
 
@@ -117,7 +117,7 @@ It is proven as a requirement is delivered: by each of its own criteria.
 `change apply` is refused on a change that travels with cards, with when it comes into force.
 While some of its cards have landed the requirement reads `being changed, 1 of 2 cards of C1 landed: the earlier text holds` (`a change on its way: C1, 0 of 2 cards landed` before), and a criterion of the text in force that the change changes or takes away does not read not met: `show` gives it as pending (`· being changed by C1, 1 of 2 cards landed: not read as not met until it comes into force`), and the release gate does not list it as no longer proven.
 A revert of a landing that brought a card of a change in force takes the change out of force in the revert's own write: the earlier text, its agreement and its proof hold again, and `show C1` lists when it was in force; for a change not yet in force the count goes back by one, and the card returns to Ready with its change.
-Dropping the last card drops the change only when none of its cards has landed (`C1 dropped with it: its last card 14 was dropped while none of its cards had landed`).
+Dropping the last card drops the change only when none of its cards has landed (`C1 dropped with it: its last card 14 was dropped while none of its cards had landed`), and then dropping that card takes what dropping the change takes: his words for a change he agreed (7, `mark`).
 When some have landed, dropping a card still open is refused, and `change drop` too, unless the owner's words choose one of two ways the refusal names: narrow the promise to what landed, `drop 15 --why "…" --words "…" --narrow --replace-c "<each criterion as it reads with what landed>"` (also `--plain`, `--title`, `--doc`), which comes into force once the cards left have landed; or revert what landed, `drop 15 --why "…" --words "…" --revert`: the earlier text holds, the change never comes into force, and it drops in the write of the revert that takes out the last of what landed.
 
 A change that travels with cards is a **set of parts**: the part it was filed with, then each part that joins it with `--in C1`.

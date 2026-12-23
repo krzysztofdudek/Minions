@@ -318,7 +318,7 @@ No agent is raised to decide one thing (the owner's word of 2026-12-15: every bo
 | `refs` | cards that would go out under no reference or under two (7.3) | `edit <card> --ref <system>:<key>` or `edit <card> --out <reference>` |
 | `away` | cards in Ready whose repository has no checkout here (7.4) | `repo add <name> <its folder>` |
 | `wait` | a wait nobody holds past `wait.limit` (step 7a, 9.1); a reported batch is no wait while a landing runs in its repository, its merge or its check | the move the wait names |
-| `drift` | a drift entry of a review's verdict (7.6) | `drift V<n> <entry> --left`, `--card <n>` or `--asked <Q>`, with `--note` |
+| `drift` | a drift entry of a review's verdict (7.6) | `drift V<n> <entry> --criterion <requirement>.<n>`, `--card <n>`, `--asked <Q>` or `--words "…"`, with `--note` |
 | `doubt` | a reviewer's doubt about a change to what protects (7.6) | `doubt V<n> <entry> --keep` or `--card <n>`, with `--note`; never handed to the owner |
 
 Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. A stop whose question went to the lead, and a batch that is an `escalated` matter, are not sent as `stuck` besides. The lead decides each by the reading that keeps what exists, with one line why; only what is his goes to the owner, as one question (`ask`).

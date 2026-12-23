@@ -119,7 +119,6 @@ function dropProposal(ctx, rest) {
   if (p.dropped) throw new Refusal(`X${p.no} is dropped already, by ${p.dropped.by} on ${localDay(p.dropped.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
-  ctx.requireConsole(`dropping X${p.no}, proposed by ${p.by},`);
   ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
