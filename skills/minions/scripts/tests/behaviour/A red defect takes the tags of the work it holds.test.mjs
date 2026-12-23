@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
 function board(e) {
@@ -54,4 +54,68 @@ test('a defect for a red result that holds up no work carries only what its crit
   failingTax(e);
   e.run(['run', 'fast']);
   assert.deepEqual(tagsOf(e), [['go']]);
+}));
+
+const column = (e) => e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect').map((c) => c.column);
+const atWork = (e, area, tags) => wtOf(e.ok(['dispatch', String(card(e, area, tags))]));
+const park = (e, ...args) => e.ok(['tag', ...args, '--words', 'w']);
+
+test('a put away tag of work still in a batch is not given to a defect filed for a red result', withEnv({}, (e) => {
+  board(e);
+  failingTax(e);
+  atWork(e, 'search', ['go', 'mobile']);
+  park(e, 'mobile', '--park');
+  e.run(['run', 'fast']);
+  assert.deepEqual(tagsOf(e), [['go']]);
+  assert.deepEqual(column(e), ['ready']);
+}));
+
+test('a red run and a gate do not stop on a put away tag while the defect stands open, one under a put away tag included', withEnv({}, (e) => {
+  board(e);
+  failingTax(e);
+  e.ok(['tag', 'phones', '--title', 'phones', '--words', 'w']);
+  e.ok(['tag', 'phones', '--parent', 'mobile', '--words', 'w']);
+  e.run(['run', 'fast']);
+  atWork(e, 'search', ['go', 'phones']);
+  park(e, 'mobile', '--park');
+  for (const out of [e.run(['run', 'fast']), e.run(['gate'])]) assert.doesNotMatch(out.all, /putting away card/);
+  assert.deepEqual(tagsOf(e), [['go']]);
+  assert.deepEqual(column(e), ['ready']);
+}));
+
+test('the landing of another batch beside a put away tag sends the batch back for its own failure', withEnv({}, (e) => {
+  board(e);
+  failingTax(e);
+  e.run(['run', 'fast']);
+  atWork(e, 'search', ['go', 'mobile']);
+  const wt = atWork(e, 'menu', ['go']);
+  park(e, 'mobile', '--park');
+  commitFile(wt, 'results.txt', 'tax failed\nmenu failed\n', 'break the menu');
+  const out = e.run(['report', 'B2', '--done', 'all'], { cwd: wt }).all;
+  assert.doesNotMatch(out, /putting away card/);
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+}));
+
+test('the defect of a red result stays in work while one of its tags is not put away, goes when all are and comes back with them', withEnv({}, (e) => {
+  board(e);
+  failingTax(e);
+  atWork(e, 'search', ['go', 'mobile']);
+  e.run(['run', 'fast']);
+  park(e, 'mobile', '--park');
+  assert.deepEqual(column(e), ['ready']);
+  park(e, 'go', '--park');
+  assert.deepEqual(column(e), ['parked']);
+  park(e, 'mobile', '--unpark');
+  assert.deepEqual(column(e), ['ready']);
+  park(e, 'mobile', '--park');
+  card(e, 'bills', ['billing']);
+  assert.doesNotMatch(e.run(['run', 'fast']).all, /bringing back/);
+  assert.deepEqual(column(e), ['ready']);
+}));
+
+test('a card somebody filed is put away by one put away tag', withEnv({}, (e) => {
+  board(e);
+  const no = card(e, 'menu', ['go', 'mobile']);
+  park(e, 'mobile', '--park');
+  assert.equal(e.thing(no).column, 'parked');
 }));

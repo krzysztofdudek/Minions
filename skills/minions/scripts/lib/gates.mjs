@@ -145,7 +145,7 @@ function blame(ctx, g, defects, { tip, red, dir, repo, repoDir }) {
     of.set(x.card.id, landing);
     const b = ctx.board();
     const cards = landing.batches.flatMap((y) => b.cardsOf(y.active));
-    if (cards.length) ctx.append([{ do: 'card.edit', card: x.card.id, set: { caused_by: cards.map((c) => c.id), tags: [...new Set([...b.cards.get(x.card.id).tags, ...redTags(b, { repo, check: g.name, tests: [x.test.name], brought: cards, backers: backingCards(x.test.backers) })])] } }]);
+    if (cards.length) ctx.append([{ do: 'card.edit', card: x.card.id, set: { caused_by: cards.map((c) => c.id), tags: [...new Set([...b.cards.get(x.card.id).tags, ...redTags(b, { repo, check: g.name, tests: [x.test.name], brought: cards, backers: backingCards(x.test.backers) })])] }, gained: true }]);
   }
   return of;
 }

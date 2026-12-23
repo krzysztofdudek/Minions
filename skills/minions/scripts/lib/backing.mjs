@@ -79,15 +79,18 @@ function heldUp(b, { repo, check, tests }) {
 // so the engine of whoever stands on it takes the repair
 export function redTags(b, { repo = null, check = null, tests = [], brought = [], backers = [] }) {
   const work = [...brought, ...heldUp(b, { repo, check, tests })];
-  return b.filedTagsOf([...brought, ...backers], work.flatMap((c) => c.tags).filter((t) => !b.tagInClosedBranch(t)));
+  return givenTags(b, b.filedTagsOf([...brought, ...backers], work.flatMap((c) => c.tags)));
 }
+
+// what a repair may be given: no tag that is closed or put away, itself or by one above it
+export const givenTags = (b, tags) => tags.filter((t) => !b.tagInClosedBranch(t) && !b.parkedAbove(t));
 
 // an open defect that more work comes to wait for gains the tags it lacks and loses none; a finding that still waits carries no tag of an engine
 export function gainTags(ctx, card, tags) {
   const b = ctx.board();
   const now = b.cards.get(card.id);
   if (waitsAsFinding(b, now) || tags.every((t) => now.tags.includes(t))) return;
-  ctx.append([{ do: 'card.edit', card: now.id, set: { tags: [...new Set([...now.tags, ...tags])] } }]);
+  ctx.append([{ do: 'card.edit', card: now.id, set: { tags: [...new Set([...now.tags, ...tags])] }, gained: true }]);
 }
 
 // a red result is mended by somebody: the open defect an agent filed for it leaves the list of findings and enters Ready, with what a defect the tool files would carry
@@ -230,7 +233,7 @@ export function fileResults(ctx, results, { check, common }) {
 
 // what a defect filed for a red run of a check on the target carries, whoever ran it
 const redCommon = (b, t, run) => ({
-  fallback: true, class: null, kind: 'defect', area: null, tags: redTags(b, { repo: run.repo ?? null, check: run.check, tests: [t.name], backers: backingCards(t.backers) }), after: [], caused_by: [], from: [`R${run.no}`],
+  redFiled: true, fallback: true, class: null, kind: 'defect', area: null, tags: redTags(b, { repo: run.repo ?? null, check: run.check, tests: [t.name], backers: backingCards(t.backers) }), after: [], caused_by: [], from: [`R${run.no}`],
   repo: run.repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
 });
 

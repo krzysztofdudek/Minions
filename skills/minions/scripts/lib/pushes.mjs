@@ -391,9 +391,9 @@ function fileReadRed(ctx, repo, push, failed, check) {
     }
   }
   const landed = landedSinceGreen(b, repo, push);
-  const common = (tests) => ({ fallback: true, class: null, kind: 'defect', area: null, tags: redTags(ctx.board(), { repo, check, tests: tests.map((t) => t.name), brought: landed, backers: tests.flatMap((t) => backingCards(t.backers)) }), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined });
+  const common = (tests) => ({ redFiled: true, fallback: true, class: null, kind: 'defect', area: null, tags: redTags(ctx.board(), { repo, check, tests: tests.map((t) => t.name), brought: landed, backers: tests.flatMap((t) => backingCards(t.backers)) }), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined });
   // a defect open already is not filed again, and still gains the tags of what has come to wait for it
-  for (const x of out.tested) if (!['done', 'checking', 'parked'].includes(ctx.board().column(x.card))) gainTags(ctx, x.card, common([{ ...x.test, backers: x.backers }]).tags);
+  for (const x of out.tested) if (!['done', 'checking'].includes(ctx.board().column(x.card))) gainTags(ctx, x.card, common([{ ...x.test, backers: x.backers }]).tags);
   const named = due.filter((t) => t.backers.length && t.backers !== stands);
   out.tested.push(...fileTestCards(ctx, named, {
     repo, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ')}`, common: common(named),
@@ -420,7 +420,7 @@ function fileDefect(ctx, repo, push, failed) {
   const landed = landedSinceGreen(b, repo, push);
   const tested = fileTestCards(ctx, sorted.named, {
     repo, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`,
-    common: { fallback: true, class: null, kind: 'defect', area: null, tags: redTags(b, { repo, tests: sorted.named.map((t) => t.name), brought: landed, backers: sorted.named.flatMap((t) => backingCards(t.backers)) }), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
+    common: { redFiled: true, fallback: true, class: null, kind: 'defect', area: null, tags: redTags(b, { repo, tests: sorted.named.map((t) => t.name), brought: landed, backers: sorted.named.flatMap((t) => backingCards(t.backers)) }), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
   });
   const heldByTest = tested.filter((x) => !x.filed).map((x) => holds(x.test.name, x.card));
   const noneFiled = !tested.some((x) => x.filed);
@@ -483,7 +483,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   ].filter(Boolean);
   const blamed = culprit ? cardsLandedBy(b, culprit.x) : [];
   const [res] = fileCards(ctx, [{
-    title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags, after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
+    title, why: [why, ...groupLines].join('. '), criteria: [], redFiled: true, fallback: true, probe: null, class: null, kind: 'defect', area: null, tags, after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, titleLine: true });
   return { card: res.card, again: false, about: fresh, aboutJobs: jobs, why: [] };
 }
