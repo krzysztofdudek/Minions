@@ -58,17 +58,22 @@ test('In each round the engine opens a card for each criterion proven by a test 
   e.ok(['add', 'under the holder', '--kind', 'requirement', '--from', String(stale), '--plain', 'p.', '--c', '[run] it stays', '--words', 'w']);
   e.ok(['edit', String(stale), '--plain', 'The holder says something else.', '--words', 'w']);
   const gone = e.leaf('pruned', '[run] it works', tagged);
-  e.ok(['prune', String(gone), 'it works', '--why', 'not wanted', '--words', 'w']);
+  e.ok(['prune', '--branch', String(gone), 'the whole of it', '--why', 'not wanted', '--words', 'w']);
+  say(e, 'passed pruned: it works\n', '');
+  const reworded = e.leaf('being reworded', ['[run] first words', '[run] second words'], tagged);
+  const carrier = e.ok(['add', '--under', `${reworded}.2`, '--words', 'w']).match(/^(\d+) /m)[1];
+  e.ok(['edit', String(reworded), '--replace-c', '[run] other words', '--replace-c', '[run] second words', '--with', carrier, '--words', 'w']);
+  say(e, 'passed being reworded: first words\n', '');
   check(e);
   e.round();
-  assert.deepEqual(open(e).sort(), [`${named}.1`, `${under}.1`].sort(), 'a leaf proven by a passed test gets none, one with no test of its own does');
+  assert.deepEqual(open(e).sort(), [`${named}.1`, `${under}.1`, `${reworded}.2`].sort(), 'a leaf proven by a passed test gets none, one with no test of its own does');
   say(e, 'passed tagged: it works', 'failed tagged: it works');
   check(e);
   e.round();
-  assert.deepEqual(open(e).sort(), [`${named}.1`, `${under}.1`, `${own}.1`].sort(), 'a failed named test on the target');
+  assert.deepEqual(open(e).sort(), [`${named}.1`, `${under}.1`, `${reworded}.2`, `${own}.1`].sort(), 'a failed named test on the target');
   assert.ok(!open(e).some((x) => x.startsWith(`${untagged}.`) || x.startsWith(`${seen}.`) || x.startsWith(`${gone}.`)));
   e.round();
-  assert.equal(open(e).length, 3, 'the next round files nothing more');
+  assert.equal(open(e).length, 4, 'the next round files nothing more');
 }));
 
 test('A card the engine opens names its leaf and at most two of its criteria, in their order, enters Ready without anyone\'s words and is no finding; with no list set the engine opens no such card.', withEnv({}, (e) => {

@@ -12,7 +12,7 @@ import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
@@ -1488,10 +1488,16 @@ export function cmdEdit(ctx) {
   if (items.length) ctx.append(items);
 }
 
+function refuseWorkersEdit(ctx, b, card) {
+  const ob = !ctx.isOwner && b.inOpenBatch(card) ? b.batchOf(card) : null;
+  if (ob?.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
+}
+
 function editCard(ctx, card) {
   const a = ctx.args;
   const b = ctx.board();
   const set = {};
+  refuseWorkersEdit(ctx, b, card);
   refuseCardText(ctx, card);
   if (a.has('title')) set.title = a.get('title');
   if (a.has('why')) set.why = a.get('why');
@@ -1575,10 +1581,6 @@ function editCard(ctx, card) {
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry(namesOnly(b, card) ? '--under <requirement>.<n>' : '--c "<criterion>"'));
-  if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
-    const ob = b.batchOf(card);
-    if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
-  }
   if (b.inOpenBatch(card)) {
     const ob = b.batchOf(card);
     const same = (x, y) => JSON.stringify([...(x ?? [])].sort()) === JSON.stringify([...(y ?? [])].sort());
@@ -2270,8 +2272,6 @@ export function cmdMove(ctx) {
 export function cmdProbe(ctx) {
   const a = ctx.args;
   if (a.pos[0] === 'retire') return probeRetire(ctx);
-  if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
-  if (a.pos[0] === 'move') return probeMove(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
   if (cardText && (a.has('test') || a.has('check') || a.has('every'))) {
@@ -2469,26 +2469,6 @@ function probeAt(ctx, card, cmd, at) {
   if (r.unrun) throw new Refusal(`the probe shows nothing at ${at} (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
   for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
-}
-
-function probeExclusive(ctx) {
-  const a = ctx.args;
-  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
-  const on = !a.has('off');
-  if (!!p.exclusive === on) {
-    ctx.out(on ? `P${p.no} runs alone already` : `P${p.no} runs beside other probes already`);
-    return;
-  }
-  ctx.append([{ do: 'probe.exclusive', probe: p.id, on, why: a.get('why') }]);
-  ctx.out(on ? `P${p.no} runs alone: no other probe runs while it does` : `P${p.no} runs beside other probes again`);
-}
-
-function probeMove(ctx) {
-  const a = ctx.args;
-  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
-  if (!a.pos[2]) throw new UsageError('probe move needs a probe and the new path of its script below the probes folder', ctx.retry('<new path>'));
-  const { to } = moveProbe(ctx, p, a.pos[2]);
-  ctx.out(`P${p.no} moved to {probes}/${to}: it still guards ${cardsPhrase(ctx.board().guardedCards(p))}, with the same text`);
 }
 
 function probeRetire(ctx) {
@@ -3445,7 +3425,7 @@ export function cmdFine(ctx) {
     ctx.out(`${b.label(ent)}: the conflict markers in ${ent.lastBack.detail} are fine; the next landing of ${b.label(ent)} takes them as they are`);
     return;
   }
-  const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : (!!ent.retired || openRepairs(ent).length > 0);
+  const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : openRepairs(ent).length > 0;
   if (!flagged) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
   if (b.fine.has(ent.id)) throw new Refusal(`${b.label(ent)} is marked fine already`, ctx.cmd('health'));
   ctx.append([{ do: 'fine', ref: ent.id }]);

@@ -197,7 +197,6 @@ export class Board {
     this.laters = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
-    this.phrases = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
@@ -486,6 +485,16 @@ export class Board {
         const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
         if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
       }
+      // a batch opened on a card before its clone heard that the card is a twin would bring the same work a second time
+      for (const c of this.cards.values()) {
+        const first = c.mark === 'dropped' && c.twinOf ? this.cards.get(c.twinOf) : null;
+        if (!first || first.mark === 'dropped') continue;
+        const theirs = having.get(first.id) ?? [];
+        for (const x of having.get(c.id) ?? []) {
+          const open = OPEN_BATCH.has(x.state) ? [x] : theirs.filter((y) => OPEN_BATCH.has(y.state));
+          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? [] : [x] });
+        }
+      }
       return out;
     });
   }
@@ -685,7 +694,7 @@ export class Board {
   knownRed(repo) {
     if (repo === undefined) return this.allKnownRed();
     return this.m(`knownRed:${repo ?? ''}`, () => {
-      const fixes = this.knownFixes(repo);
+      const fixes = this.knownFixes(repo).filter((k) => !k.probe);
       const landedAt = new Set();
       for (const x of this.batches.values()) {
         if (x.state !== 'landed' || !this.sameRepo(x.repo, repo)) continue;
@@ -694,11 +703,9 @@ export class Board {
       const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
-        // the gate of standing probes an older version ran is the one gate named probes
-        const probes = g.gate === 'probes' && !this.config.check('probes');
-        const key = probes ? `probe:${g.part}` : `check:${g.part}`;
+        const key = `check:${g.part}`;
         if (out.some((k) => k.key === key)) continue;
-        out.push({ ...g, key, check: probes ? null : g.part, probe: probes ? g.part : null, repo: g.repo ?? null, run: null });
+        out.push({ ...g, key, check: g.part, probe: null, repo: g.repo ?? null, run: null });
       }
       return out;
     });
@@ -722,8 +729,7 @@ export class Board {
   }
 
   knownText(k) {
-    const p = k.probe ? this.probes.get(k.probe) : null;
-    return `${p ? `P${p.no}` : k.check} (card ${k.card.no} fixes it)`;
+    return `${k.check} (card ${k.card.no} fixes it)`;
   }
 
   workersOf(card) {
@@ -2712,6 +2718,11 @@ export function guardText(cards) {
 }
 
 export function twinText(twin) {
+  if (twin.dropped) {
+    const on = twin.open.map((x) => `B${x.no}`).join(' and ');
+    const why = twin.landed.length ? `B${twin.landed[0].no} brought them to the target already` : `card ${twin.dropped.no} was dropped as the later of the two`;
+    return `cards ${twin.card.no} and ${twin.dropped.no} name the same criteria, filed in two places: ${why}, so ${on} cannot land: cancel it`;
+  }
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
   if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
   return `${head}: ${twin.landed.map((x) => `B${x.no}`).join(' and ')} brought it to the target already, so ${twin.open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel ${twin.open.length > 1 ? 'them' : 'it'}`;
@@ -2778,16 +2789,16 @@ function toolSawIt(b, card) {
 
 const oneHopDefect = (b, card, e) => card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card);
 
-// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
 // two clones whose engines cut at the same moment each write a card: the one the record orders second goes
 function dropTwin(b, card, e) {
   const named = (c) => (c.brings ?? []).flatMap((x) => x.points.filter((p) => p.n != null).map((p) => `${x.ref}.${p.n}`));
   const mine = new Set(named(card));
   const first = [...b.cards.values()].find((c) => c !== card && c.cut && c.mark !== 'dropped' && !c.done && !c.landed && named(c).some((n) => mine.has(n)));
   if (!first) return;
-  Object.assign(card, { mark: 'dropped', markWhy: `card ${first.no} names the same criteria`, markAt: e.at, markN: e.n });
+  Object.assign(card, { mark: 'dropped', twinOf: first.id, markWhy: `card ${first.no} names the same criteria`, markAt: e.at, markN: e.n });
 }
 
+// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
 function findingLetIn(b, card, e) {
   if (!e.let_in || card.kind === 'idea' || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
   if (b.config.get('intake') === 'closed') return null;
@@ -3870,6 +3881,7 @@ const HANDLERS = {
       // who put it away first stays, until the owner says it with his words
       if (!c || (c.mark && c.mark === e.state && (e.by !== 'owner' || c.markBy === 'owner'))) continue;
       c.mark = e.state === 'open' ? null : e.state;
+      c.twinOf = null;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
       c.markBy = e.by;
@@ -4190,7 +4202,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0] });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], exclusive: false, repairs: [] });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], repairs: [] });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -4248,18 +4260,6 @@ const HANDLERS = {
     b.fine.delete(p.id);
     b.cleared.delete(p.id);
     for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.entry.id);
-  },
-  'probe.exclusive'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (p) p.exclusive = !!e.on;
-  },
-  'probe.move'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    p.cmd = e.cmd;
-    const moved = (f) => (f.path === e.from ? { ...f, path: e.to } : f);
-    p.files = p.files.map(moved);
-    p.repairs = p.repairs.map((r) => ({ ...r, files: r.files.map(moved) }));
   },
   'probe.attach'(b, e) {
     const p = b.probes.get(e.probe);
@@ -4879,11 +4879,6 @@ const HANDLERS = {
     closeEntry(x, e, e.outcome ?? null);
     const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
     if (q && x.kind === 'drift') q.review ??= x.review;
-  },
-  // a sentence of the tool, written once in the language of the owner's words
-  phrase(b, e) {
-    if (typeof e.key !== 'string' || !e.key || typeof e.text !== 'string' || !e.text.trim()) return;
-    b.phrases.set(e.key, { key: e.key, text: e.text, by: e.by, n: e.n, at: e.at });
   },
   'owed.line'(b, e) {
     if (e.by !== 'owner' || !e.system || !e.moment) return;

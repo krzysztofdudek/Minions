@@ -70,7 +70,7 @@ test('help lists no standing probe command, the settings are gone, and an old re
     assert.ok(r.code === 0 || args[0] === 'gate', `${args.join(' ')} exited ${r.code}: ${r.err}`);
     assert.doesNotMatch(r.out, STANDING, args.join(' '));
   }
-  assert.match(e.ok(['list', 'probes']), /^P1 card 1 · runs alone · /m);
+  assert.match(e.ok(['list', 'probes']), /^P1 card 1 · last /m);
   assert.equal('standing' in e.json(['list', 'probes']).probes[0], false);
   assert.match(e.ok(['health']), /^probes: none run at a landing yet/m);
 }));

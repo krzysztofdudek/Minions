@@ -180,7 +180,6 @@ export function protectionChanges(b) {
     if (x.state !== 'landed' || flagSettled(b, x.id, landedItems(x))) continue;
     for (const p of unjudgedItems(b, x.id, landedItems(x))) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
   }
-  for (const p of b.probes.values()) if (p.retired && !flagSettled(b, p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
   return items;
 }
 
@@ -194,7 +193,6 @@ export function protectionLooked(b) {
     if (x.state === 'landed' && landedItems(x).length) add(x.id, landedItems(x));
     else if (x.markersFine?.review && b.isOpenBatch(x)) out.push({ ref: x.id, label: b.label(x), text: `${b.label(x)} looked at: ${settledText(b, { cleared: { ...x.markersFine, why: b.cleared.get(x.id)?.why ?? '' } })}` });
   }
-  for (const p of b.probes.values()) if (p.retired) add(p.id);
   return out;
 }
 
@@ -524,10 +522,6 @@ function protectionItems(ctx) {
       label: `B${x.no}`, kind: 'batch', fine: b.fine.has(x.id), ...judged(b, x.id, landedItems(x)), commit: short(x.landed.commit), at: x.landed.at, worker: x.worker,
       cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files,
     });
-  }
-  for (const p of b.probes.values()) {
-    if (!p.retired) continue;
-    out.push({ label: `P${p.no}`, kind: 'probe', fine: b.fine.has(p.id), ...judged(b, p.id), at: p.retired.at ?? null, why: p.retired.why ?? null, cmd: p.cmd, cards: b.guardedCards(p).map((c) => ({ no: c.no, title: c.title })), files: [] });
   }
   return out;
 }
