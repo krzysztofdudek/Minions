@@ -55,7 +55,7 @@ function bornOf(b, said) {
   return change?.inForce?.do === 'batch.land' ? landingOf(b, change.inForce.batch, change.inForce.n) : null;
 }
 
-export function landingOf(b, id, n) {
+function landingOf(b, id, n) {
   const batch = b.batches.get(id);
   return { n, commit: batch?.landed?.commit ?? null, checked: batch?.landed?.checked ?? null, depth: batch?.landed?.depth ?? null, repo: batch?.repo ?? null };
 }
