@@ -13,6 +13,8 @@ The tool writes its JSON files whole, to a part file that it then renames, so a 
 A stand-in agent or check whose running is asserted waits for the test's go, and a time limit in a test never has to cover the start of real work: where a stand-in must be stopped by a limit, the limit grows until the stand-in runs when it strikes.
 A wait for something a program of the test's own has to do ends as soon as that program has ended without it, and says what the program printed.
 `scripts/soak.sh [--runs 50] [--at-once 3] [--cores 4]` runs the whole suite that many times, several at once on few cores, on a copy of the checkout; a run that fails a test or leaves anything in its temporary folder is red.
+
+`node scripts/bump.mjs <version>` writes a new version into every manifest and into the tool, as a release is made.
 Agents are played by small node scripts used as runners; no test calls a model.
 A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `hub`, `hook` and the engine loop start as processes.
 One pass of the engine (`_engine --once`) ends on its own, so it runs inside too and leaves nothing behind for the next one: no timer, open file, signal handler, moved clock or answer kept in memory. The agents, checks and git it starts are processes, as they are for any engine. A test that asks for what only a process shows, its number in a lock, a kill or its exit, starts the command as a process.

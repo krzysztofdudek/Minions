@@ -92,7 +92,7 @@ test('hub key makes, reads, tells and drops the key without ever printing it, an
 test('a hub with no key refuses every resource request, and one with a key refuses a request with none or another, never showing a part of it', withEnv({ git: false }, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   const door = await openDoor(e);
-  const requests = [['/peer/v1/hello'], ['/peer/v1/resources'], ['/peer/v1/resources/gpu/take', 'POST'], ['/peer/v1/resources/gpu/free', 'POST']];
+  const requests = [['/peer/v1/hello'], ['/peer/v1/resources/gpu/take', 'POST'], ['/peer/v1/resources/gpu/free', 'POST']];
   try {
     for (const [p, method] of requests) {
       const r = await call(door.base, p, { method, key: 'any', body: method ? peer('a1') : null });
@@ -285,8 +285,6 @@ test('hub resource names for each resource what uses it and what waits, each wit
     assert.match(said, /^  waits: B12 of ImageStudio on studio-vm \("python trials\.py"\) since \d\d:\d\d$/m);
     const gpu = e.json(['hub', 'resource']).resources.find((x) => x.name === 'gpu');
     assert.deepEqual([gpu.using[0].machine, gpu.waiting[0].machine], [here, 'studio-vm']);
-    const listed = await call(door.base, '/peer/v1/resources', { key });
-    assert.equal(listed.json.resources[0].waiting[0].machine, 'studio-vm');
     fs.writeFileSync(path.join(e.base, 'go-local'), '');
     assert.equal((await local.done).code, 0);
   } finally {

@@ -13,7 +13,7 @@ import { cut, plural, readJson, Refusal, UsageError } from './util.mjs';
 const EXEMPT_RESULTS = new Set(['show', 'record']);
 
 // on: a board with a tree, or one whose owner started tracing; none: one that names no product and holds no requirement, so there is nothing to trace; waits: a board with no tree until he answers its first item; out: one he took out
-export function traceState(b) {
+function traceState(b) {
   if (b.trace?.state === 'out') return { state: 'out', words: b.trace.words, at: b.trace.at, by: b.trace.by };
   if (!b.product && !treeIndex(b).tops.length) return { state: 'none' };
   if (b.trace?.state === 'start') return { state: 'on', from: 'owner', words: b.trace.words, at: b.trace.at, req: b.trace.req };
@@ -311,7 +311,7 @@ export function markDoorStart(ctx) {
 
 // A requirement agreed before the rule is in force when the tool sees its proof as show reads it: every named test green on the target after the
 // moment its proof counts from, and no card cut from it open. Any other is listed for the lead, with why.
-export function firstDayOf(b, r) {
+function firstDayOf(b, r) {
   const why = [];
   const runs = r.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
   if (!runs.length) why.push('no [run] criterion, so the tool sees no proof of it');
@@ -355,7 +355,7 @@ export function firstDay(b) {
   return { start, inForce: rows.filter((x) => x.inForce), listed: order, count: rows.filter((x) => !x.inForce).length };
 }
 
-export function firstDaySummary(day) {
+function firstDaySummary(day) {
   if (!day) return 'the rule has not started on this board';
   return `${plural(day.inForce.length, 'requirement')} agreed before ${day.inForce.length === 1 ? 'it is' : 'it are'} in force, with every named test green at the tip and no open card; ${plural(day.count, 'other')} ${day.count === 1 ? 'is' : 'are'} listed for the lead${day.listed.length ? `, ${plural(day.listed.length, 'branch', 'branches')}, one at a time` : ''}`;
 }
