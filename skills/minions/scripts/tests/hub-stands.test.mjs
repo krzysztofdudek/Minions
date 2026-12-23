@@ -10,7 +10,7 @@ import { PRESETS } from '../lib/presets.mjs';
 import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
 // how many things stand on the owner's list of a board
-const listed = (e, dir) => e.json(['owner'], { cwd: dir }).waiting.length;
+const listed = (e, dir) => e.owner({ cwd: dir }).waiting.length;
 
 test('each board and the machine say in one line what the work stands on now, and stale work is listed with its move', withEnv({ git: false }, async (e) => {
   const ctxOf = (dir) => rootCtx(dir);

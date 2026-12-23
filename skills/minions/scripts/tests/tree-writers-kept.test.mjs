@@ -23,6 +23,6 @@ test('a finding beyond what is written that a review finds is a task, no require
   assert.doesNotMatch(v, /goes to the owner/);
   assert.equal(e.json(['show', '3']).kind, 'task', 'an agent files no requirement');
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [3]);
-  assert.ok(!e.json(['owner']).waiting.some((x) => (x.cards ?? []).includes(3)));
+  assert.ok(!e.owner().waiting.some((x) => (x.cards ?? []).includes(3)));
   assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
 }));

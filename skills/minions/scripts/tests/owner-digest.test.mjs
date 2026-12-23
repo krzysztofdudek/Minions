@@ -56,9 +56,9 @@ test('next and the session start print one line with the written questions and t
   assert.doesNotMatch(context, /decided without asking/);
 }));
 
-test('owner --json splits what waits, what is to be written up and what is put off', withEnv({ git: false }, (e) => {
+test('the owner\'s list splits what waits, what is to be written up and what is put off', withEnv({ git: false }, (e) => {
   setup(e);
-  const j = e.json(['owner']);
+  const j = e.owner();
   assert.deepEqual(j.waiting.map((w) => [w.kind, w.label]), [['question', 'Q2'], ['question', 'Q1'], ['idea', '3'], ['task', '4']]);
   assert.deepEqual(j.to_write_up, []);
   assert.deepEqual(j.later, []);

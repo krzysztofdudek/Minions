@@ -51,7 +51,7 @@ test('a ready card carried by a thread shows in work by its carrier with its pro
   assert.ok(next.includes(`in work outside a batch: card 1 (cut the requirement tree from the tickets), carried by thread 7f3a, progress in ${progress}`), next);
   const owner = e.ok(['owner']);
   assert.ok(owner.includes(`in work outside a batch:\n- 1 cut the requirement tree from the tickets · carried by thread 7f3a, progress in ${progress}`), owner);
-  assert.deepEqual(e.json(['owner']).carried.map((x) => [x.no, x.carrier, x.progress]), [[1, 'thread 7f3a', progress]]);
+  assert.deepEqual(e.owner().carried.map((x) => [x.no, x.carrier, x.progress]), [[1, 'thread 7f3a', progress]]);
 
   assert.equal(boardSummary(e.dir).stops, 0, 'a carried card asks nobody to turn the engine on');
   assert.deepEqual(e.state().columns.carried.map((c) => [c.no, c.carried.carrier]), [[1, 'thread 7f3a']]);

@@ -218,7 +218,7 @@ test("under closed intake a confirmed blocker of a debt review waits on the list
   assert.match(v, new RegExp(`blocker ${blocker} waits on the list of findings the owner reads at the release`));
   assert.equal(e.json(['show', String(blocker)]).column, 'ideas');
   assert.equal(e.json(['show', String(word)]).column, 'ideas');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), []);
+  assert.deepEqual(e.owner().waiting.map((w) => [w.kind, w.label]), []);
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no).sort(), [blocker, word].sort());
   assert.doesNotMatch(e.ok(['next']), /idea waits for a word/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);

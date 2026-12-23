@@ -137,7 +137,7 @@ test("the worker and reviewer briefs say how to write the plain line and quote t
 test("an idea waiting for the owner carries its plain line to the owner's list and the board", withEnv({ git: false }, (e) => {
   e.board('g', ['--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--result', 'record', '--why', 'cache', '--plain', PLAIN]);
-  assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  assert.deepEqual(e.owner().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   assert.deepEqual(e.state().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 

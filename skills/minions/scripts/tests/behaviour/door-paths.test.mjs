@@ -49,7 +49,7 @@ test('a card with no agreed requirement behind it is held at the hand-out, whoev
   assert.ok(!proposals(b, { every: true }).some((x) => x.cards.some((c) => c.no === held)), 'the engine proposes no batch with it');
   refused(e, ['dispatch', String(held)], new RegExp(`card ${held} has no agreed requirement behind it.*: .*the owner's words alone take no card there: it stays in Ready; nothing is recorded`));
   assert.doesNotMatch(e.ok(['owner']), /waits for a requirement before anyone works it/);
-  assert.equal(e.json(['owner']).unbacked, undefined);
+  assert.equal(e.owner().unbacked, undefined);
   refused(e, ['add', 'a thing already done', '--done', '--note', 'made', ...words], /a card that changes the product holds no text of its own/);
 
   const wt = wtOf(out);
@@ -247,7 +247,7 @@ test('an idea with no agreed requirement behind it waits in Ideas, and the owner
   const filed = e.ok(['add', '--kind', 'idea', '--under', `${req}.1`]);
   assert.match(filed, /^it waits in Ideas: idea 5 has no agreed requirement behind it/m);
   e.ok(['add', '--kind', 'idea', '--under', '3.1']);
-  const waiting = (no) => e.json(['owner']).waiting.find((x) => String(x.name) === String(no));
+  const waiting = (no) => e.owner().waiting.find((x) => String(x.name) === String(no));
   assert.match(waiting(5).cmd, /drop 5 --why "…" --words/);
   assert.equal(waiting(6), undefined);
   assert.match(e.ok(['next']), /in Ideas wait.* → .* accept 6 --note/);

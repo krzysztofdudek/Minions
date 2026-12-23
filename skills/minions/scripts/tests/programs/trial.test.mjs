@@ -35,9 +35,9 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'use t3']);
   const written = settings().filter((line) => !before.includes(line)).length;
   assert.ok(written > 1);
-  const words = e.json(['owner']).words.filter((w) => w.words === 'use t3');
+  const words = e.owner().words.filter((w) => w.words === 'use t3');
   assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
-  assert.ok(e.json(['owner']).words.some((w) => w.what === `${written} settings`));
+  assert.ok(e.owner().words.some((w) => w.what === `${written} settings`));
   assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
   assert.equal(actsText(['init', 'config', 'config', 'engine']), 'board set up, 2 settings, engine switch');
   for (const kind of ['init', 'batch.cancel', 'batch.fail', 'change.apply', 'run', 'prune', 'release', 'card.add', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.edit', 'card.return', 'card.done', 'card.see', 'decision', 'answer', 'later', 'later.back', 'answer.act', 'tick', 'tag', 'engine', 'fine', 'owed.line', 'probe.add', 'probe.retire', 'probe.unretire', 'exhibit', 'card.said', 'card.origin', 'card.sent', 'card.handed', 'card.source']) {

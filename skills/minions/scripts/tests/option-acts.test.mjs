@@ -30,7 +30,7 @@ test('ask refuses an act that is not one of the owner\'s acts or acts on nothing
     ['1 done 1', /the act of option 1 does not stand: card 1 is not the owner's own task/],
     ['1 fine B4', /the act of option 1 does not stand: .*B4/],
     ['1 tick 1 1', /the act of option 1 does not stand: criterion 1 of card 1 is not an \[owner\] criterion/],
-    ['1 engine on now', /the act of option 1 does not stand: engine on names nothing more/],
+    ['1 engine on', /the act of option 1 does not stand: "engine" is not one of the acts/],
     ['accept 1', /does not name its option/],
   ]) {
     const r = ask(e, ['--act', spec]);
@@ -49,7 +49,7 @@ test('an agent only proposes the act: asking records nothing of it, and the owne
   assert.deepEqual(lastQuestion(e).options.map((o) => o.act), [{ do: 'accept', cards: [acts(e, 'card.add')[0].id, acts(e, 'card.add')[1].id] }, { do: 'overturn', rule: acts(e, 'decision')[0].id }]);
   assert.deepEqual(acts(e, 'card.accept'), []);
   assert.match(e.ok(['owner']), /option 1: take them => they go to work · picking it accepts “The invoice page” and “The invoice mail”\n\s+option 2: leave them => they wait · picking it overturns the decision “one invoice per mail”/);
-  const parts = e.json(['owner']).waiting.find((w) => w.kind === 'question').parts;
+  const parts = e.owner().waiting.find((w) => w.kind === 'question').parts;
   assert.equal(parts.options[0].act.text, 'accepts “The invoice page” and “The invoice mail”');
   assert.equal(parts.options[0].act.weighty, '“The invoice page” and “The invoice mail”');
   assert.equal(parts.options[1].act.weighty, null);
@@ -159,10 +159,10 @@ test('picking the option the work goes on with through an agent does its act; we
   ask(e, ['--act', '2 accept 1'], { waits: ['--meanwhile', '2', '--allowed-by', 'go on with what you recommend'] });
   assert.match(e.ok(['answer', 'Q1', 'keep it', '--pick', '2', '--words', 'keep it']), /option 2 accepts “The invoice page”/);
   e.ok(['add', 'invoice list', '--plain', 'The invoice list.', '--c', '[see] it lists them', '--tag', 'invoices', '--words', 'a tag for invoices']);
-  assert.equal(ask(e, ['--act', '1 engine on', '--act', '2 put away tag:invoices']).code, 0);
+  assert.equal(ask(e, ['--act', '2 put away tag:invoices']).code, 0);
   assert.equal(ask(e, ['--act', '1 accept 2']).code, 0);
-  const parts = e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.parts.options.map((o) => o.act?.weighty ?? null));
-  assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
+  const parts = e.owner().waiting.filter((w) => w.kind === 'question').map((w) => w.parts.options.map((o) => o.act?.weighty ?? null));
+  assert.deepEqual(parts.slice(-2), [[null, 'the whole tag invoices'], [null, null]]);
 }));
 
 test('an option that holds a card until another is done records that wait at his pick: the card stays out of every dispatch until the other card is done or dropped, and no question about it is left open', withEnv({ git: false }, (e) => {
@@ -181,7 +181,7 @@ test('an option that holds a card until another is done records that wait at his
   assert.match(out, /option 1 makes “The first piece” wait for “The second piece” to be done/);
   assert.doesNotMatch(out, /cards 1 free/);
   assert.deepEqual(dispatched(), ['2']);
-  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'question'), []);
+  assert.deepEqual(e.owner().waiting.filter((w) => w.kind === 'question'), []);
   assert.match(e.ok(['show', '1']), /^blocked by: card 2$/m);
   e.ok(['drop', '2', '--why', 'not needed after all', '--words', 'go']);
   assert.deepEqual(dispatched(), ['1']);
@@ -195,7 +195,7 @@ test('an option names the cards it acts on by their own lines, never by their nu
   assert.match(owner, /picking it accepts “The invoice page” and “The invoice mail”/);
   assert.match(owner, /picking it drops a card with no description yet/);
   assert.doesNotMatch(owner.split('\n').filter((l) => /^ +option \d/.test(l)).join('\n'), /\bcards? [0-9]/);
-  const parts = e.json(['owner']).waiting.find((w) => w.kind === 'question').parts;
+  const parts = e.owner().waiting.find((w) => w.kind === 'question').parts;
   assert.deepEqual(parts.options.map((o) => o.act.text), ['accepts “The invoice page” and “The invoice mail”', 'drops a card with no description yet']);
   assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · cards 1 2 3 free · option 1 accepts “The invoice page” and “The invoice mail”: 2 of the 2 it named let in$/m);
 }));
