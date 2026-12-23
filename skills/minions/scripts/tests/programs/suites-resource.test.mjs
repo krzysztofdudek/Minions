@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, wtOf, until, track, waitForGo, SCRIPT } from './helpers.mjs';
-import { makeDoor } from '../lib/peers.mjs';
+import { withEnv, script, commitFile, wtOf, until, track, waitForGo, SCRIPT } from '../board.mjs';
+import { makeDoor } from '../../lib/peers.mjs';
 
 // a beat of 2 seconds: a call to the keeper gets 1 second to answer, a wait asks every 0.4 seconds
 const BEAT = '2';
@@ -25,14 +25,15 @@ if (who !== 'main') { const go = ${JSON.stringify(path.join(e.base, 'go-'))} + w
 note('end ' + who);
 `);
   const quick = script(e, 'quick.mjs', `(await import('node:fs')).appendFileSync(${JSON.stringify(log)}, 'quick\\n');\n`);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, '--check', `quick=${quick}`]);
+  e.board('the goal', [...e.passing(check), '--check', `quick=${quick}`]);
   return { order: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []), go: (who) => fs.writeFileSync(path.join(e.base, `go-${who}`), '') };
 }
 
+// the batches take their numbers in the order they are dispatched, which the cards do not
 function open(e, no) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', String(no)]));
-  commitFile(wt, 'who.txt', `B${no}\n`, `${no}: who`);
+  const card = e.card(`card ${no}`, '[run] green', ['--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'who.txt', `B${no}\n`, `${card}: who`);
   return wt;
 }
 

@@ -59,7 +59,8 @@ function failureOf(cwd, args, res) {
   return e;
 }
 
-export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout: asked } = {}) {
+// silent: with a timeout, nothing git starts can ask on the terminal
+export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout: asked, silent = false } = {}) {
   const kind = callKind(args);
   const timeout = limitOf(asked);
   const key = kind === 'keep' && !input && !env && !timeout && !raw ? `${cwd}\0${args.join('\0')}` : null;
@@ -80,7 +81,7 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
   const windows = !!timeout && process.platform === 'win32';
   const bounded = !!timeout && !windows;
   // a new session has no terminal, where ssh and git ask for a password, a passphrase or a host key
-  const onTerminal = bounded && hasTerminal();
+  const onTerminal = bounded && !silent && hasTerminal();
   const group = bounded && !onTerminal;
   // Windows has no process groups: what git started can be found only through git while it still runs
   const wrapped = onTerminal || windows;
