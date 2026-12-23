@@ -11,8 +11,12 @@ import { splitId } from '../lib/ids.mjs';
 import { realMs } from '../lib/clock.mjs';
 import { processCache, randomBase36, readJson, Refusal, sleepSync, writeJson } from '../lib/util.mjs';
 import { handKeeper } from '../lib/trial.mjs';
-import { act } from '../lib/record/use-cases/act.mjs';
-import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
+import { goOnWaiting } from '../lib/kept-waits.mjs';
+import { leadOf } from '../lib/watch.mjs';
+import { act, goneIn } from '../lib/record/use-cases/act.mjs';
+import { settled, standingAfter } from '../lib/record/use-cases/standing.mjs';
+import { changesBetween, readBoard } from '../lib/record/domain/board.mjs';
+import { fileOfLabel } from '../lib/record/domain/leaving.mjs';
 import { gitStore, newRecord } from '../lib/record/adapters/store/git.mjs';
 
 const recordDir = (root) => path.join(root, REC, 'record');
@@ -45,24 +49,38 @@ function stateOf(root, store = storeOf(root)) {
   }
 }
 
-// the acts before this board was read, by the lines of their writes: { n, at, tip }
-function pastOf(root, tip) {
+// what was before this board was read, by the lines of the writes under its tip and by the texts they left
+function pastOf(root, state) {
   let lines = null;
-  const all = () => (lines ??= storeOf(root).lines(null, tip).map((line) => ({ n: splitId(line.id)[1], at: line.at, tip: line.tip })));
+  const all = () => (lines ??= storeOf(root).lines(null, state.tip));
+  const textOf = (file) => storeOf(root).versions(file, 2, state.tip).find((one) => typeof one.text === 'string')?.text ?? null;
   return {
     // the number of the last act that is over by this moment
-    lastBy: (ms) => all().reduce((n, line) => (Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n) : n), 0),
+    lastBy: (ms) => all().reduce((n, line) => (Date.parse(line.at) + 1000 <= ms ? Math.max(n, splitId(line.id)[1]) : n), 0),
+    gone: () => goneIn(all()),
+    textOf,
+    // this board with a question or a rule that has gone, as it stood last, or null when there was none of that number
+    withGone(label) {
+      const file = fileOfLabel(label);
+      const text = file && state.tip !== null ? textOf(file) : null;
+      return text === null ? null : boardOf(root, { ...state, files: new Map(state.files).set(file, text) });
+    },
   };
 }
 
-function boardOf(root, { tip, files, own }) {
+function boardOf(root, state) {
+  const { tip, files, own } = state;
   const board = tip === null ? fold([]) : readBoard({ shared: files, own }, new Board());
-  board.past = pastOf(root, tip);
+  board.past = pastOf(root, state);
   return board;
 }
 
 const tipOf = (root) => storeOf(root).tip();
-const readPresent = (root) => boardOf(root, stateOf(root));
+// the process that wrote last still sees what ended with its own write, as a command that tells what it did has to
+const readPresent = (root) => {
+  const state = stateOf(root);
+  return boardOf(root, { ...state, files: state.seen ?? state.files });
+};
 
 // an act as a line of JSON gives it back: a board keeps parts of the acts it takes in, so each board gets its own
 const asRead = (events) => events.map((e) => JSON.parse(JSON.stringify(e)));
@@ -71,7 +89,8 @@ const goOn = (board, events) => board.more(asRead(events));
 const lineOf = (machine) => (e) => ({ id: e.id, person: e.by, machine, at: e.at, act: e.do, words: e.words ?? null });
 const chance = () => parseInt(randomBase36(4), 36) / 36 ** 4;
 
-// One write, worked out on the newest state and there whole or not at all. plan(state) says what stands after it, or null when nothing is written.
+// One act, worked out on the newest state and there whole or not at all. plan(state) says what stands after it, { first, standing, gone, lines } as
+// standing.mjs gives them, or null when nothing is written.
 function put(root, plan) {
   const held = storeOf(root);
   let from = null;
@@ -80,16 +99,18 @@ function put(root, plan) {
     ...held,
     read: () => (from = stateOf(root, held)),
     move(was, tip) {
-      writeJson(ownFile(root, tip), Object.fromEntries(planned.to.own));
+      writeJson(ownFile(root, tip), Object.fromEntries(planned.first.own));
       return held.move(was, tip);
     },
   };
   const { tip, gaveUp } = act({ store, now: realMs, pause: sleepSync, chance }, () => {
     planned = plan(from);
-    return planned ? { changes: planned.changes, lines: planned.lines } : { refused: 'nothing to write' };
+    if (!planned) return { refused: 'nothing to write' };
+    const { first, standing, gone, lines } = planned;
+    return { changes: changesBetween(from.files, first.shared), lines, ...(gone ? { after: changesBetween(first.shared, standing.shared), gone } : {}) };
   });
   if (gaveUp) throw new Refusal(gaveUp, 'do: run the command again');
-  if (tip !== undefined) settle(root, from, { tip, files: planned.to.shared, own: planned.to.own });
+  if (tip !== undefined) settle(root, from, { tip, files: planned.standing.shared, own: planned.first.own, seen: planned.first.shared });
   return tip;
 }
 
@@ -101,12 +122,13 @@ function settle(root, from, state) {
 // decide(latest) gives the entries of an act; latest() gives the board as it stands, the same at each call, and with advance one that the caller may take further
 function append(root, machine, decide) {
   let written = null;
+  const asks = leadOf(root)?.title ?? null;
   put(root, (from) => {
     let now = null;
     written = decide(({ advance = false } = {}) => (advance ? boardOf(root, from) : (now ??= boardOf(root, from))));
     if (!written.length) return null;
-    const to = writeBoard(goOn(now ?? boardOf(root, from), written));
-    return { to, changes: changesBetween(from.files, to.shared), lines: written.map(lineOf(machine)) };
+    const hands = { boardOf: ({ shared, own }) => boardOf(root, { ...from, files: shared, own }), goOn: (board, acts) => goOnWaiting(board, asRead(acts), asks), past: pastOf(root, from) };
+    return { ...standingAfter(hands, { shared: from.files, own: from.own }, written, now ?? boardOf(root, from)), lines: written.map(lineOf(machine)) };
   });
   fs.appendFileSync(actsFile(root), asLines(written));
   return written;
@@ -121,8 +143,8 @@ export const actsGiven = (root) => {
 
 // the board as other acts would have left it, for a test that needs a record no command makes any more
 export function standAfter(root, events) {
-  const to = writeBoard(fold(asRead(events)));
-  put(root, (state) => ({ to, changes: changesBetween(state.files, to.shared), lines: events.slice(-1).map(lineOf('test')) }));
+  const stands = settled(goOnWaiting(fold([]), asRead(events), leadOf(root)?.title ?? null));
+  put(root, () => ({ ...stands, lines: events.slice(-1).map(lineOf('test')) }));
   fs.writeFileSync(actsFile(root), asLines(events));
 }
 

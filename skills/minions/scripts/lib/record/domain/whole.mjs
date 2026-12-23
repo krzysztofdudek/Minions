@@ -28,6 +28,8 @@ const sameMap = (a, b) => {
   const other = [...b];
   return a.size === b.size && [...a].every(([key, value], i) => key === other[i][0] && value === other[i][1]);
 };
+// a number whose thing has gone names nothing
+const standing = (nos) => new Map([...nos].filter(([, id]) => id !== null));
 // the numbers that follow from the things that stand and the last one given: that one may belong to a thing that has gone
 function follows(map, last) {
   const nos = given(map);
@@ -39,7 +41,7 @@ export const COUNTER = (part, name) => ({
   folder: false,
   write({ file, place }, nos, { spell }, { board }) {
     const last = lastOf(nos);
-    return [[file, `last ${name}`, sameMap(nos, follows(board[part], last)) ? JSON.stringify(last) : spell(nos, place)]];
+    return [[file, `last ${name}`, sameMap(standing(nos), given(board[part])) ? JSON.stringify(last) : spell(nos, place)]];
   },
   read({ file }, files, { value }, put, board) {
     const said = fieldOf(files, file, `last ${name}`);

@@ -13,6 +13,7 @@
 // thing without it, the second writes it into a file of this machine.
 import { BESIDE, BESIDE_A_CARD, LATER, LATER_MERGE, LATER_OF_NOTHING, WAITS } from './beside.mjs';
 import { GREEN_RUN, LAST_RUN, RETIRED, STANDING } from './criteria.mjs';
+import { NAMES } from './labels.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
 import { QUESTIONS } from './questions.mjs';
@@ -45,7 +46,7 @@ export const KINDS = Object.freeze([
   kind('questions', 'questions', QUESTIONS, SHARED),
   kind('duties', 'duties', OWED, SHARED),
   kind('duties', 'cards', TEXTS, SHARED),
-  kind('changes', 'changes', numbered({}, [], BESIDE), SHARED),
+  kind('changes', 'changes', numbered({ rules: NAMES }, [], BESIDE), SHARED),
   kind('prunings', 'prunings', numbered({}, [], BESIDE), SHARED),
   kind('waits', 'cards', WAITS('cards'), SHARED),
   kind('waits', 'changes', WAITS('changes'), SHARED),

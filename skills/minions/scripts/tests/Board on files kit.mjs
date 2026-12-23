@@ -2,7 +2,9 @@
 import { Board, HANDLED, fold } from '../lib/state.mjs';
 import { actsOf } from './record.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
+import { goOnWaiting } from '../lib/kept-waits.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
+import { settled, standingAfter } from '../lib/record/use-cases/standing.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
 import { isOfMachine } from '../lib/record/domain/settings.mjs';
@@ -86,29 +88,67 @@ export function differences(got, want, most = 5) {
 }
 
 // a test does not go on with a board that holds something the gate does not know, though a command would
-export const writeBoard = (board) => writeAsItStands(board, (what) => { throw new Error(`the board cannot be written: ${what}`); });
+const throwing = (what) => { throw new Error(`the board cannot be written: ${what}`); };
+export const writeBoard = (board) => writeAsItStands(board, throwing);
 
 // a store hands the files over in the order of their names, not in that of the board
 const byName = (files) => new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
 export const readFiles = ({ shared, own }) => readBoard({ shared: byName(shared), own: byName(own) }, new Board());
 export const writtenAndRead = (board) => readFiles(writeBoard(board));
 
-// The acts of a record on two boards: one takes them in as they come, the other is written down after each of the cuts, read back and gone on from. cuts are
-// counts of acts, in order; what comes back is where the two differ, at the first cut or end that shows it.
+const LEADS = 'Shop • Lead';
+const taken = (board, acts) => goOnWaiting(board, structuredClone(acts), LEADS);
+
+// what the store of a record keeps of the files that went, for boards that no store holds
+function pastInMemory() {
+  const [texts, said] = [new Map(), []];
+  return {
+    gone: () => said,
+    textOf: (file) => texts.get(file) ?? null,
+    keep({ first, standing, gone }) {
+      if (gone) said.push(gone);
+      for (const [file, text] of first.shared) if (!standing.shared.has(file)) texts.set(file, text);
+    },
+  };
+}
+
+// the first files that read otherwise in the two, with what they say
+function otherFiles(got, want, most = 5) {
+  const names = [...new Set([...got.keys(), ...want.keys()])].filter((name) => got.get(name) !== want.get(name));
+  return names.slice(0, most).map((name) => {
+    const [a, b] = [got, want].map((files) => files.get(name)?.split('\n') ?? ['no such file']);
+    const at = a.findIndex((line, i) => line !== b[i]);
+    return `${name}: ${a[at]?.slice(0, 300)} and not ${b[at]?.slice(0, 300)}`;
+  });
+}
+
+// The acts of a record on two boards. One takes them in as they come, and is written whole after each of the cuts: read back, it has to be in every part the board
+// that was written. The other goes on each time from what the record keeps of it, from which what ended has gone: its files have to say what the record keeps of
+// the first. cuts are counts of acts, in order; what comes back is where the two differ, at the first cut or end that shows it.
 export function goneOnFrom(events, cuts) {
   const plain = fold([]);
-  let read = fold([]);
+  const past = pastInMemory();
+  const hands = { boardOf: readFiles, goOn: taken, past, unknown: throwing };
+  let files = settled(fold([]), { unknown: throwing }).standing;
+  let next = fold([]);
   let from = 0;
   for (const to of [...cuts, events.length]) {
     const more = events.slice(from, to);
     // each board gets acts of its own, since it keeps parts of them
-    plain.more(structuredClone(more));
-    read.more(structuredClone(more));
-    const before = differences(read, plain).found;
-    if (before.length) return before.map((one) => `after ${to} acts, gone on from ${from}: ${one}`);
-    read = writtenAndRead(read);
+    taken(plain, more);
+    const whole = settled(plain, { unknown: throwing });
+    const kept = standingAfter(hands, files, more, next ?? undefined);
+    past.keep(kept);
+    const read = readFiles(whole.first);
     const { found } = differences(read, plain);
     if (found.length) return found.map((one) => `read back after ${to} acts: ${one}`);
+    if (otherFiles(kept.standing.shared, whole.standing.shared).length || otherFiles(kept.standing.own, whole.standing.own).length) {
+      const [got, want] = [kept, whole].map(({ standing }) => readFiles(standing));
+      const apart = differences(got, want).found;
+      if (apart.length) return apart.map((one) => `after ${to} acts, gone on from ${from}: ${one}`);
+    }
+    files = kept.standing;
+    next = whole.gone || whole.standing !== whole.first ? null : read;
     from = to;
   }
   return [];

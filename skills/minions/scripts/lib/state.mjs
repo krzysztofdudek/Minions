@@ -1920,7 +1920,7 @@ export class Board {
 
   // a doubt the lead settled by asking the owner hands it on to the owner's question, and an answer that points at another question to that one
   doubtQuestion(x) {
-    const asked = x.outcome?.question ? this.questions.get(x.outcome.question) : null;
+    const asked = x.outcome?.question ? this.questions.get(x.outcome.question) ?? x.outcome.gone ?? null : null;
     return (asked?.answer?.points && this.questions.get(asked.answer.points)) || asked;
   }
 
@@ -2186,7 +2186,13 @@ export class Board {
 
   // a proposal about a rule that has ended since: it can only be dropped
   overtaken(ch) {
-    return !ch.travels && ch.what === 'rule' && !ch.applied && !ch.dropped && (ch.rules ?? []).some((id) => this.decisions.get(id) && !this.decisionInForce(this.decisions.get(id)));
+    return !ch.travels && ch.what === 'rule' && !ch.applied && !ch.dropped && (ch.rules ?? []).some((id) => !this.ruleStands(id));
+  }
+
+  // a rule that is not on the board has ended: nothing takes one off for another reason
+  ruleStands(id) {
+    const d = this.decisions.get(id);
+    return !!d && this.decisionInForce(d);
   }
 
   pendingChanges(on = null) {
@@ -2611,6 +2617,12 @@ export class Board {
     if (!how.every(Boolean) || !asked.tags.every((t) => this.tagTickedAfter(t, q.n))) return null;
     const why = [...cards.map((c, i) => `card ${c.no} was ${how[i]}`), ...asked.tags.map((t) => `the tag ${t} was ticked`)].join(' and ');
     return { why: `${why} after the question was asked`, final: true };
+  }
+
+  // what a question names, with each reach of several kinds as its grounds: whoever takes a question off the record asks what is still open of it
+  namedBy(q) {
+    const { cards, refs, tags, meets } = about.aboutOf(this, q);
+    return { cards, refs, tags, meets: [...meets].map((d) => this.clauses(d)) };
   }
 
   allFinished(cards) {
