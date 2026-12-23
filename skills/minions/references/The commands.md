@@ -245,7 +245,8 @@ minions add -
 - `--priority <n>`: a whole number from 1. The card starts before every card without a priority, and before the cards of a larger number, and it joins the back of the cards that share its number (`move --priority`). A requirement, or a card filed done, takes none.
 - `--window <from>-<to>`: two times of the day, such as `23:00-07:00`, in the local time of the machine whose engine runs the board; the first is inside, the second outside, and a first time later than the second crosses midnight. Work on the card starts only inside it: the engine dispatches it, starts a worker on its batch that came back and a reviewer on it only then, and passes it over meanwhile; an agent already at work goes on. A card with a window never shares a batch with a card of another window or of none. `next` and `show` say when it opens. `dispatch` by hand goes past it and says so. Two equal times are refused, and a requirement or a card filed done takes none. It needs no words of his. The bulk form takes the key `window`.
 - `--done [--note "…"]`: files the card as already done, a register entry; `--note` says why. Only his words close an owner's own task.
-- `--again`: files the card even when its title is on the board already.
+- `--again`: files the card even when the board has it already. Without it, a card that names a criterion an unfinished card (neither done nor dropped) already names is refused, and so is a card with words of its own whose title an unfinished card has; the refusal names that card and prints the command that adds to it.
+- A card names at most two criteria, across all the requirements it names. `add` and `edit --under` refuse more; split the work into cards by criteria.
 - `--file <path>` or `-`: bulk. The input is a JSON array of cards, or `{ "defaults": {…}, "cards": [...] }`, with the flag names as keys; `-` reads standard input. One call files all or none and prints one line for each card.
 
 #### `edit`
