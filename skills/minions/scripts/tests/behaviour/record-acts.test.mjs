@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LONGEST_ACT, act } from '../../lib/record/use-cases/act.mjs';
 import { memoryRecord } from '../sim/record/store.mjs';
-import { cardFile, fileCard } from '../Record acts.mjs';
+import { cardFile, deedOf, fileCard, questionFile } from '../Record acts.mjs';
 
 const OLD = { lock: 10_000, write: 600_000 };
 
@@ -93,4 +93,33 @@ test('act: an act that does not fit the state writes nothing and says why, also 
   const { tip } = record.open().read();
   assert.deepEqual(act(handsOn(record), take('Iga')), { refused: 'card 1 is held by Olek', tries: 1 });
   assert.equal(record.open().read().tip, tip);
+});
+
+const answered = (record) => {
+  const store = record.open();
+  return { open: [...store.read().files.keys()].includes(questionFile(1)), last: store.versions(questionFile(1)).find((one) => one.text !== null)?.text };
+};
+const asked = (record) => act(handsOn(record), () => ({ changes: new Map([[questionFile(1), '"which?"']]), lines: [{ id: 'asks', person: 'Iga', machine: 'attic', at: '2031-03-10T09:00:00.000Z', act: 'asks', words: null }] }));
+const close = (person) => deedOf({ do: 'close', no: 1, words: `says ${person}` }, person).decide;
+
+test('act: an act of two writes stands as two, each with a line of its own that says it belongs to the act, and the history holds what the first wrote', () => {
+  const { record, hands } = given();
+  asked(record);
+  act(hands, close('Iga'));
+  assert.deepEqual(answered(record), { open: false, last: JSON.stringify({ no: 1, words: 'says Iga', by: 'Iga' }) });
+  const lines = record.open().lines().slice(1);
+  assert.deepEqual(lines.map(({ act: did, second }) => [did, second]), [['closes 1', undefined], ['finishes the act before: closes 1', true]]);
+  assert.equal(lines[0].id, lines[1].id);
+  assert.notEqual(lines[0].tip, lines[1].tip);
+});
+
+test('act: when another writes while an act of two writes is made, both are worked out again on the newest state, or both are refused with what the act says', () => {
+  const elsewhere = given({ inside: (its) => act(handsOn(its), fileCard('theirs', 'Olek')) });
+  asked(elsewhere.record);
+  assert.equal(act(elsewhere.hands, close('Iga')).tries, 2);
+  assert.deepEqual(elsewhere.record.open().lines().map(({ act: did }) => did), ['asks', 'files 1', 'closes 1', 'finishes the act before: closes 1']);
+  const same = given({ inside: (its) => act(handsOn(its), close('Olek')) });
+  asked(same.record);
+  assert.deepEqual(act(same.hands, close('Iga')), { refused: 'question 1 is closed', tries: 2 });
+  assert.equal(same.record.open().lines().length, 3);
 });
