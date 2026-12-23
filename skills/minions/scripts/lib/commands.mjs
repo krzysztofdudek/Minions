@@ -174,7 +174,7 @@ export const FORMS = {
   add: [[CARD_FIELDS, not(listed), 'a card given on the command line: a list carries each card\'s own'], ['note', (a) => listed(a) || a.has('done'), '--done']],
   tag: [
     ['title c parent unparent close reopen park unpark why window', not(none), 'one tag, named first'],
-    ['title c parent unparent close reopen park unpark why', not(flag('window')), 'a call that sets no window'],
+    ['why', not(flag('window')), 'a call that sets no window'],
     ['title c', noChange(TAG_CHANGES), 'declaring a tag, not closing, reopening or parking it'],
     ['why', (a) => a.bool('park') && noChange(['close', 'reopen'])(a), '--park'],
     ...TAG_CHANGES.map((f, i) => [f, noChange(TAG_CHANGES.slice(0, i)), 'one change of a tag at a time']),
@@ -200,7 +200,7 @@ export const FORMS = {
     ['words', not((a) => none(a) || ['list', 'show'].includes(a.pos[0])), 'a call that changes a change']],
   requirements: [['dry', (a) => a.pos[0] !== 'export', 'requirements import'],
     ...LISTS.map((f, i) => [f, (a) => !['export', 'import'].includes(a.pos[0]) && noChange(LISTS.slice(0, i))(a), 'one list of requirements at a time'])],
-  source: [['day', flag('file'), 'a copy of a source, given with --file'], ['day under overrides', not(first('words')), 'a source named by its reference']],
+  source: [['day', flag('file'), 'a copy of a source, given with --file'], ['under overrides', not(first('words')), 'a source named by its reference']],
   outside: [['why on', first('cut'), 'outside cut']],
   carry: [['carrier progress', not(flag('off')), 'showing a card carried'], ['why', flag('off'), '--off']],
   duty: [['place to', first('add', 'edit'), 'duty add and duty edit'], ['note where at', first('done'), 'duty done'], ['why', first('skip'), 'duty skip'], ['read', first('skip', 'agree'), 'duty skip and duty agree']],

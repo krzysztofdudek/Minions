@@ -77,7 +77,7 @@ test('An option a command does not use is refused, and the refusal names it; no 
     [['add', '--file', 'x.json', '--plain', 'p'], 'plain'],
     [['add', 'a note', '--note', 'n'], 'note'],
     [['tag', '--title', 't'], 'title'],
-    [['tag', 'x', '--window', '2026-01-01-2026-02-01', '--title', 't'], 'title'],
+    [['tag', 'x', '--window', '07:00-09:00', '--why', 'w'], 'why'],
     [['tag', 'x', '--close', '--why', 'w'], 'why'],
     [['edit', String(leaf), '--onto', 'C1'], 'onto'],
     [['drop', String(leaf), '--why', 'w', '--plain', 'p'], 'plain'],

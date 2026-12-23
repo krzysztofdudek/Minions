@@ -1514,7 +1514,8 @@ function editCard(ctx, card) {
       `do: give the whole list under --replace-c, repeating the flag for each criterion: ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)}`);
   }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
-  if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
+  // one empty --replace-c and nothing else is no criterion but the call that takes every criterion off
+  if (a.has('replace-c')) set.criteria = a.all('replace-c').length === 1 && a.get('replace-c') === '' ? [] : parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
   if (a.has('add-c')) {
     const base = set.criteria ?? card.criteria;
     const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !base.some((old) => sameCriterion(old, c)));
@@ -1996,7 +1997,6 @@ export function cmdAccept(ctx) {
   const intake = ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else {
-    refuseDropped(ctx, ['note'], "the lead's intake of an idea about work the owner commissioned");
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
@@ -2022,6 +2022,7 @@ export function cmdAccept(ctx) {
   const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
+  if (!intake) refuseDropped(ctx, ['note'], "the lead's intake of an idea about work the owner commissioned");
   // the act records what it judged, so the board reads the record from here on
   ctx.ahead = null;
   ctx.append([

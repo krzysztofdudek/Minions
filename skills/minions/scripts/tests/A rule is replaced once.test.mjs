@@ -90,6 +90,6 @@ test('a replacement that has run out with its tag is not named as the rule that 
   board(e);
   e.ok(['tag', 'spring', '--title', 'Spring', '--words', 'w']);
   e.ok(['decide', 'round once per line', '--scope', 'worker', '--replaces', 'D1', '--until', 'tag:spring', '--words', 'tak']);
-  e.ok(['tag', 'spring', '--close', '--why', 'over', '--words', 'koniec']);
+  e.ok(['tag', 'spring', '--close', '--words', 'koniec']);
   refused(e, ['decide', 'round at the end', '--scope', 'worker', '--replaces', 'D1', '--words', 'tak'], /nothing holds in its place, since D2, which replaced it, by the owner \("tak"\), has run out; nothing is recorded/);
 }));
