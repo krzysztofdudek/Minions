@@ -4091,19 +4091,6 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at };
   },
-  // a place set by hand holds over the decision model's
-  'card.home'(b, e) {
-    const c = b.cards.get(e.card);
-    if (!c || (!e.hand && c.home?.hand)) return;
-    c.home = { req: e.home ?? null, hand: !!e.hand, p: Number.isFinite(e.p) ? e.p : null, by: e.by, n: e.n, at: e.at };
-    // a requirement a hand placed under another hangs there by that link, as a requirement hangs by what it came from: records older tools wrote
-    const to = e.hand && e.home ? b.cards.get(e.home) : null;
-    if (c.kind === 'requirement' && to?.kind === 'requirement' && to.id !== c.id && !c.from_cards.includes(to.id)) {
-      c.from_cards = [...c.from_cards, to.id];
-      b.treeMoved();
-      c.linked = { ...(c.linked ?? {}), [to.id]: { by: e.by, n: e.n, at: e.at, home: true } };
-    }
-  },
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
