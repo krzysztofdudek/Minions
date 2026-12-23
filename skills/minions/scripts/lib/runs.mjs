@@ -963,24 +963,7 @@ function fileFlaky(ctx, check, ev) {
   return `filed card ${c.no}: ${title}`;
 }
 
-function removeOldStartFiles(dir, pattern, keep = new Set()) {
-  let names;
-  try { names = fs.readdirSync(dir); } catch { return; }
-  for (const name of names) {
-    if (!pattern.test(name) || keep.has(name)) continue;
-    const file = path.join(dir, name);
-    if (!readJson(file, null)?.env) continue;
-    try { fs.rmSync(file, { force: true }); } catch {}
-  }
-}
-
-function runningAgentFiles(b, writer) {
-  const running = [...b.agents.values()].filter((a) => a.state === 'running' && splitId(a.id)[0] === writer && pidAlive(a.pid));
-  return new Set(running.map((a) => `A${a.first}.json`));
-}
-
 export function reconcileRuns(ctx) {
-  removeOldStartFiles(ctx.local('runs'), /^(R[a-z0-9-]+|\.x-[a-z0-9]+)\.json$/);
   let b;
   try {
     b = ctx.board();
@@ -989,7 +972,6 @@ export function reconcileRuns(ctx) {
   }
   sweepLogs(ctx.root, b);
   const writer = writerId(ctx.root);
-  removeOldStartFiles(ctx.local('agents'), /^A[a-z0-9-]+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());
