@@ -36,7 +36,7 @@ import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
@@ -103,11 +103,16 @@ export function cmdInit(ctx) {
   ctx.root = root;
   writerId(root);
   const loop = randomBase36(6);
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }, { do: 'trace', state: 'start' }];
+  // a board at the top of a repository works on that repository; anywhere else the owner names the product himself
+  const product = top && samePath(root, top) ? repoNameOf(top) : null;
+  if (product) writeJson(ctx.local('repos.json'), { [product]: top });
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
+  if (product) evs.push({ do: 'config', key: 'product', value: product });
   if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
   for (const [key, value] of Object.entries(ready ?? {})) evs.push({ do: 'config', key, value });
+  evs.push({ do: 'trace', state: 'start' });
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const thread = ctx.env.T3CODE_THREAD_ID || null;
@@ -116,7 +121,9 @@ export function cmdInit(ctx) {
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
-  ctx.out(`this board traces its work from now: no task or idea enters Ready without an agreed requirement behind it, and it has no requirement tree yet; a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`);
+  if (!product) ctx.out(`${NO_PRODUCT}: a card is filed with words of its own and finished by its report; to change a product, name its repository: ${ctx.cmd('repo add <name> <its folder>')}, then ${nameProduct(ctx)}`);
+  else ctx.out(`product ${product}: the repository this board lies in, ${top}`);
+  if (product) ctx.out(`this board traces its work from now: no task or idea enters Ready without an agreed requirement behind it, and it has no requirement tree yet; a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`);
   ctx.out(thread ? `lead thread: ${thread}, the T3 thread of this session, which leads the board: the hub sends it each event of the watch, what waits for the lead among them` : `no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own (${ctx.cmd('watch thread here')})`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
@@ -127,7 +134,7 @@ export function cmdInit(ctx) {
   if (!shared) ctx.out(localText(ctx));
   if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>" --words "<the owner\'s exact words>")`);
-  ctx.next(ctx.cmd('add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"'));
+  ctx.next(ctx.cmd(product ? 'add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"' : 'add "<title>" --c "<criterion>" --plain "…"'));
 }
 
 export function setConfig(ctx, key, raw, extra = {}) {
@@ -139,6 +146,7 @@ export function setConfig(ctx, key, raw, extra = {}) {
   if (signed) ctx.requireOwner('setting', `setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
   ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
+  if (key === 'product' && p.value && !ctx.repoDir(p.value, { quiet: true })) ctx.out(`no folder of ${p.value} is recorded on this machine, so none of its cards is worked here: ${ctx.cmd(`repo add ${p.value} <its folder>`)}`);
   if (signed) sayRule(ctx, ctx.args.get('words'));
   return written;
 }
@@ -341,7 +349,7 @@ export function cmdRepo(ctx) {
   writeJson(file, repos);
   const b = ctx.board();
   const by = b.config.mergeBy(name);
-  ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
+  ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (${b.config.mergeByKey(name)}; the owner's words change it)`);
   const branch = b.branchOf(name);
   if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch> --words "<the owner's exact words>"`)}`);
 }
@@ -734,9 +742,10 @@ export function missingText(ctx, card) {
   for (const it of st.items) {
     if (it.ok) continue;
     if (it.type === 'probe') parts.push(`probe P${it.probe.no} not green`);
+    else if (it.type === 'look') parts.push('someone who is not its author looks at what it shows');
+    else if (it.type === 'close') parts.push(`the lead closes it (${ctx.cmd(`done ${card.no} --note "…"`)})`);
     else if (it.c.by === 'run' && it.detail?.named) parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a run of ${it.detail.named.check} that lists ${it.detail.named.every ? 'every item of its scope' : quotedNames(it.detail.named.tests)} as passed`);
     else if (it.c.by === 'run') parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a green run${it.detail?.check ? ` of ${it.detail.check}` : ': no landing check'}`);
-    else if (it.type === 'look') parts.push('someone who is not its author looks at what it shows');
     else if (it.c.by === 'see') parts.push('[see] needs someone else to look');
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
@@ -1036,7 +1045,7 @@ export function joinRemarks(ctx, cards) {
     const c = b.cards.get(c0.id);
     const batch = c?.remark ? b.batches.get(c.remark.batch) : null;
     if (!batch || !c.accepted || b.column(c) !== 'ready' || !b.isOpenBatch(batch) || batch.here || b.orphanOf(batch) || !b.deliversPr(batch.repo ?? null)) continue;
-    if ((c.repo ?? null) !== (batch.repo ?? null)) continue;
+    if (!b.sameRepo(c.repo, batch.repo)) continue;
     ctx.append([{ do: 'batch.join', batch: batch.id, cards: [c.id] }]);
     lines.push(`card ${c.no} joins B${batch.no}${batch.pr ? `, in its pull request ${batch.pr.url}` : ''}: it came from the remark ${c.remark.url}; its worker commits the fix and reports again`);
   }
@@ -1171,7 +1180,10 @@ function underAddLine(b, card, under) {
 export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no lead or engine takes it into work: only his words, or a rule of his own words that selects it';
 
 export function cmdAdd(ctx) {
-  return addCards(ctx, takeBrings);
+  return addCards(ctx, (...given) => {
+    filesMatters(...given);
+    takeBrings(...given);
+  });
 }
 
 // what the tool files for itself goes in here, with the words it writes for it
@@ -1188,7 +1200,7 @@ export function addCards(ctx, shape = () => {}) {
       linkFix: listLinkFix(ctx, `card ${i + 1} of the list`),
     }));
   } else {
-    if (!a.pos[0] && !a.has('under')) throw new UsageError(doorOn(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', doorOn(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
+    if (!a.pos[0] && !a.has('under')) throw new UsageError(namesRequirements(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', namesRequirements(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
@@ -1308,9 +1320,9 @@ function editNeedsOwner(b, card, set) {
   if (set.brings) return `changing what card ${card.no} brings the code to`;
   if (set.class && CLASSES.indexOf(set.class) < CLASSES.indexOf(card.class)) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
+  if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) return `changing where the result of card ${card.no} goes`;
   if ('needs' in set && JSON.stringify([...(set.needs ?? [])].sort()) !== JSON.stringify([...(card.needs ?? [])].sort())) return `changing what card ${card.no} needs`;
-  if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if (set.criteria) {
     if (set.criteria.length < card.criteria.length) return `removing a criterion of card ${card.no}`;
     for (let i = 0; i < card.criteria.length; i++) {
@@ -1555,6 +1567,7 @@ function editCard(ctx, card) {
     throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
   if ('for' in set && card.for === 'owner' && set.for == null && !ctx.isOwner) refuseHandBack(ctx, card);
+  keepsMatter(ctx, card, set);
   const owners = editNeedsOwner(b, card, set);
   if (set.tags) refuseNewTag(ctx, set.tags);
   if (set.tags) refuseClosedTags(ctx, set.tags.filter((t) => !card.tags.includes(t)));
@@ -1919,7 +1932,7 @@ function redAtTip(ctx, card) {
   const tip = dir ? revParse(dir, `refs/heads/${b.branchOf(repo)}`) : null;
   if (!tip) return false;
   return named.some((n) => {
-    const run = b.runsOfCheck(n.check).filter((r) => b.outcomeRun(r, n.check) && speaksFor(r, n) && b.onTarget(r) && r.commit === tip && (r.repo ?? null) === repo).pop();
+    const run = b.runsOfCheck(n.check).filter((r) => b.outcomeRun(r, n.check) && speaksFor(r, n) && b.onTarget(r) && r.commit === tip && b.sameRepo(r.repo, repo)).pop();
     return !!run && namedVerdict(outcomesFor(run, n)) === 'red';
   });
 }
@@ -2573,7 +2586,7 @@ export function heldUnder(ctx, ids, why) {
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
   for (const x of batches) {
-    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.cmd(`${doorOn(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from B${x.no}`)})`);
+    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.cmd(`${namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from B${x.no}`)})`);
     else if (x.state === 'open' || x.state === 'reported') {
       const at = standsAt(x);
       events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
@@ -2998,7 +3011,7 @@ function settlePick(ctx, q, raw) {
 
 function againstLines(ctx, q, against, held) {
   const b = ctx.board();
-  const file = doorOn(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect';
+  const file = namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect';
   const [since] = against.map((w) => b.originOf(w.question).at).sort();
   ctx.out(`the default was in force since ${since}: file what must be undone (${ctx.cmd(`${file} --from Q${q.no}`)})`);
   held.lines.forEach((l) => ctx.out(l));
@@ -3150,6 +3163,7 @@ export function cmdDone(ctx) {
     if (b.inOpenBatch(c) && workGone(ctx, b.batchOf(c))) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, which can no longer report it: ${workGoneText(b.batchOf(c))}; cancel the batch, and its cards go back to Ready, where this one can be done`, workGoneMove(ctx, b.batchOf(c)));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner('tick', `closing card ${c.no}, the owner's own task`);
+    if (b.closedByLead(c)) ctx.requireConsole(`closing card ${c.no}, a matter with no criterion`);
     refuseUnsent(ctx, c);
     if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));

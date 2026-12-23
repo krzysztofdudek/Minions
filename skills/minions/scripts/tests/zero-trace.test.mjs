@@ -228,7 +228,7 @@ test('a shared board does not sync its record through a repository it works on, 
   e.ok(['repo', 'add', 'code', e.dir]);
   const r = e.run(['sync']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /the record is not synced: it sits in .*, the repository code the board works on, and a repository the board works on never carries its record/);
+  assert.match(r.all, /the record is not synced: it sits in .*, the repository repo the board works on, and a repository the board works on never carries its record/);
   assert.match(r.all, /^do: start the shared board in a folder of a repository the board does not work on, such as a workspace/m);
   assert.equal(git(e.dir, 'for-each-ref', 'refs/minions-record'), '');
 }));

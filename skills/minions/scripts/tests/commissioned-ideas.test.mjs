@@ -41,7 +41,7 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.equal(e.json(['show', '6']).column, 'ideas');
 }));
 
-test('a task caused by work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ git: false, traces: true }, (e) => {
+test('a task caused by work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ traces: true }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
   e.ok(['add', 'the first card works', '--kind', 'requirement', '--from', '1', '--plain', 'The first card works.', '--c', '[see] it works', '--words', 'w']);

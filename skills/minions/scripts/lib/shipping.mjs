@@ -19,7 +19,7 @@ const workN = (c) => c.landed?.n ?? c.done?.n ?? 0;
 // the last release of a repository, other than the version written again
 function lastRelease(b, repo = null, version = null) {
   let last = null;
-  for (const r of b.releases.values()) if ((r.repo ?? null) === (repo ?? null) && r.version !== version && (!last || r.n > last.n)) last = r;
+  for (const r of b.releases.values()) if (b.sameRepo(r.repo, repo) && r.version !== version && (!last || r.n > last.n)) last = r;
   return last;
 }
 
@@ -70,7 +70,7 @@ function tagMoment(b, events, dir, repo, tag) {
   let inTag = 0;
   let outside = Infinity;
   for (const x of b.batches.values()) {
-    if (!x.landed?.commit || x.reverted || (x.repo ?? null) !== (repo ?? null)) continue;
+    if (!x.landed?.commit || x.reverted || !b.sameRepo(x.repo, repo)) continue;
     if (held.has(x.landed.commit)) inTag = Math.max(inTag, x.landed.n);
     else outside = Math.min(outside, x.landed.n);
   }
@@ -83,7 +83,7 @@ export function lastVersion(b, events, { repo = null, version = null, dir = null
   const below = (v) => !version || olderVersion(v, version);
   let recorded = null;
   for (const r of b.releases.values()) {
-    if ((r.repo ?? null) !== (repo ?? null) || !below(r.version)) continue;
+    if (!b.sameRepo(r.repo, repo) || !below(r.version)) continue;
     if (!recorded || !olderVersion(r.version, recorded.version)) recorded = r;
   }
   const listed = dir ? git(dir, ['for-each-ref', '--format=%(refname:short) %(creatordate:unix)', 'refs/tags'], { allowFail: true }) : null;
@@ -383,7 +383,7 @@ export function formLeftOut(b, events, opts = {}) {
 function allLeafEntries(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
   const past = since ? boardAt(b, events, since) : null;
-  const here = (c) => (c.repo ?? null) === (repo ?? null);
+  const here = (c) => b.sameRepo(c.repo, repo);
   const inForce = inForceTest(b);
   const served = servedBy(b);
   const pastInForce = past && inForceTest(past);
@@ -436,7 +436,7 @@ export function firstWorked(b, events) {
     const past = boardAt(b, events, release.n);
     const inForce = inForceTest(past);
     const served = servedBy(past);
-    const ofRelease = (c) => (c.repo ?? null) === (release.repo ?? null);
+    const ofRelease = (c) => b.sameRepo(c.repo, release.repo);
     for (const r of past.cards.values()) {
       if (out.has(r.id) || productText(past, r, inForce, served) == null) continue;
       const built = served(r).filter((c) => c.mark !== 'dropped' && workIn(c));
@@ -449,7 +449,7 @@ export function firstWorked(b, events) {
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(compareNos);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && b.sameRepo(c.repo, repo)).sort(compareNos);
 }
 
 export function entryText(x) {

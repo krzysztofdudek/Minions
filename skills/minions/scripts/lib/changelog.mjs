@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { topLevel } from './git.mjs';
+import { commonDir, topLevel } from './git.mjs';
 import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
@@ -156,7 +156,7 @@ export function changelogUndo(batch, target) {
 
 function releaseWaits(b, repo) {
   return [...b.cards.values()]
-    .filter((c) => (c.repo ?? null) === (repo ?? null))
+    .filter((c) => b.sameRepo(c.repo, repo))
     .map((card) => ({ card, probes: b.waitsForRelease(card) }))
     .filter((w) => w.probes)
     .sort((x, y) => compareNos(x.card, y.card));
@@ -184,6 +184,13 @@ function waitLines(ctx, waits) {
   ];
 }
 
+// a version is written in the checkout the call is made from when that is one of the repository's, as a batch's is, and in the repository's own folder from anywhere else
+function checkoutHere(ctx, repo) {
+  const here = topLevel(ctx.cwd);
+  const dir = ctx.repoDir(repo, { quiet: true });
+  return here && (!dir || commonDir(here) === commonDir(dir)) ? here : dir;
+}
+
 export function cmdRelease(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -191,12 +198,13 @@ export function cmdRelease(ctx) {
   if (!isVersion(version)) throw new UsageError('release needs the version, such as 0.3.0', ctx.cmd('release <version> [--date <yyyy-mm-dd>]'));
   const date = a.has('date') ? String(a.get('date')) : today();
   if (!DAY.test(date)) throw new UsageError('--date is yyyy-mm-dd', ctx.retry('--date <yyyy-mm-dd>', { drop: ['date'] }));
-  const repo = a.get('repo') || null;
+  const given = a.get('repo') || null;
+  const repo = given ?? b.product;
   const write = a.bool('write');
   if (write) ctx.requireOwner('release', `writing version ${version} into ${CHANGELOG}`);
   const batch = a.has('batch') ? ctx.resolve(a.get('batch'), ['batch']) : ctx.batchHere();
   if (a.has('batch') && (!b.isOpenBatch(batch) || !batch.worktree)) throw new Refusal(`B${batch.no} has no open checkout to write ${CHANGELOG} in; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
-  const top = a.has('batch') ? batch.worktree : repo ? ctx.repoDir(repo) : (topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true }));
+  const top = a.has('batch') ? batch.worktree : given ? ctx.repoDir(repo) : checkoutHere(ctx, repo);
   if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -210,7 +218,7 @@ export function cmdRelease(ctx) {
   const ending = b.rulesEndingWith(closes);
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
-  const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
+  const findings = b.findingsWaiting().filter((c) => b.sameRepo(c.repo, repo));
   const described = releaseDescription(b, { repo, top });
   const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {
@@ -238,7 +246,7 @@ export function cmdRelease(ctx) {
   for (const line of waitLines(ctx, waits)) ctx.out(line);
   for (const line of findingLines(ctx, findings)) ctx.out(line);
   for (const line of descriptionLines(ctx, described, { write })) ctx.out(line);
-  const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
+  const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${ctx.board().otherRepo(repo) ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
     for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : probeNotRun(x.run) ? 'not run' : 'RED'} (R${x.run.no})`);
