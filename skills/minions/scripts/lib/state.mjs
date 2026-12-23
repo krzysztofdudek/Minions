@@ -2211,9 +2211,11 @@ export class Board {
     return { boundaries: this.widestFirst(list.filter((d) => d.boundary), cards), rules: this.widestFirst(list.filter((d) => !d.boundary), cards) };
   }
 
-  // the rules a worker's brief would print for these cards
+  // the rules a worker's brief would print for these cards, asked the same way while the record is read and afterwards:
+  // a rule that ends by a card asks whether that card is done, which a replay otherwise answers from less
   briefRules(cards, at) {
-    return this.rulesNear('worker', cards).filter((d) => this.decisionInForce(d, at) && this.reaches(d, 'worker', cards)).map((d) => d.id);
+    const ask = () => this.rulesNear('worker', cards).filter((d) => this.decisionInForce(d, at) && this.reaches(d, 'worker', cards)).map((d) => d.id);
+    return this.folding ? this.settled(ask) : ask();
   }
 
   // the agreed text of each criterion of a requirement a card names

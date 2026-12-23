@@ -14,12 +14,24 @@ import { NEWS_WAIT } from '../../lib/news.mjs';
 //   that touches its files
 //   an edit of the criteria or why of the card   owner or lead     no                 yes                   no
 //   an edit of the area or a tag of the card     anyone            no                 no                    no
+//   that brings no rule
+//   a tag on the card that brings a rule         anyone            no                 yes                   no
 //   an agreed text of a criterion it names       owner             no                 yes                   no
 //   another criterion of that requirement        owner             no                 no                    no
 //   a change of a requirement still on its way   lead              no                 no                    no
 //   a rule that starts to reach it               owner             no                 yes                   no
 //   a rule that stops reaching it                owner             no                 yes                   no
 //   an edit by the engine, a sift or a run       the tool          no                 no                    no
+//
+// The engine puts a tag only on a card it files and on a finding it takes out of Ideas, never on a card in work; a tag on a card in work that brings a
+// rule is something new whoever puts it, since the next brief holds the rule.
+//
+// A rule that holds until a card is done, by where that card stands; further rounds with nothing new start nobody:
+//
+//   the card it ends by                          the rule          recorded after the last start                 the card becomes done
+//   open                                         holds             something new, once                           the rule ends: something new
+//   landed, waiting for a look                   holds             something new, once                           the rule ends: something new
+//   done                                         does not hold     nothing new                                   -
 //
 // A batch is asked about the cards it holds now, so for texts and rules alike:
 //
@@ -36,20 +48,27 @@ async function round(e) {
 
 const RED = "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work-B1.txt') ? 1 : 0);\n";
 
-const waits = (e) => coming(e).filter(([, l]) => l === 'B1').map(([, , w]) => w);
+const waits = (e, label = 'B1') => coming(e).filter(([, l]) => l === label).map(([, , w]) => w);
 const ruleNo = (out) => out.match(/\bD(\d+)\b/)[1];
 
 async function comesBack(e) {
   await round(e);
   await round(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
-  assert.deepEqual(waits(e), [NEWS_WAIT]);
+  await quiet(e, 'the first start');
 }
 
 async function startsAgain(e, what) {
   assert.deepEqual(waits(e), [null], `${what} is something new`);
   assert.match(await round(e), /started on B1/, what);
   await round(e);
+  await quiet(e, `the start for ${what}`);
+}
+
+// further rounds with nothing new start nobody
+async function quiet(e, after, label = 'B1') {
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(await round(e), new RegExp(`started on ${label}\\b`), `round ${i + 1} after ${after}`);
+  assert.deepEqual(waits(e, label), [NEWS_WAIT], `after ${after}`);
 }
 
 function stays(e, what) {
@@ -68,6 +87,15 @@ test('The engine starts no worker on a batch that came back or stopped, and open
   const leaf = e.leaf('pages', ['[see] it loads', '[see] it prints']);
   e.ok(['add', '--under', `${leaf}.1`, '--tag', 'feature:work', '--words', 'do it']);
   await comesBack(e);
+
+  const no = e.json(['show', 'B1']).cards[0];
+  e.ok(['edit', String(no), '--tag', 'feature:work', '--tag', 'feature:other']);
+  stays(e, 'a tag that brings no rule');
+  e.ok(['edit', String(no), '--tag', 'feature:work']);
+  e.ok(['tag', 'feature:extra', '--title', 'Extra', '--words', 'extra']);
+  e.ok(['decide', 'Extra care.', '--scope', 'tag:feature:extra', '--words', 'care']);
+  e.ok(['edit', String(no), '--tag', 'feature:work', '--tag', 'feature:extra']);
+  await startsAgain(e, 'a tag that brings a rule');
 
   e.ok(['decide', 'Write short names.', '--scope', 'tag:feature:other', '--words', 'short names there']);
   stays(e, 'a rule on another tag');
@@ -135,4 +163,38 @@ test('a returned batch is asked about the agreed texts and the rules of the card
     happen('held');
     await startsAgain(e, `${what} on a card held`);
   }
+}));
+
+test('a rule that holds until a card is done starts returned work once when it comes and once when that card is done, and nothing while the card is open or waits for a look', withEnv({}, async (e) => {
+  e.board('the goal', ['--local', '--check', `fast=${script(e, 'red.mjs', RED.replace('work-B1', 'work-B2'))}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', WORKER), '--words', 'use the script']);
+  e.ok(['set', 'attempts', '20', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  const card = (name, ...flags) => e.ok(['add', '--under', `${e.leaf(name, `[see] ${name} loads`)}.1`, ...flags, '--words', 'do it']).match(/^(\d+) /m)[1];
+  const landed = card('first', '--tag', 'feature:work', '--area', 'a');
+  await round(e);
+  await round(e);
+  assert.equal(e.thing(landed).column, 'checking', 'the first card landed and waits for a look');
+  const open = card('other', '--area', 'z');
+  card('second', '--tag', 'feature:work', '--area', 'b');
+  await round(e);
+  await round(e);
+  await quiet(e, 'the first start', 'B2');
+  const until = async (no, what) => {
+    e.ok(['decide', `Until ${what}.`, '--scope', 'tag:feature:work', '--until', no, '--words', 'w']);
+    assert.match(await round(e), /started on B2/, `a rule until ${what} is something new`);
+    await round(e);
+    await quiet(e, `a rule until ${what}`, 'B2');
+  };
+  await until(open, 'an open card');
+  await until(landed, 'a landed card');
+  e.ok(['see', landed, '--note', 'looked']);
+  assert.equal(e.thing(landed).column, 'done');
+  assert.match(await round(e), /started on B2/, 'the end of the rule is something new');
+  await round(e);
+  await quiet(e, 'the end of the rule', 'B2');
+  e.ok(['decide', 'Until what is done.', '--scope', 'tag:feature:work', '--until', landed, '--words', 'w']);
+  await quiet(e, 'a rule until a card that is done', 'B2');
 }));
