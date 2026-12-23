@@ -35,16 +35,14 @@ test("engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(owner, new RegExp(`^- V1 of B1 · cards ${no} · reviewer r1 · stalled: `, 'm'));
   const h = e.json(['health']).stalled;
   assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
-  const view = e.json(['board']);
-  assert.equal(view.board.engine.waitsOnOwner, 0);
+  const view = e.state();
   assert.deepEqual(view.waiting, []);
   assert.deepEqual(view.settle, []);
   assert.deepEqual(view.matters.map((x) => [x.kind, x.cards]), [['stalled', [no]]]);
   assert.equal(view.titles[no], view.columns.doing[0].cards[0].title);
   assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [no]));
   assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
-  assert.equal(view.roles.w1, 'worker');
-  assert.ok(view.feed.some((f) => /^worker A1 started on B1$/.test(f.text) && f.cards[0] === no));
+  assert.ok(view.record.some((x) => x.do === 'agent.start' && x.no === 1 && x.role === 'worker'));
   e.ok(['set', 'attempts', '3', '--words', 'one more try']);
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));
@@ -55,18 +53,18 @@ test('engine: a drift entry waits for the lead as a move of the console and goes
   tick(e);
   assert.equal(questions(e).length, 0);
   assert.equal(leadCalls(e).length, 0);
-  assert.match(e.ok(['next']), /V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" +→ minions drift V1 1 --left\|--card <n> --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/m);
+  assert.match(e.ok(['next']), /V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" +→ minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note "<why, one line>" {3}or {3}when he has said it stays: minions drift V1 1 --words "<his exact words>" --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/m);
   const [d] = watchEvents(libCtx(e)).filter((x) => x.event === 'decide');
   assert.match(d.line, /^drift · V1 saw work that went beyond what was asked \(V1 drift 1\)/);
 }));
 
 test('engine: the session settles a drift entry with drift, and the move leaves the console', withEnv({}, async (e) => {
   await drifts(e);
-  assert.match(e.run(['drift', 'V1', '1', '--note', 'nobody sees it']).err, /a drift entry is settled with one of --left, --card, --asked/);
-  assert.match(e.ok(['drift', 'V1', '1', '--left', '--note', 'nobody sees it']), /^V1 drift 1 settled: left as it is, recorded as D\d+ · nobody sees it$/m);
+  assert.match(e.run(['drift', 'V1', '1', '--note', 'nobody sees it']).err, /a drift entry is settled with one of --criterion, --card, --asked, --words/);
+  assert.match(e.ok(['drift', 'V1', '1', '--words', 'leave it', '--note', 'nobody sees it']), /^V1 drift 1 settled: kept by his words: "leave it" · nobody sees it$/m);
   assert.doesNotMatch(e.ok(['next']), /saw work that went beyond/);
-  assert.match(e.ok(['show', 'V1']), /^drift: A page changed: keep it\? → left as it is \(D\d+, V1 drift 1\): nobody sees it$/m);
-  assert.match(e.run(['drift', 'V1', '1', '--left', '--note', 'again']).err, /V1 drift 1 is settled already/);
+  assert.match(e.ok(['show', 'V1']), /^drift: A page changed: keep it\? → kept by his words: "leave it" \(V1 drift 1\): nobody sees it$/m);
+  assert.match(e.run(['drift', 'V1', '1', '--words', 'leave it', '--note', 'again']).err, /V1 drift 1 is settled already/);
   assert.equal(questions(e).length, 0);
   assert.equal(leadCalls(e).length, 0);
 }));
@@ -85,7 +83,7 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   assert.equal(leadCalls(e).length, 0);
   const next = e.ok(['next']);
   assert.match(next, new RegExp(`^\\d+\\. B1 came back for conflict markers in fixture\\.txt:1, fixture\\.txt:3, fixture\\.txt:5: settle it, or write it up for the owner → minions ask .* --blocks ${c1}$`, 'm'));
-  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
+  assert.deepEqual(e.state().waiting, []);
   e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
   assert.match(tick(e), /A2 worker w1 started on B1/);
   await settle(e);

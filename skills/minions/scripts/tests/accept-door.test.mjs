@@ -218,13 +218,11 @@ test('a board with no tree refuses nothing until the owner answers its first ite
   assert.deepEqual(item.say.map((x) => x.said), ['trace: start', 'trace: out']);
   assert.match(item.told.join(' '), /The work on this board cannot be traced to what the product promises: the board has no list of promises yet\. If you start one, it begins from the goal you gave the board: a shop that sells\./);
   assert.match(e.ok(['next']), /^this board's work cannot be traced: it has no requirement tree, so no card shows what the product promises it serves; nothing is held for it until the owner answers whether to start one from the goal \(.* trace start --words "<his exact words>"\) or to take the board out \(.* trace out --words "<his exact words>"\)$/m);
-  assert.match(e.json(['board']).trace.text, /^This board has no requirement tree, so its work cannot be traced to what the product promises\. It asks you whether to start one from its goal or to take the board out; until you answer, nothing is held for it\.$/);
 
   assert.notEqual(e.run(['trace', 'out']).code, 0, 'the answer is his');
   assert.match(owner(e, ['trace', 'out']), /^this board is out: its work is not traced to requirements, nothing is held for it, and it does not ask again/m);
   assert.equal(e.json(['owner']).trace, null);
   assert.match(e.ok(['next']), /^this board is out of the rule that work stands under a requirement: the owner took it out on \d{4}-\d{2}-\d{2} \("tak"\)/m);
-  assert.match(e.json(['board']).trace.text, /^You took this board out on \d{4}-\d{2}-\d{2}: its work is not traced to what the product promises\.$/);
   owner(e, ['add', 'another till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
   assert.equal(column(e, 3), 'ready', 'a board he took out stays out');
 }));

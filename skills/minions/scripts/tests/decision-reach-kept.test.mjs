@@ -27,7 +27,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.deepEqual(e.json(['owner']).decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
   assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\]: dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
-  assert.deepEqual(e.json(['board']).decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
+  assert.deepEqual(e.state().decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
   assert.match(e.ok(['brief', 'B1']), /D1 \(lead\) \[card 1\]: dates stay as written/);
   const refused = e.run(['overturn', 'D1', 'dates as ISO', '--by', 'agentA']);
@@ -41,26 +41,25 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(e.ok(['show', 'D1']), /^ended · [^\n]*\nended by the later decision "dates are written as ISO"$/m);
   assert.match(e.ok(['show', 'D3']), /^overturns the earlier decision "dates stay as written"$/m);
   assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\) \[card 1\]: dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
-  assert.deepEqual(e.json(['board']).decided, []);
+  assert.deepEqual(e.state().decided, []);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\) \[card 1\]: dates stay as written \(ended\)$/m);
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
   ruledByLead(e, 'one per line', ['area:d']);
-  assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
+  assert.deepEqual(e.state().decided.map((d) => d.label), ['D4']);
   e.ok(['overturn', 'D4', '--words', 'not that']);
   const d5 = e.events().find((x) => x.do === 'decision' && x.no === 5);
   assert.deepEqual([d5.no, d5.text, d5.words, d5.scope], [5, 'D4 no longer holds', 'not that', ['area:d']]);
   ruledByLead(e, 'two per line', ['area:d']);
-  assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
+  assert.deepEqual(e.state().decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));
 
 test("the board's state lists the rulings agents made, and counts none since the last visit", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   ruledByLead(e, 'keep it', ['card:1']);
-  const st = e.json(['board']);
+  const st = e.state();
   assert.equal(st.decided[0].label, 'D1');
-  assert.equal(st.since.decided, undefined);
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
@@ -92,10 +91,7 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   assert.doesNotMatch(yes, /built under/);
   commitFile(w1, 'a.txt', 'a\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 });
-  const st = e.json(['board']);
-  const rule = st.rules.find((d) => d.label === 'D1');
-  assert.equal(rule.now.batches, 2, 'D1 reaches the open B1 and B3');
-  assert.equal(rule.holds, 1, 'an overturn holds only B1: B3 is back already and B2 has landed');
+  const st = e.state();
   assert.equal(st.decided.find((d) => d.label === 'D1').holds, 1);
   const over = e.ok(['overturn', 'D1', 'workers use the new names', '--words', 'new names']);
   assert.match(over, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);

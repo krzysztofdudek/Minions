@@ -9,8 +9,8 @@ import { processCache, readJson, writeJson, sleepSync } from './util.mjs';
 import { localDir } from './store.mjs';
 import { realMs } from './clock.mjs';
 
-export const WORKFLOW = 'minions-agent';
-export const WAITER = '_t3-workflow';
+const WORKFLOW = 'minions-agent';
+const WAITER = '_t3-workflow';
 // no git ref starts with @, so this value of the workflow's ref stands for the project's own folder, with no worktree
 const ROOT_REF = '@root';
 
@@ -145,9 +145,9 @@ export function runThreadInfo(env, runId) {
 // T3 starts a process for every command it is asked, and each start costs most of its CPU in starting itself. The watchers of one
 // project therefore share one copy of T3's lists of runs and of threads, each taken again once it is --every seconds old: what watching
 // costs stays the same whatever the number of agents at work, and the list of threads, the costly one, is taken only while a thread lingers
-export const WATCH_SECS = 30;
+const WATCH_SECS = 30;
 // the longest a watcher sleeps between two looks at the copy: an end T3 shows is seen within a few seconds of the copy that holds it
-export const LOOK_SECS = 5;
+const LOOK_SECS = 5;
 // a copy being taken is read as it stands by the other watchers; a taking older than this was left by a watcher that was killed
 const TAKE_SECS = 20;
 // a copy nobody wrote for this long was left by watchers that were all killed
@@ -157,7 +157,7 @@ const WATCH_FOLDER = 't3-watch';
 const REAL_CLOCK = { now: () => realMs(), sleep: (ms) => sleepSync(ms) };
 
 // the folder of the copies, in the board's folder of local records
-export function watchFolder(root) {
+function watchFolder(root) {
   return localDir(root, WATCH_FOLDER);
 }
 

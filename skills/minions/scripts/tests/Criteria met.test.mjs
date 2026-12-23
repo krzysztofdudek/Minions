@@ -92,7 +92,7 @@ test('a requirement is delivered by the landing whose check proves the last of i
   }
   assert.equal(column(e, 2), 'delivered');
   assert.doesNotMatch(e.ok(['show', '2']), /cutting/);
-  assert.equal(e.json(['board']).requirements.find((x) => x.no === 2).delivered_by, 'proof');
+  assert.equal(e.state().requirements.find((x) => x.no === 2).delivered_by, 'proof');
 }));
 
 test('a requirement delivered with no cut mark holds no release, and a card put under it later restores its text, which stays in force', withEnv({}, (e) => {

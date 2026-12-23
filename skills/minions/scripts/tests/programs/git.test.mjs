@@ -93,12 +93,12 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   assert.match(fs.readFileSync(logPath(e.dir, 'R1.log'), 'utf8'), /checking/);
   fs.writeFileSync(path.join(e.dir, 'BROKEN'), 'x');
   const untracked = e.run(['run', 'fast']);
-  assert.match(untracked.out, /^R2 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7}$/m);
+  assert.match(untracked.out, /^R2 fast green · \d+ s · [0-9a-f]{7}$/m, 'what is not committed is no part of a check on the target');
   fs.appendFileSync(path.join(e.dir, 'README.md'), 'edited\n');
-  const redRun = e.run(['run', 'fast']);
+  const redRun = e.run(['run', 'adhoc', '--cmd', script(e, 'broken.mjs', "console.log('BROKEN found'); process.exit(1);\n")]);
   assert.equal(redRun.code, 1);
   const red = redRun.out;
-  assert.match(red, /^R3 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7} · dirty$/m);
+  assert.match(red, /^R3 adhoc RED \(exit 1\) · \d+ s · [0-9a-f]{7} · dirty$/m);
   assert.match(red, /BROKEN found/);
   assert.match(red, /full output: minions log R3/);
   assert.match(e.ok(['log', 'R3', '--grep', 'BROKEN']), /BROKEN found/);
@@ -150,9 +150,8 @@ test('report auto-lands: a merge with git\'s own message and no mark of the boar
   commitFile(wt, 'b.txt', 'b\n', '2: add b');
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(inbox, { recursive: true });
-  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { [one]: { state: 'done', proof: 'a.txt' }, [two]: 'done' }, not_covered: 'nothing', notes: { ui: 'x'.repeat(600) } }));
+  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { [one]: { state: 'done', proof: 'a.txt' }, [two]: 'done' }, not_covered: 'nothing' }));
   const out = e.ok(['report', 'B1'], { cwd: wt });
-  assert.doesNotMatch(out, /characters/);
   assert.match(out, new RegExp(`^B1 landed at [0-9a-f]{7} · fast green in \\d+ s \\(R1\\) · cards ${one} ${two} done$`, 'm'));
   assert.ok(!fs.existsSync(path.join(inbox, 'B1.json')));
   const msg = git(e.dir, 'log', '-1', '--format=%B', 'main');
@@ -165,20 +164,20 @@ test('report auto-lands: a merge with git\'s own message and no mark of the boar
   assert.equal(e.thing(two).column, 'done');
 }));
 
-test('a report whose note is over 600 characters is refused, and nothing lands', withEnv({}, (e) => {
+test('a report that still holds a note for an area lands, and no brief shows the note', withEnv({}, (e) => {
   setup(e);
-  const card = e.card('make a', '[see] a exists');
+  const card = e.card('make a', '[see] a exists', ['--area', 'ui']);
   const wt = worktreeOf(e.ok(['dispatch', String(card)]));
   commitFile(wt, 'a.txt', 'a\n', '1: add a');
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(inbox, { recursive: true });
-  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { [card]: { state: 'done', proof: 'a.txt' } }, not_covered: 'nothing', notes: { ui: 'x'.repeat(601) } }));
-  const pre = git(e.dir, 'rev-parse', 'main');
-  const r = e.run(['report', 'B1'], { cwd: wt });
-  assert.equal(r.code, 1);
-  assert.match(r.all, /the note for ui is 601 characters: shorten it to 600 or fewer/);
-  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
-  assert.ok(fs.existsSync(path.join(inbox, 'B1.json')));
+  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { [card]: { state: 'done', proof: 'a.txt' } }, not_covered: 'nothing', notes: { ui: 'pages live in shots/' } }));
+  const said = e.ok(['report', 'B1'], { cwd: wt });
+  assert.match(said, /^"notes" in the report is not read: /m);
+  assert.match(said, /^B1 landed at /m);
+  const next = e.card('make b', '[see] b exists', ['--area', 'ui']);
+  const wt2 = worktreeOf(e.ok(['dispatch', String(next)]));
+  assert.doesNotMatch(e.ok(['brief', 'B2'], { cwd: wt2 }), /pages live in shots/);
 }));
 
 test('a red landing check leaves the target untouched and sends the batch back; a conflict aborts and names the files', withEnv({}, (e) => {
@@ -335,7 +334,7 @@ test('--here batches and land --here attach existing commits; side work is count
   const inPlace = e.card('in place', '[see] works');
   const d = e.ok(['dispatch', String(inPlace), '--here']);
   assert.match(d, new RegExp(`B2 open: cards ${inPlace} · worker w2 · ${e.dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-  assert.match(e.ok(['brief', 'B2']), /Work in .*, on the branch that is checked out\. Do what the cards say and nothing else\./);
+  assert.match(e.ok(['brief', 'B2']), /Work in .*, on the branch that is checked out\. Your work is the criteria named below and nothing else\./);
   commitFile(e.dir, 'h3.txt', '3\n', '2: in place');
   assert.match(e.ok(['report', 'B2', '--done', 'all']), /B2 landed at/);
   assert.match(e.ok(['health']), /side work: 0 commits/);

@@ -131,8 +131,8 @@ test('a worker\'s brief names the files and lines that serve each requirement it
     e.ok(['dispatch', String(no)]);
     return e.ok(['brief', batchOf(e, no)]);
   };
-  assert.match(briefOf(rate), /^## Where the code of your requirements is today\nrequirement 2 · invoices show the tax: serves it on main at [0-9a-f]{7}: 8 lines in 5 files\n {2}src\/a\.mjs: 1\n {2}src\/b\.mjs: 1\n {2}src\/c\.mjs: 1\n {2}… 2 more files: .*impact 2 --lines$/m);
-  assert.match(briefOf(fee), /^requirement 4 · one file holds one thing: no line comes from it: no card under it has landed$/m);
+  assert.match(briefOf(rate), /^## Where the code of your requirements is today\nrequirement 2: serves it on main at [0-9a-f]{7}: 8 lines in 5 files\n {2}src\/a\.mjs: 1\n {2}src\/b\.mjs: 1\n {2}src\/c\.mjs: 1\n {2}… 2 more files: .*impact 2 --lines$/m);
+  assert.match(briefOf(fee), /^requirement 4: no line comes from it: no card under it has landed$/m);
 }));
 
 test('a requirement withdrawn with nothing in its place lists the code that served only it, as a proposal, and removes nothing', withEnv({}, (e) => {
@@ -174,7 +174,7 @@ test('a brief the map cannot answer in time names the command for the lines, and
     const started = Date.now();
     const text = e.ok(['brief', batchOf(e, rate)]);
     assert.ok(Date.now() - started < 100000, 'the brief does not wait for a git answer that never comes');
-    assert.match(text, /^requirement 2 · invoices show the tax: the map gave no answer here: .*impact 2 --lines$/m);
+    assert.match(text, /^requirement 2: the map gave no answer here: .*impact 2 --lines$/m);
   } finally {
     process.env.PATH = was;
     delete process.env.MINIONS_TEST_GIT_PATH;
@@ -193,7 +193,7 @@ test('in a shallow clone that was cut above the work of a requirement, its lines
   const map = e.ok(['impact', '2', '--lines']);
   assert.match(map, new RegExp(`^its lines: ${reason}$`, 'm'));
   assert.doesNotMatch(map, /none of what its cards brought/);
-  assert.match(e.ok(['brief', batch]), new RegExp(`^requirement 2 · invoices show the tax: its lines are ${reason}impact 2 --lines$`, 'm'));
+  assert.match(e.ok(['brief', batch]), new RegExp(`^requirement 2: its lines are ${reason}impact 2 --lines$`, 'm'));
   assert.match(e.ok(['impact', 'src/money.mjs:2']), /^line 2: unread: the clone is shallow, so git cannot tell what brought it$/m);
   const whole = e.ok(['impact', 'src/money.mjs', '--lines']);
   assert.match(whole, /^unread, the clone is shallow, so git cannot tell what brought it: 4 lines: 1-4$/m);
@@ -249,5 +249,5 @@ test('on a board that delivers by pull requests the lines of a requirement, and 
   assert.match(e.ok(['impact', 'src/fee.mjs:2']), /^line 2: requirement 2 .* · brought by card \d+ \(B1, which never landed\), commit [0-9a-f]{7}$/m);
   const next = file(e, 2);
   e.ok(['dispatch', String(next)]);
-  assert.match(e.ok(['brief', batchOf(e, next)]), /^requirement 2 · invoices show the tax: serves it on origin\/main at [0-9a-f]{7}: 9 lines in 2 files$/m);
+  assert.match(e.ok(['brief', batchOf(e, next)]), /^requirement 2: serves it on origin\/main at [0-9a-f]{7}: 9 lines in 2 files$/m);
 }));

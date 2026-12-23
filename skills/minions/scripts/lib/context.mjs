@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canClose, judgeClosing } from './closing.mjs';
 import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
@@ -235,10 +236,33 @@ export class Ctx {
   append(items, who, { check } = {}) {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
-    const evs = check ? appendWith(this.root, who ?? this.who, (events) => (check(events), list), this.env) : append(this.root, who ?? this.who, list, this.env);
-    this.invalidate();
+    const evs = this.write((events) => (check?.(events), list), who);
     if (evs.length) this.wrote = true;
+    else this.invalidate();
     this.sendBack(read, evs);
+    return evs;
+  }
+
+  // The owner's words allow whatever he says. Any other act is judged by what it does to the board, under the record's lock and before it is written: the board the
+  // command read takes in what came since and then the act, and is the board of the command from there on, or of nobody when the act is refused.
+  write(build, who) {
+    let after = null;
+    const judge = (events, written) => {
+      if (this.isOwner || !written.some(canClose)) return;
+      const held = this.boardOf ? null : this._board;
+      keptBoards.delete(this.root);
+      this._board = null;
+      const b = held?.events.every((e, i) => e.id === events[i]?.id) ? held : fold(events);
+      if (b.events.length < events.length) b.more(events.slice(b.events.length));
+      try {
+        judgeClosing(this, b, written);
+        after = b;
+      } finally {
+        this._board = null;
+      }
+    };
+    const evs = appendWith(this.root, who ?? this.who, build, this.env, { judge });
+    if (evs.length) this._board = after;
     return evs;
   }
 
@@ -251,8 +275,7 @@ export class Ctx {
 
   appendBuilt(build, who) {
     const read = this.readBefore(null);
-    const evs = appendWith(this.root, who ?? this.who, build, this.env);
-    if (evs.length) this.invalidate();
+    const evs = this.write(build, who);
     this.sendBack(read, evs);
     return evs;
   }
@@ -400,8 +423,14 @@ export class Ctx {
     return [...new Set([cards].flat().flatMap((c) => c?.needs ?? []))].filter((n) => !have.has(n));
   }
 
+  // The one place that says which checkout of the target a run or a landing is about: what names no repository belongs to the product, wherever the board lies
+  targetCheckoutIfAny(repo) {
+    const dir = this.repoDir(repo ?? this.board().product, { quiet: true });
+    return dir ? checkoutOf(dir, this.board().branchOf(repo ?? null)) : null;
+  }
+
   targetCheckout(repo) {
-    const dir = this.repoDir(repo);
+    const dir = this.repoDir(repo ?? this.board().product);
     const target = this.board().branchOf(repo ?? null);
     const co = checkoutOf(dir, target);
     if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), or name the branch ${repo ?? 'this repository'} lands on: ${this.cmd(`set ${repo ? `target.${repo}` : 'target'} <branch> --words "…"`)}`);

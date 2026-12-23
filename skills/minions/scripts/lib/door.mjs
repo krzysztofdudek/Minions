@@ -32,6 +32,21 @@ export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
 // A board changes a product when its product setting names one; nothing else decides it, the state of its tracing neither.
 export const holdsMatters = (b) => !b.product;
 
+// asked by the record when a card is filed and once more when it is taken in, and kept on it: no later edit of the card changes whose it is
+export function thingOf(b, card) {
+  if (card.accepted) {
+    if (card.kind === 'requirement') return 'requirement';
+    if (card.for === 'owner') return 'task';
+    const named = card.brings || Number.isInteger(card.breaks?.criterion);
+    const ordered = card.accepted.by === 'owner' || card.accepted.rule === 'decision';
+    return isMatter(card) || (ordered && !named) ? 'matter' : 'card';
+  }
+  if (card.by === 'owner') return 'word';
+  if (card.finding) return 'finding';
+  if (card.kind === 'requirement') return 'proposal';
+  return isMatter(card) || (holdsMatters(b) && !card.brings) ? 'waiting matter' : 'unaccepted';
+}
+
 // what is found or filed is about a requirement only where the board has a product to promise and a tree to say it in
 export const namesRequirements = (b) => !holdsMatters(b) && doorOn(b);
 export const NO_PRODUCT = 'this board names no product repository, so it holds matters, work that changes no product';
@@ -244,16 +259,6 @@ export function traceLine(ctx) {
     return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
   }
   return null;
-}
-
-// what the state says of a board the rule does not hold on yet, or of one taken out
-export function traceJson(b) {
-  const t = traceState(b);
-  const asked = traceAsked(b);
-  const text = t.state === 'out' ? `You took this board out on ${String(t.at).slice(0, 10)}: its work is not traced to what the product promises.`
-    : t.state === 'waits' ? `This board has no requirement tree, so its work cannot be traced to what the product promises. ${asked ? 'It asks you whether to start one from its goal or to take the board out; until you answer, nothing is held for it.' : 'It asks you once it holds work.'}`
-    : t.from === 'owner' && !treeIndex(b).tops.length ? `You started tracing this board's work on ${String(t.at).slice(0, 10)}: its tree grows as agents write what the product already does.` : null;
-  return { state: t.state, from: t.from ?? null, at: t.at ?? null, asked, text };
 }
 
 // a board with no tree is asked once, when it holds work the rule would hold: an open card with nothing behind it

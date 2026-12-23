@@ -69,7 +69,7 @@ const timeless = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['at', 'since', 
 
 // what the board does with its work: no answer of the decision model may change any of it
 function work(e) {
-  const b = e.json(['board']);
+  const b = e.state();
   return {
     cards: e.json(['list', 'cards', '--all']).cards.map((c) => [c.no, c.column, c.kind, c.blocked]),
     prunings: e.json(['list', 'prunings']).prunings.map((p) => [p.label, p.knocks ?? null, p.state ?? null]),

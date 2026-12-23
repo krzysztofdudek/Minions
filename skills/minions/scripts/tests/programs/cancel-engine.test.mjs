@@ -9,7 +9,7 @@ test('cancel: with the engine on, a cancelled card whose tag the engine takes is
   const no = card(e, 'make it', 'it works', ['--area', 'a']);
   e.ok(['dispatch', String(no)]);
   const out = e.ok(['cancel', 'B1', '--why', 'not now']);
-  assert.match(out, new RegExp(`the engine is on and will take card ${no} again at once, since its tags are on its list: to keep it out of its reach, put it away: minions defer ${no} --why "…"`));
+  assert.match(out, new RegExp(`the engine is on and will take card ${no} again at once, since its tags are on its list: to keep it out of its reach, put it away, which takes his words: minions defer ${no} --why "…" --words "<his exact words>"`));
 }));
 
 test('cancel: with the engine off, nothing is said about the engine taking the card again', withEnv({}, async (e) => {

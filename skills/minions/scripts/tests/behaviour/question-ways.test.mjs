@@ -202,7 +202,7 @@ test('a question about finished work beyond the order is asked with the command 
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ findings: [], covered: 'all', drift }));
   e.ok(['verdict', 'V1', '--code', code]);
   assert.equal(e.thing(no).column, 'done');
-  const cmd = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd;
+  const cmd = e.state().matters.find((m) => m.kind === 'drift').cmd;
   const [ask, settle] = cmd.match(/: (minions ask .*), then (minions drift .*)$/).slice(1);
   assert.match(e.ok(printed(ask)), /^Q1 asked to the owner: holds nothing: what it is about was finished before it was asked$/m);
   assert.match(e.ok(['owner']), /The login page changed: keep the change\?/, 'it stands on his list although its card is done');

@@ -91,7 +91,6 @@ test('list tags prints the tags by family, those with none last, and --family na
   ]);
   assert.deepEqual(listed(e, ['--family', 'Release']).map((t) => t.tag), [TAG, 'release:0.4.0']);
   assert.equal(e.ok(['list', 'tags', '--family', 'client']).trim(), 'no tags');
-  assert.deepEqual(e.json(['board']).families, ['epic', 'release']);
 }));
 
 test('a new tag from a caller that is not the session that leads the board is refused, and the refusal lists the tags by family', withEnv({}, (e) => {

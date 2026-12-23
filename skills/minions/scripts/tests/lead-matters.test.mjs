@@ -49,7 +49,7 @@ test('the engine has no lead call of any kind: a round that meets every matter o
   const events = e.events();
   assert.deepEqual(events.filter((x) => x.do === 'lead.open'), [], 'no lead call is opened');
   assert.deepEqual(events.filter((x) => x.do === 'agent.start' && x.role !== 'worker' && x.role !== 'reviewer'), [], 'no lead is raised');
-  assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead'), [], 'no plan holds a lead call');
+  assert.deepEqual(e.state().next.filter((x) => x.kind === 'lead'), [], 'no plan holds a lead call');
   assert.deepEqual(kinds(e), ['escalated', 'stuck', 'tick', 'wait'], 'each still waits for the lead');
 
   assert.equal(COMMANDS.lead, undefined, 'no command closes a lead call');
@@ -69,7 +69,7 @@ test("init records the T3 thread of the session that runs it as the board's lead
   const out = e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-of-the-console' } });
   assert.match(out, /^lead thread: thread-of-the-console, the T3 thread of this session, which leads the board/m);
   assert.equal(e.json(['watch', 'thread']).thread, 'thread-of-the-console');
-  assert.equal(e.json(['board']).board.leadThread, 'thread-of-the-console');
+  assert.equal(e.state().board.leadThread, 'thread-of-the-console');
   assert.deepEqual(e.json(['next']).moves.filter((m) => /lead thread/.test(m.text)), []);
 
   // a board with none set: one started outside T3, or an older record
@@ -78,9 +78,9 @@ test("init records the T3 thread of the session that runs it as the board's lead
   assert.deepEqual([first.text, first.cmd], ["this board has no lead thread, so the watch's events reach no session: set the T3 thread of the session that leads the board", 'minions watch thread here']);
   assert.match(e.ok(['next']), /^moves:\n1\. this board has no lead thread[^\n]*→ minions watch thread here$/m);
   assert.equal(e.run(['next', '--check']).code, 3, 'setting the thread is no work of the board that a loop waits on');
-  assert.equal(e.json(['board']).board.leadThread, null);
+  assert.equal(e.state().board.leadThread, null);
   e.ok(['watch', 'thread', 'here'], { env: { T3CODE_THREAD_ID: 'thread-again' } });
-  assert.equal(e.json(['board']).board.leadThread, 'thread-again');
+  assert.equal(e.state().board.leadThread, 'thread-again');
 }));
 
 test("each matter that opened a lead call is sent once to the lead's thread as the watch event decide, naming what to decide and the command for it, and that command settles it from the lead's session", withEnv({}, async (e) => {
@@ -118,7 +118,7 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   for (const l of decide) assert.match(l, / {3}→ minions \S+/, 'each names the command that settles it');
   assert.match(sent('stuck')[0], /^decide · stuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"$/);
   assert.match(sent('escalated')[0], /^decide · escalated · B2 \(cards 5\) gets no worker until you decide: it was handed out by hand to t3-thread-7.* {3}→ minions takeover B2 --why "…" {3}or {3}minions cancel B2 --why "…"$/);
-  assert.match(sent('drift')[0], /^decide · drift · V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" {3}→ minions drift V1 1 --left\|--card <n> --note/);
+  assert.match(sent('drift')[0], /^decide · drift · V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" {3}→ minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note/);
   at += LEAD_SEND.idleLookMs + 1000;
   await sender.pass([e.dir]);
   assert.equal(sends.length, 1, 'nothing is sent twice');
@@ -127,7 +127,7 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   const before = leadMatters(libCtx(e)).filter((m) => m.kind !== 'wait').map((m) => m.key);
   e.ok(['answer', 'Q1', 'use sqlite']);
   e.ok(['cancel', 'B2', '--why', 'its carrier stopped']);
-  e.ok(['drift', 'V1', '1', '--left', '--note', 'nobody sees it']);
+  e.ok(['drift', 'V1', '1', '--words', 'leave it', '--note', 'nobody sees it']);
   e.ok(['reach', 'vpn']);
   e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', '1 tick 2', '--recommend', '1', '--because', 'only you can see it', '--blocks', '2']);
   assert.deepEqual(leadMatters(libCtx(e)).filter((m) => before.includes(m.key)).map((m) => m.line), [], 'every matter the lead settled leaves');

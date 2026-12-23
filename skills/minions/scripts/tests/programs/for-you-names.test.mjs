@@ -37,7 +37,7 @@ test('owner and the session start print each thing that waits on the owner with 
   const filed = board(e);
   const NAMES = names(filed);
   const { tick, idea, own } = filed;
-  const st = e.json(['board']);
+  const st = e.state();
   const page = [...st.waiting.map((w) => w.name), ...st.own.map((t) => t.name)];
   assert.deepEqual(page.slice().sort(), NAMES.map((n) => n[0]).sort());
   const owner = e.ok(['owner']);

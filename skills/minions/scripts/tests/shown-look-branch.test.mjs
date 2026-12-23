@@ -14,7 +14,7 @@ test("the owner's list shows a shown result with what to look at and no branch",
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'proto.html', not_covered: 'nothing else' }));
   e.ok(['verdict', 'V1', '--code', code]);
-  const look = e.json(['board']).waiting.find((w) => w.kind === 'look');
+  const look = e.state().waiting.find((w) => w.kind === 'look');
   assert.ok(look, 'the shown result waits on the owner');
   assert.equal(look.branch, null, 'no branch holds what a matter shows');
   assert.match(JSON.stringify(look), /To look at it: http:\/\/example\.test\/proto/);

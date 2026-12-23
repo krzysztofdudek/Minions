@@ -30,7 +30,7 @@ function rewriteRuling(e, no, text) {
   }
 }
 
-test("a rule ended with nothing in its place leaves no rule in force: no brief, the page or a list of rules prints its text, and its own history shows the owner's words that ended it", withEnv({}, (e) => {
+test("a rule ended with nothing in its place leaves no rule in force: no brief or list of rules prints its text, and its own history shows the owner's words that ended it", withEnv({}, (e) => {
   board(e);
   e.ok(['decide', 'one invoice per mail', '--scope', 'card:1', '--words', 'one invoice per mail']);
   e.ok(['dispatch', '1']);
@@ -39,9 +39,6 @@ test("a rule ended with nothing in its place leaves no rule in force: no brief, 
   e.ok(['dispatch', '2']);
   assert.doesNotMatch(e.ok(['brief', 'B2']), /one invoice per mail|no longer holds/);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /one invoice per mail|no longer holds/);
-  const state = e.json(['board']);
-  assert.deepEqual(state.rules, []);
-  assert.deepEqual(state.rulesEnded.map((r) => [r.label, r.ended]), [['D1', 'ended by D2']]);
   assert.deepEqual(e.json(['list', 'decisions']).decisions, []);
   assert.match(e.ok(['show', 'D1']), /^ended with the owner's words "no rule, drop it"$/m);
   assert.match(e.ok(['show', 'D2']), /^ended · /m);
@@ -54,7 +51,6 @@ test('a record written before this, whose ruling only says that an earlier rule 
   rewriteRuling(e, 2, 'D1 no longer holds: one invoice per mail');
   assert.equal(e.events().find((x) => x.do === 'decision' && x.no === 2).text, 'D1 no longer holds: one invoice per mail');
   assert.doesNotMatch(e.ok(['list', 'decisions']), /one invoice per mail|no longer holds/);
-  assert.deepEqual(e.json(['board']).rules, []);
   e.ok(['dispatch', '1']);
   assert.doesNotMatch(e.ok(['brief', 'B1']), /one invoice per mail|no longer holds/);
   assert.match(e.ok(['show', 'D1']), /^ended with the owner's words "no rule, drop it"$/m);

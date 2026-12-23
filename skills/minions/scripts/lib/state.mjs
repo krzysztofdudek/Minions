@@ -16,7 +16,7 @@ import { productText } from './shipping.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid, namedEarlier, isNamed } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
-import { isMatter } from './door.mjs';
+import { isMatter, thingOf } from './door.mjs';
 import { notRunOf } from './runs.mjs';
 import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownByChecks } from './tally.mjs';
@@ -163,7 +163,6 @@ export class Board {
     this.dups = [];
     this.series = new Map();
     this.loopedParents = new Set();
-    this.notes = new Map();
     this.engine = { on: false, at: null, machine: null };
     this.paused = null;
     this.landing = new Set();
@@ -1381,6 +1380,11 @@ export class Board {
     return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
   }
 
+  // asked for every criterion with named tests, over every run of the check
+  outcomeRunsOf(check) {
+    return this.m(`outcomes:${check}`, () => this.runsOfCheck(check).filter((r) => this.outcomeRun(r, check)));
+  }
+
   // the named tests of a requirement's criterion, as testsProof does for a test by command: a run on the target after the moment its proof counts from that speaks for
   // all of them and lists every one as passed proves it; until one does, the last such run says which failed, which it does not list and which it skipped
   // a later run that lists one of them failed or does not list it at all takes the proof away until a run lists them all as passed again; kept is the green
@@ -1392,8 +1396,8 @@ export class Board {
     let once = null;
     let kept = null;
     let broken = null;
-    for (const r of this.runsOfCheck(named.check)) {
-      if (!counts(r) || !this.outcomeRun(r, named.check) || !speaksFor(r, named)) continue;
+    for (const r of this.outcomeRunsOf(named.check)) {
+      if (!counts(r) || !speaksFor(r, named)) continue;
       if (!this.onTarget(r) || !this.sameRepo(r.repo, card.repo)) continue;
       const said = { run: r, outcomes: outcomesFor(r, named) };
       const decided = (green ?? broken)?.run;
@@ -1418,7 +1422,7 @@ export class Board {
 
   // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went
   namedAt(card, named) {
-    const runs = this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && speaksFor(r, named)).reverse();
+    const runs = this.outcomeRunsOf(named.check).filter((r) => speaksFor(r, named)).reverse();
     const run = this.greenAt(card, (r) => namedVerdict(outcomesFor(r, named)) === 'green', runs) ?? this.greenAt(card, () => true, runs);
     const outcomes = run ? outcomesFor(run, named) : null;
     const verdict = namedVerdict(outcomes);
@@ -1687,6 +1691,7 @@ export class Board {
   }
 
   placeOf(card) {
+    if (this.startedAs(card)) return null;
     return this.m('places', () => new Map(this.wholeOrder().map((c, i) => [c.id, i + 1]))).get(card.id) ?? null;
   }
 
@@ -2225,6 +2230,24 @@ export class Board {
     const roles = Array.isArray(role) ? role : [role];
     const list = this.decisionsInForce(at).filter((d) => roles.some((r) => this.reaches(d, r, cards)));
     return { boundaries: this.widestFirst(list.filter((d) => d.boundary), cards), rules: this.widestFirst(list.filter((d) => !d.boundary), cards) };
+  }
+
+  // the rules a worker's brief would print for these cards, asked the same way while the record is read and afterwards:
+  // a rule that ends by a card asks whether that card is done, which a replay otherwise answers from less
+  briefRules(cards, at) {
+    const ask = () => this.rulesNear('worker', cards).filter((d) => this.decisionInForce(d, at) && this.reaches(d, 'worker', cards)).map((d) => d.id);
+    return this.folding ? this.settled(ask) : ask();
+  }
+
+  // the agreed text of each criterion of a requirement a card names
+  namedAgreed(card) {
+    return (card.brings ?? []).flatMap((x) => {
+      const agreed = this.cards.get(x.ref)?.agreed?.parts.criteria;
+      return x.points.filter((p) => p.c && p.n != null).map((p) => {
+        const c = agreed ? agreed.find((y) => sameCriterion(y, p.c)) ?? agreed[p.n - 1] : p.c;
+        return `${x.ref} ${c ? `[${c.by}] ${c.text}` : ''}`;
+      });
+    }).sort();
   }
 
   // a rule recorded over another stands below it, so that the lower of two rules that contradict each other is the one that holds
@@ -2966,6 +2989,12 @@ function buildsUnder(b, batch, at, near = null) {
 }
 
 // most rules reach no batch in work, so they are left out once for all the batches and not once for each
+// what a worker's turn starts from, which tells later whether a rule or an agreed text is new to its batch
+function metBy(b, batch, at) {
+  const cards = b.cardsOf(batch.active);
+  return Object.fromEntries(cards.map((c) => [c.id, { rules: b.briefRules([c], at), criteria: b.namedAgreed(c) }]));
+}
+
 function workBuildsUnder(b, at) {
   const work = [...b.batches.values()].filter((x) => x.built && (x.state === 'open' || x.state === 'back'));
   if (!work.length) return;
@@ -3040,6 +3069,7 @@ function hasLanded(b, req) {
 
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
+  card.thing = thingOf(b, card);
   pinAgreed(card, e);
   // a finding no rule lets in still takes the class of the work it is in, ready for the owner's yes
   if ((card.accepted?.rule === 'defect' || (card.finding && oneHopDefect(b, card, e))) && !card.classGiven) {
@@ -3185,7 +3215,7 @@ const workIn = (c) => !!(c.landed || c.done);
 
 // A change that travels with cards is a set of parts: the one it was filed with, then those that joined it. Each part on a requirement
 // brings it (new), changes its text (edit) or retires it; a part on a rule brings or ends one (rule); a part may prune.
-export const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
+const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
 
 export function changeParts(ch) {
   if (!ch?.travels) return [];
@@ -3361,6 +3391,9 @@ export function nobodyBuilds(b, ch) {
   return !landed.length && !live.some((c) => AT_WORK.has(b.column(c)));
 }
 
+// a change he filed or agreed with his words stays his, also while a part of it waits for his yes again
+export const hisChange = (b, ch) => ch.by === 'owner' || !!ch.his || (ch.what === 'new' && b.cards.get(ch.on)?.accepted?.by === 'owner');
+
 export function changeAgreed(b, ch) {
   if (!ch.travels || ch.held) return null;
   if (ch.what !== 'new') return ch.agreed;
@@ -3408,6 +3441,7 @@ function agreeParts(b, ch, agreed) {
     if (!req || req.accepted || req.mark === 'dropped') continue;
     req.accepted = { rule: 'change', change: ch.id, by: agreed.by, n: agreed.n, ...(agreed.by === 'owner' ? { words: agreed.words ?? null, at: agreed.at } : {}) };
     req.shelved = null;
+    req.thing = thingOf(b, req);
     pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at, tests: OWN_TESTS });
   }
 }
@@ -3670,6 +3704,8 @@ const HANDLERS = {
     if (Array.isArray(e.criteria)) s.criteria = e.criteria;
     if (e.state) {
       if (e.state !== s.state) s.stateAt = e.at;
+      // who put it away first stays, until the owner says it with his words; giving it a title says nothing of where it stands
+      if (e.state === 'parked' && (e.state !== s.state || (e.by === 'owner' && !e.declare))) s.parkedBy = e.by;
       s.state = e.state;
     }
     if (e.declare || e.title != null || (e.criteria ?? []).length) {
@@ -3803,6 +3839,7 @@ const HANDLERS = {
     const told = e.session ? toldOf(e.told) : null;
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
+      const waited = c && !c.accepted;
       if (c && !c.accepted && c.shelved) c.accepted = c.shelved;
       if (c) c.shelved = null;
       const rule = e.by === 'owner' ? null : e.let_in?.[id];
@@ -3812,6 +3849,7 @@ const HANDLERS = {
       const said = e.said?.[id];
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
+      if (waited) c.thing = thingOf(b, c);
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, said ? { ...e, ...said.text } : e);
     }
@@ -3848,7 +3886,8 @@ const HANDLERS = {
   'card.mark'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (!c) continue;
+      // who put it away first stays, until the owner says it with his words
+      if (!c || (c.mark && c.mark === e.state && (e.by !== 'owner' || c.markBy === 'owner'))) continue;
       c.mark = e.state === 'open' ? null : e.state;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
@@ -3983,6 +4022,7 @@ const HANDLERS = {
     if (c && !c.mark) {
       c.mark = 'dropped';
       c.markWhy = `under X${p.no}: ${p.what}`;
+      c.markBy = e.by;
       c.markAt = e.at;
       c.markN = e.n;
       c.prunedUnder = p.id;
@@ -4019,6 +4059,7 @@ const HANDLERS = {
       return;
     }
     if (!ch.agreed) ch.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (e.by === 'owner') ch.his = true;
     ch.held = null;
   },
   'change.hold'(b, e) {
@@ -4299,7 +4340,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4328,7 +4369,6 @@ const HANDLERS = {
       }
     }
     batch.active = keep;
-    for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
   },
   'batch.landing'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -4687,9 +4727,6 @@ const HANDLERS = {
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';
     q.answer.refused = e.refused ?? null;
   },
-  note(b, e) {
-    b.notes.set(e.area, { text: e.text, by: e.by, at: e.at, n: e.n });
-  },
   renumber(b, e) {
     const ent = b.entity(e.target);
     if (!ent) return;
@@ -4755,6 +4792,7 @@ const HANDLERS = {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null, machine: e.machine ?? null });
     const batch = e.ref ? b.batches.get(e.ref) : null;
     if (batch) touch(batch, e);
+    if (batch && e.role === 'worker') b.agents.get(e.id).seen = metBy(b, batch, e.at);
   },
   'visit.checkout'(b, e) {
     const a = b.agents.get(e.agent);
@@ -4779,6 +4817,8 @@ const HANDLERS = {
     a.thread = e.thread ?? null;
     a.resumes = (a.resumes ?? 0) + 1;
     a.resumedN = e.n;
+    const batch = a.role === 'worker' ? b.batches.get(a.ref) : null;
+    if (batch) a.seen = metBy(b, batch, e.at);
     if (e.back) a.told = (a.told ?? 0) + 1;
     // an agent the board's stop ended is at work again, in the same thread, under the same number and attempt
     if (e.again) Object.assign(a, { state: 'running', exit: null, endAt: null, endN: null });
