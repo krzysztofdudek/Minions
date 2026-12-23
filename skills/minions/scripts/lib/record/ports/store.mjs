@@ -19,10 +19,11 @@
 //                           it was given and with the tip of its write. The order is that of the writes, whatever at says.
 //                           After a tip outside the line: from where the two part. With to, a tip held or null for none, the same
 //                           of the writes that to stands on and its own, in place of the line.
-// versions(path, most, to) -> the writes of the line that changed that path, the newest first and no more than most:
-//                           { tip, text, lines }, with text null where the file went, and { tip, damaged: true, lines } where the
-//                           file stands and its text cannot be read. With to, the same of the writes that to stands on and its own;
-//                           null for a to that is not held.
+// versions(path, most, to) -> the writes of the line that changed that path, the newest first and no more than most, all of them
+//                           without it: { tip, text, lines }, with text null where the file went, and { tip, damaged: true, lines }
+//                           where the file stands and its text cannot be read. With to, a tip held or null for none, the same of
+//                           that write and those it stands on, in place of the line: so how a file stood at a commit is the first
+//                           of its versions there. null for a to that is not held.
 // changedBetween(a, b)   -> the paths whose text differs between two tips, those that came and those that went among them.
 // sweep()                -> takes away what belongs to nobody alive: a lock older than the age it is given for locks, and a write
 //                           outside the line that was made, and left the line, longer ago than the age it is given for writes. A

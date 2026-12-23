@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
 import { runLogFile } from './carried.mjs';
-import { readText, quote, personAt } from './util.mjs';
+import { readText, quote, personAt, runLabel, runName } from './util.mjs';
 import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText, codeUnreadLine } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
@@ -529,11 +529,11 @@ function criterionEvidence(ctx, card, it) {
     if (it.c.by === 'run' && it.tests?.length) {
       const named = it.tests.map((p) => `P${p.no}`).join(' and ');
       const why = it.tests.map((p) => p.covers).filter(Boolean).join('; ');
-      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})${why ? ` · named again on the changed text: ${cut(why, 80)}` : ''}` } : { level: 'pending', text: `${t}: its test ${named} green on the target` };
+      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (${runName(it.run)})${why ? ` · named again on the changed text: ${cut(why, 80)}` : ''}` } : { level: 'pending', text: `${t}: its test ${named} green on the target` };
     }
     if (it.earlier) return { level: 'pending', text: `${t}: ${renameText(ctx.m, card, it.index, it.earlier)}` };
     if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };
-    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
+    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: ${runName(it.run)} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
     if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target; no test of its own` };
     if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: ${it.see.review ? `${b.label(it.see.review)} by` : 'seen by'} ${it.see.by}${it.see.card ? ` on card ${b.cards.get(it.see.card).no}` : ''}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
@@ -603,6 +603,9 @@ function batchFindings(ctx, b, batch) {
   return batchFindingTexts(ctx, b, batch).filter((x) => !x.end).map(({ no, finding, text }) => `stands from V${no}${finding.about && !batch.active.includes(finding.about) ? `, about card ${b.cards.get(finding.about)?.no}, which is not in the batch any more` : ''}: ${text}`);
 }
 
+// a review whose machine is another, or whose log is gone, has no number here
+const reviewSaid = (b, review) => (b.reviews.has(review.id) ? b.label(b.reviews.get(review.id)) : 'a review');
+
 function evidence(ctx, card) {
   const b = ctx.board();
   if (card.kind === 'requirement') return requirementEvidence(ctx, card);
@@ -611,7 +614,7 @@ function evidence(ctx, card) {
   for (const it of st.items) {
     if (it.type === 'look') {
       const where = card.landed?.batch ? ctx.board().batches.get(card.landed.batch)?.landed?.kept : null;
-      ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
+      ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${reviewSaid(b, it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
       continue;
     }
     if (it.type === 'close') {
@@ -620,11 +623,11 @@ function evidence(ctx, card) {
     }
     if (it.type === 'probe') {
       const p = it.probe;
-      if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
+      if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (${runName(it.detail.run)})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && (notRunOf(last) || cannotLook(last)) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
-        else if (last && last.exit !== 0 && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && (notRunOf(last) || cannotLook(last)) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (${runName(last)})${last.expect === 'fail' ? ' before the work' : ''}` });
+        else if (last && last.exit !== 0 && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (${runName(last)})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
       continue;
@@ -638,7 +641,7 @@ function evidence(ctx, card) {
       ev.push({ level: it.ok ? 'seen' : n.verdict === 'red' ? 'failed' : 'pending', text: `${t}: ${namedTestsText(n)}${at}${open}` });
     } else if (c.by === 'run' && it.detail?.tests) {
       const { tests, run } = it.detail;
-      ev.push({ level: it.ok ? 'seen' : 'pending', text: `${t}: its test ${tests.map((p) => `P${p.no}`).join(' and ')} green on the target${it.ok ? `${run.commit ? ` at ${short(run.commit)}` : ''} (R${run.no})` : ''}` });
+      ev.push({ level: it.ok ? 'seen' : 'pending', text: `${t}: its test ${tests.map((p) => `P${p.no}`).join(' and ')} green on the target${it.ok ? `${run.commit ? ` at ${short(run.commit)}` : ''} (${runName(run)})` : ''}` });
     } else if (c.by === 'run' && it.detail?.untested) {
       const { req, index } = it.detail.untested;
       const earlier = earlierOf(b, card, it.index);
@@ -647,14 +650,14 @@ function evidence(ctx, card) {
       const { by, note } = it.detail.report;
       ev.push({ level: 'said', text: `${t}: met by the report of ${by}${note ? `: ${cut(note, 80)}` : ''}` });
     } else if (c.by === 'run') {
-      if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
+      if (it.ok) ev.push({ level: 'seen', text: `${t}: ${runName(it.detail.run)} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
       else {
         const check = it.detail?.check;
         const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0, b.runsOfCheck(check)) : null;
-        ev.push(red ? { level: notRunOf(red) ? 'pending' : 'failed', text: `${t}: R${red.no} ${check} ${verdictWord(red)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
+        ev.push(red ? { level: notRunOf(red) ? 'pending' : 'failed', text: `${t}: ${runName(red)} ${check} ${verdictWord(red)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
       }
     } else if (c.by === 'see') {
-      if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} by ${it.detail.by}` : it.detail.how === 'report' ? `finished by the report of ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
+      if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${reviewSaid(b, it.detail.review)} by ${it.detail.by}` : it.detail.how === 'report' ? `finished by the report of ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
       else ev.push({ level: card.proof ? 'said' : 'pending', text: card.proof ? `${t}: said "${cut(card.proof, 100)}"` : t });
     } else {
       ev.push({ level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` });
@@ -909,10 +912,10 @@ export function cmdShow(ctx) {
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
-      if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
+      if (c.batch) out.push(b.batches.has(c.batch) ? `batch: ${batchLine(ctx, b.batches.get(c.batch))}` : `${b.label(c.batch)}: it lies on the machine that made it`);
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
-      if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
+      if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from ${b.label(c.stuck.batch)}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       out.push(...sentBackLines(b, c), ...b.endedOf(({ finding }) => finding.about === c.id).map((y) => `finding ${endedLine(b, y)}`));
       if (c.proof) out.push(`proof: ${c.proof}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
@@ -1328,8 +1331,8 @@ function cmdProbes(ctx) {
     }
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     rows.push({
-      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 ? 'green' : notRunOf(last) ? 'not run' : cannotLook(last) ? 'could not look' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
-      json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
+      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 ? 'green' : notRunOf(last) ? 'not run' : cannotLook(last) ? 'could not look' : 'red') + ` (${runName(last)})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, last: last ? { run: runLabel(last), exit: last.exit } : null },
     });
   }
   if (ctx.json) return { probes: rows.map((r) => r.json) };
@@ -1821,11 +1824,11 @@ export function gate(ctx, tag) {
       lines.push(`${c.name} (${when}): not run at ${short(tip)} (${ctx.m} run ${c.name} in the target checkout)`);
     } else if (notRunOf(r)) {
       reasons.push(`${c.name} not run at the tip`);
-      lines.push(`${c.name} (${when}): not run at ${short(tip)}, ${notRunReason(r)} (R${r.no})`);
+      lines.push(`${c.name} (${when}): not run at ${short(tip)}, ${notRunReason(r)} (${runName(r)})`);
     } else if (r.exit !== 0) {
       reasons.push(`${c.name} red at the tip`);
-      lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`, ...filedLines(ctx, c.name, ran?.filing));
-    } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
+      lines.push(`${c.name} (${when}): RED at ${short(tip)} (${runName(r)})`, ...filedLines(ctx, c.name, ran?.filing));
+    } else lines.push(`${c.name} (${when}): green at ${short(tip)} (${runName(r)})`);
   }
   lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope }));
   const after = ctx.board();
@@ -1941,17 +1944,17 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
         const verdict = namedVerdict(outcomes);
         const failed = (outcomes ?? []).filter((z) => z.outcome === 'failed').map((z) => `"${z.name}"`);
         const probes = (y.tests ?? []).map((p) => ({ p, r: testAtTip(p) }));
-        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r)).map((z) => `P${z.p.no} red (R${z.r.no})`)];
+        const red = [...(failed.length ? [`${failed.join(', ')} failed (${runName(r)})`] : []), ...probes.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r)).map((z) => `P${z.p.no} red (${runName(z.r)})`)];
         return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0) };
       }
       if (y.tests?.length) {
         const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
         const red = at.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r));
-        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0) };
+        return { y, red: red.map((z) => `P${z.p.no} red (${runName(z.r)})`), ok: at.every((z) => z.r && z.r.exit === 0) };
       }
       if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
       const r = tipRuns.get(y.check) ?? null;
-      return { y, red: r && r.exit !== 0 && !notRunOf(r) ? [`${y.check} red (R${r.no})`] : [], ok: !!r && r.exit === 0 };
+      return { y, red: r && r.exit !== 0 && !notRunOf(r) ? [`${y.check} red (${runName(r)})`] : [], ok: !!r && r.exit === 0 };
     });
     const changing = b.changingCriteria(x.card);
     const red = runs.filter((z) => z.red.length && !changing.has(z.y.index));

@@ -273,7 +273,7 @@ export function unnamedChecks(b) {
 function closedSince(b, name, check, run) {
   return [...b.cards.values()].some((c) => {
     if (!c.redTest || !b.sameRepo(c.repo, run.repo ?? null) || !(name === check ? c.redTest.test === check && c.redTest.check === check : sameTest(c.redTest.test, name))) return false;
-    const mended = c.landed ? b.batches.get(c.landed.batch)?.landed?.depth ?? null : null;
+    const mended = c.landed?.depth ?? null;
     if (mended != null && run.depth != null) return mended > run.depth;
     return Math.max(c.landed?.n ?? 0, c.done?.n ?? 0, c.markN ?? 0) > run.began;
   });

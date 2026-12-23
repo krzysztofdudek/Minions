@@ -26,7 +26,6 @@ function forgetful(e) {
     for (const [id, r] of b.reviews) if (r.verdict) b.reviews.delete(id);
     for (const batch of b.batches.values()) {
       batch.fails.length = 0;
-      batch.backList.length = 0;
       batch.marks.length = 0;
     }
     return b;
