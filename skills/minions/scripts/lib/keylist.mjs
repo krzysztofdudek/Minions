@@ -12,12 +12,17 @@ import { REC } from './root.mjs';
 import { LIST_FORM, endedBefore, peopleIn } from './signature/door.mjs';
 import { Stop, bringLine, handOver, underSyncLock } from './sync.mjs';
 import { isPresent } from './trial.mjs';
-import { LockHeld, Refusal, readJson, samePath, sleepSync } from './util.mjs';
+import { clockMs, realMs } from './clock.mjs';
+import { LockHeld, Refusal, dirLock, readJson, samePath, sleepSync, writeJson } from './util.mjs';
 
 const TRIES = 5;
 const REFUSALS = 2;
 const PROBE_MS = 20_000;
 const NO_COMMIT = '0'.repeat(40);
+// a program shows the list again and again, so showing it waits far less than a change does, and what somebody just brought is not brought again
+const SHOW_MS = 5000;
+const FRESH_MS = 10_000;
+const FETCHED = 'keys-fetch.json';
 
 // a call that changed nothing, with the one word a program goes by
 export class KeyRefusal extends Refusal {
@@ -233,12 +238,20 @@ function writeHere(place, decide) {
 
 const cut = (came, why) => new KeyRefusal(came === 'unsure' ? 'unsure' : 'no-network', came === 'unsure' ? `${why}; the change was sent and no answer came, so nobody knows yet whether it is there` : `${why}; nothing is written`, 'do: run the command again when the remote answers');
 
-function bring(ctx, { top, remote, branch }, deadline, sent = null) {
+function bring(ctx, place, deadline, sent = null) {
+  const { top, remote, branch } = place;
   try {
-    bringLine(ctx, top, remote, branch, deadline);
+    try {
+      bringLine(ctx, top, remote, branch, deadline);
+    } catch (e) {
+      // somebody who only shows the list moved the same branch at this moment
+      if (!(e instanceof Stop) || !e.message.includes('cannot lock ref')) throw e;
+      bringLine(ctx, top, remote, branch, deadline);
+    }
   } catch (e) {
     throw e instanceof Stop ? cut(sent ? 'unsure' : 'away', e.message) : e;
   }
+  noteFetch(ctx, place, null);
 }
 
 // a branch of its own for this very change: the same change sent twice is one branch
@@ -310,5 +323,73 @@ export function freshen(ctx, place) {
     underSyncLock(ctx, (deadline) => bring(ctx, place, deadline));
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
+  }
+}
+
+// a clone made with a depth: what was written before its oldest commits, the end of a key too, cannot be seen in it
+export const isCutShort = ({ top }) => git(top, ['rev-parse', '--is-shallow-repository']).out === 'true';
+
+const placeKey = ({ top, ref }) => `${top}\n${ref}`;
+const fetchOf = (ctx, place) => readJson(ctx.local(FETCHED), {})[placeKey(place)];
+
+// failed: null, or why the last fetch of this place brought nothing. brought: when the list was last brought to this computer
+function noteFetch(ctx, place, failed) {
+  const all = readJson(ctx.local(FETCHED), {});
+  const at = clockMs();
+  all[placeKey(place)] = { at, failed, brought: failed ? all[placeKey(place)]?.brought ?? null : at };
+  writeJson(ctx.local(FETCHED), all);
+  return all[placeKey(place)];
+}
+
+// nothing of this may ask anybody: not git, not ssh, not a helper that opens a window
+function withoutQuestions(env, top) {
+  const own = env.GIT_SSH_COMMAND || git(top, ['config', '--get', 'core.sshCommand'], { allowFail: true }).out;
+  const ssh = own || (env.GIT_SSH ? null : 'ssh');
+  return { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'never', GCM_INTERACTIVE: 'never', ...(ssh ? { GIT_SSH_COMMAND: `${ssh} -o BatchMode=yes` } : {}) };
+}
+
+const ASKS = /terminal prompts disabled|could not read (Username|Password)|Authentication failed|Permission denied \(|Host key verification failed/i;
+
+// one fetch of the branch of the list, within SHOW_MS for all of it; null when it is here, else what to say
+function fetchQuietly(ctx, { top, remote, branch }) {
+  const env = withoutQuestions(ctx.env, top);
+  const end = realMs() + SHOW_MS;
+  const ask = (args) => git(top, args, { allowFail: true, alone: true, silent: true, env, timeout: Math.max(1, end - realMs()) });
+  const theirs = `refs/remotes/${remote}/${branch}`;
+  let r = ask(['ls-remote', '--exit-code', remote, `refs/heads/${branch}`]);
+  if (r.code === 2) {
+    git(top, ['update-ref', '-d', theirs], { allowFail: true });
+    return null;
+  }
+  if (r.ok) r = ask(['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${branch}:${theirs}`]);
+  forgetAnswers();
+  if (r.ok) return null;
+  if (ASKS.test(r.err)) return `${remote} asks for a password or another sign-in, and showing the list never asks: sign in once with git -C "${top}" fetch ${remote}`;
+  return r.timedOut ? `${remote} gave no answer within ${SHOW_MS / 1000} s` : `fetching ${branch} from ${remote} failed: ${gist(r.err)}`;
+}
+
+// Brings the newest list for somebody who only looks at it. Calls of this computer share one fetch, under a lock that no change and no sync takes.
+// The answer: failed, null or a sentence; brought, the moment the list was last brought here, or null.
+export function bringToShow(ctx, place) {
+  if (!place.remote) return { failed: null, brought: null };
+  const giveUp = realMs() + 2 * SHOW_MS;
+  for (;;) {
+    const last = fetchOf(ctx, place);
+    if (last && clockMs() - last.at < FRESH_MS) return last;
+    let release;
+    try {
+      release = dirLock(ctx.local('keys-fetch.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+    } catch (e) {
+      if (!(e instanceof LockHeld)) throw e;
+      if (realMs() > giveUp) return { failed: 'another call on this computer is still fetching', brought: last?.brought ?? null };
+      sleepSync(100);
+      continue;
+    }
+    try {
+      const now = fetchOf(ctx, place);
+      return now && clockMs() - now.at < FRESH_MS ? now : noteFetch(ctx, place, fetchQuietly(ctx, place));
+    } finally {
+      release();
+    }
   }
 }
