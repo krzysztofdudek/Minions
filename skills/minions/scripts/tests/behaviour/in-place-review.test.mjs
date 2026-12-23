@@ -19,6 +19,8 @@ test('a reviewer of work done in place, on a board in a subfolder of the checkou
   fs.mkdirSync(folder, { recursive: true });
   const at = { cwd: folder };
   e.board('notes of a topic', [], at);
+  e.ok(['set', 'product', path.basename(e.dir), '--words', 'w'], at);
+  e.ok(['repo', 'add', path.basename(e.dir), e.dir], at);
   const card = e.card('write what we found', '[see] ok', ['--class', 'critical'], at);
   e.ok(['dispatch', String(card), '--here'], at);
   commitFile(e.dir, 'notes.txt', 'found\n', 'notes');
