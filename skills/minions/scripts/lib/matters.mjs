@@ -8,7 +8,7 @@ import { entryLabel } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { askCommand, splitOption } from './asked.mjs';
 import { unfiledReds, unfiledText, nameCheckCmd, resultText } from './backing.mjs';
-import { cut, plural, short } from './util.mjs';
+import { cut, plural, short, runName } from './util.mjs';
 
 // What only the session that leads the board decides: no agent is raised for one. The watch sends each to the lead's thread once,
 // as the event decide, with the command that settles it from the lead's session.
@@ -136,7 +136,7 @@ function entryMatters(ctx, b) {
 
 function redMatters(ctx, b) {
   return unfiledReds(b).flatMap((x) => {
-    const red = `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (R${x.run.no})`;
+    const red = `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (${runName(x.run)})`;
     const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
     return [
       ...(x.names.length ? [matter('', x.names, nameCheckCmd(ctx, x.check), unfiledText(x.names, x.check))] : []),

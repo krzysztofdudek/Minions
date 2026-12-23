@@ -28,7 +28,9 @@ const WORKED_OUT = new Set([
 ]);
 // what is worked out in one kind of thing and a person's word in another
 const SAID = { change: new Set(['agreed', 'held', 'account', 'ahead']), duty: new Set(['agreed']) };
-const isFree = (key, kind) => !SAID[kind]?.has(key) && (WORKED_OUT.has(key) || STAMP.test(key));
+// what a run of its command showed: two machines may run it at once, and the later run speaks
+const SHOWN = { probe: new Set(['last', 'greens']) };
+const isFree = (key, kind) => !SAID[kind]?.has(key) && (WORKED_OUT.has(key) || SHOWN[kind]?.has(key) || STAMP.test(key));
 
 // The parts of the files shared by many fields that a person writes. Every other part there is worked out from the acts, whoever makes them.
 const WRITTEN = { goal: 'the goal', closed: 'the board', paused: 'the pause', trace: 'the tracing', cfgRaw: 'the setting', series: 'the tag', laters: 'what is put off', owedLines: 'the line of a day', releases: 'the release',
@@ -36,7 +38,11 @@ const WRITTEN = { goal: 'the goal', closed: 'the board', paused: 'the pause', tr
 // the parts whose things stand under one another, by the field that says so: none of them ever stands under itself
 const UNDER = { series: 'parent', sources: 'under' };
 
-const FOLDERS = KINDS.filter(({ lies, shape }) => lies === 'shared' && shape.folder).map(({ file }) => `${file}/`);
+const IN_FOLDERS = KINDS.filter(({ lies, shape }) => lies === 'shared' && shape.folder);
+const folderAt = (path) => IN_FOLDERS.find(({ file }) => path.startsWith(`${file}/`)) ?? null;
+// Things with an id have a file each. Of the other folders only those of a part that a person writes are asked: what a check, a gate, a CI or a landing showed
+// (checks/, known/, ci/, flags/, debt/) is worked out from the runs of every machine.
+const isPart = ({ part }) => Object.hasOwn(WRITTEN, part);
 
 const own = (value, key) => (value !== null && typeof value === 'object' && Object.hasOwn(value, key) ? value[key] : undefined);
 
@@ -96,11 +102,14 @@ function undoes(lists) {
 
 const isNothing = (value) => isUndefined(value) || value === null;
 
+// what a file of every machine says of a thing that one machine has names the act that made it (names.mjs), and an act made again has another number
+const FACT_ACT = /(?<= of [^\s,"]+, act )\d+/g;
+
 // a value without what every act stamps, so that one act reads the same on two states
 function plain(value, kind) {
   const { fields, items } = viewOf(value);
   if (items) return JSON.stringify(items.map((item) => plain(item, kind)));
-  if (!fields) return isNothing(value) ? '' : textOf(value);
+  if (!fields) return isNothing(value) ? '' : textOf(value).replace(FACT_ACT, '');
   return JSON.stringify([...fields].filter(([key]) => !isFree(String(key), kind)).map(([key, one]) => [key, plain(one, kind)]).filter(([, text]) => text !== '').sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)));
 }
 
@@ -209,18 +218,27 @@ function writtenOut(value, files, within = []) {
   const found = keys.reduce((at, key) => viewOf(at).fields?.get(key) ?? viewOf(at).items?.[key], thing);
   return found === undefined ? value : writtenOut(found, files, [...within, name]);
 }
-const isThing = (path) => FOLDERS.some((folder) => path.startsWith(folder)) && path.endsWith('.json');
 
-// the things and the parts that read otherwise in one of the states, by a key that a new number does not change
+// a part whose things have a file each, as it reads in one state: the view of a map, by the keys of the things
+const partIn = (files, kind) => ({ [MARK]: ['map', ...[...files].filter(([path]) => folderAt(path) === kind).map(([path, text]) => [kind.shape.keyOf(kind, path), writtenOut(parsed(text), files)])] });
+const fileIn = (states, kind, key) => states.flatMap((files) => [...files.keys()]).find((path) => folderAt(path) === kind && kind.shape.keyOf(kind, path) === key) ?? null;
+
+// The things and the parts that read otherwise in one of the states, by a key that a new number does not change. Of a part: { of, at(place) }, at giving the file
+// that holds this place of the board and the way to it there.
 function gathered(states, paths) {
   const things = new Map();
   const parts = new Map();
+  for (const kind of new Set(paths.map(folderAt))) {
+    if (kind && isPart(kind)) parts.set(kind.part, { of: states.map((files) => partIn(files, kind)), at: ([, key, ...inside]) => ({ path: fileIn(states, kind, key), inFile: inside }) });
+  }
   states.forEach((files, i) => {
     for (const path of paths) {
+      const folder = folderAt(path);
       const content = files.has(path) && !path.endsWith('.jsonl') ? parsed(files.get(path)) : undefined;
       if (content === undefined) continue;
-      if (isThing(path)) {
-        const id = content.id ?? path;
+      if (folder) {
+        const { id } = content;
+        if (id === undefined || folder.shape.keyOf) continue;
         if (!things.has(id)) things.set(id, { path, of: Array(states.length).fill() });
         const thing = things.get(id);
         if (i < 2) thing.path = path;
@@ -228,7 +246,7 @@ function gathered(states, paths) {
       } else {
         for (const [part, value] of Object.entries(content)) {
           if (!Object.hasOwn(WRITTEN, part)) continue;
-          if (!parts.has(part)) parts.set(part, { path, of: Array(states.length).fill() });
+          if (!parts.has(part)) parts.set(part, { at: (place) => ({ path, inFile: place }), of: Array(states.length).fill() });
           parts.get(part).of[i] = writtenOut(value, files);
         }
       }
@@ -283,10 +301,10 @@ function turnedRound(part, [seen, now, , meant]) {
 
 // seen, now and after are the shared files of the three states, meant those of the first with the act on it, events the act as it stands on the newest one.
 // Each clash:
-//   { how, path, thing, place, was, now, wanted, once }
+//   { how, path, inFile, thing, place, was, now, wanted, once }
 // how: changed, gone, first, left (the act writes to its field left, which the board does not take since the place changed) or round (it puts key under a thing
 // that stands under it). thing: { kind_, no, title } of the newest state, or null for a part of the board, which place names. path is the file that tells by its
-// versions who was first.
+// versions who was first, and inFile the way to the place in it where that is not the place itself.
 export function clashes({ seen, meant, now, after, events }) {
   const paths = [...new Set([...now.keys(), ...seen.keys(), ...after.keys()])].filter((path) => seen.get(path) !== now.get(path));
   if (paths.length === 0) return [];
@@ -323,10 +341,10 @@ export function clashes({ seen, meant, now, after, events }) {
       if (was && is && endOf(was) && !endOf(is)) add(event.card, { how: 'gone', path, thing: shown(is), place: [`not ${endOf(was)} any more`] });
     }
     if (event.do === 'tick' && event.tag && parts.has('series')) {
-      const { path, of } = parts.get('series');
+      const { at, of } = parts.get('series');
       const [place] = criterion(event.index);
       const [was, is] = of.map((tags) => place.reduce(own, viewOf(tags).fields?.get(event.tag)));
-      if (!same(was, is)) add(`series ${event.tag}`, { how: 'changed', path, place: ['series', event.tag, ...place], was, now: is });
+      if (!same(was, is)) add(`series ${event.tag}`, { how: 'changed', ...at(['series', event.tag, ...place]), place: ['series', event.tag, ...place], was, now: is });
     }
   }
   for (const [id, { path, of }] of things) {
@@ -347,24 +365,24 @@ export function clashes({ seen, meant, now, after, events }) {
     const here = [];
     differ(of.slice(0, 3), [], here, kind);
     for (const one of here) add(id, { how: 'changed', path, thing, ...one });
-    if (left) add(id, { thing, ...asLeft(left, path, changed(was, is, kind)) });
+    if (left) add(id, { thing, ...asLeft(left, () => ({ path }), changed(was, is, kind)) });
   }
-  for (const [part, { path, of }] of parts) {
+  for (const [part, { at, of }] of parts) {
     const round = UNDER[part] ? turnedRound(part, of) : null;
-    if (round) add([part, round.key, UNDER[part]].join(' '), { how: 'round', path, ...round });
+    if (round) add([part, round.key, UNDER[part]].join(' '), { how: 'round', ...at(round.place), ...round });
     const here = [];
     differ(of.slice(0, 3), [part], here);
-    for (const one of here) add(one.place.join(' '), { how: 'changed', path, ...one });
+    for (const one of here) add(one.place.join(' '), { how: 'changed', ...at(one.place), ...one });
     const left = leftOut(of, undefined, [part]);
-    if (left) add(left.place.join(' '), asLeft(left, path, changed(of[0], of[1], undefined, [part])));
+    if (left) add(left.place.join(' '), asLeft(left, at, changed(of[0], of[1], undefined, [part])));
   }
   return found;
 }
 
 // what the board does not take from an act: its own place reads otherwise now, or cause is what else does, and with neither nobody can say what stands in its way
-function asLeft({ place, wanted }, path, cause) {
-  if (cause?.place.join(' ') === place.join(' ')) return { how: 'changed', path, ...cause, wanted };
-  return { how: 'left', path: cause ? path : null, ...(cause ?? { place }), left: place, wanted };
+function asLeft({ place, wanted }, at, cause) {
+  if (cause?.place.join(' ') === place.join(' ')) return { how: 'changed', ...at(cause.place), ...cause, wanted };
+  return { how: 'left', ...(cause ? at(cause.place) : { path: null }), ...(cause ?? { place }), left: place, wanted };
 }
 
 // The write that brought what a clash met, from the versions of its file as the store gives them, the newest first: its line, or null.
@@ -373,7 +391,7 @@ export function firstOf(clash, versions) {
     let value = text === null || text === undefined ? undefined : parsed(text);
     if (clash.how === 'gone') return value ? endOf(value) : null;
     if (clash.how === 'first') return Boolean(value);
-    for (const key of clash.place) {
+    for (const key of clash.inFile ?? clash.place) {
       // what a version names stands in another file, and it is named anew when it changes
       if (own(value, MARK)?.[0] === 'same') break;
       value = viewOf(value).fields?.get(key) ?? viewOf(value).items?.[key];

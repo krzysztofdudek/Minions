@@ -251,6 +251,10 @@ export function short(commit) {
   return commit ? String(commit).slice(0, 7) : '-';
 }
 
+// a run by its number, and one of another machine, or one whose log is gone, by its day
+export const runLabel = (run) => (run.no == null ? null : `R${run.no}`);
+export const runName = (run) => runLabel(run) ?? `a run of ${localDay(run.at)}`;
+
 export function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many ?? one + 's'}`;
 }

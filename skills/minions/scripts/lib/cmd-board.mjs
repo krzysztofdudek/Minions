@@ -45,7 +45,7 @@ import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
 import { bareMatter, changesProduct, unbacked, unbackedText, mendLines, unagreedChanges, reasons, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo, productLine } from './door.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short, runLabel } from './util.mjs';
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
@@ -670,7 +670,7 @@ export function testsJson(r) {
 
 // the tests a criterion names, the check they are tests of, and how each went in the run that settles them
 export function namedJson(x) {
-  return { check: x.check, tests: x.tests, ...(x.every ? { every: true, items: itemsMet(x) } : {}), run: x.run ? `R${x.run.no}` : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
+  return { check: x.check, tests: x.tests, ...(x.every ? { every: true, items: itemsMet(x) } : {}), run: x.run ? runLabel(x.run) : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
 }
 
 export function testsParts(r) {
