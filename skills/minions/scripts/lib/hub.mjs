@@ -1,23 +1,20 @@
-import { sweepLogs } from './logs.mjs';
-
 const SWEEP_EVERY = 60 * 60 * 1000;
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn } from './spawns.mjs';
 import readline from 'node:readline';
 import { boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
 import { holds } from './holds.mjs';
 import { engineDriver, driverText, drivenElsewhere, orphaned, noteStarted, startedFile, startedList, startedLives, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
 import { LANE_REST_MS } from './lander.mjs';
-import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
-import { compareEvents } from './ids.mjs';
+import { localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
+import { stepsOf } from './steps.mjs';
+import { makeReader, ReaderBeside } from './reader.mjs';
 import { SCRIPT } from './context.mjs';
-import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
-import { makeLeadSender } from './leadthread.mjs';
-import { send, sendJson, hostAllowed, rootCtx, recordSignature, listen, stopPid, lookForServer, silentStatus, silentRefusal } from './server.mjs';
+import { send, sendJson, hostAllowed, rootCtx, listen, stopPid, lookForServer, silentStatus, silentRefusal } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText } from './suites.mjs';
@@ -117,66 +114,6 @@ export function machineStands(boards, name = machineName(), seats = null) {
   return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale, seats };
 }
 
-function ownWriter(root) {
-  try {
-    return fs.readFileSync(localDir(root, 'writer'), 'utf8').trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-function engineWanted(root, cache, env) {
-  const sig = recordSignature(root);
-  const hit = cache.get(root);
-  if (hit && hit.sig === sig) return hit;
-  let on = false;
-  let mode = 'local';
-  let machine = null;
-  const writer = ownWriter(root);
-  const own = writer ? `${writer}.` : null;
-  const switches = [];
-  const seen = new Set();
-  const started = new Set();
-  const ended = new Set();
-  const branches = [];
-  try {
-    for (const e of readEvents(root)) {
-      if (e.do === 'config' && /^push\.branch(\.|$)/.test(e.key)) {
-        branches.push(e);
-        continue;
-      }
-      if (e.do === 'init' || e.do === 'share' || e.do === 'engine') {
-        if (!seen.has(e.id)) {
-          seen.add(e.id);
-          switches.push(e);
-        }
-        continue;
-      }
-      if (!own) continue;
-      if ((e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && e.id.startsWith(own)) started.add(e.id);
-      else if (e.do === 'agent.end' && String(e.agent).startsWith(own)) ended.add(e.agent);
-      else if (e.do === 'run.end' && String(e.run).startsWith(own)) ended.add(e.run);
-    }
-    switches.sort(compareEvents);
-    for (const e of switches) {
-      if (e.do === 'init') mode = e.mode ?? mode;
-      else if (e.do === 'share') mode = 'shared';
-      else if (engineApplies({ on, machine }, e)) {
-        on = !!e.on;
-        machine = e.machine ?? null;
-      }
-    }
-  } catch {
-    on = false;
-    branches.length = 0;
-  }
-  const running = [...started].filter((id) => !ended.has(id));
-  const pushes = new Map(branches.sort(compareEvents).map((e) => [e.key, e.value]));
-  const v = { sig, on, pushes: [...pushes.values()].some(Boolean), elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env), own: running.length };
-  cache.set(root, v);
-  return v;
-}
-
 // a signal on Windows ends a process outright, before the engine lets go of its lock; the end of its input reaches it on every system,
 // and it stops after its current step
 export function endEngine(child) {
@@ -185,10 +122,9 @@ export function endEngine(child) {
   } catch {}
 }
 
-export function makeDriver({ env = process.env, log = () => {}, carryEvery = CARRY_EVERY } = {}) {
+export function makeDriver({ env = process.env, log = () => {}, carryEvery = CARRY_EVERY, wantedOf = makeReader({ env }).wanted } = {}) {
   const engines = new Map();
   const carriers = new Map();
-  const wanted = new Map();
   let url = null;
   let paused = false;
   const say = (root, line) => log(`${path.basename(root)}: ${line}`);
@@ -203,8 +139,18 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', ...args, '--root', root, '--parent', String(process.pid), '--started', file], {
       cwd: root, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
     });
-    if (child.pid) noteStarted(file, child.pid, root);
-    child.once('exit', () => fs.rmSync(file, { force: true }));
+    if (child.pid) {
+      try {
+        noteStarted(file, child.pid, root);
+      } catch (e) {
+        say(root, `the hub goes on, but hub --stop cannot wait for the process ${child.pid} it started here: ${e.message}`);
+      }
+    }
+    child.once('exit', () => {
+      try {
+        fs.rmSync(file, { force: true });
+      } catch {}
+    });
     for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
     return child;
   };
@@ -249,19 +195,20 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
     if (!url) return;
     for (const root of [...engines.keys()]) if (!roots.includes(root)) stop(root);
     for (const root of roots) {
-      const w = engineWanted(root, wanted, env);
+      const w = wantedOf(root);
+      if (!w) continue;
       const mine = engines.get(root);
       const live = !!mine?.child;
       if (!w.own && (!w.on || w.elsewhere)) {
         if (live) stop(root);
-        else if (!w.on && w.pushes && !paused) carry(root, w.sig);
+        else if (!w.on && w.pushes) carry(root, w.sig);
         continue;
       }
       if (live || paused || realMs() < (mine?.next ?? 0)) continue;
       if (engineDriver(root)) continue;
       start(root);
     }
-    for (const m of [wanted, carriers]) for (const k of m.keys()) if (!roots.includes(k) && !m.get(k).child) m.delete(k);
+    for (const [k, c] of carriers) if (!roots.includes(k) && !c.child) carriers.delete(k);
   };
 
   // each engine ends the step and the landing it is in and begins no other; only a restart of the hub follows a pause
@@ -279,11 +226,12 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
   return { pass, pause, close, begin: (u) => { url = u; } };
 }
 
-export function makeHub({ env = process.env, id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
+export function makeHub({ env = process.env, id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000, looked = () => {} } = {}) {
   let roots = [];
   const scan = () => {
     roots = findBoards(patternsOf(env), env);
     driver?.pass(roots);
+    looked(roots);
   };
   scan();
   const scans = setInterval(scan, scanEvery);
@@ -694,13 +642,14 @@ async function resourceCmd(ctx) {
 // an engine ends after the step it is in, and nothing here ends it: a stop waits for it and says so
 function enginesEnd(started) {
   const start = realMs();
-  let told = false;
+  let told = null;
   for (;;) {
     const left = started.filter(startedLives);
     if (!left.length) return;
-    if (!told && realMs() - start > 2000) {
-      told = true;
-      process.stderr.write(`the hub is stopped; waiting for the step its engine is in to end: ${left.map((x) => `${path.basename(x.root)} (pid ${x.pid})`).join(', ')}\n`);
+    if (realMs() - start > 2000) {
+      const each = left.map((x) => `${path.basename(x.root)} (pid ${x.pid})${stepsOf(x.root, x.pid).map((s, i) => `${i ? ' and ' : ': '}${s}`).join('')}`).join(', ');
+      if (each !== told) process.stderr.write(`the hub is stopped; waiting for the step its engine is in to end: ${each}${told ? '' : '\nCtrl-C ends only this wait: each engine ends by itself after its step'}\n`);
+      told = each;
     }
     sleepSync(100);
   }
@@ -778,8 +727,10 @@ export async function cmdHub(ctx) {
   const doorPort = Number(rawDoor);
   if (!Number.isInteger(doorPort) || doorPort < 0 || doorPort > 65535) throw new UsageError(`--door-port is a number, got ${rawDoor}`, ctx.retry(`--door-port ${DOOR_PORT}`, { drop: ['door-port'] }));
   const say = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
-  const driver = makeDriver({ env, log: say });
-  const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
+  // opened only once the hub holds its port: a hub that is refused sends no lead anything
+  let reader = null;
+  const driver = makeDriver({ env, log: say, wantedOf: (root) => reader?.wanted(root) ?? null });
+  const hub = makeHub({ env, allowHosts, driver, looked: (roots) => reader?.look(roots), syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {
     port = await listen(server, host, port);
@@ -810,20 +761,10 @@ export async function cmdHub(ctx) {
   if (doorUrl) process.stdout.write(`door for other machines: ${doorUrl}${hubKey(env).key ? '' : ` · no key is set, so it refuses every request until ${ctx.m} hub key --new`}\n`);
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
   driver.begin(url);
-  driver.pass(hub.boards());
-  const sweep = () => {
-    for (const root of hub.boards()) {
-      try {
-        sweepLogs(root, rootCtx(root).board());
-      } catch (e) {
-        say(`${path.basename(root)}: the logs were not cleared: ${e.message.split('\n')[0]}`);
-      }
-    }
-  };
+  reader = new ReaderBeside({ env, say: (root, l) => say(root ? `${path.basename(root)}: ${l}` : l), told: () => driver.pass(hub.boards()) });
+  const sweep = () => reader.look(hub.boards(), { sweep: true });
   sweep();
   const sweeps = setInterval(sweep, SWEEP_EVERY);
-  const sender = makeLeadSender({ env, say: (root, l) => say(`${path.basename(root)}: ${l}`) });
-  const sends = setInterval(() => sender.pass(hub.boards()), SCAN_EVERY);
   ctx.quiet = true;
   const ended = await new Promise((resolve) => {
     let stopping = false;
@@ -831,7 +772,6 @@ export async function cmdHub(ctx) {
       if (stopping) return;
       stopping = true;
       clearInterval(code);
-      clearInterval(sends);
       clearInterval(sweeps);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
@@ -839,7 +779,9 @@ export async function cmdHub(ctx) {
       door?.closeAllConnections?.();
       const closed = Promise.all([new Promise((r) => server.close(r)), door ? new Promise((r) => door.close(r)) : null]);
       const engines = Promise.race([driver.close(), new Promise((r) => setTimeout(r, 5000).unref())]);
-      Promise.all([closed, engines]).then(() => resolve(why));
+      // shorter than the five seconds hub --stop gives the hub before it kills it
+      const reads = reader.close(new Promise((r) => setTimeout(r, 3000).unref()));
+      Promise.all([closed, engines, reads]).then(() => resolve(why));
       // a restart listens on the same port, so it waits until the port is free
       if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };

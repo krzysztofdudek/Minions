@@ -309,6 +309,21 @@ export class Board {
     return this._since;
   }
 
+  // The events that came after those this board was folded from: it is then the board a fold of all of them gives. What a fold leaves for its end, and what
+  // a command put on the board to answer from, comes off first.
+  more(events) {
+    this.oracle = null;
+    this.ender = undefined;
+    this.landing = new Set();
+    for (const c of this.cards.values()) c.repo = undefined;
+    this.reused();
+    this.folding = true;
+    for (const e of events) this.apply(e);
+    this.folding = false;
+    settleRepos(this);
+    return this;
+  }
+
   // a board kept for a later round counts its day again, from that round
   reused() {
     this._since = null;

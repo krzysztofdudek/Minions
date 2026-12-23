@@ -46,21 +46,22 @@ export function sendToThread(env, thread, message) {
   });
 }
 
-function boardCtx(root, env) {
+function boardCtx(root, env, boardOf) {
   const ctx = new Ctx({ args: parseArgs([]), cwd: root, env, stdin: () => '', command: 'watch' });
   ctx.root = root;
+  ctx.boardOf = boardOf;
   return ctx;
 }
 
 // Sends the events of a board's watch to its lead's thread, each once, and one message at a time: the board keeps the keys it sent in its own folder, so a restart
 // of the hub sends none of them again, and forgets a key that is gone from the watch. The events that come while the lead has run no command since the last
 // message wait and join the next one, which goes once the lead has run a command, or once it has run none for lead.silent minutes after that message.
-export function makeLeadSender({ env = process.env, send = sendToThread, say = () => {}, now = realMs, gather = watchEvents } = {}) {
+export function makeLeadSender({ env = process.env, send = sendToThread, say = () => {}, now = realMs, gather = watchEvents, boardOf = null } = {}) {
   const looks = new Map();
   const busy = new Set();
 
   const pass = async (root) => {
-    const ctx = boardCtx(root, env);
+    const ctx = boardCtx(root, env, boardOf);
     const thread = leadThread(ctx);
     if (!thread) {
       looks.delete(root);
@@ -74,23 +75,26 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
     if (last && last.thread === thread && at - last.at < (mark !== last.mark ? LEAD_SEND.lookMs : LEAD_SEND.idleLookMs)) return 0;
     looks.set(root, { at, mark, thread, retry: 0 });
     const read = eventsMark(root);
-    let items = gather(ctx);
-    // gathering takes a while on a large board: what was answered meanwhile is not sent
-    if (eventsMark(root) !== read) {
-      ctx.invalidate();
-      items = gather(ctx);
-    }
-    const b = ctx.board();
     const file = ctx.local(SENT_FILE);
     const state = readJson(file, {});
     const same = state.thread === thread;
     const before = state.sent ?? {};
-    const keys = new Set(items.map((it) => it.key));
-    const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
-    const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
     const silent = silentSince(state, thread, look);
-    const quiet = silent != null && at - Date.parse(silent) >= b.config.get('lead.silent') * 60000;
-    if (!fresh.length || (silent != null && !quiet)) {
+    const weigh = () => {
+      const items = gather(ctx);
+      const keys = new Set(items.map((it) => it.key));
+      const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
+      const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
+      const waits = silent != null && at - Date.parse(silent) < ctx.board().config.get('lead.silent') * 60000;
+      return { sent, fresh, sends: fresh.length > 0 && !waits };
+    };
+    let { sent, fresh, sends } = weigh();
+    // gathering takes a while on a large board: what was answered meanwhile is not sent
+    if (sends && eventsMark(root) !== read) {
+      ctx.invalidate();
+      ({ sent, fresh, sends } = weigh());
+    }
+    if (!sends) {
       if (Object.keys(sent).length !== Object.keys(before).length) writeJson(file, { thread, sent, last: same ? state.last ?? null : null });
       return 0;
     }
