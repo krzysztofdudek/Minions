@@ -667,3 +667,35 @@ test('shared act: in three thousand acts of two machines, with lost answers, a p
   }
   for (const kind of ['unanswered', 'waits', 'tip', 'refused', 'away']) assert.ok(seen[kind] >= 20, JSON.stringify(seen));
 });
+
+const ENDS = { do: 'end', no: 1, words: 'done' };
+const ended = ['Iga ends 1', 'Iga finishes the act before: ends 1'];
+
+test('shared act: an act of two writes reaches another machine whole, and after a lost push or a lost answer it is named by its second write and stands once', () => {
+  for (const when of [null, 'before', 'after']) {
+    const { place, mine, theirs } = shared();
+    if (when) place.lose(when);
+    const said = mine.does('Iga', ENDS);
+    assert.equal(said.tip, mine.tip(), `${when}`);
+    theirs.look();
+    assert.equal(theirs.card(1), null);
+    assert.deepEqual(theirs.acts().slice(1), ended);
+    same(mine, theirs);
+  }
+});
+
+test('shared act: an act of two writes that waited is sent with both, done again with both on what others wrote meanwhile, or put aside with both left out', () => {
+  for (const others of [null, { do: 'file', title: 'theirs' }, ENDS]) {
+    const { place, mine, theirs } = shared();
+    place.away(true);
+    assert.ok(mine.does('Iga', ENDS).waits);
+    assert.equal(mine.card(1), null);
+    place.away(false);
+    if (others) theirs.does('Olek', others);
+    mine.look();
+    same(mine, theirs);
+    assert.equal(mine.card(1), null);
+    assert.deepEqual(mine.aside.map(({ lines }) => lines.map(({ act }) => act)), others === ENDS ? [['ends 1']] : []);
+    assert.equal(mine.acts().filter((one) => one.startsWith('Iga')).length, others === ENDS ? 1 : 3, mine.acts().join());
+  }
+});
