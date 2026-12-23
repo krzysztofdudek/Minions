@@ -146,11 +146,9 @@ The engine starts at most one agent per batch or review at a time, and never mor
 A runner is a command template in `runner.<role>.cmd`.
 The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; without a shell.
 On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool.
-Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path for the runner's own use: the tool reads nothing from it), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
+Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
 The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name), `MINIONS_AGENT` (what `{agent}` gives, by which an act as the owner is refused, 4.1) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
 The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those three variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
-An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/agents/` whose agent is no longer running.
-The end of that agent is still recorded as before.
 Output goes to `local/log/<day>/<A>.log`.
 An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
 Before the engine starts an agent again for the same batch or review, it stops what is left of the earlier one's process tree.
@@ -174,7 +172,7 @@ The preset table lives in one module.
 The presets `claude`, `codex`, `copilot` and `cursor` are gone: `runner preset` refuses each with the command that switches the board, `runner preset t3-workflow --words "…"`, and records nothing.
 A runner whose program is one of those platforms' (`claude`, `codex`, `copilot`, `cursor-agent`), as a board that took such a preset before still holds, starts no agent: the engine raises none and says once in its run `the <role> runner starts <program>, and Minions runs agents only through T3 Code: no agent is started until the owner switches the board: minions runner preset t3-workflow --words "<the owner's exact words>"`, the engine's status on the board carries the same line, and `engine on` and `serve --drive` are refused with it.
 The owner asks nothing: the line names the one command.
-`runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back, leaving out the service rows (one line says how many it left out, when there are any).
+`runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back.
 
 **What to start.**
 A card says who works it: its `pick` (6.1), written with `pick` by the agent that takes it into Ready, from the user's model guidance (on the owner's machines the model-choice skill), so the tool holds no table of models of its own that could drift from that guidance.

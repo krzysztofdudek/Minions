@@ -7,7 +7,7 @@ function highest(order, values, none) {
   return best ?? none;
 }
 
-export function difficultyFor(role, cards) {
+function difficultyFor(role, cards) {
   const top = highest(DIFFICULTIES, cards.map((c) => c.difficulty ?? 'ordinary'), 'ordinary');
   if (role !== 'reviewer') return top;
   return DIFFICULTIES[Math.min(DIFFICULTIES.indexOf(top) + 1, DIFFICULTIES.length - 1)];
@@ -42,7 +42,7 @@ export function parsePick(text, data) {
   return { pick: { ...entry, why, data } };
 }
 
-export function pickEntryText(p) {
+function pickEntryText(p) {
   return [p.model, p.provider ? `provider=${p.provider}` : null, ...Object.entries(p.options ?? {}).map(([k, v]) => `${k}=${v}`)].filter(Boolean).join(' ');
 }
 
