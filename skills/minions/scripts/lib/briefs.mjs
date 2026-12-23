@@ -9,7 +9,7 @@ import { breaksText } from './breaks.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
-import { COMMAND_FORM, findingLine } from './faultshown.mjs';
+import { findingLine } from './faultshown.mjs';
 import { ownProbes, twinLines } from './twins.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
@@ -596,7 +596,7 @@ export function workerBrief(ctx, batch) {
   const landsCommit = inGit && (batch.result ?? 'merge') === 'merge' && !batch.here && !deliversPr(b, batch.repo ?? null) && b.config.joinOf(batch.repo ?? null) !== 'ff';
   const several = inGit && cards.length > 1;
   const own = ownProbes(b, batch);
-  const twinHow = `write its twin, one that exits 1 at a commit before the fix it guards and green on your tip: ${COMMAND_FORM}. List it under "probe_twins" as {replaces: "P<n>", cmd, at: <that commit>, why}; the tool retires the old one when the batch lands.`;
+  const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, whole, as text: it names only files of the checkout it runs in, and a longer check is a program written inside it (node -e "…"), with no file beside it. List it under "probe_twins" as {replaces: "P<n>", cmd, at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
   const described = (batch.result ?? 'merge') === 'merge' && !releasedIn(b, batch) ? guardedDescription(b) : null;
   let k = 3;

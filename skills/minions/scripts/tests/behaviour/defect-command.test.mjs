@@ -41,12 +41,14 @@ const reaching = (e) => [
   [`node ${e.dir}/.minions/red.mjs`, FOLDER],
   ['node -e "require(\'./.minions/red.mjs\')"', FOLDER],
   ['node -e "require(\\"./.minions/red.mjs\\")"', FOLDER],
+  ['node -e "require(process.cwd() + \'/.minions/red.mjs\')"', FOLDER],
   ["node - <<'END'\nrequire('./.minions/red.mjs');\nEND", FOLDER],
   [`node ${e.dir}/red.mjs`, MAIN],
   [`node -e "require('${e.dir}/red.mjs')"`, MAIN],
   [`node ${e.base}/red.mjs`, OUTSIDE],
   ['node ../red.mjs', OUTSIDE],
   [`node -e "require('${e.base}/red.mjs')"`, OUTSIDE],
+  [`node -e "require('fs').cpSync(process.env.HOME, '${e.base}/red.mjs')"`, OUTSIDE],
   [`node ${e.base}/gone.mjs`, /its command runs .*gone\.mjs, which cannot be found/],
   ['minions ask "x?"', RECORDS],
   ["sh -c 'minions ask \"x?\"'", RECORDS],
@@ -87,6 +89,7 @@ test('a command that only mentions the board\'s folder in a text it searches for
     "! grep -rn -e '{probes}/red.mjs' README.md",
     "! git grep -q '.minions/red.mjs' -- README.md",
     "! sed -n '/.minions/p' README.md | grep -q .minions",
+    'node -e "process.exit(require(\'fs\').existsSync(require(\'path\').join(require(\'os\').tmpdir(), \'.minions/red.mjs\')) ? 0 : 1)"',
     'node -e "process.exit(require(\'fs\').readFileSync(\'README.md\', \'utf8\').includes(\'.minions/red.mjs\') ? 1 : 0)"',
   ];
   for (const [i, cmd] of taken.entries()) {

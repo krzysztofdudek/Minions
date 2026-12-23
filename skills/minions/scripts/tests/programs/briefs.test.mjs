@@ -333,12 +333,12 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
   const r = spawnSync(process.execPath, ['-r', hide, SCRIPT, 'brief', 'B1'], { cwd: e.dir, encoding: 'utf8', env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) }) });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /passes in the dev container of its checkout: `export MINIONS_WS="\$PWD"; node \//);
+  assert.match(r.stdout, /passes in the dev container of its checkout: `export MINIONS_WS="\$PWD"; node -e "import\(/);
   assert.doesNotMatch(r.stdout, /devcontainer (up|exec)/);
   // the checkout is named by the shell's folder, never by its path on this machine
   const line = r.stdout.split('\n').find((l) => l.includes('passes in the dev container of its checkout: `'));
   assert.ok(line, r.stdout);
-  assert.match(line, /`export MINIONS_WS="\$PWD"; node \S+ \$MINIONS_WS`/);
+  assert.match(line, /`export MINIONS_WS="\$PWD"; node -e "\S+" \$MINIONS_WS`/);
   assert.ok(!line.includes(wt) && !line.includes(fs.realpathSync(wt)), line);
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'the brief started no container and no Docker process');
 }));

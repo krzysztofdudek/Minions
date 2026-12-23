@@ -158,6 +158,11 @@ function placeProblem(root, dir, name, file, { full, sure }) {
 const LOOKED_FOR = /\b(?:includes|indexOf|startsWith|endsWith|match|matchAll|search|split|replace|replaceAll|test|exec|RegExp)\(\s*["'`/][^"'`\n]*$/;
 const IN_PROGRAM = [/(["'`])((?:\/|[A-Za-z]:[\\/])[^"'`\n]*)\1/dg, /(^|[\s"'`=:(<>|;&])((?:\/|[A-Za-z]:[\\/])[^\s"'`;|&<>()]+)/dg, /(^|[^\w./\\-])((?:\.[\\/])?\.minions[\\/][^\s"'`;|&<>()]+)/dg];
 
+// a name joined to the folder the program runs in lies there; one joined to any other folder lies where nobody can tell here
+const OF_CHECKOUT = /\bcwd\(\)\s*[,+]\s*["'`]$/;
+const JOINED = /[\w)\]]\s*\+\s*["'`]$/;
+const PART_OF_PATH = /[\w)\]]\s*,\s*["'`]$/;
+
 // a program is read as text: what it looks for in another text is no file it names, and a name in the board's folder counts only when a file has it
 function programProblem(root, dir, text) {
   const looked = (at) => LOOKED_FOR.test(text.slice(Math.max(0, at - 300), at));
@@ -166,9 +171,12 @@ function programProblem(root, dir, text) {
   for (const m of text.matchAll(new RegExp(BOARD_FOLDER, 'g'))) if (!looked(m.index) && !ownBoard(m)) return boardText(m[0]);
   for (const names of IN_PROGRAM) {
     for (const m of text.matchAll(names)) {
-      if (looked(m.indices[2][0])) continue;
-      const full = FULL.test(m[2]);
-      const problem = placeProblem(root, dir, m[2], path.resolve(dir, m[2]), { full, sure: false });
+      const [at] = m.indices[2];
+      const before = text.slice(Math.max(0, at - 60), at);
+      const joined = OF_CHECKOUT.test(before);
+      if (looked(at) || (!joined && (JOINED.test(before) || (!FULL.test(m[2]) && PART_OF_PATH.test(before))))) continue;
+      const name = joined ? `./${m[2]}` : m[2];
+      const problem = placeProblem(root, dir, m[2], path.resolve(dir, name), { full: FULL.test(name), sure: false });
       if (problem) return problem;
     }
   }
