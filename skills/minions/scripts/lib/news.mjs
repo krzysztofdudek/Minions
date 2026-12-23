@@ -1,4 +1,4 @@
-import { briefTells, isAbout } from './about.mjs';
+import { briefTells, decides, isAbout } from './about.mjs';
 import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
 import { cut, processCache } from './util.mjs';

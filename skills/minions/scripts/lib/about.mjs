@@ -263,9 +263,11 @@ export function leftToDo(b, q) {
   return left;
 }
 
-// Whether the briefs of the cards it is about tell an answer: the owner's stand among the rules. A referral ("asked the owner: Q…") and a rewrite only pass the question
-// on, and the engine's own withdrawal decides nothing
-export const briefTells = (a) => !!a && !a.points && !a.rewritten && !['owner', 'engine'].includes(a.by);
+// a referral ("asked the owner: Q…") and a rewrite only pass the question on; the engine's own withdrawal decides nothing either
+export const decides = (a) => !!a && !a.points && !a.rewritten && a.by !== 'engine';
+
+// whether an answer is told by the briefs of the cards it is about: the owner's stand among the rules
+export const briefTells = (a) => decides(a) && a.by !== 'owner';
 
 const noTick = (a) => { a.owes = a.owes.filter((what) => what !== 'tick'); };
 

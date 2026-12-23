@@ -171,7 +171,7 @@ function deliveryEvents(ctx, b) {
 }
 
 // an owner's answer the lead did not record from its own thread, until it has arrived there
-export const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
+const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
 
 // With no lead thread nothing brings his answers to whoever leads the board: they have heard one once `next` showed it to them, or once they act on what it is about.
 // A question that a lead thread of another machine asked waits for that thread, as long as another machine has one. acts: the entries of an act, none for what `next` showed
