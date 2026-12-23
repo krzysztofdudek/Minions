@@ -4,7 +4,6 @@ import { withEnv } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { Lander, LANE_REST_MS } from '../lib/lander.mjs';
 import { testClock } from '../lib/clock.mjs';
-import { startOfDay } from '../lib/util.mjs';
 
 function board(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -17,8 +16,9 @@ test('engine: its own thread folds the board again only once the record has a ne
   const again = engineCtx(e.dir, process.env, { keep: true }).board();
   assert.equal(again, first, 'a round on a record that stands still takes the board it has');
   assert.notEqual(engineCtx(e.dir).board(), first, 'a lane folds its own board for each pass');
-  first.lookFrom(0);
-  assert.equal(engineCtx(e.dir, process.env, { keep: true }).board().since.n, first.sinceAt(startOfDay(Date.now())).n, 'a kept board counts what changed from today again');
+  first._since = first.sinceAt(Date.now() + 60000);
+  assert.ok(first.since.n > 0, 'the board counts from a later moment');
+  assert.equal(engineCtx(e.dir, process.env, { keep: true }).board().since.n, 0, 'a kept board counts what changed from the start of today again');
   e.ok(['add', 'another card', '--c', 'it works too', '--words', 'w']);
   const after = engineCtx(e.dir, process.env, { keep: true }).board();
   assert.notEqual(after, first, 'a new event folds the board again');

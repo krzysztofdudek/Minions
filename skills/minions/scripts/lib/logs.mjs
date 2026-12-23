@@ -14,7 +14,7 @@ export const goesOn = (at, days) => new Date(Date.parse(at.slice(0, 10)) + days 
 
 const logRoot = (root) => localDir(root, 'log');
 
-export function dayFolders(root) {
+function dayFolders(root) {
   try {
     return fs.readdirSync(logRoot(root)).filter((n) => DAY.test(n)).sort().reverse();
   } catch {

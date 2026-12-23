@@ -28,7 +28,7 @@ import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
-import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
+import { engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
@@ -2460,7 +2460,7 @@ function endSweepFolder(ctx, repoDir, wt) {
 // an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx, repo = null) {
   const b = ctx.board();
-  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!(serverRecord(ctx) || engineDriver(ctx.root)) && !drivenElsewhere(b, ctx.env);
+  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root) && !drivenElsewhere(b, ctx.env);
 }
 
 // while the landing runs, its area stays held: a card of that area must not start from the code without this landing
@@ -2543,7 +2543,7 @@ function recordedCheckouts(repoDir) {
 
 // the record is read and written under a lock that nothing holds while it waits for another, so the folders of checks that run side by side are all recorded
 function recordCheckout(repoDir, wt, add) {
-  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'), { waitMs: 10000, pidCheck: true });
+  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'));
   try {
     const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
     if (list.length) writeJson(checkoutRecord(repoDir), list);
@@ -3664,8 +3664,8 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
   const told = (lines) => (remade ? [lines[0], remade, ...lines.slice(1)] : lines);
   if (nb.engine.on && !hand) {
-    const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
-    const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no server or hub drives it now: its worker ${w} starts only once one does (${ctx.m} serve, or ${ctx.m} hub)`;
+    const driven = engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
+    const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no hub drives it now: its worker ${w} starts only once one does (${ctx.m} hub)`;
     return told([head, `${starts}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
   }
   return told(spawnLines(ctx, {

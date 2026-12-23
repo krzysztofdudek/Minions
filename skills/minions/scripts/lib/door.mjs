@@ -185,7 +185,7 @@ export function mendLines(ctx, card, why, { offered = true } = {}) {
   return out;
 }
 
-// the line next and the page show while the rule does not hold on a board, or null while it does
+// the line next shows while the rule does not hold on a board, or null while it does
 export function traceLine(ctx) {
   const b = ctx.board();
   const t = traceState(b);
@@ -201,7 +201,7 @@ export function traceLine(ctx) {
   return null;
 }
 
-// what the page says of a board the rule does not hold on yet, or of one taken out
+// what the state says of a board the rule does not hold on yet, or of one taken out
 export function traceJson(b) {
   const t = traceState(b);
   const asked = traceAsked(b);

@@ -1,10 +1,12 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { drained, localDay, startOfDay } from './util.mjs';
+import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
+import * as about from './about.mjs';
+import { selfWaits } from './later.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, couldNotStart, ownOutcome } from './outcomes.mjs';
@@ -122,16 +124,8 @@ function ownCopy(v) {
 }
 
 export function fold(events) {
-  return drained(folding(events));
-}
-
-// the fold pauses after every event, so that a thread that must keep answering can fold between the steps; some events take a tenth of a millisecond
-export function* folding(events) {
   const b = new Board();
-  for (const e of events) {
-    b.apply(e);
-    yield;
-  }
+  for (const e of events) b.apply(e);
   b.folding = false;
   settleRepos(b);
   return b;
@@ -309,7 +303,7 @@ export class Board {
     return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
   }
 
-  // The moment what changed counts from (4.1): the start of today on the machine's clock, or the moment a page gives.
+  // The moment what changed counts from (4.1): the start of today on the machine's clock.
   get since() {
     if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
     return this._since;
@@ -318,12 +312,6 @@ export class Board {
   // a board kept for a later round counts its day again, from that round
   reused() {
     this._since = null;
-    this.memo.clear();
-    return this;
-  }
-
-  lookFrom(ms) {
-    this._since = this.sinceAt(ms);
     this.memo.clear();
     return this;
   }
@@ -1480,28 +1468,8 @@ export class Board {
     });
   }
 
-  // the tag a question was asked with, and those of the questions that pass to it
-  tagsOf(q) {
-    return [...new Set([q.series, ...(q.heldTags ?? [])].filter(Boolean))];
-  }
-
   holdsOn(card) {
-    return this.questionsOpen().filter((q) => q.waits !== 'option' && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))
-      || (!card.landed && !card.done && card.mark !== 'dropped' && this.tagsOf(q).some((t) => this.tagCards(t).includes(card)))));
-  }
-
-  // a question whose work goes on holds nothing
-  heldCards(q, { tag = true } = {}) {
-    if (q.waits === 'option') return [];
-    const later = (c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id);
-    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => later(c) && q.refs.some((r) => c.refs.includes(r))) : [];
-    const byTag = tag ? [...new Set(this.tagsOf(q).flatMap((t) => this.tagCards(t)))].filter((c) => later(c) && !byRef.includes(c)) : [];
-    return [...this.cardsOf(q.blocks), ...[...byRef, ...byTag].sort(byNo)];
-  }
-
-  // the cards a question is about: those it holds, and those its work goes on over
-  cardsAbout(q) {
-    return q.waits === 'option' ? this.heldAll(q) : this.heldCards(q);
+    return this.questionsOpen().filter((q) => about.holds(this, q, card));
   }
 
   answerWait(batch) {
@@ -1811,6 +1779,7 @@ export class Board {
     const w = g.slice(i + 1);
     if (k === 'area') return v === w || v.startsWith(w + '/');
     if (k === 'tag') return v === w || this.tagAncestors(v).includes(w);
+    if (k === 'ref') return v === w;
     if (k === 'card') {
       const wide = w.split(',');
       return v.split(',').every((id) => {
@@ -1828,6 +1797,7 @@ export class Board {
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
     if (k === 'tag') return this.hangsUnderTag(card, v);
     if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
+    if (k === 'ref') return card.refs.includes(v) || [...this.lineage(card)].some((id) => this.cards.get(id)?.kind === 'requirement' && this.cards.get(id).refs.includes(v));
     return false;
   }
 
@@ -2065,7 +2035,7 @@ export class Board {
     const pick = (depths) => (!depths.length ? 0 : d.meets ? Math.min(...depths) : Math.max(...depths));
     const tag = pick(of('tag').map((t) => this.tagAncestors(t).length + 1));
     const area = pick(of('area').map((a) => a.split('/').length));
-    return [of('card').length ? 1 : 0, tag, area, d.n];
+    return [of('card').length || of('ref').length ? 1 : 0, tag, area, d.n];
   }
 
   reachedCards(d) {
@@ -2164,11 +2134,10 @@ export class Board {
     return this.decisionsInForce().filter((x) => x.id !== d.id && !gone.has(x.id) && this.overlaps(d, x));
   }
 
+  // the questions whose default these cards, or a card they came from, are worked under
   defaultsFor(cards) {
-    const lines = cards.map((c) => this.lineage(c));
-    const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
-    const byRef = (q) => q.refs.some((r) => cards.some((c) => c.refs.includes(r)));
-    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q) || this.tagsOf(q).some((t) => about(this.tagCards(t).map((c) => c.id)))));
+    const lines = [...new Set(cards.flatMap((c) => [...this.lineage(c)]))].map((id) => this.cards.get(id)).filter(Boolean);
+    return [...this.questions.values()].filter((q) => about.runsOnDefault(this, q) && lines.some((c) => about.names(this, q, c)));
   }
 
   builtUnder(id) {
@@ -2347,50 +2316,46 @@ export class Board {
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
-      const held = this.heldAll(q);
-      if (q.withdrawn) return { cards: held.map((c) => c.no), why: q.withdrawn.why, final: true };
-      const decided = this.decidedOnCard(q) ?? this.decidedOnTag(q);
+      if (q.withdrawn) return { why: q.withdrawn.why, final: true };
+      const decided = this.decidedByTick(q);
       if (decided) return decided;
-      if (q.waits !== 'option' && this.allFinished(held) && !this.tagHolds(q)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
-      return null;
+      const over = about.overSince(this, q);
+      return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done` } : null;
     });
   }
 
-  tagHolds(q) {
-    return q.waits !== 'option' && this.tagsOf(q).some((t) => this.tagCards(t).some((c) => !c.landed && !c.done && c.mark !== 'dropped'));
+  tagTickOwed(tag) {
+    const s = this.series.get(tag);
+    return !!s && !s.ticks.has('all') && s.criteria.some((x, i) => x.by === 'owner' && !s.ticks.has(i));
   }
 
-  // a question another one passes to holds for that one too, so no tick decides it
-  decidedOnTag(q) {
-    const s = !q.passed && q.waits !== 'option' && q.series && !q.blocks.length && !q.refs.length ? this.series.get(q.series) : null;
-    if (!s) return null;
+  tagTickedAfter(tag, n) {
+    const s = this.series.get(tag);
+    if (!s) return false;
     const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
     const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
-    const whole = (s.tickN?.all ?? 0) > q.n;
-    const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
-    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked`, final: true } : null;
+    return (s.tickN?.all ?? 0) > n || (owed.length > 0 && !this.tagTickOwed(tag) && Math.max(...owed.map(whenOf)) > n);
   }
 
-  // a question to the owner about one card whose work was already in leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
-  decidedOnCard(q) {
-    const c = !q.passed && q.to === 'owner' && q.waits !== 'option' && q.card && !q.refs.length ? this.cards.get(q.card) : null;
-    if (!c) return null;
-    const gone = (why) => ({ cards: [c.no], why: `card ${c.no} was ${why} after the question was asked`, final: true });
-    if (c.returns.some((r) => r.n > q.n)) return gone('sent back');
-    if (c.tickN?.all > q.n) return gone('ticked');
-    const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
-    if (!owed.length || !owed.every((x) => x.ok)) return null;
-    const last = Math.max(...owed.map((x) => c.tickN?.[x.index] ?? 0));
-    return last > q.n ? gone('ticked') : null;
+  cardTickedAfter(card, criteria, n) {
+    if (card.tickN?.all > n) return true;
+    const owed = this.cardStatus(card).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner' && (!criteria || criteria.includes(x.index)));
+    return owed.length > 0 && owed.every((x) => x.ok) && Math.max(...owed.map((x) => card.tickN?.[x.index] ?? 0)) > n;
+  }
+
+  // his tick, or his sending the card back, decides a question that asks for that tick and nothing else, once every tick it asks for is given
+  decidedByTick(q) {
+    const asked = about.asksTick(this, q);
+    if (!asked) return null;
+    const cards = this.cardsOf(asked.cards.map((x) => x.id));
+    const how = cards.map((c, i) => (asked.cards[i].back && c.returns.some((r) => r.n > q.n) ? 'sent back' : this.cardTickedAfter(c, asked.cards[i].criteria, q.n) ? 'ticked' : null));
+    if (!how.every(Boolean) || !asked.tags.every((t) => this.tagTickedAfter(t, q.n))) return null;
+    const why = [...cards.map((c, i) => `card ${c.no} was ${how[i]}`), ...asked.tags.map((t) => `the tag ${t} was ticked`)].join(' and ');
+    return { why: `${why} after the question was asked`, final: true };
   }
 
   allFinished(cards) {
     return cards.length > 0 && cards.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)));
-  }
-
-  heldAll(q) {
-    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo) : [];
-    return [...this.cardsOf(q.blocks), ...byRef];
   }
 
   originOf(q) {
@@ -2409,9 +2374,12 @@ export class Board {
     return this.questionsOpen().filter((q) => q.to === 'owner' && !this.laterOf(`q:${q.id}`));
   }
 
+  // a question put off until a card that waits for its answer would never come back, so it is not off
   laterOf(key) {
     const l = this.laters.get(key);
-    return l && !this.laterOver(l.until) ? l : null;
+    if (!l || this.laterOver(l.until)) return null;
+    const q = key.startsWith('q:') ? this.questions.get(key.slice(2)) : null;
+    return q && selfWaits(this, l.until, about.cardsHeld(this, q).map((c) => c.id)) ? null : l;
   }
 
   laterOver(until) {
@@ -3076,17 +3044,6 @@ function setCard(b, card, set) {
   card.kind ??= 'task';
   if ('repo' in set) card.repoGiven = set.repo ?? null;
   if ('from_cards' in set) b.treeMoved();
-}
-
-function holdFor(from, to) {
-  const tags = [from.series, ...(from.heldTags ?? [])].filter(Boolean);
-  if (from.waits === 'option' || !(from.blocks.length || from.refs.length || tags.length)) return;
-  to.blocks = [...new Set([...to.blocks, ...from.blocks])];
-  to.refs = [...new Set([...to.refs, ...from.refs])];
-  if (tags.length) to.heldTags = [...new Set([...(to.heldTags ?? []), ...tags])];
-  to.passed = true;
-  to.waits = 'held';
-  to.meanwhile = null;
 }
 
 // the text of a requirement a card brings the code to: what the change it builds leaves, else the text as it stands; brought: the criteria that change brings
@@ -4626,7 +4583,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
@@ -4654,12 +4611,12 @@ const HANDLERS = {
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
     }
     const aimed = e.points ? b.questions.get(e.points) : null;
-    if (aimed && !aimed.answer) holdFor(q, aimed);
+    if (aimed && !aimed.answer) aimed.passed.push({ id: q.id, same: e.same ?? null });
     for (const x of b.questions.values()) {
       if (x.answer?.points !== q.id) continue;
       if (e.rewritten) {
         x.answer = { ...x.answer, points: e.rewritten };
-        if (next && !next.answer) holdFor(x, next);
+        if (next && !next.answer) next.passed.push({ id: x.id, same: null });
       } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;

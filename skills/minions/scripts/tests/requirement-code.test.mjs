@@ -1,25 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile, boardOf, git } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
+import { withEnv, commitFile, git } from './helpers.mjs';
 
-
-async function serve(e, fn) {
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const base = `http://127.0.0.1:${port}/`;
-  // during a rebuild the board held answers, marked as rebuilding; a read counts only once it is not marked
-  const json = (p) => boardOf(async () => {
-    const r = await fetch(new URL(p, base));
-    return r.headers.get('x-minions-rebuilding') ? null : JSON.parse(await r.text());
-  });
-  try {
-    await fn({ base, json });
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
-}
 
 // requirement 1 is delivered by cards 2 and 3 once they are done; card 4 is one of its cards too, but not done, so its commit adds no place
 function board(e) {
@@ -40,13 +22,14 @@ function deliver(e, nos) {
   }
 }
 
-test('the branch of a requirement in the requirements state carries its places: the files changed by the commits of the cards that delivered it, and no others', withEnv({}, async (e) => {
+test('show of a requirement carries its places: the files changed by the commits of the cards that delivered it, and no others', withEnv({}, (e) => {
   board(e);
-  await serve(e, async ({ json }) => {
-    assert.deepEqual((await json('state?requirements=1')).branch.places, { files: [], cards: [] }, 'nothing is delivered yet');
-    deliver(e, ['2', '3']);
-    const one = (await json('state?requirements=1')).branch;
-    assert.deepEqual(one.places, { files: ['src/tax.mjs', 'src/total.mjs'], cards: [2, 3] });
-    assert.equal((await json('state?requirements=tag:feature:work')).branch.places, null, 'a tag has no places of its own');
-  });
+  const places = () => e.ok(['show', '1']).match(/^places: .*$/m)[0];
+  assert.equal(places(), 'places: none yet');
+  deliver(e, ['2', '3']);
+  const files = e.ok(['show', '1']);
+  assert.match(places(), /^places: 2 files, changed by the commits of cards 2 3/);
+  assert.match(files, /src\/tax\.mjs/);
+  assert.match(files, /src\/total\.mjs/);
+  assert.doesNotMatch(files, /docs\/notes\.md/);
 }));

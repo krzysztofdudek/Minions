@@ -6,7 +6,6 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, until, track, waitForGo, stopByCommand, SCRIPT } from './helpers.mjs';
 import { makeDoor, hubKey, KEY_HEADER } from '../lib/peers.mjs';
-import { hubState } from '../lib/hub.mjs';
 import { machineName } from '../lib/machine.mjs';
 import { realMs } from '../lib/clock.mjs';
 import { VERSION } from '../lib/util.mjs';
@@ -271,7 +270,7 @@ test('a take for a resource the machine does not name, or for one that names a k
   }
 }));
 
-test("the hub's state names for each resource what uses it and what waits, each with its machine", withEnv({ git: false }, async (e) => {
+test('hub resource names for each resource what uses it and what waits, each with its machine', withEnv({ git: false }, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   e.ok(['hub', 'key', '--new']);
   const key = settingsOf(e).hub.key;
@@ -281,12 +280,11 @@ test("the hub's state names for each resource what uses it and what waits, each 
     const local = use(e, ['gpu', '--', ...heavy(e, 'local')]);
     await until('the local command runs', () => order(e).includes('start local'));
     assert.equal((await take(door, key, 'vm1')).json.state, 'waiting');
-    const st = hubState([], new Map(), [], process.pid, new Map(), e.env());
-    const [gpu] = st.resources;
-    assert.equal(gpu.name, 'gpu');
-    assert.equal(gpu.using[0].machine, here);
-    assert.equal(gpu.waiting[0].machine, 'studio-vm');
-    assert.match(gpu.line, new RegExp(`^gpu: used by .* on ${here.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(".*local\\.mjs"\\) since \\d\\d:\\d\\d · waits: B12 of ImageStudio on studio-vm \\("python trials\\.py"\\) since \\d\\d:\\d\\d$`));
+    const said = e.ok(['hub', 'resource']);
+    assert.match(said, new RegExp(`^  used by .* on ${here.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(".*local\\.mjs"\\) since \\d\\d:\\d\\d$`, 'm'));
+    assert.match(said, /^  waits: B12 of ImageStudio on studio-vm \("python trials\.py"\) since \d\d:\d\d$/m);
+    const gpu = e.json(['hub', 'resource']).resources.find((x) => x.name === 'gpu');
+    assert.deepEqual([gpu.using[0].machine, gpu.waiting[0].machine], [here, 'studio-vm']);
     const listed = await call(door.base, '/peer/v1/resources', { key });
     assert.equal(listed.json.resources[0].waiting[0].machine, 'studio-vm');
     fs.writeFileSync(path.join(e.base, 'go-local'), '');
@@ -327,7 +325,7 @@ test('the door listens on an address of its own and answers only the requests of
     assert.equal(hello.status, 200);
     const own = await call(hub.url, '/peer/v1/hello', { key });
     assert.equal(own.status, 404, 'the hub\'s own address keeps no door');
-    assert.equal((await call(hub.url, '/ping')).status, 200, 'the hub\'s page is where it was');
+    assert.equal((await call(hub.url, '/ping')).status, 200, 'the hub answers where it did');
   } finally {
     await stopByCommand(e, hub.child, ['hub', '--stop'], { cwd: e.base });
   }
@@ -373,28 +371,5 @@ test('a hello on the door answers the machine\'s name, the tool\'s version and t
     assert.deepEqual(r.json.resources, ['gpu'], 'a resource it hands on to a keeper is not one it keeps');
   } finally {
     await door.close();
-  }
-}));
-
-test('an open hub page hears of a change in the queue of a resource, as of a change on a board', withEnv({ git: false }, async (e) => {
-  e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
-  e.ok(['hub', 'key', '--new']);
-  const key = settingsOf(e).hub.key;
-  const hub = await startHub(e, ['--door', '127.0.0.1', '--door-port', '0']);
-  let events = '';
-  const u = new URL('/events', hub.url);
-  const req = http.get({ host: u.hostname, port: u.port, path: u.pathname }, (res) => res.on('data', (d) => { events += d; }));
-  req.on('error', () => {});
-  try {
-    await until('the page is connected', () => events.includes('event: hello'));
-    await new Promise((d) => setTimeout(d, 2500));
-    assert.ok(!events.includes('event: change'), 'nothing changed yet');
-    assert.equal((await call(hub.door, '/peer/v1/resources/gpu/take', { method: 'POST', key, body: peer('vm1') })).json.state, 'granted');
-    await until('the page hears of the take', () => events.includes('event: change'), 15000);
-    const st = JSON.parse((await call(hub.url, '/state')).text);
-    assert.match(st.resources[0].line, /^gpu: used by B12 of ImageStudio on studio-vm/);
-  } finally {
-    req.destroy();
-    await stopByCommand(e, hub.child, ['hub', '--stop'], { cwd: e.base });
   }
 }));

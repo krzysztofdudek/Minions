@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE, yesterday } from './helpers.mjs';
 import { dirLock, OWNERLESS_MS } from '../lib/util.mjs';
-import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -282,7 +281,6 @@ test('an act of the owner needs words with a letter or a digit; the board lists 
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
   assert.equal(e.run(['seen', '--words', 'seen it']).code, 2);
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, false, 'the page marks nothing seen');
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
   yesterday(e);
   assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'), 'a new day starts the list again');

@@ -28,7 +28,7 @@ test('a question to someone outside is listed on its own in next, the owner dige
   const next = e.ok(['next']);
   assert.match(next, /^on the owner: 1 question written \(1 running on its default\) · 0 things to write up/m);
   assert.match(next, /^waiting outside: 1 question, meanwhile the work runs on its default$/m);
-  assert.match(next, /^- Q1 to Anna, finance: may the template change\? \(default since .+: keep the old one\)   → minions answer Q1 "…" --who "…"$/m);
+  assert.match(next, /^- Q1 to Anna, finance: may the template change\? \(default since .+: keep the old one\)   → minions answer Q1 "…" --pick <n>\|none --who "…"$/m);
   const owner = e.ok(['owner']);
   assert.match(owner, /^waiting on you$/m);
   assert.match(owner, /^waiting outside: 1 question, meanwhile the work runs on its default$/m);

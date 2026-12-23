@@ -8,7 +8,7 @@ import { watchEvents } from '../lib/watch.mjs';
 // a refusal that names who calls rather than what is asked: the command was printed to someone who may not run it
 const WHO = /this call comes from|is the owner's: it needs his exact words|you carry B\d+|only the agent that added it|is the console's|needs the owner's say-so|only the lead (?:retires|brings)|is the lead's to ask/;
 // commands that keep running or reach outside the board
-const SKIP = new Set(['watch', 'serve', 'hub', 'use', 'engine', 'sync', 'stop', '_engine', '_exec']);
+const SKIP = new Set(['watch', 'hub', 'use', 'engine', 'sync', 'stop', '_engine', '_exec']);
 const PROSE = new Set(['then', 'or', 'and', 'to', 'for', 'with', 'if', 'when', 'which', 'that', 'as', 'it', 'is', 'are', 'gives', 'shows', 'lists', 'records', 'makes', 'takes', 'puts', 'reads', 'runs', 'brings', 'starts', 'mends', 'frees', 'the', 'a', 'an', 'once', 'until', 'before', 'after', 'in', 'on', 'nothing', 'no', '—', '·', '|', '=>']);
 
 // the minions commands a text prints, each as its arguments, its placeholders filled with plain words

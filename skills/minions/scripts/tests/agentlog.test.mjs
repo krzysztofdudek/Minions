@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, tmpDir, SCRIPT, PATIENCE } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
 import { OUTPUTS, readMessages, printMessage, lastLine } from '../lib/agentlog.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { logPath } from '../lib/logs.mjs';
@@ -17,8 +16,7 @@ const T3 = jsonl(
 );
 
 test('t3-json: a run still going is other, its end is ends with the status, the thread and the reply; each message keeps its raw line', () => {
-  const { items, next, more } = readMessages('t3-json', T3);
-  assert.deepEqual([next, more], [2, false]);
+  const { items } = readMessages('t3-json', T3);
   assert.deepEqual(brief(items), [
     [1, 'other', 'run r1 · running', ''],
     [2, 'ends', 'completed · thread th1', 'The check is green.'],
@@ -48,27 +46,11 @@ test('text: each line as it is, a line of JSON too', () => {
 test('readers: a broken line is other with the line as text, an empty log has no messages, no shape makes a reader throw', () => {
   const odd = ['not json {', '{"type":"assistant","message":{"content":[null,7,{"type":"text"}]}}', '{"type":"user","message":{"content":[null]}}', '{"type":"item.completed","item":null}', '{"type":"item.completed","item":{"type":"file_change","changes":[null]}}', 'null', '[1]', '"s"', '{}', '{"type":"result"}'];
   for (const reader of [...OUTPUTS, 'unknown']) {
-    assert.deepEqual(readMessages(reader, ''), { next: 0, items: [], more: false });
+    assert.deepEqual(readMessages(reader, ''), { items: [] });
     assert.doesNotThrow(() => readMessages(reader, odd.join('\n')));
     const first = readMessages(reader, 'not json {\n').items;
     assert.deepEqual(brief(first), [[1, 'other', '', 'not json {']]);
   }
-});
-
-test('readers: after reads from the next line, an answer holds at most its limit and splits no line, a half-written line waits for its end', () => {
-  const log = 'one\ntwo\nthree\n';
-  assert.deepEqual(brief(readMessages('text', log, { after: 2 }).items), [[3, 'other', '', 'three']]);
-  assert.deepEqual(readMessages('text', log, { after: 3 }), { next: 3, items: [], more: false });
-  assert.deepEqual(readMessages('text', log, { after: 99 }), { next: 99, items: [], more: false });
-  const cutOff = readMessages('text', log, { limit: 1 });
-  assert.deepEqual([cutOff.next, cutOff.items.length, cutOff.more], [1, 1, true]);
-  const rest = readMessages('text', log, { after: cutOff.next, limit: 2 });
-  assert.deepEqual([rest.next, rest.items.length, rest.more], [3, 2, false]);
-  const half = log + 'fou';
-  assert.equal(readMessages('text', half, { open: true }).next, 3);
-  const ended = readMessages('text', half, { after: 3 });
-  assert.equal(ended.next, 4);
-  assert.equal(ended.items[0].kind, 'other');
 });
 
 test('a printed message is one or two lines', () => {
@@ -152,25 +134,9 @@ test('runner test shows the last twenty messages it read', withEnv({}, (e) => {
   assert.doesNotMatch(out, /^line 5$/m);
 }));
 
-async function serve(e, fn) {
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const get = async (p) => {
-    const r = await fetch(`http://127.0.0.1:${port}/${p}`);
-    return { status: r.status, text: await r.text() };
-  };
-  try {
-    await fn(get);
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
-}
-
-test('an agent\'s output: the route answers messages after a line, log prints them, --raw the lines, the state shows what it said last; a run stays as it was', withEnv({}, async (e) => {
+test("an agent's output: log prints its messages, --raw the lines, the state shows what it said last; a run stays as it was", withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const lines = 'I will run the check.\nminions run fast\ngreen\n';
-  const many = Array.from({ length: 600 }, (_, i) => `line ${i}`).join('\n') + '\n';
   const worker = script(e, 'worker.mjs', `process.stdout.write(${JSON.stringify(lines)});\nsetInterval(() => {}, 1000);\n`);
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
   e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
@@ -190,30 +156,7 @@ test('an agent\'s output: the route answers messages after a line, log prints th
     const state = e.json(['board']);
     assert.equal(state.agents[0].line, 'green');
     assert.equal(state.columns.doing[0].line, 'green');
-    await serve(e, async (get) => {
-      fs.appendFileSync(log, 'half a');
-      let d = JSON.parse((await get('log/A1?as=messages')).text);
-      assert.equal(d.next, 3);
-      assert.equal(d.reader, 'text');
-      assert.deepEqual(brief(d.items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']]);
-      assert.equal(d.items[1].raw, 'minions run fast');
-      d = JSON.parse((await get('log/A1?as=messages&after=2')).text);
-      assert.deepEqual([d.next, d.items.map((m) => m.line)], [3, [3]]);
-      d = JSON.parse((await get('log/A1?as=messages&after=3')).text);
-      assert.deepEqual([d.next, d.items, d.more], [3, [], false]);
-      fs.writeFileSync(log, many);
-      d = JSON.parse((await get('log/A1?as=messages&after=nonsense')).text);
-      assert.deepEqual([d.next, d.items.length, d.more], [500, 500, true]);
-      d = JSON.parse((await get(`log/A1?as=messages&after=${d.next}`)).text);
-      assert.deepEqual([d.next, d.items.length, d.more], [600, 100, false]);
-      fs.writeFileSync(log, Array.from({ length: 700 }, (_, i) => `w${i}`).join('\n') + '\n');
-      d = JSON.parse((await get('log/A1?as=messages')).text);
-      assert.deepEqual([d.next, d.items.length, d.more], [500, 500, true]);
-      assert.equal((await get('log/A9?as=messages')).status, 404);
-      assert.equal((await get('log/R1?as=messages')).text, '1\n');
-      fs.writeFileSync(log, lines);
-      assert.equal((await get('log/A1?tail=1')).text, 'green\n');
-    });
+    assert.deepEqual(brief(e.json(['log', 'A1']).items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']]);
     assert.equal(e.ok(['log', 'A1']), lines);
     assert.equal(e.ok(['log', 'A1', '--raw']), lines);
     assert.equal(e.ok(['log', 'A1', '--grep', 'minions run']), 'minions run fast\n');

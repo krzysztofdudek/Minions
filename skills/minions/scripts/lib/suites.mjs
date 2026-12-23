@@ -71,7 +71,7 @@ export async function takeSuite(env, suite, { say = () => {}, gone = () => false
       return null;
     }
     const r = take(env, SUITES, id, me, watch);
-    if (r.took) {
+    if (r?.took) {
       if (told) say(waitedText((realMs() - started) / 1000));
       let lost = false;
       const beating = setInterval(() => {
@@ -87,7 +87,7 @@ export async function takeSuite(env, suite, { say = () => {}, gone = () => false
         leave(env, SUITES, id);
       };
     }
-    if (!told) {
+    if (r && !told) {
       told = true;
       say(waitText({ cap: suitesCap(env), running: r.using, ahead: r.ahead }));
     }
