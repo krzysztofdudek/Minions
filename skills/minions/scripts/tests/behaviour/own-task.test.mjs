@@ -80,7 +80,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.run(['add', 'bad', '--result', 'record', '--needs', 'a b/c', '--words', 'w']).err, /a need is one word/);
 }));
 
-test('a card this machine cannot reach is not started or landed here, work in place, edits of cards in work and an agent filing an owner\'s task done are refused', withEnv({ git: false }, (a) => {
+test('a card this machine cannot reach is not started or landed here, work in place, edits of cards in work and an agent filing an owner\'s task done are refused', withEnv({}, (a) => {
   a.board('the product');
   a.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   a.ok(['add', '--tag', 'feature:work', 'sign the release', '--for', 'owner', '--c', '[see] signed', '--words', 'I do it']);
