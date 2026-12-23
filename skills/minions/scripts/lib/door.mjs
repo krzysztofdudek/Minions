@@ -24,13 +24,21 @@ function traceState(b) {
 export const doorOn = (b) => traceState(b).state === 'on';
 
 // his own task and work whose result is shown or recorded land nothing in the product
-export const exempt = (card) => card.for === 'owner' || !!card.handedBack || EXEMPT_RESULTS.has(card.result);
+export const exempt = (card) => card.for === 'owner' || EXEMPT_RESULTS.has(card.result);
 
 // A matter: work that does not change the product, for the owner or for an agent. It has words of its own, names no requirement and stands outside the tree and the release note.
 export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
 
 // A board changes a product when its product setting names one; nothing else decides it, the state of its tracing neither.
 export const holdsMatters = (b) => !b.product;
+
+// a matter someone filed, and not one a run, a report or a verdict found, which waits on the list of findings
+export function filedMatter(b, c) {
+  if (c.by === 'owner' || c.kind === 'requirement') return false;
+  if (c.handedBack) return true;
+  if (['review', 'batch', 'run'].includes(b.entity(c.from)?.kind_)) return false;
+  return holdsMatters(b) ? !c.brings : isMatter(c);
+}
 
 // asked by the record when a card is filed and once more when it is taken in, and kept on it: no later edit of the card changes whose it is
 export function thingOf(b, card) {

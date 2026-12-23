@@ -11,7 +11,7 @@ const filedNo = (out) => Number(out.match(/^(\d+) /m)[1]);
 const agentMatter = (e, title, flags = []) => filedNo(e.ok(['add', title, '--result', 'record', '--c', '[see] ok', '--plain', PLAIN, ...flags]));
 const taskFor = (e, title) => filedNo(e.ok(['add', title, '--for', 'owner', '--plain', PLAIN, '--why', 'slip', '--by', 'agentA']));
 
-test('the list holds the questions, the leaves the lead proposes, the matters and texts that wait for his yes and his own tasks, the most important first, then apart what he only reads', withEnv({ git: false }, (e) => {
+test('the list holds the questions, the leaves the lead proposes to him, the matters and texts that wait for his yes and his own tasks, the most important first, then apart what he only reads', withEnv({ git: false }, (e) => {
   e.board('g');
   const matter = agentMatter(e, 'tidy the shelf');
   const task = taskFor(e, 'sign the paper');
@@ -41,6 +41,11 @@ test('the count of what waits for his yes holds each proposed leaf and each wait
   assert.equal(leaves.includes(found), false);
   assert.equal(counted, leaves.length);
   assert.doesNotMatch(headline(e), /idea/);
+  const card = e.card('it keeps a log');
+  e.ok(['add', 'it sends statements', '--kind', 'requirement', '--from', '1', '--c', '[see] ok', '--plain', 'It sends statements.', '--with', String(card)]);
+  assert.equal(listed(e).filter((it) => it.kind === 'change').length, 1);
+  assert.match(headline(e), /1 change to decide/);
+  assert.equal(Number(e.ok(['next']).match(/yes: (\d+) proposed/)[1]), counted, 'the requirement the change brings is counted as the change only');
 }));
 
 test('on every board each matter an agent filed and no rule of his let in waits on his list once, and leaves with his yes, his no or a rule of his', withEnv({ git: false }, (e) => {
@@ -54,6 +59,11 @@ test('on every board each matter an agent filed and no rule of his let in waits 
   assert.deepEqual(names(e), [`idea ${ruled}`]);
   e.ok(['decide', 'office work goes in', '--scope', 'all', '--accepts', 'tag:area:office', '--words', 'office work goes in']);
   assert.deepEqual(names(e), []);
+  assert.equal(e.thing(ruled).column, 'ideas');
+  assert.match(e.ok(['next']), new RegExp(`accept ${ruled}$`, 'm'));
+  e.ok(['accept', String(ruled)]);
+  assert.equal(e.thing(ruled).column, 'ready');
+  assert.doesNotMatch(e.ok(['next']), new RegExp(`accept ${ruled}( |$)`, 'm'));
   const later = agentMatter(e, 'water them again', ['--tag', 'area:office']);
   assert.equal(e.thing(later).column, 'ready');
   assert.deepEqual(names(e), []);
@@ -94,6 +104,22 @@ test('the agent that filed a task for him hands it back until he takes or ticks 
   }
   e.ok(['edit', String(taken), '--for', 'agents', '--words', 'give it to them']);
   assert.equal(e.thing(taken).column, 'ready');
+}));
+
+test('a task handed back to the agents is a matter also on a board with a product: once taken it is worked in the matters folder and lands nothing in the product', withEnv({}, (e) => {
+  e.board('the product');
+  e.leaf('it sends invoices');
+  const file = (title) => filedNo(e.ok(['add', title, '--for', 'owner', '--plain', PLAIN, '--why', 'slip', '--by', 'agentA', '--c', '[see] ok']));
+  const before = file('read the invoice code');
+  e.ok(['edit', String(before), '--for', 'agents', '--by', 'agentA']);
+  e.ok(['accept', String(before), '--words', 'yes']);
+  const after = file('time the invoice code');
+  e.ok(['accept', String(after), '--words', 'I take it']);
+  e.ok(['edit', String(after), '--for', 'agents', '--words', 'give it to them']);
+  for (const no of [before, after]) {
+    assert.match(e.ok(['show', String(no)]), /^result: record/m);
+    assert.match(e.ok(['dispatch', String(no)]), new RegExp(`[/\\\\]matters[/\\\\]${no}`));
+  }
 }));
 
 test('an agent only proposes a pruning, which prunes nothing until his words; refusing it takes them too, except from the one who proposed it', withEnv({}, (e) => {

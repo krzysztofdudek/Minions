@@ -3893,7 +3893,9 @@ const HANDLERS = {
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
-    // a task proposed to the owner and handed back before he took it still waits for him, as a matter
+    // a task handed back to the agents is a matter: nothing of it lands in the product
+    if (owned && c.for !== 'owner' && c.result !== 'show') c.result = 'record';
+    // handed back before he took it, it still waits for him
     if (owned && c.for !== 'owner' && !c.accepted) {
       c.handedBack = true;
       c.thing = thingOf(b, c);

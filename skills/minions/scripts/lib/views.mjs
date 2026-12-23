@@ -59,7 +59,7 @@ import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, pa
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter, holdsMatters, matterRule } from './door.mjs';
+import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter, filedMatter, matterRule } from './door.mjs';
 import { MATTER_PLACE } from './homes.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
@@ -416,7 +416,6 @@ export function digest(ctx, { withRules = true } = {}) {
   if (known.length) workLines.push(`known red, being fixed, holding no landing: ${known.map((k) => `${b.knownText(k)} on ${b.branchOf(k.repo)}`).join(' · ')}     → ${ctx.m} show ${known[0].card.no}`);
   const handed = handedList(ctx);
   for (const x of handed) workLines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
-  const held = new Set(withheldWaits(ctx).map((x) => x.ref));
   const o = ownerCounts(ctx);
   const op = [];
   const unwritten = writeUpItems(ctx).length;
@@ -429,7 +428,8 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.texts) op.push(`${plural(o.texts, 'text')} to send`);
   const ownerLines = [];
   if (op.length) ownerLines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
-  const waiting = waitingByBranch(b, (c) => !held.has(c.id));
+  const listed = new Set(ownerItems(ctx).filter((it) => it.kind === 'idea').map((it) => it.ref));
+  const waiting = waitingByBranch(b, (c) => listed.has(c.id));
   if (waiting.length) {
     ownerLines.push(`requirements waiting for the owner's yes: ${plural(waitingCount(waiting), 'proposed requirement')} in ${plural(waiting.length, 'branch', 'branches')}; one answer agrees a branch's requirements     → ${ctx.m} requirements`);
     for (const g of waiting.slice(0, 12)) ownerLines.push(`- branch ${g.branch.no} (${cut(g.branch.title, 50)}): ${cut(g.requirements.map((r) => r.no).join(' '), 160)}     → ${ctx.m} requirements ${g.branch.no}`);
@@ -1298,14 +1298,6 @@ function broughtByChange(b) {
     for (const p of changeParts(ch)) if (p.what === 'new') out.add(p.on);
   }
   return out;
-}
-
-// a matter someone filed, and not one a run, a report or a verdict found, which waits on the list of findings
-function filedMatter(b, c) {
-  if (c.by === 'owner' || c.kind === 'requirement') return false;
-  if (c.handedBack) return true;
-  if (['review', 'batch', 'run'].includes(b.entity(c.from)?.kind_)) return false;
-  return holdsMatters(b) ? !c.brings : isMatter(c);
 }
 
 function ownerIdeas(b) {
