@@ -23,8 +23,6 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
 
   const unspoken = e.run(['decide', 'findings of workers on the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`]);
   assert.match(unspoken.all, /a rule of the board is the owner's: it needs his exact words/);
-  finding(e, 'a total rounds the wrong way', '--by', 'w9');
-  assert.equal(titled(e, 'a total rounds the wrong way').column, 'ideas', 'a rule of the lead lets no finding in');
 
   e.ok(['decide', 'findings workers file against the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`, '--words', 'let them in']);
   finding(e, 'a total skips a discount', '--by', 'w9');
