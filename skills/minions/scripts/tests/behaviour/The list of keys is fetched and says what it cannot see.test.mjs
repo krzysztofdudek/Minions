@@ -25,10 +25,13 @@ test('people brings the newest list before it shows it, and shows the last one i
   good(away.compare('Alice', entryOf(first)));
 
   good(here.end(first, endBy(second, 'Alice', first)));
+  // what was brought a moment ago is not brought again
+  e.clock.shift(11_000);
   const listed = away.list();
   assert.deepEqual([listed.exit, listed.fetched, listed.why, listed.people[0].keys.map(({ why }) => why)], [0, true, null, ['ended', null]]);
 
   two.goesAway();
+  e.clock.shift(11_000);
   const offline = away.list();
   assert.deepEqual([offline.exit, offline.fetched, offline.why, offline.commit, offline.people], [0, false, 'no-network', listed.commit, listed.people]);
   const text = run(two, ['people']);

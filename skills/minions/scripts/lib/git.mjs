@@ -60,7 +60,7 @@ function failureOf(cwd, args, res) {
 }
 
 // silent: with a timeout, nothing git starts can ask on the terminal
-export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout: asked, silent = false } = {}) {
+export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout: asked, silent = false, alone = false } = {}) {
   const kind = callKind(args);
   const timeout = limitOf(asked);
   const key = kind === 'keep' && !input && !env && !timeout && !raw ? `${cwd}\0${args.join('\0')}` : null;
@@ -81,15 +81,15 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
   const windows = !!timeout && process.platform === 'win32';
   const bounded = !!timeout && !windows;
   // a new session has no terminal, where ssh and git ask for a password, a passphrase or a host key
-  const onTerminal = bounded && !silent && hasTerminal();
-  const group = bounded && !onTerminal;
+  const onTerminal = bounded && !silent && !alone && hasTerminal();
+  const group = bounded && !onTerminal && !alone;
   // Windows has no process groups: what git started can be found only through git while it still runs
-  const wrapped = onTerminal || windows;
+  const wrapped = onTerminal || windows || (alone && !!timeout);
   const opts = { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024 };
   // by default git quotes a path with letters outside ASCII, and the quoted form matches no folder or pathspec
   const argv = ['-c', 'core.quotePath=false', ...args];
   const r = wrapped
-    ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...argv], opts)
+    ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...(alone ? ['--alone'] : []), ...argv], { ...opts, detached: alone && process.platform !== 'win32' })
     : spawnSync('git', argv, { ...opts, timeout, detached: group });
   const timedOut = wrapped ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
   if (timedOut && deadline) deadline.missed += 1;

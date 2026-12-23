@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { KeyRefusal, freshen, isCutShort, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
+import { KeyRefusal, bringToShow, freshen, isCutShort, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
 import { machineName, userDir } from './machine.mjs';
 import { checkEnd, checkEnded, checkKey, countingOf, digitsOf, isText, standing } from './signature/door.mjs';
 import { newestEntry } from './store.mjs';
@@ -203,7 +203,7 @@ function notSeen({ endings }, people, name, entry) {
 
 function show(ctx) {
   const place = placeOf(ctx);
-  const failed = freshen(ctx, place);
+  const { failed, brought } = bringToShow(ctx, place);
   const list = listAt(place, tipOf(place));
   const { people, commit, undone } = list;
   const wordOf = judge(ctx, list, people);
@@ -215,7 +215,7 @@ function show(ctx) {
     }),
   }));
   ctx.out(commit ? `the list of keys as of ${short(commit)}, on ${place.branch}${place.remote ? ` of ${place.remote}` : ''}` : `no list of keys yet: ${place.file} is not on ${place.branch}, so every answer stands as not signed`);
-  if (failed) ctx.out(`this is the list as this computer last fetched it: ${failed.word}: ${failed.why}`);
+  if (failed) ctx.out(`this is the list as this computer last fetched it: no-network: ${failed}`);
   const cut = isCutShort(place);
   const unshallow = `git -C "${place.top}" fetch --unshallow`;
   if (cut && all.some(({ keys }) => keys.some(({ counts }) => counts))) ctx.out(`this clone holds only a part of the history, so it cannot tell whether a key that counts here was once ended: ${unshallow}`);
@@ -231,7 +231,7 @@ function show(ctx) {
       ctx.out(`  ${entry?.id ?? 'a key with no id'}  ${Array.isArray(entry?.pages) ? entry.pages.join(' ') : ''}  ${said}${how ? `; ${UNDONE[how]}` : ''}`);
     }
   }
-  return { form: 1, commit, people: all, fetched: !failed, why: failed?.word ?? null };
+  return { form: 1, commit, people: all, fetched: !failed, why: failed ? 'no-network' : null, fetched_at: brought ? new Date(brought).toISOString() : null };
 }
 
 const ACTS = { add, digits, end };
