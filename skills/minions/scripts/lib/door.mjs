@@ -29,8 +29,19 @@ export const exempt = (card) => card.for === 'owner' || EXEMPT_RESULTS.has(card.
 // A matter: work that does not change the product, for the owner or for an agent. It has words of its own, names no requirement and stands outside the tree and the release note.
 export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
 
+// a task handed back to the agents is a matter: nothing of it lands in the product
+export const resultAfter = (was, next) => (was.for === 'owner' && next.for !== 'owner' && next.result !== 'show' ? 'record' : next.result);
+
 // A board changes a product when its product setting names one; nothing else decides it, the state of its tracing neither.
 export const holdsMatters = (b) => !b.product;
+
+// a matter someone filed, and not one a run, a report or a verdict found, which waits on the list of findings
+export function filedMatter(b, c) {
+  if (c.by === 'owner' || c.kind === 'requirement') return false;
+  if (c.handedBack) return true;
+  if (['review', 'batch', 'run'].includes(b.entity(c.from)?.kind_)) return false;
+  return holdsMatters(b) ? !c.brings : isMatter(c);
+}
 
 // the criteria a card names, of a call being filed or of a card on the board
 export const criteriaNamed = (brings) => (brings ?? []).flatMap((x) => (x.points ? x.points.map((p) => p.n).filter((n) => n != null) : x.criteria).map((n) => `${x.ref}.${n}`));
@@ -50,6 +61,7 @@ export function thingOf(b, card) {
     return isMatter(card) || (ordered && !named) ? 'matter' : 'card';
   }
   if (card.by === 'owner') return 'word';
+  if (card.for === 'owner') return 'task';
   if (card.finding) return 'finding';
   if (card.kind === 'requirement') return 'proposal';
   return isMatter(card) || (holdsMatters(b) && !card.brings) ? 'waiting matter' : 'unaccepted';

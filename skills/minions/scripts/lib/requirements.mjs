@@ -413,7 +413,7 @@ function branchHead(b, r) {
 // every proposed requirement, grouped by its branch, so the owner agrees a branch's requirements in one answer
 export function waitingByBranch(b, under = () => true) {
   const groups = new Map();
-  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && b.requirementStage(c) === 'proposed' && b.column(c) === 'ideas' && under(c));
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && b.requirementStage(c) === 'proposed' && b.column(c) === 'ideas' && !(c.finding && !c.remark) && under(c));
   for (const r of reqs.sort((x, y) => Number(x.no) - Number(y.no))) {
     const head = branchHead(b, r);
     if (!groups.has(head.id)) groups.set(head.id, { branch: head, requirements: [] });

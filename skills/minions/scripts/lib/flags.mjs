@@ -41,14 +41,6 @@ export function doubtWaiting(b, ref) {
   return b.flagDoubts(ref).find((d) => d.entry.state === 'open' || (d.question && !d.question.answer)) ?? null;
 }
 
-function probeRepo(b, p) {
-  return b.cards.get(p.card)?.repo ?? null;
-}
-
-function probeArea(b, p) {
-  return b.cards.get(p.card)?.area ?? null;
-}
-
 export function debtFlags(b, repo, area) {
   const out = [];
   for (const x of b.batches.values()) {
@@ -56,12 +48,6 @@ export function debtFlags(b, repo, area) {
     const items = landedItems(x);
     if (!items.length || flagSettled(b, x.id, items) || doubtWaiting(b, x.id)) continue;
     out.push({ ref: x.id, items });
-  }
-  for (const p of b.probes.values()) {
-    if (!p.retired || !b.sameRepo(probeRepo(b, p), repo) || (area != null && probeArea(b, p) !== area)) continue;
-    if (flagSettled(b, p.id) || doubtWaiting(b, p.id)) continue;
-    const cited = p.retired.decision ? b.decisions.get(p.retired.decision) : null;
-    out.push({ ref: p.id, items: [`retired${p.retired.by ? ` by ${p.retired.by}` : ''}${cited ? ` under D${cited.no}` : ''}: ${p.retired.why ?? 'no reason given'}`] });
   }
   return out;
 }
@@ -75,11 +61,7 @@ export function flagBatches(b, flag) {
 
 export function flagAuthors(b, flags) {
   const out = new Set();
-  for (const f of flags) {
-    for (const x of flagBatches(b, f)) x.workers.forEach((w) => out.add(w));
-    const p = b.probes.get(f.ref);
-    if (p?.retired?.by) out.add(p.retired.by);
-  }
+  for (const f of flags) for (const x of flagBatches(b, f)) x.workers.forEach((w) => out.add(w));
   return out;
 }
 

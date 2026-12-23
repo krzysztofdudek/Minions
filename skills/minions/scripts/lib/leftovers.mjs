@@ -152,7 +152,7 @@ const parentOf = (pid) => {
 const underWrapper = (pid, found) => {
   let p = parentOf(pid);
   while (p && found.has(p)) p = parentOf(p);
-  return !!p && pidAlive(p) && (procRead(p, 'cmdline') ?? []).some((a) => a === '_exec' || a === '_exec-many');
+  return !!p && pidAlive(p) && (procRead(p, 'cmdline') ?? []).some((a) => a === '_exec');
 };
 
 // told to stop first, so a command can end what it started where no process of this machine shows it, as a dev container's processes

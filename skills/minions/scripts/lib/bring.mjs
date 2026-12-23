@@ -1,4 +1,4 @@
-import { doorOn, isMatter, matterNames, namesRequirements } from './door.mjs';
+import { doorOn, isMatter, matterNames, namesRequirements, resultAfter } from './door.mjs';
 import { unprovable } from './homes.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
@@ -184,7 +184,7 @@ export function refuseCardText(ctx, card) {
   if (!named) {
     const after = (flag, field) => (a.has(flag) ? a.get(flag) : card[field]);
     const next = { kind: after('kind', 'kind'), for: after('for', 'for'), result: after('result', 'result') };
-    if (!doorOn(ctx.board()) || next.kind === 'requirement' || isMatter(next)) return;
+    if (!doorOn(ctx.board()) || next.kind === 'requirement' || isMatter({ ...next, result: resultAfter(card, next) })) return;
   }
   const no = (card.brings ?? []).map((x) => ctx.board().cards.get(x.ref)?.no).find(Boolean) ?? '<requirement>';
   const holds = card.brings ? 'holds no text of its own' : named ? 'would hold no text of its own' : 'changes the product, so it holds no text of its own';
