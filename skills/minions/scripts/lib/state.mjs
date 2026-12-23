@@ -137,8 +137,9 @@ function keepWritten(b, e) {
 const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|number$|renumber$|finding)/;
 const NAMES = ['card', 'cards', 'change', 'on', 'target'];
 function makeWhole(b, thing) {
-  // the versions that took it with them, and the tags it got, came after its last whole form
-  const whole = { ...b.past.whole(thing, b), ...(thing.kind_ === 'card' ? { released: thing.released, tags: thing.tags } : {}) };
+  // the versions that took it with them, and the tags it got, came after its last whole form; what only this machine knows of it is in no history
+  const { released, tags, proof, stuck, verdicts } = thing;
+  const whole = { ...b.past.whole(thing, b), ...(thing.kind_ === 'card' ? { released, tags, proof, stuck, verdicts } : {}) };
   for (const key of Object.keys(thing)) delete thing[key];
   Object.assign(thing, whole);
   if (thing.kind_ !== 'card') return;
