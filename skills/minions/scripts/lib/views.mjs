@@ -53,7 +53,7 @@ import { clockMs } from './clock.mjs';
 import { waitFor } from './watch.mjs';
 import { entryLabel } from './flags.mjs';
 import { todayChanges, todayLines } from './planchanges.mjs';
-import { paceJson } from './pace.mjs';
+import { countCards, paceJson } from './pace.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText } from './changes.mjs';
@@ -186,14 +186,11 @@ export function columnCounts(b) {
   let blocked = 0;
   let unshaped = 0;
   let outside = 0;
-  for (const card of b.cards.values()) {
-    const col = b.column(card);
-    c[col]++;
-    if (col === 'ready') {
-      if (b.blocked(card)) blocked++;
-      if (b.unshaped(card)) unshaped++;
-      if (b.outsideEngine(card)) outside++;
-    }
+  Object.assign(c, countCards(b, b.cards.values()).columns);
+  for (const card of b.cardsIn('ready')) {
+    if (b.blocked(card)) blocked++;
+    if (b.unshaped(card)) unshaped++;
+    if (b.outsideEngine(card)) outside++;
   }
   return { ...c, blocked, unshaped, outside, batches: b.openBatches().length };
 }
