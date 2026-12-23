@@ -16,7 +16,7 @@ import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
 import { changeParts, partBase, readAgainText, leafText } from './state.mjs';
 import { textOf, leaves, alters, sameCriterion } from './rebase.mjs';
-import { cut, cutTail, short, plural, Refusal, quote, samePath, personAt } from './util.mjs';
+import { cut, cutTail, short, plural, Refusal, quote, samePath, personAt, runName } from './util.mjs';
 import { copyIn, thisCopy, shown } from './copies.mjs';
 import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
@@ -720,7 +720,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
       const home = batch ? batch.id : c.landed?.batch;
       const made = (x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe && !x.dirty && (x.where === 'target' || x.where === 'landing' || (x.where === 'batch' && x.batch === home));
       const r = apart ? b.runOk(c, check) : (b.lastRun((x) => made(x) && x.exit === 0) ?? b.lastRun(made));
-      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${verdictWord(r)} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
+      items.push(`${pad(t)}${r ? `seen: ${runName(r)} ${check} ${verdictWord(r)} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
     } else if (cr.by === 'see') items.push(`${pad(t)}${said ? `said: "${cut(said, 160)}"` : 'said: nothing'}`);
     else items.push(`${pad(t)}${c.ticks.size ? 'ticked by the owner' : 'waits for the owner'}`);
   }
@@ -738,7 +738,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
     const green = apart ? b.probeGreen(c, p) : runs.find((r) => r.exit === 0 && r.commit === commit);
     const why = c.kind === 'defect' && p.card === c.id ? batch?.reports.at(-1)?.cards[c.id]?.no_test : null;
     if (why) items.push(`${pad(`probe P${p.no}`)}no result shows the fix, its report says: "${cut(why, 300)}": judge whether that holds`);
-    items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : blind ? `not seen red, only failing for another reason (R${blind.no}, exit ${blind.exit})` : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
+    items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : blind ? `not seen red, only failing for another reason (${runName(blind)}, exit ${blind.exit})` : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }
   if (items.length) {
     lines.push('   done when:');

@@ -233,6 +233,7 @@ const LINES = [
       const store = make(OLD).open();
       const path = 'cards/00/1.json';
       const [filed, here, there] = [line('files it'), line('names it here'), line('names it there', { person: 'Olek' })];
+      const before = put(store, { 'board.json': '1' });
       const first = put(store, { [path]: 'one' }, filed);
       const outside = store.make({ from: first, changes: new Map([[path, 'there']]), lines: [there] });
       const second = put(store, { [path]: 'here' }, here);
@@ -241,7 +242,7 @@ const LINES = [
       assert.deepEqual(store.versions(path, Infinity, outside), [theirs, one]);
       assert.deepEqual(store.versions(path, 1, outside), [theirs]);
       assert.deepEqual(store.versions(path, Infinity, first), [one]);
-      assert.deepEqual(store.versions(path, Infinity, null), []);
+      assert.deepEqual([store.versions(path, Infinity, before), store.versions(path, Infinity, null)], [[], []]);
       assert.equal(store.versions(path, Infinity, 'f'.repeat(40)), null);
     },
     fault: (make) => wrong(make, (store) => ({ versions: (path, most) => store.versions(path, most) })),

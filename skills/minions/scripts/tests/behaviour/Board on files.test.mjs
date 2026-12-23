@@ -88,6 +88,47 @@ test('two cards with one number, one that waits for its number and what the deci
   assert.deepEqual(files, ['cards/0/1.json', 'cards/0/2.json', 'cards/unnumbered/attic.1.json', 'cards/unnumbered/garret.1.json']);
 }));
 
+test('a defect with words of its own that is given the criterion it breaks later holds that criterion from the same act on, written down or not', withEnv({}, (e) => {
+  e.board();
+  e.leaf('the yard is swept', '[see] it is clean');
+  const acts = actsIn(e);
+  const { n, at } = acts.at(-1);
+  const { id: leaf, criteria } = acts.findLast((x) => x.do === 'card.add' && x.kind === 'requirement');
+  const more = [
+    { do: 'card.add', no: 90, kind: 'defect', title: 'the yard is dirty', criteria: [{ by: 'see', text: 'it is swept' }], from: null },
+    { do: 'card.accept', cards: ['old.1'], by: 'owner', words: 'yes' },
+    { do: 'card.under', card: 'old.1', on: leaf, criterion: 1, quote: criteria[0].text },
+    { do: 'card.edit', card: 'old.1', set: { brings: [{ ref: leaf, criteria: [1] }], from_cards: [leaf] } },
+  ];
+  const all = [...acts, ...more.map((x, i) => ({ id: `old.${i + 1}`, n: n + 1 + i, at, by: 'lead', ...x }))];
+  assert.deepEqual([...boardOf(all).proofs.defects], [['old.1', [leaf]]]);
+  assert.deepEqual(goneOnFrom(all, afterEach(all)), []);
+}));
+
+for (const [how, names] of [['quotes', (ref, text) => ({ breaks: { ref, quote: text } })], ['is given', (ref) => ({ brings: [{ ref, criteria: [1] }] })]]) {
+  test(`a criterion taken out of its requirement is let go by the open defect that ${how} it and held by it again once it is back, on a board that went on and on one read back in between`, withEnv({}, (e) => {
+    e.board();
+    e.leaf('the yard is swept', ['[see] it is clean', '[see] it is dry']);
+    const acts = actsIn(e);
+    const { n, at } = acts.at(-1);
+    const { id: leaf, criteria } = acts.findLast((x) => x.do === 'card.add' && x.kind === 'requirement');
+    const texts = (list) => ({ do: 'card.edit', card: leaf, by: 'owner', words: 'yes', tests: 'own', set: { criteria: list } });
+    const more = [
+      { do: 'card.add', no: 90, kind: 'defect', title: 'the yard is dirty', criteria: [], from: null, from_cards: [leaf], ...names(leaf, criteria[0].text) },
+      { do: 'card.accept', cards: ['old.1'], by: 'owner', words: 'yes' },
+      texts([criteria[1]]),
+      texts(criteria),
+      { do: 'card.see', cards: [leaf], by: 'r9', note: 'both are so' },
+      { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'told twice', by: 'owner', words: 'yes' },
+    ].map((x, i) => ({ id: `old.${i + 1}`, n: n + 1 + i, at, by: 'lead', ...x }));
+    const all = [...acts, ...more];
+    const after = more.map((_, i) => boardOf(all.slice(0, acts.length + i + 1)));
+    assert.deepEqual(after.map((board) => board.proofs.defects.get('old.1')), [[], [leaf], [], [leaf], [leaf], undefined]);
+    assert.equal(after[4].cards.get(leaf).standing.now[0].met, false);
+    for (const cut of afterEach(more)) assert.deepEqual(goneOnFrom(all, [acts.length + cut]), [], `written down after ${cut}`);
+  }));
+}
+
 test('a board goes through the store and back; with nothing new it changes no file, and an act on one card changes the file of no other card', small((e) => {
   const before = boardOf(actsIn(e));
   const record = memoryRecord({ lock: 10_000, write: 600_000 });
