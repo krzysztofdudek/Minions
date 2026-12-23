@@ -24,14 +24,19 @@ export function actsOf(dir) {
   return eventFiles(dir).flatMap((file) => fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).flatMap(parsed));
 }
 
+export const recordText = (dir) => actsOf(dir).map((act) => `${JSON.stringify(act)}\n`).join('');
+
+// the clone that made the board
+export const firstWriter = (dir) => actsOf(dir)[0].id.split('.')[0];
+
 // adds an act as a tool of another time wrote it, numbered after the last one
-export function actOfOldTool(dir, fields) {
+export function actOfOldTool(dir, fields, writer = 'older') {
   const acts = actsOf(dir);
   const last = acts.reduce((a, x) => (x.n > a.n ? x : a));
   const n = last.n + 1;
-  const act = { id: `older.${n}`, n, at: last.at, by: 'lead', ...fields };
+  const act = { id: `${writer}.${n}`, n, at: last.at, by: 'lead', ...fields };
   if (isPresent(dir)) standAfter(dir, [...acts, act]);
-  else fs.appendFileSync(path.join(dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify(act)}\n`);
+  else fs.appendFileSync(path.join(dir, '.minions', 'events', `${writer}.jsonl`), `${JSON.stringify(act)}\n`);
   return act;
 }
 

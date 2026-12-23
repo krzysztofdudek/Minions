@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, wtOf, codeOf } from './helpers.mjs';
+import { changeActs } from './record.mjs';
 
 const reasonsOf = (out) => out.match(/^not ready: (.*)$/m)?.[1] ?? '';
 const idOf = (e, title) => e.events().find((x) => x.do === 'card.add' && x.title === title).id;
@@ -14,16 +15,7 @@ function landCard(e, no, file, wt = wtOf(e.ok(['dispatch', String(no)]))) {
   return { batch, out: e.ok(['land', batch]) };
 }
 
-// the writer's file of the record, rewritten in place: the board reads a changed file again whole
-function rewriteRecord(e, change) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(dir)) {
-    const file = path.join(dir, f);
-    const lines = fs.readFileSync(file, 'utf8').split('\n');
-    fs.writeFileSync(file, lines.map((l) => (l ? JSON.stringify(change(JSON.parse(l))) : l)).join('\n'));
-    fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
-  }
-}
+const rewriteRecord = (e, change) => changeActs(e.dir, change);
 
 function deliveredBoard(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);

@@ -1,25 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { git, withEnv } from './helpers.mjs';
+import { changeActs } from './record.mjs';
 import { absent, open, add, drop, work, gates, runsOf, tip } from './gate-when-kit.mjs';
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 // the record's own line of one setting turned into the line of another, as an older version wrote it: the board reads a changed file again whole
-function oldSetting(e, from, key, value) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(dir)) {
-    const file = path.join(dir, f);
-    const lines = fs.readFileSync(file, 'utf8').split('\n').map((l) => {
-      if (!l) return l;
-      const x = JSON.parse(l);
-      return JSON.stringify(x.do === 'config' && x.key === from ? { ...x, key, value } : x);
-    });
-    fs.writeFileSync(file, lines.join('\n'));
-    fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
-  }
-}
+const oldSetting = (e, from, key, value) => changeActs(e.dir, (act) => (act.do === 'config' && act.key === from ? { ...act, key, value } : act));
 
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'fast', '--check', 'fast=node -e 0', '--check', `full=${absent('bad.txt')}`, '--check', 'mid=node -e 0']);

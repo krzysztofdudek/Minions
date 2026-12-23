@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, parts } from './helpers.mjs';
+import { actOfOldTool, firstWriter } from './record.mjs';
 
 const FULL = [
   'Which colour should the invoice page use?',
@@ -18,13 +19,8 @@ function tryLine(r) {
 }
 
 function oldQuestion(e, text, extra = {}) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  const file = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).sort()[0];
-  const last = e.events().filter((x) => x.id.startsWith(`${path.basename(file, '.jsonl')}.`)).at(-1);
-  const writer = path.basename(file, '.jsonl');
-  const n = last.n + 1;
   const no = e.events().filter((x) => x.do === 'question').length + 1;
-  fs.appendFileSync(path.join(dir, file), JSON.stringify({ id: `${writer}.${n}`, n, at: '2026-12-01T10:00:00Z', by: 'lead', do: 'question', no, text, blocks: [], to: 'owner', ...extra }) + '\n');
+  actOfOldTool(e.dir, { at: '2026-12-01T10:00:00Z', do: 'question', no, text, blocks: [], to: 'owner', ...extra }, firstWriter(e.dir));
 }
 
 test('a question to the owner records its five parts, each as a field of its own', withEnv({ git: false }, (e) => {
