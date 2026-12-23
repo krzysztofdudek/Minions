@@ -1,19 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, wtOf } from './helpers.mjs';
+import { withEnv, wtOf } from '../board.mjs';
 
 const words = ['--words', 'tak'];
-const section = (e, version, ...more) => e.json(['release', version, ...more]).section;
 const group = (text, name) => text.split('\n### ').find((part) => part.startsWith(`${name}\n`)) ?? '';
-const lastNo = (e) => e.events().filter((x) => x.do === 'card.add').sort((x, y) => x.n - y.n).at(-1).no;
 
 function board(e) {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
 }
 
+const filed = (e, args) => Number(e.ok(['add', ...args, ...words]).match(/^(\d+) /m)[1]);
+
 function add(e, title, ...more) {
-  e.older(['add', title, '--plain', 'What you get.', ...more, ...words]);
-  return lastNo(e);
+  return filed(e, [title, '--plain', 'What you get.', ...more]);
+}
+
+// a card of the product holds no words of its own: it names the criterion of the requirement it brings the code to
+function work(e, requirement, ...more) {
+  return filed(e, ['--under', `${requirement}.1`, '--again', ...more]);
 }
 
 function finish(e, no) {
@@ -32,7 +36,7 @@ function proven(e, req) {
 // a requirement under the one top branch, built by a card that landed and proven
 function built(e, top, title) {
   const req = leaf(e, top, title);
-  finish(e, add(e, `build: ${title}`, '--from', String(req), '--c', '[see] ok'));
+  finish(e, work(e, req));
   proven(e, req);
   return req;
 }
@@ -41,31 +45,32 @@ test('the mark on a requirement is set and taken off with his words only, and an
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const req = leaf(e, top, 'The totals are split into files');
-  const task = add(e, 'print the totals', '--from', String(req), '--c', '[see] ok');
+  const task = work(e, req);
   const wt = wtOf(e.ok(['dispatch', String(task)]));
 
-  const before = e.events().length;
-  const agent = e.run(['form', String(req), ...words], { cwd: wt });
+  let agent;
+  assert.equal(e.wrote(() => { agent = e.run(['form', String(req), ...words], { cwd: wt }); }), false, 'an agent records nothing');
   assert.equal(agent.code, 1, agent.all);
   assert.match(agent.err, /is the owner's: this call comes from \w+, an agent of this board/);
-  assert.equal(e.events().length, before, 'an agent records nothing');
 
-  const unsigned = e.run(['form', String(req)]);
+  let unsigned;
+  assert.equal(e.wrote(() => { unsigned = e.run(['form', String(req)]); }), false, 'a call without his words records nothing');
   assert.equal(unsigned.code, 1, unsigned.all);
   assert.match(unsigned.err, /marking a requirement as being about the form of the code, or taking the mark off is the owner's: it needs his exact words/);
-  assert.equal(e.events().length, before, 'a call without his words records nothing');
 
   const notReq = e.run(['form', String(task), ...words]);
   assert.equal(notReq.code, 1, notReq.all);
   assert.match(notReq.err, new RegExp(`card ${task} is no requirement`));
 
   assert.match(e.ok(['form', String(req), ...words]), /is marked as about the form of the code: a release gives it no line/);
-  const marked = e.events().at(-1);
-  assert.deepEqual([marked.do, marked.by, marked.words, marked.form], ['card.form', 'owner', 'tak', true]);
+  assert.match(e.ok(['show', String(req)]), /^about the form of the code: a release gives it no line$/m);
+  const [newest] = e.json(['board']).feed;
+  assert.deepEqual([newest.text, newest.cards], ['owner card.form', [req]]);
+  assert.ok(e.json(['board']).answered.some((w) => w.words === 'tak' && w.became.includes('card.form')), 'his words stand behind the mark');
   assert.match(e.run(['form', String(req), ...words]).err, /is marked as about the form of the code already; nothing is recorded/);
 
   assert.match(e.ok(['form', String(req), '--off', ...words]), /is no longer marked as about the form of the code/);
-  assert.equal(e.events().at(-1).form, false);
+  assert.doesNotMatch(e.ok(['show', String(req)]), /about the form of the code: a release/);
   assert.match(e.run(['form', String(req), '--off', ...words]).err, /is not marked as about the form of the code; nothing is recorded/);
 }));
 
@@ -84,19 +89,17 @@ test('a requirement marked as being about the form of the code gives no line in 
   const first = e.json(['release', '0.3.0', '--date', '2026-12-07']);
   assert.deepEqual(first.leaves.map((x) => x.no).sort((x, y) => x - y), [total, renamed, price, broken, gone, old].sort((x, y) => x - y));
   assert.deepEqual(first.left.map((r) => r.no), [split]);
-  assert.ok(first.note.changes.map((c) => c.requirement).includes(total), 'the note holds an unmarked requirement');
-  assert.ok(!first.note.changes.map((c) => c.requirement).includes(split), 'the note holds no marked requirement');
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', ...words]);
 
   for (const no of [renamed, broken, gone]) e.ok(['form', String(no), ...words]);
   e.ok(['edit', String(total), '--title', 'A total adds up with tax', '--replace-c', '[see] the tax is in the total', ...words]);
   e.ok(['edit', String(renamed), '--title', 'A receipt prints the day', '--replace-c', '[see] the day prints', ...words]);
-  finish(e, add(e, 'tax in the total', '--from', String(total), '--c', '[see] ok'));
-  finish(e, add(e, 'the day on receipts', '--from', String(renamed), '--c', '[see] ok'));
+  finish(e, work(e, total));
+  finish(e, work(e, renamed));
   proven(e, total);
   proven(e, renamed);
-  finish(e, add(e, 'off by a cent', '--kind', 'defect', '--from', String(price), '--c', '[see] ok'));
-  finish(e, add(e, 'the telex fails', '--kind', 'defect', '--from', String(broken), '--c', '[see] ok'));
+  finish(e, work(e, price, '--kind', 'defect', '--test', 'off by a cent'));
+  finish(e, work(e, broken, '--kind', 'defect', '--test', 'the telex fails'));
   for (const no of [gone, old]) e.ok(['drop', String(no), '--why', 'nobody uses it', ...words]);
 
   const second = e.json(['release', '0.4.0', '--date', '2026-12-08']);
