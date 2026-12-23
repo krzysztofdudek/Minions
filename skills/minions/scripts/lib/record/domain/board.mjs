@@ -65,17 +65,18 @@ const parsed = (name, text) => {
   }
 };
 
-// { shared, own }: each a Map from path to text
-export function writeBoard(board) {
+// { shared, own }: each a Map from path to text. unknown(what): told of each thing that the gate (gate.mjs) or the lists of fields (machine.mjs) do not know. It is
+// written as it stands, so no board is stopped by it; the tests throw there, and a command says it where its trouble is kept.
+export function writeBoard(board, unknown = () => {}) {
   listAndBoardAgree(board);
   const places = placesOf(board);
   const names = namesOn(board);
-  const spelling = speller(names, fileOf);
+  const spelling = speller(names, fileOf, unknown);
   const files = { shared: new Map(), own: new Map() };
   const write = (kinds, work) => {
     for (const kind of kinds) {
       const into = files[kind.lies];
-      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work })) {
+      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work, unknown })) {
         if (!into.has(name)) into.set(name, []);
         into.get(name).push([key, text]);
       }
@@ -88,7 +89,7 @@ export function writeBoard(board) {
   write(own.filter((kind) => !isLog(kind)), true);
   write(own.filter((kind) => isLog(kind) || kind.shape.takes), false);
   for (const into of Object.values(files)) for (const [name, pieces] of into) into.set(name, joined(name, pieces));
-  for (const [name, text] of files.shared) passText(name, text, names);
+  for (const [name, text] of files.shared) passText(name, text, names, unknown);
   return files;
 }
 

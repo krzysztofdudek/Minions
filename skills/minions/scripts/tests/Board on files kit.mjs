@@ -5,7 +5,7 @@ import { lengthenRecord } from './Long record kit.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
-import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
+import { changesBetween, readBoard, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
 const inOrder = (set) => new Set([...set].sort());
@@ -71,7 +71,8 @@ export function differences(got, want, most = 5) {
   return { parts: parts.length, found };
 }
 
-export { writeBoard };
+// a test does not go on with a board that holds something the gate does not know, though a command would
+export const writeBoard = (board) => writeAsItStands(board, (what) => { throw new Error(`the board cannot be written: ${what}`); });
 
 // a store hands the files over in the order of their names, not in that of the board
 const byName = (files) => new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -206,6 +207,8 @@ export function saidByHim(acts, kind, ofWork) {
   const [batch, review, run, agent, lead, card, question] = ['batch.open', 'review.open', 'run', 'agent.start', 'lead.open', 'card.add', 'question'].map(one);
   const names = { batch, review, run, agent, lead, card, cards: [card], question, items: [`merge:${batch}`], until: { day: '2999-01-01' }, ref: batch, finding: `${review}:0`, machine: 'attic', tests: [], rank: 1, set: {}, text: 'so', title: 'so', what: 'so', tag: 'spring', key: 'checks.slow.cmd', value: 'exit 0', priority: 1, index: 0, criterion: 0, no: 90, commit: 'd'.repeat(40), goal: 'a shop', runner: 'cmd', repo: 'shop', role: 'worker', answer: 'none', gate: 'nightly', version: '1.0.0' };
   const places = { pid: 51, thread: 'told', log: 'kept', worktree: '/w', path: '/w' };
+  // the only ref that names a card of a tracker and no thing of the board
+  if (kind === 'ref.state') names.ref = 'SHOP-1';
   const { n, at } = acts.at(-1);
   return [...acts, { ...(said ?? { ...names, ...(ofWork ? places : {}) }), do: kind, id: 'attic.said.1', n: n + 1, at, by: 'owner', via: 'lead', words: 'yes' }];
 }

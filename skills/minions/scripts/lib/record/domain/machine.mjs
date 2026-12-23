@@ -10,7 +10,8 @@
 // A thing whose number another has too, or that waits for its number, is named with its id.
 import { before, inOrder } from './shapes.mjs';
 
-// Every field a thing may have. One that is not here is an error at the first write, so nothing lies in these files that nobody described.
+// Every field a thing may have. One that is not here is written all the same and told to whoever writes the board, which in the tests is an error, so nothing
+// lies in these files for long that nobody described.
 const MADE = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
 const FIELDS = {
   batches: [
@@ -133,14 +134,14 @@ function things(part) {
   return {
     folder: true,
     takes,
-    write({ part: name, place }, map, { fields }, { places, work }) {
+    write({ part: name, place }, map, { fields }, { places, work, unknown }) {
       const lists = new Map();
       const pieces = [];
       for (const [id, thing] of inOrder({ part: name }, map)) {
         const to = places.of(part, thing);
         if (to.work !== work) continue;
         const odd = Object.keys(thing).filter((key) => !known.has(key));
-        if (odd.length) throw new Error(`the board cannot be written: ${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name`);
+        if (odd.length) unknown(`${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name`);
         const texts = [];
         const which = LOGGED[part]?.(thing, to.work, places.name(thing));
         const files = new Map();

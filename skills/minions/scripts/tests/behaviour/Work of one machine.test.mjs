@@ -7,6 +7,8 @@ import { backReason } from '../../lib/moves.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack } from '../Mended findings kit.mjs';
 import { ACTS, passText } from '../../lib/record/domain/gate.mjs';
 import { namesOf } from '../../lib/record/domain/names.mjs';
+import { firstUnwritten } from '../Every act written kit.mjs';
+import { writeBoard as writeAsItStands } from '../../lib/record/domain/board.mjs';
 import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
 
 // a batch with two reports that a review sent back, one begun again for the same card and sent back too, and its landing after several runs
@@ -83,7 +85,7 @@ test('every act the tool knows can be said by the owner, and what every machine 
   }
 }));
 
-test('the gate to what every machine gets refuses an act it does not know, a copy of a review with its number, and a process or a thread wherever it stands', () => {
+test('no test goes on with a board that holds what the gate to every machine does not know: an act, a copy of a review with its number, and a process or a thread wherever it stands', () => {
   const written = (change) => () => {
     const board = boardOf(lookedAtInReview());
     change(board, board.cards.get('m.3'));
@@ -99,39 +101,102 @@ test('the gate to what every machine gets refuses an act it does not know, a cop
   refused((b, page) => { page.asked = { batch: 1 }; }, 'cards > m.3 > asked holds the number of a batch, which only its machine knows');
 });
 
-test('a name the tool gave its agent goes out as a fact in any field, a list, a key and a text put together, and is a plain word in what somebody chose', () => {
+test('a name is an agent of this machine only where the tool writes who did something, and a word that looks like one is told to every machine as it was typed', () => {
   const board = boardOf(numberedApart(lookedAtInReview()));
   const page = board.cards.get('m.3');
   const [worker, reviewer] = ['w7000001', 'r7000001'];
-  Object.assign(page, { builtBy: worker, seenBy: [reviewer, 'Iga'], marksOf: new Map([[worker, 1]]), told: { [reviewer]: true }, lastLook: `look:${reviewer}:2`, asJson: JSON.stringify({ by: worker, of: ['m.5'] }) });
+  const [w, r] = ['worker of 2026-12-20T10:00:00Z, act 5', 'reviewer of 2026-12-20T10:00:00Z, act 16'];
+  const last = [...board.decisions.values()].at(-1);
+  Object.assign(page, { seen: [{ by: reviewer }, { by: 'Iga' }], carried: { carrier: worker, worker, reviewer } });
+  Object.assign(last, { accepts: `tag:${worker} by:${worker} bug` });
   const files = writeBoard(board);
-  assert.deepEqual(namesInShared(board, files), []);
   assert.deepEqual(differences(readFiles(files), board).found, []);
   const there = onAnotherMachine(files);
   assert.deepEqual(writeBoard(there).shared, files.shared);
-  const [w, r] = ['worker of 2026-12-20T10:00:00Z, act 5', 'reviewer of 2026-12-20T10:00:00Z, act 16'];
   const away = there.cards.get('m.3');
-  assert.deepEqual([away.builtBy, away.seenBy, [...away.marksOf], away.told, away.lastLook], [w, [r, 'Iga'], [[w, 1]], { [r]: true }, `look:${r}:2`]);
-  assert.equal(JSON.parse(away.asJson).by, w);
-  Object.assign(page, { tags: [reviewer], why: `${worker} built it`, file: `films/${worker}/page.mp4` });
+  assert.deepEqual([away.seen, away.carried], [[{ by: r }, { by: 'Iga' }], { carrier: w, worker: w, reviewer: r }]);
+  assert.equal([...there.decisions.values()].at(-1).accepts, `tag:${worker} by:${w} bug`);
+
+  const typed = { tags: [reviewer], why: `${worker} built it`, file: `films/${worker}/page.mp4`, title: worker, version: reviewer, scope: [`tag:${worker}`, worker], marksOf: new Map([[worker, 1]]), told: { [reviewer]: worker }, look: `look:${reviewer}:2`, choices: [{ text: worker, short: reviewer }] };
+  Object.assign(page, typed);
   const chosen = onAnotherMachine(writeBoard(board)).cards.get('m.3');
-  assert.deepEqual([chosen.tags, chosen.why, chosen.file], [[reviewer], `${worker} built it`, `films/${worker}/page.mp4`]);
+  for (const [field, value] of Object.entries(typed)) assert.deepEqual(chosen[field], value, field);
 });
 
-test('a text of a shared file that was written round the speller does not pass the gate: a name, an id, a process, a thread or a number of one machine', () => {
+// the landing of a batch that brings a second criterion of a requirement into force, and its revert
+function changeTakenOut() {
+  const acts = lookedAtInReview().slice(0, 4);
+  const { at } = acts[0];
+  const [base, tip, reverted] = ['a', 'b', 'd'].map((x) => x.repeat(40));
+  const owner = { by: 'owner', via: 'lead', words: 'yes' };
+  const criteria = [{ text: 'reads well', by: 'see' }];
+  const more = [
+    { ...owner, do: 'change', no: 1, what: 'edit', on: 'm.3', set: { criteria: [...criteria, { text: 'prints well', by: 'see' }] }, base: 'title: the page', baseParts: { title: 'the page', plain: 'It shows the shop.', criteria, doc: null }, summary: 'the criteria of requirement 2', cards: ['m.4'] },
+    { by: 'lead', do: 'card.edit', card: 'm.4', set: { brings: [{ ref: 'm.3', criteria: [2] }], from_cards: ['m.3'] } },
+    { by: 'lead', do: 'batch.open', no: 1, cards: ['m.4'], prior: { 'm.4': null }, worker: 'w1', repo: 'shop', branch: 'page', base, worktree: '/w/page' },
+    { by: 'w1', do: 'batch.report', batch: 'm.7', carrier: 'w1', tip, cards: { 'm.4': { state: 'done' } }, commits: { 'm.4': [tip] } },
+    { by: 'w1', do: 'batch.land', batch: 'm.7', commit: tip, depth: 2, commits: { 'm.4': [tip] } },
+    { ...owner, do: 'batch.revert', batch: 'm.7', commit: reverted, depth: 3, why: 'not this way' },
+  ];
+  return [...acts, ...more.map((e, i) => ({ id: `m.${i + 5}`, n: i + 5, at, ...e }))];
+}
+
+test('a landing that brought a change into force and was taken back is told to every machine with the act that took it back, and names no batch of this one', () => {
+  const acts = numberedApart(changeTakenOut());
+  acts.forEach((_, i) => {
+    const { board, files } = namesNothing(acts, i + 1);
+    assert.deepEqual(differences(readFiles(files), board).found, [], acts[i].do);
+  });
+  const { board, there } = namesNothing(acts, acts.length);
+  const [[here], [away]] = [board, there].map((b) => b.changes.get('m.5').outs);
+  assert.deepEqual([here.batch, here.by, here.out.batch, here.out.n], ['m.7', 'w7000001', 'm.7', 10]);
+  const batch = `batch of 2026-12-20T10:00:00Z, act 7, commit ${'b'.repeat(40)}`;
+  assert.deepEqual([away.batch, away.by, away.out.batch, away.out.n], [batch, 'worker of 2026-12-20T10:00:00Z, act 7', batch, 10]);
+});
+
+test('what the gate does not know is told to whoever writes the board, and the board is written with it and read back', () => {
+  const board = boardOf(lookedAtInReview());
+  board.ownerActs.push({ id: 'm.90', n: 90, at: board.at, do: 'agent.moved', by: 'owner', to: 'attic' });
+  board.cards.get('m.3').asked = [{ thread: 'first' }];
+  board.batches.get('m.5').mood = 'good';
+  const told = [];
+  const files = writeAsItStands(board, (what) => told.push(what));
+  assert.deepEqual(told.map((what) => what.split(' holds ')[0].split(',')[0]).sort(), ['batches > m.5 has mood', 'cards > m.3 > asked > 0', 'cards/0/2.json', 'ownerActs > 8']);
+  assert.deepEqual(differences(readFiles(files), board).found, []);
+  assert.deepEqual(writeAsItStands(board), files);
+});
+
+test('every board of a test is written after each of its acts, and the first act whose board the gate does not know fails the test', () => {
+  const acts = changeTakenOut();
+  assert.equal(firstUnwritten(structuredClone(acts)), null);
+  const said = [
+    ...acts,
+    { id: 'm.11', n: 11, at: acts[0].at, do: 'tag', by: 'owner', tag: 'spring', title: 'spring', criteria: [{ text: 'it blooms', by: 'owner', thread: 'first' }] },
+    { id: 'm.12', n: 12, at: acts[0].at, do: 'tag', by: 'owner', tag: 'summer', title: 'summer', criteria: [] },
+  ];
+  assert.match(firstUnwritten(said), /^after act 11, tag: .* holds a thread, which only one machine has$/);
+});
+
+test('a text of a shared file that was written round the speller is told by the gate: a name or an id at a place of the tool, a process, a thread or a number of one machine', () => {
   const board = boardOf(lookedAtInReview());
   const names = namesOf(Object.fromEntries(['batches', 'runs', 'reviews', 'agents', 'leads'].map((part) => [part, board[part]])));
-  const passes = (value) => () => passText('cards/0/2.json', `{\n"looks": ${JSON.stringify(value)}\n}\n`, names);
-  const refused = (value, what) => assert.throws(passes(value), { message: `the board cannot be written: cards/0/2.json holds ${what}, which was written round the gate` });
-  refused([{ by: 'r1', note: null, n: 17 }], 'r1 as by');
-  refused([{ seenBy: ['Iga', 'w1'] }], 'w1 as seenBy');
-  refused(['w1'], 'w1 as looks');
-  refused([{ by: 'A1' }], 'A1 as by');
-  refused([{ of: 'merge:m.5' }], 'm.5');
-  refused([{ thread: 'first' }], '"thread":');
-  refused([{ review: 1 }], '"review":');
-  for (const plain of [[{ by: 'Iga', tag: 'r1', tests: ['w1'] }], [{ by: 'r2' }], [{ note: 'r1 saw m.5 there' }], [{ note: 'it says "thread":"first"' }], [{ card: 'm.3', at: '2026-12-20T10:00:00Z' }]]) assert.doesNotThrow(passes(plain));
-  for (const [name, text] of writeBoard(board).shared) assert.doesNotThrow(() => passText(name, text, names));
+  const toldOf = (text) => {
+    const told = [];
+    passText('cards/0/2.json', text, names, (what) => told.push(what));
+    return told;
+  };
+  const inFile = (value) => toldOf(`{\n"looks": ${JSON.stringify(value)}\n}\n`);
+  const tells = (value, what) => assert.deepEqual(inFile(value), [`cards/0/2.json holds ${what}, which was written round the gate`]);
+  tells([{ by: 'r1', note: null, n: 17 }], 'r1 as by');
+  tells([{ reviewer: 'r1' }], 'r1 as reviewer');
+  tells([{ by: 'A1' }], 'A1 as by');
+  tells([{ batch: 'm.5' }], 'm.5 as batch');
+  tells([{ items: ['m.3', 'merge:m.5'] }], 'merge:m.5 as items');
+  tells([{ accepts: 'tag:w1 by:w1' }], 'tag:w1 by:w1 as accepts');
+  tells([{ thread: 'first' }], '"thread":');
+  tells([{ review: 1 }], '"review":');
+  for (const plain of [[{ by: 'Iga', tag: 'r1', tests: ['w1'] }], ['w1'], [{ scope: ['w1'], accepts: 'tag:w1' }], [{ by: 'r2' }], [{ note: 'r1 saw m.5 there' }], [{ note: 'it says "thread":"first" and "by":"r1"' }], [{ card: 'm.3', at: '2026-12-20T10:00:00Z' }]]) assert.deepEqual(inFile(plain), []);
+  for (const [, text] of writeBoard(board).shared) assert.deepEqual(toldOf(text), []);
 });
 
 for (const [seed, side] of [[3, false], [18, true]]) {
@@ -233,7 +298,7 @@ test('the numbers a machine gives to its work go on after its log is gone', with
   assert.equal(bare.runs.size, 0);
 }));
 
-test("a field of a machine's work that the list of its kind does not name is an error at the first write", withEnv({}, (e) => {
+test("a field of a machine's work that the list of its kind does not name fails the test that writes it", withEnv({}, (e) => {
   shop(e);
   sentBack(e, 'text');
   const board = boardOf(actsIn(e));

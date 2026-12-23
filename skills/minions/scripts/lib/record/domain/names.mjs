@@ -11,18 +11,21 @@ const FACT = new RegExp(`^${ONE}$`);
 const FACTS = new RegExp(ONE, 'g');
 const TOOL_NAMED = /^[wr]\d+(-\d+)?$/;
 
-// A text the tool puts together, a key as merge:<id> or a list as JSON, names a thing in any place of it. A sentence is not such a text: what somebody typed
-// stays as typed.
+// Such a thing is named only where the tool itself writes one, and the lists below are these places, each by the name of its field. Whatever stands in any other
+// is somebody's word and goes out as it was typed, also when it looks like a name or an id of this machine: a tag w1, a version r2, a goal.
+//
+// AGENT_AT   who did something
+// THING_AT   the id of a thing, alone or in a text the tool put together, as merge:<id>
+// TERMS      a text with who did something in one part of it: the rule by:w12 of what a decision accepts, and whom a question was read for
+const AGENT_AT = new Set(['by', 'markBy', 'worker', 'reviewer', 'carrier']);
+const THING_AT = new Set(['id', 'batch', 'run', 'review', 'agent', 'lead', 'from', 'ref', 'about', 'finding', 'items', 'laters']);
+const TERMS = { accepts: /(?<=(?:^|\s)by:)\S+(?=\s|$)/g, read: /(?<=^asker:).+$/g };
+export const NAMED_AT = Object.freeze([...AGENT_AT, ...THING_AT, ...Object.keys(TERMS)]);
+
+// A text the tool puts together, a key as merge:<id> or a list as JSON, names a thing in any place of it. A sentence is not such a text.
 const isMade = (text) => !/\s/.test(text) || /^[[{]/.test(text) || text.includes('\0');
 const MAY_NAME = /\.\d/;
 const WORD = /[^\s"':;,|\\/()[\]{}<>=@#&\0]+/g;
-// The names the tool gives its agents are made of such a number too, r704 for the reviewer of review 704. One is known where it stands alone, as a whole text or
-// between the signs that part a text the tool puts together. In the words, the names of tests and the addresses that somebody chose it is a part of them.
-const ALONE = /(?<=^|[:,"])[wr]\d+(?:-\d+)?(?=$|[:,"])/g;
-const CHOSEN = new Set(['tag', 'tags', 'title', 'area', 'check', 'test', 'tests', 'red', 'not', 'asked', 'text', 'plain', 'words', 'why', 'note', 'value', 'file', 'files', 'path', 'cmd', 'branch', 'repo']);
-// the fields that hold who did something; there an agent or a call of a lead may stand by its label, A12 or L7
-const WHO = new Set(['by', 'markBy', 'reviewer', 'carrier', 'agent', 'who']);
-
 const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent', leads: 'lead' };
 // the names the tool gives to those who work: a name that somebody chose is no number of this machine
 const toolNamed = (name) => (TOOL_NAMED.test(name) ? name : null);
@@ -80,7 +83,7 @@ export function namesOf(parts) {
     return thing === undefined ? fact : typeof thing === 'string' ? thing : thing.id;
   });
   // whether a text says facts, and only of things that this machine does not have
-  const isAway = (text) => {
+  const isAway = (text, field) => {
     let away = false;
     let here = false;
     const rest = text.replace(FACTS, (_, key) => {
@@ -88,21 +91,21 @@ export function namesOf(parts) {
       else away = true;
       return 'x';
     });
-    return away && !here && isMade(rest);
+    return away && !here && (Object.hasOwn(TERMS, field) || isMade(rest));
   };
   const nameOf = (name) => people.get(name) ?? name;
   function saidOf(text, field) {
-    if (WHO.has(field) && people.has(text)) return people.get(text);
-    const ids = MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word) : text;
-    return CHOSEN.has(field) || !isMade(text) ? ids : ids.replace(ALONE, nameOf);
+    if (AGENT_AT.has(field)) return nameOf(text);
+    if (Object.hasOwn(TERMS, field)) return text.replace(TERMS[field], nameOf);
+    return THING_AT.has(field) && MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word) : text;
   }
   return {
     // what a file of every machine says for a text of the board, or null when the text names nothing of one machine; field: the name of the field it stands in
     fact(text, field) {
       const said = saidOf(text, field);
-      if (said === text) return text.includes(', act ') && isAway(text) ? text : null;
-      if (textOf(said) !== text) throw new Error(`the board cannot be written: ${text} would not be read back from ${said}`);
-      return said;
+      if (said === text) return NAMED_AT.includes(field) && text.includes(', act ') && isAway(text, field) ? text : null;
+      // what would come back as another text goes out as it stands
+      return textOf(said) === text ? said : null;
     },
     // the text on this board that such a text stands for
     text: textOf,

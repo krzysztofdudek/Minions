@@ -1,6 +1,6 @@
 // How a kind of thing lies in files. A shape writes a part of the board as pieces and reads it back from them:
 //
-//   write(kind, value, speller, { board, places, work }) -> pieces [file, key, text]. In a file .json the pieces are the fields of one object, one on a line;
+//   write(kind, value, speller, { board, places, work, unknown }) -> pieces [file, key, text]. In a file .json the pieces are the fields of one object, one on a line;
 //                                   in a file .jsonl each piece is a line, and its key is not written
 //   read(kind, files, reader, put, board) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
 //                                   put(value) takes a value that is found only when the whole board stands. A shape that only adds to a part that another

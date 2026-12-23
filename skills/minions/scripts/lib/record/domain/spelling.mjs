@@ -35,8 +35,8 @@ const isObject = (value) => value !== null && typeof value === 'object';
 
 // The spelling of one board, whose parts are given one after another: the first place given for an object is its home.
 // names: what this machine alone has. First come the files that every machine gets, and after own() those of this machine, so nothing that others get has its
-// home there. fileOf(place): what tells the file of a place from the others.
-export function speller(names, fileOf) {
+// home there. fileOf(place): what tells the file of a place from the others. unknown(what): told of what the gate does not know.
+export function speller(names, fileOf, unknown) {
   const homes = new Map();
   // what a thing tells where it is not stands once in a file
   const told = new Map();
@@ -62,7 +62,7 @@ export function speller(names, fileOf) {
   }
 
   const passes = (value, home) => {
-    if (!ours) pass(value, names.isHere, (what) => { throw refuse(home, what); });
+    if (!ours) pass(value, names.isHere, (what) => unknown(`${textOf(pathOf(home))} holds ${what}`));
   };
 
   function inside(value, home, spell = known) {
@@ -84,11 +84,12 @@ export function speller(names, fileOf) {
     if (!isPlain(value)) throw refuse(home, `a ${value.constructor?.name ?? 'thing'} that is no plain value`);
     passes(value, home);
     const keys = Object.keys(value);
-    if (keys.some((key) => key === MARK || (!ours && names.fact(key) !== null))) return `{"${MARK}":[${['"object"', ...keys.map((key) => `[${simple(key, home)},${spell(value[key], home, key)}]`)].join()}]}`;
+    if (keys.includes(MARK)) return `{"${MARK}":[${['"object"', ...keys.map((key) => `[${simple(key, home)},${spell(value[key], home, key)}]`)].join()}]}`;
     return `{${keys.map((key) => `${JSON.stringify(key)}:${spell(value[key], home, key)}`).join()}}`;
   }
 
-  const placeText = (home) => pathOf(home).map((key) => simple(key)).join();
+  // a key of a map is written there as in the map itself: by the name of the map
+  const placeText = (home) => pathOf(home).map((key, i, path) => simple(key, null, path[i - 1])).join();
 
   function known(value, above, key) {
     if (logged) {
