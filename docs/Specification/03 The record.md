@@ -4,7 +4,8 @@
 
 ```
 .minions/
-  .gitignore            local mode: "*"      shared mode: "local/" and "/events/"
+  .gitignore            local mode: "*" and "!people.json"      shared mode: "local/" and "/events/"
+  people.json           the people of the board and their keys (14.9): a file of the repository around the board and no part of the record, there once a key was added
   loop                  shared mode only: the board's loop id, which names its record line (7.11)
   events/<writer>.jsonl append-only event log of one clone
   local/                never committed
@@ -204,18 +205,19 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 
 ### 3.5 The signature of an answer
 
-An answer given on a page outside the tool can stand with a signature that the person's phone or computer made with a passkey. `lib/signature/` checks one. No command asks it yet, and nothing asks a person for a signature.
+An answer given on a page outside the tool can stand with a signature that the person's phone or computer made with a passkey. `lib/signature/` checks one, and its exact form is section 14. The commands of `people` (7.2) ask it about the keys. No command takes a signed answer yet, and nothing asks a person for a signature.
 
 - **What is signed** is one object written as canonical JSON (RFC 8785, with whole numbers from 0 to 9007199254740991 only): the answer, `minions says 1`, holds the board, the item, its kind, the print of what he was shown, the option, the words, the files, the person, the key and the moment. So a signature fits one answer to one thing as it was shown. An answer with no option, no words and no file says nothing and is `unreadable`.
 - **Two strengths.** With `finger` the passkey signed the answer itself. With `session` it signed the opening of a session of at most two hours, `minions opens 1`, and the key of that session signed the answer.
 - **A new key** counts when a key of the same person that counts signed for it, `minions key 1`, always with the finger. A first key has nobody to do so: it answers `not-vouched`, and twenty digits made from the person, the key, its site and its pages are compared by eye.
+- **The end of a key** is signed by a key of the same person that counts, `minions end 1`, always with the finger, and the last key that counts does not end so. An entry that has ended keeps who ended it in `ended`. That is asked apart: `until` alone ends a key.
 - **An id stands in one entry only.** A new key whose id stands in another entry is `id-taken`: under the same person, under another, or in an entry that has ended. The same entry written anew, with the same person and public key and ended as it was, is no other entry.
-- **The answer of a check** is one word, and for `good` also the strength and the page. The checks go in a set order and the first that fails gives the word: `unknown-form`, `unreadable`, `mismatch`, `unknown-key`, `refused-algorithm`, `wrong-kind`, `other-text`, `wrong-page`, `wrong-site`, `not-verified`, `wrong-signature`; for a session also `session-too-long`, `outside-session` and `wrong-session-signature`; for a new key also `id-taken`, `not-vouched` and `finger-needed`.
+- **The answer of a check** is one word, and for `good` also the strength and the page. The checks go in a set order and the first that fails gives the word: `unknown-form`, `unreadable`, `mismatch`, `unknown-key`, `refused-algorithm`, `wrong-kind`, `other-text`, `wrong-page`, `wrong-site`, `not-verified`, `wrong-signature`; for a session also `session-too-long`, `outside-session` and `wrong-session-signature`; for a new key also `id-taken`, `not-vouched` and `finger-needed`; for the end of a key `already-ended`, `finger-needed` and `last-key`; for what `ended` holds `not-signed`.
 - **`unknown-form`** is said only of a form with the right name and a number this program does not know, and before anything else is looked at, so a page that is newer than the board can send the answer again without a signature. A field nobody knows is `unreadable`, except in what the browser itself wrote.
 - **The keys** are P-256 and RSA of 2048 bits or more. A key names no algorithm: its bytes say what it is. Any other kind is `refused-algorithm`; bytes that are no key, and a key that is not spelled as a browser gives it, are `unreadable`, and so are a site or a page no browser would write.
 - **A name or the id of a key that stands twice** among the keys handed over is `unreadable`, also one id under two people: nobody can tell which one is meant.
-- **What it does not know:** the time, the network, the files, and which keys count. For an answer it is handed the keys that do. For a new key and for the digits it is handed the whole list, ended entries included, since in a shorter one it cannot see that an id is taken; whether the key that vouches counts is then asked by the caller first.
-- **What the command that writes `.minions/people.json` owes it.** There is no such command yet, and the checker sees no history, so this falls to the command. An entry that has ended is never overwritten and never taken out, or the key of a lost phone could come back. A new address is the same entry written again in its place, never a second one beside it. A first key changes its address only by new digits and never gets `vouched`.
+- **What it does not know:** the time, the network, the files, and which keys count. For an answer it is handed the keys that do. For a new key and for the digits it is handed the whole list, ended entries included, since in a shorter one it cannot see that an id is taken; the key that vouches is looked up among those that count, which it is handed beside it. For the end of a key it is handed both lists.
+- **What falls to the command that writes `.minions/people.json`,** since the checker sees no history. An entry that has ended is never overwritten and never taken out, or the key of a lost phone could come back. A new address is the same entry written again in its place, never a second one beside it. A first key changes its address only by new digits and never gets `vouched`.
 
 ### 3.7 Cards, requirements, changes and prunings
 

@@ -153,7 +153,7 @@ The numbers I have are from small trials with Claude Code, Haiku as the worker a
 | What | Where | How long |
 |---|---|---|
 | The plugin: the instructions for your agent, the tool, two helper agents (worker, reviewer) and a hook that shows the board when a session starts | your agent's plugins | until you remove it |
-| The board's record | `.minions/` in the folder where the board started. Its own `.gitignore` keeps it out of git. | until you close the board |
+| The board's record | `.minions/` in the folder where the board started. Its own `.gitignore` keeps it out of git, all but `people.json`, the list of the keys that people sign with. | until you close the board |
 | A branch and a working copy for each batch | your repository, and a folder `<repository>.minions/` beside it | while the batch is in work. Both go once it lands. |
 | One merge commit for each batch | your branch | for good, like any commit |
 | The board page | a server on `127.0.0.1` | while you want to look |
