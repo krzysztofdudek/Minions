@@ -89,7 +89,13 @@ async function land(e, title, env) {
 }
 
 const landings = (e) => e.json(['list', 'batches']).batches.filter((x) => e.json(['show', x.label]).landed).length;
-const feed = (e) => e.json(['board']).feed.slice().reverse();
+const ciTail = (x) => {
+  if (x.state === 'ended') return x.none ? 'no CI run came' : `ended without a result: ${x.said}`;
+  if (x.state !== 'going') return x.state;
+  return `${x.unseen ? 'not concluded yet' : x.first ? 'runs' : 'runs again'}${x.asks && x.said ? `: ${x.said}` : ''}`;
+};
+const ciLine = (x) => `CI of ${x.commit.slice(0, 7)} on ${x.branch} ${ciTail(x)}`;
+const recorded = (e, kind) => e.state().record.filter((x) => x.do === kind);
 
 const tip = (e) => git(e.dir, 'rev-parse', 'HEAD');
 
@@ -156,7 +162,7 @@ test('push groups: landings made while a CI run of next is unfinished go in one 
   assert.equal(gh.next(), tip(e), 'the push holds all three landings');
   assert.deepEqual(gh.pushes().map((p) => p.sha), [base, tip(e)], 'one push for the three');
   assert.deepEqual(gh.pushes().map((p) => p.going), [0, 0], 'no push came while a run of next went');
-  assert.equal(feed(e).filter((x) => / pushed to origin\/next$/.test(x.text)).length, 2);
+  assert.equal(recorded(e, 'push').filter((x) => x.state === 'pushed' && x.remote === 'origin' && x.branch === 'next').length, 2);
 }));
 
 test('push groups: a card waiting for a green run of full is held by the push that carries its landing while the CI run of next goes, then by that run, and no lead is called for it', withEnv({}, async (e) => {
@@ -259,7 +265,7 @@ test('push groups: a card waiting for a green run of full is held again by the C
   assert.deepEqual(h.waits, [], 'no lead is called for a card a run holds');
   assert.match(e.ok(['health']), /CI running again/);
   assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
-  assert.deepEqual(feed(e).map((x) => x.text).filter((t) => t.startsWith(`CI of ${landed.slice(0, 7)} on next `)).map((t) => t.slice(`CI of ${landed.slice(0, 7)} on next `.length)), ['ended without a result: cancelled', 'runs again']);
+  assert.deepEqual(recorded(e, 'ci').map(ciLine).filter((t) => t.startsWith(`CI of ${landed.slice(0, 7)} on next `)).map((t) => t.slice(`CI of ${landed.slice(0, 7)} on next `.length)), ['ended without a result: cancelled', 'runs again']);
 
   gh.end(landed, 'cancelled');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /ended without a result: cancelled/);
@@ -329,7 +335,7 @@ test('push groups: while gh cannot answer, health says the tip is held back from
   assert.equal(landings(e), 2);
   assert.equal(gh.next(), base, 'nothing is pushed while GitHub does not answer');
   assert.match(said[0], new RegExp(`held back from origin/next: the CI cannot say whether the run of ${base.slice(0, 7)} ended \\(gh run list ended with an error: HTTP 502`));
-  const held = feed(e).filter((x) => / held back from the branch: | no longer held back$/.test(x.text));
+  const held = recorded(e, 'push.held');
   assert.equal(held.length, 1, 'the hold is recorded once while its reason stays the same');
   const health = e.ok(['health']);
   assert.match(health, new RegExp(`push after landing: ${base.slice(0, 7)} pushed to origin/next .*· the tip is held back from origin/next since ${held[0].at.replace(/[.]/g, '\\.')}, 2 landings wait: the CI does not answer whether the run of ${base.slice(0, 7)} ended \\(gh run list ended with an error: HTTP 502: Bad Gateway`));

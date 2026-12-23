@@ -41,8 +41,8 @@ const lands = (e) => numbers(e).map((no) => ({ batch: `B${no}`, ...e.json(['show
 const landingRuns = (e) => e.json(['list', 'runs']).runs.map((r) => ({ ...r, said: e.ok(['show', r.label]) })).filter((r) => /^where landing\b/m.test(r.said));
 const startedOn = (e, role, ref) => agents(e).some((a) => a.role === role && (!ref || a.on === ref));
 const batch = (e, no) => numbers(e).includes(no) && `B${no}`;
-const feed = (e) => e.json(['board']).feed.map((x) => x.text);
-const landingSteps = (e) => JSON.stringify(feed(e));
+const feed = (e) => e.state().record.slice().reverse();
+const landingSteps = (e) => JSON.stringify(e.state().said);
 
 function board(e) {
   e.board('the goal', e.passing(script(e, 'check.mjs', IDLE)));
@@ -122,7 +122,7 @@ test('engine: a reported batch that waits behind a landing being checked raises 
     await until(() => `the check runs; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => check.lines().length === 1);
     card(e, 'card 2', 'it works', ['--area', 'b']);
     await until(() => `card 2 starts; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => agents(e).length > 0);
-    assert.deepEqual(e.json(['list', 'agents']).agents.filter((x) => x.situation === 'wait'), []);
+    assert.deepEqual(e.state().matters.filter((x) => x.kind === 'wait'), []);
   } finally {
     check.go();
     await engine.stop();

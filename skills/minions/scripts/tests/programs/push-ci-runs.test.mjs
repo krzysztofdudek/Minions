@@ -18,8 +18,14 @@ async function landCard(e, title, env) {
 
 const numbers = (e) => e.json(['list', 'batches']).batches.map((x) => Number(x.label.slice(1)));
 const lands = (e) => numbers(e).filter((no) => e.json(['show', `B${no}`]).landed);
-const ciFeed = (e, commit) => e.json(['board']).feed.filter((x) => x.text.startsWith(commit ? `CI of ${commit.slice(0, 7)} on next ` : 'CI ')).reverse();
-const ciSaid = (e, commit) => ciFeed(e, commit).map((x) => x.text);
+const ciTail = (x) => {
+  if (x.state === 'ended') return x.none ? 'no CI run came' : `ended without a result: ${x.said}`;
+  if (x.state !== 'going') return x.state;
+  return `${x.unseen ? 'not concluded yet' : x.first ? 'runs' : 'runs again'}${x.asks && x.said ? `: ${x.said}` : ''}`;
+};
+const ciLine = (x) => `CI of ${x.commit.slice(0, 7)} on ${x.branch} ${ciTail(x)}`;
+const ciRecord = (e, commit) => e.state().record.filter((x) => x.do === 'ci' && (!commit || x.commit === commit));
+const ciSaid = (e, commit) => ciRecord(e, commit).map(ciLine);
 const filedCard = (out) => {
   const no = out.match(/filed card (\d+)/)?.[1];
   assert.ok(no, out);
@@ -302,6 +308,7 @@ test('push: a CI run that ends cancelled is shown as ended without a result, sai
 
 const NEVER_STARTED = (name) => ({ name, conclusion: 'cancelled', steps: [] });
 const PASSED_JOB = (name) => ({ name, conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] });
+const FAILED_JOB = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] });
 
 test('push: a red CI run whose only failed jobs GitHub never started files no defect: GitHub is asked to run them again, and a run that passes later replaces it', withEnv({}, async (e) => {
   setup(e);
@@ -451,7 +458,7 @@ test('A red run of a test that an open card holds is recorded against that card 
   const red3 = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(red3, 14, ['test (windows-latest)'], [TEST]);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red3.slice(0, 7)} on origin/next is red: card \\d+ holds it already`));
-  assert.ok(ciFeed(e, red3).find((x) => / red$/.test(x.text))?.cards.length, 'the red run is recorded against the card that holds its test');
+  assert.ok(ciRecord(e, red3).find((x) => x.state === 'red')?.card, 'the red run is recorded against the card that holds its test');
   assert.equal(testCards().length, 1, 'a red run of a test that a card holds files nothing');
 }));
 
@@ -477,6 +484,25 @@ test('A red run whose failing job an open defect already names is recorded again
   const red2 = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(red2, 13, [JOB], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${red2.slice(0, 7)} on origin/next is red: card \\d+ holds it already`));
-  assert.ok(ciFeed(e, red2).find((x) => / red$/.test(x.text))?.cards.length, 'the red run is recorded against the defect that names its job');
+  assert.ok(ciRecord(e, red2).find((x) => x.state === 'red')?.card, 'the red run is recorded against the defect that names its job');
   assert.equal(testCards().length, 1, 'a new test under a job that a defect names files nothing');
+}));
+
+test('push: a red CI run where GitHub never started one job and another job failed files a defect that names only the failed job', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  firstRed(e, ci.env, (c) => ci.run(c, 90, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']));
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']);
+  const out = e.ok(['_engine', '--once'], { env: ci.env });
+  assert.match(out, new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(windows-latest\\)`));
+  const filed = e.json(['show', filedCard(out)]);
+  assert.equal(filed.kind, 'defect');
+  assert.match(filed.why, /failing jobs: test \(windows-latest\)\. 1 failing test no requirement names: landing keeps the tip/);
+  assert.doesNotMatch(filed.why, /macos/, 'a job GitHub never started is not named as failing');
+  assert.deepEqual(ciRecord(e).at(-1).jobs, ['test (windows-latest)']);
 }));

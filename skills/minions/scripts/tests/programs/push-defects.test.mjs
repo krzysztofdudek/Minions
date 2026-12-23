@@ -20,7 +20,8 @@ async function landCard(e, title, env) {
 
 const numbers = (e) => e.json(['list', 'batches']).batches.map((x) => Number(x.label.slice(1))).sort((a, b) => a - b);
 const lands = (e) => numbers(e).map((no) => e.json(['show', `B${no}`]).landed).filter(Boolean).sort((a, b) => a.n - b.n);
-const feed = (e) => e.json(['board']).feed.map((x) => x.text).reverse();
+const reds = (record) => record.filter((x) => x.do === 'ci' && x.state === 'red');
+const redLine = (x) => `CI of ${x.commit.slice(0, 7)} on ${x.branch} ${x.state}`;
 
 test('push: a run that ends red while a landing check runs is read then, and its defect is filed before that check ends', withEnv({}, async (e) => {
   setup(e);
@@ -54,13 +55,13 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
     gh.set('failure');
     // a commit is asked of GitHub at most once a minute of real time, a limit of the account that this fake does not have
     forgetProcessCaches();
-    await until('the red run is filed while the check runs', () => feed(e).some((t) => /^CI of .* red$/.test(t)));
-    assert.equal(feed(e).find((t) => /^CI of .* red$/.test(t)), `CI of ${one.slice(0, 7)} on next red`);
+    await until('the red run is filed while the check runs', () => reds(e.state().record).length > 0);
+    assert.equal(reds(e.state().record).map(redLine)[0], `CI of ${one.slice(0, 7)} on next red`);
     assert.equal(lands(e).length, 1, 'the second landing has not ended yet');
     fs.writeFileSync(release, '');
     await until('the second landing ends', () => lands(e).length === 2);
-    const told = feed(e);
-    assert.ok(told.findIndex((t) => /^CI of .* red$/.test(t)) < told.findIndex((t) => /^B2 landed at /.test(t)), 'the defect was filed before the check ended');
+    const told = e.state().record;
+    assert.ok(told.indexOf(reds(told)[0]) < told.indexOf(told.filter((x) => x.do === 'batch.land')[1]), 'the defect was filed before the check ended');
   } finally {
     ac.abort();
     await loop;
@@ -82,7 +83,7 @@ test('push: a red CI run whose failing tests an open defect already names is add
   const said = e.ok(['_engine', '--once'], { env: ci.env });
   const held = Number(said.match(new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card (\\d+): CI fails on next: test \\(windows-latest\\)`))?.[1]);
   assert.ok(held, said);
-  const redOn = (commit) => e.json(['board']).feed.find((x) => x.text === `CI of ${commit.slice(0, 7)} on next red`);
+  const redOn = (commit) => reds(e.state().record).find((x) => x.commit === commit);
 
   await landCard(e, 'make more', ci.env);
   const second = git(e.dir, 'rev-parse', 'HEAD');
@@ -90,8 +91,8 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card ${held} holds it already`));
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the same failing tests file one defect');
   assert.match(e.thing(held).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
-  const one = redOn(first).cards;
-  assert.deepEqual(redOn(second).cards, one, 'the second red run is recorded against that defect');
+  const one = redOn(first).card;
+  assert.equal(redOn(second).card, one, 'the second red run is recorded against that defect');
 
   await landCard(e, 'make third', ci.env);
   const third = git(e.dir, 'rev-parse', 'HEAD');

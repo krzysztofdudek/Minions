@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf, PATIENCE } from '../board.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
 import { landTogether, checkApart } from '../../lib/batches.mjs';
 import { tick, settle } from '../engine-kit.mjs';
 import { setup, card } from '../engine-tree-kit.mjs';
 import { logPath } from '../../lib/logs.mjs';
+
+const STATE = fileURLToPath(new URL('../state.mjs', import.meta.url));
 
 // a live process holds the engine's lock, as a hub driving the engine here does
 function drive(e) {
@@ -277,4 +279,24 @@ test('landing checkouts: a landing that crashed leaves its folder behind; the ne
   assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['landed', 'landed']);
   assert.equal(fs.existsSync(left), false, 'the next landing removed the folder the crashed one left');
   assert.notEqual(folders().at(-1), left, 'the next landing checked in the folder the crashed one used');
+}));
+
+test('group landing: while a landing of a batch runs, every board holds its area and proposes no card of it', withEnv({}, (e) => {
+  board(e);
+  const { wt } = handBatch(e, 1, 'one.txt', 'one\n', 'x');
+  const two = work(e, 'card 2', 'x');
+  e.ok(['run', 'fast'], { cwd: wt });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const proposed = () => e.state().next.filter((x) => x.cards.includes(two)).map((x) => x.kind);
+  const before = proposed();
+  assert.notDeepEqual(before, []);
+  const seen = path.join(e.base, 'seen-during-the-check');
+  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nimport { boardState } from ${JSON.stringify(pathToFileURL(STATE).href)};\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '${two}'], { cwd: ${JSON.stringify(e.dir)}, encoding: 'utf8' });\nconst plan = boardState({ cwd: ${JSON.stringify(e.dir)}, env: process.env }).next;\nfs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ dispatch: r.stdout + r.stderr, plan }));\n`);
+  commitFile(e.dir, 'moved.txt', 'moved\n', 'the target moves');
+  e.ok(['land', 'B1']);
+  const during = JSON.parse(fs.readFileSync(seen, 'utf8'));
+  assert.match(during.dispatch, /area x is held by B1/);
+  assert.deepEqual(during.plan.filter((x) => x.cards.includes(two)).map((x) => x.kind), []);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.deepEqual(proposed(), before);
 }));
