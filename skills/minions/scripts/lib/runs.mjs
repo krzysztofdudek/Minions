@@ -738,7 +738,7 @@ export function whereOf(ctx, dir) {
   for (const x of b.openBatches()) if (x.worktree && samePath(x.worktree, top)) return { where: 'batch', batch: x.id };
   for (const r of b.reviews.values()) if (!r.verdict && r.kind === 'debt' && r.worktree && samePath(r.worktree, top)) return { where: 'review', review: r.id };
   try {
-    if (samePath(ctx.targetCheckout(null), top)) return { where: 'target' };
+    if (samePath(ctx.targetCheckout(ctx.board().product), top)) return { where: 'target' };
   } catch {}
   return { where: 'other' };
 }

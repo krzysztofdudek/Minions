@@ -126,7 +126,7 @@ function found(dir, rev, names, files = null) {
 export function namedTestsOf(b, repo = null) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (!c.named || (c.repo ?? null) !== (repo ?? null) || c.mark === 'dropped') continue;
+    if (!c.named || !b.sameRepo(c.repo, repo) || c.mark === 'dropped') continue;
     for (const [k, n] of Object.entries(c.named)) for (const test of (n.tests ?? []).filter((t) => t !== n.check)) out.push({ owner: c, index: Number(k), test, check: n.check });
   }
   return out;

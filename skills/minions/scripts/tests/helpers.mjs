@@ -9,6 +9,7 @@ import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
+import { takeBrings } from '../lib/bring.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
@@ -562,8 +563,8 @@ export class Env {
     return e;
   }
   run(args, opts = {}) {
-    const r = this.runCommand(args, opts);
-    // a board that init makes stands as one written before tracing began, unless the test asks for tracing with traces: true
+    const r = args[0] === 'add' && !this.traces ? this.olderAdd(args, opts) : this.runCommand(args, opts);
+    // a board that init makes stands as one written before tracing began and before a board named its product, unless the test asks for a new one with traces: true
     const at = args.indexOf('--root');
     const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
     if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'events'))) beforeTracing({ dir });
@@ -602,17 +603,23 @@ export class Env {
     if (r.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r.code}\n${r.all}`);
     return r.out;
   }
-  // no command gives a card that changes the product words of its own on a board that traces its work, but the records of older boards hold such cards
-  // and the tool files some itself: add as it was, always inside this process
-  older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
-    const run = COMMANDS.add.run;
-    let r;
-    COMMANDS.add.run = (ctx) => addCards(ctx);
+  // a board written before the product setting decided what a board holds names none, and its cards change the repository it lies in: add as it was, always inside this process
+  olderAdd(args, { cwd = this.dir, input, env = {} } = {}) {
+    return this.addWith(takeBrings, args, { cwd, input, env });
+  }
+  addWith(shape, args, { cwd, input, env }) {
+    const { run } = COMMANDS.add;
+    COMMANDS.add.run = (ctx) => addCards(ctx, shape);
     try {
-      r = runInside(args, { cwd, env: this.env(env), input });
+      return runInside(args, { cwd, env: this.env(env), input });
     } finally {
       COMMANDS.add.run = run;
     }
+  }
+  // no command gives a card that changes the product words of its own on a board that traces its work, but the records of older boards hold such cards
+  // and the tool files some itself: add as it was, always inside this process
+  older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
+    const r = this.addWith(undefined, args, { cwd, input, env });
     if (fails) return r;
     if (r.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r.code}\n${r.all}`);
     return r.out;

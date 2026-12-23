@@ -65,7 +65,7 @@ export function lastWholeRun(b, repo = null) {
   let last = null;
   for (const c of b.config.checks().filter((x) => x.outcomes && !measuredBy(b, x.name, repo).length)) {
     for (const r of b.runsOfCheck(c.name)) {
-      if (r.asked || !r.tests?.length || !b.outcomeRun(r, c.name) || (r.repo ?? null) !== (repo ?? null) || !b.onTarget(r)) continue;
+      if (r.asked || !r.tests?.length || !b.outcomeRun(r, c.name) || !b.sameRepo(r.repo, repo) || !b.onTarget(r)) continue;
       if (!last || r.n > last.n) last = r;
     }
   }
@@ -75,7 +75,7 @@ export function lastWholeRun(b, repo = null) {
 function namedNames(b, repo) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (!c.named || (c.repo ?? null) !== (repo ?? null) || !canBack(b, c)) continue;
+    if (!c.named || !b.sameRepo(c.repo, repo) || !canBack(b, c)) continue;
     for (const n of Object.values(c.named)) out.push(...(n.tests ?? []));
   }
   return out;
@@ -152,7 +152,7 @@ function ways(m, kind, handle) {
 
 // The entries not in the tree for one repository at a revision: the sources' list (board-wide, given with the repository the board's record lives in) and the
 // application's list. Each carries the landing that opened it, as the record took it, its branch, and its two ways out.
-export function outsideTree(ctx, { repo = null, sources = (repo ?? null) === null } = {}) {
+export function outsideTree(ctx, { repo = null, sources = ctx.board().sameRepo(repo, null) } = {}) {
   const b = ctx.board();
   const m = ctx.m ?? 'minions';
   const d = ctx.repoDir(repo ?? null, { quiet: true });
@@ -292,7 +292,7 @@ export function cmdOutside(ctx) {
   if (first === 'cut') return cutEntries(ctx, rest);
   if (first === 'take') return takeEntries(ctx, rest);
   const b = ctx.board();
-  const repo = ctx.args.get('repo') ?? null;
+  const repo = ctx.args.get('repo') ?? ctx.board().product;
   const o = outsideTree(ctx, { repo });
   let rows = o.branches;
   if (first) {
@@ -331,7 +331,7 @@ function entriesNamed(ctx, raws, o) {
 function takeEntries(ctx, raws) {
   if (!raws.length) throw new UsageError('outside take needs the entries a requirement holds', `${ctx.m} outside take <entry>… --by <requirement>`);
   const b = ctx.board();
-  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? null });
+  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? ctx.board().product });
   const list = entriesNamed(ctx, raws, o);
   for (const e of list) {
     if (e.kind === 'test') throw new Refusal(`${e.handle} is a test: it goes into the tree named on a criterion, ${e.ways.take}; ${NONE}`, e.ways.take);
@@ -352,7 +352,7 @@ function cutEntries(ctx, raws) {
   const why = String(ctx.args.get('why') ?? '').trim();
   if (!why) throw new Refusal(`a cut keeps its reason, so that whoever meets the entry later knows why nobody orders it: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
   const b = ctx.board();
-  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? null });
+  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? ctx.board().product });
   const list = entriesNamed(ctx, raws, o);
   const already = list.filter((e) => e.cut);
   if (already.length) throw new Refusal(`${already.map((e) => `${e.handle} (in X${e.cut.pruning})`).join(', ')} ${already.length > 1 ? 'wait' : 'waits'} for the owner's words in a proposed cut already; ${NONE}`, ctx.cmd(`show X${already[0].cut.pruning}`));

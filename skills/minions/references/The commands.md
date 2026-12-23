@@ -215,7 +215,7 @@ Anyone. Prints the usage of every command, or of one with what that command is f
 
 #### `add`
 
-Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that does not trace its work. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
+Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that does not trace its work. On a board that names no product every card with words of its own is a matter and stays one after a product is named; a requirement and a card with `--repo` are refused there with `minions set product <name>`. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
 minions add --under <requirement>.<n>… [--about "<item>"]… [--kind defect --test "<failing test>"|--probe "<command>"] [the flags below but the text]
@@ -250,7 +250,7 @@ minions add -
 - `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
 - `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference). It is a matter (see `--result`).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
-- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` is work someone looks at, and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards). A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. It is worked in the board's folder with no copy of the product, and a change of the product it needs is filed as a proposal. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in.
+- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` is work someone looks at, and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards) or what was written in the folder it was worked in, named in the proof. A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. It is worked in the board's folder with no copy of the product, and a change of the product it needs is filed as a proposal. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in. It may have no criterion: after its report you read what it handed in and close it (`minions done <card> --note "…"`).
 - `--on <branch>`: with `record` only, the branch the record reads.
 - `--once`: refuses the card when another card in any column has the same title and shares a reference with it; a pass that files from outside uses it.
 - `--top`: files the card first in the whole order, which the engine works from the top.
@@ -487,7 +487,7 @@ His words. Changes the board's goal, the sentence every brief and the session st
 
 #### `trace`
 
-His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` says the work cannot be traced. Nothing is held until he answers.
+His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board with a product traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` says the work cannot be traced. Nothing is held until he answers.
 
 ```
 minions trace
@@ -495,8 +495,8 @@ minions trace start --words "…"
 minions trace out --words "…"
 ```
 
-- `trace`: the state (`on`, `waits` or `out`), and whether the question is asked.
-- `trace start`: on a board written before `init` began tracing its work, files a top requirement from the goal, agreed by his words, and sets its branch to `decide`; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
+- `trace`: the state (`on`, `none` on a board that names no product, `waits` or `out`), and whether the question is asked.
+- `trace start`: refused on a board that names no product. On a board written before `init` began tracing its work, files a top requirement from the goal, agreed by his words, and sets its branch to `decide`; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
 - `trace out`: takes the board out for good; it goes on as before and does not ask again, also when a tree grows on it later.
 
 #### `repo`
@@ -898,7 +898,7 @@ Console. Lands a batch whose checks are green. The tool does it itself after a r
 
 #### `done`
 
-Console, or the carrier of a carried card. Declares cards done when they leave no commit in a repository. The card still follows its criteria: `[run]` criteria need a run and `[see]` criteria need someone else's `see`.
+Console, or the carrier of a carried card. Declares cards done when they leave no commit in a repository. The card still follows its criteria: `[run]` criteria need a run and `[see]` criteria need someone else's `see`. A matter with no criterion closes this way after its report: read what it handed in first. No agent closes one.
 
 `minions done <cards> --note "…"`
 
@@ -1330,7 +1330,7 @@ His words. Makes a board in the current folder, which may be a repository, a fol
 
 `minions init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
 
-- `"<goal>"`: the board's goal. His words here also start the board's tracing its work to what the product promises (`trace`): no question is asked, and cards with no agreed requirement behind them wait in Ideas.
+- `"<goal>"`: the board's goal. At the top of a repository `init` names that repository as the board's product, and his words here also start the board's tracing its work to what the product promises (`trace`): no question is asked, and cards with no agreed requirement behind them wait in Ideas. Anywhere else the board names no product and holds matters until you name one (`repo add`, then `set product`).
 - `--shared`: a shared record that clones carry with `sync`. It is the default in a folder below the top of a git repository that has a remote, and `init` says so. At the top of a repository the default is local: a board there works on that repository, a board never becomes shared inside a code repository, and `init` says that a shared board lies in the Workspace topic of its product; `--shared` there is refused when the repository has a remote, and nothing is written.
 - `--local`: a local record, kept out of git on this machine alone. It is the default in a folder of a repository with no remote, or of none. A local board can be shared later with `share`.
 - `--target <branch>`: the branch work lands on. Default the branch checked out in the repository, else `main`.

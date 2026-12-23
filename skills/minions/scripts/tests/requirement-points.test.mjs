@@ -8,6 +8,7 @@ const TICKET = ['Invoices', '', 'Every invoice shows the tax.', 'The tax is roun
 
 function setUp(e) {
   e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'product', 'repo']);
   const file = path.join(e.dir, 'ticket.txt');
   fs.writeFileSync(file, TICKET);
   e.ok(['source', 'jira:ABC-12', '--file', file, '--day', '2026-12-01']);
