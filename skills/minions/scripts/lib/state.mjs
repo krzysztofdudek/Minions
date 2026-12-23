@@ -14,7 +14,7 @@ import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, nameAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -4217,7 +4217,7 @@ const HANDLERS = {
     if (e.change) {
       const p = ch && partOn(ch, c);
       const crit = p?.what === 'edit' && tests ? leaves(partBase(c, p) ?? textOf(c), p.set).criteria[e.criterion] : null;
-      if (crit) ch.ahead = [...ch.ahead.filter((x) => x.on !== c.id || !sameWords(x.c, crit)), { on: c.id, c: crit, named: tests }];
+      if (crit) nameAhead(b, ch, c, crit, tests, e.n);
       return;
     }
     const at = b.leafAt(c, e.criterion);

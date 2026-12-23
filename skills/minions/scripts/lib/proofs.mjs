@@ -517,12 +517,20 @@ export function provenAhead(b, ch, { req, part, c }) {
   return !!green && !waitsFor(b, slot) && counts(b, slot, green.run, { since: x.named.n });
 }
 
-// whether the tests named on a criterion of a change on its way were all green at some moment after n
+// Whether a criterion of a change on its way that is not proven now was proven at some moment after n, by the tests named on it then: another run has broken
+// that green since, or other tests were named in place of those it proved. A green that never counted for it proved nothing, whenever it was.
 export function metAheadAfter(b, ch, { req, c }, n) {
   const x = ch.ahead.find((y) => y.on === req.id && sameWords(y.c, c));
   if (!x) return false;
-  const { green, kept } = valuesOf(b, req, x.named);
-  return !!green || (kept?.run.n ?? 0) > n;
+  const { kept } = valuesOf(b, req, x.named);
+  return x.provenAt > n || (kept?.run.n > n && counts(b, slotOf(b, req, c), kept.run, { since: x.named.n }));
+}
+
+// the tests a criterion of a change on its way has from now on; provenAt: the moment the ones before them last stood proven
+export function nameAhead(b, ch, req, c, named, n) {
+  const x = ch.ahead.find((y) => y.on === req.id && sameWords(y.c, c));
+  const provenAt = x && provenAhead(b, ch, { req, part: { what: 'edit' }, c }) ? n : x?.provenAt ?? 0;
+  ch.ahead = [...ch.ahead.filter((y) => y !== x), { on: req.id, c, named, provenAt }];
 }
 
 const actOf = (b, e) => ({ n: e.n, at: e.at, do: e.do, by: e.by, ...Object.fromEntries(['card', 'cards', 'batch', 'run', 'review', 'change'].filter((k) => e[k] != null).map((k) => [k, e[k]])), ...(e.do === 'run' ? { run: e.id } : {}) });
