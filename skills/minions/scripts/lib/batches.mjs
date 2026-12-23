@@ -419,11 +419,13 @@ export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, cod
 
 // what the message that raises a worker says of the findings it has to mend
 export function findingsNote(ctx, batch) {
-  const all = batchFindingTexts(ctx, ctx.board(), batch);
+  // a worker that brings its own checkout has none until its first brief, and a command written now would name another folder
+  const commands = !waitsForCheckout(batch);
+  const all = batchFindingTexts(ctx, ctx.board(), batch, { commands });
   const open = all.filter((x) => !x.end);
   const lines = all.map((x) => (x.end ? `- ${x.text}` : `- ${x.label} ${x.text}`));
   if (!lines.length) return '';
-  return `\n${open.length ? `Mend ${open.length > 1 ? 'these findings' : 'this finding'}` : 'No finding is left to mend'}:\n${lines.join('\n')}`;
+  return `\n${open.length ? `Mend ${open.length > 1 ? 'these findings' : 'this finding'}` : 'No finding is left to mend'}:\n${lines.join('\n')}${commands || !open.length ? '' : '\nYour brief gives the commands that show them, once it has taken your checkout.'}`;
 }
 
 function raisePrompt(ctx, batch) {

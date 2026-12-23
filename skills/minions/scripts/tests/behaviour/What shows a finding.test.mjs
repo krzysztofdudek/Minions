@@ -292,6 +292,15 @@ test('a finding mended by the report that landed the batch is told as mended whe
   assert.match(e.ok(['show', 'B1']), /^finding V1\.1 "the page is open" mended by w1 in B1: what shows it passed on what landed \(/m);
 }));
 
+test('a worker that has yet to bring its checkout is raised with no command of a finding, and its brief and show of the batch give them', withEnv({}, (e) => {
+  const { no, judge } = board(e, { files: { 'checks/closed.mjs': 'process.exit(1);\n' } });
+  assert.match(judge({ probe: 'node "{dir}/checks/closed.mjs"' }).out, /^V1 changes/m);
+  e.ok(['cancel', 'B1', '--why', 'start again']);
+  const raised = e.ok(['dispatch', String(no), '--bring']);
+  assert.match(raised, /^- V1\.1 the page is open: anyone reads it\. Its probe P1 must pass\.\nYour brief gives the commands that show them, once it has taken your checkout\.$/m);
+  assert.doesNotMatch(raised, /checks\/closed\.mjs/);
+}));
+
 test('a batch review with no confirmed finding approves the batch, and it lands by itself', withEnv({}, (e) => {
   const { hand } = board(e);
   assert.match(hand({ findings: [], covered: 'all' }).out, /^V1 approve: B1[\s\S]*B1 landed/m);

@@ -356,6 +356,7 @@ function ready(ctx, dir, cmd) {
 function resultLine(ctx, b, shown) {
   const failed = `T${shownText(shown).slice(1)}, which failed in ${b.label(shown.run)}, must pass.`;
   const chk = b.config.check(shown.check);
+  if (!ctx) return failed;
   if (!chk) return `${failed} The board has no check ${shown.check} any more.`;
   if (chk.ci) return `${failed} Check ${shown.check} reads the CI, which runs it after a landing: no command here runs it.`;
   const chosen = chk.only && shown.test !== shown.check ? ` --test ${quote(shown.test)}` : '';
@@ -363,13 +364,13 @@ function resultLine(ctx, b, shown) {
 }
 
 // a confirmed finding with what shows it, the same wherever it is read by who mends it or judges it
-export function findingText(ctx, b, f, dir) {
+export function findingText(ctx, b, f, dir, { commands = true } = {}) {
   // the command that stands for it now is the one a report and a landing look at
   const p = b.standingProbe(f.probe);
   const shows = [
-    p ? `Its probe ${b.label(p.id)} must pass; its command is \`${ready(ctx, dir, p.cmd)}\`` : null,
-    f.shown?.test != null ? resultLine(ctx, b, f.shown) : null,
-    f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${ready(ctx, dir, f.shown.cmd)}\`` : null,
+    p ? `Its probe ${b.label(p.id)} must pass${commands ? `; its command is \`${ready(ctx, dir, p.cmd)}\`` : '.'}` : null,
+    f.shown?.test != null ? resultLine(commands ? ctx : null, b, f.shown) : null,
+    f.shown?.cmd != null ? `${commands ? 'This' : 'A'} command, which failed in ${b.label(f.shown.cmdRun)}, must pass${commands ? `: \`${ready(ctx, dir, f.shown.cmd)}\`` : '.'}` : null,
   ].filter(Boolean);
   return [`${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}.`, ...shows].join(' ');
 }
@@ -377,7 +378,7 @@ export function findingText(ctx, b, f, dir) {
 export const checkoutOfBatch = (ctx, batch) => batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true });
 
 // every finding of a batch with what became of it: one that stands is to be mended, one that has ended says how and asks for nothing
-export function batchFindingTexts(ctx, b, batch) {
+export function batchFindingTexts(ctx, b, batch, how) {
   const dir = checkoutOfBatch(ctx, batch);
-  return batch.tally.mends.map((x) => ({ ...x, label: b.findingLabel(x.key), text: x.end ? `finding ${endedLine(b, x)}` : findingText(ctx, b, x.finding, dir) }));
+  return batch.tally.mends.map((x) => ({ ...x, label: b.findingLabel(x.key), text: x.end ? `finding ${endedLine(b, x)}` : findingText(ctx, b, x.finding, dir, how) }));
 }
