@@ -14,10 +14,10 @@ import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine, proofLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
-import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
-import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
+import { liveState, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
+import { engineDriver, drivenElsewhere } from './engine.mjs';
 import { followCiByHand } from './pushes.mjs';
-import { health, healthDetail, wordsHealth, stats, targetTip, notIntegrated } from './health.mjs';
+import { health, healthDetail, stats, targetTip, notIntegrated } from './health.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
@@ -32,7 +32,7 @@ import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
-import { partsJson, partsLines, scopeLine } from './asked.mjs';
+import { exhibitAt, partsJson, partsLines, lookLine, scopeLine } from './asked.mjs';
 import { lastLine, readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
@@ -45,7 +45,6 @@ import { placesOf, waitingByBranch, waitingJson, waitingCount } from './requirem
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
-import { lookWords } from './lookplan.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { clockMs } from './clock.mjs';
 import { waitFor, leadThread, leadSilence } from './watch.mjs';
@@ -89,7 +88,7 @@ export function cardNos(b, ref) {
   return refCards(b, ref).map((c) => c.no);
 }
 
-export function roleNames(b) {
+function roleNames(b) {
   const out = {};
   for (const x of b.batches.values()) if (x.worker) out[x.worker] = 'worker';
   for (const r of b.reviews.values()) if (r.reviewer) out[r.reviewer] = 'reviewer';
@@ -142,7 +141,7 @@ function aboutText(b, d, card) {
   return from.length ? ` (about card ${from.join(' ')}, which it came from)` : '';
 }
 
-export function onceRulingsAbout(b, card) {
+function onceRulingsAbout(b, card) {
   return [...b.decisions.values()].filter((d) => {
     const subject = d.about ?? d.answers;
     return subject && b.decisionReach(d).once && refCards(b, subject).some((c) => c.id === card.id);
@@ -222,7 +221,7 @@ export function ownTaskLine(ctx, t) {
   return `${c.no} ${c.title}${holds}   → when it is done: ${ctx.m} tick ${c.no} --words "…"`;
 }
 
-export function ownJson(b) {
+function ownJson(b) {
   return ownTasks(b).map((t) => ({ no: t.card.no, name: String(t.card.no), say: taskSay(String(t.card.no), t.proposed), title: t.card.title, plain: t.card.plain ?? null, why: t.card.why ?? null, proposed: t.proposed, by: t.card.by, since: t.card.at, holds: t.holds.map((x) => x.no), refs: t.card.refs, from: b.cameFrom(t.card).map((x) => x.no), related: b.relatedOf(t.card).map((x) => x.no), place: b.placeOf(t.card) }));
 }
 
@@ -280,7 +279,7 @@ function laterItems(b) {
   });
 }
 
-export function putOffItems(b) {
+function putOffItems(b) {
   const mine = new Map(laterCandidates(b).filter((x) => b.laterOf(x.key)?.put).map((x) => [`${x.kind}:${putOffLabel(b, x)}`, x]));
   return laterItems(b).filter((x) => mine.has(`${x.kind}:${x.label}`)).map((x) => {
     const c = mine.get(`${x.kind}:${x.label}`);
@@ -447,11 +446,11 @@ export function digest(ctx, { withRules = true } = {}) {
   if (unsynced) stopLines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
   if (h.record?.move) stopLines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
   const healthLine = [`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`];
-  const driven = b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
+  const driven = b.engine.on && (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
   const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
   const engineOnLines = [];
   if (b.engine.on) {
-    engineOnLines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no server or hub drives it now: it makes the other moves only once one does (${ctx.m} serve, or ${ctx.m} hub)`);
+    engineOnLines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no hub drives it now: it makes the other moves only once one does (${ctx.m} hub)`);
   }
   const movesLines = movesText(ctx, moves);
   const lines = [
@@ -558,7 +557,7 @@ function sentBackLines(b, card) {
   return v.verdict.findings.filter((f) => f.confirmed && f.about === card.id && f.shown).map((f) => `sent back by V${v.no}: ${f.title}: ${shownText(f.shown)} fails (${b.label(f.shown.run)})`);
 }
 
-export function evidence(ctx, card) {
+function evidence(ctx, card) {
   const b = ctx.board();
   if (card.kind === 'requirement') return requirementEvidence(ctx, card);
   const st = b.cardStatus(card);
@@ -615,16 +614,16 @@ export function evidence(ctx, card) {
   return ev;
 }
 
-export function carriedJson(card) {
+function carriedJson(card) {
   return { carrier: card.carried.carrier, progress: card.carried.progress, since: card.carried.at };
 }
 
 // cards in work that no batch holds, each with who carries it
-export function carriedCards(b) {
+function carriedCards(b) {
   return [...b.cards.values()].filter((c) => c.carried && b.column(c) === 'doing' && !b.inOpenBatch(c)).sort((x, y) => x.no - y.no);
 }
 
-export function cardJson(ctx, card) {
+function cardJson(ctx, card) {
   const b = ctx.board();
   return {
     no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, repo: card.repo ?? null, tags: card.tags, refs: card.refs, by: card.by,
@@ -685,14 +684,6 @@ export function linkLines(b, card, { tree = false } = {}) {
     if (links.length) out.push(`${head}: ${links.map(farText).join(' · ')}`);
   }
   return out;
-}
-
-function exhibitsJson(card) {
-  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x) }));
-}
-
-export function exhibitUrl(x) {
-  return `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}${x.sha ? `?v=${x.sha}` : ''}`;
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {
@@ -847,7 +838,7 @@ export function cmdShow(ctx) {
       if (c.after.length) out.push(`after: ${b.cardsOf(c.after).map((x) => x.no).join(' ')}`);
       out.push(...linkLines(b, c, { tree: ctx.args.bool('tree') }));
       out.push(...decisionsAboutLines(b, c));
-      for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''}`);
+      for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''} · ${exhibitAt(ctx, e)}`);
       for (const f of c.findings ?? []) out.push(`added by a finding of ${f.from ? b.label(f.from) : f.by} (${f.by}): ${f.title}${f.why ? `: ${f.why}` : ''}${f.requirement ? ` · about requirement ${b.label(f.requirement)}` : ''}${breaksText(b, f) ? ` · ${breaksText(b, f)}` : ''}`);
       for (const r of c.returns) out.push(r.by === 'owner' ? `returned by the owner: "${r.words ?? r.why}"` : `sent back: ${r.why}`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}${c.markBy === 'owner' ? ` · by owner${c.markWords ? ` ("${cut(c.markWords, 200)}")` : ''} on ${localDay(c.markAt)}` : ''}`);
@@ -963,11 +954,11 @@ export function cmdShow(ctx) {
       if (ent.unclear) out.push(unclearMark(ent.unclear));
       if (ent.rewrites) out.push(`rewrites Q${b.questions.get(ent.rewrites)?.no}`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
-      if (ent.waits) partsLines(b, ent).forEach((l) => out.push(l));
+      if (ent.waits) partsLines(ctx, ent).forEach((l) => out.push(l));
       else {
         if (ent.context) out.push(`context: ${ent.context}`);
         ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${ent.leads[i] ? ` => ${ent.leads[i]}` : ''}`));
-        if (ent.look.length) out.push(`to look at: ${ent.look.map(lookWords).join(' · ')}`);
+        if (ent.look.length) out.push(lookLine(ctx, ent));
         if (ent.scope) out.push(scopeLine(b, ent));
       }
       if (ent.waits === 'option') out.push(`in force since ${ent.at}`);
@@ -1276,7 +1267,7 @@ function ownerIdeas(b) {
 const DAY_LABEL = "the lead's intake of the last day";
 const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped', handed: 'given back to the agents' };
 
-export function intakeOf(ctx, b, now = clockMs()) {
+function intakeOf(ctx, b, now = clockMs()) {
   const since = now - 24 * 60 * 60 * 1000;
   const last = new Map();
   const lines = [];
@@ -1419,7 +1410,7 @@ function ownerWaits(ctx) {
     const on = (what) => (q.acts ?? []).some((a) => a?.do === what && a.cards?.includes(q.card));
     const tick = q.card && !q.series && on('tick') && on('return') ? ticks.get(q.card) ?? null : null;
     const name = questionName(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${tick ? `${tick.no} · your tick, asked as Q${q.no}: ` : name === `Q${q.no}` ? `Q${q.no}: ` : `${name} · asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${tick ? `${tick.no} · your tick, asked as Q${q.no}: ` : name === `Q${q.no}` ? `Q${q.no}: ` : `${name} · asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
@@ -2106,7 +2097,7 @@ export function cmdPlan(ctx) {
   planText({ plan, titles }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
 }
 
-export function boardJson(ctx) {
+function boardJson(ctx) {
   const b = ctx.board();
   const cfg = b.config;
   const col = (name) => b.cardsIn(name).map((c) => cardJson(ctx, c));
@@ -2202,36 +2193,6 @@ function wordsJson(b) {
   return b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at }));
 }
 
-// What a page's moment changes in the state. Every other part of the state is the same for every moment: the server builds
-// it once and takes these parts for each moment, so a part that depends on the moment belongs here.
-export function sinceState(ctx) {
-  const b = ctx.board();
-  const { cmd, ...words } = wordsHealth(ctx);
-  return {
-    board: { since: b.since.at },
-    plan: { changes: planChangesJson(b, planCards(b)) },
-    words: wordsJson(b),
-    decided: decidedJson(b),
-    health: { words },
-    ...liveSince(ctx),
-  };
-}
-
-// The state for one moment: the shared state with the parts that depend on the moment replaced.
-export function withSince(state, parts) {
-  return {
-    ...state,
-    board: { ...state.board, ...parts.board },
-    plan: { ...state.plan, ...parts.plan },
-    health: { ...state.health, ...parts.health },
-    words: parts.words,
-    decided: parts.decided,
-    rules: parts.rules,
-    rulesEnded: parts.rulesEnded,
-    since: parts.since,
-  };
-}
-
 function creditJson(b) {
   const c = creditOut(b);
   return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, clockMs(), (iso, key) => `{${key}}`) } : null;
@@ -2248,7 +2209,7 @@ function siftWhat(b, e) {
   return e.file ? `${what} against ${e.file}` : what;
 }
 
-export function feedLine(b, e) {
+function feedLine(b, e) {
   const roles = roleNames(b);
   const who = (name) => (roles[name] ? `${roles[name]} ${name}` : name);
   let text = `${who(e.by)} ${e.do}`;

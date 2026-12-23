@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, PATIENCE } from './helpers.mjs';
 import { seatsView } from '../lib/seats.mjs';
-import { HEAD, WORK, state, startHub, stopHub, until, home, board, column, eventsOf, agentsDone } from './hub-drive-kit.mjs';
+import { HEAD, WORK, statusOf, startHub, stopHub, until, home, board, column, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
 const SEATED = `${HEAD}const root = process.env.MINIONS_ROOT;
 const log = path.join(root, '..', '..', 'seats.log');
@@ -50,7 +50,7 @@ test('a machine limit of 2 agents holds over two boards the hub drives: never mo
 
     const status = e.ok(['hub', '--status'], { cwd: e.base, env });
     assert.match(status, /^2 of 2 agents at once on this machine · waiting for a seat: (alpha, )?beta(, alpha)?$/m);
-    assert.match((await state(hub.url)).machine.head, /^2 agents at work · 2 of 2 at once on this machine, (alpha, )?beta(, alpha)? waits? for a seat · /);
+    assert.match(statusOf(e, h).machine.head, /^2 agents at work · 2 of 2 at once on this machine, (alpha, )?beta(, alpha)? waits? for a seat · /);
     const health = e.json(['health'], { cwd: beta, env });
     assert.equal(health.seats.text.startsWith('2 of 2 · waiting for a seat: '), true, health.seats.text);
     assert.equal(health.seats.here, true);

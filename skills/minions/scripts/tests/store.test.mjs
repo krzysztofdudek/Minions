@@ -59,7 +59,7 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
   assert.equal(e.json(['list', 'cards']).cards.length, 2);
 }));
 
-test('a record lock whose writer was killed is taken over at once, as on Windows when serve --stop ends a server mid-write', withEnv({}, (e) => {
+test('a record lock whose writer was killed is taken over at once, as on Windows when a hub is ended mid-write', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const lock = path.join(e.dir, '.minions', 'local', 'lock');

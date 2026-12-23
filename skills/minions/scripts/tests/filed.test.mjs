@@ -46,10 +46,8 @@ test('filed picks an earlier sentence by its start, and --all prints those since
   assert.deepEqual(words(e.json(['filed', '--all'])), ['go', 'Views must read well, in release one', 'and fix the crash']);
 }));
 
-test('--all counts from the start of today, and nothing the board page does moves that moment', withEnv({}, async (e) => {
+test('--all counts from the start of today', withEnv({}, (e) => {
   board(e);
-  const { act } = await import('../lib/server.mjs');
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, false, 'the page marks nothing seen');
   assert.deepEqual(e.json(['filed', '--all']).sentences.map((s) => s.words), ['go', 'Views must read well, in release one', 'and fix the crash']);
   e.ok(['add', 'third', '--words', 'one more']);
   assert.deepEqual(e.json(['filed', '--all']).sentences.map((s) => s.words), ['go', 'Views must read well, in release one', 'and fix the crash', 'one more']);

@@ -106,13 +106,13 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 
 ## One process for the whole machine
 
-`minions hub` serves the state of every board it finds and drives every board whose engine is on. Each board gets an engine process of its own, so a busy board never holds up another. Tell it where your boards are once: `minions hub find add "~/repos/*/*"`.
+`minions hub` finds the boards of the machine and drives every one whose engine is on. Each board gets an engine process of its own, so a busy board never holds up another. Tell it where your boards are once: `minions hub find add "~/repos/*/*"`.
 
 - **Turning a board's engine on or off** works as before: `minions engine on --words "…"`. The hub picks the change up within a few seconds.
-- **A limit for the whole machine.** Each board starts at most `wip` batches, and with many boards that adds up. `minions hub agents 4` lets at most 4 agents run at once on this machine, over every board. A board that hits the limit waits for a seat. A free seat goes first to the waiting board that runs the fewest agents. `minions hub agents` shows the limit and who waits, and so do the hub's first line, `minions hub --status` and each board's Health. `minions hub agents none` removes the limit.
+- **A limit for the whole machine.** Each board starts at most `wip` batches, and with many boards that adds up. `minions hub agents 4` lets at most 4 agents run at once on this machine, over every board. A board that hits the limit waits for a seat. A free seat goes first to the waiting board that runs the fewest agents. `minions hub agents` shows the limit and who waits, and so do `minions hub --status` and each board's health. `minions hub agents none` removes the limit.
 - **One full test suite at a time.** A board's checks are full test suites, and several of them at once (workers proving their work, a landing checking it, other boards) load the machine until timing tests fail. A run of a configured check therefore waits for a free place among the suites of the whole machine, and says so: what runs now and how many wait ahead. A landing's check goes ahead of a worker's proof run. `minions hub suites` shows the limit, what runs and what waits; `minions hub suites 2` lets two run at once, `minions hub suites none` removes the limit, and the default is 1. Virtual machines on one host can share the limit: `minions hub resource suites --keeper <address>` on each of them puts its suites in the host's line. Probes do not wait for it.
-- **One driver per board.** While the hub drives a board, `minions serve` there says so and starts nothing. A second hub says which hub holds the port or the board.
-- **Stopping the hub** (`minions hub --stop`) leaves every engine on in its record. The next start goes on from the records.
+- **One hub per machine.** A second hub starts nothing when the first one runs with the same settings, and says which hub holds the port.
+- **Stopping the hub** (`minions hub --stop`) returns once the hub and its engines are gone, and leaves every engine on in its record. An engine in the middle of a landing ends it first. The next start goes on from the records.
 - **A shared board** names the machine that drives it. An engine on another machine does not touch it and says where it runs. `minions engine on --words "…"` on the other machine moves it there. The machine's name is your computer's name, or `"machine": "<name>"` in the hub's `settings.json`.
 - **What the work stands on.** The first line of `minions hub --status` says what holds the work now: you (and how many things), the gates of pull requests, credit, people outside, a place this machine cannot reach, or nothing. Each board has the same line, and stale work is listed with its move. `minions owner` lists what waits on you on a board, and you answer in the chat. A text that is to go out from your board is shown to you there whole, with whom it goes to, and nothing of it goes out before your yes.
 
@@ -182,7 +182,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 
 - **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it starts no worker on it: the session that leads the board decides, sent it by the board's watch, and asks you only what is yours.
 - **You have uncommitted work.** A landing is made in the batch's own copy and then moves your branch forward. If your uncommitted changes overlap what lands, the landing waits and says so.
-- **You want it to stop.** `minions serve --stop`, or `minions engine off` for a board the hub drives. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` or `minions engine on --words "…"` picks up where it was.
+- **You want it to stop.** `minions engine off` for one board, `minions hub --stop` for all of them. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions engine on --words "…"` or the next `minions hub` picks up where it was.
 - **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.
 - **A batch is stuck with its worker.** `minions takeover B1 --why "…"` gives it to a fresh worker, and `minions cancel B1 --why "…"` puts its cards back in Ready.
 - **It has a question for you.** The question comes with a default, and the work goes on with the default until you answer: `minions answer Q1 "…" --words "…"`.
@@ -238,11 +238,11 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 |---|---|
 | start a board | `minions init "<goal>" --check "fast=<your test command>" --words "…"` |
 | say what the product promises, file a card for it, accept an agent's | `minions add "<title>" --kind requirement --c "[run] …" --words "…"` · `minions add --under <requirement>.<n> --words "…"` · `minions accept <cards> --words "…"` |
-| see the board and the next move | `minions next` · `minions show <card>` · `minions serve` |
+| see the board and the next move | `minions next` · `minions show <card>` |
 | see what waits on you | `minions owner` |
 | hand out and hand in by hand | `minions dispatch <cards>` · `minions report <batch>` |
 | review | `minions review <batch>` · `minions review --debt` |
-| let the engine do it | `minions serve --drive --words "…"` · `minions serve --stop` |
+| let the engine do it | `minions hub find add "<folder>"` · `minions engine on --words "…"` · `minions hub` · `minions hub --stop` |
 | record a batch's pull request, with delivery through pull requests | `minions pr <batch> <address>` |
 | land a batch by hand, after its pull request is merged too | `minions land <batch>` · after a squash or a rebase: `minions land <batch> --commit <commit>` |
 | undo a landing | `minions revert <batch> --why "…"` |
@@ -278,7 +278,7 @@ A board is one person's on one machine, unless it is shared (started in a folder
 
 With `push.branch` set (`minions set push.branch next --words "…"`), the tool pushes the target to that branch after its landings. The tests of one branch run one at a time, so the tool waits for the CI of a push before it pushes again, and then pushes everything that landed meanwhile in one push. It reads that CI through the command `push.ci`, and a pull request's gates through `pr.status`.
 
-This goes on with the engine off. The hub looks once a minute at each board that has `push.branch` set: it pushes what landed and reads the finished CI run onto the board. It starts no batch, no review and no agent. `minions serve` does the same for its board. Without either, a landing waits for the push until one of them runs, and `minions next` reads the CI of what was pushed before. `minions stop` stops the pushes too.
+This goes on with the engine off. The hub looks once a minute at each board that has `push.branch` set: it pushes what landed and reads the finished CI run onto the board. It starts no batch, no review and no agent. Without the hub, a landing waits for the push until one runs, and `minions next` reads the CI of what was pushed before. `minions stop` stops the pushes too.
 
 A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there. A board made before this version with `push.branch` set has no `push.ci` either. On GitHub it still reads the CI with the same script: its pushes wait for the CI, and a red run files a defect. A job that never ran is not a red run: the tool asks GitHub to run it again, up to three times for a commit, and then shows it as waiting for a runner. When a whole run was cancelled, the tool asks for nothing, because a person may have stopped it on purpose, and names the jobs that never ran. A pull request is not red for a check whose job never started: its gates stay pending, and no agent is raised to mend it. Nothing needs setting there. A `push.ci` set by hand replaces the script.
 

@@ -52,7 +52,7 @@ It does four things:
    Nothing lands before the landing check has passed on the merged result, where the board has one; a board without one lands unchecked and says so (7.1, 7.7).
    What protects changes only with the owner's words.
 4. **It shows the state.**
-   The views, the state the server gives and the session digest.
+   The views, the state as data and the session digest.
 
 What decides which things go on the board, when, and what is done outside the machine is policy.
 Policy is the owner's.

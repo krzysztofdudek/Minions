@@ -39,7 +39,7 @@ test('once log.days have passed the log of that day is gone, the open batch goes
   assert.match(e.ok(['show', 'B1']), /^log gone after 14 days: .*R1/m);
   assert.match(e.run(['log', 'R1']).err, /its log went after 14 days/);
   assert.equal(e.thing('B1').state, state);
-  assert.match(e.ok(['show', String(card)]), /^exhibit: \d+\/shot\.png$/m);
+  assert.match(e.ok(['show', String(card)]), /^exhibit: \d+\/shot\.png · at .+$/m);
   assert.ok(fs.existsSync(path.join(e.dir, '.minions', 'local', 'exhibits', String(card), 'shot.png')));
   const days = path.join(e.dir, '.minions', 'local', 'log');
   assert.deepEqual(fs.readdirSync(days).filter((n) => n !== 'swept'), []);

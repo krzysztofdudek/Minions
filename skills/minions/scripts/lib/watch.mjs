@@ -212,7 +212,7 @@ export function setLeadThread(ctx, thread) {
 }
 
 // the commands the machine runs for itself, which are no look of the lead
-const NOT_LOOKS = new Set(['serve', 'hub', 'hook', 'sync', '_engine']);
+const NOT_LOOKS = new Set(['hub', 'hook', 'sync', '_engine']);
 
 // a command of the lead's own T3 thread writes a new token, so the hub knows that the lead has run a command since its last message; the thread decides it, not who.by: an act with the owner's words records as the owner's, and a reviewer's command in its own thread records as the lead's
 export function noteLook(ctx, command) {
@@ -228,7 +228,7 @@ export function silentSince(state, thread, look) {
   return state.thread === thread && state.last != null && state.last.look === look ? state.last.at : null;
 }
 
-// the page and the hub show the silence: since when the lead has run no command since its last message, and how many events of the watch wait for it
+// the state shows the silence: since when the lead has run no command since its last message, and how many events of the watch wait for it
 export function leadSilence(ctx) {
   const thread = leadThread(ctx);
   const state = readJson(ctx.local(SENT_FILE), {});
