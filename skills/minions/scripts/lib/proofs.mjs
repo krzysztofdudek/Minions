@@ -3,18 +3,18 @@
 // said of them is kept whoever names them, and a criterion reads it there, so tests named elsewhere for a time are heard all the same. What a criterion holds
 // itself is which results count for it: the act that takes work off the target, or takes a card back, says there and then that only a result given after it, on
 // a commit that holds what the criterion waits for, counts again.
-import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome } from './outcomes.mjs';
+import { allPassed, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome } from './outcomes.mjs';
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
-import { keepHeld } from './shipping.mjs';
+import { hold, keepHeld } from './shipping.mjs';
 import { changeParts, newCriteria } from './state.mjs';
 
 // the newest results of a check or of a command kept for a criterion they are named on later, whole runs and runs of chosen tests each
 const KEPT = 20;
 
 export function newProofs() {
-  return { landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Set(), repos: new Set() };
+  return { landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), under: new Map(), hears: new Set(), repos: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -32,18 +32,22 @@ function holds(b, move, r) {
   return at == null ? r.n > move.n : at >= move.n;
 }
 
-// a run at code the target had before the code another run was made at says nothing against that one, whichever was written first
-function older(b, r, than) {
-  if (!r.commit || !than.commit || r.commit === than.commit) return false;
-  // code that lacks a revert the board knew of is behind the target, however many commits of its own it has
-  if (!!r.lacks !== !!than.lacks) return !!r.lacks;
-  if (r.depth != null && than.depth != null) return r.depth < than.depth;
-  const [at, other] = [r, than].map((x) => b.targetMoves.get(x.commit));
-  return at != null && other != null && at < other;
+// How the code of two runs stands on the target: below 0 when the first is the older, 0 when neither is known to be. Code that lacks a revert the board knew of
+// is behind the target, however many commits of its own it has.
+function codeOrder(b, r, than) {
+  if (!r.commit || !than.commit || r.commit === than.commit) return 0;
+  if (!r.lacks !== !than.lacks) return r.lacks ? -1 : 1;
+  if (r.depth != null && than.depth != null) return r.depth - than.depth;
+  const at = b.targetMoves.get(r.commit);
+  const other = at == null ? null : b.targetMoves.get(than.commit);
+  return other == null ? 0 : at - other;
 }
 
-// a run that was written before another and is of no newer code says nothing against it
-const behind = (b, r, than) => older(b, r, than) || (r.n < than.n && !older(b, than, r));
+// a run at older code says nothing against another, whichever was written first, nor does one written before it at the same code
+function behind(b, r, than) {
+  const by = codeOrder(b, r, than);
+  return by < 0 || (by === 0 && r.n < than.n);
+}
 
 // n: since when the criterion reads as it does; born: the landing that brought these words into force. back: the last act that took back what met it; runs:
 // what a run must come after; move: what the code of a run must hold; mended: the last act that brought a returned card's work in again; taken: the cards
@@ -112,11 +116,18 @@ function counts(b, slot, r, { named = false, since = slot.n } = {}) {
 
 // What the runs on the target said of tests named together: a run that speaks for all of them and lists every one as passed proves them; until one does, the last
 // such run says which failed, which it does not list and which it skipped. A later run that lists one failed or not at all takes the proof away until a run lists
-// them all as passed again; kept is the green that run broke, and broken the run that broke it.
+// them all as passed again; kept is the green that run broke, and broken the run that broke it. Gives whether they turned.
 function takeNamed(b, x, r) {
-  if (r.cmd !== (r.asked ? x.only : x.cmd) || !speaksFor(r, x)) return;
+  if (r.cmd !== (r.asked ? x.only : x.cmd) || !speaksFor(r, x)) return false;
   const against = (x.green ?? x.broken ?? x.last)?.run;
-  if (against && behind(b, r, against)) return;
+  if (against && behind(b, r, against)) return false;
+  const was = x.green;
+  // most runs say again what the one before them said
+  if (was && !x.every && allPassed(r, x.tests)) {
+    x.last = { run: r, outcomes: was.outcomes };
+    x.green = x.last;
+    return false;
+  }
   x.last = { run: r, outcomes: outcomesFor(r, x) };
   if (namedVerdict(x.last.outcomes) === 'green') {
     x.green = x.last;
@@ -130,6 +141,7 @@ function takeNamed(b, x, r) {
     x.first = null;
     x.broken = x.last;
   }
+  return !was !== !x.green;
 }
 
 const listed = new WeakMap();
@@ -209,7 +221,8 @@ function takeCheck(b, r) {
   // a run that lists no result speaks for the check's own name alone
   const listing = !!r.tests?.length;
   const repo = b.repoKey(r.repo);
-  for (const lists of tests.get(r.check)?.get(repo)?.values() ?? []) for (const x of lists.values()) if (listing || x.own) takeNamed(b, x, r);
+  const turned = new Set();
+  for (const lists of tests.get(r.check)?.get(repo)?.values() ?? []) for (const x of lists.values()) if ((listing || x.own) && takeNamed(b, x, r)) turned.add(x);
   const proves = provesWhole(r);
   if (proves) whole.set(wholeKey(b, repo, r.check), greenAfter(b, whole.get(wholeKey(b, repo, r.check)), r));
   const list = recent.get(r.check) ?? recent.set(r.check, []).get(r.check);
@@ -218,14 +231,16 @@ function takeCheck(b, r) {
     const alike = list.filter((x) => !!x.asked === !!r.asked);
     if (alike.length > KEPT) list.splice(list.indexOf(alike[0]), 1);
   }
-  for (const req of listing ? b.proofs.requirements : [...b.proofs.hears].map((id) => b.cards.get(id))) {
+  // a criterion turns with its tests, or with the first of their results that counts for it
+  for (const req of turned.size ? b.proofs.requirements : [...b.proofs.hears].map((id) => b.cards.get(id))) {
     if (!sameRepo(b, req, r)) continue;
     const slots = slotsOf(b, req);
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
       const named = req.named?.[i];
       if (slot.c.by !== 'run' || (named ? named.check !== r.check || !(listing || named.tests.includes(r.check)) : !proves || (slot.c.check || landCheck) !== r.check || !provenByWhole(b, req, i))) continue;
-      if (!slot.met || (named && !valuesOf(b, req, named).green)) touched.add(req.id);
+      const x = named ? valuesOf(b, req, named) : null;
+      if (x ? turned.has(x) || (!slot.met && x.green?.run === r) : !slot.met) touched.add(req.id);
     }
   }
 }
@@ -243,12 +258,18 @@ function takeCommand(b, r) {
 
 function takeOnTarget(b, r) {
   if (r.probe) takeCommand(b, r);
-  else if (!r.tampered && (r.tests?.length || ownOutcome(r))) takeCheck(b, r);
+  else takeCheck(b, r);
+}
+
+// most runs are of a command that guards a card, and prove no criterion of a requirement
+function saysOfCriteria(b, r) {
+  if (r.probe) return b.cards.get(b.probes.get(r.probe)?.card)?.kind === 'requirement';
+  return !r.tampered && (r.tests?.length > 0 || !!ownOutcome(r));
 }
 
 // a run at a commit a landing is about to make counts once the target holds that commit
 function arrive(b, r) {
-  if (r.state !== 'done' || r.dirty) return;
+  if (r.state !== 'done' || r.dirty || !saysOfCriteria(b, r)) return;
   if (b.onTarget(r)) return takeOnTarget(b, r);
   if (r.where !== 'landing' || !r.commit) return;
   for (const id of r.batch ? [r.batch] : r.group ?? []) {
@@ -483,9 +504,14 @@ function turnMarks(b, req, e) {
   // words the requirement no longer says are met by nothing, until it says them again
   for (const slot of req.standing.aside) if (slot.met) Object.assign(slot, { met: false, ok: false, lostAt: actOf(b, e) });
   const own = proofOf(b, req);
-  req.standing.proven = own.items.length > 0 && own.items.every((x) => x.once);
-  // the check itself is named here, or a green run of it as a whole would prove what is not proven yet
-  const hears = own.items.some((x) => x.c.by === 'run' && (x.named ? x.named.tests.includes(x.check) : x.suite && !x.ok));
+  const proven = own.items.length > 0 && own.items.every((x) => x.once);
+  if (proven !== !!req.standing.proven) {
+    b.proofs.changed?.add(req.id);
+    b.proofs.far.add(req.id);
+  }
+  req.standing.proven = proven;
+  // a green run of the check would prove what is not proven yet
+  const hears = own.items.some((x) => x.c.by === 'run' && !x.ok && (x.named || x.suite));
   if (hears) b.proofs.hears.add(req.id);
   else b.proofs.hears.delete(req.id);
   for (const x of metOf(b, req, own)) {
@@ -552,8 +578,15 @@ const TAKE = {
   config(b, e) {
     if (!/^(checks\.|land\.|product$)/.test(String(e.key))) return;
     if (e.key === 'product') nameProduct(b);
+    const was = b.proofs.landCheck;
     b.proofs.landCheck = b.landCheckName();
-    for (const req of b.proofs.requirements) b.proofs.touched.add(req.id);
+    const [, name, part] = /^checks\.([^.]+)\.(.+)$/.exec(e.key) ?? [];
+    if (part && !['cmd', 'only', 'when'].includes(part)) return;
+    const { landCheck } = b.proofs;
+    for (const req of b.proofs.requirements) {
+      const asks = (c, i) => c.by === 'run' && (req.named?.[i] ? req.named[i].check === name : !c.check || c.check === name);
+      if (!name || landCheck !== was || req.criteria.some(asks)) b.proofs.touched.add(req.id);
+    }
   },
   'probe.add': relabelled,
   'probe.attach': relabelled,
@@ -566,9 +599,7 @@ function relabelled(b, e) {
 }
 
 // the writes of cards after which a criterion they name may read otherwise
-const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.land', 'batch.revert', 'review.verdict']);
-// those that only name who builds a card, whose look at it counts for nothing
-const BUILDERS = new Set(['batch.open', 'batch.join', 'batch.cancel', 'batch.takeover']);
+const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict']);
 // those after which the product may do another thing under a requirement, also when no criterion turned
 const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
 
@@ -581,8 +612,6 @@ function cardsOf(b, e) {
   return b.cardsOf([...new Set(ids.filter(Boolean))]);
 }
 
-// the writes that may change what any requirement does
-const FAR = /^(prune|source|quote)/;
 // the requirements under one hang on its text
 function addWithUnder(b, id, out) {
   if (out.has(id) || b.cards.get(id)?.kind !== 'requirement') return;
@@ -590,38 +619,71 @@ function addWithUnder(b, id, out) {
   if (b.proofs.parents.has(id)) for (const c of b.ledTo(b.cards.get(id))) addWithUnder(b, c.id, out);
 }
 
-const CARD_ALONE = new Set(['card.add', 'card.edit', 'card.accept', 'card.mark', 'card.done']);
+// What a kind of write can change of what the product does under a requirement: far, under any of them; alone, a card's write that takes nothing from a text that
+// is proven; takes, one that brings no text in; brings, one that takes none out.
+const kinds = new Map();
+function kindOf(name) {
+  if (!kinds.has(name)) {
+    const far = /^(prune|source|quote)/.test(name);
+    const is = (...names) => names.includes(name);
+    kinds.set(name, { far, always: far || is('tag') || name.startsWith('change'), does: DOES.has(name) || is('tag') || name.startsWith('change'), alone: is('card.add', 'card.edit', 'card.accept', 'card.mark', 'card.done', 'batch.land'), takes: is('card.add', 'card.accept'), brings: is('batch.land', 'card.done') });
+  }
+  return kinds.get(name);
+}
 
 function markChanged(b, e) {
+  const kind = kindOf(e.do);
+  if (!kind.does && !kind.far) return;
   const p = b.proofs;
   const card = e.do === 'card.add' ? b.cards.get(e.id) : e.do === 'card.edit' ? b.cards.get(e.card) : null;
   const above = card?.kind === 'requirement' ? card.from_cards : [];
   for (const id of above) p.parents.add(id);
-  if (FAR.test(e.do) || (e.do === 'tag' && e.state) || (above.length && e.do === 'card.edit' && e.set?.from_cards)) {
+  // a requirement that moves changes what it hung under too
+  const moved = card?.kind === 'requirement' && p.under.get(card.id) !== card.from_cards;
+  const left = moved ? p.under.get(card.id) ?? [] : [];
+  if (moved) p.under.set(card.id, card.from_cards);
+  if (kind.far || (e.do === 'tag' && e.state)) {
     p.changed = null;
     return;
   }
-  if (!DOES.has(e.do) && !e.do.startsWith('change')) return;
-  const on = e.change ? changeParts(b.changes.get(e.change)).map((x) => x.on) : [];
+  if (moved && left.length) addWithUnder(b, card.id, p.far);
+  // an account says what becomes of the requirements it names, any other write of a change may turn those it is on
+  const on = e.do === 'change.account' ? [e.on].flat() : e.change ? changeParts(b.changes.get(e.change)).map((x) => x.on) : [];
   const named = new Set([e.card, ...(Array.isArray(e.cards) ? e.cards : [])]);
-  for (const id of p.touched) {
+  for (const id of p.asks) {
     const req = b.cards.get(id);
     if (req.textN === e.n || req.markN === e.n || req.accepted?.n === e.n) addWithUnder(b, id, p.far);
     // a write of its own, or of a change; a card's alone takes nothing from a text that is proven
-    if (named.has(id) || !CARD_ALONE.has(e.do)) p.far.add(id);
+    if (named.has(id) || !kind.alone) p.far.add(id);
     p.changed.add(id);
   }
-  for (const id of [...above, ...on, b.changes.get(e.change)?.on]) if (b.cards.get(id)?.kind === 'requirement') p.far.add(id);
+  for (const id of [...above, ...left, ...on, b.changes.get(e.change)?.on]) if (b.cards.get(id)?.kind === 'requirement') p.far.add(id);
   for (const id of p.far) p.changed.add(id);
 }
 
-function touch(b, card) {
-  if (card.kind === 'requirement') return b.proofs.touched.add(card.id);
+const hasLook = (req) => req.criteria.some((c) => c.by === 'see');
+
+// asks: the product may do another thing under these requirements; touched: a criterion of theirs may read otherwise. What a card brings to a [run] criterion
+// comes with its results, and what it takes away is cleared where it is taken, so of a card's own writes only looks are left.
+function touch(b, card, named = false) {
+  const { asks, touched } = b.proofs;
+  if (card.kind === 'requirement') {
+    asks.add(card.id);
+    // nothing can have proven a proposal just filed
+    if (!card.standing && !card.accepted) slotsOf(b, card);
+    else touched.add(card.id);
+    return;
+  }
   gather(b, card);
-  for (const x of card.brings ?? []) if (b.cards.get(x.ref)?.kind === 'requirement') b.proofs.touched.add(x.ref);
-  for (const id of card.from_cards) if (b.cards.get(id)?.kind === 'requirement') b.proofs.touched.add(id);
-  return null;
+  for (const id of card.from_cards) {
+    const req = b.cards.get(id);
+    if (req?.kind !== 'requirement') continue;
+    asks.add(id);
+    if (named || hasLook(req)) touched.add(id);
+  }
 }
+
+const NAMES = new Set(['criterion.tests', 'probe.add', 'probe.retire', 'probe.unretire']);
 
 export function keepProofs(b, e) {
   if (typeof (e.repo ?? e.set?.repo) === 'string') b.proofs.repos.add(e.repo ?? e.set.repo);
@@ -630,8 +692,7 @@ export function keepProofs(b, e) {
     b.proofs.requirements = [...b.proofs.requirements.filter((x) => x !== card), ...(card.kind === 'requirement' ? [card] : [])];
   }
   TAKE[e.do]?.(b, e);
-  if (CARDS.has(e.do)) for (const card of cardsOf(b, e)) touch(b, card);
-  else if (BUILDERS.has(e.do)) for (const card of cardsOf(b, e)) if (card.from_cards.some((id) => b.cards.get(id)?.criteria.some((c) => c.by === 'see'))) touch(b, card);
+  if (CARDS.has(e.do)) for (const card of cardsOf(b, e)) touch(b, card, NAMES.has(e.do));
 }
 
 // after a change came into force or went out of it
@@ -639,21 +700,24 @@ export function turnedProofs(b) {
   for (const id of b.travelling) {
     const ch = b.changes.get(id);
     for (const p of changeParts(ch)) if (b.cards.get(p.on)?.kind === 'requirement') b.proofs.touched.add(p.on);
-    for (const card of b.cardsOf(ch.cards)) touch(b, card);
+    for (const card of b.cardsOf(ch.cards)) touch(b, card, true);
   }
 }
 
-// what the product does under it cannot have changed: nobody agreed it yet, or a card moved under a text that is proven
-function doesTheSame(b, r) {
+// what the product does under it cannot have changed: nobody agreed it yet, or a card moved under a text that stays as it is
+function doesTheSame(b, r, { takes, brings }) {
   const was = r.held?.at(-1);
   if (!was || b.proofs.far.has(r.id) || was.agreed !== (r.agreed?.text ?? null)) return false;
   if (!r.accepted) return was.did === null;
-  return !!r.standing?.proven && was.did !== null && was.did === was.agreed;
+  const inForce = was.did !== null && was.did === was.agreed;
+  return inForce ? brings || !!r.standing?.proven : !!takes;
 }
 
 export function settleProofs(b, e) {
   const p = b.proofs;
+  if (!p.asks.size && !p.touched.size && p.changed?.size === 0 && !kindOf(e.do).always) return;
   markChanged(b, e);
+  p.asks.clear();
   if (p.touched.size) {
     const ids = [...p.touched];
     p.touched.clear();
@@ -662,8 +726,11 @@ export function settleProofs(b, e) {
   if (p.changed !== null && !p.changed.size) return;
   // what the product does under a requirement is kept at the write that changes it, so a version known only from its git tag finds it as it was then
   const apart = [...p.repos].some((x) => b.otherRepo(x));
-  const reqs = p.changed === null ? p.requirements : [...p.changed].map((id) => b.cards.get(id)).filter((r) => apart || !doesTheSame(b, r));
+  const reqs = p.changed === null ? p.requirements : [...p.changed].map((id) => b.cards.get(id)).filter((r) => apart || !doesTheSame(b, r, kindOf(e.do)));
   p.changed = new Set();
   p.far.clear();
-  if (reqs.length) b.settled(() => keepHeld(b, reqs, e, apart));
+  // under what nobody agreed the product does nothing, and there is nothing to ask for that
+  for (const x of reqs) if (!x.accepted) hold(x, e, null, []);
+  const agreed = reqs.filter((x) => x.accepted);
+  if (agreed.length) b.settled(() => keepHeld(b, agreed, e, apart));
 }

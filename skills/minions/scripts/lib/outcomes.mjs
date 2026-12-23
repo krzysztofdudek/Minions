@@ -255,10 +255,20 @@ export function testsJson(r) {
 // A criterion names its tests as the project names them; a report may put a test's suite or class before its name ("board > pin"), so a name meets a recorded
 // test of that name or one whose name ends with it after " > ". A name that meets several takes the worst of them.
 export function namedOutcomes(run, names) {
+  const byName = byNameOf(run);
+  return names.map((name) => ({ name, outcome: (name === run?.check ? ownOutcome(run) : byName.get(name)) ?? 'missing' }));
+}
+
+export function allPassed(run, names) {
+  const byName = byNameOf(run);
+  return names.every((name) => (name === run.check ? ownOutcome(run) : byName.get(name)) === 'passed');
+}
+
+function byNameOf(run) {
   const tests = run?.tests ?? [];
   let byName = outcomesOf.get(tests);
   if (!byName) outcomesOf.set(tests, byName = outcomesByName(tests));
-  return names.map((name) => ({ name, outcome: (name === run?.check ? ownOutcome(run) : byName.get(name)) ?? 'missing' }));
+  return byName;
 }
 
 // a board asks thousands of names of the same few runs, so a run's list is gone through once
@@ -267,6 +277,10 @@ function outcomesByName(tests) {
   const out = new Map();
   for (const { name, outcome } of tests) {
     const one = outcome === 'failed' || outcome === 'passed' ? outcome : 'skipped';
+    if (!name.includes(' > ') && !out.has(name)) {
+      out.set(name, one);
+      continue;
+    }
     for (let at = 0; at >= 0;) {
       const part = name.slice(at);
       const was = out.get(part);

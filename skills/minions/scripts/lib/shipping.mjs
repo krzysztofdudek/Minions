@@ -427,13 +427,17 @@ function reposOf(b, r) {
 
 // What the product does under each of these requirements since this write: the text it does, the text agreed, and the repositories it is in. A write that
 // changed none of it adds nothing. apart: the board has work in another repository than the product's.
-export function keepHeld(b, reqs, { n: from, at }, apart) {
+export function hold(r, { n: from, at }, did, repos) {
+  const now = { from, at, did, agreed: r.agreed?.text ?? null, repos };
+  const was = r.held?.at(-1);
+  if (!was || was.did !== did || was.agreed !== now.agreed || was.repos.join() !== repos.join()) (r.held ??= []).push(now);
+}
+
+export function keepHeld(b, reqs, e, apart) {
   const inForce = inForceTest(b);
   for (const r of reqs) {
     const did = productText(b, r, inForce);
-    const now = { from, at, did, agreed: r.agreed?.text ?? null, repos: did == null ? [] : apart ? reposOf(b, r) : [null] };
-    const was = r.held?.at(-1);
-    if (!was || was.did !== did || was.agreed !== now.agreed || was.repos.join() !== now.repos.join()) (r.held ??= []).push(now);
+    hold(r, e, did, did == null ? [] : apart ? reposOf(b, r) : [null]);
   }
 }
 
