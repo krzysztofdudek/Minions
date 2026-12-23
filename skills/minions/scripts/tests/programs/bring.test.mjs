@@ -579,7 +579,7 @@ test('bring: in a linked worktree the copy of a shared record is not the record;
   git(e.dir, 'commit', '-q', '-m', 'records');
   const wt = own(e, 'feature');
   assert.ok(fs.existsSync(path.join(wt, '.minions', 'loop')));
-  const added = (dir) => e.json(['list', 'cards', '--all', '--root', dir]).cards.filter((x) => x.kind !== 'requirement').map((x) => x.title.replace(' (criterion 1)', ''));
+  const added = (dir) => e.json(['list', 'cards', '--root', dir]).cards.filter((x) => x.kind !== 'requirement').map((x) => x.title.replace(' (criterion 1)', ''));
   const c1 = card(e, 'filed from the worktree', ['--words', 'w'], { cwd: wt }, '[see] it works');
   assert.deepEqual(added(e.dir), ['filed from the worktree']);
   const c2 = card(e, 'filed for the importer', ['--words', 'w'], { cwd: path.join(wt, 'tools', 'importer') }, '[see] it works');

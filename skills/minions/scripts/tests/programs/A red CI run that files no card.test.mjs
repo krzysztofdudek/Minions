@@ -27,7 +27,7 @@ function redCi(e) {
   };
 }
 
-const defects = (e) => e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title));
+const defects = (e) => e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title));
 
 test('a red CI run that files no card says why beside its result, in health and in show of the run', withEnv({}, (e) => {
   const red = redCi(e);

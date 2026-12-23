@@ -361,7 +361,7 @@ test('a blocking finding whose command fails for another reason than the defect 
   e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
   inbox(e, 'V1', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'cannot look', why: 'its setup broke', blocks: true, probe: inlineScript('process.exit(2)\n') }], covered: 'auth.txt', not_covered: 'nothing else' });
-  const cards = () => e.json(['list', 'cards', '--all']).cards.length;
+  const cards = () => e.json(['list', 'cards']).cards.length;
   const before = cards();
   const v = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
   assert.equal(v.code, 1);

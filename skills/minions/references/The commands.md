@@ -1379,4 +1379,4 @@ His words. Ends the board, when he says its line of work is over: what he wanted
 
 `minions close [--summary "…"] --words "…"`
 
-- `--summary "…"`: a closing summary.
+- `--summary "…"`: a closing summary, kept in the record of a shared board. A local board removes its record, so it refuses the option.

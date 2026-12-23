@@ -192,7 +192,7 @@ test('doctor and close', withEnv({}, (e) => {
   e.ok(['dispatch', String(x)]);
   assert.equal(e.run(['close']).code, 1);
   e.ok(['cancel', 'B1', '--why', 'x']);
-  assert.match(e.ok(['close', '--summary', 'done', '--words', 'done']), /closed: .* removed/);
+  assert.match(e.ok(['close', '--words', 'done']), /closed: .* removed/);
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions')));
 }));
 

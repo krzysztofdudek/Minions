@@ -188,7 +188,6 @@ export const FORMS = {
     ['why', (a) => a.pos[0] === 'retire' || ['test', 'check', 'every'].some((f) => a.has(f)), 'retiring a probe or naming tests'],
     ['test check every in criterion', not(first('retire')), 'a criterion of a card'],
     ['at', not(first('retire')), 'a probe that is a command'],
-    ['in criterion', (a) => ['test', 'check', 'every'].some((f) => a.has(f)), 'naming tests'],
   ],
   prune: [
     ['why', (a) => ['drop', 'lift'].includes(a.pos[0]) || (a.pos.length > 1 && !/^x\d+$/i.test(a.pos[0])), 'filing, dropping or lifting a pruning'],

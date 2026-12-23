@@ -2289,6 +2289,7 @@ export function cmdProbe(ctx) {
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
   if (card.kind === 'requirement') throw commandNoProof(ctx, card);
+  refuseDropped(ctx, ['in', 'criterion'], 'naming tests');
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);

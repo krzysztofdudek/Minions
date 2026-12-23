@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv } from '../board.mjs';
 
-const added = (e) => e.json(['list', 'cards', '--all']).cards.length;
+const added = (e) => e.json(['list', 'cards']).cards.length;
 const RECORD = ['--result', 'record'];
 const add = (e, args) => e.ok(['add', ...RECORD, ...args]);
 const refused = (e, args) => e.run(['add', ...RECORD, ...args]);
