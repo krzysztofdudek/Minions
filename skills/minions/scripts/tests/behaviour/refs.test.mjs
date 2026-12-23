@@ -135,13 +135,14 @@ test('a rule that accepts ref:<system> lets cards about that system into Ready, 
   e.board('g');
   assert.equal(e.run(['decide', 'tracker', '--accepts', 'ticket:jira', '--words', 'w']).code, 1);
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
+  e.leaf('the tracker is read', '[see] the tracker is read');
   const add = (title, flags) => e.ok(['add', title, '--result', 'record', '--plain', PLAIN, ...flags]);
-  assert.match(add('from jira', ['--ref', 'Jira:X-1']), /^1 ready \(rule D1\)/m);
-  assert.match(add('from mail', ['--ref', 'mail:X-1']), /^2 ideas/m);
-  assert.match(add('no reference', []), /^3 ideas/m);
-  assert.match(add('a jira idea', ['--ref', 'jira:X-2', '--kind', 'idea']), /^4 ideas/m);
-  e.ok(['edit', '2', '--ref', 'jira:X-3']);
-  assert.equal(e.thing(2).column, 'ideas');
+  assert.match(add('from jira', ['--ref', 'Jira:X-1']), /^3 ready \(rule D1\)/m);
+  assert.match(add('from mail', ['--ref', 'mail:X-1']), /^4 ideas/m);
+  assert.match(add('no reference', []), /^5 ideas/m);
+  assert.match(add('a jira idea', ['--ref', 'jira:X-2', '--kind', 'idea']), /^6 ideas/m);
+  e.ok(['edit', '4', '--ref', 'jira:X-3']);
+  assert.equal(e.thing(4).column, 'ideas');
 }));
 
 test('an idea is counted and listed under its reference', withEnv({ git: false }, (e) => {
