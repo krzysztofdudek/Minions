@@ -37,7 +37,7 @@ import { lastLine, readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
-import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags } from './tags.mjs';
+import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags, tagProgressText } from './tags.mjs';
 import { owedLines, openDuties, dutyJson, momentText, itemLine, itemLines, itemJson, onOneLine } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { driftOf } from './drift.mjs';
@@ -419,7 +419,7 @@ export function digest(ctx, { withRules = true } = {}) {
   }
   const tagsLine = [];
   const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
-  if (series.length) tagsLine.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
+  if (series.length) tagsLine.push(`tags: ${series.map((s) => tagProgressText(b, s)).join(' · ')}`);
   const workLines = [];
   const reviews = openReviewList(b);
   for (const r of reviews) workLines.push(`review open: ${openReviewText(b, r)}`);
@@ -896,7 +896,8 @@ export function cmdShow(ctx) {
         out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(b, x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
         if (blindSince(b, x)) out.push(blindText(blindSince(b, x)));
         const waits = waitsOnPerson(b, x);
-        if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
+        if (x.pr && b.config.get('pr.status') && !blindSince(b, x)) out.push('visits come from what pr.status answers: one starts when it answers with something to do, and a card joining it or a wake brings one too');
+        else if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
         else if (waits?.same) out.push(`visits every ${plural(visitPeriod(b, x), 'minute')}: it waits on someone and ${plural(waits.same + 1, 'look')} in a row found it unchanged; the period doubles from pr.visit with each such look up to pr.visit.max, and a wake brings a visit at once`);
         const open = b.unfiledRemarks(x);
         if (open.length) out.push(`remarks not filed yet: ${open.join(' ')}`);
