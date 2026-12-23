@@ -1,3 +1,4 @@
+import { countCards } from './pace.mjs';
 import { cardsHeld, runsOnDefault } from './about.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -391,11 +392,9 @@ export function health(ctx) {
 
 export function stats(ctx) {
   const b = ctx.board();
-  const cols = {};
+  const cols = countCards(b, b.cards.values()).columns;
   const kinds = {};
   for (const c of b.cards.values()) {
-    const col = b.column(c);
-    cols[col] = (cols[col] ?? 0) + 1;
     kinds[c.kind] = (kinds[c.kind] ?? 0) + 1;
   }
   const bs = [...b.batches.values()];
