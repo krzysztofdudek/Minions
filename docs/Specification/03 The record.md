@@ -227,14 +227,20 @@ A field the tool's list does not name is kept under `more` and told to whoever w
 
 **What ends leaves its file with a second write.** The first write holds the thing whole, with what ended it. The second one, on top of it and in the same move of the tip, takes the file away, and its line says what went and with what: `gone: Q12; D7 with 5 tag:web`. The last text of the file stays in the history.
 
-- **A question** goes when nobody has anything left to do with it, and a rule says its answer or nothing it was asked about is open any more. One that was withdrawn needs no rule. One marked `permanent` stays once it is answered. What can be left to do is worked out in one place (`leftToDo` in `about.mjs`), and every command that acts on an answer asks there:
+- **A question** that was answered stays exactly as long as somebody can be told what is left to do about it. The reason to stay and the move that `next` prints for it come from one place (`leftToDo` in `about.mjs`), so no answered question stays without a move, and no move names a question that has gone. There is one move for each of these:
   - whoever leads the board has not heard the answer;
-  - the act of the picked option is open or was refused, and nobody settled it;
-  - his words did not tick what he was asked about, and the card for what is missing is not filed or not finished;
+  - what the picked option does was not done, or he answered in his own words and nobody said which option they mean;
+  - his words did not tick what he was asked about, his tick is still waited for, and no card is filed for what he says is missing;
   - he picked against what the work went on with, and no card is filed from the answer for what must be undone;
   - the question came from a remark on a pull request, and that pull request is open.
 
+  An act that holds by now is nothing left to do, whoever did it: a card he wanted dropped was dropped later, a tag was ticked through another question. Neither is a tick that nobody waits for any more, because its criterion is gone or is not the owner's any more, its tag is closed, its card was sent back, or he was asked anew. The question goes with the act after which that is so, and nothing that happens later brings it back.
+  A card filed from an answer (`--from <Q>`) carries what was left to do from then on. The card keeps which tick was asked for, and that tick waits until the card has ended.
   Whoever leads the board ends the third and the fourth by saying that nothing is left (`answer <Q> --pick none`, 7.2).
+  Only the machine that has the batch sees whether a pull request is open. Any other machine leaves the question of a remark as it stands, until a card of it has landed with that batch.
+  The thread that asked is the one to hear the answer. `clones.json` keeps the title of the lead's thread of each machine that has one. When no other machine has one, `next` tells the answer to whoever leads the board, and it is heard there.
+  Three kinds of answered questions stay for another reason. One that somebody other than the owner answered makes no rule, so it stays while something it was about is open: the briefs of its cards tell the answer. One that was passed on to another question stays until that one is answered. One marked `permanent` stays.
+  A question that was withdrawn goes at once, unless it came from a remark on a pull request that is open.
 - **A rule** goes when it is ended or replaced, when its day, its tag or its card is over, and when it reaches only cards and the last of them has ended. A rule that waits as a part of a change stays.
 - **A text that goes out** goes once it went out or was turned down. One of a matter stands with that matter.
 - **Coming back:** when a card, a tag, a reference or a change named in that line is open again, what went with it is put back as it was, before the act that opened it is applied. So is a question or a rule that an act names by itself, as `--from Q12` and `--replaces D7` do. `show` reads a question, a rule or a text that has gone from the history and brings nothing back, and `duty done` of a text that went out says when it did.
@@ -291,7 +297,7 @@ A field the tool's list does not name is kept under `more` and told to whoever w
 | `answer.act` | what became of the act of the option: `done`, `refused`, `open` or `none` |
 | `answer.in_place` | that the options had an act that changes a thing in place, and none was picked |
 | `answer.take` | that the lead has to be told |
-| `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once somebody said that nothing is left |
+| `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once a card is filed from it, once nobody waits for the tick, or once somebody said that nothing is left |
 | `answer.ruled` | that a rule was made of it, also when that rule has ended since |
 | `answer.settled` | that somebody settled it by saying the change is fine |
 | `answer.elsewhere` | that it came with `say` |

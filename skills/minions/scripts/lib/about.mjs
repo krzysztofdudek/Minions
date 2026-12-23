@@ -296,8 +296,16 @@ export function keepDone(b) {
   }
 }
 
+// Whether a question asks for a tick that is owed: its tag's, or its card's when the card is finished or an option ticks it. Before that a question that names one card is
+// about its work.
+function asksOwedTick(b, q) {
+  if (q.to !== 'owner') return false;
+  if (q.series) return tickOwed(b, { tag: q.series }, q.n);
+  const card = q.card ? b.cards.get(q.card) : null;
+  return !!card && (!waiting(card) || tickActs(q).some((a) => a.cards?.includes(q.card))) && tickOwed(b, { card: q.card }, q.n);
+}
+
 // what an answer leaves to do beside its act, at the moment it is given: undo as whoever records it says
 export function owedBy(b, q, { by, undo }) {
-  const tick = by === 'owner' && q.to === 'owner' && !!(q.series || q.card) && tickOwed(b, { tag: q.series, card: q.card }, q.n);
-  return [...(tick ? ['tick'] : []), ...(undo ? ['undo'] : [])];
+  return [...(by === 'owner' && asksOwedTick(b, q) ? ['tick'] : []), ...(undo ? ['undo'] : [])];
 }

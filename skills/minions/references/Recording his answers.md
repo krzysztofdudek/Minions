@@ -33,11 +33,12 @@ When the work went on while the question was open, name the option his words mea
 
 ## What his answer still leaves to do
 
-`next` keeps a move for each answer that somebody has something left to do about, and the question stays on the board until then:
+`next` keeps a move for each answer that somebody has something left to do about, and the question stays on the board exactly that long. What holds already, whoever did it, is nothing left to do:
 
 - The act of the option he picked was refused, or nothing says it was done: run the command the move prints.
 - His words did not tick what you asked him about: file a card for what is missing with `--from Q<n>`. When nothing is missing, run `answer Q<n> --pick none`, and ask him for the tick anew.
 - He picked against what the work went on with: file a card for what must be undone with `--from Q<n>`. When nothing must be undone, run `answer Q<n> --pick none`.
+- The question came from a remark on a pull request that is open: see that the remark is answered there.
 
 ## What waits for you before he sees it
 
