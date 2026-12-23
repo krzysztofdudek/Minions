@@ -14,6 +14,7 @@ import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
+import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -3169,7 +3170,9 @@ export function cmdDone(ctx) {
   }
   const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
   ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
+  const listed = listStranded(ctx, cards.flatMap((c) => b.findingsOn(c.id)), 'its card was closed with no batch');
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
+  listed.forEach((l) => ctx.out(l));
 }
 
 // work on a card that no batch holds, such as requirement work a console's thread does: it shows in work by its carrier until done --note closes it

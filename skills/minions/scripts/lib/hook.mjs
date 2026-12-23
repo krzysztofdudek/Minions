@@ -84,10 +84,12 @@ function sessionBody(ctx, limit) {
   const { boundaries, rules } = consoleRules(b);
   const tags = openTagRules(b).map(({ tag, count }) => `- tag ${tag}: ${count === 1 ? '1 rule' : `${count} rules`} (${ctx.m} rules tag:${tag})`);
   const section = (title, list) => (list.length ? [title, ...list] : []);
+  const held = Object.values(b.rulesOfRole('lead')).flat().length;
   const page = (moves, work, before, closing) => [
     ...lines,
     ...d.parts.loop,
     ...(isConsole(ctx) ? [`Stopping the board's agents: ${stopIntents()}.`] : []),
+    ...(held ? [`Rules that reach you: ${held}. All of them, whole: ${ctx.m} rules lead`] : []),
     ...section('Boundaries:', boundaries),
     ...section('rules for you:', rules),
     ...section('rules on open tags:', tags),

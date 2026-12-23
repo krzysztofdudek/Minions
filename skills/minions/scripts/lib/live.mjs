@@ -212,7 +212,7 @@ export function standsOn(ctx) {
       ? { label: `B${x.no}`, text: `B${x.no} is stale, and ${workGoneText(x)}: no worker can take it over`, move: workGoneMove(ctx, x) }
       : { label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
     ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => {
-      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt';
+      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt';
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: `${m} ${again}` };
     }),
   ];

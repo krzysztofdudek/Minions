@@ -70,6 +70,7 @@ minions decide "Prices in the cart include tax" --scope area:cart --words "Show 
 minions decide "The old search box stays until the new one is confirmed" --scope card:4 --words "Keep the old search box until I confirm the new one."
 minions rules tag:release:0.5.0
 minions rules area:cart
+minions rules lead
 minions rules 4
 ```
 

@@ -5,10 +5,11 @@ import { ruleless, rulelessLines } from './news.mjs';
 import path from 'node:path';
 import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
+import { breaksText } from './breaks.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
-import { shownText } from './faultshown.mjs';
+import { findingLine } from './faultshown.mjs';
 import { probeRoot } from './carried.mjs';
 import { ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason } from './moves.mjs';
@@ -324,12 +325,14 @@ function readThen(b, batch, id) {
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
-  if (!word) throw new Refusal('rules takes a card, tag:<t> or area:<a>', ctx.cmd('list decisions'));
+  if (!word) throw new Refusal(`rules takes a card, tag:<t>, area:<a> or a role: ${GROUND_ROLES.join(', ')}`, ctx.cmd('list decisions'));
   const b = ctx.board();
   let cards;
   let roles;
   let heading;
-  if (word.startsWith('tag:')) {
+  if (GROUND_ROLES.includes(word)) {
+    heading = `Rules in force for the ${word}`;
+  } else if (word.startsWith('tag:')) {
     const tag = tagArg(ctx, word.slice(4));
     cards = [groundCard('tag', tag)];
     roles = GROUND_ROLES;
@@ -346,7 +349,7 @@ export function cmdRules(ctx) {
     roles = 'worker';
     heading = 'Rules in force for you';
   }
-  const d = b.decisionsFor(roles, cards);
+  const d = cards ? b.decisionsFor(roles, cards) : b.rulesOfRole(word);
   if (ctx.json) return { rules: [...d.boundaries, ...d.rules].map((x) => ({ label: `D${x.no}`, text: x.text, by: x.by, boundary: !!x.boundary, reach: b.decisionReach(x) })) };
   const among = new Set([...d.boundaries, ...d.rules].map((x) => x.id));
   const boundaries = d.boundaries.map((x) => `- ${decisionLine(b, x, among)}`);
@@ -541,7 +544,7 @@ export function workerBrief(ctx, batch) {
     const back = [];
     if (f?.kind === 'changes') {
       for (const x of f.v?.findings ?? []) {
-        back.push(`- V${f.v.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass; its command stands whole under Cards.` : ''}${x.shown ? ` ${shownText(x.shown)[0].toUpperCase()}${shownText(x.shown).slice(1)}, which failed in ${b.label(x.shown.run)}, must pass.` : ''}`);
+        back.push(`- ${findingLine(b, f.v.no, x, batch.active)}`);
       }
     } else if (f) {
       const run = f.ran;
@@ -563,6 +566,9 @@ export function workerBrief(ctx, batch) {
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
+  const told = batch.lastBack?.kind === 'changes' && batch.state !== 'reported' ? batch.lastBack.review : null;
+  const stands = b.standingFindings(batch).filter((x) => x.key.slice(0, x.key.lastIndexOf(':')) !== told);
+  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out while what shows it fails, or, with nothing that shows it, until a review speaks of it; leaving its card out ends none. When one is itself wrong, say why in the report: "disputes": [{"finding": "V<n>.<n>", "why": "…"}].', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}${b.upheld(batch, x.key) ? ` ${b.label(b.upheld(batch, x.key))} judged the finding and it stands: ${b.upheld(batch, x.key).verdict.because}` : ''}`)] : []);
   const held = batch.active.length ? twinLines(b, [batch]) : [];
   section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
@@ -802,7 +808,37 @@ function folderScope(ctx, review, batch) {
   return changed.length ? `what changed in ${dir} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${dir} changed since B${batch.no} was dispatched`;
 }
 
+// the brief of a review of one finding: whether the finding itself holds, and nothing of the rest of the work
+function findingBrief(ctx, review, { code, fromEnv }) {
+  const b = ctx.board();
+  const batch = b.batches.get(review.batch);
+  const label = b.findingLabel(review.finding);
+  const at = review.finding.lastIndexOf(':');
+  const from = b.reviews.get(review.finding.slice(0, at));
+  const f = from.verdict.findings[Number(review.finding.slice(at + 1))];
+  const cards = b.cardsOf(f.about ? [f.about] : batch.active);
+  const lbl = `V${review.first}`;
+  const out = [`# Reviewer brief · review V${review.no} of finding ${label} on batch B${batch.no}`];
+  out.push(`Another reviewer confirmed this finding, and it keeps the batch from landing. Judge the finding itself, not the rest of the work. The work stands at ${short(review.to)} in ${reviewCheckout(ctx, review)}. Change no file there.`, NO_USER);
+  const dec = decisions(b, 'reviewer', cards);
+  section(out, 'Boundaries', dec.boundaries);
+  section(out, 'The finding', [`- ${findingLine(b, from.no, f)}`, ...(breaksText(b, f) ? [`- it ${breaksText(b, f)}`] : [])]);
+  section(out, 'What may be wrong with it', [review.why]);
+  const budget = { left: BRIEF_DOCS };
+  section(out, 'The cards it is about', cards.flatMap((c) => reviewCardLines(ctx, c, review, batch, budget)));
+  section(out, 'Rules in force for you', dec.rules);
+  out.push('', '## How you judge',
+    '1. Read what the finding says, what shows it and what the cards were agreed to promise. Run what shows it, by itself, when that settles something.',
+    '2. It is "wrong" when what shows it is badly written, looks for what is not there under that name any more, or asks for what nobody agreed. It is "mended" when the fault it speaks of is gone, whatever its test says. Else it "stands", also when it is hard to mend. A true finding stands also when you think that it does not matter: only the owner lets such a one go.',
+    '3. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:', inboxFile(ctx, lbl), '',
+    '{"says": "wrong" or "mended" or "stands", "because": "<what you saw, in one or two sentences>"}', '',
+    `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`, '',
+    '4. Your last message is the tool\'s answer line and nothing else.');
+  return out.join('\n');
+}
+
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
+  if (review.finding) return findingBrief(ctx, review, { code, fromEnv });
   const b = ctx.board();
   const debt = review.kind === 'debt';
   const batch = debt ? null : b.batches.get(review.batch);
@@ -852,9 +888,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const last = debt ? null : b.lastVerdict(batch);
   const prev = last && last.id !== review.id && last.n < review.n ? last : null;
   const delta = !debt && prev?.verdict.verdict === 'changes' && !review.passed;
-  if (delta) {
-    section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
-  }
+  const open = debt || review.passed ? [] : b.standingFindings(batch);
+  section(out, 'Open findings', open.map((x) => `- ${findingLine(b, x.no, x.finding)}`));
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
@@ -866,20 +901,21 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.first}`;
-  let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and it is shown so.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and it is shown so.';
+  let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
-  const showing = `   Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect, another code when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A verdict whose blocking finding it does not show is refused.`;
+  const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.`;
   const how = ['', '## How you review'];
   if (delta) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. One only described that you do not give again is taken as mended. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
   } else {
     const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
     if (passed && review.passed?.swaps) how.push(`V${passed.no} ${review.passed.probes ? 'asked for changes' : 'approved this batch'} at ${short(at)}, and no reviewer has approved the probe replacement as it stands now. Judge it, and the commits since ${short(at)} in full: anything in them may block.`);
-    else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a command that showed it, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
+    else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
+    if (open.length) how.push('The open findings came here with their cards from an earlier batch: give one that is not resolved again, as a finding that blocks. One only described that you do not give again is taken as mended.');
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.`,
@@ -897,7 +933,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
   if (swaps.length) how.push(`   A probe of the batch's own card (${swaps.map((t) => b.label(t.probe)).join(' ')}) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`);
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
-  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`);
+  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new command that shows a defect on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: debt })} "title" and "why" are for agents.${debt ? ` A drift entry may reach the owner as a question: write each of its parts the same way. ${strangerHow('him')}` : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(namesRequirements(b)

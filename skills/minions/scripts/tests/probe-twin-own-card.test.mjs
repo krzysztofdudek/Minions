@@ -125,7 +125,7 @@ test("a worker that replaces a reviewer's probe does not land on it: the swap an
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
   const seen = git(wt, 'rev-parse', 'HEAD');
   report([twin]);
-  assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, title: 'no phone', plain: 'The page gives no phone.', why: 'nobody can call', blocks: true, probe: inlineScript(SAYS('phone')) }]).out, /^V1 changes: B1 back to w1/m);
+  assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, title: 'no phone', plain: 'The page gives no phone.', why: 'nobody can call', blocks: true, about: 1, probe: inlineScript(SAYS('phone')) }]).out, /^V1 changes: B1 back to w1/m);
   commitFile(wt, 'contact.txt', 'contact\n', '1: contact');
   const second = { ...twin, replaces: 'P2', why: 'the phone is elsewhere' };
   assert.match(report([twin, second]).out, /^B1 reported: waits for a review/m);

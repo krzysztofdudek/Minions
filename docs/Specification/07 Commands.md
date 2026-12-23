@@ -368,7 +368,7 @@ boundaries and rules for you:
   A card that has waited for a look longer than `checkpoint.look` is a move of its own, `1 card has waited for a look longer than 1440 min: review the debt` (`2 cards have waited …` for more), and the engine opens the review for it under the threshold too.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   While no hub drives the engine, it says so instead, and that the engine makes the other moves only once one does (`hub`).
-  Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
+  Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group. No ruling hung on a card or recorded once stands there, and no ending of a rule.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none; the move that sets the lead thread does not count.
   It prints nothing.
 - `show <label> [--tree] [--doc]`: everything about one entity, compact.
@@ -379,9 +379,10 @@ boundaries and rules for you:
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
 - `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
   `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
-- `rules <card>`, `rules tag:<t>` or `rules area:<a>`: the rules a brief would hold, each with its ground in brackets.
+- `rules <card>`, `rules tag:<t>`, `rules area:<a>` or `rules lead|worker|reviewer`: the rules a brief would hold, or all that reach the role, each with its ground in brackets.
   A card prints the boundaries and the rules of its worker brief: the brief of its open batch, or of the card alone when no open batch carries it.
   A tag or an area prints the boundaries, the rules that hold on the whole board, and every rule that hangs on it or above it, for every role; each line names the role of its rule.
+  `rules lead`, `rules worker` or `rules reviewer` prints, whole, the boundaries and the rules that reach that role: none hung on a card, which its briefs and `show <card>` hold, and none recorded once.
   `--json` gives `{ rules: [{ label, text, by, boundary, reach }] }`, where `reach` holds the rule's `roles` and `filters`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
@@ -390,6 +391,7 @@ boundaries and rules for you:
 - `list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`: one line each.
   With `cards`, `batches` or `questions`, the numbers that follow print only those items: `list cards 3 4`, or `list batches B12` with the letter. Numbers after another kind, or a word that is no number, are refused.
   `list findings` lists the findings agents filed that wait in `ideas` for the owner (6.2), in the board's order, each with its plain line; `--json` gives `findings`, each card with its `column`.
+  `list decisions` prints the rules that reach something open: one hung on cards leaves it once those cards and all that came from them are done or dropped. `--all` prints every decision.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
   `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.
   `list refs` prints every reference a card carries, in the form of the first line of `show ref`; `--json` gives `{ refs: [{ ref, system, key, stand, columns, cards: [<no>…] }] }`.
@@ -605,6 +607,7 @@ A batch can live in theirs.
   "test_accounts": [ { "test": "…", "renamed": "…" }, { "test": "…", "gone": "<the part that retires or changes its criterion>" } ],
   "probe_twins": [ { "replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path>"], "at": "<commit>", "why": "…" } ],
   "withdraw_twins": [ "P5" ],
+  "disputes": [ { "finding": "V2.1", "why": "<what is wrong with the finding itself>" } ],
   "found": [ { "under": "12.1", "test": "<the failing test>", "difficulty": "ordinary", "area": "ui/board", "refs": ["<system>:<key>"] },
              { "requirement": 12, "title": "<what the product should promise>", "plain": "<for the owner>", "why": "…", "criteria": ["[run] …"] },
              { "title": "…", "plain": "<for the owner>", "why": "…", "adds_to": 17, "beyond": true } ],
@@ -639,7 +642,7 @@ A batch can live in theirs.
   A card the owner takes out of the batch (`cancel`) still goes back to Ready.
   A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free, unless it holds committed work of a card ruled to land as above.
   Then:
-  - runs every probe of the batch's cards in the worktree, except one this report replaces (6.4); a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
+  - runs every probe of the batch's cards in the worktree, except one this report replaces (6.4), and every named result that showed a finding which sent the batch back (7.6); one that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail, or `B3 back to you: the result "<name>" of fast still fails (R14)`. One that did not run is told apart from that: a command or a check its time limit stopped, or that could not look, leaves the batch waiting (`B3 waits: P4 not run, …; the check runs again at the next landing`), and a result its run does not list or skipped sends the batch back with those words (`the result "<name>" of fast did not run: R14 does not list it, so nothing shows that "<title>" (V2) is mended`). Nothing lands on either;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when the engine lands (`land.auto` on, `deliver` local, the engine on and driven by the hub on this machine): `B3 reported: the engine lands it with the other batches that are ready. Your part is done.`, or, while a question holds one of its cards, `B3 reported: card 21 is held by Q4; the engine lands it after the answer. Your part is done.`.
     The report waits for no landing; the engine lands the batch (7.7, Landing together);
@@ -660,8 +663,8 @@ The look counts for the work as it was finished when the review opened: a card f
   Default `r<no>`.
   `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
 - Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree.
-  A second or later review of the same batch starts where the previous one ended: `from` is the tip the previous review judged, or the tip that passed on probes alone (below).
-  After `changes` it is a **delta round**; after an `approve` or a pass on probes it is a full review of the new commits (below).
+  A second or later review of the same batch starts where the previous one ended: `from` is the tip the previous review judged, or the tip on which what showed each finding passed (below).
+  After `changes` it is a **delta round**; after an `approve`, or after what showed each finding has passed, it is a full review of the new commits (below).
 - When the batch has merged the target since `from` (the move a conflict asks for), the scope leaves out what the target brought, so the reviewer judges only this batch's change.
   When `from` is the base, it becomes the target commit the batch merged last.
   Otherwise the tool lets git merge that target commit into `from`, keeps the conflicted files with their markers, and records that merge as `from`, kept under the ref `refs/keep/<16 hex digits>` until the batch lands or is cancelled: the diff then shows how the worker resolved the conflict and what it committed after.
@@ -669,10 +672,10 @@ The look counts for the work as it was finished when the review opened: a card f
   A reported tip that the target already contains (a batch worked in place commits on the target itself) merged nothing in: its scope stays as it is.
 - Debt scope: `from` the `to` of the last debt review (else the commit the first batch started from), `to` the target's tip (with `deliver pr` the fetched `<remote>/<target>`, 7.7.1).
   The tool creates a detached worktree at `to` for the reviewer and removes it after the verdict.
-- Only a review that did not approve spends a round: an open one and one that asked for changes.
+- A round is spent by a review that did not approve: an open one and one that asked for changes. A review of what came after an approval, or after what showed each finding has passed, spends none, whatever it says, and neither does a conflict at the landing.
   The rounds are counted since the batch's last takeover: the worker who takes it over has all of them again.
   A review beyond `rounds` spent rounds on one batch since its last takeover is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
-  A review of new commits after a pass on probes (below) is not refused for it.
+  A review of new commits after an approval or such a pass (below) is not refused for it.
   A review's number of round is the rounds spent since the last takeover before it, plus one.
 - Prints a spawn prompt in the same form as `dispatch`, with a one-time code of twelve characters: `… run: minions brief V2 --code k3f9qa7m2x1d. …`.
   The record keeps only a hash of the code, salted with the review's id.
@@ -691,6 +694,8 @@ The look counts for the work as it was finished when the review opened: a card f
   A remote prompt carries the code: the platform that runs the session keeps that prompt, and a template that hands the prompt on standard input (11.1, as `runner preset t3-workflow` does) keeps the code out of every command line too.
   The code is still in no file of the record.
 - With the engine on and no reviewer runner, a review the policy needs is not opened by the engine: it stays among the console's moves.
+
+`finding <V>.<n> --end --note "…" [--words "…"]` is the console's too; it needs his words when the finding breaks what he said or agreed (below).
 
 `drift <V> <entry> --criterion <requirement>.<n>|--card <n>|--asked <Q>|--words "…" --note "…"` and `doubt <V> <entry> --keep|--card <n> --note "…"` are the console's: they settle a drift entry or a doubt of a review's verdict (7.6, item 6 and 7; 11.5), and refuse one that is settled, a flag that is not theirs, a card filed before the verdict, a drift entry's question that is not to the owner and a doubt handed to the owner (`doubt … --asked`), with nothing recorded.
 
@@ -753,9 +758,10 @@ The tool computes it:
 3. In a batch scope a finding with `blocks: true` sends the batch back only for what the batch owes: an unmet criterion of a card in the batch, an unmet criterion of an agreed requirement the batch stands under (on any line above its cards, or one a defect of the batch breaks; a requirement named with its quote counts when the quote is in one of its criteria), a test the change broke, or a boundary of the owner's in force.
    A blocking finding that names anything else (the owner's words that are no boundary, a card outside the batch, a requirement that is not agreed or that the batch does not touch) is refused before any probe runs, and records nothing: `finding 1 ("…") sends the batch back for card 5, which this batch does not owe: a change is asked only for …; nothing is recorded`, with `do: give it "blocks": false, then …`.
    Given `blocks: false`, it is the reviewer's remark: a card filed by the reviewer, `from` the review, that waits in Ideas as every finding does, unless a rule of the owner's words whose `--accepts` selects it lets it into Ready (`from:review` selects every reviewer's remark, 6.2). It does not send the batch back.
-4. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker with what shows each finding: a command stands on the card in `about` (the first card of the batch when none is named) as its probe, a named result stands in the finding (`shown`) and `show <card>` gives it (`sent back by V2: <title>: the result "<name>" of fast fails (R14)`), and the worker's brief lists both.
+4. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker with what shows each finding: a command stands on the card in `about` as its probe, or on the finding itself when none is named, a named result stands in the finding (`shown`) and `show <card>` gives it (`sent back by V2: <title>: the result "<name>" of fast fails (R14)`), and the worker's brief lists both.
    No confirmed finding → `approve`: the answer starts `V2 approve: B3`, and the batch lands if `land.auto` is on.
    When the landing is refused, the verdict still stands and exits 0: the answer says why, as `report` does (`B3 approved, not landed: …`, then `next: …`).
+   A batch that landed while its review went on is never taken back: it stays landed and counts as looked at. A confirmed finding is filed as one of a debt review is, with what shows it, looked at in a checkout of the judged commit made for it, and the verdict is `findings`: `V2 findings: B3 landed before this verdict and stays landed, looked at now · 1 card filed (40) · blocker 40 waits on the list of findings the owner reads at the release`.
 5. Debt scope: verdict `findings`.
    Nothing goes back.
    The covered batches leave the debt.
@@ -767,7 +773,7 @@ The tool computes it:
    A `found` entry of a report that names no area is filed with none (7.5).
    A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, carrying its probe, and waits on the list of findings, marked as holding the release: the gate of the release of the card it is about or breaks, and with neither named, of every card its review covered, is not ready while it waits there, until the owner takes it in or puts it away.
    `about` names a card in the review's scope; a finding that names a card outside it is filed as charged to none.
-6. With `review.clears` on, the brief lists under `What the tool saw` every change to what protects in the review's range that is not cleared (9), with its label: for a batch review, what the batch changes from its base to the reported tip, leaving out what the target brought, and its conflict markers when they sent it back, and the new sentences of README.md (the product description) and the standing checks its report registered for cards the batch does not carry; for a debt review, the flags of every landed batch of its repository (and area) and every retired probe of its cards, except those cleared and those a doubt still holds.
+6. With `review.clears` on, the brief lists under `What the tool saw` every change to what protects in the review's range that is not cleared (9), with its label: for a batch review, what the batch changes from its base to the reported tip, leaving out what the target brought, and its conflict markers when they sent it back, and the new sentences of README.md (the product description) and the commands its report registered as showing a defect on cards the batch does not carry; for a debt review, the flags of every landed batch of its repository (and area) and every retired probe of its cards, except those cleared and those a doubt still holds.
    The list is kept on the review when it opens.
    A debt review may open for that list alone, when no batch is in the debt.
    The verdict judges each under `flags`: `{"flag": "B3", "clear": "<why the change is right>"}` or `{"flag": "B3", "doubt": "<one plain line for the lead>"}`.
@@ -789,23 +795,44 @@ The tool computes it:
    `show <V>` prints each entry with what became of it: `drift: <question> → waits for the lead (V2 drift 1)`, `→ asked for by 4.2 (V2 drift 1): <note>`, `→ kept by his words: "<words>" (V2 drift 1): <note>`, `→ filed as card 12 (V2 drift 1): <note>`, or `→ asked the owner as Q3, not answered yet (V2 drift 1): <note>` (`answered: <answer>` once he has).
    A question asked this way names the review in `show` and `list questions`.
 8. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about.
-   Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a probe and those probes pass, or after a delta round with no confirmed finding.
+   Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a result or a command that shows it and those pass, or after a delta round with no confirmed finding.
    After a debt review, they are satisfied when the blocker card filed for that finding is done.
 
 After `changes`, the worker fixes and reports again (7.5).
-When every confirmed finding had a probe and every probe passes, the batch needs no further review: it passes on its probes at the tip of the first report after the verdict that its probes did not send back.
-A confirmed finding with no command on the card, one shown by a named result included, needs a delta round.
+When every confirmed finding has a named result or a command that shows it and all of those pass, the batch needs no further review: it passes at the tip of the first report after the verdict on which each of them ran and passed.
+One that still fails sends the batch back, and one that did not run (cut off at its time limit, unable to look, not listed by its run) has not passed: the answer says which of the two it is (7.5), and the next report is looked at as the first one was.
+The result has to pass under the name the finding gives it.
+A confirmed finding belongs to the work on the branch, whatever became of its card or of its commits, and it ends in one of these ways:
+- **Shown** by a result or a command: what shows it has the last word. It runs on the new tip at every report and on the merge at every landing. It passes there, and the finding ends as mended when the batch lands; it fails or is not listed, and the batch goes back. No review of the work ends it before that.
+- **Only described:** a review of the work speaks of it, always, whatever the branch holds by then and whichever cards are handed in: it approves, or, in a round that lists the finding, does not give it again.
+- A review of the finding, or whoever leads the board, ends it (below).
+
+**A fault the target has too** does not hold the batch. When what shows a finding fails, the tool runs it once more in a folder of its own at the target's tip, and one that fails there too goes to the list of findings at that moment, whichever card it is about and whether that card is handed in: `"<title>" (V2.1) is card 40 on the list of findings: it fails on main without the batch too (R20)`. What shows it goes along and leaves the card, and the entry holds the release as a blocker of a debt review does. What breaks a criterion of a card the batch hands in is no such fault: nobody built it yet, so the batch proves it as ever.
+The list has one entry for one finding. Once filed, the finding is not filed again, in whatever state its entry stands: one the owner dropped does not come back.
+A card that is left out, put back, dropped or given to another batch ends none. The report, a landing of one batch and a landing of several look at every finding that stands, whichever card it is about, and the answer names each one that keeps the batch out: `B3 back to you: P4 still fails (R14), which shows "<title>" (V2, about card 12, which is not handed in); when a finding is itself wrong, say why under "disputes" …`.
+A card that goes back to Ready takes its finding along: `show 12` says `stands from V2, and the batch that takes the card next starts with it: <title>: <what shows it>`, and that batch's brief lists it under `Findings that stand`. The batch does not land over it, whatever the class of its card; with a finding that is only described it waits for a review.
+A finding of a cancelled batch waits with its card while that is still to be done and in no other open batch, since only such a card hands it to the batch that takes it next. Any other goes to the list of findings: when the batch is cancelled (`… is card 41 on the list of findings: B3 was cancelled, and no card holds it`), when a verdict comes only after that (what shows a finding is then looked at in a checkout of the judged commit made for it), and when the card is finished with no batch, by `done` (`…: its card was closed with no batch`).
+A finding whose verdict names no card in `about` is the batch's, and no card carries it: its command stands on the finding itself, `show B3` lists it, and it is the batch's to mend whichever cards are handed in.
+
+A confirmed finding can itself be wrong: its test badly written, renamed since, or asking for what nobody agreed. Each answer that sends a batch back for a finding names the way out, and so does one that keeps it waiting because what shows a finding did not run (`…; if it cannot run any more, a review of it (…) or whoever leads the board (…) ends it`).
+- The worker says why in its next report, under `disputes`: `[{"finding": "V2.1", "why": "…"}]`. What shows the finding is run all the same. While every finding that sent the batch back is disputed, the engine starts no worker on it, and `next` and the watch give the lead both moves.
+- `review <B> --finding <V>.<n> [--why "…"]` opens a review of that finding alone, in whatever state the batch is, also while what shows it fails. It takes the worker's reason, or the one given with `--why`; with neither it is refused. It spends no round, gives no card its look and says nothing of the rest of the work. Its verdict is `{"says": "wrong"|"mended"|"stands", "because": "…"}`: `V3 judged V2.1 wrong: it holds B3 no more, and its worker reports again`. One that `stands` stays, and the worker's brief gives what the reviewer said. A true finding stands also when the reviewer thinks that it does not matter: only the owner lets such a one go, and the brief says so.
+- `finding <V>.<n> --end --note "…"` ends it by the word of whoever leads the board; no agent may. One that breaks the owner's own words (a boundary or a rule of his, a criterion he agreed) ends only with them: without `--words "…"` it is refused, with nothing recorded, and a review of the finding stays open to the lead.
+Either end takes the finding off every batch it stands on and off its card, and retires the command that showed it when it was filed for that finding alone. `show V2` keeps the end on the finding, with who ended it, why and when, as it does for a landing or an approval: `V2.1 wrong: r3 judged it in V3: <why> (<when>)`.
+A finding that a review of it or the lead ended is also said wherever its work is read: in the answer of the landing, in `show` of the batch and of the card (`finding V2.1 "<title>" ended by console: <why> (<when>)`). One the lead ended without the owner's words, and one about his words that a review called wrong, stands besides on the list the owner reads at the release, `list findings` and `release`, until the next release: `ended without his words, not waiting: V2.1 …`; `--json` gives them as `ended`.
+So every confirmed finding is ended with who and why, or stands on an open batch or on the list; after its batch was cancelled it waits with its card for the next batch, goes to the list when that card is finished by hand, and ends with the card when that is dropped. `show V2 --json` says which under `confirmed[]` (`{finding, title, state, card, by, why, batches}`).
+A confirmed finding with neither, only described, needs a delta round, and so does one whose command was retired with no twin in its place.
 A batch that replaces a probe (6.4) passes only while a reviewer has approved that replacement as it stands: otherwise it waits for a review of the replacement and of every commit since the last review, also on a batch that has spent its `rounds`.
 
-A pass on probes, like an `approve` below, covers that tip and nothing after it.
+A pass on what showed each finding, like an `approve` below, covers that tip and nothing after it.
 When the batch comes back after it (a red landing, a conflict) and its worker reports again with new commits, it waits for a full review of the commits since that tip, also on a batch that has spent its `rounds`.
-The brief says `V1 asked for changes, every confirmed finding had a command that showed it, and the batch passed them at <commit>; it came back and its worker committed again. Judge the commits since <commit> in full: anything in them may block.` A report again on the same tip keeps the pass.
+The brief says `V1 asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at <commit>; it came back and its worker committed again. Judge the commits since <commit> in full: anything in them may block.` A report again on the same tip keeps the pass.
 
 An `approve` covers the tip it judged, and nothing after it.
 When the batch comes back after an approval (a red landing, a conflict) and its worker reports again with new commits, the approval no longer holds: the batch waits for a review of those commits before it lands.
 That review spends no round, so a batch that keeps coming back for conflicts while the target moves is never stuck behind `rounds`.
 It is not a delta round either, since no finding is open: its brief says `V2 approved this batch at <commit>; it came back and its worker committed again. Judge the commits since <commit> in full: anything in them may block.` and keeps rules 1 to 5 (8.2).
-A report again on the same tip keeps the approval.
+A report again on the same tip keeps the approval, and so does one whose branch since then only merged the target with no conflict resolved by hand (each such merge is what git makes of its two parents by itself): there is nothing new to judge, and the next review starts from that merge. The same holds after what showed each finding has passed.
 
 ### 7.7 Landing
 
@@ -829,10 +856,10 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    While the batch waits that way, its markers count as a protection change (9), the engine starts no worker for it (11.1), and it is one of the things that wait on the owner: in the `on the owner` line of `next`, in `owner`.
    When the markers are leftovers, `takeover` sends the batch to a fresh worker, whose brief says which markers to remove.
    Once the owner has cleared them, the next landing takes markers in the files he cleared as they are and records them among the landing's protection changes as `conflict markers the owner cleared: <file:line, …>`, which needs no second `fine`; markers in any other file still send the batch back.
-4. Runs there, on `M`, every check set to run before a landing (`checks.<name>.when landing`, in the order the board was given them; the first red one ends it), the probes of the batch's own cards and the twins it brings, and records the runs.
+4. Runs there, on `M`, every check set to run before a landing (`checks.<name>.when landing`, in the order the board was given them; the first red one ends it), the probes of the batch's own cards, the named results that showed the findings it was sent back for (7.6) and the twins it brings, and records the runs. A result comes from this landing's own run of its check when that lists it; else only that test runs there, or the whole check when it has no command for chosen tests.
    The tree is clean by construction, so what they prove is exact.
    These runs are recorded with `where: landing` and count as proof only once the batch has landed at that commit.
-   Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), or `probe` (a probe of the batch's own cards) is recorded, and the answer carries the tail.
+   Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `tests` (a named result) is recorded, and the answer carries the tail.
    Nothing has to be undone on the target.
    A check or a probe that its time limit stops twice, and a check whose command cannot start, reads **not run**, which is neither green nor red: nothing is charged to the batch and nothing is recorded as a failure.
    The batch is not landed and not sent back: main is not touched, no attempt is used, and the batch waits, shown as waiting with the reason (`B3 waits: fast not run, stopped at its time limit twice; main was not touched; the check runs again at the next landing`), until a landing runs the check again.
@@ -878,7 +905,7 @@ With the engine on, `land.auto` on and `deliver` local, the engine lands the rep
 When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
 In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it joins each batch's reported tip on the one before it, in report order, as step 3 does.
 A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
-The landing check and the probes run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
+The landing check, the probes and the named results that showed the findings of its batches run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
 Green: the target moves to the last merge, and each batch records its own `batch.land` with its merge commit, `checked` the last merge, its own protection changes, and the same run.
 The answer is `B1 B2 B3 landed together at abc1234 · fast green in 41 s (R14) · probes 63/63`, then each batch's line of step 6.
 Red: nothing is charged and the target is not touched (`B1 B2 B3 together: landing check fast RED (R14); main was not touched; they land one at a time`).
