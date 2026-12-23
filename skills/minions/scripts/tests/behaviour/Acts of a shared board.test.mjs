@@ -166,7 +166,7 @@ test('with the remote away an act that must happen once is refused and leaves no
     assert.equal(one.tip(), mine, `${args.join(' ')} left ${git(path.join(one.dir, '.minions', 'record'), 'log', '--format=%s', `${mine}..board`)}`);
   }
   const no = one.files('oil the lock');
-  one.ok('ask', 'Which oil?', '--to', 'lead', '--blocks', String(no));
+  assert.match(one.ok('ask', 'Which oil?', '--to', 'lead', '--blocks', String(no)), /^this waits on this machine and is sent with the next act or .*sync: /m);
   one.ok('edit', String(no), '--title', 'oil both locks', ...WORDS);
   assert.equal(there(), tip);
   one.comesBack();
