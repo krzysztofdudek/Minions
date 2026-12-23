@@ -331,6 +331,9 @@ export function siftSource(ctx, ref) {
 
 export function siftCode(ctx, r) {
   const b = ctx.board();
+  // sift.timeout is the time of the whole command: the places and the files are read on this clock, and its end is kept for stopping a call and writing what it got
+  const limit = (b.config.get('sift.timeout') ?? 120) * 1000;
+  const until = realMs() + limit - Math.min(1000, limit / 5);
   const { files: places, unread, doubt } = placesOf(ctx, r);
   if (unread) return { read: 0, places: places.length, unread, events: [] };
   const dir = ctx.repoDir(r.repo ?? null, { quiet: true });
@@ -344,16 +347,18 @@ export function siftCode(ctx, r) {
   }]));
   const run = randomUUID().slice(0, 8);
   const events = [];
-  // sift.timeout bounds the calls of one command together: a file left when it runs out is not asked about
-  const until = realMs() + (b.config.get('sift.timeout') ?? 120) * 1000;
   let unreached = 0;
-  for (const file of places) {
+  for (const [i, file] of places.entries()) {
+    if (realMs() >= until) {
+      unreached = places.length - i;
+      break;
+    }
     const shown = git(dir, ['show', `${target.ref}:${file}`], { allowFail: true, raw: true });
     if (!shown.ok || !shown.out || shown.out.length > FILE_BYTES || shown.out.includes('\0')) continue;
     const left = until - realMs();
     if (left <= 0) {
-      unreached++;
-      continue;
+      unreached = places.length - i;
+      break;
     }
     events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${target.name} holds it:\n${shown.out}`, questions, extra: { file, run } }, undefined, left));
   }
@@ -934,12 +939,17 @@ export function cmdSift(ctx) {
     if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.unread, ' of its cards')}; ${NONE}`, ctx.cmd(`show ${c.no}`));
     if (!got.places && got.doubt) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.doubt)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
     if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
-    if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${targetOf(b, c.repo ?? null).name}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+    if (!got.read && !got.unreached) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${targetOf(b, c.repo ?? null).name}; ${NONE}`, ctx.cmd(`show ${c.no}`));
     const nb = ctx.board();
-    ctx.out(`sifted, requirement ${c.no}: read against ${plural(got.read, 'file')} of its ${plural(got.places, 'place')} in code (${tokensText({ tokens: sumTokens(got.events) })} in ${plural(got.read, 'call')}; ${NOT_PROOF})`);
+    // a call stopped because the time ran out read nothing: its file counts with those never asked about
+    const answered = got.events.filter((e) => !e.failed?.startsWith('no answer within'));
+    const late = got.unreached + got.events.length - answered.length;
+    const what = late
+      ? `read only in part, for the time of sift.timeout (${b.config.get('sift.timeout') ?? 120} s) ran out: ${plural(answered.filter((e) => !e.failed).length, 'file')} read of its ${plural(got.places, 'place')} in code, ${late} not read for lack of time`
+      : `read against ${plural(got.read, 'file')} of its ${plural(got.places, 'place')} in code`;
+    ctx.out(`sifted, requirement ${c.no}: ${what} (${got.read ? `${tokensText({ tokens: sumTokens(got.events) })} in ${plural(got.read, 'call')}; ` : ''}${NOT_PROOF})`);
     if (got.doubt) ctx.out(`  its places may be incomplete: ${got.doubt}`);
-    for (const t of codeTexts(nb, c, got.events)) ctx.out(`  ${t}`);
-    if (got.unreached) ctx.out(`  ${plural(got.unreached, 'file')} of it not read: the time of sift.timeout (${b.config.get('sift.timeout') ?? 120} s) ran out`);
+    if (answered.length) for (const t of codeTexts(nb, c, answered)) ctx.out(`  ${t}`);
     return { sifted: siftedJson(nb, c.id) };
   }
   const ref = oneRef(ctx, raw, 'sift <system>:<key>');

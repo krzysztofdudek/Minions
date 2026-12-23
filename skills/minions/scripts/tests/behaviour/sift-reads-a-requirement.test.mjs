@@ -22,13 +22,14 @@ const asked = (e) => {
 };
 
 // requirement 2 is agreed; card 3 under it lands two files and reports a finding that proposes a requirement (card 4), which he agrees and card 5 lands
-function story(e) {
+function story(e, more = 0) {
   commitFile(e.dir, 'src/total.mjs', 'export const total = 1;\n', 'Add up');
   e.board('the goal', ['--words', 'go']);
   e.ok(['add', 'the shop', '--kind', 'requirement', ...words]);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--from', '1', '--c', '[see] every invoice adds up', ...words]);
   e.ok(['add', '--under', '2.1', ...words]);
   const wt = wtOf(e.ok(['dispatch', '3']));
+  for (let i = 0; i < more; i++) fs.writeFileSync(path.join(wt, 'src', `more${i}.mjs`), `export const more = ${i};\n`);
   commitFile(wt, 'src/total.mjs', 'export const total = 2;\n', 'Sum the lines');
   commitFile(wt, 'src/tax.mjs', 'export const tax = 3;\n', 'Add the tax');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'src' } }, found: [
@@ -39,14 +40,15 @@ function story(e) {
 }
 
 test('sift runs the decision model on a requirement within sift.timeout.', withEnv({}, (e) => {
-  story(e);
-  e.ok(['set', 'sift.timeout', '2', ...words]);
+  story(e, 60);
+  e.ok(['set', 'sift.timeout', '3', ...words]);
   fs.writeFileSync(path.join(e.base, 'scripts', 'slow'), '');
-  const out = e.ok(['sift', '2']);
-  assert.match(out, /^sifted, requirement 2: read against 1 file of its 2 places in code/m);
-  assert.match(out, /^ {2}1 file got no answer: no answer within 2 s \(sift\.timeout\)$/m);
-  assert.match(out, /^ {2}1 file of it not read: the time of sift\.timeout \(2 s\) ran out$/m);
-  assert.equal(asked(e).length, 1, 'the second file is not asked about');
+  const trace = path.join(e.base, 'git.trace');
+  const out = e.ok(['sift', '2'], { env: { GIT_TRACE: trace } });
+  assert.match(out, /^sifted, requirement 2: read only in part, for the time of sift\.timeout \(3 s\) ran out: 0 files read of its 62 places in code, 62 not read for lack of time \(/m);
+  assert.doesNotMatch(out, /criterion 1:/, 'nothing is told of a criterion no file was read for');
+  assert.equal(asked(e).length, 1, 'no call starts when nothing is left');
+  assert.equal(fs.readFileSync(trace, 'utf8').split('\n').filter((l) => / git show /.test(l)).length, 1, 'no file is opened when nothing is left');
 }));
 
 test('Asking the decision model about an agreed requirement reads it against the code of its places, also when an agent\'s finding proposed it.', withEnv({}, (e) => {
