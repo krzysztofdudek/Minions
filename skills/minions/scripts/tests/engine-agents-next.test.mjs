@@ -108,6 +108,16 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
 })));
 
+test('Waiting on Work names a ready card that waits for a free slot by that reason', withEnv({}, explainFailure(async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'wip', '1', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(e.ok(['next']), /card 2 stays in Ready: 1 batch is open \(B1\) and wip is 1: nothing new starts until it lands/);
+})));
+
 test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
   const DRAFTER = `${HEAD}fs.writeFileSync('draft.txt', 'half done\\n');\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
