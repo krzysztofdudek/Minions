@@ -48,7 +48,7 @@ function splitTemplate(tmpl) {
   return out;
 }
 
-const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title|agent|run)(?::([^{}]*))?\}/g;
+const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|repo|ref|title|agent|run)(?::([^{}]*))?\}/g;
 
 export function buildArgv(tmpl, vars) {
   const parts = splitTemplate(tmpl);
@@ -440,11 +440,10 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
     const log = logPath(ctx.root, `A${no}.log`);
-    const usage = path.join(dir, `A${no}.usage.json`);
     const agent = `${writerId(ctx.root)}-A${no}`;
     const text = prompt.replaceAll(AGENT_TOKEN, `A${no}`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
+    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
     const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
     if (launch.viaCmd) {
@@ -584,9 +583,8 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   if (!thread || threadInfo(env, thread).state !== 'found') return null;
   stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
   const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
-  const { cmd, ...kept } = spec;
   const log = agentLogPath(ctx.root, a);
-  writeJson(specFile, { ...kept, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
+  writeJson(specFile, { ...spec, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
   fs.rmSync(spec.result, { force: true });
   fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
   const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
@@ -841,15 +839,14 @@ function runnerTest(ctx, role) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-runner-'));
   try {
     const log = path.join(tmp, 'agent.log');
-    const usage = path.join(tmp, 'usage.json');
     const result = path.join(tmp, 'result.json');
     const specFile = path.join(tmp, 'spec.json');
     const env = agentEnv(ctx.root, `${role}-test`, { ...process.env, ...ctx.env });
-    const choice = chooseAgent(b, role, [{ difficulty: 'ordinary', class: 'standard' }]);
+    const choice = chooseAgent(b, role, [{ difficulty: 'ordinary' }]);
     const repo = ctx.repoDir(null, { quiet: true }) ?? tmp;
     const prompt = 'Reply with the single word: ready';
     refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
-    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, ...agentVars(choice), log, usage, repo, ref: b.target ?? '', title: `${role} runner test`, agent: `${writerId(ctx.root)}-test-${randomBase36(6)}` });
+    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, ...agentVars(choice), log, repo, ref: b.target ?? '', title: `${role} runner test`, agent: `${writerId(ctx.root)}-test-${randomBase36(6)}` });
     const launch = launchSpec(argv, env);
     writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd: tmp, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: `${role}-test` }, bin: BIN, log, result, timeout: Math.min(runner.timeout, 600) }, { mode: 0o600 });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true, env: withoutCode({ ...process.env, ...ctx.env }) });
@@ -860,11 +857,8 @@ function runnerTest(ctx, role) {
     if (choice.from) ctx.out(`model: ${choiceText(choice)}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
     const messages = readMessages(runner.output, out).items;
-    const shown = messages.filter((m) => !m.service);
-    const left = messages.length - shown.length;
-    const printed = shown.slice(-20).flatMap(printMessage).join('\n');
+    const printed = messages.slice(-20).flatMap(printMessage).join('\n');
     ctx.out(printed.trim() ? cutTail(printed, 1500) : '(no output)');
-    if (left) ctx.out(`${plural(left, 'service row')} left out`);
     if (res.exit !== 0) ctx.exitCode = 1;
     return { exit: res.exit, output: out, messages, at: nowIso() };
   } finally {
