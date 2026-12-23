@@ -133,7 +133,8 @@ export function cmdTidy(ctx) {
 
 // The checkouts a board works in: each repository it names (repo add), and its record's folder when it names none, or when an open card names no repository and so is worked in that folder
 function boardCheckouts(ctx, b) {
-  const named = Object.values(readJson(ctx.local('repos.json'), {}));
+  const product = b.product ? ctx.repoDir(b.product, { quiet: true }) : null;
+  const named = [...new Set([...Object.values(readJson(ctx.local('repos.json'), {})), ...(product ? [product] : [])])];
   const record = ctx.repoDir(null, { quiet: true });
   const worked = [...b.cards.values()].some((c) => !c.repo && c.kind !== 'idea' && c.kind !== 'requirement' && c.mark !== 'dropped' && !c.landed && !c.done);
   return [...named, ...(record && (!named.length || worked) ? [record] : [])];
@@ -341,7 +342,7 @@ export function cmdRevert(ctx) {
 export function cmdReview(ctx) {
   const a = ctx.args;
   let lines;
-  if (a.bool('debt')) lines = openDebtReview(ctx, { area: a.get('area'), repo: a.get('repo'), reviewer: a.get('reviewer'), model: a.get('model') });
+  if (a.bool('debt')) lines = openDebtReview(ctx, { area: a.get('area'), repo: a.get('repo') ?? ctx.board().product, reviewer: a.get('reviewer'), model: a.get('model') });
   else if (a.has('finding')) lines = openFindingReview(ctx, batchArg(ctx), a.get('finding'), { why: a.get('why'), reviewer: a.get('reviewer'), model: a.get('model') });
   else lines = openReview(ctx, batchArg(ctx), { reviewer: a.get('reviewer'), model: a.get('model') });
   lines.forEach((l) => ctx.out(l));
@@ -466,10 +467,10 @@ export function cmdDoctor(ctx) {
   const lines = [];
   lines.push(`node ${process.versions.node}${Number(process.versions.node.split('.')[0]) < 20 ? ' (too old: 20 or newer)' : ''} · git ${gitVersion() ?? 'missing'}`);
   lines.push(`record ${ctx.rec} · ${b.mode} · writer ${writerId(ctx.root)} · loop ${b.loop}`);
-  const repoDir = ctx.repoDir(null, { quiet: true });
+  const repoDir = ctx.repoDir(b.product, { quiet: true });
   if (repoDir) {
     let tc = null;
-    try { tc = ctx.targetCheckout(null); } catch {}
+    try { tc = ctx.targetCheckout(b.product); } catch {}
     lines.push(`target ${b.target} checked out at ${tc ?? 'nowhere'}`);
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
@@ -480,7 +481,7 @@ export function cmdDoctor(ctx) {
     for (const w of worktreeList(repoDir)) {
       const live = [...b.batches.values()].some((x) => b.isOpenBatch(x) && x.worktree && samePath(x.worktree, w.path))
         || [...b.reviews.values()].some((r) => !r.verdict && r.worktree && samePath(r.worktree, w.path));
-      const ours = (w.branch && branches.has(w.branch) && w.branch !== b.branchOf(null)) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
+      const ours = (w.branch && branches.has(w.branch) && w.branch !== b.branchOf(b.product)) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
       if (ours && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
     }
   }

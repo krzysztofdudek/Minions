@@ -45,7 +45,7 @@ test('a probe file that does not exist at registration is refused, so it cannot 
   assert.match(rep.all, new RegExp(`B1 back to you: ${probe} still fails`));
 }));
 
-test('a refused edit --probe records none of the edit', withEnv({ git: false }, (e) => {
+test('a refused edit --probe records none of the edit', withEnv({}, (e) => {
   e.board();
   const card = e.card('login', '[see] works', ['--class', 'critical', '--words', 'make login']);
   const r = e.run(['edit', String(card), '--class', 'routine', '--probe', 'node -e "process.exit(0)"']);

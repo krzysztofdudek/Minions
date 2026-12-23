@@ -131,7 +131,7 @@ export function resultNow(ctx, { name, check: asked = null, criteria = [], repo 
   const problem = checkoutProblem(cwd, commit) ?? (stray ? `the test "${cut(name, 80)}" stands in ${stray}, a file ${short(commit)} does not hold` : null);
   if (problem) return { why: problem };
   const g = { check, names: [name] };
-  const recorded = b.runsOfCheck(check).filter((r) => !r.asked && r.commit === commit && (r.repo ?? null) === repo && b.outcomeRun(r, check) && coversNames(r, [name]));
+  const recorded = b.runsOfCheck(check).filter((r) => !r.asked && r.commit === commit && b.sameRepo(r.repo, repo) && b.outcomeRun(r, check) && coversNames(r, [name]));
   const at = { cwd, where, batch, review, repo, always: true };
   const outcome = (run) => namedOutcomes(run, [name])[0].outcome;
   let { run } = checkGroup(ctx, g, { ...at, whole: chk.only && name !== check ? [] : recorded });

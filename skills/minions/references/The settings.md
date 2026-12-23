@@ -73,8 +73,9 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone while `pr.status` cannot answer; the gap doubles from `pr.visit` while nothing changes |
 | `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
+| `product` | none | The repository the board's work changes, by the name `repo add` gave it. `init` at the top of a repository names that one. A board with none holds only matters. Naming it later takes no proof from what was done before |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
-| `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
+| `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by`, except for the board's product (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
 
 ### Batches and agents
 
