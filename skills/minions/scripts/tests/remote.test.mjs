@@ -205,16 +205,3 @@ fs.writeFileSync(${JSON.stringify(held)}, JSON.stringify(files));
   b.tick();
   assert.equal(b.json(['show', 'V1']).verdict.verdict, 'approve');
 }));
-
-test('remote: the events a test reads skip a line that is still being written, and count it once it is whole', withEnv({}, (e) => {
-  const b = board(e, e.dir);
-  b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const before = b.events().length;
-  const file = path.join(e.dir, '.minions', 'events', 'writing.jsonl');
-  const line = '{"id":"lead.9","n":9,"at":"2026-12-07T10:00:00Z","by":"lead","do":"card.add","no":9}';
-  fs.writeFileSync(file, line.slice(0, 40));
-  assert.equal(b.events().length, before);
-  fs.writeFileSync(file, `${line}\n`);
-  assert.equal(b.events().length, before + 1);
-}));

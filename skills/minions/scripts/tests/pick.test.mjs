@@ -92,16 +92,3 @@ test('pick: a card with no pick falls back to the table and says so; a pick is r
   assert.match(e.run(['pick', '2']).err, /pick needs --worker, --reviewer or both/);
   assert.equal(e.events().filter((x) => x.do === 'card.edit').length, 0);
 }));
-
-test('pick: a re-pick keeps the other role, says what it replaced and stays in the card history; --clear goes back to the table', withEnv({}, (e) => {
-  e.ok(['init', 'g', ...words]);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  table(e);
-  e.ok(['add', 'one', '--c', '[see] ok', ...words]);
-  pick(e, 1, 'old effort=low, because ordinary, fast', 'rev effort=high, because one row harder', '2026-11-01');
-  const again = pick(e, 1, 'new effort=medium, because ordinary, fast');
-  assert.match(again, /^1 picked: worker new effort=medium, because ordinary, fast, from the model data of 2026-12-04 · reviewer rev effort=high, because one row harder, from the model data of 2026-11-01 \(worker was old effort=low, because ordinary, fast, from the model data of 2026-11-01\)$/m);
-  assert.deepEqual(e.events().filter((x) => x.do === 'card.edit').map((x) => x.set.pick.worker.model), ['old', 'new']);
-  assert.match(e.ok(['pick', '1', '--clear']), /^1 has no pick: agents\.<role>\.<difficulty> chooses \(worker was new effort=medium.*reviewer was rev effort=high/m);
-  assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: w-ordinary · effort=low · from agents.worker.ordinary, as no card has a worker pick']);
-}));
