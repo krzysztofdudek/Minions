@@ -143,3 +143,38 @@ export function throughStore(hands, board, own = new Map()) {
   for (const [name, text] of changesBetween(own, written.own)) text === null ? own.delete(name) : own.set(name, text);
   return { own, back: () => readFiles({ shared: hands.store.read().files, own }) };
 }
+
+const MAKES_OWN = new Set(['batch.open', 'run', 'review.open', 'agent.start', 'lead.open']);
+const APART = 7_000_000;
+
+// the same acts, where each batch, run, review, agent and call of a lead has a number that nothing else on the board has, so a file that holds one shows it
+export const numberedApart = (acts) => structuredClone(acts).map((e) => (MAKES_OWN.has(e.do) && Number.isInteger(e.no) ? { ...e, no: e.no + APART } : e));
+
+// The places in the files every machine gets that hold the number, the id or the name of something only one machine has; board: folded from numberedApart
+export function namesInShared(board, { shared }) {
+  const own = ['batches', 'runs', 'reviews', 'agents', 'leads'].flatMap((part) => [...board[part].values()]);
+  const names = [...board.batches.values()].flatMap((x) => x.workers).concat([...board.reviews.values()].map((r) => r.reviewer)).filter((name) => /\d/.test(name));
+  const words = new Set([...own.flatMap((x) => [x.id, String(x.no)]), ...names.map((name) => `"${name}"`)]);
+  return [...shared].flatMap(([name, text]) => [...text.matchAll(/"[^"\s]*"|[\w-]+\.\d+|\d+/g)]
+    .flatMap((m) => [m[0], ...m[0].split(/["/:,]|\\u0000/)]).filter((word) => words.has(word)).map((word) => `${name}: ${word}`));
+}
+
+// what another machine of the board has when it got the shared files and has done nothing itself
+export const onAnotherMachine = ({ shared }) => readFiles({ shared, own: writeBoard(fold([])).own });
+
+// the files as they stand once every day of this machine's log is gone
+export const withoutLog = ({ shared, own }) => ({ shared, own: new Map([...own].filter(([name]) => !/^log\/[^/]+\/[^/]+\.json$/.test(name))) });
+
+// agents that no command of a test starts: a worker that ran into its limit, one that works now, and a call of the lead that was answered
+export function withAgents(acts, ref) {
+  const { n, at } = acts.at(-1);
+  const act = (seq, more) => ({ id: `attic.a${seq}.${seq}`, n: n + seq, at, by: 'engine', ...more });
+  const first = act(1, { do: 'agent.start', no: 1, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 41, attempt: 1 });
+  const lead = act(4, { do: 'lead.open', no: 1, situation: 'question', ref: null });
+  return [
+    ...acts, first,
+    act(2, { do: 'agent.end', agent: first.id, state: 'limit', exit: 1, secs: 9, limit: 'the limit of the day is reached' }),
+    act(3, { do: 'agent.start', no: 2, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 42, attempt: 2 }),
+    lead, act(5, { do: 'lead.close', lead: lead.id, note: 'so be it' }),
+  ];
+}

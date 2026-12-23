@@ -1,12 +1,13 @@
 // How a kind of thing lies in files. A shape writes a part of the board as pieces and reads it back from them:
 //
-//   write(kind, value, speller)  -> pieces [file, key, text]. In a file .json the pieces are the fields of one object, one on a line; in a file .jsonl each
+//   write(kind, value, speller, { board, places, work })  -> pieces [file, key, text]. In a file .json the pieces are the fields of one object, one on a line; in a file .jsonl each
 //                                   piece is a line, and its key is not written
-//   read(kind, files, reader, put) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
+//   read(kind, files, reader, put, board) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
 //                                   put(value) takes a value that is found only when the whole board stands
 //   folder                       -> whether the kind has a folder of files, and not one file that it may share with others
 //
-// Every shape here is generic: it writes whatever the board holds.
+// Every shape here is generic: it writes whatever the board holds. What a machine keeps for its own work has shapes of its own (machine.mjs), which also
+// use board, the whole board, places, where each thing of this machine lies, and work, whether work/ is being written or the log.
 const HUNDRED = 100;
 
 // parts that share one file, each a field of it
@@ -21,7 +22,7 @@ export const FIELD = {
 };
 
 // The writes that made two things tell which came first: by their number on the board, and for two machines at one number by the name of the machine.
-function before(a, b) {
+export function before(a, b) {
   if (a.n !== b.n) return a.n - b.n;
   const [x, y] = [a, b].map(({ id }) => String(id).split(/\.(?=[^.]*$)/));
   if (x[0] !== y[0]) return x[0] < y[0] ? -1 : 1;
@@ -29,7 +30,7 @@ function before(a, b) {
 }
 
 // the things of a map from their ids, which has to be in the order of the writes that made them, since reading puts it in that order
-function inOrder({ part }, map) {
+export function inOrder({ part }, map) {
   let last = null;
   for (const [id, thing] of map) {
     if (thing?.id !== id) throw new Error(`the board cannot be written: ${part} holds a thing under ${id} whose id is ${thing?.id}`);
@@ -56,16 +57,8 @@ export const NUMBERED = {
   folder: true,
 };
 
-const lineOf = (pieces) => `{${pieces.map(([key, text]) => `${JSON.stringify(key)}:${text}`).join()}}`;
 const hundredOf = ({ file }, i) => `${file}/${folderOf(i)}.jsonl`;
 const byHundred = (files) => [...files].map(([name, lines]) => [Number(name.match(/(\d+)\.jsonl$/)[1]), lines]).sort(([a], [b]) => a - b).flatMap(([, lines]) => lines);
-
-// things of a map that are too many for a file each: a line for each, a hundred in a file, in the order they were made
-export const LINES = {
-  write: (kind, map, { fields }) => inOrder(kind, map).map(([id, thing], i) => [hundredOf(kind, i), id, lineOf(fields(thing, [...kind.place, id]))]),
-  read: (kind, files, { value }) => new Map(byHundred(files).map((thing) => [thing.id, value(thing)])),
-  folder: true,
-};
 
 // a list that only grows: a line for each item, a hundred in a file
 export const LIST = {

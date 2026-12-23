@@ -603,6 +603,9 @@ function batchFindings(ctx, b, batch) {
   return batchFindingTexts(ctx, b, batch).filter((x) => !x.end).map(({ no, finding, text }) => `stands from V${no}${finding.about && !batch.active.includes(finding.about) ? `, about card ${b.cards.get(finding.about)?.no}, which is not in the batch any more` : ''}: ${text}`);
 }
 
+// a review whose machine is another, or whose log is gone, has no number here
+const reviewSaid = (b, review) => (review.no == null ? 'a review' : b.label(review));
+
 function evidence(ctx, card) {
   const b = ctx.board();
   if (card.kind === 'requirement') return requirementEvidence(ctx, card);
@@ -611,7 +614,7 @@ function evidence(ctx, card) {
   for (const it of st.items) {
     if (it.type === 'look') {
       const where = card.landed?.batch ? ctx.board().batches.get(card.landed.batch)?.landed?.kept : null;
-      ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
+      ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${reviewSaid(b, it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
       continue;
     }
     if (it.type === 'close') {
@@ -654,7 +657,7 @@ function evidence(ctx, card) {
         ev.push(red ? { level: notRunOf(red) ? 'pending' : 'failed', text: `${t}: R${red.no} ${check} ${verdictWord(red)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
       }
     } else if (c.by === 'see') {
-      if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} by ${it.detail.by}` : it.detail.how === 'report' ? `finished by the report of ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
+      if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${reviewSaid(b, it.detail.review)} by ${it.detail.by}` : it.detail.how === 'report' ? `finished by the report of ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
       else ev.push({ level: card.proof ? 'said' : 'pending', text: card.proof ? `${t}: said "${cut(card.proof, 100)}"` : t });
     } else {
       ev.push({ level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` });

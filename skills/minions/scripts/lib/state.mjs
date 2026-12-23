@@ -102,6 +102,9 @@ export function engineApplies(state, e) {
 }
 
 const SHARED = new Set(['run', 'run.end']);
+// The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
+const MACHINE_ACTS = new Set(['run', 'run.end', 'batch.open', 'review.open', 'review.verdict', 'agent.start', 'agent.end', 'lead.open', 'lead.close']);
+const actAlone = ({ id, n, at, do: act, by, words, via, batch }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch }).filter(([, value]) => value !== undefined));
 export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 
@@ -294,7 +297,7 @@ export class Board {
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
-    if (e.by === 'owner') this.ownerActs.push(e);
+    if (e.by === 'owner') this.ownerActs.push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
     keepWritten(this, e);
     const h = HANDLERS[e.do];
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
@@ -1092,7 +1095,8 @@ export class Board {
       if (blocked && !late && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe || f.shown)) blocked = false;
       const waits = blocked && late && about.every((f) => f.card && this.cards.get(f.card)) ? about.map((f) => f.card) : null;
       if (waits?.every((id) => this.isDone(this.cards.get(id)))) blocked = false;
-      out.push({ review: r, blocked, waits: waits ?? [] });
+      // what a card keeps of a review says nothing of its number, which only the machine that has the review knows
+      out.push({ review: { ...r, no: this.reviews.get(r.id)?.no ?? null }, blocked, waits: waits ?? [] });
     }
     return out;
   }
@@ -4427,7 +4431,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
-      state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
+      state: 'open', reports: [], marks: [], fails: [], backs: 0, lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
@@ -4518,7 +4522,6 @@ const HANDLERS = {
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
     if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording' && e.kind !== 'readagain') batch.backs++;
-    batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
   },
@@ -4749,7 +4752,6 @@ const HANDLERS = {
         batch.state = 'back';
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
-        batch.backList.push(batch.lastBack);
         buildsUnder(b, batch, e.at);
       }
       if (batch) touch(batch, e);
