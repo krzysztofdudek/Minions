@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
+import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed, newestWording } from './about.mjs';
 import { runLogFile } from './carried.mjs';
 import { readText, quote, personAt, runLabel, runName } from './util.mjs';
 import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
@@ -1056,7 +1056,7 @@ export function cmdShow(ctx) {
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.unclear) out.push(unclearMark(ent.unclear));
       if (ent.rewrites) out.push(`rewrites ${b.label(ent.rewrites)}`);
-      if (ent.answer?.rewritten) out.push(`asked anew as ${b.label(b.lastOf(ent))}: an answer goes there`);
+      if (ent.answer?.rewritten) out.push(`asked anew as ${newestWording(b, ent)}: an answer goes there`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
       if (ent.waits) partsLines(ctx, ent).forEach((l) => out.push(l));
       else {

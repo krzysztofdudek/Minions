@@ -9,7 +9,7 @@ import { notMetJson, notMetText, itemsMet, itemsText, namesCheck } from './outco
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { nameLeadThread, leadThread } from './watch.mjs';
-import { rewordable, takenOver, waitsKept, meanwhileKept, keptActs, endOf, stillWaiting, askedAnew } from './instead.mjs';
+import { rewordable, takenOver, waitsKept, meanwhileKept, keptActs, endOf, stillWaiting, stillOpen, askedAnew } from './instead.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
@@ -3014,7 +3014,7 @@ export function cmdWithdraw(ctx) {
   ctx.requireOwner('answer', `withdrawing Q${q.no}`);
   if (!hasWords(a.get('why'))) throw new UsageError('--why needs the reason the question leaves his list', ctx.retry('--why "<why nothing needs his answer>"', { drop: ['why'] }));
   const why = a.get('why').trim();
-  ctx.append([{ do: 'withdraw', question: q.id, why }]);
+  ctx.append([{ do: 'withdraw', question: q.id, why }], undefined, { check: stillOpen(ctx, q) });
   ctx.out(`Q${q.no} withdrawn: ${why}`);
 }
 
@@ -3062,7 +3062,7 @@ export function cmdAnswer(ctx) {
     { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
-  ]);
+  ], undefined, { check: stillOpen(ctx, q) });
   const made = written.slice(1, 1 + scopes.length);
   const option = pick && q.options[pick - 1] != null ? pick : null;
   const r = tryAct(ctx, ctx.board().questions.get(q.id), option);

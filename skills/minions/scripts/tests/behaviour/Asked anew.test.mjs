@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
-import { asked, boardOn, callOf, rulesOf, say, shared, told } from '../Say kit.mjs';
+import { asked, boardOn, callOf, inProcess, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const NEW = 'Should the export drop the orders older than a year?';
 const waits = (m) => m.json(['owner']).waits;
@@ -99,4 +99,41 @@ test('of an answer and a new wording made at once on two clones the first at the
   two.ok(['sync']);
   assert.deepEqual(waits(two).map((w) => w.shown.text), [], late.all);
   assert.deepEqual(waits(one), []);
+}));
+
+test('the advice and the act of an option go with its words, and a new wording that lost the advised option gives the advice anew', withEnv({ git: false }, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const q = asked(m);
+  let r;
+  assert.equal(e.wrote(() => { r = m.run(['ask', NEW, '--instead', q.item, '--option', 'By year => older ones go', '--option', 'Keep them => The export stays slow.']); }), false);
+  assert.ok(r.code > 0 && r.all.includes('--recommend'), r.all);
+  const next = m.ok(['ask', NEW, '--instead', q.item, '--option', 'Ask each time => you choose', '--option', 'Leave them out => The export is quick.']).split(' ')[0];
+  const { options } = waits(m)[0].shown;
+  assert.deepEqual(options.map((o) => [o.choice, !!o.recommended, !!o.act]), [['Ask each time', false, false], ['Leave them out', true, true]], next);
+}));
+
+test('every step of a question asked anew twice leads to the newest wording', withEnv({ git: false }, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const q = asked(m);
+  const second = m.ok(['ask', 'Should the export skip the old orders?', '--instead', q.item]).split(' ')[0];
+  const last = m.ok(['ask', NEW, '--instead', second]).split(' ')[0];
+  for (const old of [q.item, second]) {
+    for (const args of [['answer', old, 'yes', '--words', 'yes'], ['withdraw', old, '--why', 'x', '--words', 'x'], ['show', old]]) assert.match(m.run(args).all, new RegExp(`asked anew as ${last}\\b`), args.join(' '));
+  }
+  assert.equal(told(m.run(callOf(q, 1))).instead, last);
+}));
+
+test('an answer from another program and a new wording made at the same moment on one computer never both stand', withEnv({ git: false }, async (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const q = asked(m, `Should the export leave out the orders of kind ${n}?`);
+    const [answer] = await Promise.all([inProcess(e, m, callOf(q, 2)), inProcess(e, m, ['ask', `Should the export drop the orders of kind ${n}?`, '--instead', q.item])]);
+    const said = told(answer);
+    const open = waits(m).filter((w) => w.instead === q.item);
+    assert.deepEqual(said.code ? [said.code, open.length, rulesOf(m, { text: `Should the export leave out the orders of kind ${n}?` }).length] : ['said', open.length], said.code ? ['gone', 1, 0] : ['said', 0], answer.all);
+    if (said.code) assert.equal(said.instead, open[0].item);
+  }
 }));

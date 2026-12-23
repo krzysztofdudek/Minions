@@ -2685,6 +2685,10 @@ export class Board {
     return { why: `${why} after the question was asked`, final: true };
   }
 
+  unreadWords(q) {
+    return about.unreadWords(q);
+  }
+
   // what a question names, with each reach of several kinds as its grounds: whoever takes a question off the record asks what is still open of it
   namedBy(q) {
     const { cards, refs, tags, meets } = about.aboutOf(this, q);

@@ -1,4 +1,4 @@
-import { unreadWords } from './about.mjs';
+import { newestWording, unreadWords } from './about.mjs';
 import { leadOf } from './watch.mjs';
 import { Refusal, cut } from './util.mjs';
 
@@ -6,8 +6,7 @@ import { Refusal, cut } from './util.mjs';
 // ends in the same act.
 
 export const askedAnew = (ctx, q) => {
-  const b = ctx.board();
-  const now = b.label(b.lastOf(q));
+  const now = newestWording(ctx.board(), q);
   return new Refusal(`Q${q.no} was asked anew as ${now}, so there is nothing to answer on it`, ctx.cmd(`show ${now}`));
 };
 
@@ -34,26 +33,43 @@ export function rewordable(ctx, label) {
   if (q.to !== 'owner') throw new Refusal(`Q${q.no} is asked to ${q.to === 'lead' ? 'the lead' : 'someone outside'}: only a question to the owner is asked anew; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   refuseOther(ctx, q);
   if (ctx.args.has('to') && ctx.args.get('to') !== 'owner') throw new Refusal(`a new wording of Q${q.no} goes to the owner, as the old one did; nothing is recorded`, ctx.retry('', { drop: ['to'] }));
-  if (q.answer?.rewritten) throw new Refusal(`Q${q.no} was asked anew already, as ${b.label(b.lastOf(q))}; nothing is recorded`, ctx.cmd(`show ${b.label(b.lastOf(q))}`));
+  if (q.answer?.rewritten) throw askedAnew(ctx, q);
   if (q.answer && !unreadWords(q)) throw new Refusal(`Q${q.no} is answered: "${cut(q.answer.text, 80)}", so it takes no new wording; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   const withdrawn = b.withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so it waits for nothing and takes no new wording; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   return q;
 }
 
-const oldOption = (q, choice, i) => ({ choice, leads: q.leads[i] ?? null, ...(q.previews[i] ? { preview: q.previews[i] } : {}) });
+// what an option holds beside its words goes with it by those words, wherever it stands among the new ones
+const oldAt = (q, choice) => q.options.indexOf(choice);
+
+function keptOptions(q, given) {
+  if (!given.length) return q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null, ...(q.previews[i] ? { preview: q.previews[i] } : {}) }));
+  return given.map((o) => (!o.preview && q.previews[oldAt(q, o.choice)] ? { ...o, preview: q.previews[oldAt(q, o.choice)] } : o));
+}
+
+// The advised option and the reason for it are one advice. It stays with the option of those words, and advice for another option or for one that is
+// gone is given whole anew.
+function keptAdvice(ctx, q, input, options) {
+  const i = q.recommend ? options.findIndex((o) => o.choice === q.options[q.recommend - 1]) : -1;
+  const old = i < 0 ? null : i + 1;
+  const given = input.recommend != null && input.recommend !== '';
+  const recommend = given ? input.recommend : old ?? undefined;
+  const stays = old != null && Number(recommend) === old;
+  if (q.recommend && !stays && !(given && input.because)) throw new Refusal(`Q${q.no} advised "${cut(q.options[q.recommend - 1] ?? '', 80)}", and the advice of the new wording is not for that option: say --recommend and --because anew; nothing is recorded`, ctx.retry('--recommend <n> --because "<why>"', { drop: ['recommend', 'because'] }));
+  return { recommend, because: input.because || (stays ? q.because ?? undefined : undefined) };
+}
 
 // the parts the call gives, with those of the old question in place of the ones it does not
 export function takenOver(ctx, q, input) {
   const asked = { ...q.asked, ...input.asked };
-  const options = input.options.length ? input.options : q.options.map((choice, i) => oldOption(q, choice, i));
+  const options = keptOptions(q, input.options);
   return {
     ...input,
+    ...keptAdvice(ctx, q, input, options),
     text: input.text || q.text,
     context: input.context || q.context || undefined,
     options,
-    recommend: input.recommend ?? q.recommend ?? undefined,
-    because: input.because || q.because || undefined,
     look: input.look.length || ctx.args.has('look') ? input.look : q.look,
     asked: Object.keys(asked).length ? asked : undefined,
   };
@@ -74,7 +90,7 @@ export function meanwhileKept(ctx, q, options) {
 }
 
 export function keptActs(q, options) {
-  return options.map((o, i) => (q.acts[i] && o.choice === q.options[i] ? q.acts[i] : null));
+  return options.map((o) => q.acts[oldAt(q, o.choice)] ?? null);
 }
 
 // the entry that ends the old question, written in the same act as the new one, which is the first of the act
@@ -82,7 +98,15 @@ export const endOf = (q) => (written) => ({ do: 'answer', question: q.id, rewrit
 
 export const stillWaiting = (ctx, q) => (now) => {
   const late = now.questions.get(q.id);
-  if (late?.answer && !(q.answer && unreadWords(late))) throw new Refusal(`Q${q.no} was answered while this was being written: "${cut(late.answer.text, 80)}"; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  if (late?.answer?.rewritten) throw new Refusal(`Q${q.no} was asked anew while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (!late || (!late.answer && now.withdrawnOf(late))) throw new Refusal(`Q${q.no} left the list while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (late.answer && !(q.answer && unreadWords(late))) throw new Refusal(`Q${q.no} was answered while this was being written: "${cut(late.answer.text, 80)}"; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (late.answer?.rewritten) throw new Refusal(`Q${q.no} was asked anew while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
 };
 
+
+// an answer or a withdrawal that another act of this computer came before is refused and not recorded beside it
+export const stillOpen = (ctx, q) => (now) => {
+  const late = now.questions.get(q.id);
+  if (late?.answer?.rewritten) throw askedAnew(ctx, late);
+  if (!late || late.answer || late.withdrawn) throw new Refusal(`Q${q.no} was ${late?.answer ? 'answered' : 'withdrawn'} while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+};

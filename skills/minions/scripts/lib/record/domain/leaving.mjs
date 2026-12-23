@@ -76,7 +76,8 @@ function questionLeaves(board, open, question, told) {
     }
     if (answer.take && !answer.taken && !answer.relayed) return null;
     if (['open', 'refused'].includes(answer.act) || question.asked?.permanent) return null;
-    if (told.has(question.id)) return [];
+    // words of his that no lead has read may still be read as a question back, so they stay while the rule made of them does
+    if (told.has(question.id)) return board.unreadWords(question) ? null : [];
   }
   const { cards, refs, tags, meets } = board.namedBy(question);
   const names = [...[...cards].map((id) => labelOf(board, id)), ...[...refs].map((ref) => `ref:${ref}`), ...[...tags].map((tag) => `tag:${tag}`)];
