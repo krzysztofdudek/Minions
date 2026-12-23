@@ -17,7 +17,7 @@ import { cmdMove } from './reqmove.mjs';
 
 const NONE = 'nothing is recorded';
 const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels', 'changed', 'difficulty', 'area'];
-const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
+const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'seen', 'parent', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
 // what a card that names criteria may hold besides its header: none of it is its own text
@@ -156,6 +156,7 @@ function cardFileText(b, c, held) {
     `stage: ${cardStage(b, c)}`,
     ...line('brings', brings),
     ...(brings.length && c.redTest ? [`test: ${c.redTest.test}`] : []),
+    ...(brings.length && c.seen ? [`seen: ${c.seen.replace(/\s+/g, ' ')}`] : []),
     ...line('parent', heldAbove(b, c, held).map((x) => x.no)),
     ...linkLines(b, c, held),
     ...breaksLine(b, c, held),
@@ -419,7 +420,7 @@ function parseFile(name, text, card = false) {
   }
   return {
     errors: errs, name, no, tests, breaks, travels: head.travels || null, changed: !!head.changed, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
-    class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, ...links,
+    class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, seen: head.seen || null, ...links,
     title: head.title ?? '', parents, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
   };
