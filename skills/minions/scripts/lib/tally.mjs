@@ -6,7 +6,7 @@ export function newTally() {
     workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false,
     conflicts: 0, conflicted: new Set(), said: null, criteria: new Map(), wording: new Map(), readAgain: [], ruled: null,
     stuckSaid: new Set(), askedStuck: new Map(),
-    rounds: new Set(), verdict: null, lastTo: undefined, probed: null, approvedTwins: new Set(), greens: new Map(),
+    rounds: new Set(), verdict: null, lastTo: undefined, probed: null, carried: null, mends: [], approvedTwins: new Set(), greens: new Map(),
   };
 }
 
@@ -89,16 +89,24 @@ function keepFail(b, batch, e, freeKinds) {
   came(t, f, freeKinds);
 }
 
-// the tip a batch that passed its probes stood on after a verdict: the first report not sent back by a probe on the batch, or the mark before it
-function probedByReport(t, tip) {
-  if (!t.probed || t.probed.done) return;
-  if (t.probed.held) t.probed.done = true;
-  else t.probed = { held: true, done: false, tip };
+// The tip on which what showed each finding of a verdict passed: that of the first report after it, or the mark before that report. While fresh, that report is the
+// batch's last, and a look at it that did not pass takes the tip away. unseen: the tip comes from a mark, where nothing was looked at.
+const NOT_PASSED = { held: false, fresh: false, unseen: false, tip: null };
+
+function probedByReport(t, tip, carries) {
+  if (!t.probed) return;
+  if (!t.probed.held) t.probed = { held: true, fresh: true, unseen: false, tip };
+  else if (carries && carries === t.probed.tip) t.probed = { held: true, fresh: t.probed.unseen, unseen: false, tip };
+  else t.probed = { ...t.probed, fresh: false, unseen: false };
 }
 
 function probedByMark(t, tip) {
-  if (!t.probed || t.probed.done) return;
-  t.probed = t.probed.held ? { ...t.probed, done: true } : { held: true, done: true, tip };
+  if (!t.probed) return;
+  t.probed = t.probed.held ? { ...t.probed, fresh: false } : { held: true, fresh: false, unseen: true, tip };
+}
+
+function notPassed(t) {
+  if (t.probed?.held && t.probed.fresh) t.probed = NOT_PASSED;
 }
 
 const KEEP = {
@@ -106,16 +114,19 @@ const KEEP = {
     const t = batch.tally;
     Object.assign(t, { said: null, criteria: new Map(), wording: new Map(), readAgain: [] });
     for (const [card, r] of Object.entries(e.cards ?? {})) if (r?.state === 'stuck') t.stuckSaid.add(card);
-    probedByReport(t, e.tip ?? null);
+    probedByReport(t, e.tip ?? null, e.carries ?? null);
+    if (e.carries && e.carries === (t.carried ?? t.verdict?.to)) t.carried = e.tip ?? null;
   },
   'batch.mark'(b, batch, e) {
     probedByMark(batch.tally, e.tip ?? null);
   },
   'batch.fail'(b, batch, e, freeKinds) {
     const f = batch.fails[batch.fails.length - 1];
-    const probed = batch.tally.probed;
-    if (probed?.held && !probed.done && f.kind === 'probe' && b.runs.get(f.run)?.where === 'batch') batch.tally.probed = { held: false, done: false, tip: null };
+    if ((f.kind === 'probe' && b.runs.get(f.run)?.where === 'batch') || e.unmended) notPassed(batch.tally);
     keepFail(b, batch, e, freeKinds);
+  },
+  'batch.unshown'(b, batch) {
+    notPassed(batch.tally);
   },
   'batch.takeover'(b, batch) {
     takenOver(batch.tally);
@@ -130,15 +141,18 @@ function keepVerdict(b, e, freeKinds) {
   const findings = r.verdict.findings.filter((f) => f.confirmed);
   if (e.verdict === 'approve') {
     t.rounds.delete(r.id);
+    t.mends = t.mends.map((x) => ({ ...x, judged: true }));
     for (const twin of batch.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []) t.approvedTwins.add(twinKey(twin));
   }
   if (!t.verdict || batch.reviews.indexOf(r.id) >= batch.reviews.indexOf(t.verdict.id)) {
     t.verdict = { id: r.id, no: r.no, n: r.n, to: r.to, verdict: { n: e.n, verdict: e.verdict, findings } };
-    t.probed = { held: false, done: false, tip: null };
+    t.probed = NOT_PASSED;
+    t.carried = null;
   }
   if (e.verdict === 'changes') {
     const f = batch.lastBack;
     f.v = { label: b.label(r.id), no: r.no, findings };
+    t.mends.push(...findings.map((finding) => ({ no: r.no, finding, judged: false })));
     t.said = f;
     came(t, f, freeKinds);
   }
@@ -172,7 +186,8 @@ export function keepTally(b, e, freeKinds) {
     const r = b.reviews.get(e.id);
     const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
     if (batch) {
-      batch.tally.rounds.add(r.id);
+      // a review of what came after a pass spends no round, whatever it says
+      if (!r.passed) batch.tally.rounds.add(r.id);
       batch.tally.lastTo = r.to;
     }
     return;

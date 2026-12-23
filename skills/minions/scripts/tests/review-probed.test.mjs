@@ -39,7 +39,7 @@ test('after a changes verdict whose findings all had probes, the fix lands on it
   const v2 = e.ok(['review', 'B1']);
   assert.match(v2, /^V2 open: batch B1 \(round 2 of 2\) · reviewer r2 · /m);
   const brief = e.ok(['brief', 'V2', '--code', codeOf(v2)]);
-  assert.match(brief, new RegExp(`^V1 asked for changes, every confirmed finding had a command that showed it, and the batch passed them at ${fixed.slice(0, 7)}; it came back and its worker committed again\\. Judge the commits since ${fixed.slice(0, 7)} in full: anything in them may block\\.$`, 'm'));
+  assert.match(brief, new RegExp(`^V1 asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at ${fixed.slice(0, 7)}; it came back and its worker committed again\\. Judge the commits since ${fixed.slice(0, 7)} in full: anything in them may block\\.$`, 'm'));
   assert.doesNotMatch(brief, /Judge only whether each open finding is resolved/);
   const opened = e.events().filter((x) => x.do === 'review.open')[1];
   assert.equal(opened.to, merged);

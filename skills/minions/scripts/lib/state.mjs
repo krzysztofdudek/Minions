@@ -710,11 +710,23 @@ export class Board {
     return b.tally.verdict;
   }
 
+  // the command that shows a finding, or the twin that stands in its place now
+  standingProbe(id) {
+    let p = id ? this.probes.get(id) : null;
+    while (p?.retired?.twin) p = this.probes.get(p.retired.twin);
+    return p && !p.retired ? p : null;
+  }
+
+  // a finding shown by a named result or a command tells by itself when it is mended; one that is only described needs another round
+  showsItself(f) {
+    return !!f.shown || !!this.standingProbe(f.probe);
+  }
+
   passedAt(b) {
     const v = this.lastVerdict(b);
     if (!v) return null;
-    if (v.verdict.verdict === 'approve') return { review: v, tip: v.to ?? null };
-    if (!v.verdict.findings.every((f) => f.probe)) return null;
+    if (v.verdict.verdict === 'approve') return { review: v, tip: b.tally.carried ?? v.to ?? null };
+    if (!v.verdict.findings.every((f) => this.showsItself(f))) return null;
     return { review: v, tip: b.tally.probed?.tip ?? null, probes: true };
   }
 
@@ -811,7 +823,7 @@ export class Board {
       if (!inScope) continue;
       const about = r.verdict.findings.filter((f) => f.confirmed && f.about === card.id);
       let blocked = about.length > 0;
-      if (blocked && r.kind === 'batch' && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe)) blocked = false;
+      if (blocked && r.kind === 'batch' && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe || f.shown)) blocked = false;
       if (blocked && r.kind === 'debt' && about.every((f) => f.card && this.cards.get(f.card) && this.isDone(this.cards.get(f.card)))) blocked = false;
       out.push({ review: r, blocked });
     }
@@ -4239,6 +4251,10 @@ const HANDLERS = {
         c.stuck = null;
       }
     }
+  },
+  'batch.unshown'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) touch(batch, e);
   },
   'batch.mark'(b, e) {
     const batch = b.batches.get(e.batch);
