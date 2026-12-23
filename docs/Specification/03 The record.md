@@ -216,3 +216,199 @@ An answer given on a page outside the tool can stand with a signature that the p
 - **A name or the id of a key that stands twice** among the keys handed over is `unreadable`, also one id under two people: nobody can tell which one is meant.
 - **What it does not know:** the time, the network, the files, and which keys count. For an answer it is handed the keys that do. For a new key and for the digits it is handed the whole list, ended entries included, since in a shorter one it cannot see that an id is taken; whether the key that vouches counts is then asked by the caller first.
 - **What the command that writes `.minions/people.json` owes it.** There is no such command yet, and the checker sees no history, so this falls to the command. An entry that has ended is never overwritten and never taken out, or the key of a lost phone could come back. A new address is the same entry written again in its place, never a second one beside it. A first key changes its address only by new digits and never gets `vouched`.
+
+### 3.6 What a person is asked, what holds, and the board itself
+
+This is the form of the record that holds only what stands now. Only the tests can make such a board so far (13). Each thing is one file, and a file holds the fields below and no others.
+Things are named as a person names them: `12` a card, `Q12` a question, `D12` a rule, `C12` a change, `O12` a text. A field that has nothing to say is left out, except where the table says `null`.
+A field the tool's list does not name is kept under `more` and told to whoever writes the board; the tests take that as an error.
+
+**What ends leaves its file with a second write.** The first write holds the thing whole, with what ended it. The second one, on top of it and in the same move of the tip, takes the file away, and its line says what went and with what: `gone: Q12; D7 with 5 tag:web`. The last text of the file stays in the history.
+
+- **A question** goes once its answer was taken and carried out and a rule says it. When the answer made no rule, it goes when nothing it was asked about is open any more. One that was withdrawn goes at once. An answer whose act is still open or was refused stays, and so does one to a question marked `permanent`.
+- **A rule** goes when it is ended or replaced, when its day, its tag or its card is over, and when it reaches only cards and the last of them has ended. A rule that waits as a part of a change stays.
+- **A text that goes out** goes once it went out or was turned down. One of a matter stands with that matter.
+- **Coming back:** when a card, a tag, a reference or a change named in that line is open again, what went with it is put back as it was, before the act that opened it is applied.
+
+**The start of every thing**, first in its file:
+
+| Field | What it holds |
+|---|---|
+| `id` | its id, which never changes |
+| `no` | its number |
+| `first` | the number it was filed with, when that is another one |
+| `n` | which act of the board made it |
+| `at` | when; a question says it as `waits.since` and a rule as `said.at` |
+| `by` | who recorded it |
+| `words` | the words it was recorded with; a rule says them in `said` |
+| `via` | who passed the words on |
+| `alias` | the label it had before it got a number |
+| `dup` | that another thing has the same number |
+| `numbered` | when it got its number, for one that waited for it |
+
+**A question**, `questions/<hundred>/<number>.json`:
+
+| Field | What it holds |
+|---|---|
+| `waits.kind` | `question` |
+| `waits.since` | since when it waits |
+| `waits.asks` | the title of the lead's thread at the moment of asking; `null` when no thread led the board. It is the same on every computer |
+| `waits.for` | the person it waits for; `null` until a board has several |
+| `waits.instead` | the question it was asked anew from |
+| `waits.asked` | what its asker wrote, while there is no answer. Beside `shown`, only what `shown` does not say |
+| `waits.shown` | everything the person was shown, from the answer on; the fields are those `owner --json` prints (7.3) |
+| `said.person` | who answered |
+| `said.at` | when they answered |
+| `said.print` | the print of what they were shown |
+| `said.pick` | the option they picked, counted from 1 |
+| `said.words` | their words |
+| `said.files` | the files they sent |
+| `said.signed` | the signature; `null` until a card writes it |
+| `said.read` | how a lead read the words; `null` until a card writes it |
+| `said.refused` | why the act of the option did not go through |
+| `said.taken` | when the lead was told |
+| `said.used` | when something that cannot be taken back was begun; `null` until a card writes it |
+| `said.done` | when it was carried out; `null` while an act is open or was refused, and for a question marked `permanent` |
+| `said.doubt` | what speaks against the signature; `null` until a card writes it |
+| `said.held_for` | what the answer waits for; `null` until a card writes it |
+| `answer.id` | the id of the answer |
+| `answer.n` | which act of the board it was |
+| `answer.at` | when it was recorded |
+| `answer.by` | who recorded it |
+| `answer.via` | who passed it on |
+| `answer.who` | who gave an answer from outside |
+| `answer.text` | the answer as the rule says it |
+| `answer.reach` | whom and what it holds for |
+| `answer.act` | what became of the act of the option: `done`, `refused`, `open` or `none` |
+| `answer.in_place` | that the options had an act that changes a thing in place, and none was picked |
+| `answer.take` | that the lead has to be told |
+| `answer.settled` | that somebody settled it by saying the change is fine |
+| `answer.elsewhere` | that it came with `say` |
+| `answer.rewritten` | the question that took its place |
+| `answer.points` | the question to the owner it was passed on to |
+| `answer.relayed` | the question whose answer this is |
+| `holds.cards` | the cards that wait for the answer |
+| `holds.refs` | the references that wait |
+| `holds.tags` | the tags whose cards wait |
+| `holds.card` | the one card it is about |
+| `holds.tick_of` | the tag whose tick it writes up |
+| `goes_on.how` | what happens meanwhile: `option`, `held` or `nothing` |
+| `goes_on.option` | the option the work goes on with |
+| `goes_on.text` | the text of that option |
+| `goes_on.words` | the owner's sentence that lets the work go on |
+| `joined` | the questions passed on to this one, each `question` and `same`, the option of this one that is what its work went on with |
+| `later` | until when it was put off, as below |
+| `to` | whom it asks, when that is not the owner: `lead` or `outside` |
+| `who` | the person outside |
+| `finished` | that everything it names was finished before it was asked |
+| `lead` | the call of a lead it answers |
+| `review` | the review whose finding it settles |
+| `about` | the batch or review a question of the engine is about |
+| `detail` | the cause, in agents' words |
+| `remark` | the remark on a pull request it answers |
+| `read` | the key a stranger's reading of it was made under |
+| `refused` | how many readings refused it before it was filed |
+| `unclear` | what a reading did not understand |
+| `withdrawn` | why, by whom and when it was withdrawn |
+
+The fields of `waits.asked`: `text`, `context`, `short`, `details`, `weight`, `stands`, `stands_short`, `meanwhile`, `without`, `permanent`, `by`, `options` (each `choice`, `leads`, `act`, `preview` and, on the recommended one, `recommended` with the reason), `look`, `scope`; `recommend` and `because` for a recommendation that names no option; and `parts`, beside `shown`, the names of the parts its asker wrote.
+
+**A rule**, `rules/<hundred>/<number>.json`:
+
+| Field | What it holds |
+|---|---|
+| `text` | the rule |
+| `reach` | whom and what it holds for, cards by their numbers |
+| `until` | the day, the tag or the card it ends with |
+| `said.person` | whose words are behind it, when the answer named a person |
+| `said.words` | the words |
+| `said.at` | when |
+| `said.answer` | the question it answers and the print that was answered, `["Q12", "1:9f2c…"]`; `null` when it answers none |
+| `replaces` | the rules it took the place of |
+| `over` | the rules it holds over |
+| `about` | the thing it was made about |
+| `overturns` | the rule it overturned |
+| `change` | the change it came with |
+| `pending` | that change, while it is not in force |
+| `accepts` | which filed cards it lets into work |
+| `boundary` | that it is a boundary |
+| `meets` | `card` when its scopes meet on one card |
+| `imported` | where a rule of another tool came from |
+| `inForceN` | the act that brought it into force with its change |
+| `quotes` | the lines of sources it quotes |
+| `ended` | what ended it, only in the write before it goes |
+
+**A text that goes out**, in `texts` of its matter, or in `duties/<hundred>/<number>.json` when it is owed to another system:
+
+| Field | What it holds |
+|---|---|
+| `text` | the text |
+| `cards` | the cards it is owed for |
+| `system` | the system it is owed to |
+| `moment` | the moment that owes it |
+| `ref` | the reference in that system |
+| `line` | the standing line it comes from |
+| `state` | `done` or `skipped` |
+| `closed` | who closed it, when and why |
+| `card` | its matter |
+| `place` | where it goes |
+| `to` | to whom |
+| `agreed` | the person's yes to exactly this text: `person`, `words`, `at`, `answer`, `by`, `n`; `null` without one |
+| `out` | when and where it went out; `null` while it has not |
+| `edited` | when it was last changed |
+| `waits` | that it waits for a person: `kind`, `since`, `asks`, `for` |
+
+**A tag**, `tags/<name>.json`:
+
+| Field | What it holds |
+|---|---|
+| `title` | its title |
+| `criteria` | its criteria |
+| `ticks` | which of them are ticked |
+| `state` | `open`, `parked` or `closed` |
+| `stateAt` | since when |
+| `why` | why it was put away or closed |
+| `parkedBy` | who put it away |
+| `declared` | that somebody made it on purpose |
+| `parent` | the tag above it |
+| `window` | the hours in which its cards may start |
+| `n` | which act of the board made it |
+| `at` | when |
+| `by` | who |
+| `words` | the words it was made with |
+
+**The board**, `board.json`:
+
+| Field | What it holds |
+|---|---|
+| `form` | the form of these files, 1. Another one is not read |
+| `key` | the key of the board, given at the start; it is in every print |
+| `start` | how it was started: `target`, `mode`, `commit`, `standing`, `n`, `at` |
+| `shared` | when it was shared: `n`, `at` |
+| `goal` | the goal |
+| `acts` | the number of the last act |
+| `at` | its moment |
+| `closed` | that the board was closed: `summary`, `n`, `at` |
+| `paused` | that its work is paused: `by`, `soft`, `n`, `at` |
+| `doorStart` | since when work has to stand under a requirement: `commit`, `n`, `at`, and `outsideOld`, how many places lay outside the tree then |
+| `last card` | the last number given to a card |
+| `last probe` | to a standing command |
+| `last rule` | to a rule |
+| `last question` | to a question |
+| `last text` | to a text that goes out |
+| `last pruning` | to a pruning |
+| `last change` | to a change |
+
+A last number holds also when what it was given to has gone, so no number is given twice.
+
+**The settings.** `settings.json` holds each setting of the board by its key, under `settings`, with `value`, `by`, `words`, `n`, `at` and `preset`. What says how one computer runs its agents and commands is that computer's own, lies in its own `settings.json` and is never sent: every key under `runner.`, `agents.`, `models.` and `budget.`, and `engine.tags`, `engine.gap`, `wip`, `credit.pause`, `agent.silent`, `lead.silent`, `shell`, `worktrees`, `dispatch.bring`, `probes.container`, `sift.cmd`, `sift.timeout`, `surface.cmd`, `remote.pause`, `remote.timeout`, `sync.timeout` and `log.days`. `intake`, `sync.push` and `sync.keep` do not exist in this form.
+
+**What waits and what was put off on a card, a change or a pruning** stands in the file of that thing:
+
+| Field | What it holds |
+|---|---|
+| `waits` | `kind`, `since`, `asks`, `for`, as on a question. What the person is shown is worked out from the thing itself |
+| `later` | until when a person put it off: `person`, `words`, `until`, `n`, `at`, `by`, `put` |
+| `later_merge` | the same of the pull request of a batch, on the card of it with the lowest number; `of` names the batch by facts |
+
+A put-off of a thing the board does not have stands in `later.json`.

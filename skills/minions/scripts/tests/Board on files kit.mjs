@@ -1,8 +1,10 @@
 // Whether two boards are one and the same: a board that was written down, read back and gone on from beside the board that went on without it.
+import path from 'node:path';
 import { Board, HANDLED, fold } from '../lib/state.mjs';
 import { actsOf } from './record.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
 import { goOnWaiting } from '../lib/kept-waits.mjs';
+import { gitStore } from '../lib/record/adapters/store/git.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { settled, standingAfter } from '../lib/record/use-cases/standing.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
@@ -154,6 +156,20 @@ export function goneOnFrom(events, cuts) {
   return [];
 }
 
+// what lies in the store of a trial board: { file: what it holds }, but for the lists, of its newest state, or of the state before its last write, and what its last writes say
+export function keptBy(e) {
+  const store = gitStore(path.join(e.dir, '.minions', 'record'));
+  const lines = store.lines(null);
+  const at = (tip) => Object.fromEntries([...store.read(tip).files].filter(([name]) => name.endsWith('.json')).map(([name, text]) => [name, JSON.parse(text)]));
+  return { files: at(), lines: lines.map((line) => line.act), first: () => at(lines.findLast((line) => !line.second).tip) };
+}
+
+// the files every machine gets after each of these acts, before what ended has gone from them
+export function settledAfterEach(acts) {
+  const board = fold([]);
+  return acts.map((one) => settled(taken(board, [one]), { unknown: throwing }).first.shared);
+}
+
 export const actsIn = (e) => structuredClone(actsOf(e.dir));
 export const boardOf = (acts) => fold(structuredClone(acts));
 export const afterEach = (acts) => acts.map((_, i) => i + 1);
@@ -203,6 +219,16 @@ export function amongOtherClones(events, roll) {
   ];
   const places = theirs.map(() => 1 + roll(events.length)).sort((a, b) => a - b);
   return events.flatMap((e, i) => [e, ...theirs.filter((_, j) => places[j] === i + 1)]).map((e, i) => ({ ...e, n: i + 1 }));
+}
+
+// The acts of a board with the lead told of each answer of his, soon or later, which the machine that delivers it writes and no command of a person does.
+export function heardByLead(events, roll) {
+  const line = [...events];
+  events.filter((x) => x.do === 'answer' && x.take).forEach((x, i) => {
+    const from = line.indexOf(x) + 1;
+    line.splice(from + roll(Math.min(8, line.length - from + 1)), 0, { do: 'answer.taken', id: `told.${i + 1}`, at: x.at, by: 'engine', question: x.question, answer: x.id, thread: 'told' });
+  });
+  return line.map((x, i) => ({ ...x, n: i + 1 }));
 }
 
 // a board put into a store of the record as one act, and the board that the store and this machine's own files give back
@@ -295,6 +321,40 @@ export function lookedAtInReview() {
     { by: 'r1', do: 'review.verdict', review: 'm.16', verdict: 'approve', findings: [], drift: [], entries: true },
     { by: 'lead', do: 'run', no: 1, check: 'fast', cmd: 'exit 0', repo: 'shop', where: 'batch', batch: 'm.5', commit: to, state: 'running', pid: 43, log: 'kept' },
   ].map((e, i) => ({ id: `m.${i + 1}`, n: i + 1, at, ...e }));
+}
+
+// A board that has something in every field a question, a rule, a text that goes out, a tag and the board itself may have, in no order that commands would make.
+export function withEveryField() {
+  const at = '2026-12-20T11:00:00Z';
+  const his = { by: 'owner', via: 'lead', words: 'yes' };
+  const text = { text: 'it is ready', place: 'the chat', to: 'alice' };
+  const more = [
+    { ...his, do: 'share', loop: 'shop' },
+    { by: 'lead', do: 'door.start', commit: 'd'.repeat(40) },
+    { ...his, do: 'duty', no: 1, card: 'm.4', ...text },
+    { by: 'lead', do: 'duty', no: 2, system: 'tracker', moment: 'done', ref: 'SHOP-1', text: 'SHOP-1 is done', line: 'm.19', cards: ['m.4'] },
+    { by: 'lead', do: 'duty.done', duty: 'm.22', note: 'told' },
+    { ...his, do: 'tag', tag: 'spring', title: 'Spring', criteria: [{ text: 'it is warm', by: 'see' }], parent: 'year', window: '09:00-17:00' },
+    { ...his, do: 'tag', tag: 'spring', state: 'parked', why: 'not now' },
+    { by: 'lead', do: 'question', no: 2, text: 'how wide?', to: 'lead', blocks: ['m.4'], options: [{ choice: 'wide', act: { do: 'accept', cards: ['m.4'] } }, { choice: 'narrow' }] },
+    { ...his, do: 'answer', question: 'm.26', text: 'as you like', said: { person: 'alice', at, print: '1:00' } },
+    { ...his, do: 'later', items: ['task:m.4', 'q:m.11'], until: { day: '2999-01-01' } },
+    { by: 'lead', do: 'pause' },
+    { by: 'lead', do: 'close', summary: 'done' },
+    { ...his, do: 'card.add', no: 4, title: 'pay the bill', plain: 'The bill is paid.', criteria: [], kind: 'task', for: 'owner', tags: [], after: [], caused_by: [], rank: 4 },
+  ].map((e, i) => ({ id: `m.${i + 19}`, n: i + 19, at, ...e }));
+  const board = taken(fold([]), [...lookedAtInReview(), ...more]);
+  const [question, answered] = [board.questions.get('m.11'), board.questions.get('m.26')];
+  const clone = { no: 7, first: 1, alias: 'garret-1', dup: true, numbered: { n: 30, at } };
+  Object.assign(question, clone, {
+    refs: ['SHOP-1'], tags: ['spring'], series: 'spring', to: 'outside', who: 'alice', finished: true, lead: 'm.8', review: 'm.16', about: 'm.5', detail: 'it is red', remark: { batch: 'm.5', url: 'https://example.ts.net/1' }, read: 'm.4',
+    refused: 1, unclear: ['wide'], withdrawn: { why: 'settled', by: 'lead', n: 30, at }, rewrites: 'm.26', passed: [{ id: 'm.26', same: 1 }], waits: 'option', meanwhile: 1, default: 'wide', allowed: 'go on',
+  });
+  Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done' });
+  Object.assign(question.answer, { settled: true });
+  Object.assign(board.decisions.get('m.10'), { ...clone, until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, meets: 'card', imported: 'R1', inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
+  Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at });
+  return writeBoard(board).shared;
 }
 
 // what another machine of the board has when it got the shared files and has done nothing itself

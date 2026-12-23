@@ -11,6 +11,7 @@ export const REASONS = {
   sync: 'it syncs, or has two clones of one board: nothing carries the new form to another clone yet',
   past: 'the command answers from the past entries of the board, which the new form does not hand out',
   gone: 'it asks for a question, a rule or a text after it has ended, and nothing reads the past of one thing back yet',
+  setting: 'it sets a setting that the new form does not have',
   asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',
   files: 'it writes or reads the event files, damages them or counts what lies in them',
   older: 'it reads a record of event files as an older tool left it: nothing turns one into the new form yet',
@@ -81,6 +82,9 @@ export const LIST = {
     'behaviour/withdraw-standing.test.mjs': {
       'a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed': 'gone',
     },
+    'board-kept.test.mjs': {
+      'init, bulk add, acceptance by each rule and intake, add --done': 'setting',
+    },
     'card-tick-question-withdrawn.test.mjs': {
       'a tick asked as a question about one card leaves the owner\'s list once he ticks each of the card\'s criteria of his by its number, and the refused answer promises no return': 'gone',
     },
@@ -90,6 +94,10 @@ export const LIST = {
     'decision-reach-kept.test.mjs': {
       'a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out': 'gone',
       'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'gone',
+    },
+    'gate-proof-kept.test.mjs': {
+      'requirements counts the cards worked with no requirement behind them': 'setting',
+      'the gate is ready with work landed with no requirement behind it on the board, and prints a line for it': 'setting',
     },
     'give-back.test.mjs': {
       'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
