@@ -87,7 +87,7 @@ test('add --window and edit --window record a window, none clears it, two equal 
   assert.equal(e.wrote(() => assert.match(e.run(['edit', String(trial), '--window', NIGHTS]).err, new RegExp(`card ${trial} has landed: no work on it starts any more, so it takes no window`))), false);
 }));
 
-test('a card with the window 23:00-07:00 is open at 23:00, at 23:30 and at 06:59, and shut at 07:00 and at 12:00, in the machine\'s local time', withEnv({ git: false }, (e) => {
+test('a card with the window 23:00-07:00 is open at 23:00, at 23:30 and at 06:59, and shut at 07:00 and at 12:00, in the machine\'s local time', withEnv({}, (e) => {
   const at = (h, m) => new Date(2026, 11, 14, h, m);
   for (const [h, m] of [[23, 0], [23, 30], [6, 59]]) assert.equal(windowOpen(NIGHTS, at(h, m)), true, `${h}:${m}`);
   for (const [h, m] of [[7, 0], [12, 0]]) assert.equal(windowOpen(NIGHTS, at(h, m)), false, `${h}:${m}`);
@@ -154,7 +154,7 @@ test('an agent already at work on a card is not stopped when its window shuts', 
   assert.equal(e.json(['show', 'B1']).state === 'reported' || e.json(['show', 'B1']).state === 'landed', true);
 }));
 
-test('a card with a window and a card without one, or two cards with different windows, never share a batch', withEnv({ git: false }, (e) => {
+test('a card with a window and a card without one, or two cards with different windows, never share a batch', withEnv({}, (e) => {
   e.board('g');
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'w']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'w']);
