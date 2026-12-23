@@ -31,7 +31,7 @@ test('the reviewer\'s brief holds the cards in scope with their criteria and pro
   assert.ok(checks.includes('Guarded already, not yours to check again: the check fast on every landing'));
   assert.ok(section(brief, 'Known already').some((l) => l.includes('the cart is kept for a month')));
 
-  assert.match(brief, /^1\. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy\./m);
+  assert.match(brief, /^1\. Repeat no run the tool recorded green on this commit, and start no check marked heavy\./m);
   assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it\. This batch holds a critical card: /m);
   assert.match(brief, /^ {3}Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look\. .* A blocking finding not shown so refuses the verdict\.$/m);
   assert.doesNotMatch(brief, /stands? guard|on guard|standing/);
