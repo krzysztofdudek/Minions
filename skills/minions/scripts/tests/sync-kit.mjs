@@ -108,11 +108,6 @@ export function sameBoard(...ms) {
     delete s.board.root;
     for (const c of s.columns.doing) delete c.secs;
     delete s.health.side_work;
-    // the requirement rule's two windows end at the instant each board was read, so they never match between two readings
-    for (const w of [s.health.rule_cost.now, s.health.rule_cost.before]) {
-      delete w.from;
-      delete w.to;
-    }
     return withoutWindowStarts(s);
   });
   for (const y of ys) assert.deepEqual(y, x);

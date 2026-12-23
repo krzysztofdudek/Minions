@@ -49,7 +49,6 @@ const matterOnBoard = (e, named = true) => {
     refused(e, ['add', 'a wrong footer', '--kind', 'defect', '--under', '3.1', ...NOTE], OUTSIDE);
     fs.writeFileSync(path.join(e.base, 'list.json'), JSON.stringify([{ title: 'first', plain: PLAIN, result: 'record' }, { title: 'second', plain: PLAIN, result: 'record', from: [3] }]));
     refused(e, ['add', '--file', path.join(e.base, 'list.json')], /card 2 of the list is a matter.* names requirement 3/);
-    refused(e, ['home', '6', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--from', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--related', '3'], OUTSIDE);
     refused(e, ['edit', '3', '--add-c', '[see] it prints in colour', '--with', '6'], /card 6 is a matter, work that does not change the product: a change of a requirement travels only with cards that build it/);
@@ -76,7 +75,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   for (const no of [5, 6]) {
     assert.match(e.ok(['show', String(no)]), /^place in the tree: none, it is a matter: work that does not change the product stands outside the tree$/m);
     assert.equal(card(e, no).home, null);
-    assert.match(e.ok(['home', String(no)]), new RegExp(`^card ${no}: none, it is a matter`, 'm'));
   }
   assert.doesNotMatch(e.ok(['requirements']), /a note of prices|call the supplier/);
   const dir = path.join(e.base, 'tree files');

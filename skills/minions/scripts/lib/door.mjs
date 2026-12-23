@@ -1,12 +1,9 @@
 import path from 'node:path';
-import { treeIndex } from './tree.mjs';
-import { unprovable } from './homes.mjs';
-import { changeAgreed, redOnTarget, byRank, isProposal, OWN_TESTS, partOn } from './state.mjs';
+import { treeIndex, unprovable } from './tree.mjs';
+import { changeAgreed, redOnTarget, byRank, OWN_TESTS, partOn } from './state.mjs';
 import { revParse } from './git.mjs';
-import { namedText } from './outcomes.mjs';
 import { NEXT } from './store.mjs';
-import { offersOf } from './sift.mjs';
-import { cut, plural, readJson, Refusal, UsageError } from './util.mjs';
+import { cut, readJson, Refusal, UsageError } from './util.mjs';
 
 // No task or idea enters work without an agreed requirement behind it. The door is read from the record each time, never stamped on a card.
 
@@ -229,21 +226,12 @@ function firstProvable(b) {
   return [...treeIndex(b).at.keys()].map((id) => b.cards.get(id)).sort((x, y) => Number(x.no) - Number(y.no)).find((r) => !unprovable(b, r)) ?? null;
 }
 
-function readPlace(b, card) {
-  const h = b.cards.get(card.id)?.home;
-  if (!h || h.hand) return null;
-  return h.req ? { req: b.cards.get(h.req)?.no ?? null } : { none: true };
-}
-
-// the decision model's offers, then the ways to mend: for a defect its three doors, for a task or an idea the three ways to put a requirement behind it
-export function mendLines(ctx, card, why, { offered = true } = {}) {
+// the ways to mend: for a defect its three doors, for a task or an idea the three ways to put a requirement behind it
+export function mendLines(ctx, card, why) {
   const b = ctx.board();
   const n = card.no;
-  const offers = offersOf(b, card);
-  const read = readPlace(b, card);
-  const near = read?.none ? '<requirement>' : offers?.[0]?.requirement ?? read?.req ?? why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
+  const near = why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
   const out = [];
-  if (offered && offers?.length) out.push(`offered by the decision model (not proof): ${offers.map((x) => `criterion ${x.criterion} of requirement ${x.requirement}${x.title ? ` (${cut(x.title, 50)})` : ''}`).join(', ')}`);
   if (why.kind === 'unagreed') {
     const ch = why.changes[0];
     out.push(`the owner's yes agrees the card and ${ch.what === 'new' ? `requirement ${b.cards.get(ch.on)?.no}, which it brings,` : `C${ch.no}`} at once: ${ctx.cmd(`accept ${n} --words "<his exact words>"`)}`);
@@ -264,7 +252,7 @@ export function mendLines(ctx, card, why, { offered = true } = {}) {
     return out;
   }
   out.push('three ways to mend it:');
-  out.push(`  1. put it under a requirement that already promises it: ${ctx.cmd(`home ${n} ${near}`)}`);
+  out.push(`  1. put it under a requirement that already promises it: ${ctx.cmd(`edit ${n} --from ${near}`)}`);
   out.push(`  2. bring the change to a requirement with it, which the same yes of the owner agrees: ${ctx.cmd(`edit ${near} --add-c "<criterion>" --with ${n}`)}`);
   out.push(`  3. bring a new requirement with it, which the same yes agrees: ${ctx.cmd(`add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with ${n}`)}`);
   return out;
@@ -281,7 +269,7 @@ export function traceLine(ctx) {
     const top = t.req ? b.cards.get(t.req) : null;
     const under = top ? ` under requirement ${top.no}` : '';
     const agree = top ? ctx.cmd('accept <requirement> --note "…"') : `his words accept it: ${ctx.cmd('accept <requirement> --words "<his exact words>"')}`;
-    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
+    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('edit <card> --from <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
   }
   return null;
 }
@@ -334,66 +322,5 @@ export function markDoorStart(ctx) {
   const branch = b.branchOf(b.product);
   const commit = dir && branch ? revParse(dir, `refs/heads/${branch}`) : null;
   ctx.append([{ do: 'door.start', commit: commit ?? undefined }]);
-  const nb = ctx.board();
-  const day = firstDay(nb);
-  return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are; ${firstDaySummary(day)}`;
-}
-
-// A requirement agreed before the rule is in force when the tool sees its proof as show reads it: every named test green on the target after the
-// moment its proof counts from, and no card cut from it open. Any other is listed for the lead, with why.
-function firstDayOf(b, r) {
-  const why = [];
-  const runs = r.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
-  if (!runs.length) why.push('no [run] criterion, so the tool sees no proof of it');
-  const { own } = b.requirementStateOf(r);
-  for (const { i } of runs) {
-    const named = b.namedTests(r, i);
-    if (!named) {
-      why.push(`criterion ${i + 1} names no test`);
-      continue;
-    }
-    const item = own.items[i];
-    if (item.ok) continue;
-    if (item.named.verdict === 'red' && item.named.run) why.push(`the tests of criterion ${i + 1} are red at the tip (R${item.named.run.no})`);
-    else why.push(namedText(item.named));
-  }
-  const open = b.ledTo(r).filter((c) => c.kind !== 'requirement' && c.accepted && c.mark !== 'dropped' && !isProposal(c) && !b.isDone(c) && b.column(c) !== 'parked');
-  if (open.length) why.push(`${open.length === 1 ? 'card' : 'cards'} ${open.map((c) => c.no).join(' ')} cut from it ${open.length === 1 ? 'is' : 'are'} open`);
-  return { inForce: !why.length, why };
-}
-
-// the requirements agreed before the rule took hold, each in force or listed for the lead, grouped by the branch right under the top
-export function firstDay(b) {
-  const start = b.doorStart;
-  if (!start) return null;
-  const idx = treeIndex(b);
-  const rows = [];
-  for (const r of b.cards.values()) {
-    if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length) continue;
-    if ((r.agreed?.n ?? r.accepted.n ?? 0) > start.n || b.prunedBy(r).length || b.column(r) === 'parked') continue;
-    const at = idx.at.get(r.id);
-    rows.push({ r, branch: at ? at.sub ?? at.top : null, ...firstDayOf(b, r) });
-  }
-  const branches = new Map();
-  for (const x of rows.filter((y) => !y.inForce)) {
-    const key = x.branch ?? '';
-    if (!branches.has(key)) branches.set(key, []);
-    branches.get(key).push(x);
-  }
-  const order = [...branches.entries()].map(([key, list]) => ({ branch: key ? b.cards.get(key) : null, rows: list.sort((x, y) => byRank(x.r, y.r)) }))
-    .sort((x, y) => (x.branch ? Number(x.branch.no) : Infinity) - (y.branch ? Number(y.branch.no) : Infinity));
-  return { start, inForce: rows.filter((x) => x.inForce), listed: order, count: rows.filter((x) => !x.inForce).length };
-}
-
-function firstDaySummary(day) {
-  if (!day) return 'the rule has not started on this board';
-  return `${plural(day.inForce.length, 'requirement')} agreed before ${day.inForce.length === 1 ? 'it is' : 'it are'} in force, with every named test green at the tip and no open card; ${plural(day.count, 'other')} ${day.count === 1 ? 'is' : 'are'} listed for the lead${day.listed.length ? `, ${plural(day.listed.length, 'branch', 'branches')}, one at a time` : ''}`;
-}
-
-export function firstDayText(b, r) {
-  if (!b.doorStart || r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length) return null;
-  if ((r.agreed?.n ?? r.accepted.n ?? 0) > b.doorStart.n) return null;
-  const x = firstDayOf(b, r);
-  return x.inForce ? 'agreed before the rule took hold, and in force: every named test green at the tip, no open card'
-    : `agreed before the rule took hold, and listed for the lead: ${x.why.join('; ')}`;
+  return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are`;
 }

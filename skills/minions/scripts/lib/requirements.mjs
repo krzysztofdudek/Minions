@@ -1,7 +1,6 @@
 import { NEXT } from './store.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
-import { criterionText } from './input.mjs';
 import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
@@ -11,7 +10,7 @@ import { proposalSay } from './foryou.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { firstDay, doorOn, workedUnbacked, isMatter, MATTER_PLACE } from './door.mjs';
+import { doorOn, workedUnbacked, isMatter, MATTER_PLACE } from './door.mjs';
 import { cutForm } from './bring.mjs';
 import { notMetText, itemsText } from './outcomes.mjs';
 
@@ -322,8 +321,6 @@ export function cmdRequirements(ctx) {
   if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   if (ctx.args.bool('unreasoned')) return unreasonedList(ctx);
-  if (ctx.args.bool('first-day')) return firstDayList(ctx);
-  if (ctx.args.bool('demote')) return demote(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -344,31 +341,24 @@ export function cmdRequirements(ctx) {
   const holds = (tag) => [...b.tagSubtree(tag)].some((t) => directly(t).length || prunesOn(`tag:${t}`).length);
   const tagNode = (tag) => ({ tag, prunings: prunesOn(`tag:${tag}`).map((p) => pruningJson(b, p)), children: [...b.tagChildren(tag).filter(holds).map(tagNode), ...directly(tag).map(cardNode)] });
   let roots;
-  let own = null;
   if (!raw) {
     const tops = sortTags(b.seriesTags().filter((t) => !b.tagParent(t) && holds(t)));
     roots = [...tops.map(tagNode), ...reqs.filter((r) => !b.requirementParent(r)).map(cardNode)];
-    own = [...b.cards.values()].filter((c) => live(c) && c.kind !== 'requirement' && !isMatter(c) && b.boundaryOf(c).own).length;
   } else {
     const p = parseLabel(raw);
     if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
       const c = ctx.resolve(raw, ['card']);
       if (isMatter(c)) {
-        if (ctx.json) return { card: c.no, own: false, matter: true, under: [] };
+        if (ctx.json) return { card: c.no, matter: true, under: [] };
         ctx.out(`card ${c.no}: ${MATTER_PLACE}`);
         return;
       }
-      const bound = b.boundaryOf(c);
-      if (bound.own) {
-        const json = { card: c.no, own: true, stage: b.requirementStage(c), pruned: b.prunedBy(c).map((x) => `X${x.no}`), criteria: c.criteria.map((x) => criterionText(x)) };
-        if (ctx.json) return json;
-        ctx.out(`card ${c.no} came from no requirement: it is its own requirement (${stageText(b, c)}), and its criteria are its boundary${c.criteria.length ? ':' : '; it has none yet'}`);
-        c.criteria.forEach((x, i) => ctx.out(`  ${i + 1}. ${criterionText(x)}`));
-        return;
-      }
       if (c.kind !== 'requirement') {
-        if (ctx.json) return { card: c.no, own: false, under: bound.requirements.map((r) => r.no) };
-        ctx.out(`card ${c.no} hangs under ${bound.requirements.map((r) => `requirement ${r.no} (${cut(r.title, 60)})`).join(', ')}: ${ctx.m} requirements ${bound.requirements[0].no}`);
+        const bound = b.boundaryOf(c);
+        const under = bound.own ? [] : bound.requirements.map((r) => r.no);
+        if (ctx.json) return { card: c.no, under };
+        ctx.out(bound.own ? `card ${c.no} names no requirement: ${ctx.m} requirements prints the tree`
+          : `card ${c.no} hangs under ${bound.requirements.map((r) => `requirement ${r.no} (${cut(r.title, 60)})`).join(', ')}: ${ctx.m} requirements ${under[0]}`);
         return;
       }
       roots = [cardNode(c)];
@@ -381,7 +371,7 @@ export function cmdRequirements(ctx) {
   const agreed = raw ? null : agreedCounts(b);
   const unbacked = raw || !doorOn(b) ? null : workedUnbacked(b);
   const waiting = waitingByBranch(b, underArg(ctx, b).under);
-  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}), waiting: waitingJson(waiting) };
+  if (ctx.json) return { tree: roots, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}), waiting: waitingJson(waiting) };
   const lines = [];
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
@@ -392,7 +382,6 @@ export function cmdRequirements(ctx) {
   };
   roots.forEach((n) => walk(n, 0));
   if (!lines.length) lines.push('no requirements and no prunings on the board');
-  if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
   if (unbacked) lines.push(`worked with no requirement behind them: ${plural(unbacked.length, 'card')}${unbacked.length ? ` (${cut(unbacked.map((c) => c.no).join(' '), 200)})` : ''}`);
   lines.push(...waitingLines(ctx, waiting));
@@ -445,32 +434,6 @@ export function waitingLines(ctx, groups) {
   return out;
 }
 
-// Takes back every agreement of a requirement that carried no owner's words: each stays where it hangs, with its children, tests and cards, as proposed.
-function demote(ctx) {
-  const b = ctx.board();
-  const { under, where } = underArg(ctx, b);
-  ctx.requireConsole('turning requirements agreed without the owner\'s words back to proposed');
-  const turned = [...b.cards.values()]
-    .filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && c.accepted && !ownersYes(c) && ['agreed', 'delivered', 'stale'].includes(b.requirementStage(c)) && under(c))
-    .sort((x, y) => Number(x.no) - Number(y.no));
-  if (!turned.length) {
-    if (ctx.json) return { turned: [], waiting: waitingJson(waitingByBranch(b, under)) };
-    ctx.out(`every agreed requirement${where} carries the owner's words; nothing is recorded`);
-    return;
-  }
-  const was = new Map(turned.map((r) => [r.id, { stage: b.requirementStage(r), by: r.accepted.by, rule: r.accepted.rule }]));
-  ctx.append([{ do: 'card.demote', cards: turned.map((r) => r.id) }]);
-  const nb = ctx.board();
-  const waiting = waitingByBranch(nb, under);
-  if (ctx.json) return { turned: turned.map((r) => ({ card: r.no, title: r.title, was: was.get(r.id).stage, agreed_by: was.get(r.id).by })), waiting: waitingJson(waiting) };
-  ctx.out(`turned to proposed${where}: ${plural(turned.length, 'requirement')} agreed without the owner's words; each keeps its place, children, tests and cards`);
-  for (const r of turned) {
-    const w = was.get(r.id);
-    ctx.out(`${r.no} · ${cut(r.title, 80)} · was ${w.stage}, agreed by ${w.by}${w.rule === 'session' ? ' (the session)' : ''} · under ${hangsText(nb, nb.cards.get(r.id))}`);
-  }
-  waitingLines(ctx, waiting).forEach((l) => ctx.out(l));
-}
-
 // an agreement the owner's own words gave: his accept, or his yes on the change that brought it
 export function ownersYes(c) {
   return c.accepted?.by === 'owner' && !c.accepted.told;
@@ -512,7 +475,7 @@ function testsWords(d) {
   return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
 }
 
-// What is agreed and not delivered: the requirements the session proposes cards for. A card that is its own requirement is work already, so it is not listed.
+// What is agreed and not delivered: the requirements the session proposes cards for. A card is work already, so none is listed.
 function underArg(ctx, b) {
   const raw = ctx.args.pos[0];
   let under = () => true;
@@ -558,26 +521,6 @@ function undelivered(ctx) {
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
   ctx.out(`the session proposes the cards for what is missing (${ctx.m} ${cutForm(b)} …), and a card starts on the owner's word`);
-}
-
-// The requirements agreed before the rule that work stands under a requirement took hold: those the tool saw proven are in force, the others wait for the lead,
-// who goes through them a branch at a time; the branch named, or the first one, is shown whole.
-function firstDayList(ctx) {
-  const b = ctx.board();
-  const day = firstDay(b);
-  if (!day) throw new Refusal('the rule that work stands under a requirement has not started on this board: it starts with the engine\'s first round under it', ctx.cmd('engine on --words "…"'));
-  const { under, where } = underArg(ctx, b);
-  const branches = day.listed.map((x) => ({ ...x, rows: x.rows.filter((y) => under(y.r)) })).filter((x) => x.rows.length);
-  const row = (y) => ({ card: y.r.no, title: y.r.title, why: y.why });
-  if (ctx.json) return { since: { at: day.start.at, commit: day.start.commit }, in_force: day.inForce.filter((y) => under(y.r)).map((y) => y.r.no), listed: branches.map((x) => ({ branch: x.branch?.no ?? null, title: x.branch?.title ?? null, requirements: x.rows.map(row) })) };
-  const count = branches.reduce((n, x) => n + x.rows.length, 0);
-  ctx.out(`agreed before the rule took hold on ${String(day.start.at).slice(0, 10)}${where}: ${plural(day.inForce.filter((y) => under(y.r)).length, 'requirement')} in force, ${plural(count, 'other')} for the lead${branches.length ? ` in ${plural(branches.length, 'branch', 'branches')}` : ''}; the owner is asked nothing`);
-  if (!branches.length) return;
-  const [first, ...rest] = branches;
-  ctx.out(`${first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 60)})` : 'outside the tree'}: ${plural(first.rows.length, 'requirement')}`);
-  for (const y of first.rows) ctx.out(`${y.r.no} · ${cut(y.r.title, 80)} · ${y.why.join('; ')}`);
-  if (rest.length) ctx.out(`then: ${rest.slice(0, 12).map((x) => `${x.branch ? x.branch.no : 'outside the tree'} (${x.rows.length})`).join(' · ')}${rest.length > 12 ? ' …' : ''}`);
-  ctx.out(`for each, the product does it (name its tests: ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>), or the work is cut (${ctx.m} ${cutForm(b)} …)`);
 }
 
 // Agreed with nothing behind the yes in the record: no source line, no sentence of his and no question he answered. The lead writes each reason from the record of
