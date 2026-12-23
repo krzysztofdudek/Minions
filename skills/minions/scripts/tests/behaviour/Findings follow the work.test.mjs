@@ -19,7 +19,7 @@ for (const [by, name] of [
     assert.match(handIn(x, [x.second]), /^B1 reported: ready to land/m);
     const other = reported(e, 'cart');
     assert.match(verdict(other).said, /^V2 approve: B2/m);
-    commitFile(e.dir, 'main.txt', 'open\n', 'main opens the page');
+    commitFile(e.dir, 'main.txt', 'together open\n', 'main opens the page of the branch');
     const before = main(e);
     const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
     ctx.root = e.dir;

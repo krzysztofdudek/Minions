@@ -8,8 +8,9 @@ const words = ['--words', 'yes'];
 const PLAIN = 'The owner sends a page that is not safe.';
 const TEST = 'the page is safe';
 
-// how the page stands in the folder it is looked at: main says it over the branch, so a row can change it between the report and the landing
-const HOW = "import fs from 'node:fs';\nconst read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\\n')[0] : null);\nconst how = read('main.txt') ?? read('page.txt') ?? read('pages/page.txt');\n";
+// how the page stands in the folder it is looked at: main says it over the branch, so a row can change it between the report and the landing;
+// "together open" on main says it only where a page of the branch is there too, so main by itself fails nothing
+const HOW = "import fs from 'node:fs';\nconst read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\\n')[0] : null);\nconst page = read('page.txt') ?? read('pages/page.txt');\nconst said = read('main.txt');\nconst how = said?.startsWith('together ') ? page && said.slice(9) : said ?? page;\n";
 const EXITS = 'process.exitCode = { closed: 0, open: 1, blind: 2, cut: 124 }[how] ?? 0;\n';
 const COMMAND = inlineScript(`${HOW}${EXITS}`);
 
