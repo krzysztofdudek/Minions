@@ -101,7 +101,7 @@ test('GitHub CI: the ready script answers passed, red with the jobs and tests th
   assert.deepEqual(JSON.parse(ci('unlisted').out), { state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
   assert.deepEqual(JSON.parse(ci('unlisted', '2020-01-01T00:00:00.000Z').out), { state: 'not answering', ended: true });
   const cancelled = JSON.parse(ci('cancelled').out);
-  assert.deepEqual([cancelled.state, cancelled.ended, cancelled.said], ['not answering', true, 'cancelled']);
+  assert.deepEqual([cancelled.state, cancelled.ended, cancelled.said], ['not answering', true, 'not run: lint, cancelled']);
   const down = ci('down');
   assert.equal(down.code, 1);
   assert.equal(down.err, 'gh run list ended with an error: HTTP 502: Bad Gateway');
