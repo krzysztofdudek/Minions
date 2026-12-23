@@ -26,6 +26,6 @@ test('a finding whose command a done card holds already stands whole on its own 
   e.ok(['verdict', label, '--code', codeOf(sent)]);
 
   const probes = e.json(['list', 'probes']).probes.filter((x) => x.cmd === 'test -f safe.txt');
-  assert.deepEqual(probes.map((x) => x.cards), [[otherCard], [loginCard]]);
-  assert.equal(probes[0].label, probe);
+  assert.deepEqual(probes.map((x) => x.cards), [[loginCard]]);
+  assert.notEqual(probes[0].label, probe);
 }));

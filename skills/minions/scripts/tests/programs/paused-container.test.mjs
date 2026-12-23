@@ -179,7 +179,7 @@ function brokenScene(e) {
   const probe = out.match(/\b(P\d+) registered/)[1];
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "broken" }\n', 'dev container');
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_OPTIONS: `--require ${hide}` });
-  const tool = (args, { cwd = e.dir } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env });
+  const tool = (args, { cwd = e.dir, input } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env, input });
   const d = tool(['dispatch', String(no)]);
   const wt = text(d).match(/^B\d+ open: .* · (.+)$/m)?.[1];
   assert.ok(wt, text(d));

@@ -147,5 +147,6 @@ test('no command yields a standing probe: a probe of a done card is run by no ga
   assert.doesNotMatch(reasonsOf(gate.all), /probe/);
   assert.equal(probeRuns(), runs, 'neither the landing nor the gate ran the probe');
   assert.equal(e.json(['show', String(footer)]).column, 'done');
-  assert.match(e.ok(['probe', 'retire', 'P1', '--why', 'it guards nothing now']), /^P1 retired/m);
+  assert.match(e.ok(['show', 'P1']), /the defect was shown by a command and is mended/);
+  assert.match(e.run(['probe', 'retire', 'P1', '--why', 'it guards nothing now']).all, /P1 is retired already/);
 }));
