@@ -520,7 +520,7 @@ function orderLines(ctx, b, ch) {
 
 // what a change in force did: one requirement reads its text, or each of its parts holds
 export function forceText(b, ch) {
-  const parts = changeParts(ch);
+  const parts = changeParts(b.wholeOf(ch));
   if (parts.length === 1) return `requirement ${b.cards.get(ch.on)?.no} reads its text`;
   return `all ${parts.length} of its parts hold: ${parts.map((p) => partText(b, p)).join('; ')}`;
 }

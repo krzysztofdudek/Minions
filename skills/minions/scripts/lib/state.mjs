@@ -397,10 +397,12 @@ export class Board {
     return ent ? label(ent.kind_, ent.no) : String(x);
   }
 
-  // the thing somebody names: of one that ended the board has only its line, and whoever asks for it by its number gets the whole of it
+  // the thing somebody names: of one that ended the board has only its line, and whoever asks for it by its number gets the whole of it,
+  // and of a batch or a review the whole of the cards it holds
   wholeOf(thing) {
     if (!thing || !this.past) return thing;
-    if (thing.over) makeWhole(this, thing);
+    const held = { card: () => [thing], change: () => [thing], batch: () => this.cardsOf(thing.cards), review: () => this.cardsOf(this.reviewScope(thing)) }[thing.kind_]?.() ?? [];
+    for (const one of held) if (one.over) makeWhole(this, one);
     // of a proposal that a pruning closed the proposal itself says what it was
     for (const knock of thing.kind_ === 'pruning' ? thing.knocks : []) {
       const card = this.cards.get(knock.card);
@@ -1478,10 +1480,12 @@ export class Board {
 
   requirementStateOf(card) {
     const cut = this.cutOf(card);
+    const servedHere = (c) => (c.brings ?? []).filter((x) => x.ref === card.id).flatMap((x) => x.points.map((p) => p.c));
     // whether it is met does not hang on how far its cards are, so that is worked out only for who asks
     const far = {
       done: () => cut.filter((c) => this.isDone(c)),
-      seen: () => cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run'))),
+      // of a card that ended the board knows which of these criteria it served, and each is proven or not as the requirement stands
+      seen: () => cut.filter((c) => (c.over ? servedHere(c).some((k) => card.criteria.some((x, i) => x.by === 'run' && x.text === k.text && own.items[i]?.ok)) : this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')))),
     };
     const changed = changedSinceAgreed(card);
     const own = this.ownProof(card);

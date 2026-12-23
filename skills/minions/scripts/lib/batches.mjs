@@ -2114,6 +2114,7 @@ function forceLines(b, batch) {
   for (const id of b.travelling) {
     const ch = b.changes.get(id);
     if (!ch || ch.dropped || !ch.cards.some((c) => batch.active.includes(c))) continue;
+    b.wholeOf(ch);
     const req = b.cards.get(ch.on);
     if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: ${forceText(b, ch)}, and it is proven as a requirement is delivered`, ...rewriteLines(b, ch, 'force'));
     else if (!ch.inForce) {

@@ -78,6 +78,9 @@ export const LIST = {
     'behaviour/Board on files.test.mjs': {
       'a long record cut anywhere, written down and gone on from gives the board that was never written down': 'files',
     },
+    'behaviour/Work of one machine.test.mjs': {
+      'a board planted with thousands of acts is looked at through the acts its commands made and the things those name, and a fault in one of them is found': 'files',
+    },
     'behaviour/say.test.mjs': {
       'say ends in one line of JSON also when the record cannot be written, with nothing recorded': 'files',
     },
