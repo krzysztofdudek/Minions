@@ -21,7 +21,7 @@ function quoted(quote, texts) {
 
 function cardFrom(b, value) {
   const p = parseLabel(String(value ?? ''));
-  return p?.kind === 'card' ? b.findLabel(p) : null;
+  return p?.kind === 'card' ? b.wholeOf(b.findLabel(p)) : null;
 }
 
 // returns { breaks }, { argues } or { beyond: true }, or { problem } that names what to add

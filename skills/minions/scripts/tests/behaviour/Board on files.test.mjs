@@ -166,14 +166,15 @@ test('a part of the board that the list of kinds does not name is an error at th
 
 test('a value that JSON would lose is refused with its place, and one that only looks like a sign of the spelling comes back as it was', small((e) => {
   const board = boardOf(actsIn(e));
-  const [card] = board.cards.values();
-  card.odd = { '~': ['same', 'cards'], none: undefined, minus: -0, '': [undefined, null], list: new Map([[1, 'number'], ['1', 'text'], [null, new Set([1, '1'])]]) };
+  const source = { ref: 'the brief', copies: [] };
+  board.sources.set(source.ref, source);
+  source.odd = { '~': ['same', 'cards'], none: undefined, minus: -0, '': [undefined, null], list: new Map([[1, 'number'], ['1', 'text'], [null, new Set([1, '1'])]]) };
   assert.deepEqual(differences(writtenAndRead(board), board).found, []);
   for (const [lost, name] of [[NaN, 'NaN'], [() => {}, 'a function'], [new Date(0), 'a Date that is no plain value'], [new Set([{}]), 'a set of something else than texts and numbers'], [new Map([[{}, 1]]), 'a map with a key that is no text and no number']]) {
-    card.odd = { deep: [lost] };
-    assert.throws(() => writeBoard(board), { message: `the board cannot be written: cards > ${card.id} > odd > deep > 0 holds ${name}` });
+    source.odd = { deep: [lost] };
+    assert.throws(() => writeBoard(board), { message: `the board cannot be written: sources > ${source.ref} > odd > deep > 0 holds ${name}` });
   }
-  delete card.odd;
-  card['~'] = ['set'];
-  assert.throws(() => writeBoard(board), { message: `the board cannot be written: cards > ${card.id} holds a field named ~, which is the sign of the spelling` });
+  delete source.odd;
+  source['~'] = ['set'];
+  assert.throws(() => writeBoard(board), { message: `the board cannot be written: sources > ${source.ref} holds a field named ~, which is the sign of the spelling` });
 }));

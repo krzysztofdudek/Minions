@@ -6,16 +6,19 @@
 //   later         until when a person put it off; later_merge: the same of the pull request of the batch in which the card has the lowest number
 //   texts         on a matter: each text that goes out from it (texts.mjs)
 import { MERGE, cardOfMerge, laterMeant, laterText, mergeMeant } from './put-offs.mjs';
-import { filesOf, plain } from './shapes.mjs';
+import { plain } from './shapes.mjs';
 
-export const BESIDE_A_CARD = ['waits', 'later', 'later_merge', 'texts'];
-export const BESIDE = ['waits', 'later'];
-
-// part: whose things have the files. pairsOf(value, board) -> [id, what the field says]; hear(id, held, board) puts it back on the board
-export const besideThe = (part, name, pairsOf, hear, empty) => ({
-  write({ file }, value, { spell }, { board }) {
-    const names = filesOf(file, board[part]);
-    return pairsOf(value, board).filter(([id]) => names.has(id)).map(([id, held]) => [names.get(id), name, spell(plain(held), [part, id, name])]);
+// part: whose things have the files, and shape, which writes and reads these. pairsOf(value, board) -> [id, what the field says]; hear(id, held, board) puts it back
+// on the board. What stands beside a thing that has ended went with its file, and is in the last one it had
+export const besideThe = (part, shape, name, pairsOf, hear, empty) => ({
+  write(kind, value, { spell }, { board, homes, wholes }) {
+    const pieces = [];
+    for (const [id, held] of pairsOf(value, board)) {
+      const home = homes.get(id);
+      if (home?.part !== part || (home.ends && !wholes)) continue;
+      (home.ends ? wholes : pieces).push([home.file, name, spell(plain(held), [part, id, name])]);
+    }
+    return pieces;
   },
   read(kind, files, { value, after }) {
     const held = [...files.values()].filter((one) => Object.hasOwn(one, name)).map((one) => [one.id, value(one[name])]);
@@ -23,19 +26,20 @@ export const besideThe = (part, name, pairsOf, hear, empty) => ({
     return empty?.();
   },
   folder: true,
+  ...(shape.takes ? { takes: (file) => shape.takes(file) && !file.endsWith('.jsonl') } : {}),
 });
 
-export const WAITS = (part) => besideThe(part, 'waits', (waits) => [...waits].map(([id, { kind, since, asks }]) => [id, { kind, since, asks, for: null }]), (id, { kind, since, asks }, board) => board.waits.set(id, { kind, since, asks }));
+export const WAITS = (part, shape) => besideThe(part, shape, 'waits', (waits) => [...waits].map(([id, { kind, since, asks }]) => [id, { kind, since, asks, for: null }]), (id, { kind, since, asks }, board) => board.waits.set(id, { kind, since, asks }));
 
 const PREFIX = { cards: 'task', changes: 'change', prunings: 'pruning' };
-export const LATER = (part) => besideThe(
-  part, 'later',
+export const LATER = (part, shape) => besideThe(
+  part, shape, 'later',
   (laters, board) => [...laters].filter(([key]) => key.startsWith(`${PREFIX[part]}:`)).map(([key, one]) => [key.slice(PREFIX[part].length + 1), laterText(board, one)]),
   (id, held, board) => laterMeant(board, `${PREFIX[part]}:${id}`, held),
 );
 
-export const LATER_MERGE = besideThe(
-  'cards', 'later_merge',
+export const LATER_MERGE = (shape) => besideThe(
+  'cards', shape, 'later_merge',
   (laters, board) => [...laters].filter(([key]) => key.startsWith(MERGE)).map(([key, one]) => [cardOfMerge(board, key), { of: key.slice(MERGE.length), ...laterText(board, one) }]),
   (id, { of, ...held }, board) => mergeMeant(board, `${MERGE}${of}`, id, held),
 );

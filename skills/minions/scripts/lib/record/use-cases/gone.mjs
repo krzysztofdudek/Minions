@@ -1,7 +1,8 @@
 // What the history of a record tells of the things that have ended, whether they left a file or not: the board with one of them on it again as it stood last,
 // and the act that ended it.
 //
-// Handed in: store; tip(), the write the board stands at; files, those of the board; and boardWith(files), this board with these files.
+// Handed in: store; tip(), the write the board stands at; lines(), those of the history up to where the board was read; files, those of the board; and
+// boardWith(files), this board with these files.
 //
 //   withGone(label)     this board with a question, a rule or a text that has gone, and with every rule that ended it or was ended by it, each as it stood last;
 //                       null when there was none of that number
@@ -11,7 +12,6 @@
 //                       it left with, and with: the names of what it hung on. null when the history has neither
 //   isGone(label)       whether the newest write that changed the file of a question, a rule or a text took it away
 //   tagTurned(tag, state)   the line of the act since which the tag is in this state
-//   acts()              the lines of all acts, the oldest first, each once
 //   gone()              the texts of the lines that say what went, and textOf(file), the last text of such a file, null when there is none
 import { fileOfLabel, goneOf, isRule, mayGo } from '../domain/leaving.mjs';
 import { fileOfTag } from '../domain/tags.mjs';
@@ -20,13 +20,7 @@ import { goneIn } from './act.mjs';
 // the file went with the newest write that changed it, unless the number is another thing's by now
 const NEAR = 2;
 
-export function goneFrom({ store, tip, files, boardWith }) {
-  let held = null;
-  const lines = () => {
-    const now = tip();
-    if (held?.tip !== now) held = { tip: now, all: now === null ? [] : store.lines(null, now) };
-    return held.all;
-  };
+export function goneFrom({ store, tip, lines, files, boardWith }) {
   const tipsOf = () => [...new Set(lines().map((line) => line.tip))];
   const acts = () => lines().filter((line) => !line.second);
   const textOf = (file) => (tip() === null ? null : store.versions(file, NEAR, tip()).find((one) => typeof one.text === 'string')?.text ?? null);
@@ -93,5 +87,5 @@ export function goneFrom({ store, tip, files, boardWith }) {
     return first ? { ...first.lines.findLast((line) => !line.second), with: [] } : null;
   }
 
-  return { withGone, withNamed, withEveryRule, endedBy, isGone, tagTurned, acts, gone: () => goneIn(lines()), textOf };
+  return { withGone, withNamed, withEveryRule, endedBy, isGone, tagTurned, gone: () => goneIn(lines()), textOf };
 }

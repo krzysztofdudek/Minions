@@ -13,7 +13,7 @@ const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end'
 function hisActs(b) {
   if (!b.past) return b.ownerActs;
   const kept = new Map(b.ownerActs.map((e) => [e.id, e]));
-  return b.past.acts().filter(({ by, person }) => (by ?? person) === 'owner').map(({ act, ...line }) => kept.get(line.id) ?? { ...line, do: act });
+  return b.past.acts().filter((e) => e.by === 'owner').map((e) => kept.get(e.id) ?? e);
 }
 
 function sentences(b, since) {
@@ -124,7 +124,7 @@ function entry(b, s, stands) {
   const out = { words: s.words, via: s.events.at(-1).via ?? null, at: s.events.at(-1).at, cards: [], rules: [], changes: [], also: [] };
   for (const e of s.events) {
     if (e.do === 'card.add') {
-      const card = b.cards.get(e.id);
+      const card = b.wholeOf(b.cards.get(e.id));
       if (card) out.cards.push(cardEntry(b, card));
     } else if (e.do === 'decision') {
       const d = b.decisions.get(e.id);

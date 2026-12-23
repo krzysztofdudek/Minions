@@ -1,12 +1,17 @@
-// What stands after some acts on a state of the record: the files of the first write, those of the second, from which whatever ended has gone, and the line that
-// says what went (domain/leaving.mjs).
+// What stands after some acts on a state of the record:
+//
+//   board      the board as the acts leave it
+//   first      the files of the first write, in which whatever ended stands whole
+//   standing   those of the second, from which it has gone; the same as first where nothing ended. A card, a requirement or a change leaves its line (domain/ended.mjs)
+//   kept       the files a board is read from that still has what went, as the process that wrote it needs it to tell what it did
+//   gone       the line that says what went without one (domain/leaving.mjs), null where nothing did
 //
 // boardOf(files) gives a board of its own each time, and goOn(board, acts) takes that board further. past: gone() gives the texts of the lines that say what went, and
 // textOf(file) the last text of a file that is gone, null when there is none. They are asked only when something is open again, carries a reference nothing open did, or
 // is named by an act and is not on the board.
 import { idOf } from '../domain/labels.mjs';
 import { filesGoneWith, filesNamed, goneText, leaving, openNames, openedSince } from '../domain/leaving.mjs';
-import { writeBoard } from '../domain/board.mjs';
+import { changesBetween, withWholes, writeBoard } from '../domain/board.mjs';
 
 const TAG = 'tag:';
 const REF = 'ref:';
@@ -39,10 +44,18 @@ export function standingAfter({ boardOf, goOn, past, unknown }, files, acts, now
 
 // came: the files that came back with what these acts opened; one that goes again was never here
 export function settled(board, { unknown, came = new Set() } = {}) {
-  const written = writeBoard(board, unknown);
+  const wholes = new Map();
+  const written = writeBoard(board, unknown, wholes);
   const all = leaving(board);
   const again = new Set(all.map(({ file }) => file).filter((file) => came.has(file)));
-  const gone = all.filter(({ file }) => !again.has(file));
-  const first = { ...written, shared: again.size ? without(written.shared, again) : written.shared };
-  return { first, standing: gone.length ? { ...first, shared: without(first.shared, new Set(gone.map(({ file }) => file))) } : first, gone: goneText(gone) };
+  const left = all.filter(({ file }) => !again.has(file));
+  const kept = { ...written, shared: again.size ? without(written.shared, again) : written.shared };
+  const standing = left.length ? { ...kept, shared: without(kept.shared, new Set(left.map(({ file }) => file))) } : kept;
+  const first = wholes.size ? { ...kept, shared: withWholes(kept.shared, wholes) } : kept;
+  return { board, first, kept, standing, gone: left.length ? goneText(left) : null };
 }
+
+// what an act writes that leads from the files before to these, as the use case of an act takes it (act.mjs)
+export const writesFrom = (before, { first, standing, gone }) => ({
+  changes: changesBetween(before, first.shared), ...(standing.shared === first.shared ? {} : { after: changesBetween(first.shared, standing.shared), ...(gone ? { gone } : {}) }),
+});

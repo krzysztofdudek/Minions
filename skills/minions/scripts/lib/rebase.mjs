@@ -3,17 +3,24 @@ const SCALARS = ['title', 'plain', 'doc'];
 const TEXT_KEYS = [...SCALARS, 'criteria'];
 
 export const sameCriterion = (x, y) => x.text === y.text && (x.by ?? null) === (y.by ?? null) && (x.check ?? null) === (y.check ?? null);
+// a value that whoever holds it replaces and nobody changes, through and through
+export function fixed(value) {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  for (const inner of Object.values(value)) fixed(inner);
+  return Object.freeze(value);
+}
+
 const criterionKey = (x) => `${x.by ?? ''}|${x.check ?? ''}|${x.text}`;
 
 export function textOf(card) {
-  return { title: card.title ?? null, plain: card.plain ?? null, criteria: [...(card.criteria ?? [])], doc: card.doc ?? null };
+  return fixed({ title: card.title ?? null, plain: card.plain ?? null, criteria: [...(card.criteria ?? [])], doc: card.doc ?? null });
 }
 
 // the text a change leaves: the text it was written on with what it sets
 export function leaves(base, set) {
   const out = { ...base };
   for (const k of TEXT_KEYS) if (set && k in set) out[k] = k === 'criteria' ? [...(set.criteria ?? [])] : set[k] ?? null;
-  return out;
+  return fixed(out);
 }
 
 export function sameText(x, y) {
