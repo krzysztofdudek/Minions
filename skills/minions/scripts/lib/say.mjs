@@ -1,4 +1,6 @@
-import { cmdAnswer } from './cmd-board.mjs';
+import { cmdAccept, cmdAnswer, cmdMark, cmdTick } from './cmd-board.mjs';
+import { cmdDuty, itemMark } from './owed.mjs';
+import { ownTasks, ownWaiting, textWaiting } from './views.mjs';
 import { clockMs } from './clock.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
@@ -9,9 +11,9 @@ import { asksOf, questionItem, waitOf } from './shown.mjs';
 import { appendDraft, boardBefore } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
-import { LockHeld, UsageError } from './util.mjs';
+import { LockHeld, nowIso, UsageError } from './util.mjs';
 
-// The option a person picked in another program, on a question of the owner's list. The answer is the one `answer --pick` makes, drafted whole and then written as
+// The option a person picked in another program, on a question, a text to agree or a task of his own on the owner's list. The answer is the one the command for that thing makes, drafted whole and then written as
 // one act. That program goes by the codes given here, so each says exactly what became of the call.
 
 const no = (code, why, more = {}) => ({ code, said: null, ...more, why });
@@ -21,7 +23,7 @@ function callOf(a) {
   const [item, ...rest] = a.pos;
   const p = parseLabel(item ?? '');
   if (rest.length || !item) return { bad: 'say takes one thing of the owner\'s list' };
-  if (p?.kind !== 'question') return { bad: `${item} is no question, and only a question is answered by say` };
+  if (!['question', 'duty', 'card'].includes(p?.kind)) return { bad: `${item} is no question, text to go out or task of his own, and only those are answered by say` };
   if (a.has('words') || a.has('file')) return { bad: 'say takes the option he picked, and no words or files of his yet' };
   const print = a.get('print');
   if (!print) return { bad: 'say needs the print the question was shown with: --print <print>' };
@@ -56,6 +58,7 @@ function saidOf(q, print) {
 
 // an answer to this wording that the record on this computer holds, also when that record cannot travel
 function answered(ctx, call) {
+  if (call.label.kind !== 'question') return answeredThing(ctx, call);
   const b = boardWith(ctx, call.label);
   const q = b.findLabel(call.label);
   if (!q?.answer || q.answer.rewritten || q.to !== 'owner') return null;
@@ -65,6 +68,7 @@ function answered(ctx, call) {
 
 // why the call makes no answer on the record as it stands, or null; what was answered already comes before all else
 function refusalOf(ctx, call) {
+  if (call.label.kind !== 'question') return refusalOfThing(ctx, call);
   const b = boardWith(ctx, call.label);
   const q = b.findLabel(call.label);
   if (!q || q.to !== 'owner') return badCall(q ? `${call.item} is not asked to the owner` : `there is no ${call.item}`);
@@ -80,7 +84,66 @@ function refusalOf(ctx, call) {
   const off = b.laterOf(`q:${q.id}`);
   const waits = waitOf(b, b.loop, questionItem(q), asksOf(b, q.id, leadOf(ctx.root)?.title ?? null), off?.put ? off : null);
   if (waits.print !== call.print) return no('changed', `Q${q.no} reads otherwise than in this print`, { waits });
-  if (!Number.isInteger(call.pick) || call.pick < 1 || call.pick > q.options.length) return badCall(`Q${q.no} has the options 1 to ${q.options.length}`);
+  return refusedPick(call, q.options.length);
+}
+
+// A text to agree and a task of his own stand on the board itself, not in a question: the item as the list shows it, or as it showed it before it was answered
+const thingOf = (b, call) => {
+  const x = b.findLabel(call.label);
+  if (call.label.kind === 'duty') return x?.card ? x : null;
+  return x && x.for === 'owner' ? x : null;
+};
+
+const itemsOf = (ctx, x, call) => (call.label.kind === 'duty' ? [textWaiting(ctx, x)]
+  : [!x.accepted, true, false].map((proposed) => ownWaiting(ctx, { card: x, proposed, holds: [] })));
+
+const stillWaits = (ctx, b, x, call) => (call.label.kind === 'duty'
+  ? x.state === 'open' && !x.agreed && b.cards.get(x.card)?.mark !== 'dropped'
+  : [false, true].some((off) => ownTasks(b, off).some((t) => t.card.id === x.id)));
+
+// what he said, by the act that took it: the record of it, and the code of the option
+function actsOn(x, call) {
+  if (call.label.kind === 'duty') return [x.agreed && ['approve', x.agreed], x.state === 'skipped' && ['drop', x.closed]].filter(Boolean);
+  return [x.done && ['done', x.done], x.mark === 'dropped' && ['not_mine', x.markAnswer ? { answer: x.markAnswer } : { at: x.markAt }], x.accepted && ['take', x.accepted]].filter(Boolean);
+}
+
+function answeredThing(ctx, call) {
+  const b = ctx.board();
+  const x = thingOf(b, call);
+  if (!x || stillWaits(ctx, b, x, call)) return null;
+  for (const it of itemsOf(ctx, x, call)) {
+    const waits = waitOf(b, b.loop, it, null);
+    if (waits.print !== call.print) continue;
+    for (const [code, act] of actsOn(x, call)) {
+      const pick = waits.shown.options.findIndex((o) => o.code === code) + 1;
+      if (!pick) continue;
+      const at = act.answer?.at ?? act.at;
+      return { person: act.answer?.person ?? null, at, print: waits.print, pick, words: null, files: [], signed: null, read: null, refused: null, taken: null, used: null, done: at };
+    }
+  }
+  return null;
+}
+
+function refusalOfThing(ctx, call) {
+  const b = ctx.board();
+  const x = thingOf(b, call);
+  if (!x) return badCall(`there is no ${call.item} on the owner's list`);
+  const said = answeredThing(ctx, call);
+  if (said) return { code: 'answered', said, why: `${call.item} has an answer already` };
+  if (!stillWaits(ctx, b, x, call)) return no('gone', `${call.item} waits for nothing any more`, { instead: null });
+  const waits = waitingNow(ctx, b, x, call);
+  if (waits.print !== call.print) return no('changed', `${call.item} reads otherwise than in this print`, { waits });
+  return refusedPick(call, waits.shown.options.length);
+}
+
+function waitingNow(ctx, b, x, call) {
+  const it = itemsOf(ctx, x, call)[0];
+  return waitOf(b, b.loop, it, asksOf(b, x.id, leadOf(ctx.root)?.title ?? null));
+}
+
+// the pick, and who answered and when
+function refusedPick(call, options) {
+  if (!Number.isInteger(call.pick) || call.pick < 1 || call.pick > options) return badCall(`${call.item} has the options 1 to ${options}`);
   if (call.at !== undefined) {
     if (momentOf(call.at) !== call.at) return badCall(`${call.at} is no moment with its hour and zone, such as 2030-01-31T10:00:00Z`);
     if (Date.parse(call.at) > clockMs()) return badCall(`${call.at} has not come yet`);
@@ -89,8 +152,32 @@ function refusalOf(ctx, call) {
   return null;
 }
 
+// the act of the option of a text or a task, by its code, as the command that does it
+const ACTS = {
+  approve: (d, words) => ['duty', cmdDuty, ['agree', `O${d.no}`, '--read', itemMark(d), '--words', words], ['duty.agree']],
+  drop: (d, words) => ['duty', cmdDuty, ['skip', `O${d.no}`, '--read', itemMark(d), '--why', words, '--words', words], ['duty.skip']],
+  done: (c, words) => ['tick', cmdTick, [String(c.no), '--words', words], ['card.done']],
+  not_mine: (c, words) => ['drop', (ctx) => cmdMark(ctx, 'dropped'), [String(c.no), '--why', words, '--words', words], ['card.mark']],
+  take: (c, words) => ['accept', cmdAccept, [String(c.no), '--words', words], ['card.accept']],
+};
+
+function draftOfThing(ctx, call) {
+  const b = ctx.board();
+  const x = thingOf(b, call);
+  const { shown, print } = waitingNow(ctx, b, x, call);
+  const { code, choice } = shown.options[call.pick - 1];
+  const [command, run, argv, kinds] = ACTS[code](x, choice);
+  const sub = new Ctx({ args: parseArgs(argv), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
+  sub.root = ctx.root;
+  sub.draft = [];
+  run(sub);
+  const answer = { person: call.person, at: call.at ?? nowIso(), print, pick: call.pick };
+  return sub.draft.map((e) => (kinds.includes(e.do) ? { ...e, answer } : e));
+}
+
 // the entries `answer --pick` makes, with those of the act of the option
 function draftOf(ctx, call) {
+  if (call.label.kind !== 'question') return draftOfThing(ctx, call);
   const q = ctx.board().findLabel(call.label);
   const sub = new Ctx({ args: parseArgs([`Q${q.no}`, '--pick', String(call.pick), '--words', q.options[call.pick - 1]]), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command: 'answer' });
   sub.root = ctx.root;

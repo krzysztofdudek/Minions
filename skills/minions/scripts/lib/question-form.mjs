@@ -5,11 +5,15 @@ import { hasWords } from './util.mjs';
 export const LIMITS = {
   short: 45, text: 300, context: 12_000, details: 6000, detailsWords: [15, 400], choice: 120, leads: 400, recommended: 400,
   options: [2, 4], pictures: 12, preview: 6, previewText: 79, stands: 400, stands_short: 25, meanwhile: 200, without: 400,
+  ownLeads: 200, steps: 20, stepText: 600, stepCopy: 2000,
 };
 
 const PARTS = ['short', 'details', 'weight', 'stands', 'stands_short', 'meanwhile', 'without', 'permanent', 'by'];
 const FIELDS = ['text', 'context', 'options', 'files', 'links', ...PARTS];
 const OPTION_FIELDS = ['choice', 'leads', 'recommended', 'preview'];
+// which parts a kind of thing that waits takes; a question takes its own five and the options, a text to agree and a task of his own what only their asker can write
+const KIND_FIELDS = { question: FIELDS, text: ['text', 'context', 'files', 'links', 'leads', ...PARTS], task: ['text', 'context', 'files', 'links', 'leads', 'steps', ...PARTS] };
+const STEP_FIELDS = ['text', 'copy', 'link'];
 
 export const FILE_FORM = JSON.stringify({
   short: 'the matter for the list', text: 'the question?', context: 'what he needs to know', details: 'what an architect would be told',
@@ -18,6 +22,14 @@ export const FILE_FORM = JSON.stringify({
 });
 
 export const limitsLine = () => `the limits, in characters a person counts: short ${LIMITS.short}, text ${LIMITS.text}, context ${LIMITS.context}, details ${LIMITS.details} and ${LIMITS.detailsWords[0]} to ${LIMITS.detailsWords[1]} words, ${LIMITS.options[0]} to ${LIMITS.options[1]} options, choice ${LIMITS.choice}, leads ${LIMITS.leads}, recommended ${LIMITS.recommended}, up to ${LIMITS.pictures} pictures, up to ${LIMITS.preview} pairs of preview with texts of ${LIMITS.previewText}, stands ${LIMITS.stands}, stands_short ${LIMITS.stands_short} (only with weight 1 to 3), meanwhile ${LIMITS.meanwhile}, without ${LIMITS.without}`;
+
+export const PARTS_FILE_FORM = JSON.stringify({
+  short: 'the matter for the list', text: 'what to do', context: 'what he needs to know', details: 'what an architect would be told',
+  leads: 'what follows his answer', steps: [{ text: 'what he does', copy: 'a command to copy', link: 'https://…' }], files: ['<card>/<exhibit>', { file: '<card>/<exhibit>', goes_out: true }], links: ['https://…'],
+  weight: 1, stands: 'what stands still', stands_short: 'the same, short', meanwhile: 'what is done until he answers', without: 'what happens without an answer', by: '2030-01-31T10:00+01:00', permanent: false,
+});
+
+export const partsLimitsLine = () => `the limits are those of a question, with leads ${LIMITS.ownLeads}, up to ${LIMITS.steps} steps (only for his own task), a step's text ${LIMITS.stepText}, its command to copy ${LIMITS.stepCopy}, its address an https one; goes_out stands only on a file of a text that goes out`;
 
 const segmenter = new Intl.Segmenter();
 function charCount(text) {
@@ -64,6 +76,12 @@ export function overLimits(p) {
   check('what stands still in short', a.stands_short, LIMITS.stands_short);
   check('what is done meanwhile', a.meanwhile, LIMITS.meanwhile);
   check('what happens without an answer', a.without, LIMITS.without);
+  check('what follows', a.leads, LIMITS.ownLeads);
+  if (a.steps?.length > LIMITS.steps) add('the steps', `there are ${a.steps.length}, at most ${LIMITS.steps}`);
+  for (const [i, step] of (a.steps ?? []).entries()) {
+    check(`step ${i + 1}`, step.text, LIMITS.stepText, 'its text is');
+    check(`step ${i + 1}`, step.copy, LIMITS.stepCopy, 'what there is to copy is');
+  }
   return over;
 }
 
@@ -86,13 +104,31 @@ export function momentOf(x) {
 
 const NAMES = { short: 'the short name', text: 'the question', context: 'the context', details: 'the details', stands: 'what stands still', stands_short: 'what stands still in short', meanwhile: 'what is done meanwhile', without: 'what happens without an answer' };
 
+function stepsOf(list, fault, words) {
+  if (!Array.isArray(list)) {
+    fault('the steps', '"steps" is a list');
+    return undefined;
+  }
+  return list.map((s, i) => {
+    const at = `step ${i + 1}`;
+    if (!isObject(s)) {
+      fault(at, 'it is one object with "text" and, where it has one, "copy" or "link"');
+      return { text: '', copy: null, link: null };
+    }
+    for (const k of Object.keys(s)) if (!STEP_FIELDS.includes(k)) fault(at, `there is no such part as "${k}"`);
+    const step = { text: words(at, s.text, 'its text'), copy: s.copy == null ? null : words(at, s.copy, 'what there is to copy') ?? null, link: s.link == null ? null : words(at, s.link, 'its address') ?? null };
+    if (step.link && !/^https:\/\/\S+$/i.test(step.link)) fault(at, `${step.link} is no https address`);
+    return step;
+  });
+}
+
 // The form of a question file: { faults, parts }, the parts as the options of the command line give them, those that do not stand left
 // out. There are no parts when the file is not one object.
-export function readQuestion(data, { now }) {
+export function readQuestion(data, { now, kind = 'question' }) {
   const faults = [];
   const fault = (part, problem, field) => faults.push({ part, problem, ...(field ? { field } : {}) });
   if (!isObject(data)) return { faults: [{ part: 'the file', problem: 'it is not one object' }] };
-  for (const k of Object.keys(data)) if (!FIELDS.includes(k)) fault(`"${k}"`, 'there is no such part');
+  for (const k of Object.keys(data)) if (!KIND_FIELDS[kind].includes(k)) fault(`"${k}"`, 'there is no such part');
   const given = (k) => data[k] != null;
   const words = (part, x, what = 'it', field) => {
     if (string(x)) return x.trim();
@@ -148,6 +184,20 @@ export function readQuestion(data, { now }) {
   const context = given('context') ? words(NAMES.context, data.context) : undefined;
   const links = strings('links');
   for (const link of links) if (!/^https?:\/\/\S+$/i.test(link)) fault('what there is to look at', `${link} is no http or https address`);
+  if (kind !== 'question') {
+    const files = [];
+    if (given('files') && !Array.isArray(data.files)) fault('what there is to look at', '"files" is a list');
+    for (const f of Array.isArray(data.files) ? data.files : []) {
+      const file = typeof f === 'string' ? f : f?.file;
+      const goes = isObject(f) ? f.goes_out : false;
+      if (!string(file) || (isObject(f) && Object.keys(f).some((k) => !['file', 'goes_out'].includes(k))) || typeof (goes ?? false) !== 'boolean') fault('what there is to look at', 'a file is "<card>/<exhibit>" or {"file": "<card>/<exhibit>", "goes_out": true}');
+      else if (goes && kind !== 'text') fault('what there is to look at', `${file} leaves with no text: "goes_out" stands only on a file of a text that goes out`);
+      else files.push({ file: file.trim(), goes_out: goes ?? false });
+    }
+    const leads = given('leads') ? words('what follows', data.leads) : undefined;
+    const steps = given('steps') ? stepsOf(data.steps, fault, words) : undefined;
+    return { faults, parts: { text, context, files, links, leads, steps, asked } };
+  }
   const look = [...strings('files'), ...links];
   return { faults, parts: { text, context, options, recommend, because, look, asked: Object.keys(asked).length ? asked : undefined } };
 }

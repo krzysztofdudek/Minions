@@ -8,14 +8,14 @@ import { asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
 const USUAL = { system: null, moment: null, ref: null, line: null, state: 'open', closed: null };
 const OF_A_MATTER = { place: '', to: '', out: null, edited: undefined };
-const KNOWN = [...Object.keys(USUAL), ...Object.keys(OF_A_MATTER), 'text', 'cards', 'card', 'agreed'];
+const KNOWN = [...Object.keys(USUAL), ...Object.keys(OF_A_MATTER), 'text', 'cards', 'card', 'agreed', 'asked'];
 
 function tell(one, board, unknown = () => {}) {
   const { agreed } = one;
   const waits = board.waits.get(one.id);
   return {
     ...headOf(one), text: one.text, ...(one.cards.length ? { cards: labelsOf(board, one.cards) } : {}), ...unusual(one, USUAL),
-    ...(one.card ? { card: labelOf(board, one.card), place: one.place, to: one.to, agreed: agreed ? { person: null, words: agreed.words, at: agreed.at, answer: null, by: agreed.by, n: agreed.n } : null, out: one.out, edited: one.edited } : {}),
+    ...(one.card ? { card: labelOf(board, one.card), place: one.place, to: one.to, ...(one.asked ? { asked: one.asked } : {}), agreed: agreed ? { person: agreed.answer?.person ?? null, words: agreed.words, at: agreed.at, answer: agreed.answer ?? null, by: agreed.by, n: agreed.n } : null, out: one.out, edited: one.edited } : {}),
     waits: waits ? { kind: waits.kind, since: waits.since, asks: waits.asks, for: null } : undefined, more: moreOf(tellOdd(one, KNOWN, unknown)),
   };
 }
@@ -25,7 +25,7 @@ function hear(held, board) {
   if (waits) board.waits.set(held.id, { kind: waits.kind, since: waits.since, asks: waits.asks });
   return {
     text: held.text, cards: idsOf(board, held.cards ?? []), ...asUsual(held, USUAL), ...madeOf(held, 'duty'),
-    ...(held.card ? { card: idOf(board, held.card), place: held.place, to: held.to, agreed: agreed ? { by: agreed.by, words: agreed.words, n: agreed.n, at: agreed.at } : null, out: held.out, ...(held.edited ? { edited: held.edited } : {}) } : {}), ...held.more,
+    ...(held.card ? { card: idOf(board, held.card), place: held.place, to: held.to, ...(held.asked ? { asked: held.asked } : {}), agreed: agreed ? { by: agreed.by, words: agreed.words, n: agreed.n, at: agreed.at, ...(agreed.answer ? { answer: agreed.answer } : {}) } : null, out: held.out, ...(held.edited ? { edited: held.edited } : {}) } : {}), ...held.more,
   };
 }
 
