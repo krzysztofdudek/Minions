@@ -24,6 +24,7 @@ const REFUSED = {
 };
 
 const shortPoint = Buffer.concat([Buffer.from('3039301306072a8648ce3d020106082a8648ce3d030107032200', 'hex'), Buffer.from([2 + (p256.der[90] & 1)]), p256.der.subarray(27, 59)]);
+const mixedPoint = Buffer.from(p256.der.with(26, 6 + (p256.der[90] & 1)));
 
 const flipped = (bytes, at) => Buffer.from(bytes.map((byte, i) => (i === (at + bytes.length) % bytes.length ? byte ^ 1 : byte)));
 const longer = (bytes) => Buffer.concat([bytes, Buffer.from([0])]);
@@ -57,6 +58,7 @@ function contract(side, crypto) {
       assert.equal(crypto.keyOf(der.subarray(0, -1)), null, `${name} without its last byte`);
     }
     assert.equal(crypto.keyOf(shortPoint), null, 'a point in its short form');
+    assert.equal(crypto.keyOf(mixedPoint), null, 'a point in its mixed form');
     assert.equal(crypto.keyOf(flipped(p256.der, -1)), null, 'a point beside the curve');
     assert.equal(crypto.keyOf(Buffer.alloc(0)), null);
     assert.equal(crypto.keyOf(Buffer.from('no key at all')), null);

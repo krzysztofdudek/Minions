@@ -48,7 +48,7 @@ function urlOf(value) {
   }
 }
 const site = (value) => text(value) && urlOf(`https://${value}`)?.hostname === value;
-const page = (value) => text(value) && /^https?:/.test(value) && urlOf(value)?.origin === value;
+const page = (value) => text(value) && urlOf(value)?.origin === value;
 const pages = (value) => listOf(page)(value) && value.length > 0;
 
 const proof = fields({
@@ -68,7 +68,7 @@ export const isSigned = fields({
   })),
 });
 
-export const isAnswer = fields({
+const hasAnswerFields = fields({
   form: exactly(formOf(FORMS.answer)),
   board: text,
   item: text,
@@ -81,6 +81,9 @@ export const isAnswer = fields({
   key: id,
   at: moment,
 });
+
+// one with no option, no words and no file says nothing
+export const isAnswer = (value) => hasAnswerFields(value) && (value.pick !== null || value.words !== null || value.files.length > 0);
 
 const isVouched = fields({
   form: exactly(formOf(FORMS.key)), person: text, key: id, public: hash, site, pages, by: id, at: moment, signed: isSigned,

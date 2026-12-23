@@ -1,7 +1,6 @@
-// "Signed examples.json" is the file of the program that signs, whole and unchanged: it was written with the text that gives the form of a signed answer, and every
-// program that signs or checks one is held to it. A new form brings a new file; an example is never mended here. "Further signed examples.json" was made with this
-// checker, for what the first file does not show: where the text can be read in two ways, or says nothing. Both hold invented people only, and keys that were
-// thrown away.
+// "Signed examples.json" is the file of Front Desk, the program that signs, whole and unchanged: it was written with the text that gives the form of a signed answer,
+// "The signed answer", and every program that signs or checks one is held to it. A new form brings a new file; an example is never mended here. It holds invented
+// people only, and keys that were thrown away.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,9 +11,7 @@ import { nodeCrypto } from '../../lib/signature/adapters/crypto/node.mjs';
 import { canonical as canonicalOfPrint } from '../../lib/print.mjs';
 import { memoryCrypto } from '../sim/signature/crypto.mjs';
 
-const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/${name}`, import.meta.url), 'utf8'));
-const agreed = read('Signed examples.json');
-const further = read('Further signed examples.json');
+const agreed = JSON.parse(fs.readFileSync(new URL('../data/Signed examples.json', import.meta.url), 'utf8'));
 
 function canonicalOf(value) {
   try {
@@ -38,27 +35,18 @@ function wantedOf({ what, expect, strength, page, digits, canonical }) {
   return what === 'canonical' ? { word: expect, canonical } : { word: expect, strength, page };
 }
 
-function holds({ people, examples }) {
-  for (const [side, crypto] of Object.entries({ real: nodeCrypto, simulated: memoryCrypto })) {
-    for (const example of examples) {
-      const got = ASKED[example.what](example, (example.people ?? people).people, crypto);
-      assert.deepEqual(got, wantedOf(example), `${example.name}, with the ${side} cryptography`);
-    }
-  }
-}
-
 const named = (name) => agreed.examples.find((example) => example.name === name);
 const { people } = agreed.people;
 const ask = ({ text, signed }, among = people) => checkAnswer({ text, signed, people: among }, nodeCrypto);
 
 test('every agreed example of a signed answer, of a key another key vouches for and of the digits of a first key gets the word it expects', () => {
-  assert.equal(agreed.examples.length, 139);
-  holds(agreed);
-});
-
-test('what the agreed examples leave open gets one word: a list in place of an object, a key in another spelling, a page no browser would write, empty texts', () => {
-  assert.equal(further.examples.length, 30);
-  holds(further);
+  assert.equal(agreed.examples.length, 190);
+  for (const [side, crypto] of Object.entries({ real: nodeCrypto, simulated: memoryCrypto })) {
+    for (const example of agreed.examples) {
+      const got = ASKED[example.what](example, (example.people ?? agreed.people).people, crypto);
+      assert.deepEqual(got, wantedOf(example), `${example.name}, with the ${side} cryptography`);
+    }
+  }
 });
 
 test('an answer reads as signed by a person only as long as everything he answered, everything he was shown and his own name are what was signed', () => {
@@ -109,7 +97,9 @@ test('a field that is empty or of another kind, and a key that is no whole DER, 
 
   const [entry] = people.find(({ name }) => name === text.person).keys;
   const rsaName = '300d06092a864886f70d0101010500';
-  for (const der of ['', '30', '3003020100', `3012${rsaName}040100`, `3012${rsaName}030100`, `3013${rsaName}030100`, `3014${rsaName}03010000`, '3006020100030100']) {
+  for (const der of ['', '30', '3003020100', `3012${rsaName}040100`, `3012${rsaName}030100`, `3013${rsaName}030100`, `3014${rsaName}03010000`, '3006020100030100',
+    // a kind nobody knows, with one tag or one length of its three parts wrong
+    '300c310506032b657f0303000102', '300c300504032b657f0303000102', '300c300506032b657f0403000102', '3080300506032b657f0303000102', '300d30810506032b657f0303000102']) {
     const broken = { ...entry, public: Buffer.from(der, 'hex').toString('base64url') };
     unreadable({}, `the public key ${der}`, [{ name: text.person, keys: [broken] }]);
     assert.deepEqual(digitsOf({ person: text.person, entry: broken }, nodeCrypto), { word: 'unreadable' });
@@ -130,7 +120,7 @@ test('a key counts only for the person it is handed with, and only while it is h
 });
 
 test('the print of an item and a signed text are written in one and the same canonical JSON', () => {
-  const values = [...agreed.examples, ...further.examples].filter(({ expect }) => expect === 'good').map(({ value, text, entry }) => value ?? text ?? entry);
+  const values = agreed.examples.filter(({ expect }) => expect === 'good').map(({ value, text, entry }) => value ?? text ?? entry);
   assert.ok(values.length > 20);
   for (const value of values) assert.equal(canonicalText(value), canonicalOfPrint(value));
 });

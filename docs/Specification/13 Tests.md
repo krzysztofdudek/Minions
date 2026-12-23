@@ -112,7 +112,7 @@ The third port is the cryptography of a signature, `lib/signature/ports/crypto.m
 
 - What is signed, its canonical JSON, the order of the checks and the digits of a first key are the domain of that area (3.5), which is handed the port.
 - Its real side is Node's own `crypto`. The simulated side works the same out in memory from the definitions, so it is a second opinion on every example and not a stand-in that says yes.
-- Two files of examples in `tests/data/` hold the checker, with both sides. `Signed examples.json` belongs to the program that signs and lies here whole and unchanged. `Further signed examples.json` shows what the first leaves open.
+- `tests/data/Signed examples.json` holds the checker, with both sides. The file belongs to Front Desk, the program that signs, and lies here whole and unchanged.
 
 A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves. Whether the owner's words still let a gap out is tested with `tests/orders.mjs`: each act is done once by its command, and what it wrote is laid in every order of two and of three acts, and in longer orders drawn with a fixed seed, against a plain statement of the rule in the test; a handful of orders are done by the commands themselves.
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.

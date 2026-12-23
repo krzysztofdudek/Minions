@@ -24,7 +24,10 @@ function objectIn(bytes) {
 
 // the finger of this person on this text, by the key with this id
 function finger({ text, person, id, proof, people }, crypto) {
-  const entry = people.filter((one) => one.name === person).flatMap((one) => one.keys).find((one) => one?.id === id);
+  const named = people.filter(({ name }) => name === person);
+  // a name or an id that stands twice leaves open which one is meant
+  if (named.length > 1 || people.flatMap(({ keys }) => keys).filter((one) => one?.id === id).length > 1) return no('unreadable');
+  const entry = named[0]?.keys.find((one) => one?.id === id);
   if (!entry) return no('unknown-key');
   if (!isEntry(entry)) return no('unreadable');
   const key = fromBase64url(entry.public);
