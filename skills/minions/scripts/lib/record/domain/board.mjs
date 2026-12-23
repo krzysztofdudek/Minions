@@ -1,5 +1,6 @@
 // The whole board as files, and back. A board that was read goes on with the acts that come after: it is in every part the board that was written.
 import { KINDS, MACHINE, NOT_WRITTEN, workOut } from './kinds.mjs';
+import { passText } from './gate.mjs';
 import { isTexts, placesOf } from './machine.mjs';
 import { namesOf } from './names.mjs';
 import { reader, speller } from './spelling.mjs';
@@ -66,7 +67,8 @@ const parsed = (name, text) => {
 export function writeBoard(board) {
   listAndBoardAgree(board);
   const places = placesOf(board);
-  const spelling = speller(namesOn(board), fileOf);
+  const names = namesOn(board);
+  const spelling = speller(names, fileOf);
   const files = { shared: new Map(), own: new Map() };
   const write = (kinds, work) => {
     for (const kind of kinds) {
@@ -84,6 +86,7 @@ export function writeBoard(board) {
   write(own.filter((kind) => !isLog(kind)), true);
   write(own.filter((kind) => isLog(kind) || kind.shape.takes), false);
   for (const into of Object.values(files)) for (const [name, pieces] of into) into.set(name, joined(name, pieces));
+  for (const [name, text] of files.shared) passText(name, text, names);
   return files;
 }
 

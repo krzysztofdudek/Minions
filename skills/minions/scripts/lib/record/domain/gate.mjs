@@ -7,7 +7,8 @@
 //   a field       ONLY_HERE names those that hold a process, a thread or a place, which mean nothing on another machine
 //
 // What the gate does not know, it refuses: an act no list names, a copy of a thing with no list, a field its list does not name. So whoever gives the board
-// something new is told at the first write, and nothing goes to the others unseen.
+// something new is told at the first write, and nothing goes to the others unseen. The speller (spelling.mjs) sends each value through pass(), and the finished text
+// of each such file goes through passText(), which refuses what a shape wrote by itself and not with the speller.
 const BOARD_ACTS = [
   'answer', 'answer.act', 'answer.read', 'branch.set', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.changelog', 'card.confirm', 'card.consider', 'card.cut', 'card.demote', 'card.done', 'card.edit',
   'card.finding', 'card.form', 'card.home', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see', 'card.source', 'card.under', 'change', 'change.account', 'change.agree', 'change.apply', 'change.cut',
@@ -53,4 +54,26 @@ export function pass(value, isHere, refuse) {
   if (here.length) refuse(`a ${here.join(', ')}, which only one machine has`);
   const counted = NAMED_BY.filter((key) => typeof value[key] === 'number');
   if (counted.length) refuse(`the number of a ${counted.join(', ')}, which only its machine knows`);
+}
+
+const FIELD_HERE = new RegExp(`(?<!\\\\)"(?:(?:${ONLY_HERE.join('|')})": ?["\\d]|(?:${NAMED_BY.join('|')})": ?\\d)`);
+const NAME_IN = /(?<!\\)"([wrAL]\d+(?:-\d+)?)"(?!:)/g;
+// what stands between a field and a text of it: nothing, or a list of texts before it
+const IN_LIST = /(?<!\\)"(\w+)": ?(?:\[(?:"(?:[^"\\]|\\.)*", ?)*)?$/;
+const ID_IN = /[\w-]+\.\w*\d/g;
+
+const stringAt = (text, i) => text.slice(text.lastIndexOf('"', i) + 1, text.indexOf('"', i));
+
+// text: a finished file of every machine; names: what this machine alone has (names.mjs)
+export function passText(file, text, names) {
+  const refuse = (what) => { throw new Error(`the board cannot be written: ${file} holds ${what}, which was written round the gate`); };
+  const field = text.match(FIELD_HERE);
+  if (field) refuse(field[0].slice(0, -1).trimEnd());
+  for (const { 1: name, index } of text.matchAll(NAME_IN)) {
+    if (names.fact(name, 'by') === null) continue;
+    const before = text.slice(0, index);
+    const [, key] = before.slice(before.lastIndexOf('\n', before.lastIndexOf('":')) + 1).match(IN_LIST) ?? [];
+    if (key && names.fact(name, key) !== null) refuse(`${name} as ${key}`);
+  }
+  for (const { 0: id, index } of text.matchAll(ID_IN)) if (names.isHere(id) && names.fact(stringAt(text, index)) !== null) refuse(id);
 }

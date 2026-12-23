@@ -14,11 +14,14 @@ const TOOL_NAMED = /^[wr]\d+(-\d+)?$/;
 // A text the tool puts together, a key as merge:<id> or a list as JSON, names a thing in any place of it. A sentence is not such a text: what somebody typed
 // stays as typed.
 const isMade = (text) => !/\s/.test(text) || /^[[{]/.test(text) || text.includes('\0');
-const MAY_NAME = /\.\d|by:[wrAL]\d/;
+const MAY_NAME = /\.\d/;
 const WORD = /[^\s"':;,|\\/()[\]{}<>=@#&\0]+/g;
-const NAMED_AFTER_BY = /(?<![\w.-])by:([\w-]+)/g;
-// the fields that hold who did something
-const WHO = new Set(['by', 'markBy', 'reviewer', 'carrier']);
+// The names the tool gives its agents are made of such a number too, r704 for the reviewer of review 704. One is known where it stands alone, as a whole text or
+// between the signs that part a text the tool puts together. In the words, the names of tests and the addresses that somebody chose it is a part of them.
+const ALONE = /(?<=^|[:,"])[wr]\d+(?:-\d+)?(?=$|[:,"])/g;
+const CHOSEN = new Set(['tag', 'tags', 'title', 'area', 'check', 'test', 'tests', 'asked', 'text', 'plain', 'words', 'why', 'note', 'value', 'file', 'files', 'path', 'cmd', 'branch', 'repo']);
+// the fields that hold who did something; there an agent or a call of a lead may stand by its label, A12 or L7
+const WHO = new Set(['by', 'markBy', 'reviewer', 'carrier', 'agent', 'who']);
 
 const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent', leads: 'lead' };
 // the names the tool gives to those who work: a name that somebody chose is no number of this machine
@@ -87,11 +90,16 @@ export function namesOf(parts) {
     });
     return away && !here && isMade(rest);
   };
-  const saidOf = (text) => (MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word).replace(NAMED_AFTER_BY, (whole, name) => (people.has(name) ? `by:${people.get(name)}` : whole)) : text);
+  const nameOf = (name) => people.get(name) ?? name;
+  function saidOf(text, field) {
+    if (WHO.has(field) && people.has(text)) return people.get(text);
+    const ids = MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word) : text;
+    return CHOSEN.has(field) || !isMade(text) ? ids : ids.replace(ALONE, nameOf);
+  }
   return {
-    // what a file of every machine says for a text of the board, or null when the text names nothing of one machine; field: the key it stands under
+    // what a file of every machine says for a text of the board, or null when the text names nothing of one machine; field: the name of the field it stands in
     fact(text, field) {
-      const said = (WHO.has(field) ? people.get(text) : null) ?? saidOf(text);
+      const said = saidOf(text, field);
       if (said === text) return text.includes(', act ') && isAway(text) ? text : null;
       if (textOf(said) !== text) throw new Error(`the board cannot be written: ${text} would not be read back from ${said}`);
       return said;

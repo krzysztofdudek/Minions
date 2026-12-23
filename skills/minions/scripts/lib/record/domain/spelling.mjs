@@ -44,6 +44,9 @@ export function speller(names, fileOf) {
   // [place under the thing, what stands for it without the log] while a thing is spelled whose texts lie in the log
   let logged = null;
 
+  // the field a text stands in, also as an item of its list or a key of its map
+  const fieldOf = (above, key) => (typeof key === 'string' || !above ? key : fieldOf(above.above, above.key));
+
   function simple(value, above, key) {
     if (value === undefined) return `{"${MARK}":["undefined"]}`;
     if (typeof value === 'number') {
@@ -51,7 +54,7 @@ export function speller(names, fileOf) {
       return Object.is(value, -0) ? '-0' : String(value);
     }
     if (typeof value === 'string' && !ours) {
-      const fact = names.fact(value, key);
+      const fact = names.fact(value, fieldOf(above, key));
       if (fact !== null) return `{"${MARK}":["own",${JSON.stringify(fact)}]}`;
     }
     if (value === null || ['string', 'boolean'].includes(typeof value)) return JSON.stringify(value);

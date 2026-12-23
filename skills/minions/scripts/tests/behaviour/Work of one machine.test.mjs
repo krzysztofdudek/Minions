@@ -5,7 +5,8 @@ import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
 import { backReason } from '../../lib/moves.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack } from '../Mended findings kit.mjs';
-import { ACTS } from '../../lib/record/domain/gate.mjs';
+import { ACTS, passText } from '../../lib/record/domain/gate.mjs';
+import { namesOf } from '../../lib/record/domain/names.mjs';
 import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
 
 // a batch with two reports that a review sent back, one begun again for the same card and sent back too, and its landing after several runs
@@ -96,6 +97,41 @@ test('the gate to what every machine gets refuses an act it does not know, a cop
   refused((b, page) => { page.seenOn = { kind_: 'agent', id: 'm.8' }; }, 'cards > m.3 > seenOn holds a copy of the agent that only one machine has');
   refused((b, page) => { page.asked = [{ thread: 'first' }]; }, 'cards > m.3 > asked > 0 holds a thread, which only one machine has');
   refused((b, page) => { page.asked = { batch: 1 }; }, 'cards > m.3 > asked holds the number of a batch, which only its machine knows');
+});
+
+test('a name the tool gave its agent goes out as a fact in any field, a list, a key and a text put together, and is a plain word in what somebody chose', () => {
+  const board = boardOf(numberedApart(lookedAtInReview()));
+  const page = board.cards.get('m.3');
+  const [worker, reviewer] = ['w7000001', 'r7000001'];
+  Object.assign(page, { builtBy: worker, seenBy: [reviewer, 'Iga'], marksOf: new Map([[worker, 1]]), told: { [reviewer]: true }, lastLook: `look:${reviewer}:2`, asJson: JSON.stringify({ by: worker, of: ['m.5'] }) });
+  const files = writeBoard(board);
+  assert.deepEqual(namesInShared(board, files), []);
+  assert.deepEqual(differences(readFiles(files), board).found, []);
+  const there = onAnotherMachine(files);
+  assert.deepEqual(writeBoard(there).shared, files.shared);
+  const [w, r] = ['worker of 2026-12-20T10:00:00Z, act 5', 'reviewer of 2026-12-20T10:00:00Z, act 16'];
+  const away = there.cards.get('m.3');
+  assert.deepEqual([away.builtBy, away.seenBy, [...away.marksOf], away.told, away.lastLook], [w, [r, 'Iga'], [[w, 1]], { [r]: true }, `look:${r}:2`]);
+  assert.equal(JSON.parse(away.asJson).by, w);
+  Object.assign(page, { tags: [reviewer], why: `${worker} built it`, file: `films/${worker}/page.mp4` });
+  const chosen = onAnotherMachine(writeBoard(board)).cards.get('m.3');
+  assert.deepEqual([chosen.tags, chosen.why, chosen.file], [[reviewer], `${worker} built it`, `films/${worker}/page.mp4`]);
+});
+
+test('a text of a shared file that was written round the speller does not pass the gate: a name, an id, a process, a thread or a number of one machine', () => {
+  const board = boardOf(lookedAtInReview());
+  const names = namesOf(Object.fromEntries(['batches', 'runs', 'reviews', 'agents', 'leads'].map((part) => [part, board[part]])));
+  const passes = (value) => () => passText('cards/0/2.json', `{\n"looks": ${JSON.stringify(value)}\n}\n`, names);
+  const refused = (value, what) => assert.throws(passes(value), { message: `the board cannot be written: cards/0/2.json holds ${what}, which was written round the gate` });
+  refused([{ by: 'r1', note: null, n: 17 }], 'r1 as by');
+  refused([{ seenBy: ['Iga', 'w1'] }], 'w1 as seenBy');
+  refused(['w1'], 'w1 as looks');
+  refused([{ by: 'A1' }], 'A1 as by');
+  refused([{ of: 'merge:m.5' }], 'm.5');
+  refused([{ thread: 'first' }], '"thread":');
+  refused([{ review: 1 }], '"review":');
+  for (const plain of [[{ by: 'Iga', tag: 'r1', tests: ['w1'] }], [{ by: 'r2' }], [{ note: 'r1 saw m.5 there' }], [{ note: 'it says "thread":"first"' }], [{ card: 'm.3', at: '2026-12-20T10:00:00Z' }]]) assert.doesNotThrow(passes(plain));
+  for (const [name, text] of writeBoard(board).shared) assert.doesNotThrow(() => passText(name, text, names));
 });
 
 for (const [seed, side] of [[3, false], [18, true]]) {
