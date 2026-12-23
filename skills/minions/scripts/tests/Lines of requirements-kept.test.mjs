@@ -78,7 +78,6 @@ test('a file and a line name the requirements their code comes from, each on its
   assert.match(e.ok(['impact', 'src/money.mjs:4-6']), /^line 4: requirement 2 \(invoices show the tax\) · brought by card 5 \(B1 at [0-9a-f]{7}\), commit [0-9a-f]{7}\nlines 5-6: requirement 3 \(invoices show the fee\)/m);
 
   assert.match(e.ok(['impact', 'src/old.mjs:1']), /^line 1: no requirement: written before the board$/m);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   const loose = land(e, 'a colour nobody ordered', null, { 'src/colour.mjs': 'export const colour = 1;\n' });
   assert.match(e.ok(['impact', 'src/colour.mjs', '--lines']), new RegExp(`^no requirement, brought by a card that named none \\(card ${loose.no}\\): 1 line: 1$`, 'm'));
   assert.match(e.ok(['impact', 'src/colour.mjs:1']), new RegExp(`^line 1: no requirement: brought by card ${loose.no} \\(${loose.batch}\\), which named no requirement$`, 'm'));
@@ -102,7 +101,6 @@ test('the lines are only shown: asking records nothing and changes nothing, and 
   e.ok(['impact', '2', '--lines']);
   assert.deepEqual(state(), before);
   const was = e.json(['impact', '2']);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   const loose = land(e, 'it takes the tax out, for no requirement', null, { 'src/money.mjs': 'export const nothing = 0;\n' });
   assert.equal(e.json(['show', loose.batch]).state, 'landed');
   assert.deepEqual(e.json(['impact', '2']).asItIs, was.asItIs, 'what the record answers stays as it was');

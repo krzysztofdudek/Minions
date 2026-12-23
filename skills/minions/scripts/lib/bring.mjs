@@ -1,4 +1,4 @@
-import { doorOn, isMatter, matterNames, namesRequirements, resultAfter } from './door.mjs';
+import { changesProduct, isMatter, matterNames, resultAfter } from './door.mjs';
 import { unprovable } from './tree.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
@@ -189,7 +189,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     const where = list ? `card ${i + 1} of the list: ` : '';
     const names = given(inp.under);
     const inList = (what) => () => `do: give that card ${what}, then ${ctx.retry()}`;
-    if (inp.remark && namesRequirements(b)) remarkForm(ctx, inp, where, list);
+    if (inp.remark && changesProduct(b)) remarkForm(ctx, inp, where, list);
     if (inp.kind === 'requirement' || isMatter(inp)) {
       if (!names && [inp.about ?? []].flat().length) throw new Refusal(`${where}--about names items of a scope, for a card that changes the product, and this one is ${isMatter(inp) ? 'a matter' : 'a requirement'}; ${NONE}`, list ? inList('no "about"')() : ctx.retry('', { drop: ['about'] }));
       if (inp.kind !== 'requirement' && names) throw new Refusal(`${matterNames(list ? `card ${i + 1} of the list` : 'this card', leavesNamed(ctx, inp.under, { where }).map((x) => b.cards.get(x.ref)))}; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
@@ -201,7 +201,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     const about = [inp.about ?? []].flat().length > 0;
     if (!names && about) throw new Refusal(`${where}--about goes with --under, the criterion whose items it names; ${NONE}`, list ? inList('"under": ["<requirement>.<n>"]')() : ctx.retry('--under <requirement>.<n>'));
     if (!names) {
-      if (!doorOn(b)) {
+      if (!changesProduct(b)) {
         if (given(inp.test)) throw new Refusal(`${where}--test goes with --under, the criterion the failing test shows broken; ${NONE}`, list ? inList('"under": ["<requirement>.<n>"]')() : ctx.retry('--under <requirement>.<n>'));
         return;
       }
@@ -237,7 +237,7 @@ export function refuseCardText(ctx, card) {
   if (!named) {
     const after = (flag, field) => (a.has(flag) ? a.get(flag) : card[field]);
     const next = { kind: after('kind', 'kind'), for: after('for', 'for'), result: after('result', 'result') };
-    if (!doorOn(ctx.board()) || next.kind === 'requirement' || isMatter({ ...next, result: resultAfter(card, next) })) return;
+    if (!changesProduct(ctx.board()) || next.kind === 'requirement' || isMatter({ ...next, result: resultAfter(card, next) })) return;
   }
   const no = (card.brings ?? []).map((x) => ctx.board().cards.get(x.ref)?.no).find(Boolean) ?? '<requirement>';
   const holds = card.brings ? 'holds no text of its own' : named ? 'would hold no text of its own' : 'changes the product, so it holds no text of its own';
@@ -246,7 +246,7 @@ export function refuseCardText(ctx, card) {
 }
 
 // whether a card takes its words from what it names, so that the move that shapes it names criteria
-export const namesOnly = (b, card) => !!card.brings || (doorOn(b) && card.kind !== 'requirement' && !isMatter(card));
+export const namesOnly = (b, card) => !!card.brings || (changesProduct(b) && card.kind !== 'requirement' && !isMatter(card));
 
 export function bringsEdit(ctx, card, set) {
   const b = ctx.board();
@@ -304,6 +304,6 @@ export function unnamedLine(ctx, card) {
 }
 
 // the add that files work for a requirement, in the form this board takes
-export const cutForm = (b, no = '<requirement>', title = '<title>') => (namesRequirements(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
+export const cutForm = (b, no = '<requirement>', title = '<title>') => (changesProduct(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
 
 export const shapeCmd = (ctx, card) => ctx.cmd(namesOnly(ctx.board(), card) ? `edit ${card.no} --under <requirement>.<n>` : `edit ${card.no} --c "<criterion>"`);

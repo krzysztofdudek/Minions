@@ -79,27 +79,26 @@ test('a check red on the target files one card per failed test a criterion names
   assert.equal(testCards(e).length, 2, 'a test red again while its card is open files nothing more: not one card per run');
 }));
 
-test('a finding that names a criterion of a requirement or of a card stands under it', withEnv({}, (e) => {
+test('a finding that names a criterion of a requirement stands under it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['add', 'totals add up', '--kind', 'requirement', '--c', '[see] the total of an invoice adds up every line', '--words', 'agreed']);
-  e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] a credit line counts once', '--area', 'a', '--words', 'make it']);
-  const wt = wtOf(e.ok(['dispatch', '2']));
+  e.ok(['add', 'the shop', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--words', 'agreed']);
+  e.older(['add', '--tag', 'feature:work', 'invoice totals', '--from', '2', '--c', '[see] a credit line counts once', '--area', 'a', '--words', 'make it']);
+  const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'card-2.txt', 'x\n', 'work');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'card-2.txt'], { cwd: wt });
+  e.ok(['set', 'product', 'repo']);
   const d = e.ok(['review', '--debt']);
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
-  const finding = (more) => ({ plain: 'A customer pays too much.', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', done: ['[see] every line is counted'], ...more });
+  const finding = (more) => ({ plain: 'A customer pays too much.', why: 'twelve lines or more', blocks: false, about: 3, kind: 'defect', done: ['[see] every line is counted'], probe: 'node -e "process.exit(1)"', ...more });
   fs.writeFileSync(path.join(dir, 'V1.json'), JSON.stringify({ findings: [
-    finding({ title: 'long invoices drop their last line', breaks: { requirement: 1, quote: 'the total of an invoice adds up every line' } }),
-    finding({ title: 'a credit line is counted twice', breaks: { card: 2, criterion: 1, quote: 'a credit line counts once' } }),
+    finding({ title: 'long invoices drop their last line', breaks: { requirement: 2, quote: 'the total of an invoice adds up every line' } }),
   ], covered: 'all' }));
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  const [drop] = cardTitled(e, /^long invoices drop/);
-  const [twice] = cardTitled(e, /^a credit line is counted twice/);
-  assert.deepEqual(cameFrom(e, drop.no), [1]);
-  assert.deepEqual(cameFrom(e, twice.no), [2]);
+  const [drop] = e.json(['list', 'findings']).findings;
+  assert.deepEqual(cameFrom(e, drop.no), [2]);
 }));
 
 test('an interval check red on the target files the card of each failed test a criterion names, standing under it, and no card for the check when nothing else failed', withEnv({}, (e) => {

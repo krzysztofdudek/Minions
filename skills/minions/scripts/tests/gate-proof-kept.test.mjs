@@ -81,7 +81,6 @@ test('on a board that traces its work, a defect naming the card that caused it i
   const req = tree(e);
   e.older(['add', 'the tax line', '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   landCard(e, 3, 'tax.txt');
-  assert.equal(e.json(['trace']).state, 'on');
   e.older(['add', 'the total drops the tax', '--kind', 'defect', '--caused-by', '3', '--c', '[see] the total holds the tax', '--plain', 'The invoice total leaves the tax out.']);
   e.ok(['accept', '4', '--note', 'it breaks the tax line', '--line', 'The total drops the tax.']);
   assert.equal(e.json(['show', '4']).column, 'ready');
@@ -100,7 +99,6 @@ test('requirements counts the cards worked with no requirement behind them', wit
   // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
   const wt = wtOf(e.ok(['dispatch', '1']));
   tree(e);
-  assert.equal(e.json(['trace']).state, 'on');
   landCard(e, 1, 'footer.txt', wt);
   assert.match(e.ok(['requirements']), /^worked with no requirement behind them: 1 card \(1\)$/m);
   assert.deepEqual(e.json(['requirements']).worked_unbacked, [1]);
@@ -109,6 +107,7 @@ test('requirements counts the cards worked with no requirement behind them', wit
 
 // a tree: the shop on top, and the invoices under it
 function tree(e) {
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'agreed']);
   const top = e.json(['list', 'cards']).cards.at(-1).no;
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', String(top), '--c', '[see] an invoice shows the tax', '--words', 'agreed']);

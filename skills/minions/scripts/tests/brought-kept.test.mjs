@@ -14,6 +14,7 @@ const said = (e, no) => card(e, no).criteria.map((c) => c.text);
 // 1 the shop holds 2 invoices, with three criteria, and 3 receipts, with one
 function tree(e, init = []) {
   e.ok(['init', 'a shop that sells', ...init, ...words]);
+  e.ok(['set', 'product', 'repo']);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up', '--c', '[see] the tax is rounded once', '--c', '[see] a discount comes before the tax', '--doc', '-'], { input: 'How an invoice adds up.' });
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints']);

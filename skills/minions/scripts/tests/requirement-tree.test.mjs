@@ -5,10 +5,9 @@ import { withEnv } from './helpers.mjs';
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
 const ruleTexts = (e, card) => e.json(['rules', card]).rules.map((r) => r.text);
 
-// taken out of tracing, the board accepts a card under a requirement with no criteria, or under none, as before
+// naming no product, the board accepts a card under a requirement with no criteria, or under none, as before
 function tree(e) {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--tag', 'feature:x', '--words', 'agreed']);

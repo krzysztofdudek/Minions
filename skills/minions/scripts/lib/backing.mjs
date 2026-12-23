@@ -1,7 +1,8 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
-import { namesRequirements } from './door.mjs';
+import { changesProduct, isMatter } from './door.mjs';
+import { namedGroups } from './named.mjs';
 import { FIX_PRIORITY } from './state.mjs';
 import { delivery, resultKey } from './lasts.mjs';
 
@@ -64,6 +65,33 @@ export function openTestCard(b, name, repo) {
 export const sameTest = (a, b) => meets(a, b) || meets(b, a);
 
 export const waitsAsFinding = (b, card) => !!card.finding && !card.accepted && b.column(card) === 'ideas';
+
+// The work a red result holds up: what is Ready or in work in its repository and whose landing runs the failed check, or, where no configured
+// check says (a CI run), names a failed test. A repair of a red result is not held work.
+function heldUp(b, { repo, check, tests }) {
+  const every = check && b.config.landChecks().includes(check);
+  const waits = (g) => (check ? g.check === check : g.names.some((n) => tests.some((t) => sameTest(n, t))));
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !c.redTest && !isMatter(c) && b.sameRepo(c.repo, repo)
+    && ['ready', 'doing'].includes(b.column(c)) && (every || namedGroups(b, [c]).some(waits)));
+}
+
+// the tags of a defect for a red result: what its criteria give any card, and every open tag of the work that brought it and of the work it holds up,
+// so the engine of whoever stands on it takes the repair
+export function redTags(b, { repo = null, check = null, tests = [], brought = [], backers = [] }) {
+  const work = [...brought, ...heldUp(b, { repo, check, tests })];
+  return givenTags(b, b.filedTagsOf([...brought, ...backers], work.flatMap((c) => c.tags)));
+}
+
+// what a repair may be given: no tag that is closed or put away, itself or by one above it
+export const givenTags = (b, tags) => tags.filter((t) => !b.tagInClosedBranch(t) && !b.parkedAbove(t));
+
+// an open defect that more work comes to wait for gains the tags it lacks and loses none; a finding that still waits carries no tag of an engine
+export function gainTags(ctx, card, tags) {
+  const b = ctx.board();
+  const now = b.cards.get(card.id);
+  if (waitsAsFinding(b, now) || tags.every((t) => now.tags.includes(t))) return;
+  ctx.append([{ do: 'card.edit', card: now.id, set: { tags: [...new Set([...now.tags, ...tags])] }, gained: true }]);
+}
 
 // a red result is mended by somebody: the open defect an agent filed for it leaves the list of findings and enters Ready, with what a defect the tool files would carry
 export function letHeldIn(ctx, { test, card }, common) {
@@ -141,6 +169,7 @@ export function fileTestCards(ctx, tests, opts) {
   return testCardSpecs(ctx.board(), tests, opts).map((x) => {
     if (x.card) {
       letHeldIn(ctx, x, opts.common);
+      gainTags(ctx, x.card, opts.common.tags);
       return { test: x.test, card: x.card, filed: false };
     }
     const [res] = fileCards(ctx, [x.spec], { silent: true, titleLine: true });
@@ -190,6 +219,7 @@ export function fileResults(ctx, results, { check, common }) {
     const held = openResultCard(ctx.board(), t.name, check, c.repo ?? null);
     if (held) {
       letHeldIn(ctx, { test: t, card: held }, c);
+      gainTags(ctx, held, c.tags);
       out.push({ test: t, card: held, filed: false });
       continue;
     }
@@ -203,7 +233,7 @@ export function fileResults(ctx, results, { check, common }) {
 
 // what a defect filed for a red run of a check on the target carries, whoever ran it
 const redCommon = (b, t, run) => ({
-  fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(backingCards(t.backers)), after: [], caused_by: [], from: [`R${run.no}`],
+  redFiled: true, fallback: true, class: null, kind: 'defect', area: null, tags: redTags(b, { repo: run.repo ?? null, check: run.check, tests: [t.name], backers: backingCards(t.backers) }), after: [], caused_by: [], from: [`R${run.no}`],
   repo: run.repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
 });
 
@@ -235,7 +265,7 @@ export const nameCheckCmd = (ctx, check) => ctx.cmd(`probe <requirement> --test 
 
 // the configured checks whose own result no criterion of an agreed requirement names, on a board whose work stands under requirements
 export function unnamedChecks(b) {
-  if (!namesRequirements(b)) return [];
+  if (!changesProduct(b)) return [];
   return b.config.checks().map((c) => c.name).filter((name) => !checkBackers(b, name).length);
 }
 

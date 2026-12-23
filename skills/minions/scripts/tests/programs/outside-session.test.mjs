@@ -22,7 +22,7 @@ test('the session start does not send a worker of the board to the part for the 
   const x = e.card('x', '[see] y', ['--words', 'w']);
   e.ok(['dispatch', String(x), '--worker', 'w-one']);
   const batch = e.thing('B1');
-  const expected = "You are not this board's console: you work on it as w-one. Follow only your brief.";
+  const expected = "You are not this board's console: you work on it as w-one. Your brief is your task, and the general rules of the person you run for hold beside it.";
   assert.equal(secondLine(e, { MINIONS_BY: 'w-one' }), expected);
   assert.equal(secondLine(e, {}, batch.worktree), expected);
 }));

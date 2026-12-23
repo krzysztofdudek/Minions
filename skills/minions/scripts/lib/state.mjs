@@ -875,8 +875,12 @@ export class Board {
     return b ? b.workers : [];
   }
 
+  // one put away tag puts a card away; the repair the tool filed for a red result goes only when every tag of work it carries has
   seriesParked(card) {
-    return card.tags.some((t) => [t, ...this.tagAncestors(t)].some((x) => this.series.get(x)?.state === 'parked'));
+    const away = (t) => this.parkedAbove(t) !== null;
+    if (!card.redFiled) return card.tags.some(away);
+    const work = card.tags.filter((t) => t !== 'flaky');
+    return work.length > 0 && work.every(away);
   }
 
   requirement(cls) {
@@ -2987,7 +2991,7 @@ function acceptAtAdd(b, card, e) {
   if (card.finding || (e.matter && e.by !== 'owner')) return findingLetIn(b, card, e);
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
-  // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
+  // filed with no agreed requirement behind it on a board that changes a product: it waits in Ideas, whatever words or rules it came with
   if (e.unbacked) return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
   if (card.for === 'owner') return null;
@@ -3924,6 +3928,7 @@ const HANDLERS = {
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.redTest = e.red_test ?? null;
+    card.redFiled = e.red_filed === true;
     card.seen = e.seen ?? null;
     card.beyond = !!e.beyond;
     card.argues = e.argues ?? null;

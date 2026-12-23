@@ -568,10 +568,10 @@ export class Env {
   }
   run(args, opts = {}) {
     const r = args[0] === 'add' && !this.traces ? this.olderAdd(args, opts) : this.runCommand(args, opts);
-    // a board that init makes stands as one written before tracing began and before a board named its product, unless the test asks for a new one with traces: true
+    // a board that init makes stands as one written before a board named its product, unless the test asks for a new one with traces: true
     const at = args.indexOf('--root');
     const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
-    if (args[0] === 'init' && r.code === 0 && !this.traces && RECORDS.some((name) => fs.existsSync(path.join(dir, '.minions', name)))) beforeTracing({ dir });
+    if (args[0] === 'init' && r.code === 0 && !this.traces && RECORDS.some((name) => fs.existsSync(path.join(dir, '.minions', name)))) beforeProduct(dir);
     return r;
   }
   runCommand(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
@@ -620,7 +620,7 @@ export class Env {
       COMMANDS.add.run = run;
     }
   }
-  // no command gives a card that changes the product words of its own on a board that traces its work, but the records of older boards hold such cards
+  // no command gives a card that changes the product words of its own, but the records of older boards hold such cards
   // and the tool files some itself: add as it was, always inside this process
   older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
     const r = this.addWith(undefined, args, { cwd, input, env });
@@ -856,8 +856,8 @@ export function trackEvents(repo, recordDir) {
   git(repo, 'add', '--', rec);
 }
 
-// a record written before tracing began: the tracing record of its init is taken out, so the board starts with no tree and no answer
-const beforeTracing = (e) => changeActs(e.dir, (act) => (act.do === 'trace' ? null : act));
+// a record written before a board named its product: the setting that init writes is taken out
+const beforeProduct = (dir) => changeActs(dir, (act) => (act.do === 'config' && act.key === 'product' ? null : act));
 
 export function parts({ meanwhile, blocks, tag, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
   const choices = options ?? [meanwhile ?? 'go on as planned', meanwhile === 'change course' ? 'go on as planned' : 'change course'];
