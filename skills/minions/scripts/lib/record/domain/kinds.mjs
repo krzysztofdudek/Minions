@@ -86,7 +86,6 @@ export const KINDS = Object.freeze([
   kind('endedDoubts', 'flags.json', FIELD, SHARED),
   kind('entries', 'flags.json', FIELD, SHARED),
   kind('releases', 'releases.json', FIELD, SHARED),
-  kind('releasedOver', 'releases.json', FIELD, SHARED),
   kind('letOut', 'releases.json', FIELD, SHARED),
   kind('commitsLetOut', 'releases.json', FIELD, SHARED),
 

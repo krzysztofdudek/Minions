@@ -18,7 +18,7 @@ import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
 import { consoleThings, missingMove, thingMove, askedAbout, THINGS } from './settle.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { unnamedChecks, nameCheckCmd } from './backing.mjs';
-import { leadThread } from './watch.mjs';
+import { leadThread, untaken } from './watch.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
@@ -273,6 +273,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
 
   // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
   if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
+  else for (const q of untaken(b)) add(`Q${q.no} was answered, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, `${m} show Q${q.no}`, { engine: false, thread: true });
   for (const q of b.questions.values()) {
     const ans = q.answer;
     if (!ans || !['open', 'refused'].includes(ans.act)) continue;
