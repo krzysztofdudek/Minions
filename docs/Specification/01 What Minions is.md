@@ -30,7 +30,7 @@ Seven ideas carry the design:
    Someone other than the author writes it, the tool sees it red before the change and green after, and it stays on guard for every later landing.
 5. **Only accepted cards are worked.**
    The owner's word, directly or through a standing rule, lets a card into Ready.
-   The goal, the intake and anything that loosens a protection change only with the owner's quoted words.
+   The goal and anything that loosens a protection change only with the owner's quoted words.
 6. **Every loop has a bound in the tool:** review rounds, attempts, budget, and the board itself, which ends when its cards are done.
 7. **The record is the only state.**
    Any process can die at any time; starting again is the ordinary start.
@@ -95,7 +95,7 @@ Every board has them from its first command, with no decision of its own, and no
 1. **The tool's own language is English.**
    Everything it shows and writes of its own (the answers of its commands, the briefs, the cards it files, the record's own words) is English; the owner's words stay as he wrote them (6.1, 10).
 2. **What the owner reads is in his language.**
-   A card's plain line, a question to him with its context, options and reason, and the daily line are in the language he writes in on the board, whatever it is; the repository names no language for him (6.1).
+   A card's plain line, a question to him with its context, options and reason are in the language he writes in on the board, whatever it is; the repository names no language for him (6.1).
 3. **Nothing is left behind.**
    Whatever the tool starts (a checkout, a branch, a dev container, a temporary folder, a process) it removes when that ends, also when it fails or is killed, and the engine's leftovers pass removes what ended work left after a crash (11.1, step 1).
    Cleaning up is the tool's own work, so no brief tells an agent to do it, and a check that leaves something behind is a fault of that check (13).

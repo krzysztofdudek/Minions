@@ -24,7 +24,7 @@ test('a defect enters work under the criterion it breaks; the card that caused i
   e.older(['add', 'sell a thing', '--from', '2', '--c', '[see] sold', '--plain', 'Selling.', ...words]);
   e.older(['add', 'totals off by a cent', '--kind', 'defect', '--caused-by', '4', '--c', '[see] totals right', '--plain', 'Totals are off by a cent.']);
   const before = count(e);
-  const bare = e.run(['accept', '5', '--note', 'a buyer meets it at checkout', '--line', 'Taken.']);
+  const bare = e.run(['accept', '5', '--note', 'a buyer meets it at checkout']);
   assert.equal(bare.code, 1, 'the card that caused it takes nothing in');
   assert.match(bare.all, /defect 5 has no agreed requirement behind it/);
   assert.match(bare.all, /three doors for a defect:\n {2}1\. it breaks a criterion of a text in force: .* edit 5 --under 2\.<criterion>/);
@@ -33,7 +33,7 @@ test('a defect enters work under the criterion it breaks; the card that caused i
   assert.equal(count(e), before);
 
   e.ok(['edit', '5', '--under', '2.1', '--probe', 'exit 1']);
-  assert.match(e.ok(['accept', '5', '--note', 'a buyer meets it at checkout', '--line', 'Taken.']), /^accepted 5: ready/m);
+  assert.match(e.ok(['accept', '5', '--note', 'a buyer meets it at checkout']), /^accepted 5: ready/m);
 
   e.older(['add', 'a cent lost on refunds', '--kind', 'defect', '--c', '[see] refunds exact', '--plain', 'A cent is lost.']);
   assert.equal(column(e, 6), 'ideas', 'a defect filed without his words waits until something backs it');

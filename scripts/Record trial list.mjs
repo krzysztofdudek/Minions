@@ -26,13 +26,6 @@ export const LIST = {
     'A rule is replaced once.test.mjs': {
       'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'ended',
     },
-    'Intake line dropped cards.test.mjs': {
-      'owner prints no intake line on a day when the lead has dropped no card, and none once its acts are older than a day': 'past',
-      'owner prints the lead\'s intake of the last day with the count of the cards it dropped and their numbers, in one line': 'past',
-    },
-    'behaviour/Health let in by rule.test.mjs': {
-      'health counts the cards let into work without the owner\'s accept, split by the rule that let each in': 'setting',
-    },
     'behaviour/change-parts.test.mjs': {
       'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
     },
@@ -41,12 +34,6 @@ export const LIST = {
     },
     'behaviour/cold-build.test.mjs': {
       'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
-    },
-    'behaviour/intake-day.test.mjs': {
-      'a card the lead put away and the owner then dropped himself keeps no undo: the drop is his': 'past',
-      'a card the lead took and the owner then changed has no undo left to offer': 'past',
-      'owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it': 'past',
-      'the day line carries the sentence the lead wrote with each decision, as written, and the cards with their undo': 'past',
     },
     'behaviour/owed.test.mjs': {
       'a reference holds one open duty: a newer state replaces it, a revert or a return owes the line for going back, and a state reached again owes again': 'ended',
@@ -59,9 +46,6 @@ export const LIST = {
       'a card brought back or done is marked only for what changes the plan': 'past',
       'the document a worker hands in with its report is no change of the plan, and an edit after its work is': 'past',
       'the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values': 'past',
-    },
-    'behaviour/requirement.test.mjs': {
-      'a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake': 'setting',
     },
     'behaviour/tag-parents.test.mjs': {
       'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
@@ -76,24 +60,11 @@ export const LIST = {
     'behaviour/views.test.mjs': {
       'series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series': 'past',
     },
-    'board-kept.test.mjs': {
-      'init, bulk add, acceptance by each rule and intake, add --done': 'setting',
-    },
     'cold-build-kept.test.mjs': {
       'a later build of the board state takes its owner\'s last look from the build before and folds it no second time': 'past',
     },
     'decision-reach-kept.test.mjs': {
       'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'ended',
-    },
-    'gate-proof-kept.test.mjs': {
-      'requirements counts the cards worked with no requirement behind them': 'setting',
-      'the gate is ready with work landed with no requirement behind it on the board, and prints a line for it': 'setting',
-    },
-    'give-back.test.mjs': {
-      'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
-    },
-    'matter-kept.test.mjs': {
-      'product work that went in without the owner\'s words becomes a matter only with them': 'setting',
     },
     'once-rulings.test.mjs': {
       'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',

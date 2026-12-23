@@ -13,7 +13,7 @@ test('a rule that lets cards into Ready by a tag lets in the cards of every tag 
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x belongs to 2.2.0']);
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'the template belongs to x']);
   e.ok(['decide', 'ideas of this release start', '--scope', 'once', '--accepts', 'tag:release:2.2.0', '--words', 'w']);
-  const file = (leaf, flags) => Number(e.ok(['add', '--under', `${leaf}.1`, ...flags]).match(/^(\d+) /m)[1]);
+  const file = (leaf, flags) => Number(e.ok(['add', '--under', `${leaf}.1`, '--by', 'w9', ...flags]).match(/^(\d+) /m)[1]);
   const under = file(one, ['--tag', 'feature:x']);
   const deeper = file(two, ['--tag', 'ecom-template:1.0.0']);
   const idea = file(three, ['--kind', 'idea', '--tag', 'feature:x']);

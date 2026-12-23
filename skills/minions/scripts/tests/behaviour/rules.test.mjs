@@ -222,3 +222,17 @@ test('an act of the owner needs words with a letter or a digit; the board lists 
   e.clock.shift(86400000);
   assert.ok(!e.owner().words.some((w) => w.words === '1'), 'a new day starts the list again');
 }));
+
+test('list decisions and show give for each rule whose words stand behind it and what it reaches now', withEnv({}, (e) => {
+  e.board('make the invoices nice');
+  const card = e.card('dates', '[see] they read well', ['--area', 'ui']);
+  e.ok(['decide', 'Dates stay as written', '--scope', `card:${card}`, '--words', 'keep the dates']);
+  e.ok(['decide', 'Totals round half up', '--scope', 'worker', '--scope', 'area:ui', '--words', 'round up']);
+  const list = () => e.ok(['list', 'decisions', '--all']);
+  assert.match(list(), new RegExp(`^D1 \\(owner: "keep the dates"\\) \\[card ${card}\\]: Dates stay as written · reaches every brief holding card ${card} or a card that came from it$`, 'm'));
+  assert.match(list(), /^D2 \(owner: "round up"\) \[area ui\]: Totals round half up · reaches workers holding area ui or an area under it$/m);
+  assert.match(e.ok(['show', 'D2']), /^D2 \(owner: "round up"\) .*\nin force · reaches workers holding area ui or an area under it$/m);
+  e.ok(['drop', String(card), '--why', 'not needed', '--words', 'drop it']);
+  assert.match(list(), /^D1 .*: Dates stay as written · reaches nobody now \(no open card holds it\)$/m);
+  assert.match(e.ok(['show', 'D1']), /^in force · reaches nobody now \(no open card holds it\)$/m);
+}));

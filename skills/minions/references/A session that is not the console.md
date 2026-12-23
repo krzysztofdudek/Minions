@@ -77,4 +77,3 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 
 - Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
 - The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first, which is the console's: ask it.
-- This works with the intake `guarded`, the default; under the others it acts as `intake` in [The settings](<The settings.md>) says.

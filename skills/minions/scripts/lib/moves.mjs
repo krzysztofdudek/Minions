@@ -456,11 +456,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   for (const c of b.cardsIn('checking').filter((x) => b.closedByLead(x) && !b.itemsToGo(x).length)) add(`card ${c.no} is reported and names no criterion: read its report and close it`, `${m} done ${c.no} --note "…"`, { engine: false });
   // no call takes a card in: what waits in Ideas for a word that is not the owner's waits for the session that leads the board
-  // an idea is taken in only by his words, so one without a plain line waits for the line that lets him read it; a card from a remark on a pull request the session may take in
+  // an idea is taken in only by his words, so one without a plain line waits for the line that lets him read it; a finding is his alone
   // a rule made after a matter was filed takes it off the owner's list and lets nothing in by itself
   const ruled = b.cardsIn('ideas').filter((c) => filedMatter(b, c) && matterRule(b, c)).sort(byRank);
   if (ruled.length) add(`a rule of the owner's selects ${plural(ruled.length, 'matter')} filed before it, and ${ruled.length > 1 ? 'they wait' : 'it waits'} to be taken in: ${ruled.slice(0, 6).map((c) => c.no).join(' ')}${ruled.length > 6 ? ' …' : ''}`, `${m} accept ${ruled.map((c) => c.no).join(' ')}`, { engine: false });
-  const unsaid = b.cardsIn('ideas').filter((c) => !ruled.includes(c)).filter((c) => (c.finding ? !!c.remark && !isMatter(c) : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
+  const unsaid = b.cardsIn('ideas').filter((c) => !ruled.includes(c)).filter((c) => !c.finding && (!c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
   const his = unsaid.filter((c) => (c.kind === 'idea' && !b.namesAgreed(c)) || isProposal(c) || isMatter(c));
   const rest = unsaid.filter((c) => !his.includes(c));
   const ideas = rest.filter((c) => !ideaStep(b, c).held);

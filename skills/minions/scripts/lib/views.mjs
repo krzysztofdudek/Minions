@@ -54,7 +54,6 @@ import { holds, holdLines } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
-import { clockMs } from './clock.mjs';
 import { entryLabel } from './flags.mjs';
 import { todayChanges, todayLines } from './planchanges.mjs';
 import { countCards, paceJson } from './pace.mjs';
@@ -110,6 +109,13 @@ export function endedRuleLines(ctx, b, ended) {
     out.push(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
   }
   return out;
+}
+
+// a rule that hangs on cards reaches nobody once none of them is open, whatever its scope still says
+function reachNow(b, d) {
+  if (d.ended && !b.decisionReach(d).once) return 'reaches nobody now (it has ended)';
+  const idle = b.decisionInForce(d) && !b.decisionReach(d).once && !b.openRules().includes(d);
+  return idle ? 'reaches nobody now (no open card holds it)' : reachText(b, d);
 }
 
 export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
@@ -405,7 +411,7 @@ export function digest(ctx, { withRules = true } = {}) {
   const current = b.init?.standing === true;
   const own = current && worksInOwnFolder(ctx);
   const sharedNone = current && !own && b.mode === 'shared' && !cfg.get('product');
-  const engineLines = [sharedNone ? `${NO_PRODUCT}; its record is shared, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}` : productLine(ctx), `${cfg.get('mode')} · intake ${cfg.get('intake')}${own ? '' : ` · target ${b.target ?? 'none'}`} · ${own ? 'check' : 'landing check'} ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`];
+  const engineLines = [sharedNone ? `${NO_PRODUCT}; its record is shared, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}` : productLine(ctx), `${cfg.get('mode')}${own ? '' : ` · target ${b.target ?? 'none'}`} · ${own ? 'check' : 'landing check'} ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`];
   if (!b.engine.on && b.engine.at) engineLines.push(`the engine is ${offText(b.engine)}`);
   engineLines.push(...ownTableLines(b));
   if (own) engineLines.push(`this board names no code repository: its cards are worked in place, in ${ctx.repoDir(null, { quiet: true }) ?? ctx.root}, and finished by their reports`);
@@ -1037,7 +1043,7 @@ export function cmdShow(ctx) {
     }
     case 'decision':
       out.push(decisionLine(b, ent));
-      out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
+      out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
@@ -1293,7 +1299,7 @@ export function cmdList(ctx) {
   } else if (what === 'reviews') {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
-    for (const d of a.bool('all') ? [...b.decisions.values()] : b.openRules()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
+    for (const d of a.bool('all') ? [...b.decisions.values()] : b.openRules()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'} · ${reachNow(b, d)}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d), by: d.by, words: d.words ?? null, reaches: reachNow(b, d) } });
   } else if (what === 'prunings') {
     for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x) || x.proposed)) rows.push(pruningRow(b, p));
   } else if (what === 'changes') {
@@ -1376,33 +1382,6 @@ export function ownerIdeas(b) {
     // the lead takes in work about what he commissioned, but never a proposed requirement nor a matter
     return c.kind === 'requirement' || matter || !b.aboutCommissioned(c);
   });
-}
-
-const DAY_LABEL = "the lead's intake of the last day";
-const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped', handed: 'given back to the agents' };
-
-export function intakeOf(ctx, b, now = clockMs()) {
-  const since = now - 24 * 60 * 60 * 1000;
-  const { last, lines } = b.leadIntake(since);
-  if (!last.size) return null;
-  const cards = [...last.values()].map(({ card, did, n }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did, n) }));
-  return { label: DAY_LABEL, cards, lines };
-}
-
-// the undo is offered only while the card stands as the lead's own act left it: a mark someone set after it is theirs to undo, not the lead's
-function undoOfDay(b, c, did, n) {
-  if (did === 'taken') return b.column(c) === 'ready' ? 'drop' : null;
-  return c.markN === n && (c.mark === 'deferred' || c.mark === 'dropped') ? 'bring back' : null;
-}
-
-function intakeOut(ctx, b, { sentences = Infinity } = {}) {
-  const i = intakeOf(ctx, b);
-  if (!i) return [];
-  const parts = Object.keys(DAY_WORDS).map((did) => [i.cards.filter((c) => c.did === did).map((c) => c.no), DAY_WORDS[did]]).filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
-  const undo = i.cards.length ? ` · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"` : '';
-  const shown = i.lines.slice(Math.max(0, i.lines.length - sentences));
-  const more = i.lines.length - shown.length;
-  return [`${i.label}: ${parts.join(' · ')}${undo}`, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
 // two changes that meet are one line on the later one's item; the order is never a question to him, and only two that cannot both hold ask him which gives way
@@ -1642,7 +1621,6 @@ export function cmdOwner(ctx) {
   const read = [...held];
   if (stale) read.push(`${stale.line}   → ${ctx.m} show <requirement>`);
   if (unbuilt) read.push(`${unbuilt.line}   → ${ctx.m} show C<n>`);
-  read.push(...intakeOut(ctx, b));
   if (unsynced) read.push(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (words.length) {
     read.push("the owner's words since the start of today:");

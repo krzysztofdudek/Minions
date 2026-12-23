@@ -6,7 +6,7 @@ import { withEnv, git, commitFile, probeScript } from './helpers.mjs';
 
 const col = (e, no) => e.json(['show', String(no)]).column;
 
-test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({}, (e) => {
+test('init, bulk add, acceptance by each rule, add --done', withEnv({}, (e) => {
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>" --words "<the owner's exact words>"\)/);
   assert.match(out, /^the record is local: .* it stays local, because it sits in /m);
@@ -42,15 +42,9 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   e.ok(['decide', 'ui tasks go', '--scope', 'lead', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'ui task', '--area', 'ui']), /^9 ready \(rule D1\)/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'api task', '--area', 'api']), /^10 ideas/m);
-  e.ok(['set', 'intake', 'open', '--words', 'open it']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'open task']), /^11 ready \(open intake\)/m);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'open idea', '--kind', 'idea']), /^12 ideas/m);
-  e.ok(['set', 'intake', 'closed', '--words', 'w']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed defect', '--kind', 'defect', '--caused-by', '5']), /^13 ideas/m);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed ui', '--area', 'ui']), /^14 ideas/m);
   e.ok(['tag', 'history', '--title', 'History', '--words', 'w']);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^15 done \(register entry\)/m);
-  assert.equal(col(e, 15), 'done');
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^11 done \(register entry\)/m);
+  assert.equal(col(e, 11), 'done');
   e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '5']);
   assert.equal(col(e, 1), 'ideas');
   assert.equal(e.run(['accept', '1']).code, 2);

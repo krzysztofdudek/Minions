@@ -7,7 +7,6 @@ Configuration is the fold of `config` events over these defaults.
 |---|---|---|
 | `target` | branch checked out at `init` | branch that work lands on |
 | `target.<name>` | `target` | branch that work lands on in the repository `repo add` named so, when its main line is named otherwise |
-| `intake` | `guarded` | who may put cards into Ready: `open`, `guarded`, `closed` (6.2) |
 | `mode` | `balanced` | review policy preset: `fast`, `balanced`, `strict` (6.6) |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint`, `before`; an explicit key overrides the preset |
 | `review.clears` | `false` | a reviewer judges each change to what protects in its range and may clear it (7.6, 9); off, only `fine`, by the session that leads the board, clears a flag |

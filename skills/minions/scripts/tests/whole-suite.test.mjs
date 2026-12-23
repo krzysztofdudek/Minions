@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, linkTool, askTheRealDocker } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool, askTheRealDocker, git } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 
 askTheRealDocker();
@@ -50,6 +50,28 @@ test('scripts/test.sh: a flag and its value name no test file, so the run is ref
     assert.notEqual(r.code, 0, r.all);
     assert.match(r.all, /the whole test suite runs on GitHub, not on this machine/, r.all);
     assert.deepEqual(r.calls, [], r.all);
+  }
+}));
+
+test('scripts/test.sh: every test file of the checkout named one by one, or by patterns, is refused on this machine like the whole suite', { skip: SKIP }, withEnv({}, (e) => {
+  const run = setup(e);
+  const files = ['a.test.mjs', 'sub/b.test.mjs'];
+  fs.mkdirSync(path.join(e.dir, 'sub'));
+  for (const f of files) fs.writeFileSync(path.join(e.dir, f), '');
+  for (const args of [files, [`./${files[0]}`, path.join(e.dir, files[1])], ['*.test.mjs'], ['--test-concurrency', '1', ...files, 'a.test.mjs']]) {
+    const r = run(args);
+    assert.notEqual(r.code, 0, `${args.join(' ')}\n${r.all}`);
+    assert.match(r.all, /the whole test suite runs on GitHub, not on this machine/, r.all);
+    assert.deepEqual(r.calls, [], r.all);
+  }
+  fs.writeFileSync(path.join(e.dir, 'gone.test.mjs'), '');
+  git(e.dir, 'add', 'gone.test.mjs');
+  fs.rmSync(path.join(e.dir, 'gone.test.mjs'));
+  const without = run(files);
+  assert.match(without.all, /the whole test suite runs on GitHub, not on this machine/, 'a file deleted and not committed yet is none of the checkout\'s');
+  for (const [args, env] of [[[files[0]], {}], [files, { GITHUB_ACTIONS: 'true' }]]) {
+    const r = run(args, env);
+    assert.doesNotMatch(r.all, /the whole test suite runs on GitHub/, r.all);
   }
 }));
 

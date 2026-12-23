@@ -35,3 +35,25 @@ test('hub --status gives the address and one line for each board found, an unrea
   }
   assert.equal(e.ok(['hub', '--status'], at).trim(), 'not running');
 }));
+
+test('a second hub and a hub on a taken port name the running hub and start nothing', withEnv({ git: false }, async (e) => {
+  driven(e, 'alpha');
+  const patterns = { find: [path.join(e.base, 'boards', '*')] };
+  const mine = home(e, 'machine', { hub: patterns });
+  const other = home(e, 'other', { hub: patterns });
+  const hub = await startHub(e, mine);
+  try {
+    const port = new URL(hub.url).port;
+    const running = () => fs.readFileSync(path.join(mine, 'hub.json'), 'utf8');
+    const before = running();
+    assert.equal(e.ok(['hub'], { cwd: e.base, env: { MINIONS_HOME: mine } }).trim(), `the hub runs already: ${hub.url}`);
+    assert.equal(running(), before, 'the running hub stays the one on record');
+    const clash = e.run(['hub', '--port', port], { cwd: e.base, env: { MINIONS_HOME: other } });
+    assert.equal(clash.code, 1, clash.all);
+    assert.match(clash.err, new RegExp(`another hub runs on port ${port}: ${hub.url} \\(pid ${hub.child.pid}\\)`));
+    assert.ok(!fs.existsSync(path.join(other, 'hub.json')), 'nothing is recorded for the refused hub');
+    assert.equal(e.ok(['hub', '--status'], { cwd: e.base, env: { MINIONS_HOME: other } }).trim(), 'not running');
+  } finally {
+    await stopHub(e, mine, hub.child);
+  }
+}));

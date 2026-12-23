@@ -21,8 +21,8 @@ function libCtx(e) {
   return ctx;
 }
 
-test('a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake', withEnv({}, (e) => {
-  e.board('g', ['--intake', 'open']);
+test('a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session or a rule', withEnv({}, (e) => {
+  e.board('g');
   const work = e.leaf('the work is done', '[see] it works');
   assert.match(e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--plain', PLAIN]), /^3 ideas \(waits for the owner/m);
   assert.equal(e.thing(3).column, 'ideas');
@@ -31,7 +31,7 @@ test('a requirement moves from ideas to agreed; only the owner\'s words agree it
   assert.match(e.ok(['show', '3']), /^requirement: agreed · nothing cut from it yet · no criterion of its own: nothing says when it is delivered$/m);
   e.ok(['decide', 'agreed requirements come in', '--scope', 'lead', '--accepts', 'kind:requirement', '--words', 'let them in']);
   assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--from', '1', '--plain', PLAIN]), /^4 ideas \(waits for the owner/m, 'no rule agrees a requirement for an agent');
-  assert.match(e.ok(['add', '--under', `${work}.1`]), /^5 ready \(open intake\)/m);
+  assert.match(e.ok(['add', '--under', `${work}.1`]), /^5 ready \(under the criteria it names, which the owner agreed\)/m);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '3', '--plain', PLAIN]);
   assert.equal(e.run(['accept', '6']).code, 1, 'the session does not agree a requirement');
   assert.match(e.ok(['accept', '6', '--words', 'tak']), /^accepted 6: agreed/m);

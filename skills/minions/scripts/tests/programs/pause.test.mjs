@@ -37,7 +37,7 @@ function setup(e, worker = WORKER) {
 const agents = (e) => e.json(['list', 'agents']).agents;
 const pidOf = (e, label) => Number(e.ok(['show', label]).match(/ · pid (\d+)/)[1]);
 
-test('pause: the owner pauses the board, its running agent stops with its work kept and no attempt used; after a restart and a resume the batch goes on in the same checkout and its new agent is told where the last one stopped', withEnv({}, async (e) => {
+test('stop --hard: the owner stops the board at once, its running agent stops with its work kept and no attempt used; after a restart and a start the batch goes on in the same checkout and its new agent is told where the last one stopped', withEnv({}, async (e) => {
   setup(e, PAUSABLE);
   e.card('long work', 'works', ['--tag', 'feature:work', '--area', 'a']);
   assert.match(e.round(), /A1 worker w1 started on B1/);
@@ -46,9 +46,9 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   const wt = fs.readFileSync(working, 'utf8');
   const pid = pidOf(e, 'A1');
 
-  const refused = e.run(['pause', '--by', 'agentA']);
-  assert.notEqual(refused.code, 0, 'a pause is the console\'s');
-  const out = e.ok(['pause', '--words', 'pause them, I restart the Mac']);
+  const refused = e.run(['stop', '--hard', '--by', 'agentA']);
+  assert.notEqual(refused.code, 0, 'a stop is the console\'s');
+  const out = e.ok(['stop', '--hard', '--words', 'stop them, I restart the Mac']);
   assert.match(out, /^board stopped: stopped A1 \(worker on B1, in .+\); nothing starts until .*start/m);
   assert.match(out, /their checkouts and work stay as they are, and the stop uses up no attempt/);
   await until('the agent is stopped', () => !pidAlive(pid), 20000);
@@ -58,7 +58,7 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   assert.match(git(wt, 'log', '-1', '--format=%s'), /the first part/);
 
   e.round();
-  assert.equal(agents(e).length, 1, 'nothing starts while the board is paused');
+  assert.equal(agents(e).length, 1, 'nothing starts while the board is stopped');
   assert.match(e.state().board.stop.text, /^the board is stopped: nothing starts until .* start lets its agents go on$/);
 
   // a restart of the machine: no process of the board is left, and what the system keeps only in memory or in its temporary folder is gone
@@ -69,9 +69,9 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   fs.mkdirSync(fresh);
   const env = { TMPDIR: fresh, TMP: fresh, TEMP: fresh };
   e.round();
-  assert.equal(agents(e).length, 1, 'the pause holds after the restart');
+  assert.equal(agents(e).length, 1, 'the stop holds after the restart');
 
-  assert.match(e.ok(['resume', '--words', 'go on'], { env }), /^board started: B1 goes on where its agent stopped, with a new agent$/m);
+  assert.match(e.ok(['start', '--words', 'go on'], { env }), /^board started: B1 goes on where its agent stopped, with a new agent$/m);
   assert.match(e.round({ env }), /A2 worker w1 started on B1/);
   assert.equal(e.state().columns.doing[0].attempt, 1, 'the paused run used up no attempt');
   const again = path.join(e.base, 'again-B1.json');
@@ -88,12 +88,17 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   await until('the new agent has ended', () => !pidAlive(second));
 }));
 
-test('pause: resuming a board that is not paused says so, and a second pause stops nothing new', withEnv({}, (e) => {
+test('start: starting a board that is not stopped says so, a second stop stops nothing new, and pause and resume are unknown commands that name stop --hard and start', withEnv({}, (e) => {
   setup(e);
-  assert.match(e.ok(['resume', '--words', 'go']), /^the board is not stopped$/m);
-  assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped: no agent of this machine was at work/m);
-  assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped \(it was already\)/m);
+  for (const [gone, now] of [['pause', 'stop --hard'], ['resume', 'start']]) {
+    const r = e.run([gone, '--words', 'w']);
+    assert.equal(r.code, 2, r.all);
+    assert.match(r.err, new RegExp(`^minions: unknown command ${gone}\\ntry: \\S+ ${now}\\n`));
+  }
+  assert.match(e.ok(['start', '--words', 'go']), /^the board is not stopped$/m);
+  assert.match(e.ok(['stop', '--hard', '--words', 'stop']), /^board stopped: no agent of this machine was at work/m);
+  assert.match(e.ok(['stop', '--hard', '--words', 'stop']), /^board stopped \(it was already\)/m);
   assert.equal(e.state().record.filter((x) => x.do === 'pause' && x.on !== false && !x.soft).length, 1);
-  assert.match(e.ok(['resume', '--words', 'go']), /^board started$/m);
+  assert.match(e.ok(['start', '--words', 'go']), /^board started$/m);
   assert.doesNotMatch(e.state().board.stop?.text ?? '', /stopped/);
 }));
