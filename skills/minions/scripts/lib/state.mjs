@@ -279,6 +279,7 @@ export class Board {
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
     const was = TURNS.has(e.do) || PROVES.has(e.do) ? [...this.travelling] : [];
     if (h) h(this, e);
+    if (this.travelling.size) keepHeld(this, e);
     keepLasts(this, e);
     keepTally(this, e, FREE_BACKS);
     keepProofs(this, e, from);
@@ -2813,7 +2814,7 @@ function dropTwin(b, card, e) {
 
 // the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
 function findingLetIn(b, card, e) {
-  if (!e.let_in || card.kind === 'idea' || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
+  if (!e.let_in || ['idea', 'requirement'].includes(card.kind) || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
   if (b.config.get('intake') === 'closed') return null;
   const d = b.decisions.get(e.let_in);
   if (!d || d.by !== 'owner' || !d.accepts || !b.decisionInForce(d, e.at) || !b.acceptsMatch(d.accepts, card, e.by)) return null;
@@ -3259,6 +3260,44 @@ const CAUSES = {
 
 export function readAgainText(ch) {
   return (ch.readAgain ?? []).map((x) => `on requirement ${x.onNo}, ${(CAUSES[x.cause] ?? CAUSES.edit)(x)}, and its text does not go cleanly onto the text it now stands on`).join('; ');
+}
+
+// what the owner's held yes covers, as it reads now; a clean laying onto a newer text keeps what a part changes, so only that is compared
+function heldText(b, ch) {
+  return JSON.stringify(changeParts(ch).map((p) => {
+    if (p.what === 'new') {
+      const r = b.cards.get(p.on);
+      return ['new', p.on, p.place ?? null, r && [r.title, r.plain, r.criteria, r.doc, r.mark === 'dropped', r.from_cards.filter((id) => b.cards.get(id)?.kind === 'requirement').sort()]];
+    }
+    if (p.what === 'edit') {
+      const before = p.baseParts?.criteria?.map((c) => JSON.stringify(c));
+      return ['edit', p.on, Object.keys(p.set ?? {}).sort().map((k) => {
+        if (k !== 'criteria' || !before) return [k, p.set[k]];
+        const after = p.set.criteria.map((c) => JSON.stringify(c));
+        return [k, after.filter((c) => !before.includes(c)), before.filter((c) => !after.includes(c))];
+      })];
+    }
+    return [p.what, p.on ?? null, p.into ?? null, p.decision ?? null, p.pruning ?? null];
+  }));
+}
+
+// his words agree the text as it read when he said them: what anyone else changes afterwards lets the held yes go and waits for a new one
+function keepHeld(b, e) {
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch?.held) continue;
+    const text = heldText(b, ch);
+    if (ch.held.text === undefined || e.by === 'owner') ch.held.text = text;
+    else if (ch.held.text !== text) {
+      ch.held = null;
+      const req = ch.what === 'new' ? b.cards.get(ch.on) : null;
+      if (req?.accepted) {
+        req.accepted = null;
+        req.agreed = null;
+        req.thing = thingOf(b, req);
+      }
+    }
+  }
 }
 
 function setPart(ch, reqId, fields) {
@@ -3765,6 +3804,7 @@ const HANDLERS = {
     const had = c.refs;
     const { criteria } = c;
     const owned = c.for === 'owner';
+    const { kind } = c;
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
     c.result = resultAfter({ for: owned ? 'owner' : null }, c);
@@ -3794,6 +3834,12 @@ const HANDLERS = {
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
+    // read off the edit itself, so that one written by a clone with an older copy of the tool waits for his yes as well
+    if (kind !== 'requirement' && c.kind === 'requirement' && e.by !== 'owner' && c.accepted && c.agreed?.text !== agreedText(c)) {
+      c.accepted = null;
+      c.agreed = null;
+      c.thing = thingOf(b, c);
+    }
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       const keys = AGREED_PARTS.filter((k) => k in e.set);

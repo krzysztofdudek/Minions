@@ -13,7 +13,7 @@
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
 - `trace`; `trace start --words "…"`; `trace out --words "…"`: whether the board traces its work (6.2.1), and the owner's answer to the board's first question.
   `trace` prints the state (`on`, from the tree or from his start, which `init` gives; `none`, on a board that names no product and holds no requirement; `waits`, with whether the question is asked; `out`), and `--json` gives `state`, `from`, `at`, `words` and `asked`.
-  `trace start` files a top requirement from the board's goal, agreed by his words, sets its branch to `decide`, and records the start; it is refused on a board that names no product, whatever the state of its tracing, with the command that names one, and on a board that traces already or has no goal. Only a board written before `init` began tracing is asked to start one.
+  `trace start` files a top requirement from the board's goal, agreed by his words, and records the start; it is refused on a board that names no product, whatever the state of its tracing, with the command that names one, and on a board that traces already or has no goal. Only a board written before `init` began tracing is asked to start one.
   `trace out` takes the board out for good, and is refused on a board that is out already. Both take his words and record nothing without them.
 - `repo [list]`: prints each repository recorded here with its path (`<name> at <path>`, `(folder gone)` when that folder is missing), or says none is recorded and gives `repo add`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.
@@ -76,6 +76,7 @@
   On a board that names no product a matter stays one: `--repo`, `--kind requirement` and `--result merge` are refused with the command that names the product, and `--for agents` hands the owner's task back as a matter that is recorded.
   On a card an older version filed with its own words, `--under` puts the requirement's in their place. A card that is landed or done is refused, and so are a requirement and a matter.
   `--ref` adds references to the ones the card has and keeps them; `--unref` takes one away alone; `--replace-ref` sets the whole list, and `--replace-ref ""` empties it. `--ref ""` is refused while the card has references, and the refusal names those flags, so none is dropped silently. `--out` names the one it goes out under (6.7).
+  `--kind requirement` without his words, on a card that was taken into work, leaves it a proposed requirement that waits for his yes (`requirement <n> waits for his yes`), never agreed by the edit; it is refused when the card has no plain line and `--plain` gives none.
   All of it or none: when one part is refused, nothing is recorded.
   4.1 says which edits are the owner's.
   `--from` and `--related` add links to the ones the card has; a label that is not a card replaces the card's `from`.

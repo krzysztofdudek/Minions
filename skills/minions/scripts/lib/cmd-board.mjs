@@ -1614,6 +1614,9 @@ function editCard(ctx, card) {
   if (owners && textChanges) ctx.requireOwner('promise', `on requirement ${card.no}, ${owners}`);
   else if (hisTick) ctx.requireOwner('tick', `on an accepted card, removing or changing a criterion of card ${card.no} that waits for his tick`);
   else if (owners) ctx.requireConsole(`on an accepted card, ${owners}`);
+  // only the owner's words agree a requirement: a card taken into work that anyone else makes one goes back to waiting for his yes
+  const proposes = set.kind === 'requirement' && card.kind !== 'requirement' && !!card.accepted && !ctx.isOwner;
+  if (proposes && !(set.plain ?? card.plain)) throw plainRefusal(`requirement ${card.no}`, plainProblem(null), ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"'));
   refuseIntoMatter(ctx, card, set);
   const staleBefore = textChanges ? new Set([...b.cards.values()].filter((c) => b.suspended(c)).map((c) => c.id)) : null;
   let probeLine = null;
@@ -1636,6 +1639,7 @@ function editCard(ctx, card) {
   if (probeLine) ctx.out(probeLine);
   const said = { brings: 'what it brings the code to', red_test: 'its failing test', about: 'the items it is about' };
   ctx.out(`${card.no} edited${shown.length ? `: ${shown.map((k) => said[k] ?? k).join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (proposes) ctx.out(`requirement ${card.no} waits for his yes: only the owner's words agree it (${ctx.cmd(`accept ${card.no} --words "<his exact words>"`)})`);
   const waits = set.brings ? unnamedLine(ctx, ctx.board().cards.get(card.id)) : null;
   if (waits) ctx.out(waits);
   if (priority !== undefined) waitingLines(ctx, ctx.board(), ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));
