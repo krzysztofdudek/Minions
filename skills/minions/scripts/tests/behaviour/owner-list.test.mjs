@@ -127,11 +127,11 @@ test('a task is judged as the matter its handing back makes it: a text to go out
   e.leaf('it sends invoices');
   const no = filedNo(e.ok(['add', 'write to Anna', '--for', 'owner', '--plain', PLAIN, '--why', 'slip', '--by', 'agentA', '--c', '[see] ok']));
   e.ok(['duty', 'add', String(no), 'Hello Anna.', '--place', 'mail', '--to', 'Anna', '--by', 'agentA']);
-  const before = e.events().length;
+  const before = e.ok(['show', String(no)]);
   const named = e.run(['edit', String(no), '--for', 'agents', '--from', '1', '--by', 'agentA']);
   assert.equal(named.code, 1, named.all);
   assert.match(named.all, /a matter names no requirement/);
-  assert.equal(e.events().length, before);
+  assert.equal(e.ok(['show', String(no)]), before);
   e.ok(['edit', String(no), '--for', 'agents', '--by', 'agentA']);
 }));
 
