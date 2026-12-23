@@ -44,7 +44,7 @@ test("a finding that does not block waits on the list of findings whether or not
 test('the reviewer brief tells it not to file a case nobody using the product would plausibly hit, and to name what each finding breaks', withEnv({}, (e) => {
   landedOwnerCard(e);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit\.$/m);
+  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit; name the rest in "not_covered"\.$/m);
   assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\}, \{"owner": "D<n>", "quote": "…"\} or \{"test": "<name>"\}; if it breaks nothing written, "beyond": true\. Each needs a \[run\] or \[see\] line in "done"\.$/m);
 }));
 
