@@ -116,8 +116,9 @@ test('one watch shows every lead the same events: a question for the owner, a st
   ask(e, 'Which colour should the receipt use?');
   const next = await watch(e);
   assert.equal(next.code, 0, next.err);
-  assert.match(next.out, /^new on the board: 1$/m, 'a gate that stays red is the same event');
+  assert.match(next.out, /^new on the board: 2$/m, 'a gate that stays red is the same event');
   assert.match(next.out, /^1\. owner · .*Which colour should the receipt use\?/m);
+  assert.match(next.out, /^2\. answer · Q2 "Which colour should the invoice use\?" answered by the owner/m);
   assert.match(next.out, /^then start the watch again   → minions watch$/m);
 }));
 
@@ -228,7 +229,7 @@ test('`watch events` prints each event of the watch with what it covers', withEn
   e.board('g');
   const text = e.ok(['watch', 'events']).split('\n').filter((line) => line.startsWith('- '));
   assert.deepEqual(text, WATCH_EVENTS.map((x) => `- ${x.name} · ${eventCovers(x)}`));
-  assert.deepEqual(WATCH_EVENTS.map((x) => x.name), ['owner', 'stuck', 'red', 'delivery', 'decide']);
+  assert.deepEqual(WATCH_EVENTS.map((x) => x.name), ['owner', 'answer', 'stuck', 'red', 'delivery', 'decide']);
   assert.deepEqual(e.json(['watch', 'events']).events, WATCH_EVENTS.map((x) => ({ event: x.name, what: eventCovers(x) })));
 }));
 

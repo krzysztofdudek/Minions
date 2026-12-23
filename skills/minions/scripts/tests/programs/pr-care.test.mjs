@@ -127,7 +127,7 @@ test('merge.by says who merges each repository\'s pull requests: repo add and sh
   assert.match(brief, /^6\. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict\. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge\. Then: .*land B1 /m);
   assert.equal(e.json(['show', 'B1']).mergeBy, 'worker');
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes']);
-  const owner = e.json(['owner']);
+  const owner = e.owner();
   assert.equal(owner.merges.count, 0, 'its worker merges it: nothing waits on the owner');
   assert.ok(!owner.waiting.some((w) => w.kind === 'merge'));
 }));
@@ -158,7 +158,7 @@ test('a remark is filed once as a card or a question with its address; the card 
   assert.match(e.run(addDefect(leaf, 'B1', r2, '--again'), { env: { MINIONS_BY: 'w1' } }).all, /is filed already, as Q\d+/);
   assert.match(e.ok(['visit', 'B1']), new RegExp(`^remarks filed already, never again: ${r1} ${r2}$`, 'm'));
   assert.match(e.ok(['show', String(fix)]), new RegExp(`^from the remark ${r1} on the pull request of B1$`, 'm'));
-  const q = e.json(['owner']).waiting.find((w) => w.kind === 'question');
+  const q = e.owner().waiting.find((w) => w.kind === 'question');
   assert.equal(q.remark, r2);
   assert.match(q.line, new RegExp(`the remark ${r2} on the pull request of B1: you answer it there`));
 
@@ -168,7 +168,7 @@ test('a remark is filed once as a card or a question with its address; the card 
   assert.match(e.ok(['show', 'B1']), new RegExp(`^joined from a remark since the last report: ${fix} \\(`, 'm'));
   assert.match(e.ok(['visit', 'B1']), new RegExp(`^joined since the last report: ${fix} a page \\(criterion 1\\): the test "the heading says page" fails \\(from the remark `, 'm'));
   assert.match(e.ok(['next']), new RegExp(`card ${fix} joined it from a remark: its worker commits the fix and reports again`));
-  assert.equal(e.json(['owner']).merges.batches[0].joined[0], fix);
+  assert.equal(e.owner().merges.batches[0].joined[0], fix);
 
   commitFile(b1.wt, 'page.txt', 'the page, titled\n', `${fix}: the title`);
   // the suite reports the defect's test as passed once the title is there
@@ -334,7 +334,7 @@ test('a pr.status that cannot answer is shown where the owner looks, and visits 
   assert.match(e.ok(['next']), /minions pr B1 --look/);
   assert.match(e.ok(['show', 'B1']), line);
   assert.match(e.ok(['visit', 'B1']), line);
-  assert.equal(e.json(['owner']).merges.batches[0].blind.startsWith('the tool cannot look'), true);
+  assert.equal(e.owner().merges.batches[0].blind.startsWith('the tool cannot look'), true);
 
   e.ok(['set', 'pr.visit', '0']);
   assert.match(tick(e), /A2 visit w1 started on B1/, 'the period is over: the next visit comes as without pr.status');

@@ -115,7 +115,7 @@ test('owner and show Q print the reading under each waiting question, the ones t
   items = owner.split('\n').filter((l) => /^\d+\. /.test(l));
   assert.deepEqual(items.map((l) => l.match(/^\d+\. (Q\d+)/)[1]), ['Q1', 'Q3', 'Q4', 'Q5', 'Q2'], 'one matter takes the hardest reading of its questions');
   assert.match(owner, /^ {3}sifted: yours and hard to undo · product: it changes what the product does; the same matter as Q4 Q5$/m);
-  const waiting = e.json(['owner']).waiting.filter((w) => w.kind === 'question');
+  const waiting = e.owner().waiting.filter((w) => w.kind === 'question');
   assert.deepEqual(waiting.map((w) => [w.label, w.sifted.level, w.sifted.reading]), [['Q1', 'sifted', 'hard'], ['Q3', 'sifted', 'hard'], ['Q4', 'sifted', 'hard'], ['Q5', 'sifted', 'hard'], ['Q2', 'sifted', 'agent']]);
 
   const show = e.ok(['show', 'Q3']);
@@ -217,7 +217,7 @@ test('with a decision model on, a question to the owner a stranger could not fol
   assert.deepEqual([q1.refused, q1.unclear], [2, ['the context', 'the reason']]);
   const mark = 'hard to follow: after three tries, the decision model still read the context, the reason as not understandable to a person who has read nothing of the board';
   assert.match(e.ok(['owner']), new RegExp(`^1\\. [^\\n]*Q1: [^\\n]*\\n(?: {3}[^\\n]*\\n)*? {3}${mark}$`, 'm'));
-  assert.deepEqual(e.json(['owner']).waiting.find((w) => w.label === 'Q1').unclear, ['the context', 'the reason']);
+  assert.deepEqual(e.owner().waiting.find((w) => w.label === 'Q1').unclear, ['the context', 'the reason']);
   assert.match(e.ok(['show', 'Q1']), new RegExp(`^${mark}$`, 'm'));
   assert.deepEqual(e.json(['show', 'Q1']).unclear, ['the context', 'the reason']);
 

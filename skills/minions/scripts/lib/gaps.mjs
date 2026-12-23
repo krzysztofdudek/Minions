@@ -31,7 +31,8 @@ export function inProduct(b) {
 export const openCards = (b, x) => (x.live ?? []).filter((c) => !inProduct(b).has(c.id) && c.mark !== 'dropped');
 
 // why a criterion that is not met lacks its proof, told by itself alone
-export function whyUnproven({ c, named, tests, untested }) {
+export function whyUnproven({ c, named, tests, untested, defects }) {
+  if (defects) return `${defects.length > 1 ? 'defects' : 'defect'} ${defects.map((d) => d.no).join(' ')} ${defects.length > 1 ? 'are' : 'is'} open on it`;
   if (c.by === 'see') return 'a look by someone else';
   if (c.by === 'owner') return 'your tick';
   if (named?.broken || (tests ?? []).some((p) => p.last && p.last.exit !== 0)) return 'its result fails on the target';

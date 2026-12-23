@@ -28,7 +28,7 @@ test('open duties show apart from what waits on the owner in next, owner, board 
   const owner = e.ok(['owner']);
   assert.match(owner, /^waiting on you: nothing$/m);
   assert.match(owner, /^owed outside: 1 duty/m);
-  assert.deepEqual(e.json(['owner']).owed.map((d) => d.label), ['O1']);
+  assert.deepEqual(e.owner().owed.map((d) => d.label), ['O1']);
   const j = e.state();
   assert.deepEqual(j.owed.map((d) => [d.label, d.ref, d.text, d.state]), [['O1', 'jira:A-9', 'Select A-9', 'open']]);
   assert.deepEqual(j.waiting, []);

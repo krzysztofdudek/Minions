@@ -76,6 +76,7 @@ export function cli(argv, { cwd, env, stdin }) {
     try {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
+      for (const l of ctx.after) ctx.out(l);
       if (copyWarning) process.stderr.write(copyWarning + '\n');
       if (spec.root !== false) {
         const stop = loadedModule('./runners.mjs').stopNotice(ctx);

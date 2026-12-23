@@ -155,7 +155,8 @@ test('a question answered while the message is put together is not sent to the l
   await sender.pass([e.dir]);
   assert.equal(sends.length, 1);
   assert.match(sends[0], /Which font/);
-  assert.doesNotMatch(sends[0], /Which colour/);
+  assert.doesNotMatch(sends[0], /^owner · Q1/m);
+  assert.match(sends[0], /^answer · Q1 "Which colour should the invoice use\?" answered by the owner/m);
 }));
 
 test('a note of several lines takes one line in a message of several things', withEnv({}, async (e) => {

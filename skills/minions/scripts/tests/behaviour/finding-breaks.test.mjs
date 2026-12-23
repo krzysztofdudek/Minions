@@ -54,7 +54,7 @@ test("a reviewer's finding that names what it breaks, with a probe that fails no
   assert.equal(col(e, 5), 'ideas', 'named, but no command shows it: it waits too');
   assert.equal(e.json(['list', 'probes']).probes.length, 1);
   assert.deepEqual(e.json(['list', 'findings']).findings.map((x) => x.no), [4, 5]);
-  const o = e.json(['owner']);
+  const o = e.owner();
   const nos = [...o.waiting, ...o.to_write_up].flatMap((x) => x.cards ?? []);
   assert.ok(![4, 5].some((n) => nos.includes(n)));
 }));

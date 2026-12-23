@@ -86,7 +86,6 @@ export const KINDS = Object.freeze([
   kind('endedDoubts', 'flags.json', FIELD, SHARED),
   kind('entries', 'flags.json', FIELD, SHARED),
   kind('releases', 'releases.json', FIELD, SHARED),
-  kind('releasedOver', 'releases.json', FIELD, SHARED),
   kind('letOut', 'releases.json', FIELD, SHARED),
   kind('commitsLetOut', 'releases.json', FIELD, SHARED),
 
@@ -101,6 +100,7 @@ export const KINDS = Object.freeze([
   kind('proofs.waiting', 'proofs.json', FIELD, SHARED),
   kind('proofs.touched', 'proofs.json', FIELD, SHARED),
   kind('proofs.asks', 'proofs.json', FIELD, SHARED),
+  kind('proofs.defects', 'proofs.json', FIELD, SHARED),
   kind('proofs.requirements', 'proofs.json', FIELD, SHARED),
   kind('proofs.changed', 'proofs.json', FIELD, SHARED),
   kind('proofs.far', 'proofs.json', FIELD, SHARED),

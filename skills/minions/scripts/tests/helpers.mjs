@@ -8,7 +8,7 @@ import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
-import { boardState } from './state.mjs';
+import { boardState, ownerState } from './state.mjs';
 import { actOfOldTool, actsOf, changeActs } from './record.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
 import { takeBrings } from '../lib/bring.mjs';
@@ -634,6 +634,10 @@ export class Env {
   }
   state(opts = {}) {
     return boardState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env) });
+  }
+  // what the owner's list is made of; what another program reads of it is owner --json
+  owner(opts = {}) {
+    return ownerState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env), period: opts.period });
   }
   events() {
     return actsOf(this.dir);

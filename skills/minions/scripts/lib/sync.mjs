@@ -89,7 +89,7 @@ function markUnsynced(root, why) {
   const file = localDir(root, 'sync.json');
   const prev = readJson(file, {});
   const at = nowIso();
-  writeJson(file, { at, since: prev.since ?? at, why, file: null });
+  writeJson(file, { at, since: prev.since ?? at, seen: seenAt(prev), why, file: null });
 }
 
 class Stop extends Error {
@@ -100,6 +100,11 @@ class Stop extends Error {
 }
 
 export const recordLine = (loop) => `minions-record/${loop}`;
+
+// the last moment this computer really saw the shared record: a sync that failed keeps the moment of the one before it that did not
+const seenAt = (s) => (s?.since ? s.seen : s?.at) ?? null;
+
+export const lastSeen = (ctx) => seenAt(readJson(ctx.local('sync.json'), null));
 
 export function syncState(ctx) {
   const s = readJson(ctx.local('sync.json'), null);
@@ -166,7 +171,7 @@ export function cmdShare(ctx) {
   if (worked) throw new Refusal(`the record sits in ${top}, ${worked}, and a repository the board works on never carries its record; nothing is written`, `do: keep the board local, or move its folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through; nothing is written`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd(SHARE)}`);
-  const loop = randomBase36(6);
+  const loop = b.loop ?? randomBase36(6);
   ctx.append([{ do: 'share', loop }]);
   fs.writeFileSync(path.join(ctx.rec, '.gitignore'), 'local/\n/events/\n');
   fs.writeFileSync(loopFile(ctx.root), loop + '\n');
@@ -265,7 +270,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   } catch (caught) {
     const e = caught instanceof Stop ? caught : new Stop(caught?.git ? `git failed: ${gist(caught.git.err || caught.git.out)}` : String(caught?.message ?? caught));
     const at = nowIso();
-    writeJson(ctx.local('sync.json'), { at, since: prev.since ?? at, why: e.message, file: e.file ?? null });
+    writeJson(ctx.local('sync.json'), { at, since: prev.since ?? at, seen: seenAt(prev), why: e.message, file: e.file ?? null });
     if (!(caught instanceof Stop) && !caught?.git) throw caught;
     const late = !!deadline && e.message === deadline.why;
     throw new Refusal(`sync stopped: ${e.message}; the working copy of ${top} is untouched`, e.file ? `do: say which clone writes ${e.file}: two clones of the record share one writer id; then ${ctx.cmd('sync')}` : late ? `do: see that ${remote} answers (git -C ${quoted(top)} ls-remote ${remote}), then ${ctx.cmd('sync')}` : `do: settle what git says, then ${ctx.cmd('sync')}`);

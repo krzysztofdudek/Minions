@@ -12,7 +12,7 @@ test('on a board with no product a matter the lead files about work the owner ac
   assert.match(owner, /^1\. 2 {3}→ .*\n {3}A new idea, not agreed yet: You would find things sooner\.$/m);
   assert.match(owner, /^2\. 3 {3}→ .*\n {3}A new idea, not agreed yet: You would wait less\.$/m);
   assert.doesNotMatch(owner, /to be written up for you/);
-  assert.deepEqual(e.json(['owner']).to_write_up, []);
+  assert.deepEqual(e.owner().to_write_up, []);
   assert.doesNotMatch(e.ok(['next']), /to write up/);
   assert.ok(!e.state().settle.some((x) => x.kind === 'ideas'), 'no call takes it in: it waits for the session that leads the board');
   assert.match(e.ok(['next']), /1 card in Ideas waits for the word of the session that leads the board or the owner's: 2/);

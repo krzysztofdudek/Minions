@@ -47,7 +47,7 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.equal(e.json(['show', String(fine)]).column, 'ideas');
   assert.equal(e.json(['show', String(naming)]).column, 'ideas');
   const wb = e.ok(['brief', 'B1'], { cwd: wt });
-  assert.match(wb, /- V1 finding: auth stays open: anyone gets in \(auth.txt:1\)\. Its probe P1 must pass; its command stands whole under Cards\./);
+  assert.match(wb, /- V1 finding: auth stays open: anyone gets in \(auth.txt:1\)\. Its probe P1 must pass; its command is `[^`]+`/);
   commitFile(wt, 'auth.txt', 'closed\n', '1: close it');
   const r2 = e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt });
   assert.match(r2, new RegExp(`B1 landed at .* · probes 1/1 · cards ${auth} done`));
@@ -218,7 +218,7 @@ test("under closed intake a confirmed blocker of a debt review waits on the list
   assert.match(v, new RegExp(`blocker ${blocker} waits on the list of findings the owner reads at the release`));
   assert.equal(e.json(['show', String(blocker)]).column, 'ideas');
   assert.equal(e.json(['show', String(word)]).column, 'ideas');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), []);
+  assert.deepEqual(e.owner().waiting.map((w) => [w.kind, w.label]), []);
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no).sort(), [blocker, word].sort());
   assert.doesNotMatch(e.ok(['next']), /idea waits for a word/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);

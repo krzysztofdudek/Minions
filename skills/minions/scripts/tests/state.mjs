@@ -5,8 +5,8 @@ import { clockMs } from '../lib/clock.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { deliveryJson, requirementText } from '../lib/cmd-board.mjs';
 import { health } from '../lib/health.mjs';
-import { budgetUse, holds } from '../lib/holds.mjs';
-import { clock } from '../lib/credit.mjs';
+import { budgetUse, holdLines, holds } from '../lib/holds.mjs';
+import { clock, creditLine, creditOut } from '../lib/credit.mjs';
 import { syncState } from '../lib/sync.mjs';
 import { boardLead, enginePlan, handedList, stopState } from '../lib/live.mjs';
 import { decidedWithout, PERIODS } from '../lib/sift.mjs';
@@ -31,6 +31,35 @@ const lazy = (fields) => {
 const place = (at, key) => `{${key}}`;
 const hold = ({ line, short, ...rest }) => ({ ...rest, line: line(clock), short: short(clock), unzoned: line(place), unzonedShort: short(place) });
 const plain = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+
+// what the owner's list is made of, each part as the command `owner` takes it before it prints it
+export function ownerState({ cwd, env, period = 'day' }) {
+  const ctx = new Ctx({ args: parseArgs([], new Set()), cwd, env, stdin: () => '', command: 'owner' });
+  const b = ctx.board();
+  return lazy({
+    waiting: () => views.ownerItems(ctx),
+    own: () => views.ownJson(b),
+    later: () => views.laterItems(b),
+    to_write_up: () => views.writeUpItems(ctx),
+    trace: () => views.traceItem(ctx),
+    stale: () => views.staleOwner(b),
+    unbuilt: () => views.unbuiltOwner(b),
+    merges: () => views.merges(b),
+    carried: () => views.carriedCards(b).map((c) => ({ no: c.no, title: c.title, ...views.carriedJson(c) })),
+    outside: () => views.outsideItems(ctx),
+    owed: () => openDuties(b).map((d) => dutyJson(b, d)),
+    reviews: () => views.openReviewList(b),
+    intake: () => views.intakeOf(ctx, b),
+    holds: () => holdLines(b),
+    credit: () => (creditOut(b) ? creditLine(b, creditOut(b)) : null),
+    unsynced: () => (b.mode === 'shared' ? syncState(ctx) : null),
+    decided: () => views.decidedJson(b),
+    decided_without: () => decidedWithout(b, period, clockMs()),
+    words: () => b.ownerSentences(b.since.n).map((g) => ({ words: g.words, what: views.actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })),
+    landed: () => [...b.batches.values()].filter((x) => x.landed && x.landed.n > b.since.n).map((x) => `B${x.no}`),
+    health: () => health(ctx),
+  });
+}
 
 export function boardState({ cwd, env }) {
   const ctx = new Ctx({ args: parseArgs([], new Set()), cwd, env, stdin: () => '', command: 'next' });

@@ -36,7 +36,7 @@ No user reads you: a skill that says to ask one before picking a reading (such a
 
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
-- V2 finding: <title>: <why> (<where>). Its probe P9 must pass; its command stands whole under Cards.      (or, when a named result shows it: `The result "<name>" of fast, which failed in R14, must pass.`)
+- V2 finding: <title>: <why> (<where>). Its probe P9 must pass; its command is `<the command>`      (or, when a named result shows it: ``The result "<name>" of fast, which failed in R14, must pass. Run it: `minions run fast --test "<name>"` ``; 7.6 gives each form, and how one that has ended reads)
 - card 12: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria" (6.3).
 - card 12: its title and why under Cards are what holds now. Build what they ask, commit, and report the card with "wording" (6.3).
 - card 12 is a defect (its question is answered): if the answer rules to land its work with the card back in Ready, report it stuck with `"reproduced": false` and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready.

@@ -5,6 +5,8 @@ import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
+import { cardsAbout } from './about.mjs';
+import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
@@ -82,6 +84,7 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches, one list for every board. Each names the waits it covers, keyed by the kind that raises one.
 export const WATCH_EVENTS = [
   { name: 'owner', waits: { owner: 'a question or anything else waiting for the owner' } },
+  { name: 'answer', waits: { answer: 'an answer of the owner that the lead has not taken' } },
   { name: 'stuck', waits: {
     card: 'work that stands still: a card its worker reported stuck',
     stale: 'a batch with no agent, commit or event for too long',
@@ -177,12 +180,31 @@ function deliveryEvents(ctx, b) {
   return out;
 }
 
+// an owner's answer the lead did not record from its own thread, until it has arrived there
+export const untaken = (b) => [...b.questions.values()].filter((q) => q.answer?.take && !q.answer.taken && !q.answer.relayed);
+
+export function answerEvents(ctx) {
+  const b = ctx.board();
+  return untaken(b).map((q) => {
+    const a = q.answer;
+    const picked = a.pick ? q.options[a.pick - 1] : null;
+    const free = cardsAbout(b, q).filter((c) => c.mark !== 'dropped' && !b.isDone(c) && !b.blockers(c).length).map((c) => c.no);
+    const said = [
+      picked != null ? `option ${a.pick} "${picked}"` : null,
+      a.text !== picked ? `the answer "${a.text}"` : null,
+      a.words ? `his words "${a.words}"` : null,
+    ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
+    const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${a.who ?? 'the owner'} at ${a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
+    return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
+  });
+}
+
 export function watchEvents(ctx) {
   const b = ctx.board();
   const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
   const of = (event, list) => list.map((x) => ({ ...x, event }));
   const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
-  return [...owner, ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
+  return [...owner, ...answerEvents(ctx), ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
 }
 
 function minutesArg(ctx) {
@@ -205,12 +227,25 @@ export const SENT_FILE = 'lead-thread-sent.json';
 export const letterOnWay = (root) => readJson(localDir(root, SENT_FILE), {}).onWay ?? null;
 const LOOK_FILE = 'lead-look.json';
 
-export const leadThreadOf = (root) => readJson(localDir(root, THREAD_FILE), null)?.thread ?? null;
+export const leadOf = (root) => readJson(localDir(root, THREAD_FILE), null);
+export const leadThreadOf = (root) => leadOf(root)?.thread ?? null;
 export const leadThread = (ctx) => leadThreadOf(ctx.root);
 
 // the session that starts a board leads it: its T3 thread is the board's lead thread on this machine, where the hub sends the watch's events
-export function setLeadThread(ctx, thread) {
-  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+// a rotation puts an end date into the title of the thread it replaces
+export const endedTitle = (title) => /\buntil \d{4}\.\d{2}\.\d{2}\b/i.test(title ?? '');
+
+// the title and the project are what T3 said of the thread: the lead is found by its title after the owner rotates it. `named` is the title the
+// lead was named by, kept beside the one learnt last; a title with an end date is neither
+export function setLeadThread(ctx, thread, { title, project, named } = {}) {
+  const own = title && !endedTitle(title) ? title : undefined;
+  writeJson(ctx.local(THREAD_FILE), { thread, title: own, named: named ?? own, project, at: nowIso() });
+}
+
+// the title is kept from the start, so a rotation before the first message is followed too
+export function nameLeadThread(ctx, thread) {
+  const got = threadInfo(ctx.env, thread);
+  setLeadThread(ctx, thread, got.state === 'found' ? { title: got.thread.title, project: got.thread.projectId } : {});
 }
 
 // the commands the machine runs for itself, which are no look of the lead
@@ -243,7 +278,7 @@ export function leadSilence(ctx) {
 // naming a thread sends it nothing for what waits already: those events count as sent, and the thread gets only the ones that come after
 function silenceWaiting(ctx, thread) {
   const at = nowIso();
-  const sent = Object.fromEntries(watchEvents(ctx).map((it) => [it.key, at]));
+  const sent = Object.fromEntries(watchEvents(ctx).filter((it) => it.event !== 'answer').map((it) => [it.key, at]));
   writeJson(ctx.local(SENT_FILE), { thread, sent, last: null });
   return Object.keys(sent).length;
 }
@@ -267,7 +302,7 @@ function cmdLeadThread(ctx) {
   }
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
-  setLeadThread(ctx, thread);
+  nameLeadThread(ctx, thread);
   const waiting = silenceWaiting(ctx, thread);
   if (ctx.json) return { thread, waiting };
   const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it`;

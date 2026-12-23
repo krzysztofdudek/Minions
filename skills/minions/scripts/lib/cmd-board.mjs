@@ -7,7 +7,7 @@ import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
-import { setLeadThread } from './watch.mjs';
+import { nameLeadThread, leadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
@@ -121,7 +121,7 @@ export function cmdInit(ctx) {
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const thread = ctx.env.T3CODE_THREAD_ID || null;
-  if (thread) setLeadThread(ctx, thread);
+  if (thread) nameLeadThread(ctx, thread);
   const b = ctx.board();
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
@@ -2485,7 +2485,7 @@ export function addExhibit(ctx, card, src, caption, extra = {}) {
   const rel = `${card.no}/${name}`;
   const b = ctx.board();
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
-  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, ...extra }]);
+  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, bytes: fs.statSync(src).size, ...extra }]);
   return rel;
 }
 
@@ -3130,6 +3130,9 @@ export function cmdWithdraw(ctx) {
   ctx.out(`Q${q.no} withdrawn: ${why}`);
 }
 
+// an answer the lead's own thread records is in its hands already
+const fromLead = (ctx) => !!ctx.env.T3CODE_THREAD_ID && ctx.env.T3CODE_THREAD_ID === leadThread(ctx);
+
 export function cmdAnswer(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
@@ -3169,7 +3172,7 @@ export function cmdAnswer(ctx) {
   const against = went.filter((w) => w.option !== pick);
   const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const written = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, ...(told ? { told } : {}) },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, ...(told ? { told } : {}), ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);
