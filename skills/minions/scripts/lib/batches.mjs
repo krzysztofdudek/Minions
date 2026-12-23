@@ -1127,6 +1127,9 @@ function probesPlan(root, b, members, repo, { skipOwn }) {
   return { mine, twins };
 }
 
+const resultsPlan = (b, members) => members.flatMap((x) => defectsMended(b, x).results);
+const groupsPlan = (b, members) => namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)));
+
 function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, onTip = null, tip = null } = {}) {
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
@@ -1200,8 +1203,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   }
   // a landing checks what showed the defects it mends and the named tests of the cards it carries: from its own run of their check when that lists them, else by running only them
   if (!skipOwn) {
-    const b = ctx.board();
-    const went = resultsNow(ctx, members.flatMap((x) => defectsMended(b, x).results), { cwd: dir, where, ...of, repo, whole: (check) => out.checks.filter((r) => r.check === check) });
+    const went = resultsNow(ctx, resultsPlan(ctx.board(), members), { cwd: dir, where, ...of, repo, whole: (check) => out.checks.filter((r) => r.check === check) });
     const bad = went.find((x) => x.state === 'failed' || x.state === 'unlisted');
     if (bad) {
       out.red = { kind: 'tests', run: bad.run, text: `${unmendedText(bad, ' after the merge')} (R${bad.run.no})`, detail: unmendedText(bad, ' after the merge') };
@@ -1212,7 +1214,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
       out.held = { name: blind.check, run: blind.run, text: unrunResult(blind) };
       return out;
     }
-    for (const g of namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)))) {
+    for (const g of groupsPlan(ctx.board(), members)) {
       const got = checkGroup(ctx, g, { cwd: dir, where, ...of, repo, whole: out.checks });
       if (!got.run) continue;
       if (notRunOf(got.run)) return holdOn(g.check, got.run);

@@ -25,15 +25,14 @@ export function defectsMended(b, batch) {
 export function resultsNow(ctx, results, { whole = () => [], ...at }) {
   const out = [];
   for (const check of new Set(results.map((x) => x.check))) {
-    const b = ctx.board();
     const mine = results.filter((x) => x.check === check);
-    const chk = b.config.check(check);
-    if (!chk) {
+    const { there, only } = checkOf(ctx.board(), check);
+    if (!there) {
       out.push(...mine.filter((x) => !x.judged).map((x) => ({ ...x, run: null, state: 'unrun', why: 'the board has no such check any more' })));
       continue;
     }
     const names = [...new Set(mine.map((x) => x.test))];
-    const listed = (r) => coversNames(r, names) && (!chk.only || namedOutcomes(r, names).every((y) => y.outcome !== 'missing'));
+    const listed = (r) => coversNames(r, names) && (!only || namedOutcomes(r, names).every((y) => y.outcome !== 'missing'));
     const { run } = checkGroup(ctx, { check, names }, { ...at, whole: whole(check).filter(listed), always: true });
     const went = new Map(namedOutcomes(run, names).map((y) => [y.name, y.outcome]));
     for (const x of mine) {
@@ -44,6 +43,12 @@ export function resultsNow(ctx, results, { whole = () => [], ...at }) {
     }
   }
   return out;
+}
+
+// read in a call of its own: no frame holds the board while the check runs
+function checkOf(b, name) {
+  const chk = b.config.check(name);
+  return { there: !!chk, only: !!chk?.only };
 }
 
 // what is said of a result that does not pass: that it still fails is one thing, that nothing looked at it is another
