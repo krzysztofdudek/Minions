@@ -275,16 +275,17 @@ export class Board {
     this.at = e.at;
     if (e.by === 'owner') this.ownerActs.push(e);
     const h = HANDLERS[e.do];
-    const before = { from: this.cards.get(e.card)?.from_cards, travelling: [...this.travelling] };
+    const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
+    const was = TURNS.has(e.do) || PROVES.has(e.do) ? [...this.travelling] : [];
     if (h) h(this, e);
     keepLasts(this, e);
     keepTally(this, e, FREE_BACKS);
-    keepProofs(this, e, before);
+    keepProofs(this, e, from);
     const follows = this.bringing.size > 0 && MOVES_LEAVES.has(e.do);
     if (follows) followAll(this, e);
     const turned = (TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size > 0 && turnChanges(this, e);
     if (turned && this.bringing.size) followAll(this, e);
-    if (turned || e.do === 'batch.revert') turnedProofs(this, e, before);
+    if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);
     settleProofs(this, e);
   }
 
@@ -1321,7 +1322,7 @@ export class Board {
 
   // the proof of a requirement's own criteria on the target
   ownProof(card) {
-    return proofOf(this, card);
+    return this.m(`own:${card.id}`, () => proofOf(this, card));
   }
 
   // since when a criterion of a requirement reads as it does: a proof given before proved another text

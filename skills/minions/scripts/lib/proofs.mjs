@@ -161,8 +161,11 @@ function valuesOf(b, req, named) {
   const list = listOf(named);
   const known = within(within(within(tests, named.check), b.repoKey(req.repoGiven)), `${cmd}\0${only}`);
   const had = known.get(list);
-  if (had) return had;
-  const x = { key: `${named.check}\0${cmd}\0${only}\0${list}`, check: named.check, cmd, only, own: named.tests.includes(named.check), tests: named.tests, every: !!named.every, last: null, green: null, first: null, once: null, kept: null, broken: null };
+  if (had) {
+    had.askers.add(req.id);
+    return had;
+  }
+  const x = { key: `${named.check}\0${cmd}\0${only}\0${list}`, check: named.check, cmd, only, own: named.tests.includes(named.check), tests: named.tests, every: !!named.every, last: null, green: null, first: null, once: null, kept: null, broken: null, askers: new Set([req.id]) };
   known.set(list, x);
   for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, req.repoGiven)) takeNamed(b, x, r);
   return x;
@@ -231,8 +234,9 @@ function takeCheck(b, r) {
     const alike = list.filter((x) => !!x.asked === !!r.asked);
     if (alike.length > KEPT) list.splice(list.indexOf(alike[0]), 1);
   }
-  // a criterion turns with its tests, or with the first of their results that counts for it
-  for (const req of turned.size ? b.proofs.requirements : [...b.proofs.hears].map((id) => b.cards.get(id))) {
+  // a criterion turns with its tests, which it was asked with before, or with the first of their results that counts for it
+  for (const id of new Set([...b.proofs.hears, ...[...turned].flatMap((x) => [...x.askers])])) {
+    const req = b.cards.get(id);
     if (!sameRepo(b, req, r)) continue;
     const slots = slotsOf(b, req);
     for (let i = 0; i < slots.length; i++) {
@@ -558,7 +562,12 @@ function nameProduct(b) {
     const now = new Map();
     for (const [repo, commands] of repos) for (const [set, lists] of commands) {
       const into = within(within(now, b.repoKey(repo || null)), set);
-      for (const [list, x] of lists) if (!(into.get(list)?.last?.run.n > (x.last?.run.n ?? 0))) into.set(list, x);
+      for (const [list, x] of lists) {
+        const had = into.get(list);
+        const one = had?.last?.run.n > (x.last?.run.n ?? 0) ? had : x;
+        one.askers = new Set([...(had?.askers ?? []), ...x.askers]);
+        into.set(list, one);
+      }
     }
     p.tests.set(check, now);
   }
@@ -700,29 +709,31 @@ function touch(b, card, named = false) {
 
 const NAMES = new Set(['criterion.tests', 'probe.add', 'probe.retire', 'probe.unretire']);
 
-// before: the requirements the card of this write stood under, and the changes on their way, as they were
-export function keepProofs(b, e, before) {
-  if (typeof (e.repo ?? e.set?.repo) === 'string') b.proofs.repos.add(e.repo ?? e.set.repo);
+// from: the requirements the card of this write stood under before it
+export function keepProofs(b, e, from) {
+  const repo = e.repo ?? e.set?.repo;
+  if (typeof repo === 'string') b.proofs.repos.add(repo);
+  if (!TAKE[e.do] && !CARDS.has(e.do) && e.card === undefined) return;
   if ((e.do === 'card.add' ? e.kind : e.do === 'card.edit' && e.set?.kind) && b.cards.has(e.card ?? e.id)) {
     const card = b.cards.get(e.card ?? e.id);
     b.proofs.requirements = [...b.proofs.requirements.filter((x) => x !== card), ...(card.kind === 'requirement' ? [card] : [])];
     asksAgain(b, card.id);
   }
   const card = b.cards.get(e.do === 'card.add' ? e.id : e.card);
-  if (card && card.from_cards !== before.from) {
+  if (card && card.from_cards !== from) {
     if (card.kind === 'requirement') {
       for (const id of card.from_cards) b.proofs.parents.add(id);
       asksAgain(b, card.id);
     }
-    for (const id of before.from ?? []) if (isRequirement(b, id)) b.proofs.far.add(id);
+    for (const id of from ?? []) if (isRequirement(b, id)) b.proofs.far.add(id);
   }
   TAKE[e.do]?.(b, e);
   if (CARDS.has(e.do)) for (const card of cardsOf(b, e)) touch(b, card, NAMES.has(e.do));
 }
 
 // after a change came into force or went out of it, or was dropped with its last card
-export function turnedProofs(b, e, { travelling }) {
-  for (const id of new Set([...travelling, ...b.travelling])) {
+export function turnedProofs(b, e, was) {
+  for (const id of new Set([...was, ...b.travelling])) {
     const ch = b.changes.get(id);
     if (e.do === 'batch.revert' || ch.inForce?.n === e.n || ch.dropped?.n === e.n) for (const on of reachedBy(b, ch)) asksAgain(b, on);
     if (!b.travelling.has(id)) continue;
