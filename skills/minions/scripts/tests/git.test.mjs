@@ -87,12 +87,12 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   assert.match(fs.readFileSync(logPath(e.dir, 'R1.log'), 'utf8'), /checking/);
   fs.writeFileSync(path.join(e.dir, 'BROKEN'), 'x');
   const untracked = e.run(['run', 'fast']);
-  assert.match(untracked.out, /^R2 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7}$/m);
+  assert.match(untracked.out, /^R2 fast green · \d+ s · [0-9a-f]{7}$/m, 'what is not committed is no part of a check on the target');
   fs.appendFileSync(path.join(e.dir, 'README.md'), 'edited\n');
-  const redRun = e.run(['run', 'fast']);
+  const redRun = e.run(['run', 'adhoc', '--cmd', script(e, 'broken.mjs', "console.log('BROKEN found'); process.exit(1);\n")]);
   assert.equal(redRun.code, 1);
   const red = redRun.out;
-  assert.match(red, /^R3 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7} · dirty$/m);
+  assert.match(red, /^R3 adhoc RED \(exit 1\) · \d+ s · [0-9a-f]{7} · dirty$/m);
   assert.match(red, /BROKEN found/);
   assert.match(red, /full output: minions log R3/);
   assert.match(e.ok(['log', 'R3', '--grep', 'BROKEN']), /BROKEN found/);
