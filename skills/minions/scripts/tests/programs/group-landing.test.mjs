@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf, PATIENCE } from '../board.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf, PATIENCE, OTHERS_ENV } from '../board.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
 import { landTogether, checkApart } from '../../lib/batches.mjs';
 import { tick, settle } from '../engine-kit.mjs';
@@ -136,7 +136,7 @@ test('group landing: a batch that conflicts with one before it stays out of the 
 test('group landing: a batch reported while the group is checked is not in the group and lands on the next round', withEnv({}, (e) => {
   const wt3 = path.join(e.base, 'wt3.txt');
   const done = path.join(e.base, 'reported-during-the-check');
-  board(e, `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (fs.existsSync(${JSON.stringify(wt3)}) && !fs.existsSync(${JSON.stringify(done)})) {\n  fs.writeFileSync(${JSON.stringify(done)}, '');\n  const r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'report', 'B3', '--done', 'all'], { cwd: fs.readFileSync(${JSON.stringify(wt3)}, 'utf8'), encoding: 'utf8' });\n  fs.writeFileSync(${JSON.stringify(done)}, r.stdout + r.stderr);\n}\nprocess.exit(0);\n`);
+  board(e, `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (fs.existsSync(${JSON.stringify(wt3)}) && !fs.existsSync(${JSON.stringify(done)})) {\n  fs.writeFileSync(${JSON.stringify(done)}, '');\n  const r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'report', 'B3', '--done', 'all'], { cwd: fs.readFileSync(${JSON.stringify(wt3)}, 'utf8'), env: ${OTHERS_ENV}, encoding: 'utf8' });\n  fs.writeFileSync(${JSON.stringify(done)}, r.stdout + r.stderr);\n}\nprocess.exit(0);\n`);
   const wts = [handBatch(e, 1, 'one.txt'), handBatch(e, 2, 'two.txt'), handBatch(e, 3, 'three.txt')];
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wts[0].wt });
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wts[1].wt });
@@ -220,7 +220,7 @@ test('group landing: a card in the area of a batch being landed waits until the 
   e.ok(['run', 'fast'], { cwd: wt });
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const seen = path.join(e.base, 'dispatched-during-the-check');
-  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '${two}'], { cwd: ${JSON.stringify(e.dir)}, encoding: 'utf8' });\nfs.writeFileSync(${JSON.stringify(seen)}, r.stdout + r.stderr);\nprocess.exit(0);\n`);
+  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '${two}'], { cwd: ${JSON.stringify(e.dir)}, env: ${OTHERS_ENV}, encoding: 'utf8' });\nfs.writeFileSync(${JSON.stringify(seen)}, r.stdout + r.stderr);\nprocess.exit(0);\n`);
   tick(e);
   assert.match(fs.readFileSync(seen, 'utf8'), /area x is held by B1/);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
@@ -291,7 +291,7 @@ test('group landing: while a landing of a batch runs, every board holds its area
   const before = proposed();
   assert.notDeepEqual(before, []);
   const seen = path.join(e.base, 'seen-during-the-check');
-  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nimport { boardState } from ${JSON.stringify(pathToFileURL(STATE).href)};\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '${two}'], { cwd: ${JSON.stringify(e.dir)}, encoding: 'utf8' });\nconst plan = boardState({ cwd: ${JSON.stringify(e.dir)}, env: process.env }).next;\nfs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ dispatch: r.stdout + r.stderr, plan }));\n`);
+  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nimport { boardState } from ${JSON.stringify(pathToFileURL(STATE).href)};\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '${two}'], { cwd: ${JSON.stringify(e.dir)}, env: ${OTHERS_ENV}, encoding: 'utf8' });\nconst plan = boardState({ cwd: ${JSON.stringify(e.dir)}, env: process.env }).next;\nfs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ dispatch: r.stdout + r.stderr, plan }));\n`);
   commitFile(e.dir, 'moved.txt', 'moved\n', 'the target moves');
   e.ok(['land', 'B1']);
   const during = JSON.parse(fs.readFileSync(seen, 'utf8'));

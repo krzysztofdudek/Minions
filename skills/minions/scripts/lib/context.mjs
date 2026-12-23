@@ -13,6 +13,7 @@ import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
 import { matterBatch } from './ownfolder.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
+import { refuseInRun } from './ofrun.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -258,6 +259,7 @@ export class Ctx {
   // The owner's words allow whatever he says. Any other act is judged by what it does to the board, under the record's lock and before it is written: the board the
   // command read takes in what came since and then the act, and is the board of the command from there on, or of nobody when the act is refused.
   write(build, who) {
+    refuseInRun(this.env, this.root, this.command);
     let after = null;
     const judge = (events, written) => {
       if (this.isOwner || !written.some(canClose)) return;

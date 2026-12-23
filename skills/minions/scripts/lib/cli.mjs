@@ -1,6 +1,7 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { COMMANDS, commandHelp, droppedFlags, isRead, loadModule, loadedModule, unknownFlag } from './commands.mjs';
+import { COMMANDS, commandHelp, droppedFlags, isRead, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
+import { inOwnRun, refuseInRun } from './ofrun.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
@@ -10,9 +11,7 @@ const OWN_WRITERS = new Set(['_engine']);
 
 // A copy of the tool whose code differs from the running engine's could record what the engine's code reads otherwise.
 function copyCheck(ctx, command, spec) {
-  if (isRead(spec, ctx.args) || OWN_WRITERS.has(command)) return null;
-  // a release without --write only previews the notes and records nothing
-  if (command === 'release' && !ctx.args.bool('write')) return null;
+  if (!records(command, spec, ctx.args) || OWN_WRITERS.has(command)) return null;
   const mine = thisCopy();
   const engine = engineCopy(ctx.root);
   if (engine) {
@@ -112,16 +111,19 @@ export function cli(argv, { cwd, env, stdin }) {
     }
     if (spec.root !== false) {
       const root = ctx.root;
+      if (records(command, spec, args)) refuseInRun(env, root, command);
       if (command !== 'sync') {
         const { awaitsFirstSync, unsyncedClone } = loadedModule('./store.mjs');
         if (awaitsFirstSync(root)) throw unsyncedClone(root);
       }
       copyWarning = copyCheck(ctx, command, spec);
       if (args.has('words') && !spec.read) ctx.refuseAgent();
-      loadedModule('./runs.mjs').reconcileRuns(ctx);
-      loadedModule('./owed.mjs').sweepOwed(ctx);
+      // a read tidies the record on the way, which a run of this board leaves to others
+      const quiet = inOwnRun(env, root);
+      if (!quiet) loadedModule('./runs.mjs').reconcileRuns(ctx);
+      if (!quiet) loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);
-      loadedModule('./watch.mjs').noteLook(ctx, command);
+      if (!quiet) loadedModule('./watch.mjs').noteLook(ctx, command);
       // --json is read by a program, which the page would break
       if (!ctx.json && !OWN_WRITERS.has(command) && !command.startsWith('_')) loadedModule('./hook.mjs').pageAfterSummary(ctx);
     }

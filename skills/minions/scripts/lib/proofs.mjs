@@ -255,7 +255,7 @@ function takeCheck(b, r) {
 function takeCommand(b, r) {
   const p = b.probes.get(r.probe);
   if (!p) return;
-  const green = r.exit === 0 && !r.tampered;
+  const green = r.exit === 0;
   const req = b.cards.get(p.card);
   const slot = req?.kind === 'requirement' && p.criterion != null ? slotsOf(b, req)[p.criterion] : null;
   if (!notRunOf(r) && !(p.last && behind(b, r, p.last))) p.last = r;
@@ -271,7 +271,7 @@ function takeOnTarget(b, r) {
 // most runs are of a command that guards a card, and prove no criterion of a requirement
 function saysOfCriteria(b, r) {
   if (r.probe) return b.cards.get(b.probes.get(r.probe)?.card)?.kind === 'requirement';
-  return !r.tampered && (r.tests?.length > 0 || !!ownOutcome(r));
+  return r.tests?.length > 0 || !!ownOutcome(r);
 }
 
 // a run at a commit a landing is about to make counts once the target holds that commit
@@ -498,7 +498,7 @@ export function proofOf(b, req) {
   return { items, ok: items.length > 0 && items.every((x) => x.ok) };
 }
 
-const redNow = (b, req, x) => (x.tests ?? []).some((p) => p.last && sameRepo(b, req, p.last) && (p.last.exit !== 0 || !!p.last.tampered));
+const redNow = (b, req, x) => (x.tests ?? []).some((p) => p.last && sameRepo(b, req, p.last) && p.last.exit !== 0);
 
 // Each criterion met or not. metAt is the moment it last came to be met and lostAt the moment it last stopped being met, with the act that did it; both stay
 // when the card that met it is dropped or its landing reverted. since is the first proof of the stretch in which it is met now.

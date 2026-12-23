@@ -18,7 +18,7 @@ const { spawnSync } = await import('node:child_process');
 let who = 'main';
 try { who = fs.readFileSync('who.txt', 'utf8').trim(); } catch {}
 const note = (t) => fs.appendFileSync(${JSON.stringify(log)}, t + '\\n');
-const run = (args) => spawnSync(process.execPath, args, { encoding: 'utf8' });
+const run = (args, cwd) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
 note('start ' + who);
 ${inside}
 if (who !== 'main') { const go = ${JSON.stringify(path.join(e.base, 'go-'))} + who; while (!fs.existsSync(go)) await new Promise((r) => setTimeout(r, 20)); }
@@ -131,8 +131,11 @@ test('a full run under a use of another resource takes its place among the suite
   const vpn = run(${tool('use', 'vpn', '--', process.execPath, '--version')});
   note('vpn ' + vpn.status + ' ' + vpn.stderr.split('\\n')[0]);
   note('gpu ' + run(${tool('use', 'gpu', '--', process.execPath, '--version')}).status);
-  note('nested ' + run(${tool('run', 'quick')}).status);
+  note('nested ' + run(${tool('run', 'quick')}, ${JSON.stringify(path.join(e.base, 'own'))}).status);
 }`);
+  // a suite records nothing on the board it runs for: the run it starts is one of a board of its own
+  fs.mkdirSync(path.join(e.base, 'own'));
+  e.ok(['init', 'a board of the suite', '--words', 'go', '--check', `quick=node "${path.join(e.base, 'scripts', 'quick.mjs')}"`], { cwd: path.join(e.base, 'own') });
   const one = open(e, 1);
   const two = open(e, 2);
   for (const name of ['gpu', 'vpn']) e.ok(['hub', 'resource', name, '--what', 'a thing the test shares']);

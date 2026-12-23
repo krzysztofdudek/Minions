@@ -221,17 +221,15 @@ test('three systems: no shell in the code, a root with a space, placeholders, ru
   assert.match(cmd, /skills\\minions\\scripts\\minions\.mjs/);
   assert.match(runnerPrompt('worker', 'B12'), /^[A-Za-z0-9 .,:\-_/]+$/);
   assert.match(runnerPrompt('reviewer', 'V3'), /^[A-Za-z0-9 .,:\-_/]+$/);
-  const show = script(e, 'show.mjs', "console.log('ARGS ' + JSON.stringify(process.argv.slice(2)) + ' ENV ' + process.env.MINIONS_PROBES);\n");
-  e.board('spaces', e.passing(`${show} {dir} {root} {probes}/x`));
+  const show = script(e, 'show.mjs', "console.log('ARGS ' + JSON.stringify(process.argv.slice(2)) + ' ROOT ' + process.env.MINIONS_ROOT);\n");
+  e.board('spaces', e.passing(`${show} {dir} {root} {root}/x`));
   e.ok(['run', 'fast']);
   const tail = e.thing('R1').tail;
-  const args = JSON.parse(tail.match(/ARGS (\[.*\]) ENV/)[1]);
-  assert.deepEqual(args.slice(1), [e.dir, path.join(e.dir, '.minions', 'probes') + '/x']);
+  const args = JSON.parse(tail.match(/ARGS (\[.*\]) ROOT/)[1]);
+  assert.deepEqual(args.slice(1), [e.dir, `${e.dir}/x`]);
   assert.match(path.basename(args[0]), /^target-fast-/, 'the folder of the run is the one the check on the target made');
-  const pf = path.join(e.dir, '.minions', 'probes', 'p', 'has.mjs');
-  fs.mkdirSync(path.dirname(pf), { recursive: true });
-  fs.writeFileSync(pf, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('f.txt') ? 0 : 1);\n");
-  const make = e.card('make f', '[run] works', ['--probe', 'node {probes}/p/has.mjs', '--words', 'w']);
+  const has = probeScript(e, 'has.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('f.txt') ? 0 : 1);\n");
+  const make = e.card('make f', '[run] works', ['--probe', has, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(make)]));
   commitFile(wt, 'f.txt', 'f\n', '1: f');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), new RegExp(`B1 landed at .* · probes 1/1 · cards ${make} done`));
@@ -335,12 +333,12 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
   const r = spawnSync(process.execPath, ['-r', hide, SCRIPT, 'brief', 'B1'], { cwd: e.dir, encoding: 'utf8', env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) }) });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /passes in the dev container of its checkout: `export MINIONS_WS="\$PWD"; node \//);
+  assert.match(r.stdout, /passes in the dev container of its checkout: `export MINIONS_WS="\$PWD"; node -e "import\(/);
   assert.doesNotMatch(r.stdout, /devcontainer (up|exec)/);
   // the checkout is named by the shell's folder, never by its path on this machine
   const line = r.stdout.split('\n').find((l) => l.includes('passes in the dev container of its checkout: `'));
   assert.ok(line, r.stdout);
-  assert.match(line, /`export MINIONS_WS="\$PWD"; node \S+ \$MINIONS_WS`/);
+  assert.match(line, /`export MINIONS_WS="\$PWD"; node -e "\S+" \$MINIONS_WS`/);
   assert.ok(!line.includes(wt) && !line.includes(fs.realpathSync(wt)), line);
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'the brief started no container and no Docker process');
 }));

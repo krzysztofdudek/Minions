@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv, commitFile, wtOf, codeOf } from '../board.mjs';
 import { inbox } from '../probe-twin-kit.mjs';
 
-test('a finding whose command the probe of a done card already runs joins that probe: no second probe is added and the card is attached to it', withEnv({}, (e) => {
+test('a finding whose command a done card holds already stands whole on its own card: each card has the text, and the done card is left as it was', withEnv({}, (e) => {
   e.board('the goal', e.passing('true'));
   const leaf = e.leaf('login', '[see] it is safe');
   const loginCard = Number(e.ok(['add', '--under', `${leaf}.1`, '--class', 'critical', '--area', 'auth', '--words', 'make login']).match(/^(\d+) /m)[1]);
@@ -26,6 +26,6 @@ test('a finding whose command the probe of a done card already runs joins that p
   e.ok(['verdict', label, '--code', codeOf(sent)]);
 
   const probes = e.json(['list', 'probes']).probes.filter((x) => x.cmd === 'test -f safe.txt');
-  assert.equal(probes.length, 1);
-  assert.deepEqual(probes.map((x) => [x.label, x.cards]), [[probe, [otherCard, loginCard]]]);
+  assert.deepEqual(probes.map((x) => x.cards), [[otherCard], [loginCard]]);
+  assert.equal(probes[0].label, probe);
 }));

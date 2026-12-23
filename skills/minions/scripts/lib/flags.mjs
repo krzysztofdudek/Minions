@@ -1,4 +1,4 @@
-import { MARKERS_ITEM, coveredBy, doubtJudged, openRepairs } from './state.mjs';
+import { MARKERS_ITEM, coveredBy, doubtJudged } from './state.mjs';
 import { cut, nowIso } from './util.mjs';
 
 export function landedItems(x) {
@@ -54,9 +54,7 @@ export function debtFlags(b, repo, area) {
 
 export function flagBatches(b, flag) {
   const x = b.batches.get(flag.ref);
-  if (x) return [x];
-  const p = b.probes.get(flag.ref);
-  return p ? openRepairs(p).map((r) => (r.batch ? b.batches.get(r.batch) : null)).filter(Boolean) : [];
+  return x ? [x] : [];
 }
 
 export function flagAuthors(b, flags) {

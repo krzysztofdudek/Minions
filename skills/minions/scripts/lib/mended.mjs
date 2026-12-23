@@ -33,7 +33,7 @@ export function findingLooks(b, batch) {
 
 function commandState(run) {
   if (heldProbe(run)) return { run, state: 'unrun', why: notRunWhy(run) };
-  return { run, state: run.exit === 0 && !run.tampered ? 'passed' : 'failed' };
+  return { run, state: run.exit === 0 ? 'passed' : 'failed' };
 }
 
 // How each of them goes in this checkout: passed, failed, unrun (stopped, could not start, could not look, or its check is gone) or unlisted (the run says nothing of that result).

@@ -119,7 +119,7 @@ test('the review of a batch worked in place judges its own commits: its tip is a
   assert.doesNotMatch(brief, /The batch merged main/);
 }));
 
-test('a finding whose probe names a script by its full path outside the board is filed as a card without the probe, and the verdict says why', withEnv({}, (e) => {
+test('a finding whose probe names a script by its full path outside the checkout refuses the verdict also when it blocks nothing, and nothing is recorded', withEnv({}, (e) => {
   e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   const card = login(e);
   const wt = wtOf(e.ok(['dispatch', String(card)]));
@@ -130,9 +130,10 @@ test('a finding whose probe names a script by its full path outside the board is
   fs.mkdirSync(path.dirname(red), { recursive: true });
   fs.writeFileSync(red, 'process.exit(1)\n');
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', blocks: false, title: 'unsafe', why: 'users hit it', about: card, probe: `node ${red}` }], covered: 'everything' }));
-  const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
-  assert.match(out, /^"unsafe": its command names .*red\.mjs, a file outside the checkout it judges: it becomes a card without it$/m);
-  assert.match(out, /^V1 approve: B1 · 1 card filed/m);
+  let out;
+  assert.equal(e.wrote(() => { out = e.run(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt }); }), false);
+  assert.equal(out.code, 1, out.all);
+  assert.match(out.err, /finding 1 \("unsafe"\): its command names .*red\.mjs, a file outside the checkout it judges; nothing is recorded/);
   assert.deepEqual(e.json(['list', 'probes']).probes, []);
-  assert.ok(e.json(['list', 'cards']).cards.some((c) => c.title === 'unsafe'));
+  assert.ok(!e.json(['list', 'cards']).cards.some((c) => c.title === 'unsafe'));
 }));

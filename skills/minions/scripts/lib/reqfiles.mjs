@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { probesDir } from './runs.mjs';
 import { firstWorked } from './shipping.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
@@ -23,7 +22,6 @@ const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
 // what a card that names criteria may hold besides its header: none of it is its own text
 const NOT_TEXT = ['Probes'];
-export const PROBE_FILES_DIR = 'Probe files';
 export const CARDS_DIR = 'Open cards';
 const live = (c) => c.mark !== 'dropped';
 
@@ -170,7 +168,7 @@ export function cardFileText(b, c, held) {
   const out = ['---', ...head, '---'];
   const section = (name, body) => out.push('', `## ${name}`, '', body);
   const probes = shownBy(b, c);
-  const probeSection = () => probes.length && section('Probes', probes.map((p) => `- ${p.criterion != null ? p.criterion + 1 : '-'} ${JSON.stringify({ cmd: p.cmd, ...(p.files.length ? { files: p.files } : {}) })}`).join('\n'));
+  const probeSection = () => probes.length && section('Probes', probes.map((p) => `- ${p.criterion != null ? p.criterion + 1 : '-'} ${JSON.stringify({ cmd: p.cmd })}`).join('\n'));
   if (brings.length) {
     probeSection();
     return `${out.join('\n')}\n`;
@@ -246,13 +244,6 @@ export function cmdExport(ctx) {
     .filter((file) => fs.existsSync(file) && !mine(fs.readFileSync(file, 'utf8')));
   if (taken.length) throw new Refusal(`the folder holds files of another board under the names this save writes: ${taken.map((f) => path.relative(dir, f)).join(', ')}; a save never changes another board's files, so ${NONE}`, `do: save into a fresh folder: ${ctx.m} requirements export <folder>`);
   fs.mkdirSync(dir, { recursive: true });
-  for (const file of open.flatMap((c) => shownBy(b, c)).flatMap((p) => p.files)) {
-    const from = path.join(probesDir(ctx.root), ...file.path.split('/'));
-    if (!fs.existsSync(from)) continue;
-    const to = path.join(dir, PROBE_FILES_DIR, ...file.path.split('/'));
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
-  }
   const onWay = [...new Set(cards.flatMap((c) => b.onItsWay(c).filter((w) => w.agreed).map((w) => `C${w.ch.no}`)))];
   let written = 0;
   let same = 0;
@@ -409,8 +400,8 @@ function parseFile(name, text, card = false) {
   });
   const at = (n) => (/^\d+$/.test(n) && n >= 1 && n <= criteria.length ? n - 1 : null);
   const tests = numbered('Tests', '"- <criterion> {"check": …, "tests": [...]}"', (n, v) => at(n) != null && typeof v.check === 'string' && Array.isArray(v.tests) && { criterion: at(n), ...v });
-  const insideFolder = (p) => typeof p === 'string' && !path.isAbsolute(p) && !p.split(/[\\/]/).includes('..');
-  const probes = numbered('Probes', '"- <criterion, or -> {"cmd": …}"', (n, v) => typeof v.cmd === 'string' && (v.files ?? []).every((x) => insideFolder(x.path)) && { criterion: /^\d+$/.test(n) ? n - 1 : null, cmd: v.cmd, files: v.files ?? [] });
+
+  const probes = numbered('Probes', '"- <criterion, or -> {"cmd": …}"', (n, v) => typeof v.cmd === 'string' && { criterion: /^\d+$/.test(n) ? n - 1 : null, cmd: v.cmd });
   const agreed = list('Agreed', (t, line) => {
     const m = t.match(/^(\d{4}-\d\d-\d\d) (".*")$/);
     try {
