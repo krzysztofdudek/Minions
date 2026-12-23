@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand, track, until as untilHolds } from './helpers.mjs';
-import { actsOf } from './record.mjs';
+import { actsOf as eventsOf } from './record.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 export const S = JSON.stringify(SCRIPT);
@@ -78,7 +78,7 @@ export function board(e, name, { worker = WORKER, engine = true, shared = false 
 }
 
 export const column = (e, dir, no) => e.json(['show', String(no)], { cwd: dir }).column;
-export { actsOf as eventsOf };
+export { eventsOf };
 
 export async function agentsDone(dirs) {
   await until('agents end', () => dirs.every((d) => {

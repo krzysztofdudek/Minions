@@ -102,8 +102,8 @@ export function cmdInit(ctx) {
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'local', 'inbox'));
-  makeRecord(root, ctx.env);
-  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n/events/\n/record/\n' : '*\n');
+  const kept = makeRecord(root, ctx.env);
+  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? `local/\n/${kept}/\n` : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
   writerId(root);

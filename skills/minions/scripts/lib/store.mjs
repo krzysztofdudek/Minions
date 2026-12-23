@@ -189,8 +189,11 @@ export function takeShared(root, name, text) {
   fs.renameSync(tmp, file);
 }
 
+// the name of the folder it made
 export function makeRecord(root, env) {
-  if (!makePresent(root, env)) ensureDir(path.join(recDir(root), 'events'));
+  if (makePresent(root, env)) return 'record';
+  ensureDir(path.join(recDir(root), 'events'));
+  return 'events';
 }
 
 // how many acts came after a reader stopped at `from`, a place in what eventFileStats gave it: whole lines after that byte of an event file

@@ -2,7 +2,7 @@ import { child, named, plain, sourcesOf, textIn, walk } from '../lib/tree.mjs';
 
 const RECORD_MODULE = /(^|\/)lib\/(store|state)\.mjs$/;
 // the helpers of tests/ that read the event files or write lines into them
-const HELPERS = new Set(['agreedBySession', 'ruledByLead', 'beforeTracing', 'trackEvents', 'yesterday', 'olderRecordCard', 'lengthenRecord', 'eventsOf', 'gates', 'runsOf', 'of', 'started', 'workers']);
+const HELPERS = new Set(['agreedBySession', 'ruledByLead', 'beforeTracing', 'trackEvents', 'yesterday', 'olderRecordCard', 'actsOf', 'changeActs', 'actOfOldTool', 'recordText', 'firstWriter', 'lengthenRecord', 'eventsOf', 'gates', 'runsOf', 'of', 'started', 'workers']);
 // the same helpers taken as a whole module, without the names that other objects use too, and the methods of the test's board
 const METHODS = new Set(['events', 'older', ...[...HELPERS].filter((name) => !['of', 'started', 'workers', 'gates'].includes(name))]);
 const RECORD_PATH = /(^|[^\w.-])(\.minions\/(local\/shared\/)?events(?![\w.-])|(shared\/)?events\/[^\s/]*\.jsonl)/;
