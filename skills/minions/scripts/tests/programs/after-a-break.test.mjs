@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PATIENCE, SCRIPT, withEnv } from '../board.mjs';
+import { spawn } from 'node:child_process';
+import { PATIENCE, SCRIPT, track, withEnv } from '../board.mjs';
 import { forgetProcessCaches, pidAlive } from '../../lib/util.mjs';
+import { LEAD_SEND, makeLeadSender } from '../../lib/leadthread.mjs';
 import { engineCtx, engineLoop, engineTick } from '../../lib/engine.mjs';
 import { HEAD, runner } from '../engine-kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
@@ -87,4 +89,58 @@ test('an engine stopped in the middle of a round leaves the rest to the next one
   await round(e, one);
   assert.equal(started().length, 3);
   assert.equal(new Set(started()).size, 3, 'one worker for each card');
+}));
+
+// what a watch started now tells: the words that name its new things, or nothing when it ends with none
+function watch(e, dir) {
+  const child = track(spawn(process.execPath, [SCRIPT, 'watch', '--for', '0.01', '--json'], { cwd: dir, env: e.env(), stdio: ['ignore', 'pipe', 'inherit'] }));
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  return new Promise((resolve) => child.once('close', () => resolve(JSON.parse(out).new.map((x) => x.line.match(/the (door|gate|roof|step|lamp)/)?.[1] ?? x.line).sort())));
+}
+
+const ask = (what) => ['ask', '--scope', 'once', `Which colour is the ${what}?`, '--context', 'It is not said.', '--option', 'red => it is seen', '--option', 'grey => it is quiet', '--recommend', '1', '--because', 'guests look for it', '--nothing-waits'];
+
+test('a watch and the lead thread each tell once what stands after a break, and nothing that ended meanwhile; what ended and came back is told again', withEnv(ON_TRIAL, async (e) => {
+  e.board('g');
+  e.ok(['watch', 'thread', 'thread-lead']);
+  const sends = [];
+  let at = 0;
+  let idea;
+  // a hub started anew each time, so that it knows only what is written down
+  const hub = async () => {
+    const before = sends.length;
+    at += 2 * 60 * LEAD_SEND.idleLookMs;
+    await makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at }).pass([e.dir]);
+    // among several things an idea is named by its number alone
+    return sends.slice(before).flatMap((m) => m.split('\n')).map((l) => (l.startsWith(`owner · ${idea} `) ? 'step' : l.match(/^owner · .*the (door|gate|roof|lamp)/)?.[1])).filter(Boolean).sort();
+  };
+  for (const what of ['door', 'gate', 'roof']) e.ok(ask(what));
+  idea = e.ok(['add', 'Mend the step', '--result', 'record', '--c', '[see] ok', '--plain', 'Nobody trips over the step.']).match(/^(\d+) /m)[1];
+  e.ok(['withdraw', 'Q2', '--why', 'there is no gate', ...WORDS]);
+  assert.deepEqual(await watch(e, e.dir), ['door', 'roof', 'step']);
+  assert.deepEqual(await hub(), ['door', 'roof', 'step'], 'the thread keeps a mark of its own');
+  assert.deepEqual(await Promise.all([watch(e, e.dir), hub()]), [[], []]);
+  e.ok(['drop', idea, '--why', 'the step is new']);
+  e.clock.shift(5000);
+  e.ok(['reopen', idea, '--why', 'it is not']);
+  e.ok(ask('lamp'));
+  assert.deepEqual(await Promise.all([watch(e, e.dir), hub()]), [['lamp', 'step'], ['lamp', 'step']]);
+  assert.deepEqual(await Promise.all([watch(e, e.dir), hub()]), [[], []]);
+}));
+
+test('a watch that slept looks at the shared record first: it tells nothing that another machine ended, and nothing twice when its own acts take new numbers', withEnv(ON_TRIAL, async (e) => {
+  const { machines: [one, two] } = sharedBoard(e, ['one', 'two']);
+  two.ok(...ask('door'));
+  one.ok('sync');
+  one.goesAway();
+  one.ok(...ask('gate'));
+  assert.deepEqual(await watch(e, one.dir), ['door', 'gate']);
+  two.ok('withdraw', 'Q1', '--why', 'there is no door', ...WORDS);
+  two.ok(...ask('roof'));
+  two.ok(...ask('step'));
+  two.ok('withdraw', 'Q3', '--why', 'there is no step', ...WORDS);
+  one.comesBack();
+  assert.deepEqual(await watch(e, one.dir), ['roof']);
+  assert.deepEqual(await watch(e, one.dir), []);
 }));

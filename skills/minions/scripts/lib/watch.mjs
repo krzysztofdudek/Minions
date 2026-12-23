@@ -273,10 +273,13 @@ export function leadSilence(ctx) {
   return { since, waiting: watchEvents(ctx).filter((it) => !Object.hasOwn(sent, it.key)).length };
 }
 
-// naming a thread sends it nothing for what waits already: those events count as sent, and the thread gets only the ones that come after
+// naming a thread sends it nothing for what waits already, on a shared board also what waits at the place where its machines meet: those events count as sent,
+// and the thread gets only the ones that come after
 function silenceWaiting(ctx, thread) {
+  lookFirst(ctx.root, 0);
+  ctx.invalidate();
   const at = nowIso();
-  const sent = Object.fromEntries(watchEvents(ctx).filter((it) => it.event !== 'answer').map((it) => [it.key, at]));
+  const sent = Object.fromEntries(watchEvents(ctx).map((it) => [it.key, at]));
   writeJson(ctx.local(SENT_FILE), { thread, sent, last: null });
   return Object.keys(sent).length;
 }
@@ -302,8 +305,8 @@ function cmdLeadThread(ctx) {
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
   nameLeadThread(ctx, thread);
   const waiting = silenceWaiting(ctx, thread);
-  if (ctx.json) return { thread, waiting };
-  const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it`;
+  if (ctx.json) return { thread, waiting, ...(waiting ? { cmd: ctx.cmd('next') } : {}) };
+  const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it   → ${ctx.cmd('next')}`;
   ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts; ${count}`);
 }
 

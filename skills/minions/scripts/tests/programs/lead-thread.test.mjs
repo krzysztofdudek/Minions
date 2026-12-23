@@ -85,22 +85,74 @@ test('the send hands the message to T3 on its input, for the thread named', { sk
   }
 });
 
+// a sender whose sends land in a list, and whose next look at the board is due each time
+function sender(e, options = {}) {
+  const sends = [];
+  let at = 0;
+  const lead = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push({ thread, message }), options.during?.(), { ok: true, said: '' }), now: () => at, ...options.lead });
+  return { sends, pass: () => (at += LEAD_SEND.idleLookMs + 1000, lead.pass([e.dir])) };
+}
+
 test('naming a lead thread sends it no message for anything that waited before, and the answer says how many things wait', withEnv({}, async (e) => {
   e.board('g');
   ask(e, 'Which colour should the invoice use?');
+  ask(e, 'Which paper should the invoice use?');
+  e.ok(['answer', 'Q2', '--pick', '1', '--words', 'the first one']);
   const said = e.ok(['watch', 'thread', 'thread-lead']);
-  assert.match(said, /^the hub sends each event of the watch to the T3 thread thread-lead, once, also across its restarts; 1 thing waits for the lead and is not sent to it$/m);
-  const sends = [];
-  let at = 0;
-  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at });
-  await sender.pass([e.dir]);
-  assert.deepEqual(sends, [], 'what waited before is sent to no thread');
+  assert.match(said, /^the hub sends each event of the watch to the T3 thread thread-lead, once, also across its restarts; 2 things wait for the lead and are not sent to it {3}→ minions next$/m);
+  const listed = e.ok(['next']);
+  assert.match(listed, /what waits on the owner[^\n]* Q1 /, 'the command it names lists the question');
+  assert.match(listed, /Q2 was answered, and the lead has not taken the answer/, 'and the answer');
+  assert.deepEqual(e.json(['watch', 'thread', 'thread-lead']), { thread: 'thread-lead', waiting: 2, cmd: 'minions next' });
+  const hub = sender(e);
+  await hub.pass();
+  assert.deepEqual(hub.sends, [], 'what waited before is sent to no thread');
   ask(e, 'Which font should the invoice use?');
-  at += LEAD_SEND.lookMs + 1000;
-  await sender.pass([e.dir]);
-  assert.equal(sends.length, 1);
-  assert.match(sends[0], /Which font should the invoice use\?/);
-  assert.doesNotMatch(sends[0], /Which colour/);
+  await hub.pass();
+  assert.equal(hub.sends.length, 1);
+  assert.match(hub.sends[0].message, /Which font should the invoice use\?/);
+  assert.doesNotMatch(hub.sends[0].message, /Which colour|Which paper/);
+}));
+
+test('a thread named while a message is on its way to the one before it hears only what comes from then on', withEnv({}, async (e) => {
+  e.board('g');
+  e.ok(['watch', 'thread', 'thread-old']);
+  ask(e, 'Which colour should the invoice use?');
+  let named = false;
+  const hub = sender(e, { during() {
+    if (named) return;
+    named = true;
+    ask(e, 'Which paper should the invoice use?');
+    e.ok(['watch', 'thread', 'thread-new']);
+  } });
+  await hub.pass();
+  assert.deepEqual(hub.sends.map((m) => m.thread), ['thread-old']);
+  await hub.pass();
+  assert.equal(hub.sends.length, 1, 'both questions waited when the new thread was named');
+  ask(e, 'Which font should the invoice use?');
+  await hub.pass();
+  assert.deepEqual(hub.sends.map((m) => m.thread), ['thread-old', 'thread-new']);
+  assert.doesNotMatch(hub.sends[1].message, /Which colour|Which paper/);
+}));
+
+test('a lead thread that was renamed, replaced by another of its title and named again hears nothing twice', withEnv({}, async (e) => {
+  e.board('g');
+  e.ok(['watch', 'thread', 'thread-old']);
+  let thread = 'thread-old';
+  const hub = sender(e, { lead: { find: async () => ({ thread, title: 'Shop • Lead' }) } });
+  ask(e, 'Which colour should the invoice use?');
+  await hub.pass();
+  thread = 'thread-new';
+  await hub.pass();
+  assert.equal(hub.sends.length, 1, 'the thread that takes over is told nothing of what the first one heard');
+  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-old' } });
+  ask(e, 'Which paper should the invoice use?');
+  await hub.pass();
+  assert.equal(hub.sends[1]?.thread, 'thread-new');
+  assert.doesNotMatch(hub.sends[1].message, /Which colour/);
+  e.ok(['watch', 'thread', 'thread-new']);
+  await hub.pass();
+  assert.equal(hub.sends.length, 2, 'named again, it hears nothing again');
 }));
 
 test('while the lead has run no command since the last message to its thread, new events join the next message, one line each, with no line about the default reaction', withEnv({}, async (e) => {
