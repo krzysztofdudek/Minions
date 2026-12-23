@@ -57,7 +57,8 @@ export const PATIENCE = 180000;
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
 const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
-if (!PROCESSES) await prepareAll();
+// also with processes: older() and olderAdd() run the tool inside the test
+await prepareAll();
 
 function setEnv(next) {
   for (const k of Object.keys(process.env)) if (!(k in next)) delete process.env[k];
