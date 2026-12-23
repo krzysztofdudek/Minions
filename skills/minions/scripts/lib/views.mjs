@@ -64,7 +64,7 @@ import { traceAsked, traceLine, doorOn, unbacked, isMatter, filedMatter, matterR
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
-import { shownText } from './faultshown.mjs';
+import { shownText, batchFindingTexts } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, } from './sift.mjs';
 import { withinLines, readAtGate, gateLines } from './within.mjs';
@@ -593,11 +593,10 @@ function sentBackLines(b, card) {
   return b.findingsOn(card.id).map((x) => `stands from V${x.no}, and the batch that takes the card next starts with it: ${x.finding.title}: ${showsText(b, x.finding)}`);
 }
 
-// a finding about no card, or about one that went back while its work stays on the branch, is the batch's own to mend
-function batchFindings(b, batch) {
+// about a card that left while its work stays on the branch, a finding is still the batch's own to mend
+function batchFindings(ctx, b, batch) {
   if (!b.isOpenBatch(batch)) return [];
-  return b.standingFindings(batch).filter((x) => !batch.active.includes(x.finding.about))
-    .map((x) => `stands from V${x.no}${x.finding.about ? `, about card ${b.cards.get(x.finding.about)?.no}, which is not in the batch any more` : ''}: ${x.finding.title}: ${showsText(b, x.finding)}`);
+  return batchFindingTexts(ctx, b, batch).filter((x) => !x.end).map(({ no, finding, text }) => `stands from V${no}${finding.about && !batch.active.includes(finding.about) ? `, about card ${b.cards.get(finding.about)?.no}, which is not in the batch any more` : ''}: ${text}`);
 }
 
 function evidence(ctx, card) {
@@ -948,7 +947,7 @@ export function cmdShow(ctx) {
           out.push(cutTail(r.tail, 1200));
         }
       }
-      out.push(...batchFindings(b, x), ...b.endedOf(({ key }) => x.tally.mends.some((y) => y.key === key)).map((y) => `finding ${endedLine(b, y)}`));
+      out.push(...batchFindings(ctx, b, x), ...batchFindingTexts(ctx, b, x).filter((y) => y.end).map((y) => y.text));
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.branchOf(x.repo ?? null)} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
