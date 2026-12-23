@@ -460,7 +460,7 @@ export class Ctx {
     const old = gone?.findLabel(p);
     if (old?.answer?.rewritten) throw new Refusal(`Q${old.no} was asked anew as ${gone.label(gone.lastOf(old))}, so there is nothing to answer on it`, this.cmd(`show ${gone.label(gone.lastOf(old))}`));
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
-    return ent;
+    return b.wholeOf(ent);
   }
 
   inside(dir) {

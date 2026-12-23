@@ -8,6 +8,9 @@
 //   writes what the board does not take from it any more              a clash, with what stands in its way
 //   must happen once (ONCE), and somebody was first                   a clash too, marked once
 //
+// Of a thing that ended the shared files hold a line. A state may hold the whole of it beside, as the history has it or as the act leaves it there, and the whole
+// is what is asked then.
+//
 // The fifth line asks no list of acts: whatever the act changes on the state its writer saw is on the newest one after it, or the act does not fit. So an act that
 // the fold passes over, or takes in part, is never told as done.
 import { KINDS } from './kinds.mjs';
@@ -18,7 +21,7 @@ const MARK = '~';
 const STAMP = /^(n|at|by|via|person|words|id|no|first|kind_)$|[a-z](N|At)$/;
 const WORKED_OUT = new Set([
   'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
-  'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'numbered', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
+  'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'numbered', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
   // lists that only grow by one entry of an act
   'items', 'sees', 'verdicts', 'exhibits', 'returns', 'findings', 'passed', 'knocks', 'rewrites', 'outs', 'attached',
   // how a mark was given stands beside the mark, and so does who put a tag away first
@@ -42,11 +45,20 @@ const WRITTEN = { goal: 'the goal', closed: 'the board', paused: 'the pause', se
 const UNDER = { series: 'parent', sources: 'under' };
 
 const IN_FOLDERS = KINDS.filter(({ lies, shape }) => lies === 'shared' && shape.folder);
-const folderAt = (path) => IN_FOLDERS.find(({ file }) => path.startsWith(`${file}/`)) ?? null;
+const folderAt = (path) => IN_FOLDERS.find(({ file, shape }) => (shape.takes ? shape.takes(path) : path.startsWith(`${file}/`))) ?? null;
 // Things with an id have a file each. Of the other folders only those of a part that a person writes are asked: what a check, a gate, a CI or a landing showed
 // (checks/, known/, ci/, flags/, debt/) is worked out from the runs of every machine.
 const KIND_IN = { cards: 'card', questions: 'question', rules: 'decision', duties: 'duty', changes: 'change', prunings: 'pruning', probes: 'probe' };
 const isPart = ({ part }) => Object.hasOwn(WRITTEN, part);
+const isLines = (path) => path.endsWith('.jsonl');
+
+// The things that a file tells, each with its fields as the board names them, or null for a file of anything else. Those of a line are told with it.
+function thingsOf(path) {
+  const { file, shape } = folderAt(path) ?? {};
+  if (!shape || shape.keyOf || (isLines(path) && !shape.takes)) return null;
+  const seen = (content) => ({ kind_: KIND_IN[file], ...(shape.seen ? shape.seen(content, path) : content) });
+  return (text, files) => (isLines(path) ? text.trimEnd().split('\n') : [text]).map((one) => seen(files ? writtenOut(JSON.parse(one), files) : JSON.parse(one)));
+}
 
 const own = (value, key) => (value !== null && typeof value === 'object' && Object.hasOwn(value, key) ? value[key] : undefined);
 
@@ -54,6 +66,8 @@ const own = (value, key) => (value !== null && typeof value === 'object' && Obje
 function viewOf(value) {
   if (value === null || typeof value !== 'object') return {};
   if (Array.isArray(value)) return { items: value };
+  if (value instanceof Map) return { fields: value };
+  if (value instanceof Set) return { items: [...value] };
   const mark = value[MARK];
   if (!mark) return { fields: new Map(Object.entries(value)) };
   const [what, ...rest] = mark;
@@ -62,7 +76,8 @@ function viewOf(value) {
 }
 
 const isUndefined = (value) => value === undefined || own(value, MARK)?.[0] === 'undefined';
-const textOf = (value) => (isUndefined(value) ? '' : JSON.stringify(value));
+const inJson = (key, value) => (value instanceof Map || value instanceof Set ? [...value] : value);
+const textOf = (value) => (isUndefined(value) ? '' : JSON.stringify(value, inJson));
 const same = (a, b) => textOf(a) === textOf(b);
 
 // the places at which all three states differ in what a person wrote, each { place, was, now, wanted }
@@ -237,31 +252,30 @@ function gathered(states, paths) {
   for (const kind of new Set(paths.map(folderAt))) {
     if (kind && isPart(kind)) parts.set(kind.part, { of: states.map((files) => partIn(files, kind)), at: ([, key, ...inside]) => ({ path: fileIn(states, kind, key), inFile: inside }) });
   }
-  states.forEach((files, i) => {
-    for (const path of paths) {
-      const folder = folderAt(path);
-      const content = files.has(path) && !path.endsWith('.jsonl') ? parsed(files.get(path)) : undefined;
-      if (content === undefined) continue;
-      if (folder) {
-        const { texts = [], ...thing } = content;
-        if (thing.id === undefined || folder.shape.keyOf) continue;
-        const add = (id, value, inside) => {
-          if (!things.has(id)) things.set(id, { path, inside, of: Array(states.length).fill() });
-          const one = things.get(id);
-          if (i < 2) one.path = path;
-          one.of[i] = value;
-        };
-        add(thing.id, { ...writtenOut(thing, files), kind_: KIND_IN[folder.file] });
+  // the whole of a thing goes before its line
+  for (const path of [...paths].sort((a, b) => isLines(a) - isLines(b))) {
+    const read = thingsOf(path);
+    if (!read && (folderAt(path) || isLines(path))) continue;
+    states.forEach((files, i) => {
+      if (!files.has(path)) return;
+      const add = (id, value, inside) => {
+        if (!things.has(id)) things.set(id, { path, inside, of: Array(states.length).fill() });
+        const one = things.get(id);
+        if (i < 2 && !isLines(path)) one.path = path;
+        one.of[i] ??= value;
+      };
+      for (const { texts = [], ...thing } of read?.(files.get(path), files) ?? []) {
+        if (thing.id === undefined) continue;
+        add(thing.id, thing);
         for (const text of texts) add(text.id, { ...text, kind_: 'duty' }, text.id);
-      } else {
-        for (const [part, value] of Object.entries(content)) {
-          if (!Object.hasOwn(WRITTEN, part)) continue;
-          if (!parts.has(part)) parts.set(part, { at: (place) => ({ path, inFile: place }), of: Array(states.length).fill() });
-          parts.get(part).of[i] = writtenOut(value, files);
-        }
       }
-    }
-  });
+      for (const [part, value] of read ? [] : Object.entries(parsed(files.get(path)))) {
+        if (!Object.hasOwn(WRITTEN, part)) continue;
+        if (!parts.has(part)) parts.set(part, { at: (place) => ({ path, inFile: place }), of: Array(states.length).fill() });
+        parts.get(part).of[i] = writtenOut(value, files);
+      }
+    });
+  }
   return { things, parts };
 }
 
@@ -407,9 +421,11 @@ export function endedAs(clash, versions) {
 
 // The write that brought what a clash met, from the versions of its file as the store gives them, the newest first: its line, or null.
 export function firstOf(clash, versions) {
+  const read = clash.path && !clash.inFile ? thingsOf(clash.path) : null;
   const at = (text) => {
-    let value = text === null || text === undefined ? undefined : parsed(text);
+    let value = text === null || text === undefined ? undefined : read ? read(text)[0] : parsed(text);
     if (clash.inside) value = value?.texts?.find(({ id }) => id === clash.inside);
+    // the file of a thing goes when it ends
     if (clash.how === 'gone') return value ? endOf({ ...value, kind_: clash.thing.kind_ }) : AWAY;
     if (clash.how === 'first') return Boolean(value);
     for (const key of clash.inFile ?? clash.place) {
