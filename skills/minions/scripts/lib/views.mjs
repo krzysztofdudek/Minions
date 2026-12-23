@@ -596,7 +596,7 @@ function findingHome(b, key, f) {
 
 const confirmedOf = (b, v) => (v.verdict?.findings ?? []).flatMap((f, i) => (f.confirmed && !f.card ? [{ f, ...findingHome(b, `${v.id}:${i}`, f) }] : []));
 
-const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
+const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : f.seen ? `seen: ${cut(f.seen, 300)}` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
 
 // the confirmed findings that stand on a card: those its batch still has to mend, or, once it went back, those the batch that takes it next starts with
 function sentBackLines(b, card) {

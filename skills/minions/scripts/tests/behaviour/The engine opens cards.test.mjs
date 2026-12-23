@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf, codeOf, handedIn } from '../board.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { asNamed } from '../../lib/bring.mjs';
@@ -110,4 +110,24 @@ test('a criterion whose engine card was dropped has no unfinished card, so the n
   e.ok(['drop', String(first.no), '--why', 'not now', '--words', 'w']);
   e.round();
   assert.deepEqual(open(e), [`${leaf}.1`]);
+}));
+
+test('the engine opens no second card for a criterion that an unfinished defect says it breaks', withEnv({}, (e) => {
+  board(e, e.passing());
+  const leaf = e.leaf('tagged', '[run] it works', tagged);
+  e.round();
+  const count = () => e.json(['list', 'cards']).cards.filter((c) => c.kind !== 'requirement').length;
+  const other = e.card('the other thing', '[run] it holds');
+  const wt = wtOf(e.ok(['dispatch', String(other), '--force']));
+  commitFile(wt, 'other.txt', 'x\n', 'the other thing');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: handedIn([other]) });
+  const code = codeOf(e.ok(['review', '--debt']));
+  const verdict = { findings: [{ title: 'it fails at night', plain: 'Anyone sees it fail.', why: 'a fault', blocks: true, about: other, breaks: { requirement: leaf, quote: 'it works' }, probe: 'node -e "process.exit(1)"' }], covered: 'all' };
+  e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify(verdict) });
+  const found = e.json(['list', 'cards']).cards.find((c) => c.kind === 'defect');
+  e.ok(['accept', String(found.no), '--words', 'mend it']);
+  assert.match(e.ok(['show', String(leaf)]), /not met while defect/);
+  const before = count();
+  e.round();
+  assert.equal(count(), before, 'the card the review filed says which criterion it breaks');
 }));

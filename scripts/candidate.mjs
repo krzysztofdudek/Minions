@@ -7,7 +7,8 @@
 //                                                    of ended long runs whose tip landed or stands on no other branch
 // The target is the local branch main, which landings move; the branch next is only where origin gets main.
 // CANDIDATE_POLL_MS and CANDIDATE_WAIT_MS set how often and how long gate asks.
-// No push brings a file of a board, nor a new line with a private name (~/.config/private-names), a home folder of a person or a key (publicOnly).
+// No push brings a file of a board, nor a private name (~/.config/private-names, ~/.config/git-rules), a home folder of a person, an address of a computer
+// or a key: in a line of a file, the name of a file or of the branch, or the message, author or committer of a commit (publicOnly).
 // Exit codes: 0 green or done, 1 red or the tip does not merge, 2 on a wrong call, 126 when git or GitHub cannot be asked (nothing is said of the work).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -78,7 +79,7 @@ export function push(sha, branch) {
 
 // the repository is public: no push may bring a commit that holds a file of a board, one that a later commit took away included. The commits
 // origin has not got are read in one pass of git; the named ones are read whole, since one of them may hold a file it did not change.
-export function publicOnly(commits) {
+export function publicOnly(commits, branch) {
   // both looks count paths from the root, not from the folder the command was started in
   const BOARD = [':(top).minions', ':(top,glob)**/.minions/**'];
   const held = (commit, file) => `${short(commit)} holds ${file}: the repository is public, so nothing under .minions is pushed`;
@@ -88,76 +89,142 @@ export function publicOnly(commits) {
   }
   const brought = must('git', ['log', '-m', '--root', '--no-renames', '--no-relative', '--diff-filter=d', '--format=%x01%H', '--name-only', ...commits, '--not', '--remotes=origin', '--', ...BOARD]);
   const first = brought.split('\x01').find((part) => part.trim());
-  if (!first) return privateLine(commits);
+  if (!first) return privateWord(commits, branch);
   const [commit, ...files] = first.split('\n').filter(Boolean);
   return held(commit, files[0]);
 }
 
-// the accounts that the tests and the examples of this repository make up
-const INVENTED = new Set(['a', 'me', 'runner']);
-const HOME = /(?<![\w.~-])(?:\/|\\{1,2})(?:home|Users)(?:\/|\\{1,2})([\p{L}\p{N}_][\p{L}\p{N}._-]*)/gu;
-const KEY = new RegExp([
+// the accounts and the address that the tests and the examples of this repository make up
+const INVENTED = new Set(['a', 'me', 'node', 'runner']);
+const INVENTED_ADDRESSES = new Set([`100.${64}.0.7`]);
+const KEY = [
   '-----BEGIN [A-Z ]*PRIVATE KEY-----',
   '\\bgh[pousr]_[A-Za-z0-9]{36}', '\\bgithub_pat_[A-Za-z0-9_]{50}', '\\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{32}', '\\bAKIA[0-9A-Z]{16}\\b',
   '\\bxox[abprs]-[0-9A-Za-z-]{20}', '\\bAIza[0-9A-Za-z_-]{35}', '\\bnpm_[A-Za-z0-9]{36}', '\\beyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}',
-].join('|'));
+].join('|');
+const RULES = [
+  ['a home folder of a person', /(?<![\w.~-])(?:\/|\\{1,2})(?:home|Users)(?:\/|\\{1,2})([\p{L}\p{N}_][\p{L}\p{N}._-]*)/gu, (found) => !INVENTED.has(found[1])],
+  ['an address of a computer', /\b[\w-]+(?:\.[\w-]+)*\.ts\.net\b|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/gu, (found) => !INVENTED_ADDRESSES.has(found[0])],
+  ['what looks like a key or a token', new RegExp(KEY, 'g'), () => true],
+];
 
-// a machine without the list, as one of GitHub, looks for no name
-function privateNames() {
-  let text;
+function listed(file, required) {
   try {
-    text = fs.readFileSync(path.join(os.homedir(), '.config', 'private-names'), 'utf8');
+    return fs.readFileSync(path.join(os.homedir(), '.config', file), 'utf8').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw new CannotAsk(`cannot read the list of private names: ${error.code}`);
+    if (error.code === 'ENOENT' && !required) return [];
+    throw new CannotAsk(`cannot read the list of private names ${file}: ${error.code}`);
   }
-  const names = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
-  if (!names.length) return null;
-  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
 }
 
-// every line that a commit origin has not got adds; of a merge, only the lines that none of its parents has
-function* addedLines(commits) {
-  const log = must('git', ['-c', 'core.quotepath=off', 'log', '-p', '--cc', '--root', '-U0', '--no-renames', '--no-relative', '--no-color', '--no-ext-diff', '--no-textconv',
-    '--src-prefix=a/', '--dst-prefix=b/', '--format=%x01%H', ...commits, '--not', '--remotes=origin']);
+// only a machine of GitHub has no list and goes without one. A name of two words is found also with a hyphen, an underscore, a dot, nothing or a
+// line break between them, and with what starts the next line of a comment
+function nameRules() {
+  const allowed = new Set(listed('git-rules/private-words-allowed.txt').map((word) => word.toLowerCase()));
+  const names = [...listed('private-names', !process.env.GITHUB_ACTIONS), ...listed('git-rules/private-words.txt')]
+    .filter((word) => !allowed.has(word.toLowerCase()));
+  if (!names.length) return [];
+  const between = '[\\s_.\\-]*(?:(?://|#|\\*|>)[ \\t]*)?';
+  const words = names.map((name) => name.split(/[\s_-]+/).map(escaped).join(between));
+  return [['a name of the list of private names', new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})(?![\\p{L}\\p{N}])`, 'giu'), () => true]];
+}
+
+function* findings(rules, text) {
+  for (const [what, pattern, counts] of rules) {
+    for (const found of text.matchAll(pattern)) if (counts(found)) yield { what, at: found.index, word: found[0] };
+  }
+}
+
+const lineOf = (text, at) => text.slice(0, at).split('\n').length;
+const escaped = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const unnamed = (rules, text) => rules.reduce((left, [, pattern]) => left.replace(pattern, '…'), text);
+const outgoing = (commits) => [...commits, '--not', '--remotes=origin'];
+
+// every file that a commit origin has not got brings, the oldest commit first; of a merge, what differs from any of its parents
+function brought(commits) {
+  const log = must('git', ['-c', 'core.quotepath=off', 'log', '-m', '--root', '--reverse', '--raw', '--no-abbrev', '--no-renames', '--no-relative',
+    '--diff-filter=d', '--format=%x01%H', ...outgoing(commits)]);
+  const files = new Map();
   let commit;
-  let file;
-  let columns = 0;
-  let line = 0;
-  for (const text of log.split('\n')) {
-    const hunk = /^(@@+) .*?\+(\d+)(?:,\d+)? @@/.exec(text);
-    if (text.startsWith('\x01')) [commit, columns] = [text.slice(1), 0];
-    else if (text.startsWith('diff ')) columns = 0;
-    else if (hunk) [columns, line] = [hunk[1].length - 1, Number(hunk[2])];
-    else if (!columns) {
-      if (text.startsWith('+++ ')) file = text.slice(4).replace(/\t$/, '').replace(/^b\//, '');
-    } else if (!text.startsWith('\\')) {
-      const marks = text.slice(0, columns);
-      if (marks.includes('-')) continue;
-      if (marks === '+'.repeat(columns)) yield { commit, file, line, text: text.slice(columns) };
-      line += 1;
+  for (const line of log.split('\n')) {
+    if (line.startsWith('\x01')) commit = line.slice(1);
+    else if (line.startsWith(':')) {
+      const [meta, file] = line.split('\t');
+      const [, mode, , blob] = meta.split(' ');
+      if (mode !== '160000' && !files.has(`${blob} ${file}`)) files.set(`${blob} ${file}`, { commit, file, blob });
     }
   }
+  return [...files.values()];
+}
+
+// read whole, so that what .gitattributes calls binary or not to be compared is looked at as well
+function contents(blobs) {
+  if (!blobs.length) return new Map();
+  const r = spawnSync('git', ['cat-file', '--batch'], { input: `${blobs.join('\n')}\n`, maxBuffer: 1024 * 1024 * 1024, windowsHide: true });
+  if (r.status !== 0) throw new CannotAsk(`git cat-file --batch: ${r.error?.message ?? String(r.stderr).trim()}`);
+  const read = new Map();
+  for (let at = 0; at < r.stdout.length;) {
+    const end = r.stdout.indexOf('\n', at);
+    const [blob, , size] = r.stdout.toString('utf8', at, end).split(' ');
+    read.set(blob, r.stdout.toString('utf8', end + 1, end + 1 + Number(size)).replace(/\0/g, '\n'));
+    at = end + Number(size) + 2;
+  }
+  return read;
 }
 
 // a line that origin holds word for word is public, so a file may be moved with it
-function onOrigin(text) {
+function onOrigin(line) {
   const refs = must('git', ['for-each-ref', '--format=%(objectname)', 'refs/remotes/origin']).split('\n').filter(Boolean);
-  return refs.length > 0 && run('git', ['grep', '-h', '-I', '-F', '-e', text, ...refs]).out.split('\n').includes(text);
+  return refs.length > 0 && run('git', ['grep', '-h', '-a', '-F', '-e', line, ...refs]).out.split(/[\n\0]/).includes(line);
 }
 
-// what is said of a refused line never holds the word itself: the output of a run on GitHub is public too
-function privateLine(commits) {
-  const names = privateNames();
-  for (const { commit, file, line, text } of addedLines(commits)) {
-    const what = (names && text.search(names) >= 0 && 'a name of the list of private names')
-      || ([...text.matchAll(HOME)].some((found) => !INVENTED.has(found[1])) && 'a home folder of a person')
-      || (KEY.test(text) && 'what looks like a key or a token');
-    if (!what || onOrigin(text)) continue;
-    const where = names ? file.replace(names, '…') : file;
-    return `${short(commit)} adds ${what} in ${where}, line ${line}: the repository is public, so it is not pushed`;
+function inFiles(rules, commits) {
+  const files = brought(commits);
+  const read = contents([...new Set(files.map((f) => f.blob))]);
+  const known = new Map();
+  const isPublic = (line) => known.get(line) ?? known.set(line, onOrigin(line)).get(line);
+  for (const { commit, file, blob } of files) {
+    const [named] = findings(rules, file);
+    if (named && !must('git', ['log', '-1', '--format=%H', '--remotes=origin', '--', `:(top,literal)${file}`])) {
+      return `${short(commit)} adds ${named.what} in the name of the file ${unnamed(rules, file)}`;
+    }
+    const text = read.get(blob);
+    const lines = text.split('\n');
+    for (const { what, at, word } of findings(rules, text)) {
+      const first = lineOf(text, at);
+      if (lines.slice(first - 1, first - 1 + word.split('\n').length).every(isPublic)) continue;
+      return `${short(commit)} adds ${what} in ${unnamed(rules, file)}, line ${first}`;
+    }
   }
   return null;
+}
+
+// the author and the committer that origin holds already are public, in a message too
+function inCommits(rules, commits) {
+  const log = must('git', ['log', '--reverse', '--format=%x01%H%x02%an <%ae>%x02%cn <%ce>%x02%B', ...outgoing(commits)]);
+  const held = new Set(must('git', ['log', '--remotes=origin', '--format=%an%n%ae%n%cn%n%ce']).split('\n').filter(Boolean));
+  const theirs = [...held].sort((a, b) => b.length - a.length).map(escaped).join('|');
+  const news = (text) => (theirs ? text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${theirs})(?![\\p{L}\\p{N}])`, 'gu'), '') : text);
+  for (const entry of log.split('\x01').filter(Boolean)) {
+    const [commit, author, committer, message] = entry.split('\x02');
+    for (const [where, text] of [['its author', author], ['its committer', committer], ['its message', message]]) {
+      const said = news(text);
+      const [found] = findings(rules, said);
+      if (found) return `${short(commit)} adds ${found.what} in ${where}${where === 'its message' ? `, line ${lineOf(said, found.at)}` : ''}`;
+    }
+  }
+  return null;
+}
+
+// what is said of a refusal never holds the word itself: the output of a run on GitHub is public too
+function privateWord(commits, branch) {
+  const count = (args) => Number(must('git', ['rev-list', '--count', ...args]));
+  const going = count(outgoing(commits));
+  if (going && going === count(commits)) return 'origin holds none of the commits that would go out, so what is public already cannot be told';
+  const rules = [...nameRules(), ...RULES];
+  const [named] = findings(rules, branch);
+  const found = named ? `the name of the branch holds ${named.what}` : inFiles(rules, commits) ?? inCommits(rules, commits);
+  return found && `${found}: the repository is public, so it is not pushed`;
 }
 
 export const dropAt = (sha, branch) => run('git', ['push', '--quiet', `--force-with-lease=refs/heads/${branch}:${sha}`, 'origin', `:refs/heads/${branch}`]);
@@ -201,7 +268,7 @@ export function start(batch, tip) {
   }
   if (merged.status !== 0) throw new CannotAsk(`git merge-tree: ${merged.said}`);
   const commit = must('git', ['commit-tree', merged.out.trim().split('\n')[0], '-p', target, '-p', at, '-m', `candidate of ${batch}: ${short(at)} on ${TARGET} at ${short(target)}`]);
-  const refused = publicOnly([commit]);
+  const refused = publicOnly([commit], branch);
   if (refused) return { code: 2, lines: [`no candidate of ${batch}: ${refused}; nothing was pushed`] };
   push(commit, branch);
   return { code: 0, lines: [`candidate of ${batch}: ${commit} pushed to ${branch}`] };
@@ -290,7 +357,7 @@ export async function gate({ say = console.log, waitMs = WAIT_MS, pollMs = POLL_
         let found = newest(tip, standing, listed);
         if (!found) {
           const branch = `${PREFIX}tip-${tip.slice(0, 12)}`;
-          const refused = publicOnly([merge.commit]);
+          const refused = publicOnly([merge.commit], branch);
           if (refused) {
             say(`gate: red, no candidate of ${short(tip)}: ${refused}`);
             return 1;
