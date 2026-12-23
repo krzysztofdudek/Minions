@@ -1,11 +1,13 @@
-import { waitingOnOwner, ownerItemLines } from './views.mjs';
-import { staleBatches, backReason } from './moves.mjs';
+import { waitingOnOwner, ownerItemLines, ownerStands } from './views.mjs';
+import { staleBatches, staleSince, backReason } from './moves.mjs';
 import { eventsMark, localDir } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { cardsAbout } from './about.mjs';
+import { lookFirst } from './sync.mjs';
+import { isPresent } from './trial.mjs';
 import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, personAt } from './util.mjs';
 
@@ -63,6 +65,7 @@ async function waitFor(ctx, { name, gather, forMs = null }) {
   let looked = -Infinity;
   for (;;) {
     if (fileOf(ctx, name).waiter !== token) return { replaced: true, items: [] };
+    lookFirst(ctx.root, WAIT.idleLookMs);
     const now = realMs();
     const next = eventsMark(ctx.root);
     if (now - looked >= (next !== mark ? WAIT.lookMs : WAIT.idleLookMs)) {
@@ -130,14 +133,14 @@ function stuckEvents(ctx, b) {
   for (const c of b.cards.values()) {
     if (c.stuck?.state !== 'stuck' || closed(b, c) || askedLead(b, c)) continue;
     const batch = b.batches.get(c.stuck.batch);
-    out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
+    out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, stands: `stuck:card:${c.id}:${c.stuck.batch}:${c.stuck.at}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
   }
   for (const x of staleBatches(b).filter((y) => !escalationWhy(ctx, b, y))) {
-    out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
+    out.push({ key: `stuck:stale:${x.id}`, stands: `stuck:stale:${x.id}:${staleSince(b, x)}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
   }
   for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind) && !(x.kind === 'tries' && escalationWhy(ctx, b, b.batches.get(x.ref))))) {
     const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:${h.kind}:${h.key}`;
-    out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
+    out.push({ key, ...(h.stands ? { stands: `stuck:wait:${h.kind}:${h.stands}` } : {}), line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
   }
   return out;
 }
@@ -149,7 +152,7 @@ function redEvents(ctx, b) {
   for (const now of new Map(b.gateRuns.map((g) => [`${b.repoKey(g.repo)}\0${g.gate}`, g])).values()) {
     if (now.state !== 'red') continue;
     const parts = (now.red ?? []).map(String);
-    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${now.since}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
+    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${now.since}`, stands: `red:gate:${now.repo ?? ''}:${now.gate}:${now.sinceAt}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }
@@ -158,14 +161,14 @@ function deliveryEvents(ctx, b) {
   const out = [];
   for (const [repo, r] of b.remotes) out.push({ key: `delivery:remote:${repo}:${r.since}`, line: `the remote ${r.remote}${where(repo)} does not answer since ${r.since}${r.said ? `: ${cut(r.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   for (const [repo, p] of b.pushes) {
-    if (p.state === 'failed' || p.state === 'refused') out.push({ key: `delivery:push:${repo}:${p.n}`, line: `${p.target ?? 'the target'}${where(repo)} ${p.state === 'refused' ? `was refused by ${p.remote}/${p.branch}, which holds commits it lacks` : `could not be pushed to ${p.remote}/${p.branch}`}${p.said ? `: ${cut(p.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (p.state === 'failed' || p.state === 'refused') out.push({ key: `delivery:push:${repo}:${p.n}`, stands: `delivery:push:${repo}:${p.commit}:${p.at}`, line: `${p.target ?? 'the target'}${where(repo)} ${p.state === 'refused' ? `was refused by ${p.remote}/${p.branch}, which holds commits it lacks` : `could not be pushed to ${p.remote}/${p.branch}`}${p.said ? `: ${cut(p.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   for (const [repo, h] of b.pushHolds) {
     if (h.said && h.n > (b.pushes.get(repo)?.n ?? 0)) out.push({ key: `delivery:held:${repo}:${h.since}`, line: `the CI${where(repo)} does not answer since ${h.since}: ${cut(h.said, 160)}`, cmd: ctx.cmd('health') });
   }
   for (const [repo, c] of b.cis) {
-    if (c.state === 'red') out.push({ key: `delivery:ci:${repo}:${c.commit}`, line: `the CI${where(repo)} is red on ${c.branch} at ${short(c.commit)}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
-    if (c.state === 'blind') out.push({ key: `delivery:blind:${repo}:${c.said ?? ''}`, line: `the CI${where(repo)} cannot be followed on ${c.branch}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (c.state === 'red') out.push({ key: `delivery:ci:${repo}:${c.commit}`, stands: `delivery:ci:${repo}:${c.commit}:${c.at}`, line: `the CI${where(repo)} is red on ${c.branch} at ${short(c.commit)}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (c.state === 'blind') out.push({ key: `delivery:blind:${repo}:${c.said ?? ''}`, stands: `delivery:blind:${repo}:${c.said ?? ''}:${c.at}`, line: `the CI${where(repo)} cannot be followed on ${c.branch}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }
@@ -190,12 +193,16 @@ export function answerEvents(ctx) {
   });
 }
 
+// Each event has a key that says what stands and since when, so that a matter which ended and came back while nobody looked is another one, whatever number its act has
+// now (stands). A board kept as the entries of its past goes on with the keys its machines have written down.
 export function watchEvents(ctx) {
   const b = ctx.board();
-  const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
+  const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, stands: `owner:${ownerStands(b, it)}`, event: 'owner', owned: true }));
   const of = (event, list) => list.map((x) => ({ ...x, event }));
-  const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
-  return [...owner, ...answerEvents(ctx), ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
+  const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, ...(m.stands ? { stands: `decide:${m.stands}` } : {}), line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
+  const all = [...owner, ...answerEvents(ctx), ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
+  const byStanding = isPresent(ctx.root);
+  return all.map(({ stands, ...it }) => (byStanding && stands ? { ...it, key: stands } : it));
 }
 
 function minutesArg(ctx) {

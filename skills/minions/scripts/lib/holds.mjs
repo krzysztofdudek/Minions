@@ -104,7 +104,7 @@ function refused(b) {
 
 function prsAsMet(b) {
   return b.openBatches().map((x) => [x, leftAsMet(b, x)]).filter(([, m]) => m).map(([x, m]) => ({
-    kind: 'pr', title: 'Pull request as its visit left it', stops: false, since: m.since, next: null, said: null, batch: `B${x.no}`, key: `${x.id}:${m.seen.n}`,
+    kind: 'pr', title: 'Pull request as its visit left it', stops: false, since: m.since, next: null, said: null, batch: `B${x.no}`, key: `${x.id}:${m.seen.n}`, stands: `${x.id}:${m.since}:${m.seen.at}`,
     line: (time) => `the pull request of B${x.no} (${x.pr.url}) stands as its last visit found it at ${time(m.since, 'since')}: ${m.why}; no visit comes until its status changes or the owner answers a question about it, so whoever leads the board looks at it`,
     short: () => `B${x.no}'s pull request stands as its visit left it`,
   }));

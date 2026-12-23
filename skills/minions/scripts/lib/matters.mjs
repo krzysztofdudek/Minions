@@ -1,5 +1,5 @@
 import { answerArgs, cardsHeld } from './about.mjs';
-import { liveAgent, backReason, leftoverMove, handHeld, handHolder, workGone, workGoneText, workGoneMove, reviewCall } from './moves.mjs';
+import { liveAgent, backReason, leftoverMove, handHeld, handHolder, staleSince, workGone, workGoneText, workGoneMove, reviewCall } from './moves.mjs';
 import { roundsUsed, workerTries, staleByHand, reviewStalled, stallText } from './engine.mjs';
 import { consoleThings, missingMove, tickAsk, askedAbout } from './settle.mjs';
 import { unheldWaits } from './waits.mjs';
@@ -8,6 +8,7 @@ import { entryLabel } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { askCommand, splitOption } from './asked.mjs';
 import { unfiledReds, unfiledText, nameCheckCmd, resultText } from './backing.mjs';
+import { resultKey } from './lasts.mjs';
 import { cut, plural, short, runName } from './util.mjs';
 
 // What only the session that leads the board decides: no agent is raised for one. The watch sends each to the lead's thread once,
@@ -64,15 +65,18 @@ function escalatedMatters(ctx, b) {
     const why = escalationWhy(ctx, b, x);
     if (!why) continue;
     const cards = b.cardsOf(x.active);
+    const dispute = unanswered(b, x)?.key;
+    const byHand = !dispute && x.state !== 'reported' && handHolder(b, x) && staleByHand(b, x);
+    const stands = ['escalated', x.id, x.takeovers.length, x.reports.length, x.backs, dispute ?? (byHand ? staleSince(b, x) : '')].join(':');
     if (workGone(ctx, x)) {
-      out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, ref: x.id, cards, line: `B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) gets no worker until you decide, and ${workGoneText(x)}: no worker can take it over; cancel it, and its cards go back to Ready`, cmd: workGoneMove(ctx, x) });
+      out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, stands, ref: x.id, cards, line: `B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) gets no worker until you decide, and ${workGoneText(x)}: no worker can take it over; cancel it, and its cards go back to Ready`, cmd: workGoneMove(ctx, x) });
       continue;
     }
     const used = x.takeovers.length >= b.config.get('takeovers');
     const wrong = unanswered(b, x);
     const label = wrong && b.findingLabel(wrong.key);
     const cmd = wrong ? `${ctx.cmd(`review B${x.no} --finding ${label}`)}${OR}${ctx.cmd(`finding ${label} --end --note "…"`)}` : used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
-    out.push({ kind: 'escalated', key: `escalated:${x.id}:${wrong ? `${label}:${x.reports.length}` : x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
+    out.push({ kind: 'escalated', key: `escalated:${x.id}:${wrong ? `${label}:${x.reports.length}` : x.takeovers.length}`, stands, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
   }
   return out;
 }
@@ -101,9 +105,15 @@ function thingLine(t) {
   return t.line;
 }
 
+// a tick is waited for since the last thing it is about was finished, conflict markers since the batch came back
+function thingStands(t) {
+  const over = t.kind === 'tick' ? t.about.flatMap((c) => [c.landed?.at, c.done?.at]).filter(Boolean).sort().at(-1) : t.batch?.lastBack.at;
+  return [t.key, t.answer?.answer.id, over, t.cards.map((c) => c.id).join(',')].map((x) => x ?? '').join(':');
+}
+
 function thingMatters(ctx, b) {
   return consoleThings(ctx).map((t) => ({
-    kind: t.kind, key: `${t.key}:${t.answer?.answer.n ?? 0}:${t.cards.map((c) => c.no).join(',')}`, ref: t.ref, cards: t.cards, line: thingLine(t), cmd: thingCmd(ctx, b, t),
+    kind: t.kind, key: `${t.key}:${t.answer?.answer.n ?? 0}:${t.cards.map((c) => c.no).join(',')}`, stands: thingStands(t), ref: t.ref, cards: t.cards, line: thingLine(t), cmd: thingCmd(ctx, b, t),
   }));
 }
 
@@ -137,7 +147,8 @@ function entryMatters(ctx, b) {
 function redMatters(ctx, b) {
   return unfiledReds(b).flatMap((x) => {
     const red = `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (${runName(x.run)})`;
-    const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
+    const lastGreen = (b.lasts.greens.get(resultKey(x.check)) ?? []).find((r) => b.sameRepo(r.repo, x.repo) && b.isVerdict(r, x.check));
+    const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, stands: `red${which}:${x.check}:${b.repoKey(x.repo)}:${lastGreen?.id ?? ''}:${names.join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
     return [
       ...(x.names.length ? [matter('', x.names, nameCheckCmd(ctx, x.check), unfiledText(x.names, x.check))] : []),
       ...(x.owed.length ? [matter(':owed', x.owed, ctx.cmd(`run ${x.check}`), `no open defect holds ${x.owed.map((n) => resultText(n, x.check)).join(', ')}: its next run on the target files it`)] : []),

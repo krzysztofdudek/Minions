@@ -17,7 +17,7 @@ const MARK = '~';
 // What every act stamps and what the board works out from the rest: two acts that meet only there do not meet.
 const STAMP = /^(n|at|by|via|person|words|id|no|first|kind_)$|[a-z](N|At)$/;
 const WORKED_OUT = new Set([
-  'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
+  'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'editId', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
   'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'numbered', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
   // lists that only grow by one entry of an act
   'items', 'sees', 'verdicts', 'exhibits', 'returns', 'findings', 'passed', 'knocks', 'rewrites', 'outs', 'attached',

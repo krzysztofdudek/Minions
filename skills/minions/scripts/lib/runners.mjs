@@ -23,6 +23,7 @@ import { devContainersOf, removeDevContainers, removeDevImages } from './contain
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo, runThreadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
+import { turnMet } from './met.mjs';
 
 const ROLES = ['worker', 'reviewer'];
 
@@ -465,7 +466,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
-    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined };
+    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined, ...(role === 'worker' ? turnMet(ctx, b.batches.get(ref)) : {}) };
   }]);
   return ctx.board().agents.get(written[written.length - 1].id);
 }
@@ -595,7 +596,7 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
   const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
   child.unref();
-  return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
+  return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}), ...(a.role === 'worker' ? turnMet(ctx, b.batches.get(a.ref)) : {}) };
 }
 
 function backText(b, f) {
@@ -640,7 +641,7 @@ export function resumeTold(ctx, a, told, batch) {
   fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${no}`, thread, answered: answered.length ? answered : undefined, back: told.back?.kind, at: new Date(realMs()).toISOString() })}\n`);
   const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd: where, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
   child.unref();
-  return ctx.append([{ do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined }])[0];
+  return ctx.append([{ do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined, ...turnMet(ctx, batch) }])[0];
 }
 
 // an agent the board's stop ended goes on in its own thread when the board starts again; null when its thread is gone, and a new agent then takes its work from its checkout

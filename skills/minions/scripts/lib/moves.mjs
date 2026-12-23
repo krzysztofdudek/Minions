@@ -176,6 +176,11 @@ export function isStale(b, x, nowMs = clockMs()) {
   return !(nowMs - seen.lastChange() < limit);
 }
 
+// the last sign of life of a stale batch: a stale batch that moved and stopped again is stale since then
+export function staleSince(b, x) {
+  const seen = !x.worktree || x.here ? null : checkoutSeen(b, x.worktree);
+  return new Date(Math.max(Date.parse(x.lastEventAt), seen?.lastCommit() ?? 0, seen?.lastChange() ?? 0)).toISOString();
+}
 
 // a board is folded for one command, one page state or one engine round, so what a checkout showed holds for all of its callers
 function checkoutSeen(b, dir) {

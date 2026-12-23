@@ -11,7 +11,7 @@ import { heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, 
 import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
-import { asksOf, bearerOf, waitOf } from './shown.mjs';
+import { asksOf, bearerOf, sinceOf, waitOf } from './shown.mjs';
 import { leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
@@ -1577,6 +1577,11 @@ export function writeUpItems(ctx) {
 }
 
 const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' };
+const offKey = (b, it) => `${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`;
+
+// What names a thing that waits for the owner for as long as it waits: the thing, since when, and the last time it was put off and came back by itself.
+// Another text of what goes out is no other thing that waits
+export const ownerStands = (b, it) => [it.kind, it.ref, it.kind === 'text' ? it.since : sinceOf(b, it), b.laters.get(offKey(b, it))?.at].filter(Boolean).join(':');
 
 // everything that waits for the owner, in the form another program reads: what he is shown of each thing and the print of it, the most important first,
 // then what he put off
@@ -1585,7 +1590,7 @@ function ownerJson(ctx) {
   const key = b.loop;
   const lead = leadOf(ctx.root)?.title ?? null;
   const asks = (it) => asksOf(b, bearerOf(b, it), lead);
-  const put = (it) => b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
+  const put = (it) => b.laterOf(offKey(b, it));
   return {
     form: 1, at: b.mode === 'shared' ? lastSeen(ctx) : nowIso(), board: { key, name: path.basename(ctx.root) },
     waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks(it))), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks(it), put(it)))],
