@@ -146,21 +146,10 @@ const where = (repo) => (repo ? ` of ${repo}` : '');
 
 function redEvents(ctx, b) {
   const out = [];
-  const last = new Map();
-  for (const g of b.gateRuns) {
-    const k = `${b.repoKey(g.repo)}\0${g.gate}`;
-    const runs = last.get(k) ?? [];
-    runs.push(g);
-    last.set(k, runs);
-  }
-  for (const runs of last.values()) {
-    if (runs[runs.length - 1].state !== 'red') continue;
-    let i = runs.length - 1;
-    while (i > 0 && runs[i - 1].state === 'red') i--;
-    const first = runs[i];
-    const now = runs[runs.length - 1];
+  for (const now of new Map(b.gateRuns.map((g) => [`${b.repoKey(g.repo)}\0${g.gate}`, g])).values()) {
+    if (now.state !== 'red') continue;
     const parts = (now.red ?? []).map(String);
-    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${first.n}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
+    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${now.since}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }
