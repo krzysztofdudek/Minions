@@ -20,8 +20,7 @@ import { keepWords, takeWords } from './gaps.mjs';
 import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
-import { doorHold, withinHold, partsText } from './within.mjs';
-import { isMatter, resultAfter, thingOf } from './door.mjs';
+import { doorHold, isMatter, resultAfter, thingOf } from './door.mjs';
 import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownByChecks } from './tally.mjs';
 
@@ -1604,13 +1603,11 @@ export class Board {
       }
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
-      // work taken in goes out only under an agreed requirement, and only as far as the decision model reads it within that requirement
+      // work taken in goes out only under agreed requirements
       // a requirement behind it that changed since agreed, is stale or pruned holds it under its own name instead
       if (card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned', 'readagain'].includes(x.kind))) {
         const door = doorHold(this, card);
-        const read = door ? null : withinHold(this, card);
         if (door) out.push({ kind: 'unbacked', why: door });
-        else if (read) out.push(read);
       }
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
@@ -3056,7 +3053,6 @@ export function blockerText(x) {
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'unbacked') return x.why.kind === 'unagreed' ? `${x.why.changes.map((ch) => `C${ch.no}`).join(' ')}, waiting for the owner's yes` : 'no agreed requirement behind it';
-  if (x.kind === 'beyond') return `the decision model, which reads it beyond its requirement: ${partsText(x)}`;
   return `Q${x.question.no}`;
 }
 

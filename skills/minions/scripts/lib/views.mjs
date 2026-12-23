@@ -70,7 +70,6 @@ import { endText, endedLine } from './reviews.mjs';
 import { shownText, batchFindingTexts } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, hardFirst, unclearMark, strangerStatsText } from './sift.mjs';
-import { withinLines, readAtGate, gateLines } from './within.mjs';
 import { ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold } from './told.mjs';
 
 export function refCards(b, ref) {
@@ -898,7 +897,6 @@ export function cmdShow(ctx) {
       if (c.kind === 'requirement' && ev.length) out.push(metLine(b, c));
       for (const d of b.itemsOf(c)) out.push(`goes out: ${itemLine(b, d)}`);
       out.push(...siftedLines(b, c.id));
-      out.push(...withinLines(b, c));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       const holder = holderLine(ctx, c);
@@ -1741,7 +1739,6 @@ export function gate(ctx, tag) {
   const tree = tag && ctx.board().tagSubtree(tag);
   const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));
   runWaitingProbes(ctx, inScope);
-  const read = readAtGate(ctx, inScope);
   const b = ctx.board();
   // what his words released over as not proven waits for nothing more: neither the landed card that lacks the proof nor its tick
   const letGo = new Set(heldEntries(b, inScope).entries.filter((x) => x.own && x.words).flatMap((x) => x.own.landed.map((c) => c.id)));
@@ -1776,7 +1773,6 @@ export function gate(ctx, tag) {
   }
   const unbackedWork = landedUnbackedWork(b, inScope);
   if (unbackedWork.length) lines.push(`landed with no requirement behind it, holding nothing: ${unbackedWork.map((c) => `${c.no} (${cut(c.title, 50)})`).join(' · ')}`);
-  lines.push(...gateLines(b, read));
   const owed = b.debt(null);
   const debt = tag ? { cards: 0, lines: 0 } : owed;
   if (tag) {
