@@ -17,7 +17,7 @@ function tree(e) {
 }
 
 // a card cut from the first criterion of a requirement, by the agent unless his words are given: then it is Ready, else an idea
-const cut = (e, requirement, ...flags) => Number(e.ok(['add', '--under', `${requirement}.1`, '--again', ...flags]).match(/^(\d+) /m)[1]);
+const cut = (e, requirement, ...flags) => Number(e.ok(['add', '--under', `${requirement}.1`, '--again', ...(flags.length ? flags : ['--kind', 'idea'])]).match(/^(\d+) /m)[1]);
 const changeItems = (o) => o.waiting.filter((it) => it.kind === 'change');
 
 test('the owner\'s list holds one item per change; stale requirements are one line with the count of requirements and of the cards behind them; changes agreed with no work are one line with a count; two changes that meet carry one line, and are a question only when they cannot both hold', withEnv({}, (e) => {

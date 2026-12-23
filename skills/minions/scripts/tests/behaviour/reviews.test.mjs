@@ -203,13 +203,12 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   assert.equal(e.json(['show', String(two)]).column, 'done');
 }));
 
-test("under closed intake a confirmed blocker of a debt review waits on the list of findings, with the review's idea, and holds the gate", withEnv({}, (e) => {
+test("a confirmed blocker of a debt review waits on the list of findings, with the review's idea, and holds the gate", withEnv({}, (e) => {
   setup(e);
   const two = e.card('two', '[see] reads well', ['--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(two)]));
   commitFile(wt, 'two.txt', '2\n', '1: two');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
   const d = e.ok(['review', '--debt']);
   const probe = inlineScript("import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: two, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'two misses a case', why: 'users hit it', blocks: true, probe, about: two }, { done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', blocks: false, title: 'a nicer word', why: 'reads better' }] });

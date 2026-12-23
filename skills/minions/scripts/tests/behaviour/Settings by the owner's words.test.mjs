@@ -6,7 +6,7 @@ import { FIXED, PATTERNS } from '../../lib/config.mjs';
 const PACE = { wip: '2', 'batch.max': '4', attempts: '5', rounds: '3', stale: '45', 'engine.gap': '7', 'remote.pause': '9', 'pr.open': '2', 'pr.visit': '20', 'pr.visit.max': '100', product: 'api' };
 
 const OTHER = {
-  intake: 'open', mode: 'fast', 'review.routine': 'none', 'review.standard': 'before', 'review.critical': 'none', 'review.clears': 'true',
+  mode: 'fast', 'review.routine': 'none', 'review.standard': 'before', 'review.critical': 'none', 'review.clears': 'true',
   target: 'next', 'land.check': 'full', 'probes.container': 'false', 'land.auto': 'false', 'land.size': '2048', 'protect.paths': 'spec/**',
   'protect.skips': '.skip(', 'land.join': 'squash', branches: 'work/{name}', deliver: 'pr', 'deliver.remote': 'up',
   'sync.push': 'true', 'sync.keep': '10', 'sync.timeout': '100', 'push.branch': 'next', 'pr.depth': '3', 'pr.status': 'node status.mjs',

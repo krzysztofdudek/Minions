@@ -152,7 +152,7 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.match(e.ok(['next']), /stale 0/);
 }));
 
-test('a card filed from a remark on a pull request is a finding, whoever files it: it waits in Ideas until the session that leads the board takes it in, and no other agent does', withEnv({}, (e) => {
+test('a card filed from a remark on a pull request is a finding, whoever files it: it waits in Ideas until the owner takes it in, and neither the session that leads the board nor another agent does', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
@@ -165,15 +165,17 @@ test('a card filed from a remark on a pull request is a finding, whoever files i
   e.ok(['add', 'the footer says page', '--plain', 'The footer reads wrong for readers.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r2]);
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [2, 3], 'a remark\'s card is a finding, filed by the worker or by the session');
   assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['ideas', 'ideas']);
-  assert.match(e.ok(['next']), /^\d+\. 2 cards in Ideas wait for the word of the session that leads the board or the owner's: 2 3 → minions accept 2 --note "…"$/m, 'next names them for the session');
-  assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, or a rule of the owner's with from:remark, which lets in what a person asked on a pull request$/m);
+  assert.doesNotMatch(e.ok(['next']), /wait for the word of the session that leads the board/, 'next offers the session no finding to take in');
+  assert.match(e.ok(['show', '2']), /^held by: the owner, or a rule of his with from:remark, which lets in what a person asked on a pull request$/m);
   assert.deepEqual(e.owner().waiting.filter((w) => w.kind === 'idea').map((w) => w.label), ['2', '3'], 'and the owner\'s list holds them, not the list read at the release');
   assert.match(e.ok(['owner']), /^\d+\. 2 .*\n {3}.*The heading reads wrong for readers\.$/m);
   const byWorker = e.run(['accept', '2', '--note', 'the reviewer asked for it'], { env: { MINIONS_BY: 'w1' } });
   assert.equal(byWorker.code, 1, byWorker.all);
   assert.equal(e.json(['show', '2']).column, 'ideas');
-  assert.match(e.ok(['accept', '2', '3', '--note', 'the reviewer asked for it on the pull request']), /^card 2 joins B1, in its pull request https:\/\/forge\.example\/pull\/1/m);
-  assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['doing', 'doing'], 'the session that leads the board takes them in');
+  const byLead = e.run(['accept', '2', '--note', 'the reviewer asked for it']);
+  assert.equal(byLead.code, 1, byLead.all);
+  assert.match(e.ok(['accept', '2', '3', '--words', 'do what the reviewer asked']), /^card 2 joins B1, in its pull request https:\/\/forge\.example\/pull\/1/m);
+  assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['doing', 'doing'], 'the owner takes them in');
 }));
 
 test('without pr.status a pull request that waits on someone gets no visit from the clock: a card joining it or a wake brings one', withEnv({}, (e) => {

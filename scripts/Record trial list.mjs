@@ -27,9 +27,6 @@ export const LIST = {
       'a rule that was replaced or ended is not replaced again, by his words or in a proposal': 'ended',
       'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'ended',
     },
-    'behaviour/Health let in by rule.test.mjs': {
-      'health counts the cards let into work without the owner\'s accept, split by the rule that let each in': 'setting',
-    },
     'behaviour/change-parts.test.mjs': {
       'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
     },
@@ -56,14 +53,8 @@ export const LIST = {
     'behaviour/refs.test.mjs': {
       'show of a decision names the cards it let in, also after it is taken back': 'ended',
     },
-    'behaviour/requirement.test.mjs': {
-      'a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake': 'setting',
-    },
     'behaviour/withdraw-standing.test.mjs': {
       'a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed': 'ended',
-    },
-    'board-kept.test.mjs': {
-      'init, bulk add, acceptance by each rule and intake, add --done': 'setting',
     },
     'card-tick-question-withdrawn.test.mjs': {
       'a tick asked as a question about one card leaves the owner\'s list once he ticks each of the card\'s criteria of his by its number, and the refused answer promises no return': 'ended',
@@ -71,13 +62,6 @@ export const LIST = {
     'decision-reach-kept.test.mjs': {
       'a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out': 'ended',
       'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'ended',
-    },
-    'gate-proof-kept.test.mjs': {
-      'requirements counts the cards worked with no requirement behind them': 'setting',
-      'the gate is ready with work landed with no requirement behind it on the board, and prints a line for it': 'setting',
-    },
-    'matter-kept.test.mjs': {
-      'product work that went in without the owner\'s words becomes a matter only with them': 'setting',
     },
     'once-rulings.test.mjs': {
       'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',

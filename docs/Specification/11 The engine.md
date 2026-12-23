@@ -87,7 +87,7 @@ Then, in order:
    Only `[run]` criteria count: one with no test of its own that proves it, or one whose named test a run on the target failed, did not list or skipped.
    A named test no run could say anything of (a check that could not start) files nothing.
    A leaf that is proposed, stale, pruned, put away or on its way with no text in force gets none, nor does a criterion an unfinished card already names (every card neither done nor dropped, one waiting in Ideas or put away too), a defect also by what it says it breaks, when it brings no criterion itself, nor one an agreed change on its way rewords or removes.
-   The card names its leaf and those criteria, carries the leaf's release and engine tags, is no finding, and is accepted at `card.add` as `under` (6.2), with `cut` on the event; with `intake` closed it waits in Ideas.
+   The card names its leaf and those criteria, carries the leaf's release and engine tags, is no finding, and is accepted at `card.add` as `under` (6.2), with `cut` on the event.
    With no `engine.tags` none is filed.
    A card dropped leaves its criteria with no unfinished card, so the next round files one again.
    When the engines of two clones file for the same criteria before either heard of the other, the card the record orders second is dropped, naming the first.

@@ -36,7 +36,7 @@ rules on open tags:
 <the digest of `next` on the work: cards, carried cards, reviews, known red, running>
 moves:
 1. <move> → <command>
-Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
+Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal or a protection without the owner's words.
 ```
 
 Among the lines on how the loop runs, which `next` prints under its first lines too, the start says only what differs from the default.

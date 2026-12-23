@@ -14,5 +14,4 @@ test("a defect no command can show, filed with the owner's words, goes to Ready 
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--tag', 'feature:work', '--c', '[see] the search box stays on its row', '--area', 'a', '--words', 'w']);
   assert.equal(e.json(['show', '4']).column, 'ready');
-  assert.equal(e.state().intake, null);
 }));

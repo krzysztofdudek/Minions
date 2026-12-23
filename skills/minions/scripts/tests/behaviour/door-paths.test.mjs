@@ -165,7 +165,7 @@ test('the lead\'s accept refuses a task or an idea with no agreed requirement be
   const card = numberOf(filed);
   assert.match(filed, new RegExp(`^it waits in Ideas: card ${card} has no agreed requirement behind it`, 'm'), 'a card with no agreed requirement behind it waits in Ideas');
   let r;
-  assert.equal(e.wrote(() => { r = e.run(['accept', card, '--note', 'n', '--line', 'l']); }), false, 'a refusal records nothing');
+  assert.equal(e.wrote(() => { r = e.run(['accept', card, '--note', 'n']); }), false, 'a refusal records nothing');
   assert.equal(r.code, 1);
   assert.match(r.all, new RegExp(`card ${card} has no agreed requirement behind it \\(requirement ${req} is proposed, not agreed\\): work enters Ready only under a requirement it builds or keeps; nothing is recorded`));
   assert.match(r.all, new RegExp(`it reads as what requirement ${req} would promise: .* accept ${req} ${card} `));
@@ -182,18 +182,18 @@ test('the lead\'s accept refuses a task or an idea with no agreed requirement be
   assert.equal(e.json(['show', colour]).kind, 'task');
   assert.equal(column(e, widget), 'ideas');
   e.ok(['edit', card, '--under', '2.1']);
-  assert.match(e.ok(['accept', card, '--note', 'n', '--line', 'l']), new RegExp(`^accepted ${card}: ready`, 'm'));
+  assert.match(e.ok(['accept', card, '--note', 'n']), new RegExp(`^accepted ${card}: ready`, 'm'));
 }));
 
 test('one yes of the owner agrees a card and the new requirement it brings, or the change of a requirement it builds; the lead cannot take such a card in', withEnv({}, (e) => {
   shop(e);
-  e.ok(['add', '--under', '1']);
+  e.ok(['add', '--under', '1', '--kind', 'idea']);
   e.ok(['add', 'refunds are paid back', '--kind', 'requirement', '--from', '1', '--plain', 'Money comes back.', '--c', '[see] a refund is paid back', '--with', '4']);
   const both = owner(e, ['accept', '4']);
   assert.match(both, /^accepted 4 5: ready, agreed/m);
   assert.match(both, /^requirement 5 agreed with the same words, with the card that builds it$/m);
   assert.equal(column(e, 5), 'agreed');
-  e.ok(['add', '--under', '2']);
+  e.ok(['add', '--under', '2', '--kind', 'idea']);
   e.ok(['edit', '2', '--add-c', '[see] a half cent rounds up', '--with', '6']);
   const r = e.run(['accept', '6', '--note', 'x']);
   assert.notEqual(r.code, 0);
@@ -224,18 +224,17 @@ test('change apply and adding a criterion to an agreed requirement without the o
   const agreed = e.run(['accept', '6', '--note', 'a buyer with a gift card meets it']);
   assert.equal(agreed.code, 1, agreed.all);
   assert.match(agreed.all, /only proposes a requirement: agreeing requirement 6 takes the owner's words; nothing is recorded/);
-  assert.match(e.run(['accept', '6', '--note', 'x', '--line', 'l', ...told]).all, /^minions: accept has no option --about, --decided, --means; nothing is recorded$/m);
+  assert.match(e.run(['accept', '6', '--note', 'x', ...told]).all, /^minions: accept has no option --about, --decided, --means; nothing is recorded$/m);
   assert.doesNotMatch(e.ok(['owner']), /written in your place/);
   assert.deepEqual(e.json(['requirements']).agreed, { words: 3, session: 0 });
 }));
 
-test('acceptance at filing takes in only a card already backed: his words, a rule that accepts and an open intake leave an unbacked card in Ideas', withEnv({}, (e) => {
+test('acceptance at filing takes in only a card already backed: his words and a rule that accepts leave an unbacked card in Ideas', withEnv({}, (e) => {
   shop(e);
   const req = fileCard(e, 'refunds', '--kind', 'requirement', '--from', '1', '--plain', 'M.', '--c', '[see] refunds exact');
   owner(e, ['decide', 'every task goes in', '--scope', 'all', '--accepts', 'kind:task']);
   const a = fileCard(e, '--under', `${req}.1`, '--by', 'w9');
   assert.equal(column(e, a), 'ideas');
-  owner(e, ['set', 'intake', 'open']);
   const b = fileCard(e, '--under', `${req}.1`, '--again');
   assert.equal(column(e, b), 'ideas');
   assert.equal(column(e, fileCard(e, '--under', '3.1')), 'ready');

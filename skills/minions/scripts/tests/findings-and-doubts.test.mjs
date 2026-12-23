@@ -65,7 +65,7 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
   const listed = e.json(['list', 'findings']).findings.map((c) => c.no);
   assert.deepEqual([...listed].sort((x, y) => x - y), [...nos].sort((x, y) => x - y));
 
-  const lead = e.run(['accept', String(nos[0]), '--note', 'a customer hits it', '--line', 'Taken.']);
+  const lead = e.run(['accept', String(nos[0]), '--note', 'a customer hits it']);
   assert.notEqual(lead.code, 0);
   assert.match(lead.err, new RegExp(`card ${nos[0]} is a finding an agent filed: it waits on the list of findings the owner reads at the release`));
   assert.equal(e.json(['show', String(nos[0])]).column, 'ideas');
@@ -79,8 +79,8 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
   assert.ok(!e.json(['list', 'findings']).findings.some((c) => c.no === nos[3]));
 }));
 
-test('no rule of the lead and no intake lets a finding in: under open intake and a decision of the lead that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+test('no rule of the lead lets a finding in: under a decision of the lead that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   ruledByLead(e, 'every defect goes into work', ['all'], { accepts: 'kind:defect' });
   e.ok(['add', 'invoice totals', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '1']));

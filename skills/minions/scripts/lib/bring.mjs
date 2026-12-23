@@ -223,7 +223,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
       }
       if (given(inp.test)) inp.redTest = failingTest(ctx, inp.test, inp.brings, { repo: inp.repo, where });
       Object.assign(inp, brokenBy(ctx, inp.brings));
-    } else inp.under = null;
+    } else inp.under = { agreed: ctx.isSession && !ctx.agentHere() };
     inp.title = b.readsAs({ kind: inp.kind ?? 'task', redTest: inp.redTest ?? null, about: inp.about ?? [] }, inp.brings).title;
   });
 }

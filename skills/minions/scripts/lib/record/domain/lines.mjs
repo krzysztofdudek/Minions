@@ -4,10 +4,10 @@
 // An agent's name means nothing on another machine, so the line of its act says that an agent made it.
 const TOLD = {
   'card.edit': ['card'],
-  'card.accept': ['cards', 'line'],
+  'card.accept': ['cards'],
   'card.agree': ['cards'],
   'card.consider': ['card', 'cards'],
-  'card.mark': ['cards', 'state', 'line'],
+  'card.mark': ['cards'],
   'card.rank': ['card', 'cards'],
   'card.priority': ['card', 'cards'],
   'card.return': ['card'],

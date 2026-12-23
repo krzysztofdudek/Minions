@@ -501,25 +501,6 @@ export class Board {
     }));
   }
 
-  // what the lead took in, put away or gave back since a moment, the last act on each card
-  leadIntake(since) {
-    const last = new Map();
-    const lines = [];
-    for (const e of this.acts()) {
-      if (e.do === 'card.edit') {
-        const c = this.cards.get(e.card);
-        if (c?.handedBack?.n === e.n && Date.parse(e.at) >= since) last.set(c.id, { card: c, did: 'handed' });
-        continue;
-      }
-      const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
-      if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
-      const cards = e.cards.map((id) => this.cards.get(id)).filter(Boolean);
-      for (const c of cards) last.set(c.id, { card: c, did, n: e.n });
-      if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
-    }
-    return { last, lines };
-  }
-
   // what shaped the plan after the act numbered `upTo`: the last such act on each card
   shapedSince(upTo) {
     const last = new Map();
@@ -2566,7 +2547,7 @@ export class Board {
     });
   }
 
-  // a finding is no work unless a rule of the owner's own words selects it: no rule of the lead and no intake setting lets one in
+  // a finding is no work unless a rule of the owner's own words selects it: and no rule of the lead lets one in
   findingRule(card, by, at) {
     for (const d of this.decisions.values()) {
       if (d.by === 'owner' && d.accepts && this.decisionInForce(d, at) && this.acceptsMatch(d.accepts, card, by)) return d;
@@ -3109,18 +3090,18 @@ function dropTwin(b, card, e) {
 // the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
 function findingLetIn(b, card, e) {
   if (!e.let_in || ['idea', 'requirement'].includes(card.kind) || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
-  if (b.config.get('intake') === 'closed') return null;
   const d = b.decisions.get(e.let_in);
   if (!d || d.by !== 'owner' || !d.accepts || !b.decisionInForce(d, e.at) || !b.acceptsMatch(d.accepts, card, e.by)) return null;
   return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
 }
 
-// a defect the session that leads the board filed under a criterion of a requirement the owner agreed: his agreement of the requirement is the authority
+// a card the engine or the session that leads the board filed under criteria of requirements the owner agreed: his agreement of them is the authority
 function underAgreed(b, card, e) {
   if (!e.under) return false;
   // a card the engine cut names agreed criteria and nothing else
   if (e.cut) return (card.brings ?? []).every((x) => agreedRequirement(b.cards.get(x.ref)));
-  if (card.kind !== 'defect' || !Number.isInteger(card.breaks?.criterion)) return false;
+  if (card.kind !== 'defect') return !!card.brings?.length && card.brings.every((x) => { const r = b.cards.get(x.ref); return !!r && agreedRequirement(r) && !r.mark; });
+  if (!Number.isInteger(card.breaks?.criterion)) return false;
   const req = b.cards.get(card.breaks.ref);
   return !!req && agreedRequirement(req) && !req.mark && !!req.criteria[card.breaks.criterion - 1];
 }
@@ -3137,8 +3118,6 @@ function acceptAtAdd(b, card, e) {
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
-  const intake = b.config.get('intake');
-  if (intake === 'closed') return null;
   if (underAgreed(b, card, e)) return { rule: 'under', by: e.by, n: e.n };
   if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
   // a requirement is agreed only by the owner's words; no rule agrees one for an agent
@@ -3146,7 +3125,6 @@ function acceptAtAdd(b, card, e) {
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
-  if (intake === 'open' && !['idea', 'requirement'].includes(card.kind)) return { rule: 'open', by: e.by, n: e.n };
   return null;
 }
 
