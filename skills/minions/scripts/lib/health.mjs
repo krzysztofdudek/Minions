@@ -17,7 +17,6 @@ import { median, plural, short, realpath, cut, Refusal, processCache } from './u
 import { siftStats } from './sift.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { CHANGELOG, versionOf } from './changelog.mjs';
-import { ruleCost, ruleCostLines, ruleCostText } from './rulecost.mjs';
 
 export function targetTip(ctx, repo = ctx.board().product) {
   const b = ctx.board();
@@ -349,7 +348,6 @@ export function health(ctx) {
   const kinds = { breaks: 0, beyond: 0, argues: 0 };
   for (const f of found) kinds[f.kind]++;
   const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
-  const ruled = ruleCost(b, clockMs());
   const record = recordHealth(ctx);
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
@@ -378,11 +376,6 @@ export function health(ctx) {
       value: inForce.length, knocks: inForce.reduce((s, p) => s + p.knocks.length, 0), level: 'plain', label: 'prunings',
       text: inForce.length ? inForce.map((p) => `X${p.no} ${cut(p.what, 60)}, knocked on ${p.knocks.length}`).join('; ') : 'none in force', detail: '', cmd: `${m} list prunings`,
     },
-    // A record an earlier version started shows no rule cost, as that version did.
-    ...(b.init?.standing === true ? { rule_cost: {
-      value: ruled.rose.length, rose: ruled.rose, since: ruled.since, now: ruled.now, before: ruled.before, level: ruled.rose.length ? 'warn' : 'plain', label: 'what the requirement rule costs',
-      text: ruleCostText(ruled), detail: ruled.rose.length ? `rose against the week before: ${ruled.rose.join(', ')}` : '', cmd: `${m} health rule-cost`,
-    } } : {}),
     ...seated,
     ...looping,
     ...(push ? { push } : {}),
@@ -592,8 +585,6 @@ export function healthDetail(ctx, key) {
     items = findingRecords(b).map((f) => ({ label: f.where, text: `${f.kind}: ${cut(f.title, 100)}`, kind: f.kind, title: f.title }));
   } else if (key === 'prunings') {
     items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
-  } else if (key === 'rule_cost') {
-    items = ruleCostLines(ruleCost(b, clockMs())).map((text) => ({ text }));
   } else if (key === 'words') {
     items = b.ownerSentences(b.since.n).sort((p, q) => q.n - p.n).map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
   }

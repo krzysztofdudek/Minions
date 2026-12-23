@@ -343,13 +343,6 @@ export function withoutWindowStarts(state) {
     if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
     if (s.branches?.periods) delete s.branches.periods[period];
   }
-  for (const w of ['now', 'before']) {
-    const cost = s.health?.rule_cost?.[w];
-    if (cost) {
-      delete cost.from;
-      delete cost.to;
-    }
-  }
   return s;
 }
 

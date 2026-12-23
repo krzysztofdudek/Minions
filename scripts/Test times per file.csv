@@ -267,7 +267,6 @@ skills/minions/scripts/tests/matter-kept.test.mjs,0.5,9.0,22.2
 skills/minions/scripts/tests/named-tests.test.mjs,13.1,17.5,78.9
 skills/minions/scripts/tests/next-put-off.test.mjs,0.2,3.2,6.2
 skills/minions/scripts/tests/no-analysis-column.test.mjs,0.9,9.0,22.2
-skills/minions/scripts/tests/offers-candidates-kept.test.mjs,0.7,9.0,22.2
 skills/minions/scripts/tests/old-record.test.mjs,0.2,2.3,6.7
 skills/minions/scripts/tests/once-rulings.test.mjs,0.4,4.7,16.9
 skills/minions/scripts/tests/one-hop.test.mjs,23.2,73.9,196.0
@@ -369,7 +368,6 @@ skills/minions/scripts/tests/report-kept.test.mjs,0.8,9.0,22.2
 skills/minions/scripts/tests/repos.test.mjs,8.3,16.4,53.8
 skills/minions/scripts/tests/requirement-agreed.test.mjs,1.0,16.4,30.9
 skills/minions/scripts/tests/requirement-code.test.mjs,0.8,2.8,5.0
-skills/minions/scripts/tests/requirement-demote-kept.test.mjs,0.2,9.0,22.2
 skills/minions/scripts/tests/requirement-move-kept.test.mjs,1.1,9.0,22.2
 skills/minions/scripts/tests/requirement-places.test.mjs,1.0,2.3,7.9
 skills/minions/scripts/tests/requirement-points.test.mjs,0.3,4.9,8.4
@@ -390,7 +388,6 @@ skills/minions/scripts/tests/reviewer-remarks.test.mjs,7.2,9.0,22.2
 skills/minions/scripts/tests/reviews.test.mjs,21.0,58.3,224.6
 skills/minions/scripts/tests/root-place.test.mjs,0.8,1.8,5.4
 skills/minions/scripts/tests/rule-acts.test.mjs,0.4,1.6,3.6
-skills/minions/scripts/tests/rule-cost.test.mjs,0.1,9.0,22.2
 skills/minions/scripts/tests/rules-command.test.mjs,2.4,9.5,43.5
 skills/minions/scripts/tests/rules-down-the-tree.test.mjs,2.3,22.1,31.3
 skills/minions/scripts/tests/rules-meet-on-one-card.test.mjs,2.0,7.6,26.1

@@ -770,7 +770,7 @@ function checkLines(ctx, b, cards, repo) {
   for (const c of cards) {
     const bound = b.boundaryOf(c);
     if (bound.own) {
-      out.push(`- card ${c.no}: its own requirement, its criteria above`);
+      out.push(`- card ${c.no}: names no requirement, its criteria above`);
       continue;
     }
     for (const r of bound.requirements) {

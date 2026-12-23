@@ -173,7 +173,7 @@ No user reads you: a skill that says to ask one before picking a reading (such a
 
 ## What you check
 Only this, and the prunings in reach:
-- card 22: its own requirement, its criteria above
+- card 22: names no requirement, its criteria above
 - requirement 8 · <title>   [agreed] · cards here: 21
    1. [owner] <text>
 Guarded already, not yours to check again: the check fast on every landing

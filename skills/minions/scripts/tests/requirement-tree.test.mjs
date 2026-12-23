@@ -72,22 +72,10 @@ test('a requirement is proposed, agreed, delivered or pruned', withEnv({ git: fa
   assert.equal(e.json(['show', '2']).stage, 'agreed');
 }));
 
-test('a card with no requirement is treated as its own requirement, its criteria its boundary', withEnv({ git: false }, (e) => {
+test('a card with no requirement names none: requirements says so and counts no such card', withEnv({ git: false }, (e) => {
   tree(e);
-  e.ok(['add', 'a lone task', '--c', '[see] the export opens', '--c', '[owner] the old export still works', '--words', 'w']);
-  assert.equal(e.ok(['requirements', '6']), 'card 6 came from no requirement: it is its own requirement (agreed), and its criteria are its boundary:\n  1. [see] the export opens\n  2. [owner] the old export still works\n');
-  assert.deepEqual(e.json(['requirements', '6']), { card: 6, own: true, stage: 'agreed', pruned: [], criteria: ['[see] the export opens', '[owner] the old export still works'] });
-  assert.equal(e.json(['show', '6']).ownRequirement, true);
-  assert.equal(e.json(['show', '3']).ownRequirement, false);
-  assert.match(e.ok(['requirements', '3']), /^card 3 hangs under requirement 2 \(the tax per line\), requirement 1 \(invoices show the tax\): /m);
-  assert.match(e.ok(['requirements']), /^1 card came from no requirement: each is its own requirement, its criteria its boundary$/m);
-
-  e.ok(['decide', 'the export stays a csv', '--scope', 'card:6', '--words', 'his word']);
-  e.ok(['prune', '--branch', '6', 'an excel export', '--why', 'csv is enough', '--words', 'tylko csv']);
-  assert.deepEqual(ruleTexts(e, '6'), ['the export stays a csv']);
-  assert.equal(e.json(['show', '6']).stage, 'pruned');
-  e.ok(['add', 'the export of credit notes', '--from', '6', '--c', '[see] it opens', '--words', 'w']);
-  assert.deepEqual(e.json(['show', '7']).pruned, ['X1'], 'what is cut from such a card hangs under it as under a requirement');
-  assert.deepEqual(ruleTexts(e, '7'), ['the export stays a csv']);
-  assert.deepEqual(e.json(['show', '3']).pruned, []);
+  e.older(['add', 'export to pdf', '--c', '[see] the export opens', '--words', 'w']);
+  assert.match(e.ok(['requirements', '6']), /^card 6 names no requirement: .* requirements prints the tree$/m);
+  assert.deepEqual(e.json(['requirements', '6']), { card: 6, under: [] });
+  assert.doesNotMatch(e.ok(['requirements']), /came from no requirement|its own requirement/);
 }));
