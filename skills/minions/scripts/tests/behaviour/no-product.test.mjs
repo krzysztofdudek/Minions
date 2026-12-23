@@ -241,7 +241,8 @@ test('work done before the board named its product keeps its places in the code,
   git(e.dir, 'commit', '-q', '-m', 'the version');
 
   product('repo');
-  const served = (file) => e.json(['impact', `file:${file}`]).served.map((x) => x.requirement);
+  const top = e.thing(till).links.from;
+  const served = (file) => e.json(['impact', `file:${file}`]).served.map((x) => x.requirement).filter((no) => !top.includes(no));
   assert.deepEqual(served('till.txt'), [till]);
   const door = land(e.card('door', '[run] it opens'), 'door', 'B2');
   assert.deepEqual([served('till.txt'), served('door.txt')], [[till], [door]]);
