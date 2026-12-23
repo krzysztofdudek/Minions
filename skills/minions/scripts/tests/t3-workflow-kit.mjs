@@ -33,7 +33,8 @@ const work = (label, dir) => {
     spawnSync('git', ['-C', dir, 'commit', '-q', '-m', 'work ' + label]);
     m(dir, 'report', label, '--done', 'all', '--note', 'see the file');
   } else if (label.startsWith('V')) {
-    fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+    const given = path.join(state, 'verdict.json');
+    fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), fs.existsSync(given) ? fs.readFileSync(given) : JSON.stringify({ findings: [], covered: 'everything' }));
     m(dir, 'verdict', label);
   }
   return 'reported ' + label;
