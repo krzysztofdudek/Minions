@@ -1,4 +1,4 @@
-import { changeCards, changeParts, changedSinceAgreed, changeWaits, isProposal, namesCriterion, newCriteria, partOn } from './state.mjs';
+import { changeCards, changeParts, changedSinceAgreed, changeWaits, isProposal, namesCriterion, newCriteria, partOn, repoOfCard } from './state.mjs';
 import { sameWords } from './rebase.mjs';
 import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
@@ -445,24 +445,33 @@ function allLeafEntries(b, { version = null, repo = null, last = lastRelease(b, 
   return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
 }
 
-// What the product did under each requirement, as it stood when the next landing came or a version was released: the text it did, the text agreed then, and the
-// repositories it was in. A moment that changed none of it adds nothing.
-export function keepHeld(b, reqs, { n: from, at: since }, release = null) {
-  if (!reqs.length) return;
+// the repositories a leaf is in: those whose cards built it; one that no card built, in its own
+function reposOf(b, r) {
+  const from = new Set([r.id]);
+  for (const id of from) for (const c of b.ledTo(b.cards.get(id))) if (c.kind !== 'requirement') from.add(c.id);
+  for (const ch of b.travellingOn(r)) for (const id of ch.cards) from.add(id);
+  const built = b.cardsOf([...from]).filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && workIn(c) && leavesOf(b, c).includes(r));
+  return [...new Set((built.length ? built : [r]).map((c) => repoOfCard(b, c) ?? null))];
+}
+
+// What the product does under each of these requirements since this write: the text it does, the text agreed, and the repositories it is in. A write that
+// changed none of it adds nothing.
+export function keepHeld(b, reqs, { n: from, at }) {
   const inForce = inForceTest(b);
-  // on a board of one repository every leaf is in that one, whoever built it
-  const served = new Set([...b.cards.values()].map((c) => c.repo ?? null)).size > 1 ? servedBy(b) : () => [];
   for (const r of reqs) {
     const did = productText(b, r, inForce);
-    // a leaf is in the repositories whose cards built it; one that no card built, in its own
-    const built = did == null ? [] : served(r).filter((c) => c.mark !== 'dropped' && workIn(c));
-    const repos = [...new Set((built.length ? built : [r]).map((c) => c.repo ?? null))];
-    const at = { from, at: since, did, agreed: r.agreed?.text ?? null, criteria: r.criteria, repos };
+    const now = { from, at, did, agreed: r.agreed?.text ?? null, criteria: r.criteria, repos: did == null ? [] : reposOf(b, r) };
     const was = r.held?.at(-1);
-    if (!was || was.did !== did || was.agreed !== at.agreed || was.criteria !== r.criteria || was.repos.join() !== repos.join()) (r.held ??= []).push(at);
-    if (!release) continue;
-    if (r.worked?.version === release.version && r.worked.repo === release.repo) r.worked = null;
-    if (!r.worked && did != null && repos.includes(release.repo)) r.worked = { version: release.version, repo: release.repo };
+    if (!was || was.did !== did || was.agreed !== now.agreed || was.criteria !== r.criteria || was.repos.join() !== now.repos.join()) (r.held ??= []).push(now);
+  }
+}
+
+// the version a release is the first of for the requirements the product does in its repository; a version may be written again
+export function keepWorked(b, { version, repo }) {
+  for (const r of b.proofs.requirements) {
+    const now = r.held?.at(-1);
+    if (r.worked?.version === version && r.worked.repo === repo) r.worked = null;
+    if (!r.worked && now?.did != null && now.repos.includes(repo)) r.worked = { version, repo };
   }
 }
 

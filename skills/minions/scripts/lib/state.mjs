@@ -12,8 +12,8 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
-import { productText } from './shipping.mjs';
-import { newProofs, holdNow, keepProofs, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { productText, keepWorked } from './shipping.mjs';
+import { newProofs, keepProofs, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -132,13 +132,13 @@ export function fold(events) {
 }
 
 // the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
-export function settleRepos(b) {
-  const product = b.config.get('product') ?? null;
-  for (const c of b.cards.values()) {
-    const taken = b.batchOf(c);
-    const kept = taken && taken.state !== 'cancelled';
-    c.repo = c.repoGiven ?? (kept ? taken.repo ?? null : product);
-  }
+function settleRepos(b) {
+  for (const c of b.cards.values()) c.repo = repoOfCard(b, c);
+}
+
+export function repoOfCard(b, c) {
+  const taken = b.batchOf(c);
+  return c.repoGiven ?? (taken && taken.state !== 'cancelled' ? taken.repo ?? null : b.proofs.product);
 }
 
 // Records written before this carry the rule's text after a colon too: endsWithNothing reads them as endings.
@@ -202,6 +202,7 @@ export class Board {
     this.proofs = newProofs();
     this.memo = new Map();
     this.tree = null;
+    this.linked = null;
     this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
     this.travelling = new Set();
     this.bringing = new Set();
@@ -244,8 +245,6 @@ export class Board {
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
     if (e.by === 'owner') this.ownerActs.push(e);
-    // the target moves with this write, so what it held until now is kept first
-    if (e.do === 'batch.land' || e.do === 'batch.revert') holdNow(this, e);
     const h = HANDLERS[e.do];
     if (h) h(this, e);
     keepLasts(this, e);
@@ -367,8 +366,11 @@ export class Board {
     return { lines: new Map(), above: new Map() };
   }
 
-  treeMoved() {
+  // a card just filed only adds its own links
+  treeMoved(filed = null) {
     this.tree = null;
+    if (filed && this.linked) this.linkIn(filed);
+    else this.linked = null;
   }
 
   contains(repo, ancestor, commit) {
@@ -2435,17 +2437,18 @@ export class Board {
     return ids.map((id) => this.cards.get(id) ?? this.prunings.get(id)).filter(Boolean).map((x) => this.label(x));
   }
 
+  linkIn(c) {
+    const add = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
+    for (const id of new Set(c.from_cards)) if (id !== c.id) add(this.linked.to, id, c.id);
+    for (const id of new Set(c.related)) if (id !== c.id) add(this.linked.back, id, c.id);
+  }
+
   links() {
-    return this.m('links', () => {
-      const to = new Map();
-      const back = new Map();
-      const add = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
-      for (const c of this.cards.values()) {
-        for (const id of new Set(c.from_cards)) if (id !== c.id) add(to, id, c.id);
-        for (const id of new Set(c.related)) if (id !== c.id) add(back, id, c.id);
-      }
-      return { to, back };
-    });
+    if (!this.linked) {
+      this.linked = { to: new Map(), back: new Map() };
+      for (const c of this.cards.values()) this.linkIn(c);
+    }
+    return this.linked;
   }
 
   cameFrom(card) {
@@ -2861,7 +2864,7 @@ function setCard(b, card, set) {
   card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
   if ('repo' in set) card.repoGiven = set.repo ?? null;
-  if ('from_cards' in set) b.treeMoved();
+  if (card.id && ('from_cards' in set || 'related' in set)) b.treeMoved();
 }
 
 // the text of a requirement a card brings the code to: what the change it builds leaves, else the text as it stands; brought: the criteria that change brings
@@ -3476,7 +3479,7 @@ const HANDLERS = {
     card.finding = e.finding === true;
     card.selfNamed = e.self_named === true;
     b.create('card', e, card);
-    b.treeMoved();
+    b.treeMoved(card);
     if (Array.isArray(e.brings)) {
       card.brings = namedLeaves(e.brings);
       b.bringing.add(card.id);
@@ -3549,7 +3552,7 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (c) c.released = { version: r.version, date: r.date, n: e.n, at: e.at };
     }
-    holdNow(b, e, r);
+    keepWorked(b, r);
   },
   'card.finding'(b, e) {
     const c = b.cards.get(e.card);
@@ -4303,7 +4306,7 @@ const HANDLERS = {
   run(b, e) {
     const r = b.create('run', e, {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
-      probe: e.probe ?? null, commit: e.commit ?? null, depth: e.depth ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
+      probe: e.probe ?? null, commit: e.commit ?? null, depth: e.depth ?? null, lacks: e.lacks ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,

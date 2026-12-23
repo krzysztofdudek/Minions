@@ -332,3 +332,78 @@ for (const [name, acts, want] of ORDERS) {
     if (want.lost && !x.met) assert.ok(x.metAt.n < x.lostAt.n);
   }));
 }
+
+// the result comes while the export is named elsewhere: by other words for a time, or by a requirement that took it over until its card was reverted
+for (const [how, away, back] of [
+  ['its words asked for another check for a time', (e, no) => {
+    owner(e, 'edit', String(no), '--replace-c', '[run:fast] the export passes');
+  }, (e, no) => {
+    owner(e, 'edit', String(no), '--replace-c', '[run:slow] the export passes');
+  }],
+  ['a change that moved it to another requirement was reverted', (e, no) => {
+    const to = leaf(e, 'the lists', '[see] the list opens');
+    const prints = card(e, `${to}.1`);
+    owner(e, 'edit', String(to), '--add-c', '[run:slow] the export passes', '--add-c', '[see] the list prints', '--with', String(prints));
+    e.ok(['edit', String(prints), '--under', `${to}.3`]);
+    owner(e, 'retire', String(no), '--in', 'C1', '--into', String(to));
+    land(e, prints, 'print.txt');
+    assert.equal(wayOf(e), 'in force');
+  }, (e) => {
+    owner(e, 'revert', 'B2', '--why', 'not this way');
+    assert.equal(wayOf(e), 'on its way');
+  }],
+]) {
+  for (const [first, then] of [['green', 'red'], ['red', 'green']]) {
+    test(`a criterion hears a result that turned ${then} while ${how}`, withEnv({}, (e) => {
+      board(e);
+      const no = leaf(e, 'the list exports', '[run:slow] the export passes');
+      e.ok(['probe', String(no), '--test', 'export', '--criterion', '1']);
+      land(e, card(e, `${no}.1`), 'export.txt');
+      if (first === 'red') takeOut(e, 'export.txt');
+      prove(e);
+      assert.deepEqual(met(e, no), [first === 'green']);
+      away(e, no);
+      if (then === 'red') takeOut(e, 'export.txt');
+      else commit(e, 'export-2.txt');
+      prove(e);
+      back(e, no);
+      assert.deepEqual(met(e, no), [then === 'green']);
+    }));
+  }
+}
+
+test('a release after a version known only from its git tag lists as removed what was dropped after the tag and before the next landing', withEnv({}, (e) => {
+  board(e);
+  const exports = leaf(e, 'the list exports', '[run:slow] the export passes');
+  const prints = leaf(e, 'the list prints', '[see] the list prints');
+  e.ok(['probe', String(exports), '--test', 'export', '--criterion', '1']);
+  land(e, card(e, `${exports}.1`), 'export.txt');
+  prove(e);
+  const next = card(e, `${prints}.1`);
+  git(e.dir, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0');
+  e.clock.shift(60000);
+  owner(e, 'drop', String(exports), '--why', 'no more');
+  land(e, next, 'print.txt');
+  assert.deepEqual(e.json(['release', '0.2.0']).leaves.map((x) => [x.group, x.no]), [['removed', exports], ['added', prints]]);
+}));
+
+test('show of a requirement with criteria has no line of a proof that a worker did not write', withEnv({}, (e) => {
+  board(e);
+  const no = leaf(e, 'the list exports', '[see] the list exports');
+  assert.doesNotMatch(e.ok(['show', String(no)]), /^proof:/m);
+}));
+
+test('a result from a checkout that lacks a revert the board knows proves nothing of the work taken back, however many commits of its own it has', withEnv({}, (e) => {
+  const { run, both, reads } = twoProofs(e);
+  const behind = git(e.dir, 'rev-parse', 'HEAD');
+  owner(e, 'revert', 'B1', '--why', 'no');
+  const now = git(e.dir, 'rev-parse', 'HEAD');
+  git(e.dir, 'reset', '-q', '--hard', behind);
+  for (const file of ['one.txt', 'two.txt', 'three.txt']) commit(e, file);
+  prove(e);
+  assert.deepEqual(met(e, run), [false]);
+  git(e.dir, 'reset', '-q', '--hard', now);
+  commit(e, 'export-2.txt');
+  both();
+  assert.deepEqual(reads(), [true, true], 'the result at the target is heard after the one from behind');
+}));
