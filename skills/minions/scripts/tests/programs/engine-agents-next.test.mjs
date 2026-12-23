@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { withEnv, until, explainFailure, firstPid, stubDocker, imageOf } from '../board.mjs';
+import { withEnv, until, explainFailure, firstPid, stubDocker, imageOf, codeOf } from '../board.mjs';
 import { whatRunsUnder, stopsFile } from '../../lib/runners.mjs';
 import { engineCtx, Tick } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
@@ -324,4 +324,21 @@ test('engine: the prompt of a worker the engine starts names the agent number of
   await settle(e);
   const prompt = fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8');
   assert.match(prompt, /^You are a Minions worker\. Run: node .* brief B1\. Do what it prints\. Your agent number is A1\. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck\. End with the one line the tool gives you\.$/);
+}));
+
+test('engine: a debt review opened by hand with the engine off keeps the code its opener was given once the engine is turned on', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
+  card(e, 'page', '[see] reads well', ['--area', 'ui']);
+  tick(e);
+  await settle(e);
+  e.ok(['engine', 'off', '--words', 'by hand now']);
+  const code = codeOf(e.ok(['review', '--debt']));
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.deepEqual(coming(e), []);
+  tick(e);
+  assert.deepEqual(roles(e), ['worker']);
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 findings: 1 batch leaves the debt$/m);
 }));

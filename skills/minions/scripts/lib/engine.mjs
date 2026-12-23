@@ -110,10 +110,10 @@ export function staleByHand(b, batch) {
   return !!handHolder(b, batch) && isStale(b, batch);
 }
 
-// the engine raises the reviewer of its own reviews, and of a debt review opened by hand while it is on; a review a lead took over (taken) is no longer the engine's
+// the engine raises the reviewer of its own reviews, and of a debt review opened by hand that no code was given out for; a code somebody else made was handed to a reviewer, so that review is theirs, as is one a lead took over (taken)
 export function engineStarts(b, review) {
   if (review.taken) return false;
-  return review.opener === 'engine' || (review.kind === 'debt' && b.engine.on);
+  return review.opener === 'engine' || (review.kind === 'debt' && b.engine.on && (!review.code || review.codeBy === 'engine'));
 }
 
 export function reviewerDue(b, review) {

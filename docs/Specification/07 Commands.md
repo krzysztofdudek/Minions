@@ -705,6 +705,7 @@ The look counts for the work as it was finished when the review opened: a card f
   It also passes it in the environment variable `MINIONS_REVIEW_CODE`, which `brief` and `verdict` read when no `--code` is given.
   With the default `runner.reviewer.session` (`local`) the prompt carries neither `--code` nor `--root`: the code then appears in no file of the record, in no stored command line and in no log.
   The engine makes a new code only when it starts a reviewer process, and it never replaces the code of a review that was opened by hand.
+  A review whose opener was given a code is the opener's: the engine starts no reviewer on it, also when it is turned on only afterwards. It starts one on a debt review opened by hand only when no code was given out for it.
 - The code keeps a worker from handing in the verdict on its own work in the ordinary course.
   It is not a defence against sabotage: agents and the owner are one user of the machine, and a worker that plants code to read a reviewer's environment, the process list or a shared temporary directory can get it.
   The tool keeps the code out of the record's files and out of the commands it runs itself, and goes no further.

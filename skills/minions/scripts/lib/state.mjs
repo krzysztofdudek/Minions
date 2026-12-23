@@ -4917,6 +4917,7 @@ const HANDLERS = {
     const r = b.reviews.get(e.review);
     if (!r || r.verdict) return;
     r.code = e.code ?? null;
+    r.codeBy = e.by;
     if (e.by !== 'engine') r.opener = e.by;
     if (e.taken) r.taken = true;
   },
