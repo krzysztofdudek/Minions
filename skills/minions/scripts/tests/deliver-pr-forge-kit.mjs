@@ -1,18 +1,5 @@
-import assert from 'node:assert/strict';
 import { git, commitFile } from './helpers.mjs';
-import { prBoard, forgeTakes, forgeMoves, oneBatch } from './deliver-pr-kit.mjs';
-
-export function landedThroughPr(e) {
-  const { origin, forge } = prBoard(e);
-  const { wt, branch } = oneBatch(e);
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  e.ok(['pr', 'B1', 'https://forge.example/pull/20']);
-  forgeTakes(e, forge, branch);
-  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #20', 'FETCH_HEAD');
-  git(forge, 'push', '-q', 'origin', 'main');
-  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
-  return { origin, forge };
-}
+import { forgeMoves } from './deliver-pr-kit.mjs';
 
 export function rebasedOnForge(e, forge, origin, wt, branch, extra = null) {
   git(wt, 'push', '-q', origin, branch);
