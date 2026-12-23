@@ -170,6 +170,8 @@ export class Board {
     this.fine = new Set();
     this.cleared = new Map();
     this.endedDoubts = new Set();
+    this.cardFindings = new Map();
+    this.endedFindings = new Set();
     this.entries = new Map();
     this.laters = new Map();
     this.releases = new Map();
@@ -693,7 +695,7 @@ export class Board {
   }
 
   batchRequirement(b) {
-    if (this.replacements(b).length || this.namedEdits(b).length) return 'before';
+    if (this.replacements(b).length || this.namedEdits(b).length || this.describedFindings(b).length) return 'before';
     const ruled = b.cards.filter((id) => !b.active.includes(id) && this.cards.get(id)?.stuck?.lands && this.cards.get(id).stuck.batch === b.id);
     return strictest(this.cardsOf([...b.active, ...ruled]).map((c) => this.requirement(c.class)));
   }
@@ -722,11 +724,24 @@ export class Board {
     return !!f.shown || !!this.standingProbe(f.probe);
   }
 
+  // the confirmed findings that nothing has ended yet: what shows each has to pass, or a review has to say that it is mended
+  standingFindings(b) {
+    return b.tally.mends.filter((x) => !x.judged && !x.gone);
+  }
+
+  describedFindings(b) {
+    return this.standingFindings(b).filter((x) => !this.showsItself(x.finding));
+  }
+
+  // the findings about a card that its next batch starts with
+  findingsOn(id) {
+    return (this.cardFindings.get(id) ?? []).filter((x) => !this.endedFindings.has(x.key));
+  }
+
   passedAt(b) {
     const v = this.lastVerdict(b);
-    if (!v) return null;
+    if (!v || this.describedFindings(b).length) return null;
     if (v.verdict.verdict === 'approve') return { review: v, tip: b.tally.carried ?? v.to ?? null };
-    if (!v.verdict.findings.every((f) => this.showsItself(f))) return null;
     return { review: v, tip: b.tally.probed?.tip ?? null, probes: true };
   }
 
@@ -821,10 +836,11 @@ export class Board {
       if (!r.verdict || r.verdict.n < card.resetN) continue;
       const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid)) || this.looksAt(r, card);
       if (!inScope) continue;
-      const about = r.verdict.findings.filter((f) => f.confirmed && f.about === card.id);
+      const late = r.verdict.verdict === 'findings';
+      const about = r.verdict.findings.filter((f) => f.confirmed && (f.about === card.id || (f.about == null && !late)));
       let blocked = about.length > 0;
-      if (blocked && r.kind === 'batch' && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe || f.shown)) blocked = false;
-      if (blocked && r.kind === 'debt' && about.every((f) => f.card && this.cards.get(f.card) && this.isDone(this.cards.get(f.card)))) blocked = false;
+      if (blocked && !late && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe || f.shown)) blocked = false;
+      if (blocked && late && about.every((f) => f.card && this.cards.get(f.card) && this.isDone(this.cards.get(f.card)))) blocked = false;
       out.push({ review: r, blocked });
     }
     return out;
@@ -4578,7 +4594,9 @@ const HANDLERS = {
     }
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
-      if (batch && e.verdict === 'changes') {
+      // the work of a batch that landed while its review went on is looked at now, and nothing takes it back
+      if (batch?.state === 'landed' && !batch.coveredBy) batch.coveredBy = r.id;
+      if (batch && e.verdict === 'changes' && b.isOpenBatch(batch)) {
         batch.state = 'back';
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };

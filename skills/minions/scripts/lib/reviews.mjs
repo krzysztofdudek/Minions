@@ -10,7 +10,7 @@ import { commandProblem, resultNow, shownText, SHOWN_FORM } from './faultshown.m
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
-import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
+import { spawnLines, notLandedLines, worktreePath, removeWorktree, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
 import { leavesNamed, failingTest, brokenAt, notAgreed } from './bring.mjs';
 import { liveAgent } from './moves.mjs';
@@ -376,7 +376,33 @@ function leafOf(ctx, review, raw, named, at, fix) {
   return { brings, redTest: failingTest(ctx, raw.test, brings, { repo: review.repo ?? null, where: `${at}: ` }), breaks: brokenAt(b, brings) };
 }
 
+const landedMeanwhile = (ctx, review) => review.kind === 'batch' && ctx.board().batches.get(review.batch)?.state === 'landed';
+
+// A batch that landed while its review went on took its checkout along, so the judged commit is checked out once more for what shows a finding.
 export function verdict(ctx, review, data, code, text) {
+  const dir = reviewCheckout(ctx, review);
+  const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
+  if (review.verdict || !landedMeanwhile(ctx, review) || !review.to || !repoDir || fs.existsSync(dir)) return verdictIn(ctx, review, data, code, text, dir);
+  checkCode(ctx, review, code);
+  const wt = worktreePath(ctx, repoDir, `${ctx.board().loop}-V${review.no}-late`);
+  if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: look at what ${wt} holds and move it away, then ${ctx.retry()}`);
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  git(repoDir, ['worktree', 'add', '-q', '--detach', wt, review.to]);
+  try {
+    return verdictIn(ctx, review, data, code, text, realpath(wt));
+  } finally {
+    removeWorktree(ctx, repoDir, wt, null);
+  }
+}
+
+function blockersWait(b, blockerCards) {
+  const many = blockerCards.length > 1;
+  if (!blockerCards.some((c) => b.column(c) === 'ideas')) return 'first in Ready';
+  if (blockerCards.every((c) => c.finding)) return `${many ? 'wait' : 'waits'} on the list of findings the owner reads at the release`;
+  return `${many ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${many ? 'them' : 'it'}`;
+}
+
+function verdictIn(ctx, review, data, code, text, dir) {
   let b = ctx.board();
   const tree = doorOn(b);
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
@@ -389,7 +415,6 @@ export function verdict(ctx, review, data, code, text) {
   const unread = verdictProblem(data, text);
   if (unread) throw new Refusal(`${unread}; nothing is recorded`, `do: write it as the brief of V${review.no} gives it (${ctx.cmd(`brief V${review.no}`)}), then ${ctx.retry()}`);
   if (data.changelog != null) throw new Refusal(`"changelog" in the verdict: ${noCardLine}; nothing is recorded`, `do: take "changelog" out of the verdict, then ${ctx.retry()}`);
-  const dir = reviewCheckout(ctx, review);
   const lines = [];
   const findings = [];
   const addsTo = new Map();
@@ -493,6 +518,8 @@ export function verdict(ctx, review, data, code, text) {
       if (review.kind === 'batch' && (critical || swaps)) f.confirmed = true;
       else lines.push(`"${cut(f.title, 60)}": a blocking finding that no result and no command shows ${review.kind === 'batch' ? 'blocks only in a batch with a critical card' : 'cannot hold a debt review'}: it becomes a card`);
     }
+    // one that names no card is about the batch's work as a whole, not about its first card
+    if (f.confirmed && (raw.about == null || raw.about === '')) f.about = null;
     // a proposal is never work, whatever its probe shows: it blocks nothing (6.2)
     if (proposes(f)) {
       if (f.confirmed) lines.push(`"${cut(f.title, 60)}": ${f.beyond ? 'it breaks nothing written' : 'it argues with what is written'}, so it blocks nothing: it becomes a ${f.kind} that waits for a yes`);
@@ -500,11 +527,15 @@ export function verdict(ctx, review, data, code, text) {
     }
     findings.push(f);
   }
+  // work that is on the target already goes back to nobody: what is wrong with it is filed as after a review of the debt
+  const late = landedMeanwhile(ctx, review);
+  const filesBlockers = review.kind === 'debt' || late;
   for (const f of findings) {
-    if (f.shown && review.kind === 'debt') f.why = [f.why, `${shownText(f.shown)} fails (${ctx.board().label(f.shown.run)})`].filter(Boolean).join(' · ');
-    if (f.confirmed && review.kind === 'batch') {
-      f.about ??= f.first;
+    if (f.shown && filesBlockers) f.why = [f.why, `${shownText(f.shown)} fails (${ctx.board().label(f.shown.run)})`].filter(Boolean).join(' · ');
+    if (f.confirmed && !filesBlockers) {
+      // a finding about no card is the batch's: its command stands on the finding itself, on no card
       if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who);
+      else if (f.cmd) f.shown = { ...f.shown, cmd: f.cmd, cmdRun: f.run };
       continue;
     }
     const offered = proposes(f);
@@ -528,7 +559,7 @@ export function verdict(ctx, review, data, code, text) {
       continue;
     }
     const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));
-    const blocker = f.confirmed && review.kind === 'debt';
+    const blocker = f.confirmed && filesBlockers;
     const guarded = !offered && f.failed && !!f.cmd;
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
@@ -542,17 +573,23 @@ export function verdict(ctx, review, data, code, text) {
     if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);
   }
   const confirmed = findings.filter((f) => f.confirmed);
-  const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
+  const word = review.kind === 'debt' || (late && confirmed.length) ? 'findings' : confirmed.length ? 'changes' : 'approve';
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned, shown }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(shown ? { shown } : {}), ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
   writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
-  lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && review.kind === 'batch') && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
+  lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && !filesBlockers) && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
   const entries = b.reviewEntries(review.id, 'drift').map((x) => entryLabel(b, x));
   const driftText = (entries.length ? ` · ${plural(entries.length, 'drift entry', 'drift entries')} to the lead (${entries.join(', ')})` : '') + flagsText(b, review.id, judgments);
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
+  const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
+  const blockersText = blockerCards.length ? ` · blocker${blockerCards.length > 1 ? 's' : ''} ${blockerCards.map((c) => c.no).join(' ')} ${blockersWait(b, blockerCards)}` : '';
+  if (late) {
+    lines.unshift(`V${review.no} ${word}: B${batch.no} landed before this verdict and stays landed, looked at now${filedText}${blockersText}${driftText}`);
+    return { lines, verdict: word };
+  }
   if (review.kind === 'debt') {
     const rr = b.reviews.get(review.id);
     let staysText = null;
@@ -569,15 +606,15 @@ export function verdict(ctx, review, data, code, text) {
         else staysText = `the checkout ${rr.worktree} stays: ${cut((removed.err || removed.out || '').split('\n')[0], 200)}`;
       }
     }
-    const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
-    const blockers = blockerCards.map((c) => c.no);
-    const waiting = blockerCards.some((c) => b.column(c) === 'ideas');
-    const where = !waiting ? 'first in Ready' : blockerCards.every((c) => c.finding) ? `${blockerCards.length > 1 ? 'wait' : 'waits'} on the list of findings the owner reads at the release` : `${blockerCards.length > 1 ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${blockerCards.length > 1 ? 'them' : 'it'}`;
-    lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${rr.looks.length ? ` · looked at ${plural(rr.looks.length, 'card')} outside them (${b.cardsOf(rr.looks).map((c) => c.no).join(' ')})` : ''}${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${driftText}`);
+    lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${rr.looks.length ? ` · looked at ${plural(rr.looks.length, 'card')} outside them (${b.cardsOf(rr.looks).map((c) => c.no).join(' ')})` : ''}${filedText}${blockersText}${driftText}`);
     if (staysText) lines.push(staysText);
     return { lines, verdict: word };
   }
   const nb = b.batches.get(batch.id);
+  if (word === 'changes' && !b.isOpenBatch(nb)) {
+    lines.unshift(`V${review.no} changes: B${batch.no} is ${nb.state}, so nothing goes back${filedText}${driftText}`);
+    return { lines, verdict: word };
+  }
   if (word === 'changes') {
     const ps = confirmed.map((f) => (f.probe ? b.label(f.probe) : f.shown ? shownText(f.shown) : 'only described'));
     lines.unshift(`V${review.no} changes: B${batch.no} back to ${nb.worker} · ${confirmed.length} confirmed finding${confirmed.length > 1 ? 's' : ''} (${ps.join(', ')})${filedText}${driftText}`);

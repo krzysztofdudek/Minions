@@ -92,8 +92,7 @@ export function roundsUsed(b, batch) {
   if (b.roundsSpent(batch) < b.config.get('rounds')) return false;
   if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch) && !b.afterPass(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
-  const v = b.lastVerdict(batch);
-  return !!v && v.verdict.findings.some((f) => f.confirmed && !b.showsItself(f));
+  return b.describedFindings(batch).length > 0;
 }
 
 export function workerTries(b, batch) {

@@ -8,7 +8,7 @@ import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
-import { shownText } from './faultshown.mjs';
+import { findingLine } from './faultshown.mjs';
 import { probeRoot } from './carried.mjs';
 import { ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason } from './moves.mjs';
@@ -482,7 +482,7 @@ export function workerBrief(ctx, batch) {
     const back = [];
     if (f?.kind === 'changes') {
       for (const x of f.v?.findings ?? []) {
-        back.push(`- V${f.v.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass; its command stands whole under Cards.` : ''}${x.shown ? ` ${shownText(x.shown)[0].toUpperCase()}${shownText(x.shown).slice(1)}, which failed in ${b.label(x.shown.run)}, must pass.` : ''}`);
+        back.push(`- ${findingLine(b, f.v.no, x, batch.active)}`);
       }
     } else if (f) {
       const run = f.ran;
@@ -504,6 +504,9 @@ export function workerBrief(ctx, batch) {
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
+  const told = batch.lastBack?.kind === 'changes' && batch.state !== 'reported' ? batch.lastBack.review : null;
+  const stands = b.standingFindings(batch).filter((x) => x.key.slice(0, x.key.lastIndexOf(':')) !== told);
+  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out until what shows it passes, its commits are off the branch, or a review says it is mended; leaving its card out ends none.', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}`)] : []);
   const held = batch.active.length ? twinLines(b, [batch]) : [];
   section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
@@ -795,9 +798,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const last = debt ? null : b.lastVerdict(batch);
   const prev = last && last.id !== review.id && last.n < review.n ? last : null;
   const delta = !debt && prev?.verdict.verdict === 'changes' && !review.passed;
-  if (delta) {
-    section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
-  }
+  const open = debt || review.passed ? [] : b.standingFindings(batch);
+  section(out, 'Open findings', open.map((x) => `- ${findingLine(b, x.no, x.finding)}`));
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
@@ -816,13 +818,14 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.`;
   const how = ['', '## How you review'];
   if (delta) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. One you do not give again is taken as mended. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
   } else {
     const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
     if (passed && review.passed?.swaps) how.push(`V${passed.no} ${review.passed.probes ? 'asked for changes' : 'approved this batch'} at ${short(at)}, and no reviewer has approved the probe replacement as it stands now. Judge it, and the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
+    if (open.length) how.push('The open findings came here with their cards from an earlier batch: judge whether each is resolved. Give one that is not again, as a finding that blocks; one you do not give again is taken as mended.');
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.`,

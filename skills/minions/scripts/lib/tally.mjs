@@ -109,11 +109,41 @@ function notPassed(t) {
   if (t.probed?.held && t.probed.fresh) t.probed = NOT_PASSED;
 }
 
+// the findings of a card that went back stand on the batch that takes it next, until one of that batch's own ways ends them
+function takeFindings(b, batch, cards, n) {
+  const t = batch.tally;
+  for (const id of cards) {
+    for (const x of b.findingsOn(id)) if (!t.mends.some((y) => y.key === x.key)) t.mends.push({ ...x, n, judged: false, gone: false, taken: true });
+  }
+}
+
+const stands = (x) => !x.judged && !x.gone;
+
+function judge(b, t, which) {
+  t.mends = t.mends.map((x) => {
+    if (!stands(x) || !which(x)) return x;
+    b.endedFindings.add(x.key);
+    return { ...x, judged: true };
+  });
+}
+
 const KEEP = {
+  'batch.open'(b, batch, e) {
+    takeFindings(b, batch, batch.cards, e.n);
+  },
+  'batch.join'(b, batch, e) {
+    takeFindings(b, batch, e.cards ?? [], e.n);
+  },
+  // nothing lands on a finding that stands, so what lands has mended those the branch still held
+  'batch.land'(b, batch) {
+    for (const x of batch.tally.mends) if (stands(x)) b.endedFindings.add(x.key);
+  },
   'batch.report'(b, batch, e) {
     const t = batch.tally;
     Object.assign(t, { said: null, criteria: new Map(), wording: new Map(), readAgain: [] });
     for (const [card, r] of Object.entries(e.cards ?? {})) if (r?.state === 'stuck') t.stuckSaid.add(card);
+    const off = new Set(e.off ?? []);
+    t.mends = t.mends.map((x) => ({ ...x, gone: off.has(x.key) }));
     probedByReport(t, e.tip ?? null, e.carries ?? null);
     if (e.carries && e.carries === (t.carried ?? t.verdict?.to)) t.carried = e.tip ?? null;
   },
@@ -136,12 +166,13 @@ const KEEP = {
 function keepVerdict(b, e, freeKinds) {
   const r = b.reviews.get(e.review);
   const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
-  if (!batch) return;
+  // a verdict that comes after its batch was closed changes nothing of what the batch was
+  if (!batch || (e.verdict !== 'approve' && !b.isOpenBatch(batch))) return;
   const t = batch.tally;
   const findings = r.verdict.findings.filter((f) => f.confirmed);
   if (e.verdict === 'approve') {
     t.rounds.delete(r.id);
-    t.mends = t.mends.map((x) => ({ ...x, judged: true }));
+    judge(b, t, () => true);
     for (const twin of batch.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []) t.approvedTwins.add(twinKey(twin));
   }
   if (!t.verdict || batch.reviews.indexOf(r.id) >= batch.reviews.indexOf(t.verdict.id)) {
@@ -152,7 +183,14 @@ function keepVerdict(b, e, freeKinds) {
   if (e.verdict === 'changes') {
     const f = batch.lastBack;
     f.v = { label: b.label(r.id), no: r.no, findings };
-    t.mends.push(...findings.map((finding) => ({ no: r.no, finding, judged: false })));
+    // a delta round lists every finding that stands: one its verdict does not give again is mended by its word
+    if (!r.passed) judge(b, t, (x) => x.n < r.n);
+    r.verdict.findings.forEach((finding, i) => {
+      if (!finding.confirmed) return;
+      const x = { key: `${r.id}:${i}`, n: e.n, no: r.no, finding };
+      t.mends.push({ ...x, judged: false, gone: false });
+      if (finding.about) b.cardFindings.set(finding.about, [...(b.cardFindings.get(finding.about) ?? []), x]);
+    });
     t.said = f;
     came(t, f, freeKinds);
   }
@@ -193,7 +231,7 @@ export function keepTally(b, e, freeKinds) {
     return;
   }
   if (e.do === 'review.verdict') return keepVerdict(b, e, freeKinds);
-  const batch = KEEP[e.do] ? b.batches.get(e.batch) : null;
+  const batch = KEEP[e.do] ? b.batches.get(e.do === 'batch.open' ? e.id : e.batch) : null;
   if (batch) KEEP[e.do](b, batch, e, freeKinds);
 }
 

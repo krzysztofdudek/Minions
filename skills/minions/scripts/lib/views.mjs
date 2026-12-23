@@ -564,11 +564,20 @@ export function requirementLines(ctx, c) {
   return out;
 }
 
-// what sent the batch of a card back with a named result, until a later review says otherwise; a finding shown by a command stands on the card as that command
+const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
+
+// the confirmed findings that stand on a card: those its batch still has to mend, or, once it went back, those the batch that takes it next starts with
 function sentBackLines(b, card) {
-  const v = b.inOpenBatch(card) ? b.lastVerdict(b.batchOf(card)) : null;
-  if (v?.verdict.verdict !== 'changes') return [];
-  return v.verdict.findings.filter((f) => f.confirmed && f.about === card.id && f.shown).map((f) => `sent back by V${v.no}: ${f.title}: ${shownText(f.shown)} fails (${b.label(f.shown.run)})`);
+  if (b.inOpenBatch(card)) return b.standingFindings(b.batchOf(card)).filter((x) => x.finding.about === card.id).map((x) => `sent back by V${x.no}: ${x.finding.title}: ${showsText(b, x.finding)}`);
+  if (b.isDone(card) || card.landed) return [];
+  return b.findingsOn(card.id).map((x) => `stands from V${x.no}, and the batch that takes the card next starts with it: ${x.finding.title}: ${showsText(b, x.finding)}`);
+}
+
+// a finding about no card, or about one that went back while its work stays on the branch, is the batch's own to mend
+function batchFindings(b, batch) {
+  if (!b.isOpenBatch(batch)) return [];
+  return b.standingFindings(batch).filter((x) => !batch.active.includes(x.finding.about))
+    .map((x) => `stands from V${x.no}${x.finding.about ? `, about card ${b.cards.get(x.finding.about)?.no}, which is not in the batch any more` : ''}: ${x.finding.title}: ${showsText(b, x.finding)}`);
 }
 
 function evidence(ctx, card) {
@@ -883,6 +892,7 @@ export function cmdShow(ctx) {
           out.push(cutTail(r.tail, 1200));
         }
       }
+      out.push(...batchFindings(b, x));
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.branchOf(x.repo ?? null)} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);

@@ -39,12 +39,23 @@ export const state = ({ e, label }) => e.thing(label).state;
 export const main = (e) => git(e.dir, 'rev-parse', 'main');
 export const reviews = (e) => e.json(['list', 'reviews']).reviews.length;
 
-export function verdict({ e, label, wt }, findings = []) {
-  const opened = e.ok(['review', label]);
-  const lbl = opened.match(/^(V\d+) open/m)[1];
-  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${lbl}.json`), JSON.stringify({ findings, covered: 'all' }));
-  return { opened, brief: e.ok(['brief', lbl, '--code', codeOf(opened)]), said: e.ok(['verdict', lbl, '--code', codeOf(opened)], { cwd: wt }) };
+// opens a review; what it returns hands the verdict in, after what is done meanwhile
+export function opened({ e, label, wt }, meanwhile = () => {}) {
+  const out = e.ok(['review', label]);
+  const lbl = out.match(/^(V\d+) open/m)[1];
+  const brief = e.ok(['brief', lbl, '--code', codeOf(out)]);
+  meanwhile();
+  const hand = (findings) => {
+    fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+    fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${lbl}.json`), JSON.stringify({ findings, covered: 'all' }));
+    return e.ok(['verdict', lbl, '--code', codeOf(out)], { cwd: fs.existsSync(wt) ? wt : e.dir });
+  };
+  return Object.assign(hand, { opened: out, brief });
+}
+
+export function verdict(x, findings = []) {
+  const hand = opened(x);
+  return { opened: hand.opened, brief: hand.brief, said: hand(findings) };
 }
 
 const SHOWN = { result: { test: TEST, check: 'suite' }, command: { probe: COMMAND }, text: {} };
@@ -61,3 +72,30 @@ export function mend(x, how, more = 'mended\n') {
   commitFile(x.wt, 'page.txt', `${how}\n${more}`, `the page is ${how}`);
   return report(x);
 }
+
+// two critical cards in one batch, sent back for one finding about the first: one commit serves both, or each has a commit of its own
+export function pair(e, { shared, by, about = true, name = 'page' }) {
+  const card = (title, criterion) => e.card(title, `[see] ${criterion}`, ['--class', 'critical', '--area', name]);
+  const first = card('the page is safe', `nobody sees another one's ${name}`);
+  const second = card('the page is blue', 'it is blue');
+  const wt = wtOf(e.ok(['dispatch', String(first), String(second)]));
+  const commits = {};
+  if (shared) commitFile(wt, 'page.txt', 'open\nblue\n', 'the page');
+  else {
+    commits[first] = [commitFile(wt, 'page.txt', 'open\n', 'the page')];
+    commits[second] = [commitFile(wt, 'blue.txt', 'blue\n', 'the colour')];
+  }
+  const x = { e, name, card: first, second, wt, label: 'B1', shared };
+  assert.match(handIn(x, [first, second], commits), /^B1 reported: waits for a review/m);
+  const { about: named, ...rest } = finding(x, by);
+  assert.match(verdict(x, [about ? { about: named, ...rest } : rest]).said, /^V1 changes: B1 back to w1 · 1 confirmed finding/m);
+  return x;
+}
+
+// a report that hands in these cards and says nothing of any other
+export function handIn({ e, label, wt }, cards, commits) {
+  return e.run(['report', label, '-'], { cwd: wt, input: JSON.stringify({ cards: Object.fromEntries(cards.map((c) => [c, { state: 'done', proof: 'it is there' }])), ...(commits ? { commits } : {}) }) }).all;
+}
+
+// both the finding's page as given and, for the second card, a commit that has nothing to do with it
+export const page = (x, how) => commitFile(x.wt, 'page.txt', `${how}\n${x.shared ? 'blue\n' : ''}once more\n`, `the page is ${how}`);

@@ -144,4 +144,17 @@ export function resultNow(ctx, { name, check: asked = null, criteria = [], repo 
   return { check, run, why: `${what} ${went === 'passed' ? 'passes' : 'was skipped'} (R${run.no})` };
 }
 
-export const shownText = (x) => (x.test === x.check ? `the result of check ${x.check} itself` : `the result "${x.test}" of ${x.check}`);
+// a finding about no card holds its command itself, as text; any other command stands on the card as its probe
+export const shownText = (x) => (x.test == null ? `the command \`${cut(x.cmd, 120)}\`` : x.test === x.check ? `the result of check ${x.check} itself` : `the result "${x.test}" of ${x.check}`);
+
+// a confirmed finding as a brief gives it to who mends it or judges it: what shows it stands whole, under Cards when it is the probe of a card the batch holds
+export function findingLine(b, no, f, active = null) {
+  const p = f.probe ? b.probes.get(f.probe) : null;
+  const under = p && (!active || b.guardedCards(p).some((c) => active.includes(c.id)));
+  const shows = [
+    p ? `Its probe ${b.label(f.probe)} must pass; its command ${under ? 'stands whole under Cards.' : `is \`${p.cmd}\``}` : null,
+    f.shown?.test != null ? `T${shownText(f.shown).slice(1)}, which failed in ${b.label(f.shown.run)}, must pass.` : null,
+    f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${f.shown.cmd}\`` : null,
+  ].filter(Boolean);
+  return [`V${no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}.`, ...shows].join(' ');
+}

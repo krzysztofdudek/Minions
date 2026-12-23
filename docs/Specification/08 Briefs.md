@@ -240,7 +240,8 @@ Two reviews of the fourth trial filed the same remark as two cards.
 
 When the scope leaves out a merge of the target (7.6), a line follows the scope line, naming `<remote>/<target>` with `deliver pr`: `The batch merged <target> at <commit>. The scope leaves out what <target> brought: it starts from the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them.` (`it starts from that commit.` when `from` is that commit itself).
 
-A delta round (the review after one that asked for changes, unless what showed each finding has passed and the batch came back, 7.6) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.`, then the second line of rule 3, and lists the open findings.
+A delta round (the review after one that asked for changes, unless what showed each finding has passed and the batch came back, 7.6) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. One you do not give again is taken as mended. Anything new is a card with "blocks": false.`, then the second line of rule 3, and lists under `Open findings` every finding that stands (7.6), with what shows it.
+The first review of a batch whose card came back from another one lists its findings the same way and says before rule 1: `The open findings came here with their cards from an earlier batch: judge whether each is resolved. Give one that is not again, as a finding that blocks; one you do not give again is taken as mended.`
 
 ### 8.3 Reviewer, debt scope
 
