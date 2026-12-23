@@ -3,6 +3,7 @@ import { KINDS, MACHINE, NOT_WRITTEN, workOut } from './kinds.mjs';
 import { passText } from './gate.mjs';
 import { isTexts, placesOf } from './machine.mjs';
 import { namesOf } from './names.mjs';
+import { unsound } from './sound.mjs';
 import { finderOf } from './runs.mjs';
 import { reader, speller } from './spelling.mjs';
 
@@ -90,7 +91,11 @@ export function writeBoard(board, unknown = () => {}) {
   write(own.filter((kind) => !isLog(kind)), true);
   write(own.filter((kind) => isLog(kind) || kind.shape.takes), false);
   for (const into of Object.values(files)) for (const [name, pieces] of into) into.set(name, joined(name, pieces));
-  for (const [name, text] of files.shared) passText(name, text, names, unknown);
+  for (const [name, text] of files.shared) {
+    passText(name, text, names, unknown);
+    const why = unsound(name, text);
+    if (why) unknown(`${name}, which would not read, since ${why}`);
+  }
   return files;
 }
 

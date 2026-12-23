@@ -28,7 +28,7 @@ export function standingAfter({ boardOf, goOn, past, unknown }, files, acts, now
   const opened = openedSince(before, openNames(board));
   const whole = withThoseBack(files, new Set([...opened].filter((name) => !isNew(board, had, name))), past);
   if (whole) board = goOn(boardOf(whole), acts);
-  return settled(board, { unknown, came: whole ? new Set([...whole.shared.keys()].filter((name) => !files.shared.has(name))) : undefined });
+  return { ...settled(board, { unknown, came: whole ? new Set([...whole.shared.keys()].filter((name) => !files.shared.has(name))) : undefined }), board };
 }
 
 // came: the files that came back for these acts; one that goes again was never here

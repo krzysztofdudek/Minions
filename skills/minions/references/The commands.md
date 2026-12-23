@@ -190,7 +190,7 @@ Anyone. Prints every setting in force with its value, and where a value comes fr
 
 #### `doctor`
 
-Anyone. Checks the machine and the record: node and git, the target checkout, stale locks, leftovers of ended batches, processes recorded as running that are gone, and lines of the record that cannot be read. Run it when something behaves strangely.
+Anyone. Checks the machine and the record: node and git, the target checkout, stale locks, leftovers of ended batches, processes recorded as running that are gone, lines of the record that cannot be read, and files of the record that do not read, each with the command that shows its last version that did. Run it when something behaves strangely.
 
 `minions doctor`
 

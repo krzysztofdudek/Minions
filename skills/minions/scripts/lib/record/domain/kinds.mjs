@@ -159,6 +159,7 @@ export const NOT_WRITTEN = Object.freeze({
   events: 'the past entries, which the record does not keep',
   byId: 'the past entries by their name',
   past: 'what answers for the past entries',
+  unread: 'the files that do not read, told by whoever reads the record',
   config: 'worked out again from the settings',
   cfgHistory: 'the past settings, which only tell apart what an older version wrote',
   trace: 'that a board once switched its tree on, which nobody asks for any more',

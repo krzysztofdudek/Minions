@@ -20,6 +20,7 @@ import { nowIso, processCache, readJson, Refusal, writeJson } from '../util.mjs'
 import { sharedAct } from './use-cases/shared-act.mjs';
 import { LONGEST_ACT } from './use-cases/act.mjs';
 import { standingAfter } from './use-cases/standing.mjs';
+import { readable, touched } from './use-cases/readable.mjs';
 import { clashes, endedAs, firstOf, isOnce, madeAgain, saidOf } from './domain/clash.mjs';
 import { changesBetween, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
@@ -67,11 +68,14 @@ function inOneLine(said) {
   return { ...said, words: [...new Set([...lines.filter((line) => line.startsWith('remote:')), lines.at(-1)])].join(' · ') };
 }
 
+// a file that does not read stays in the store also when what it held has ended
+const without = (changes, bad) => new Map([...changes].filter(([name]) => !bad?.some(({ file }) => file === name)));
+
 const awayRemote = (words) => ({ bring: () => ({ answer: 'away', words }), handOver: () => ({ answer: 'away', words }) });
 
 // hands: what belongs to one board and its keeper. recordDir, its store and the branch at the place; limit, how long one call there may take; seen(), the newest
 // tip this machine has seen there; kept(tip), a state the process still holds, and keep(state), whose seen holds the files with what ended with that write;
-// boardOf(state), whose past gives what use-cases/standing.mjs takes, goOn(board, entries, asks), asks being that title, and lineOf(machine); and
+// boardOf(state), whose past gives what use-cases/standing.mjs takes, goOn(board, entries, asks), asks being that title, and lineOf(machine, board), board being the one after the act; and
 // pause(ms) and chance() as act.mjs takes them
 export function sharedRecord(root, hands) {
   const { boardOf, goOn, lineOf } = hands;
@@ -113,9 +117,9 @@ export function sharedRecord(root, hands) {
     if (tip === null) return known({ tip, files: new Map(), own: new Map() });
     const was = hands.kept(tip);
     if (was) return known(was);
-    const { files } = held.read(tip);
+    const { files, bad } = readable(held, held.read(tip));
     const own = readJson(ownFile(root, tip), null);
-    return known({ tip, files, own: own ? new Map(Object.entries(own)) : ownAt(tip) });
+    return known({ tip, files, bad, own: own ? new Map(Object.entries(own)) : ownAt(tip) });
   }
 
   const keepOwn = (state) => {
@@ -130,7 +134,7 @@ export function sharedRecord(root, hands) {
       if (tip === null) return null;
       // it was made on that tip, so nothing there is missing in it
       between.set(`${tip}..${write.from}`, []);
-      const { first, standing, gone, events, asks } = next;
+      const { first, standing, gone, events, asks, bad } = next;
       // the first of two writes: what ended goes with the second
       if (gone && write.from !== next.tip) {
         Object.assign(next, { tip, from: write.from });
@@ -139,7 +143,7 @@ export function sharedRecord(root, hands) {
       const from = gone ? next.from : write.from;
       madeOn = from;
       between.set(`${tip}..${from}`, []);
-      keepOwn(known({ tip, files: standing.shared, own: first.own, seen: first.shared, waits: { events, from, asks } }));
+      keepOwn(known({ tip, files: standing.shared, bad, own: first.own, seen: first.shared, waits: { events, from, asks } }));
       return tip;
     },
     move(from, to) {
@@ -191,7 +195,10 @@ export function sharedRecord(root, hands) {
     const before = seen && seen.tip !== state.tip ? boardOf(seen) : null;
     const kept = before ? madeAgain(given, before, board) : given;
     const { again: events, moved } = waited ? numberedAnew(kept, board) : { again: kept, moved: [] };
-    const { first, standing, gone } = standsAfter(state, board, events, asks);
+    const { first, standing, gone, board: after } = standsAfter(state, board, events, asks);
+    const changes = changesBetween(state.files, first.shared);
+    const unread = touched(state.bad, changes);
+    if (unread) return { refused: unread };
     const met = before ? clashes({ seen: seen.files, meant: standsAfter(seen, before, numberedAnew(given, before).again, asks).first.shared, now: state.files, after: first.shared, events }) : [];
     if (met.length) {
       const why = met.map((clash) => {
@@ -200,8 +207,8 @@ export function sharedRecord(root, hands) {
       });
       return { refused: why.join('; '), met };
     }
-    next = { first, standing, gone, events, asks };
-    return { changes: changesBetween(state.files, first.shared), lines: events.map(lineOf(machine)), ...(gone ? { after: changesBetween(first.shared, standing.shared), gone } : {}), events, moved };
+    next = { first, standing, gone, events, asks, bad: state.bad };
+    return { changes, lines: events.map(lineOf(machine, after)), ...(gone ? { after: without(changesBetween(first.shared, standing.shared), state.bad), gone } : {}), events, moved };
   }
 
   // the board of a state taken further by these entries, as the two writes of an act leave it
