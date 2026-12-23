@@ -121,6 +121,8 @@ export const KINDS = Object.freeze([
   kind('proofs.repos', 'target.json', FIELD, SHARED),
   // which act brought each commit in; the batches that tell it lie in the log, which may go
   kind('targetMoves', 'work/target.json', FIELD, OWN),
+  // the newest commit whose place on the target git counted here, so that a run there does not ask it again
+  kind('proofs.counted', 'work/target.json', FIELD, OWN),
   kind('proofs.recent', 'work/results.json', FIELD, OWN),
   kind('proofs.tried', 'work/results.json', FIELD, OWN),
   kind('lasts.results', 'work/results.json', FIELD, OWN),
