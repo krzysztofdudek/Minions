@@ -53,7 +53,7 @@ test('list decisions and show --json name a card scope by card numbers, the ones
   assert.deepEqual(e.json(['show', 'D2']).scope, ['worker', `card:${analysis}`]);
 }));
 
-test("a ruling with no scope is refused with the scopes to choose from, the owner's words included; once and a scope still go", withEnv({ git: false }, (e) => {
+test("a ruling with no scope is refused with the scopes to choose from, the owner's words included; once and a scope still go", withEnv({}, (e) => {
   e.board('g');
   e.card('a card', '[see] works', ['--area', 'ui', '--tag', 'ux', '--words', 'w']);
   let r;
@@ -132,7 +132,7 @@ test("only the owner's words end a rule of his: an agent is refused with nothing
   assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => d.label), ['D3']);
 }));
 
-test("the owner's words need a scope too: with none nothing is recorded, and the refusal lists the open tags as a tree, the areas and how to say everywhere", withEnv({ git: false }, (e) => {
+test("the owner's words need a scope too: with none nothing is recorded, and the refusal lists the open tags as a tree, the areas and how to say everywhere", withEnv({}, (e) => {
   e.board('g');
   e.card('a card', '[see] works', ['--area', 'ui', '--tag', 'release:0.4.0', '--tag', 'feature:x', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--parent', 'release:0.4.0', '--words', 'w']);
@@ -269,7 +269,7 @@ test('an overturn of a rule on the whole board holds only the batches whose card
   assert.equal(e.json(['show', 'B1']).state, 'open');
 }));
 
-test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
+test('a new ruling prints the rulings in force that overlap its scope', withEnv({}, (e) => {
   e.board('g');
   e.card('ui card', '[see] works', ['--area', 'ui', '--tag', 'ux', '--words', 'w']);
   e.card('api card', '[see] works', ['--area', 'api', '--words', 'w']);

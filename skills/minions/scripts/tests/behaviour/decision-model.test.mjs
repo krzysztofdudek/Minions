@@ -170,6 +170,7 @@ test('on a board whose folder is outside its repository, sift.cmd \'node .minion
   fs.mkdirSync(topic, { recursive: true });
   const m = (args, opts = {}) => e.ok([...args, '--root', topic], opts);
   e.board('the goal', ['--words', 'go', '--root', topic]);
+  m(['set', 'product', 'repo', '--words', 'go']);
   fs.writeFileSync(path.join(topic, '.minions', 'x.mjs'), `import fs from 'node:fs';
 fs.writeFileSync('.minions/ran-in.txt', process.cwd());
 const req = JSON.parse(fs.readFileSync(0, 'utf8'));
