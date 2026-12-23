@@ -271,7 +271,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const add = (text, cmd, opts = {}) => moves.push({ text, cmd, ...opts });
 
   // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
-  if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
+  // with the engine off the lines on how the loop runs say it, which are never cut
+  if (b.engine.on && !leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
   for (const q of b.questions.values()) {
     const ans = q.answer;
     if (!ans || !['open', 'refused'].includes(ans.act)) continue;

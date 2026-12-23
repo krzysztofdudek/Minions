@@ -23,6 +23,7 @@ test('a session context over its limit leaves out its moves first and keeps its 
   e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   e.ok(['decide', 'a rule for the lead', '--scope', 'lead', '--words', 'his word']);
+  e.card('ready to go', '[see] it is there', ['--words', 'yes']);
   const short = context(e);
   assert.match(short, /^moves:$/m);
   e.ok(['goal', 'h'.repeat(6040 - short.length + 1), '--words', 'zmien cel']);
@@ -40,6 +41,7 @@ test('a session context still over its limit once its moves are left out loses i
   e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   e.ok(['decide', 'a rule for the lead', '--scope', 'lead', '--words', 'his word']);
+  e.card('ready to go', '[see] it is there', ['--words', 'yes']);
   const carried = [];
   for (let i = 1; i <= 30; i++) {
     const no = e.card(`card ${i} ${'t'.repeat(60)}`, '[see] it is there', ['--words', 'yes']);

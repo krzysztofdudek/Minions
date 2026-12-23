@@ -8,7 +8,12 @@ const words = ['--words', 'w'];
 
 test('Switching the engine off takes one line of why, and the start says since when, who and why, and that the watch reaches nobody', withEnv({ git: false }, (e) => {
   e.board('g');
-  for (const page of starts(e)) assert.doesNotMatch(page, /^the engine is off/m);
+  for (const page of starts(e)) {
+    assert.doesNotMatch(page, /^the engine is off/m);
+    assert.match(page, /reach no session/);
+  }
+  for (let i = 0; i < 40; i++) e.ok(['decide', `rule ${i} ${'x'.repeat(150)}`, '--scope', 'lead', ...words]);
+  assert.match(context(e), /reach no session/);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', ...words]);
   e.ok(['engine', 'on', ...words]);
 
@@ -24,7 +29,7 @@ test('Switching the engine off takes one line of why, and the start says since w
   const line = /^the engine is off since \d{4}-\d\d-\d\d \d\d:\d\d UTC, switched off by the session that leads the board: the tests are being moved$/m;
   for (const page of starts(e)) {
     assert.match(page, line);
-    assert.match(page, /this board has no lead thread, so the watch's events reach no session.*→ minions watch thread here/);
+    assert.equal(page.match(/^.*this board has no lead thread, so the watch's events reach no session.*→ .*watch thread here.*$/gm).length, 1);
   }
 
   const again = e.ok(['engine', 'off', '--why', 'another reason']);
@@ -47,9 +52,8 @@ test('The start page lists each row of the model table that differs from the too
   e.ok(['set', 'agents.reviewer.ordinary', 'claude-haiku-5-5 effort=max', ...words]);
   e.ok(['set', 'agents.reviewer.mechanical', 'claude-haiku-5-5 provider=codex effort=medium', ...words]);
   for (const page of starts(e)) {
-    assert.deepEqual(page.match(/^not the default: .*$/gm), [
-      'not the default: agents.reviewer.mechanical = claude-haiku-5-5 provider=codex effort=medium',
-      'not the default: agents.worker.hard = claude-sonnet-5-6 effort=low',
+    assert.deepEqual(page.match(/^model table, not the default: .*$/gm), [
+      'model table, not the default: reviewer.mechanical = claude-haiku-5-5 provider=codex effort=medium, worker.hard = claude-sonnet-5-6 effort=low',
     ]);
   }
 }));

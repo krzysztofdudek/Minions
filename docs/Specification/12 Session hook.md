@@ -42,8 +42,8 @@ Use the minions skill for how to work the board. Never work a card that is not i
 Among the lines on how the loop runs, which `next` prints under its first lines too, the start says only what differs from the default.
 With the engine off after it was on or switched off: `the engine is off since <yyyy-mm-dd hh:mm> UTC, switched off by <the owner, the session that leads the board or the caller's name>: <why>`, with `no reason was given` for an entry that holds none. An engine nobody ever switched has no such line.
 Only `engine off` switches an engine off: `stop`, `hub --stop` and a setting leave it on.
-Then one line for each row `agents.<role>.<difficulty>` whose value differs from the row the `t3-workflow` preset writes for that difficulty, `not the default: <key> = <value>`; a row that names no provider is compared as `claudeAgent`. A row that is not set has no line.
-With no lead thread on this machine the first move says that the watch's events reach no session, and on a board whose engine was switched off the cut to 6000 characters never leaves that move out.
+Then one line for all the rows `agents.<worker or reviewer>.<difficulty>` whose value differs from the row the `t3-workflow` preset writes for that difficulty, `model table, not the default: <role>.<difficulty> = <value>, …`; a row that names no provider is compared as `claudeAgent`. A row that is not set has no line.
+With no lead thread on this machine and the engine off, one of these lines says that the watch's events reach no session, with `watch thread here`, and no move says it; with the engine on, the first move says it.
 
 The first line names the tool by its full command once, when the short name is not on the PATH; every line after it says the short name. The start has no kinds table and no health line: `next` prints the health line, and `help kinds` prints the table. Its moves are the ones `next` prints (7.3), grouped the same way.
 
