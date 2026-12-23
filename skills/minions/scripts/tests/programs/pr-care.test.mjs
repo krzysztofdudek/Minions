@@ -385,3 +385,17 @@ test('on a board that traces its work the brief of a visit files a remark under 
   assert.match(e.run([...file, '--again'], worker).all, /is filed already, as card 4/);
 }));
 
+
+test('Showing a batch whose pull request is read by a command says that its visits come from what that command answers, and names no period.', withEnv({}, (e) => {
+  prBoard(e);
+  const b1 = work(e, page(e), [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const status = script(e, 'status.mjs', `process.stdout.write(JSON.stringify({ gates: 'pending', remarks: [], mergeable: false }));\n`);
+  e.ok(['set', 'pr.status', status, '--words', 'ask the forge']);
+  e.ok(['pr', 'B1', '--look']);
+  e.ok(['pr', 'B1', '--look']);
+  const shown = e.ok(['show', 'B1']);
+  assert.match(shown, /^visits come from what pr\.status answers: /m);
+  assert.doesNotMatch(shown, /visits every|every \d+ minutes?|period/);
+}));
