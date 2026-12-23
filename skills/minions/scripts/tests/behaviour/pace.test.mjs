@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { withEnv } from '../board.mjs';
 
 const HOUR = 60 * 60 * 1000;

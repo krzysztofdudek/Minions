@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, until, jsonWhenWhole } from '../board.mjs';
+import { withEnv, script, commitFile, codeOf, until, jsonWhenWhole } from '../board.mjs';
 import { PRESETS } from '../../lib/presets.mjs';
 import { buildArgv, agentVars } from '../../lib/runners.mjs';
 import { DIFFICULTIES, parseEntry } from '../../lib/agents.mjs';

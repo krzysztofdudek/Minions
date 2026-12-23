@@ -35,7 +35,6 @@ When the work went on while the question was open, name the option his words mea
 
 Some things wait for you before he can be told; `minions next` and, under `to be written up for you`, `minions owner` list them, each line with its command. Until you act, he does not see them.
 
-- What the lead settled in his place without its write-up: give it its `--about`, `--decided` and `--means`.
 
 ## Not yet
 

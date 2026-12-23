@@ -85,10 +85,6 @@ function cardChanges(b, e) {
       const p = b.probes.get(e.probe);
       return p ? each(`probe P${p.no} guards this card too`) : [];
     }
-    case 'probe.detach': {
-      const p = b.probes.get(e.probe);
-      return p ? each(`probe P${p.no} no longer guards this card${why}`) : [];
-    }
     case 'exhibit': return one(e.card, `exhibit ${e.file}`);
     default: return [];
   }

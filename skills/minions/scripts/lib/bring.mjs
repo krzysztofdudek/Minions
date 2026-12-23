@@ -76,7 +76,7 @@ export function checkOfTest(b, criteria) {
   return asked ?? reads(b.config.landCheck()) ?? b.config.checks().find((c) => c.outcomes)?.name ?? null;
 }
 
-export function failingTest(ctx, name, brings, { repo = null, where = '' } = {}) {
+function failingTest(ctx, name, brings, { repo = null, where = '' } = {}) {
   const b = ctx.board();
   const test = typeof name === 'string' ? name.trim() : '';
   if (!hasWords(test)) throw new UsageError(`${where}--test names one failing test, as the run of its check lists it`, ctx.retry('--test "<test name>"', { drop: ['test'] }));

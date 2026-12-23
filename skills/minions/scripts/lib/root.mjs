@@ -85,7 +85,7 @@ function fromDir(cwd) {
   return null;
 }
 
-export function recordsBelow(cwd, depth = 4) {
+function recordsBelow(cwd, depth = 4) {
   const found = [];
   const walk = (d, level) => {
     if (level > depth) return;

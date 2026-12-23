@@ -75,16 +75,6 @@ function parseHookCommand(command) {
   return null;
 }
 
-function walkKeys(value, visit, at = '') {
-  if (Array.isArray(value)) value.forEach((v, i) => walkKeys(v, visit, `${at}[${i}]`));
-  else if (value && typeof value === 'object') {
-    for (const [k, v] of Object.entries(value)) {
-      visit(k, `${at}.${k}`);
-      walkKeys(v, visit, `${at}.${k}`);
-    }
-  }
-}
-
 const allJson = () => [...Object.values(MANIFESTS), ...Object.values(MARKETPLACES), ...Object.values(hookFiles())];
 
 test('packaging: every manifest, marketplace and hook file parses', () => {

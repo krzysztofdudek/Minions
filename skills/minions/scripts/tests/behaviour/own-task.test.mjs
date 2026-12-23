@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from '../board.mjs';
+import { withEnv } from '../board.mjs';
 
 const PLAIN = 'Only you reach production, so the release waits for you.';
 

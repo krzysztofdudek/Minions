@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, yesterday } from './helpers.mjs';
 import { damagedLines, readBoard } from '../lib/store.mjs';
-import { fold, Board } from '../lib/state.mjs';
+import { Board } from '../lib/state.mjs';
 import { planChanges } from '../lib/planchanges.mjs';
 
-const build = (e) => planChanges(readBoard(e.dir));
 const of = (ch, no) => ch.cards.find((c) => c.no === no);
 const writerFile = (e) => path.join(e.dir, '.minions', 'events', `${fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim()}.jsonl`);
 

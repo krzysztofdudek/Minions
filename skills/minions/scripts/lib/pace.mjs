@@ -1,8 +1,8 @@
 // How much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. The command pace and the state both read it.
 import { clockMs } from './clock.mjs';
 
-export const PACE_HOURS = [3, 12, 24];
-export const PACE_COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'parked'];
+const PACE_HOURS = [3, 12, 24];
+const PACE_COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'parked'];
 
 // Every count of cards by column, and of cards done and filed within the hours, is read here, from what each card holds now: no list of past entries is asked.
 export function countCards(b, cards, now = clockMs()) {
@@ -25,13 +25,13 @@ export function countCards(b, cards, now = clockMs()) {
 }
 
 // requirements are not work to be done: the board lists them under their own heading, so they are not counted here
-export function paceOf(b, { tag = null, now = clockMs() } = {}) {
+function paceOf(b, { tag = null, now = clockMs() } = {}) {
   const cards = (tag ? b.tagCards(tag) : [...b.cards.values()]).filter((c) => c.kind !== 'requirement');
   const { columns, done, filed } = countCards(b, cards, now);
   return { tag, open: Object.fromEntries(PACE_COLUMNS.map((k) => [k, columns[k] ?? 0])), done, filed };
 }
 
-export function paceText({ tag, open, done, filed }) {
+function paceText({ tag, open, done, filed }) {
   const columns = PACE_COLUMNS.map((k) => `${k} ${open[k]}`).join(' · ');
   const windows = PACE_HOURS.map((h) => `last ${h} h: ${done[h]} done, ${filed[h]} filed`).join(' · ');
   return `Open${tag ? ` in ${tag}` : ''}: ${columns} | ${windows}`;
