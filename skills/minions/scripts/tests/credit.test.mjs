@@ -120,7 +120,7 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   assert.match(board.credit.line, line);
   assert.match(board.credit.short, /^no credit or usage left since /);
   assert.match(board.credit.unzoned, /since \{since\} \(A\d on B\d: .*the next try is due at \{next\}$/);
-  assert.match(board.engine.why ?? '', /^$|agents cannot run|no server/);
+  assert.match(board.engine.why ?? '', /^$|agents cannot run|no hub runs the engine: minions hub/);
   assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'question').length, 0);
   e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
