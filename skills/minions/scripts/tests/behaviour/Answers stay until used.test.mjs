@@ -212,3 +212,11 @@ test('a rule and a text that have gone are read by their numbers as they stood, 
   assert.match(e.ok(['show', 'O1']), /Move A-1/);
   assert.match(e.run(['duty', 'done', 'O1', '--note', 'again']).err, /O1 is done already, by /);
 }));
+
+test('an answer whose act ends the only card its rule reaches is told whole, and leaves with that rule', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  e.ok(['ask', 'Do we still want the page?', ...TWO_WAYS, '--act', `2 drop ${page}`, '--blocks', page]);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /recorded as D1 · option 2 drops /);
+  assert.deepEqual(Object.keys(keptBy(e).files).filter((file) => /^(questions|rules)\//.test(file)), []);
+  assert.match(e.ok(['show', 'D1']), /Do we still want the page\? Answer: right$/m);
+}));
