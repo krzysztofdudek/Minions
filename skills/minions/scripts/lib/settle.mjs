@@ -1,4 +1,4 @@
-import { holds, isAbout } from './about.mjs';
+import { holds } from './about.mjs';
 import { markersHeld, noOneRefText } from './moves.mjs';
 import { awayCards } from './views.mjs';
 import { cut, plural } from './util.mjs';
@@ -60,14 +60,14 @@ function finished(c) {
   return !!(c.landed || c.done || c.mark === 'dropped');
 }
 
+// a question under which the work goes on is about something else than what stops it
 function openToOwner(b) {
-  return [...b.questions.values()].filter((q) => q.to === 'owner' && b.awaitsAnswer(q));
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && q.waits !== 'option' && b.awaitsAnswer(q));
 }
 
-// a question about finished work holds no card, so what waits on a review or a checkout is taken by any question about its cards
 export function askedAbout(b, cards) {
   const open = openToOwner(b);
-  return cards.length > 0 && cards.every((c) => open.some((q) => isAbout(b, q, c) || accepts(q, c)));
+  return cards.length > 0 && cards.every((c) => open.some((q) => holds(b, q, c)));
 }
 
 function writtenUp(b, t) {

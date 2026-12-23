@@ -188,6 +188,20 @@ export function unbacked(b, card, { words = false, light = false, commission = f
   return backs.length ? null : { kind: 'none', reqs };
 }
 
+// who can take a card of Ideas in, and the step that does it: every place that says it asks here
+export function ideaStep(b, card) {
+  const n = card.no;
+  const owner = { lead: false, args: `accept ${n} --words "…"` };
+  if (isMatter(card)) return matterRule(b, card) ? { lead: true, args: `accept ${n}` } : owner;
+  const take = { lead: true, args: `accept ${n} --note "…"` };
+  if (card.finding) return card.remark ? take : owner;
+  if (!b.aboutCommissioned(card)) return owner;
+  const why = doorOn(b) ? unbacked(b, card, { commission: true }) : null;
+  if (!why) return take;
+  if (why.kind === 'unagreed') return owner;
+  return { lead: true, held: true, args: card.brings ? `edit ${n} --under <requirement>.<n>` : `home ${n} <requirement>` };
+}
+
 // what unprovable reads, without the requirement's column or stage: those read the cards under it, so a card's own column cannot ask them
 function standsLight(b, r, laid = false) {
   if (r.mark || !r.accepted || (!laid && !r.criteria.length) || b.seriesParked(r)) return false;

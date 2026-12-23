@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
 import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
-import { isMatter, filedMatter, matterRule } from './door.mjs';
+import { isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -419,7 +419,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
   if (ruled.length) add(`a rule of the owner's selects ${plural(ruled.length, 'matter')} filed before it, and ${ruled.length > 1 ? 'they wait' : 'it waits'} to be taken in: ${ruled.slice(0, 6).map((c) => c.no).join(' ')}${ruled.length > 6 ? ' …' : ''}`, `${m} accept ${ruled.map((c) => c.no).join(' ')}`, { engine: false });
   const unsaid = b.cardsIn('ideas').filter((c) => !ruled.includes(c)).filter((c) => (c.finding ? !!c.remark && !isMatter(c) : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
   const his = unsaid.filter((c) => (c.kind === 'idea' && !b.namesAgreed(c)) || isProposal(c) || isMatter(c));
-  const ideas = unsaid.filter((c) => !his.includes(c));
+  const rest = unsaid.filter((c) => !his.includes(c));
+  const ideas = rest.filter((c) => !ideaStep(b, c).held);
+  for (const c of rest.filter((x) => !ideas.includes(x))) add(`card ${c.no} in Ideas waits for the session that leads the board: no agreed requirement stands behind it`, `${m} ${ideaStep(b, c).args}`, { engine: false });
   if (ideas.length) add(`${plural(ideas.length, 'card')} in Ideas wait${ideas.length > 1 ? '' : 's'} for the word of the session that leads the board or the owner's: ${ideas.slice(0, 6).map((c) => c.no).join(' ')}${ideas.length > 6 ? ' …' : ''}`, `${m} accept ${ideas[0].no} --note "…"`, { engine: false });
   if (his.length) add(`${plural(his.length, 'idea')} in Ideas ${his.length > 1 ? 'have' : 'has'} no plain line, and only the owner's words take ${his.length > 1 ? 'them' : 'it'} in: give ${his.length > 1 ? 'each' : 'it'} one so that he can read ${his.length > 1 ? 'them' : 'it'}: ${his.slice(0, 6).map((c) => c.no).join(' ')}${his.length > 6 ? ' …' : ''}`, `${m} edit ${his[0].no} --plain "…"`, { engine: false });
   // no agent writes what done means: a card with no criterion waits for the lead, whether the engine runs or not

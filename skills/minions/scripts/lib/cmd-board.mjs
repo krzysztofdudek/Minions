@@ -37,7 +37,7 @@ import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
@@ -601,7 +601,8 @@ export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
   if (col === 'ideas') {
-    return `${card.no} ${col} (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
+    const step = ideaStep(b, card);
+    return `${card.no} ${col} (waits for ${step.lead ? 'the session that leads the board' : 'the owner'}: ${ctx.m} ${step.args})`;
   }
   if (col === 'ready') {
     const why = acceptReason(ctx, card);

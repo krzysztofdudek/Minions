@@ -251,7 +251,7 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   const ent = ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]);
   const label = kind === 'change' ? `C${ent.no}` : b.label(ent);
   const candidates = laterCandidates(b);
-  const asked = kind === 'task' ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
+  const asked = kind === 'task' && !waitsItself(b, ent) ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
   const found = candidates.find((x) => x.kind === kind && x.label === label) ?? asked;
   const name = kind === 'task' ? `card ${label}` : label;
   if (!found) throw new Refusal(`${name} waits on you with nothing ${lacking}; nothing is recorded`, ctx.cmd('owner'));
@@ -263,11 +263,18 @@ function asksTickOf(q) {
   return !q.series && acts.includes('tick') && acts.includes('return');
 }
 
-// The owner names a question asked about one card by that card's number, as he names its tick, in what waits on him and on the put-off list alike.
-// No two items share a name: the card's first tick question keeps the number, and any other question about a card that has another one keeps its own.
+// a shown result, an idea and his own task wait on him under their card's number
+function waitsItself(b, card) {
+  const numbered = b.memo.get('numberedItems') ?? new Set([...b.cardsIn('owner'), ...ownerIdeas(b), ...shownLooks(b).map((x) => x.card)].map((c) => c.id));
+  b.memo.set('numberedItems', numbered);
+  return numbered.has(card.id);
+}
+
+// The one name of a question that waits on him; every other item is named by what it is (C, X, O, B, or its card's number).
+// A question asked about one card takes that card's number, as its tick does, unless the card's own item or an earlier tick question holds it.
 function questionName(b, q) {
   const card = q.card ? b.cards.get(q.card) : null;
-  if (!card) return `Q${q.no}`;
+  if (!card || waitsItself(b, card)) return `Q${q.no}`;
   const tick = asksTickOf(q);
   const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && x.card === q.card && (!tick || (asksTickOf(x) && x.n < q.n)));
   return others ? `Q${q.no}` : String(card.no);
@@ -1481,7 +1488,7 @@ function ownerWaits(ctx) {
     const on = (what) => (q.acts ?? []).some((a) => a?.do === what && a.cards?.includes(q.card));
     const tick = q.card && !q.series && on('tick') && on('return') ? ticks.get(q.card) ?? null : null;
     const name = questionName(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${tick ? `${tick.no} · your tick, asked as Q${q.no}: ` : name === `Q${q.no}` ? `Q${q.no}: ` : `${name} · asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${name === `Q${q.no}` ? `Q${q.no}: ${tick ? `your tick on card ${tick.no}: ` : ''}` : `${name} · ${tick ? 'your tick, ' : ''}asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
