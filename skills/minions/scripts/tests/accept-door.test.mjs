@@ -1,36 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv } from './helpers.mjs';
 import { unbacked, unbackedText } from '../lib/door.mjs';
 import { fold } from '../lib/state.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
-
-// picks by the words a question shares with each option
-const MODEL = `
-const fs = require('fs');
-const req = JSON.parse(fs.readFileSync(0, 'utf8'));
-const words = (t) => new Set(String(t).toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3).map((w) => w.replace(/s$/, '')));
-const answers = {};
-for (const [id, q] of Object.entries(req.questions)) {
-  if ('inside' in q.criteria) {
-    answers[id] = { choice: 'inside', probabilities: { inside: 0.95 } };
-    continue;
-  }
-  const asked = words(q.instructions);
-  const probabilities = {};
-  for (const [k, text] of Object.entries(q.criteria)) {
-    const shared = [...words(text)].filter((w) => asked.has(w) && !['requirement', 'project', 'branch'].includes(w)).length;
-    probabilities[k] = k === 'none' ? 0.05 : Math.round((0.1 + 0.2 * shared) * 1000) / 1000;
-  }
-  const choice = Object.entries(probabilities).sort((x, y) => y[1] - x[1])[0][0];
-  answers[id] = { choice, probabilities };
-}
-process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 100, output_tokens: 1 } }));
-`;
 
 // a tree: 1 the shop holds 2 invoices (one criterion) and 3 receipts (one criterion)
 function tree(e) {
