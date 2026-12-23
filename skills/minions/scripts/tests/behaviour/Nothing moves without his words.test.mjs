@@ -84,7 +84,7 @@ function templates(kind, { others, texts }) {
 }
 
 // The things of one board, each with the places the session that leads it may bring it to without the owner's words: where it is, and for a card that
-// names criteria also dropped.
+// names criteria also dropped, which leaves the criteria not met. The change he agreed stands on its own: it never goes with its card.
 function board(e) {
   e.board('a shop');
   const no = (args, opts) => Number(e.ok(['add', ...args], opts).match(/^(\d+) /m)[1]);
@@ -105,7 +105,7 @@ function board(e) {
     'a card in a tag his words put away': { kind: 'card', id: card('it is old', ['--tag', 'his']) },
     'a card under a tag under one his words put away': { kind: 'card', id: card('it is red', ['--tag', 'under']) },
     'a requirement he agreed': { kind: 'requirement', id: e.leaf('it is safe', '[see] nobody sees it') },
-    'the one card of a change he agreed': { kind: 'card', id: card('it is blue') },
+    'the one card of a change he agreed': { kind: 'card', id: card('it is blue'), may: ['in', 'dropped'] },
     'the tag of work he ordered': { kind: 'tag', id: 'work' },
     'a tag his words put away': { kind: 'tag', id: 'his' },
     'a tag the lead put away before his words did': { kind: 'tag', id: 'both' },
@@ -156,8 +156,9 @@ test('whatever two acts the lead does without his words, nothing of his is put a
   const moved = [];
   // one act: whether it wrote, and whether it moved a thing or was refused as his
   const tried = (done, args) => {
-    const r = e.run(args);
-    if (r.code !== 0) return { wrote: false, closes: / is the owner's: /.test(r.err) };
+    let r;
+    const wrote = e.wrote(() => { r = e.run(args); });
+    if (r.code !== 0 || !wrote) return { wrote, closes: /(putting away|dropping|bringing back) .* is the owner's: /.test(r.err) };
     const now = places(e);
     for (const [name, { id, may = [first[id]] }] of Object.entries(things)) if (!may.includes(now[id])) moved.push(`${[...done, args].map((x) => x.join(' ')).join(', then ')}: ${name} went from ${first[id]} to ${now[id]}`);
     return { wrote: true, closes: Object.keys(first).some((id) => now[id] !== first[id]) };
