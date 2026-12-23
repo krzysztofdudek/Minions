@@ -195,14 +195,15 @@ test("a title mended after the requirement was built gives its line as mended un
   assert.match(section(e, '0.4.0'), /- A total adds up to the cent\n/, 'what its criteria say is proven, whatever cards are cut for it');
 }));
 
-test("a requirement whose criteria change after it was built gives no line until the new text is built, and then stands in Changed", withEnv({}, (e) => {
+test("a requirement whose criteria change after it was built gives no line with the new words until the new text is built, and then stands in Changed", withEnv({}, (e) => {
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const total = built(e, top, 'A total adds up');
   release(e, '0.3.0');
   finish(e, defect(e, total));
   e.ok(['edit', String(total), '--title', 'A total adds up with tax', '--replace-c', '[see] the tax is in the total', ...words]);
-  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+  assert.match(group(section(e, '0.4.0'), 'Fixed'), /- A total adds up\n/);
+  assert.doesNotMatch(section(e, '0.4.0'), /with tax/);
   release(e, '0.4.0');
   finish(e, work(e, total));
   proven(e, total);
