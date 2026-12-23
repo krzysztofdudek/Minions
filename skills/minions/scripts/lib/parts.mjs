@@ -1,6 +1,6 @@
 import { clockMs } from './clock.mjs';
 import { parseCards, readJsonInput } from './input.mjs';
-import { LIMITS, overLimits, partsLimitsLine, readQuestion, PARTS_FILE_FORM } from './question-form.mjs';
+import { overLimits, partsLimitsLine, readQuestion, PARTS_FILE_FORM } from './question-form.mjs';
 import { fileOf } from './shown.mjs';
 import { Refusal, UsageError } from './util.mjs';
 

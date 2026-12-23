@@ -471,8 +471,10 @@ A command that names an ended card or change reads it whole from the history. An
 | `far_from` | a card of another board it came from |
 | `far_related` | a card of another board it is linked to |
 | `after` | the cards it waits for |
+| `markAnswer` | who dropped the card by `say`, when, and to which print |
 | `refs` | its references in other systems |
 | `about` | the items of a measured criterion it is about |
+| `asked` | on a task of the owner's own: what only its asker wrote, its steps among them |
 | `quotes` | the lines of sources it quotes |
 | `remark` | the remark on a pull request it came from |
 | `imported` | where another tool had it |

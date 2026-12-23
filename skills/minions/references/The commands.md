@@ -263,6 +263,7 @@ On a board that changes a product, a card that changes the product takes no `--t
 - `--c`: sets the criteria of a card that has none. On a card that has some it is refused and names the two flags below.
 - `--add-c "<criterion>"`: adds one criterion to the list.
 - `--replace-c "<criterion>"`: replaces the whole list; once for each new criterion.
+- `--parts <file>|-`: replaces the parts of a task of the owner's own, its steps among them (see `--for owner` under `add`); refused on any other card.
 - `--ref <system>:<key>`: adds a reference and keeps the others.
 - `--unref <system>:<key>`: takes one reference away.
 - `--replace-ref <system>:<key>`: sets the whole list; `--replace-ref ""` empties it.
