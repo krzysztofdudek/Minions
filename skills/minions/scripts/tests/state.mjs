@@ -15,7 +15,7 @@ import { dutyJson, openDuties } from '../lib/owed.mjs';
 import { consoleThings } from '../lib/settle.mjs';
 import { nowIso, pidAlive } from '../lib/util.mjs';
 import { liveAgent, handHeld, holderName } from '../lib/moves.mjs';
-import { leadThread } from '../lib/watch.mjs';
+import { leadSilence, leadThread } from '../lib/watch.mjs';
 import * as views from '../lib/views.mjs';
 
 const lazy = (fields) => {
@@ -58,7 +58,7 @@ export function boardState({ cwd, env }) {
     }),
     at: () => nowIso(),
     board: () => ({
-      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), target: b.target,
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), silence: leadSilence(ctx), target: b.target,
       landCheck: cfg.landCheck(), push: cfg.get('push.branch'), lead: boardLead(ctx), engine: { on: !!b.engine.on }, stop: stopState(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at, budget: budgetUse(b), holds: holds(b).map(hold), unsynced: b.mode === 'shared' ? syncState(ctx) : null,
     }),
     columns: () => ({
