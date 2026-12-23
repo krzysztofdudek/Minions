@@ -32,7 +32,7 @@ const tagHolds = (held) => held.filter((s) => s.parkedBy === 'owner').map((s) =>
 // Each kind of thing the board can put away, drop or bring back, with how each of its things stands: state, and the holds his words put on it
 const STANDING = {
   card: (b) => [...b.cards.values()].map((c) => {
-    const held = c.tags.flatMap((t) => parked(b, t));
+    const held = b.seriesParked(c) ? c.tags.flatMap((t) => parked(b, t)) : [];
     const state = c.mark === 'dropped' ? 'dropped' : c.mark || held.length ? 'away' : null;
     return { id: c.id, name: `card ${c.no}`, thing: c.thing, filer: c.by, state, deferred: c.mark === 'deferred', his: [...(c.mark && c.markBy === 'owner' ? [c.mark] : []), ...tagHolds(held)] };
   }),
@@ -74,7 +74,9 @@ export function judgeClosing(ctx, b, written) {
   const before = standings(b);
   // an entry is written after it is judged, so the board works on a copy of it
   ctx.take(b.more(written.map((e) => Object.freeze({ ...e }))));
-  const all = changes(before, standings(b)).filter((x) => !(['filer', 'own'].includes(x.rule) && isFiler(ctx, x.filer)));
+  // a repair that gains the tag of work that came to wait for it comes back by that, which is nobody's act
+  const gained = new Set(written.filter((e) => e.gained).map((e) => e.card));
+  const all = changes(before, standings(b)).filter((x) => !(x.act === 'bring back' && gained.has(x.id))).filter((x) => !(['filer', 'own'].includes(x.rule) && isFiler(ctx, x.filer)));
   const words = all.filter((x) => ['words', 'filer'].includes(x.rule));
   const said = (list) => [...new Set(list.map((x) => x.act))].map((act) => `${DOING[act]} ${list.filter((x) => x.act === act).map((x) => x.name).join(', ')}`).join(' and ');
   if (!words.length) {

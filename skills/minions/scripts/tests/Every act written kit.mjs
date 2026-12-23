@@ -91,7 +91,7 @@ const eventLines = (dir) => [path.join(dir, '.minions', 'events'), sharedEventsD
   .flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()));
 
 // The acts of the small board that stands for a planted one. The lines of a record are read as JSON only where they are wanted: there may be a hundred thousand.
-export function standingFor(lines) {
+function standingFor(lines) {
   const at = new Map();
   const order = lines.map((line, i) => {
     const [, id, n] = line.match(/^\{"id":"([^"]+)","n":(\d+),/) ?? (({ id, n }) => [null, id, n])(JSON.parse(line));

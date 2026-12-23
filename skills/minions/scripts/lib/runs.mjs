@@ -15,7 +15,7 @@ import { launchSpec } from './runners.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn } from './backing.mjs';
+import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn, givenTags } from './backing.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
@@ -886,7 +886,7 @@ function fileFlaky(ctx, check, ev, changed) {
   for (const name of changed) {
     const b = ctx.board();
     const test = { name, outcome: 'failed', backers: resultBackers(b, name, { repo, check }) };
-    const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(backingCards(test.backers), ['flaky']), after: [], caused_by: [], repo: repo ?? undefined, from: [`R${ev.no}`] };
+    const common = { redFiled: true, fallback: true, class: null, kind: 'defect', area: null, tags: givenTags(b, b.filedTagsOf(backingCards(test.backers), ['flaky'])), after: [], caused_by: [], repo: repo ?? undefined, from: [`R${ev.no}`] };
     const held = openResultCard(b, name, check, repo);
     if (held) {
       if (held.tags.includes('flaky')) continue;
