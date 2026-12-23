@@ -3,7 +3,7 @@ import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { criterionText, parseCards, parseCriteria } from './input.mjs';
 import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, changeWaits, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
-import { textOf, leaves, sameText, sameWords, meets, alters } from './rebase.mjs';
+import { textOf, leaves, sameText, sameWords, meets } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
