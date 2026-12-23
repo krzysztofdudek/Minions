@@ -141,12 +141,15 @@ test("an idea waiting for the owner carries its plain line to the owner's list a
   assert.deepEqual(e.state().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 
-test("an idea on For you carries the reason its agent gave, from the owner list to the state", () => {
-  const root = path.join(import.meta.dirname, '..', '..');
-  const views = fs.readFileSync(path.join(root, 'lib', 'views.mjs'), 'utf8');
-  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
-});
+test("an idea on For you carries the reason its agent gave, from the owner list to the state", withEnv({ git: false }, (e) => {
+  e.board('g', ['--words', 'go ahead with this board']);
+  e.ok(['add', 'photos vanish', '--kind', 'idea', '--result', 'record', '--why', 'the list forgets them', '--plain', PLAIN]);
+  for (const { waiting } of [e.owner(), e.state()]) {
+    const idea = waiting.find((w) => w.kind === 'idea');
+    assert.equal(idea.why, 'the list forgets them');
+    assert.deepEqual(idea.say.map((x) => x.said), ['1: accept', '1: put away', '1: drop']);
+  }
+}));
 
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {
   assert.equal(plainProblem('Every photo(s) and file(ies) you add is lost when the page reloads.'), null);

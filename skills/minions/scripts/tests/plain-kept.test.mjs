@@ -17,3 +17,11 @@ test('the owner\'s list holds each idea with a plain line; one without it waits 
   assert.doesNotMatch(e.ok(['next']), /accept 3 --note/, 'the session is not offered an accept it would be refused');
   assert.match(e.ok(['show', '3']), /^held by: the session that leads the board, which writes its plain line so that the owner can take it in$/m);
 }));
+
+test('an idea for the product that stands under no requirement he agreed is not his to accept on a board that traces its work: he may put it away or drop it', withEnv({ traces: true }, (e) => {
+  e.ok(['init', 'g', '--words', 'go ahead with this board']);
+  e.ok(['add', 'the photo list', '--kind', 'requirement', '--plain', PLAIN, '--c', '[see] the list opens', '--words', 'the list stays']);
+  e.older(['add', 'photos vanish', '--kind', 'idea', '--c', '[see] they stay', '--why', 'the list forgets them', '--plain', PLAIN]);
+  const idea = e.owner().waiting.find((w) => w.kind === 'idea');
+  assert.deepEqual(idea.say.map((x) => x.said), ['2: put away', '2: drop']);
+}));

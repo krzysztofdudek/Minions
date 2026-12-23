@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, probeScript } from './helpers.mjs';
+import { append } from '../lib/store.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
@@ -212,4 +213,12 @@ test('an option names a check by the card it guards, a change by the cards it ch
   assert.match(shown, /^option 3: put it back => a card restores the checks · picking it files the card that restores what the change in the check on “The invoice total” removed from what protects$/m);
   assert.match(shown, /^option 4: drop the decision => the rule ends · picking it overturns the decision “one invoice per mail”$/m);
   assert.doesNotMatch(shown.split('\n').filter((l) => l.startsWith('option ')).join('\n'), /[A-Z][0-9]/);
+}));
+
+test('an option of an older record that turned the engine on carries no act: he can pick it, and the board stays as it was', withEnv({ git: false }, (e) => {
+  board(e);
+  append(e.dir, { by: 'w1' }, [{ do: 'question', no: '+', text: 'Should the engine carry the work?', context: 'Nobody carries it now.', options: [{ choice: 'yes', leads: 'it carries the work', act: { do: 'engine' } }, { choice: 'no', leads: 'you carry it' }], scope: ['once'] }]);
+  assert.doesNotMatch(e.ok(['show', 'Q1']), /picking it/);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes']), /^Q1 answered with option 1/);
+  assert.deepEqual(acts(e, 'engine'), []);
 }));
