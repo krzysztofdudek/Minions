@@ -154,7 +154,7 @@ test('whatever two acts the lead does without his words, nothing of his is put a
   };
   const first = places(e);
   const moved = [];
-  // one act: whether it wrote, and whether it is one that can put away, drop or bring back
+  // one act: whether it wrote, and whether it moved a thing or was refused as his
   const tried = (done, args) => {
     const r = e.run(args);
     if (r.code !== 0) return { wrote: false, closes: / is the owner's: /.test(r.err) };
@@ -164,30 +164,29 @@ test('whatever two acts the lead does without his words, nothing of his is put a
   };
   const acts = Object.fromEntries(Object.keys(THINGS).map((kind) => [kind, templates(kind, { others, texts })]));
   const of = { ...acts, requirement: [...new Map([...acts.card, ...acts.requirement].map((act) => [act.join('\0'), act])).values()] };
-  if (process.env.SHOW_ACTS) for (const [k, l] of Object.entries(of)) console.log(k, l.length, '\n' + l.map((a) => a.join(' ')).join('\n'));
-  const began = [];
-  const closing = new Set();
-  for (const { kind, id } of Object.values(things)) {
-    for (const act of of[kind]) {
-      const { wrote, closes } = tried([], onIt(act, id));
-      if (closes) closing.add(act.join('\0'));
-      if (!wrote) continue;
-      began.push({ kind, id, act });
-      again();
-    }
-  }
   let pairs = 0;
-  for (const { kind, id, act } of began) {
-    const one = onIt(act, id);
-    e.run(one);
-    for (const next of of[kind].filter((x) => closing.has(x.join('\0')))) {
-      pairs += 1;
-      if (!tried([one], onIt(next, id)).wrote) continue;
+  for (const { kind, id } of Object.values(things)) {
+    const began = [];
+    // what he alone may do to this thing, and what the lead may: a second act is one of these, since any other changes nothing of where the thing is
+    const closing = [];
+    for (const act of of[kind].map((x) => onIt(x, id))) {
+      const { wrote, closes } = tried([], act);
+      if (closes) closing.push(act);
+      if (!wrote) continue;
+      began.push(act);
       again();
-      e.run(one);
     }
-    again();
+    for (const one of began) {
+      e.run(one);
+      for (const next of closing) {
+        pairs += 1;
+        if (!tried([one], next).wrote) continue;
+        again();
+        e.run(one);
+      }
+      again();
+    }
   }
-  t.diagnostic(`${Object.values(of).flat().length} acts, ${began.length} of them written, ${closing.size} that close, ${pairs} pairs`);
+  t.diagnostic(`${pairs} pairs of acts`);
   assert.deepEqual(moved, []);
 }));

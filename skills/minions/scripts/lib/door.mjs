@@ -34,17 +34,17 @@ export const holdsMatters = (b) => !b.product;
 
 // asked by the record when a card is filed and once more when it is taken in, and kept on it: no later edit of the card changes whose it is
 export function thingOf(b, card) {
-  const matter = isMatter(card) || (holdsMatters(b) && card.kind !== 'requirement' && !card.brings);
   if (card.accepted) {
     if (card.kind === 'requirement') return 'requirement';
     if (card.for === 'owner') return 'task';
     const named = card.brings || Number.isInteger(card.breaks?.criterion);
-    return matter || (!named && card.accepted.by === 'owner') ? 'matter' : 'card';
+    const ordered = card.accepted.by === 'owner' || card.accepted.rule === 'decision';
+    return isMatter(card) || (ordered && !named) ? 'matter' : 'card';
   }
   if (card.by === 'owner') return 'word';
   if (card.finding) return 'finding';
   if (card.kind === 'requirement') return 'proposal';
-  return matter ? 'waiting matter' : 'unaccepted';
+  return isMatter(card) || (holdsMatters(b) && !card.brings) ? 'waiting matter' : 'unaccepted';
 }
 
 // what is found or filed is about a requirement only where the board has a product to promise and a tree to say it in
