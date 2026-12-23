@@ -256,7 +256,7 @@ test('a detached check on the target proves the commit it was started on, whatev
   const ended = e.events().find((x) => x.do === 'run.end');
   assert.equal(ended.exit, 0);
   assert.notEqual(e.events().find((x) => x.do === 'run' && x.state === 'running').commit, git(e.dir, 'rev-parse', 'HEAD'));
-  assert.equal(ended.commit ?? null, null, 'the run keeps the commit it was started on');
+  assert.equal(ended.commit, e.events().find((x) => x.do === 'run' && x.state === 'running').commit, 'the run keeps the commit it was started on');
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 

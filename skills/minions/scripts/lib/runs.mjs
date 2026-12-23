@@ -609,7 +609,9 @@ export async function execMain(arg, parent = null) {
   fs.closeSync(fd);
   result.secs = (realMs() - started) / 1000;
   if (watch) result.uncaught = readUncaught(watch);
-  if (spec.commitAtEnd) {
+  // a folder made at a commit ends on that commit, wherever the checkout it was asked from has moved to
+  if (spec.checkCopy?.commit) result.commit = spec.checkCopy.commit;
+  else if (spec.commitAtEnd) {
     const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
     result.commit = g.status === 0 ? g.stdout.trim() : null;
   }
@@ -784,7 +786,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top && !copy?.commit, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
