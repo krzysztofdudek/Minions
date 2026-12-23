@@ -846,8 +846,9 @@ function onLine(ctx, o, commit) {
   if (!commit || !['target', 'landing'].includes(o.where)) return {};
   const b = ctx.board();
   const revert = b.proofs.reverts.get(b.repoKey(o.repo));
+  const { counted } = b.proofs;
   // the count of commits cannot tell a checkout that is behind and has commits of its own
-  return { depth: depthOf(o.cwd, commit) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
+  return { depth: (counted?.commit === commit ? counted.depth : depthOf(o.cwd, commit)) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
 }
 
 function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = false }) {

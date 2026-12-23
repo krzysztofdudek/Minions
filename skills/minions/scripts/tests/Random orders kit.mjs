@@ -1,5 +1,6 @@
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
+import path from 'node:path';
+import { fold } from '../lib/state.mjs';
+import { readEvents } from '../lib/store.mjs';
 
 export const words = ['--words', 'yes'];
 
@@ -14,4 +15,5 @@ export function dice(seed) {
   };
 }
 
-export const asking = (e) => new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' }).board();
+// the board as its record alone gives it, with nobody to ask what git holds
+export const asking = (e) => fold(readEvents(e.dir));

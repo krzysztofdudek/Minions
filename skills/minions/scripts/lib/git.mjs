@@ -278,15 +278,28 @@ export function holdsCommit(dir, a, b, branch = null) {
 // How many commits a commit holds, itself among them. A branch that only grows has more in each of its commits than in the one before, so of two commits of a
 // target the one with the higher count holds the other. A shallow clone cannot count, and says so with null.
 const depths = processCache();
+// A shallow clone holds a file of that name. A checkout says in its files where its repository is; only a folder inside one has to ask git.
+function isShallow(dir) {
+  const link = path.join(dir, '.git');
+  const kind = fs.statSync(link, { throwIfNoEntry: false });
+  if (kind?.isDirectory()) return fs.existsSync(path.join(link, 'shallow'));
+  const common = kind ? commonOf(path.resolve(dir, fs.readFileSync(link, 'utf8').replace(/^gitdir: /, '').trim())) : commonDir(dir);
+  return !common || fs.existsSync(path.join(common, 'shallow'));
+}
+
+function commonOf(own) {
+  const file = path.join(own, 'commondir');
+  return fs.existsSync(file) ? path.resolve(own, fs.readFileSync(file, 'utf8').trim()) : own;
+}
+
 export function depthOf(dir, commit) {
   if (!dir || !commit) return null;
-  const key = `${dir}\0${commit}`;
-  if (!depths.has(key)) {
-    const r = git(dir, ['rev-parse', '--is-shallow-repository'], { allowFail: true });
-    const n = r.ok && r.out === 'false' ? git(dir, ['rev-list', '--count', commit], { allowFail: true }) : null;
-    depths.set(key, n?.ok ? Number(n.out) : null);
-  }
-  return depths.get(key);
+  // a commit holds the same commits in every folder
+  if (depths.has(commit)) return depths.get(commit);
+  const r = !isShallow(dir) ? git(dir, ['rev-list', '--count', commit], { allowFail: true }) : null;
+  if (!r?.ok) return null;
+  if (FULL_HASH.test(commit)) depths.set(commit, Number(r.out));
+  return Number(r.out);
 }
 
 // whether one of these commits is in `to` and not in `from`; null when only git can say

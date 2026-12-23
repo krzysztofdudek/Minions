@@ -14,7 +14,7 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
+  return { landCheck: null, counted: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -716,6 +716,7 @@ const NAMES = new Set(['criterion.tests', 'probe.add', 'probe.retire', 'probe.un
 export function keepProofs(b, e, from) {
   if (!TAKE[e.do] && !CARDS.has(e.do) && e.card === undefined) return;
   // a requirement is in the repositories its cards and their batches name
+  if (e.commit && e.depth != null) b.proofs.counted = { commit: e.commit, depth: e.depth };
   const repo = e.repo ?? e.set?.repo;
   if (typeof repo === 'string') b.proofs.repos.add(repo);
   if ((e.do === 'card.add' ? e.kind : e.do === 'card.edit' && e.set?.kind) && b.cards.has(e.card ?? e.id)) {

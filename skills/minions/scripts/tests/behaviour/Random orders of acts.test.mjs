@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, git, commitFile, script } from '../board.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git, script } from '../board.mjs';
 import { words, dice, asking } from '../Random orders kit.mjs';
 
 // Random orders of acts on two cards that bring the same two criteria, one proven by a named test and one by a look. After each act the board has to read
@@ -11,7 +13,7 @@ const ACTS = 24;
 
 const SUITE = `import fs from 'node:fs';
 const files = fs.readdirSync('.');
-const cases = ['other', ...(files.some((f) => f.startsWith('export')) && !files.includes('hidden.txt') ? ['export'] : [])];
+const cases = ['other', ...(files.some((f) => f.startsWith('export')) && !fs.readFileSync('README.md', 'utf8').includes('hidden') ? ['export'] : [])];
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((n) => '<testcase classname="s" name="' + n + '"/>').join('') + '</testsuite>');
 `;
@@ -102,34 +104,38 @@ class Rule {
 function board(e) {
   const owner = (...args) => e.ok([...args, ...words]);
   const suite = script(e, 'suite.mjs', SUITE);
-  owner('init', 'a shop', '--check', `fast=${script(e, 'ok.mjs', '')}`, '--check', `slow=${suite}`);
+  owner('init', 'a shop', '--check', 'fast=exit 0', '--check', `slow=${suite}`);
   owner('set', 'checks.slow.outcomes', 'junit out/junit.xml');
-  commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
+  // the reports stay out of git
+  fs.appendFileSync(path.join(e.dir, '.git', 'info', 'exclude'), 'out/\n');
   owner('add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.');
-  owner('add', 'the list exports', '--kind', 'requirement', '--from', '1', '--plain', 'It exports.', '--c', '[run:slow] the export passes');
-  owner('add', 'the export is seen', '--kind', 'requirement', '--from', '1', '--plain', 'It is seen.', '--c', '[see] a file comes out');
+  e.ok(['add', '-', ...words], { input: JSON.stringify([
+    { title: 'the list exports', kind: 'requirement', from: [1], plain: 'It exports.', c: ['[run:slow] the export passes'] },
+    { title: 'the export is seen', kind: 'requirement', from: [1], plain: 'It is seen.', c: ['[see] a file comes out'] },
+  ]) });
   e.ok(['probe', '2', '--test', 'export', '--criterion', '1']);
   for (let i = 0; i < 2; i++) owner('add', '--under', '2.1', '--under', '3.1', '--again');
   const no = { a: '4', b: '5' };
   let files = 0;
-  const commit = (message) => git(e.dir, 'commit', '-qm', message);
+  const commit = (message) => git(e.dir, 'commit', '-qam', message);
   const reword = (text) => owner('edit', '2', '--replace-c', text);
   return (act) => {
     const [what, who] = act.split(' ');
     if (act === 'proof') e.ok(['run', 'slow']);
     else if (act === 'look') e.ok(['see', '3', '--note', 'there', '--by', 'tester']);
-    else if (act === 'hide') commitFile(e.dir, 'hidden.txt', `${files}\n`, 'the export hides');
-    else if (act === 'show') {
-      git(e.dir, 'rm', '-q', 'hidden.txt');
-      commit('the export shows');
+    else if (act === 'hide' || act === 'show') {
+      fs.writeFileSync(path.join(e.dir, 'README.md'), act === 'hide' ? 'hidden\n' : 'shown\n');
+      commit(`the export: ${act}`);
     } else if (what === 'command') owner('set', 'checks.slow.cmd', who === 'first' ? suite : `${suite} again`);
     else if (act === 'other check') reword('[run:fast] the export passes');
     else if (act === 'other words') reword('[run:slow] the export is quick');
     else if (act === 'name back') reword('[run:slow] the export passes');
     else if (what === 'land') {
-      const start = git(e.dir, 'rev-parse', 'HEAD');
-      commitFile(e.dir, `export-${++files}.txt`, `${files}\n`, `the export ${files}`);
-      return e.ok(['land', '--here', no[who], '--since', start]).match(/^(B\d+) landed/m)[1];
+      const file = `export-${++files}.txt`;
+      fs.writeFileSync(path.join(e.dir, file), `${files}\n`);
+      git(e.dir, 'add', file);
+      commit(`the export ${files}`);
+      return e.ok(['land', '--here', no[who], '--since', 'HEAD~1']).match(/^(B\d+) landed/m)[1];
     } else if (what === 'return') owner('return', no[who]);
     else owner(what, what === 'revert' ? who : no[who], '--why', 'so');
     return null;
