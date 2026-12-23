@@ -210,6 +210,8 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - An act on the record gives up after two minutes when other writes always come first or always hold the tip, says so, and has written nothing.
 - A write that lost its lock to another while it was at work is told that it went in only when it did, and each write is in the record once.
 - A lock on the record from before the clock was set back holds no act up.
+- A write of what a command has done waits for a lock as long as a live process holds it and says so once; a command that sets a limit is refused after it; a holder that lives and has not let go for ten minutes loses the lock.
+- A command, a check or another machine that waits for a resource goes on waiting when a look finds the lock of the line busy; thirty commands that wait at once look without the lock and take the resource in the order they came.
 - A record whose branch or newest write is damaged says so, and is not taken for an empty one.
 - The objects of a write are flushed to the disk before the branch of the record moves to it, with each version of git the README names.
 - The record reads and writes the same under any git settings of the person and inside a hook of another repository.

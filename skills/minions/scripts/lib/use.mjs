@@ -12,7 +12,7 @@ import { fold } from './state.mjs';
 import { ownName } from './context.mjs';
 import { commandHelp } from './commands.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
-import { dirLock, pidAlive, groupAlive, readJson, writeJson, randomBase36, plural, secs, samePath, cut } from './util.mjs';
+import { dirLock, LockHeld, pidAlive, groupAlive, readJson, writeJson, randomBase36, plural, secs, samePath, cut } from './util.mjs';
 
 // what the command under a use inherits, the resources it holds joined by commas: a use of one of them inside it is part of that use, and a
 // use of another one is refused, since two commands that take two resources in opposite order would wait for each other for good
@@ -23,6 +23,7 @@ export const holding = (env, name) => [...new Set([...heldIn(env), name])].join(
 const BEAT_SECS = 'MINIONS_RESOURCE_BEAT';
 const BEATS_TO_LIMIT = 6;
 const STOP_GRACE_MS = 10000;
+const LOOK_WAIT_MS = 1000;
 
 export const resourcesFile = (env) => path.join(userDir(env), 'resources.json');
 // the line of the full suites keeps the file and the form it had before it joined the table, running for using
@@ -49,8 +50,9 @@ export function readTable(env) {
   return out;
 }
 
-export function locked(env, fn) {
-  const release = dirLock(lockDir(env), { waitMs: 10000, staleMs: null, pidCheck: true });
+// waits a while only: its callers look or beat again, and a wait here holds back their signals and their other timers
+export function locked(env, fn, { waitMs = 10000 } = {}) {
+  const release = dirLock(lockDir(env), { waitMs, onWait: () => {} });
   try {
     const t = readTable(env);
     const r = fn(t);
@@ -63,6 +65,16 @@ export function locked(env, fn) {
     return r;
   } finally {
     release();
+  }
+}
+
+// a look that cannot get the lock saw nothing: null, and the command that waits goes on waiting
+export function look(env, fn) {
+  try {
+    return locked(env, fn, { waitMs: LOOK_WAIT_MS });
+  } catch (e) {
+    if (e instanceof LockHeld) return null;
+    throw e;
   }
 }
 
@@ -165,9 +177,10 @@ export function standIn(t, name, id, me, places = 1) {
   return { took: false, using: users, ahead: at };
 }
 
-// this machine's note of a command that waits or holds at a keeper: what uses the resource there and how many wait ahead, as the keeper said
+// this machine's note of a command that waits or holds at a keeper: what uses the resource there and how many wait ahead, as the keeper said;
+// each look at the keeper writes it again, so one that finds the lock busy is left to the next
 export function mirror(env, name, id, me, { keeper, using, users, ahead }) {
-  locked(env, (t) => {
+  look(env, (t) => {
     const r = (t[name] ??= { using: [], waiting: [] });
     const old = [...r.using, ...r.waiting].find((e) => e.id === id);
     r.using = r.using.filter((e) => e.id !== id);
@@ -178,11 +191,21 @@ export function mirror(env, name, id, me, { keeper, using, users, ahead }) {
   });
 }
 
+// One look of a command that waits; null when it saw nothing.
+// Every waiting command looks twice a second, so a look only reads, and takes the lock when it has something to write: its place in the line, the resource, or a beat that is due
 export function take(env, name, id, me, watch) {
-  return locked(env, (t) => {
+  const places = placesOf(env, name);
+  const stand = (t) => {
     watch(t, id);
-    return standIn(t, name, id, me, placesOf(env, name));
-  });
+    return standIn(t, name, id, me, places);
+  };
+  const seen = readTable(env);
+  const mine = seen[name]?.waiting.find((e) => e.id === id);
+  if (mine && Math.abs(realMs() - mine.beat) < beatMs(env)) {
+    const r = stand(seen);
+    if (!r.took) return r;
+  }
+  return look(env, stand);
 }
 
 // false once the entry is gone from the table: another looker took the place over
@@ -447,11 +470,11 @@ export async function useMain(rest, { cwd, env }) {
           return signalCode(stopped);
         }
         const r = take(env, name, id, me, watch);
-        if (r.took) {
+        if (r?.took) {
           if (told) say(`minions: waited ${secs((realMs() - started) / 1000)} for ${name}, and runs now`);
           break;
         }
-        if (!told) {
+        if (r && !told) {
           told = true;
           say(waitText(name, r));
         }

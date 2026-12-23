@@ -391,7 +391,7 @@ function damagedOf(file) {
 }
 
 export function withRecordLock(root, fn) {
-  const release = dirLock(localDir(root, 'lock'), { waitMs: 10000, staleMs: 60000, pidCheck: true });
+  const release = dirLock(localDir(root, 'lock'));
   try {
     return fn();
   } finally {
