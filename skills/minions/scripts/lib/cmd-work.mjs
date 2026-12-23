@@ -8,6 +8,7 @@ import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
+import { filedLines } from './backing.mjs';
 import { parseCards, readJsonInput, removeInbox, refuseDropped } from './input.mjs';
 import { notAgreed } from './bring.mjs';
 import { askedTo } from './cmd-board.mjs';
@@ -179,6 +180,7 @@ export function cmdRun(ctx) {
   const catchUp = told ? catchUpOf(ctx, told) : null;
   if (catchUp) ctx.out(`B${told.no} ${catchUpText(ctx, told, catchUp)}`);
   if (r.flakyCard) ctx.out(r.flakyCard);
+  filedLines(ctx, name, r.filing).forEach((l) => ctx.out(l));
   if (run.exit !== 0) {
     ctx.exitCode = 1;
     if (run.tail) ctx.out(run.tail);

@@ -13,7 +13,7 @@ import { runProbe, runProbes, showsFault, unrunText, saidBy, PROBE_TIMEOUT } fro
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
 import { reachProblem, wayOf, batchFindingTexts, commandProblem } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
-import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
+import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard, failedNames } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -26,9 +26,9 @@ import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, k
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
-import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, sameTest } from './backing.mjs';
+import { fileRed, filedLines, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY, changeParts } from './state.mjs';
+import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
@@ -1262,11 +1262,17 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     return out;
   };
   const { known, fixing, target, checks } = landingPlan(ctx.board(), members, repo);
+  // a red on the merge whose check could not be run on the target: nothing says whose it is, so the work waits
+  const noVerdict = (r, t) => {
+    if (t && !notRunOf(t)) return false;
+    out.held ??= { name: r.item.check, run: t ?? r.red.run, text: `${r.red.text}, and ${t ? `on ${target} ${r.item.check} not run, ${notRunWhy(t)} (R${t.no})` : `git could not check out ${target} to run it there`}: nothing says whose the red is` };
+    return true;
+  };
   // the target may have moved since its last run: a merge that fails more than that run is compared with the tip before anyone is charged
   const against = (k, r) => {
     const sorted = sortFailures(ctx, k, r.red.run);
     if (!sorted?.beyond.length || !onTip || sorted.base.commit === tip) return sorted;
-    onTip([r.item]);
+    if (noVerdict(r, onTip([r.item])[0])) return null;
     return ctx.board().knownBase(k) ? sortFailures(ctx, k, r.red.run) : { green: true };
   };
   const settle = (reds) => {
@@ -1279,6 +1285,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
         continue;
       }
       const sorted = against(k ?? f, r);
+      if (out.held) return null;
       if (f) {
         if (sorted?.fixes && !sorted.beyond.length && !sorted.fixed.length) out.left.push({ k: f, base: sorted.base, failing: sorted.mine });
         else fresh.push(r);
@@ -1295,9 +1302,10 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     const back = [];
     fresh.forEach((r, i) => {
       const t = onTarget[i];
-      if (t && t.exit === 0) return back.push(r);
-      out.found.push({ key: r.key, check: r.item.check, run: t ?? null, merged: r.red.run });
-      const extra = t && r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
+      if (noVerdict(r, t)) return;
+      if (t.exit === 0) return back.push(r);
+      out.found.push({ key: r.key, check: r.item.check, run: t });
+      const extra = r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
       if (extra.length) back.push({ ...r, red: { ...r.red, text: `${r.red.text}: ${target} is red too (R${t.no}), but it fails more here than on ${target}: ${failText(extra)}` } });
     });
     return back[0]?.red ?? null;
@@ -1309,7 +1317,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     if (notRunOf(r)) return holdOn(lc, r);
     if (r.exit !== 0) {
       out.red = settle([{ key: `check:${lc}`, item: { check: lc }, red: { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` } }]) ?? undefined;
-      if (out.red) return out;
+      if (out.red || out.held) return out;
     }
   }
   const { looks, mine, twins } = probesPlan(ctx.board(), members, repo, { skipOwn });
@@ -1346,7 +1354,9 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
       const got = checkGroup(ctx, g, { cwd: dir, where, ...of, repo, whole: out.checks });
       if (!got.run) continue;
       if (notRunOf(got.run)) return holdOn(g.check, got.run);
-      const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red');
+      // a defect of the check's own result is let off with the check, when what still fails there is not what it was filed for
+      const letOffCheck = out.left.some((l) => l.k.check === g.check);
+      const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red' && !(letOffCheck && failedNames(v).every((n) => n === g.check)));
       if (red.length) {
         out.red = { kind: 'tests', run: got.run, text: `${red.map(redText).join('; ')} after the merge (R${got.run.no})`, detail: red.map(redText).join('; ') };
         return out;
@@ -2056,6 +2066,8 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   leaveMended(ctx);
+  // a known red let through is the target's own run from now on
+  for (const r of (v.checks ?? []).filter((x) => x.exit !== 0)) lines.push(...filedLines(ctx, r.check, fileRed(ctx, r.id)));
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
   if (repoDir) dropKeptRef(repoDir, ctx.board().loop, `B${batch.no}`);
   dropScopeRefs(ctx.board(), batch, repoDir);
@@ -2298,7 +2310,7 @@ function markersBack(ctx, batch, wt, found, where) {
   };
 }
 
-// runs the reds of a merge again on the target's own tip; a check that cannot run there counts as red there
+// runs the reds of a merge again on the target's own tip; one that cannot run there says nothing of the target
 function checkTip(ctx, batch, wt, tip, merged, items) {
   const co = git(wt, ['checkout', '-q', '-f', '--detach', tip], { allowFail: true });
   if (!co.ok) return items.map(() => null);
@@ -2313,38 +2325,26 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   }
 }
 
-// each check red on the target by itself gets one open defect: the one filed for it before while it is open, else a new one from the red run.
+// each check red on the target by itself is known by the defects its run there filed
 function recordKnown(ctx, batch, v, tip) {
   const lines = [];
   const repo = batch.repo ?? null;
   const target = ctx.board().branchOf(repo);
   for (const f of v.found) {
-    const b = ctx.board();
-    const run = f.run ?? f.merged;
-    const name = f.check;
-    const sorted = f.run ? sortRedTests(b, redTests(b, f.run, { repo }), { repo, check: f.check }) : { named: [], unnamed: [], measured: [] };
-    const tested = fileTestCards(ctx, sorted.named, {
-      repo, check: f.check, target, source: `${f.check} is red on ${target} with no batch merged (R${f.run?.no}, seen while landing B${batch.no})`, from: `R${run.no}`,
-      common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY },
-    });
-    const filed = tested.filter((x) => x.filed).map((x) => x.card);
-    let card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? null;
-    if (!card && !checkCardNeeded(sorted)) card = tested.find((x) => x.test.outcome === 'failed').card;
-    if (!card) {
-      const [res] = fileCards(ctx, [{
-        title: `${target} is red by itself: ${f.check} fails on ${short(tip)}`,
-        why: [`the landing check ${f.check} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
-          ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed, sorted.measured)] : [])].join('; '),
-        criteria: [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([]), after: [], caused_by: [],
-        from: [`R${run.no}`, ...backingCards(sorted.measured).map((c) => String(c.no))], repo, top: true, done: false, priority: FIX_PRIORITY,
-      }], { silent: true, titleLine: true });
-      card = res.card;
-      filed.unshift(res.card);
-    }
-    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `${name} red on ${target} at ${short(tip)} by itself`, run: run.id, card: card.id, check: f.check ?? undefined, commit: tip }]);
-    const held = tested.filter((x) => !x.filed && x.card.id !== card.id).map((x) => x.card.no);
-    const said = [filed.length ? `filed ${filed.map((c) => cardLine(ctx, ctx.board().cards.get(c.id))).join(' · ')}` : null, !filed.some((c) => c.id === card.id) ? `card ${card.no} fixes it already` : null, held.length ? `cards ${held.join(' ')} hold tests of it already` : null].filter(Boolean).join('; ');
-    lines.push(`B${batch.no} not charged for ${name}: it is red on ${target} by itself too (${f.run ? `R${f.run.no}` : 'it could not run there'}); ${said}; it holds no landing until it is green on ${target} again`);
+    const { run, check } = f;
+    const { done, none } = run.filing ?? { done: [], none: [] };
+    const filed = done.filter((x) => x.filed).map((x) => x.card);
+    const card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? done[0]?.card ?? null;
+    if (card) ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `${check} red on ${target} at ${short(tip)} by itself`, run: run.id, card: card.id, check, commit: tip }]);
+    const held = done.filter((x) => !x.filed && x.card.id !== card?.id).map((x) => x.card.no);
+    const said = [
+      filed.length ? `filed ${filed.map((c) => cardLine(ctx, ctx.board().cards.get(c.id))).join(' · ')}` : null,
+      card && !filed.some((c) => c.id === card.id) ? `card ${card.no} fixes it already` : null,
+      held.length ? `cards ${held.join(' ')} hold results of it already` : null,
+      none.length ? `${unfiledText(none, check)}: ${nameCheckCmd(ctx, check)}` : null,
+      card ? `it holds no landing until it is green on ${target} again` : null,
+    ].filter(Boolean).join('; ');
+    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (R${run.no}); ${said}`);
   }
   return lines;
 }

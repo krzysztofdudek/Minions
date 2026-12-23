@@ -449,6 +449,20 @@ test("release with --repo writes the version into that repository's CHANGELOG.md
   assert.doesNotMatch(text, /The other page opens/);
 }));
 
+test('release refuses a date that is not in the form yyyy-mm-dd and records nothing', withEnv({}, (e) => {
+  board(e);
+  const top = add(e, 'the shop', '--kind', 'requirement');
+  built(e, top, 'A total adds up to the cent');
+  for (const date of ['7 December 2026', '2026/12/07', '07-12-2026', '2026-12-7']) {
+    let r;
+    const wrote = e.wrote(() => (r = e.run(['release', '0.3.0', '--date', date, '--write', '--words', 'yes, release it'])));
+    assert.equal(r.code, 2, date);
+    assert.match(r.err, /--date is yyyy-mm-dd/, date);
+    assert.equal(wrote, false, date);
+  }
+  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
+}));
+
 test("several release-note lines for a card are refused as one is, with nothing recorded: quoted or split words of a command, a list in a report and a list in a verdict", withEnv({}, (e) => {
   board(e);
   e.ok(['set', 'review.standard', 'before', '--words', 'review all']);

@@ -57,6 +57,7 @@ function same(e, label) {
 
 test('With nothing but the present state, the tool tells how many tries and rounds a batch used since its last takeover, why it came back, and that a known red check is not charged to it.', withEnv({}, (e) => {
   e.board('g', ['--check', `fast=${script(e, 'suite.mjs', CHECK)}`]);
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   const first = e.card('a menu');
   const second = e.card('a footer');
   const report = (label, wt) => e.run(['report', label, '--done', 'all'], { cwd: wt }).all;

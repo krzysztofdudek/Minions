@@ -85,7 +85,7 @@ export function textBrought(card, leaves) {
   }
   const join = (key, by) => [...new Set(use.map((x) => x.text[key]).filter(Boolean))].join(by) || null;
   return {
-    title: card.kind !== 'defect' ? names : test ? `${names}: the test "${test}" ${card.redTest.gone ? 'is gone' : 'fails'}` : `${names}: broken`,
+    title: card.kind !== 'defect' ? names : test ? `${names}: ${test === card.redTest.check ? `the check ${test}` : `the test "${test}"`} ${card.redTest.gone ? 'is gone' : 'fails'}` : `${names}: broken`,
     why: null, plain: join('plain', ' '), criteria: each.map((x) => x.c), doc: join('doc', '\n\n'),
     whence: each.map((x) => x.from),
   };

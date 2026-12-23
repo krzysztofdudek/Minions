@@ -54,6 +54,7 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 | `tests/programs/` | tests that need a second process | `tests-ask-the-tool` |
 | `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait`, `port-has-two-sides`, `invented-only` |
 | `tests/sim/<area>/` | the simulated sides; they use no flat module of the tool and no test helper | `nothing-from-outside`, `timers-in-one-place`, `invented-only` |
+| `tests/data/` | examples made outside the tool, as JSON, which tests hold it to | |
 | `tests/*.test.mjs` | files not moved yet | `tests-never-wait` |
 | `tests/*.mjs` | what several test files share | `tests-never-wait` |
 
@@ -135,6 +136,12 @@ The second port is the place where the machines of a shared board meet, `lib/rec
 - `lib/record/use-cases/shared-act.mjs` is one act on a shared board: it brings what is new, makes the write on the newest tip there, hands it over, and moves the board's own tip only after it was taken. When another machine was first it starts again from the newest state. An act whose answer never came is neither made nor refused until a later look finds its id in the line or makes it. Waiting writes go out together with an act, and another command can send them again without it, so an act is proven by its own ids alone. A no of the host is believed only when it stands after two pauses, since the host also says no while another push holds the branch. While the place is away, an act that must happen once is refused, and any other waits on this machine for the next act or look. A waiting write is then done again on the newest state, and one that no longer fits is put aside. A line that was moved back or written anew stops every act, and one that was deleted is made again from the newest tip this machine has seen there, with a word about it.
 - The contract runs the real side on a bare repository in a folder. A lost and a slow answer are played there by the kit; `tests/programs/shared-record-acts.test.mjs` has a host that really breaks off or hangs.
 
+The third port is the cryptography of a signature, `lib/signature/ports/crypto.mjs`: a sum, what a public key is, and whether a signature is one of that key. No command uses it yet.
+
+- What is signed, its canonical JSON, the order of the checks and the digits of a first key are the domain of that area (3.5), which is handed the port.
+- Its real side is Node's own `crypto`. The simulated side works the same out in memory from the definitions, so it is a second opinion on every example and not a stand-in that says yes.
+- `tests/data/Signed examples.json` holds the checker, with both sides. The file belongs to Front Desk, the program that signs, and lies here whole and unchanged.
+
 A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves. Whether the owner's words still let a gap out is tested with `tests/orders.mjs`: each act is done once by its command, and what it wrote is laid in every order of two and of three acts, and in longer orders drawn with a fixed seed, against a plain statement of the rule in the test; a handful of orders are done by the commands themselves.
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
@@ -144,7 +151,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - `init`, bulk `add`, acceptance by each rule of 6.2 and under each intake; `add --done` files a register entry.
 - Owner-only changes are refused without `--words` and recorded with them.
 - `dispatch` creates the branch (with the loop id), the worktree and the root pointer; a call from the worktree finds the record with no `--root`; two records in one repository do not collide in branches, worktrees or the landing lock.
-- `run` records commit, exit, tail and log; a dirty tree is flagged; a detached run is finished by a later command; an exclusive check waits for the lock; red then green with `retries` is flaky and files one card.
+- `run` records commit, exit, tail and log; a dirty tree is flagged; a detached run is finished by a later command; an exclusive check waits for the lock; red then green with `retries` is flaky and files one defect for each result that changed.
 - `report` auto-lands: a merge commit with the worker's landing message, else git's own, and no trailer, label, loop or card number on the target, landing check recorded, worktree and branch gone, cards done.
 - After a batch lands into a test repository, no branch, tag or commit message a normal push sends names Minions, a board label, the loop or a card number; with `land.join` `squash` and `ff`, and with a `branches` pattern, the same; an interrupted landing is found from `batch.landing`.
 - A red landing check resets the target to `pre` and sends the batch back; a conflict aborts the merge and names the files; a half-made landing is finished or undone by the next command.

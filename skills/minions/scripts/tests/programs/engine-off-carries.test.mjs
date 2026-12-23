@@ -174,6 +174,7 @@ test('engine off: a pass says by its exit whether a later one may find more to d
 
 test('engine off: the CI is read by one process at a time, and one whose board is older than the last answer reads the record again', withEnv({}, async (e) => {
   const { ci } = board(e);
+  e.ok(['set', 'checks.full.ci', 'false', '--words', 'no check reads the CI']);
   landByHand(e, 'make one');
   const one = tip(e);
   e.run(['_engine', '--carry'], { env: ci.env });

@@ -2,6 +2,7 @@
 //
 //   work/1322.json              an open batch with everything it needs to go on: its fields, "its reviews" and "its agents"
 //   work/V7.json, work/A3.json  what is still at work with no open batch: a review that was not given or whose finding still stands somewhere, an agent that runs
+//   work/R9.json                a run that still speaks: how a check stands on the target is read from it with its tests
 //   log/2026-12-20/R12.json     what is only history, a file for each run, review, agent, call of a lead and ended batch, under the day it became that
 //   log/2026-12-20/B1322 report 1.json, V7 verdict.json    of a batch or a review: the texts that nothing it still has to do asks for
 //
@@ -22,7 +23,7 @@ const FIELDS = {
   reviews: ['kind', 'batch', 'repo', 'from', 'to', 'paths', 'folder', 'area', 'reviewer', 'model', 'worktree', 'borrowed', 'round', 'passed', 'merged', 'verdict', 'covered', 'looks', 'code', 'opener', 'taken', 'flags', 'machine', 'finding', 'why'],
   runs: [
     'check', 'cmd', 'repo', 'where', 'batch', 'group', 'review', 'probe', 'commit', 'depth', 'lacks', 'dirty', 'state', 'exit', 'secs', 'tail', 'not_covered', 'pid', 'expect', 'flaky', 'refused', 'detached', 'endCommit',
-    'firstNo', 'log', 'failing', 'machine', 'configured', 'asked', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
+    'firstNo', 'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
   ],
   agents: ['role', 'ref', 'runner', 'model', 'pid', 'attempt', 'state', 'exit', 'secs', 'usage', 'key', 'machine', 'seen', 'checkout', 'limit', 'gap', 'endAt', 'endN', 'thread', 'resumes', 'resumedN', 'told', 'gone'],
   leads: ['situation', 'ref', 'entry', 'key', 'cards', 'sentences', 'state', 'note', 'outcome', 'closedAt', 'closedN'],
@@ -70,6 +71,19 @@ export function placesOf(board) {
   for (const batch of board.batches.values()) if (isOpen(batch)) for (const x of batch.tally.mends) if (!x.end) ask(x.key);
   for (const list of board.cardFindings.values()) for (const x of list) if (!board.endedFindings.has(x.key)) ask(x.key);
 
+  // The last verdict of each check on the target and the one before it, each with the last before it that lists tests: what is red there now, and what the next
+  // run is compared with. And the red run an open defect was filed from, which says since when the check is known red.
+  const speaks = new Set();
+  const asks = new Map([...board.lasts.results.values()].flat().filter((r) => !r.probe).map(({ check, repo }) => [JSON.stringify([check, repo]), [check, repo ?? null]]));
+  for (const [check, repo] of asks.values()) {
+    const now = board.verdictOnTarget(check, repo);
+    if (!now) continue;
+    const all = board.verdictsOf(check, repo);
+    const older = all.filter((r) => r.n < now.n);
+    for (const run of [now, ...[all, older].flatMap((list) => [list[0], list.find((r) => r.tests?.length)])]) if (run) speaks.add(run.id);
+  }
+  for (const card of board.cards.values()) if (card.redTest && card.from && !card.landed && !card.done && card.mark !== 'dropped') speaks.add(card.from);
+
   const batchOf = {
     batches: (x) => x,
     runs: () => null,
@@ -79,7 +93,7 @@ export function placesOf(board) {
   };
   const atWork = {
     batches: () => false,
-    runs: () => false,
+    runs: (x) => x.state === 'done' && speaks.has(x.id),
     reviews: (x) => !x.verdict || asked.has(x.id),
     agents: (x) => x.state === 'running',
     leads: (x) => x.state === 'open',
