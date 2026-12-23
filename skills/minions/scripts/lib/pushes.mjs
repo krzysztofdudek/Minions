@@ -395,12 +395,12 @@ function runDefect(ctx, repo, push, failed, tests) {
   const holdsJobs = (c) => jobs.filter((j) => jobNamed.get(c.id)?.has(jobKey(j)));
   const jobOpen = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
   const jobHolders = jobOpen.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
-  // a test is a result of its own: the defect of its job, filed about something else, does not take it
-  if (!tests.length && jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
+  // a test is a result of its own: the defect of its job takes it only when that defect is about the test
+  if (jobs.length && tests.every((t) => jobHolders.some((c) => testsOf(c).includes(t))) && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
     const [card] = jobHolders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on jobs this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
-    return { card, again: true, about: [], aboutJobs: [], why: jobs.map((j) => holds(j, jobHolders.find((c) => holdsJobs(c).includes(j)))) };
+    return { card, again: true, about: [], aboutJobs: [], why: tests.length ? tests.map((t) => holds(t, jobHolders.find((c) => testsOf(c).includes(t)))) : jobs.map((j) => holds(j, jobHolders.find((c) => holdsJobs(c).includes(j)))) };
   }
   const what = cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120);
   const same = open.find((c) => c.title === `CI fails on ${push.branch}: ${what}`);
