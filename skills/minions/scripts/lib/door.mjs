@@ -32,6 +32,14 @@ export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
 // A board changes a product when its product setting names one; nothing else decides it, the state of its tracing neither.
 export const holdsMatters = (b) => !b.product;
 
+// the criteria a card names, of a call being filed or of a card on the board
+export const criteriaNamed = (brings) => (brings ?? []).flatMap((x) => (x.points ? x.points.map((p) => p.n).filter((n) => n != null) : x.criteria).map((n) => `${x.ref}.${n}`));
+
+export const criterionNo = (b, key) => {
+  const dot = key.lastIndexOf('.');
+  return `${b.cards.get(key.slice(0, dot)).no}${key.slice(dot)}`;
+};
+
 // asked by the record when a card is filed and once more when it is taken in, and kept on it: no later edit of the card changes whose it is
 export function thingOf(b, card) {
   if (card.accepted) {
