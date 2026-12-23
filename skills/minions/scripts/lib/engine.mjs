@@ -94,8 +94,7 @@ export function roundsUsed(b, batch) {
   if (b.roundsSpent(batch) < b.config.get('rounds')) return false;
   if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch) && !b.afterPass(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
-  const v = b.lastVerdict(batch);
-  return !!v && v.verdict.findings.some((f) => f.confirmed && !f.probe);
+  return b.describedFindings(batch).length > 0;
 }
 
 export function workerTries(b, batch) {
@@ -105,7 +104,7 @@ export function workerTries(b, batch) {
 // a batch no worker is started on again until the lead decides about it; one handed out by hand that went stale is the lead's to give to the engine
 export function escalates(b, batch) {
   if (!batch || !b.openBatches().some((x) => x.id === batch.id)) return false;
-  return roundsUsed(b, batch) || (batch.state !== 'reported' && (workerTries(b, batch) >= b.config.get('attempts') || staleByHand(b, batch)));
+  return roundsUsed(b, batch) || b.disputes(batch).length > 0 || (batch.state !== 'reported' && (workerTries(b, batch) >= b.config.get('attempts') || staleByHand(b, batch)));
 }
 
 export function staleByHand(b, batch) {
@@ -591,7 +590,7 @@ export class Tick {
       if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch)) continue;
-      if (batch.state === 'back' && b.markersWaiting(batch)) continue;
+      if (batch.state === 'back' && (b.markersWaiting(batch) || b.disputes(batch).length)) continue;
       // the engine starts no worker of its own on a batch handed out by hand, nor on one that used its rounds or its tries: the lead decides, sent it by the watch
       if (handHolder(b, batch) || (batch.state === 'back' && roundsUsed(b, batch)) || workerTries(b, batch) >= attempts) continue;
       yield;

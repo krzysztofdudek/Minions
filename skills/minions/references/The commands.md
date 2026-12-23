@@ -627,6 +627,19 @@ His words (`--words "<his exact words>"`). Puts off an item that waits on him (a
 - `--back`: brings the item back at once.
 - It is refused for an item that waits on him with nothing, and for a condition that waits for the item's own card (such as `later 12 --until 12`).
 
+#### `finding`
+
+Console. Ends a confirmed finding that is itself wrong, or wanted no more, so that it holds no work any longer: on every batch it stands on and on its card. The command that showed it is retired when it was filed for this finding alone. The end stays on the finding with who and why (`show V<n>`). A finding that has ended already is refused. When you are not sure, open a review of it instead: `review <B> --finding <V>.<n>`.
+
+```
+minions finding <V>.<n> --end --note "<why>" [--words "<his exact words>"]
+```
+
+- `<V>.<n>`: the review and the place of the finding in its verdict, as the answer that sent the batch back names it (`V12.1`).
+- `--end`: ends it.
+- `--note "<why>"`: one line, kept on the finding, and said in the answer of the landing, in `show` of the batch and the card, and on the list he reads at the release.
+- `--words "<his exact words>"`: needed when the finding says the work breaks his own words: a boundary or a rule of his, or a criterion he agreed. Without them it is refused there.
+
 #### `drift`
 
 Console. Settles a drift entry of a review's verdict: work that went beyond what was asked. It ends in one of the four ways below, and none of them leaves the work as it is on the lead's own say. No agent is raised for it: the watch sends it to the lead's thread as `decide`, with this command and a question in the reviewer's words for when it is his. A refusal records nothing.
@@ -880,11 +893,11 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate. 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`) and `exhibits` (files to attach). A `notes` field is not read, and the report says so. A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `disputes` (confirmed findings that are themselves wrong, each with why), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`) and `exhibits` (files to attach). A `notes` field is not read, and the report says so. A refused report records nothing.
 
 #### `land`
 
-Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs the landing checks and probes there, and moves the target only when all are green. A conflict or a red check sends the batch back to its worker; conflict markers send it back and hold it for the console (`takeover`, or his `fine`). With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
+Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs there the landing checks, the probes of its cards and the named results that showed the findings it was sent back for, and moves the target only when all are green. A conflict or a red check sends the batch back to its worker; conflict markers send it back and hold it for the console (`takeover`, or his `fine`). With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
 
 `minions land <B> [--commit <commit>]`
 `minions land --here <cards> [--since <commit>]`
@@ -1020,16 +1033,19 @@ Console. With the engine on, the engine opens reviews, debt reviews included, an
 
 ```
 minions review <B> [--reviewer <name>] [--model "<text>"]
+minions review <B> --finding <V>.<n> [--why "<what may be wrong with it>"] [--reviewer <name>] [--model "<text>"]
 minions review --debt [--area <a>] [--repo <name>]
 ```
 
 - `<B>`: reviews that batch before it lands. A second review of the same batch judges only what came after the previous one.
+- `--finding <V>.<n>`: reviews that one confirmed finding, and whether it holds itself, in whatever state the batch is, also while what shows it still fails. It spends no round and says nothing of the rest of the work. The verdict is `wrong`, `mended` or `stands`, with why; the first two end the finding.
+- `--why "<what may be wrong with it>"`: with `--finding`, what the reviewer is to look at. Not needed when the worker's last report says it under `disputes`.
 - `--reviewer <name>`: the reviewer's name. Default `r<no>`.
 - `--model "<text>"`: the model to record for the reviewer.
 - `--debt`: reviews the debt: the batches that landed since the last debt review and still need one, and cards outside them that wait for a look. It can open for the cards alone. With the engine on and a reviewer runner set, the engine starts the reviewer and no prompt is printed; while no hub drives the engine, the command says so and names `hub`.
 - `--area <a>`, `--repo <name>`: with `--debt`, narrow it to one area or one repository.
 
-A review that did not approve spends a round. The rounds are counted since the batch's last takeover. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval or a pass on probes (a batch that landed because every confirmed finding had a probe and all passed) spends none.
+A review that did not approve spends a round. The rounds are counted since the batch's last takeover. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval, or after what showed each finding has passed, spends none, whatever it says. A merge of the target with no conflict resolved by hand is no new commit: the batch needs no review for it.
 
 #### `verdict`
 
@@ -1046,9 +1062,9 @@ The JSON, which the reviewer's brief describes in full: `findings` (each with it
 
 The outcomes:
 
-- `changes`: a batch review with at least one confirmed finding. A finding sends the batch back only for an unmet criterion of a card in the batch or of an agreed requirement the batch stands under, a test the change broke, or a boundary of the owner; a blocking finding that names anything else is refused with nothing recorded, and given `"blocks": false` it waits in Ideas as the reviewer's remark (it comes `from` the review, which the selector `from:review` selects). The batch goes back to its worker, the commands attach to the card in `about` as its probes, and the worker's brief lists the findings with the result or the command that shows each. When every confirmed finding had a probe and every probe passes after the next report, the batch needs no further review. A confirmed finding with no command on the card, one shown by a named result included, needs a delta round: a review that reads only what changed since and the open findings.
+- `changes`: a batch review with at least one confirmed finding. A finding sends the batch back only for an unmet criterion of a card in the batch or of an agreed requirement the batch stands under, a test the change broke, or a boundary of the owner; a blocking finding that names anything else is refused with nothing recorded, and given `"blocks": false` it waits in Ideas as the reviewer's remark (it comes `from` the review, which the selector `from:review` selects). The batch goes back to its worker, the commands attach to the card in `about` as its probes, and the worker's brief lists the findings with the result or the command that shows each. When every confirmed finding has a result or a command that shows it and all of them pass at a later report, the batch needs no further review. One that still fails sends the batch back; one that did not run has not passed either, the answer says so, and nothing lands on it. A finding belongs to the work on the branch: leaving its card out of the report, putting it away or giving it to another batch does not end it, and neither does taking its commits back: what shows it is run on every new tip, and it holds the batch while it fails there. One the target fails too goes to the list of findings, once. A review of the finding or `finding --end` ends one that is itself wrong. The card takes it along to its next batch. A confirmed finding that is only described always needs a delta round: a review that reads only what changed since and the open findings.
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
-- `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
+- `findings`: a debt review, or a review whose batch landed before the verdict came: that batch stays landed and counts as looked at, and its confirmed findings are filed the same way. Nothing goes back, and the covered batches leave the debt.
 
 Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card, and that card is a finding: it waits in Ideas, with no release or engine tag, on the list the owner reads at the release (`list findings`), a confirmed blocker of a debt review included, which holds there the release of the card it is about or breaks, and with neither named, of every card its review covered. It is a defect, or a task when it is `beyond` or `argues`, also when it names the kind `requirement`: an agent files no requirement. Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
 

@@ -276,7 +276,7 @@ export class Holders {
     const { b, ctx } = this;
     const on = this.agent(r.id);
     if (on) return on;
-    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt') };
+    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt') };
     const text = `the verdict of ${b.label(r)}`;
     const shut = r.batch ? b.shut(b.cardsOf(b.batches.get(r.batch)?.active ?? [])) : null;
     if (shut && engineStarts(b, r) && !reviewStalled(b, r)) return held(shutText(shut, { whose: "its cards'" }));

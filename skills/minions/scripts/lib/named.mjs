@@ -24,14 +24,21 @@ export function namedGroups(b, cards) {
 // through the check's command for chosen tests; a check without one runs nothing, and the criteria wait for its next whole run, as one measured over a whole scope always does.
 // A group that names the check itself needs the whole check, as does a caller that cannot wait (always).
 export function checkGroup(ctx, g, { cwd, where, batch, group, review, repo, whole = [], always = false }) {
-  const b = ctx.board();
-  const found = whole.map((r) => b.runs.get(r.id) ?? r).filter((r) => b.outcomeRun(r, g.check) && !r.asked && coversNames(r, g.names)).pop();
+  const { found, how } = groupPlan(ctx.board(), g, whole, always);
   if (found) return { run: found, started: false };
+  if (!how) return { run: null, started: false, noSelection: true };
+  const r = runCommand(ctx, { check: g.check, ...how, cwd, where, batch, group, review, repo: repo ?? null });
+  return { run: ctx.board().runs.get(r.id) ?? r, started: true };
+}
+
+// the board is read in a call of its own, so no frame holds it while the check runs
+function groupPlan(b, g, whole, always) {
+  const found = whole.map((r) => b.runs.get(r.id) ?? r).filter((r) => b.outcomeRun(r, g.check) && !r.asked && coversNames(r, g.names)).pop();
+  if (found) return { found };
   const chk = b.config.check(g.check);
   const entire = !!chk && (namesCheck(g.check, g.names) || (always && !chk.only));
-  if (!entire && (!chk?.only || !g.names.length)) return { run: null, started: false, noSelection: true };
-  const r = runCommand(ctx, { check: g.check, cmd: entire ? chk.cmd : chk.only, only: entire ? undefined : g.names, cwd, where, batch, group, review, repo: repo ?? null, timeout: chk.timeout ?? 1800, exclusive: chk.exclusive, retries: chk.retries ?? 0 });
-  return { run: ctx.board().runs.get(r.id) ?? r, started: true };
+  if (!entire && (!chk?.only || !g.names.length)) return {};
+  return { how: { cmd: entire ? chk.cmd : chk.only, only: entire ? undefined : g.names, timeout: chk.timeout ?? 1800, exclusive: chk.exclusive, retries: chk.retries ?? 0 } };
 }
 
 // how each criterion of the group stands in the run that checked it

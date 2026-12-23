@@ -63,6 +63,7 @@ import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter } from 
 import { MATTER_PLACE } from './homes.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
+import { endText, endedLine } from './reviews.mjs';
 import { shownText } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
@@ -548,11 +549,30 @@ export function requirementLines(ctx, c) {
   return out;
 }
 
-// what sent the batch of a card back with a named result, until a later review says otherwise; a finding shown by a command stands on the card as that command
+// where a confirmed finding stands, as findingState reads it
+function findingHome(b, key, f) {
+  const x = b.findingState(key, f);
+  const on = x.batches?.map((y) => b.label(y));
+  const text = x.end ? endText(b, x.end) : `stands ${on ? `on ${on.join(' and ')}` : `with card ${x.card?.no}`}`;
+  return { line: `  ${b.findingLabel(key)} ${text}`, json: { finding: b.findingLabel(key), title: f.title, state: x.state, card: x.card?.no, by: x.end?.by, why: x.end?.why, batches: on } };
+}
+
+const confirmedOf = (b, v) => (v.verdict?.findings ?? []).flatMap((f, i) => (f.confirmed && !f.card ? [{ f, ...findingHome(b, `${v.id}:${i}`, f) }] : []));
+
+const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
+
+// the confirmed findings that stand on a card: those its batch still has to mend, or, once it went back, those the batch that takes it next starts with
 function sentBackLines(b, card) {
-  const v = b.inOpenBatch(card) ? b.lastVerdict(b.batchOf(card)) : null;
-  if (v?.verdict.verdict !== 'changes') return [];
-  return v.verdict.findings.filter((f) => f.confirmed && f.about === card.id && f.shown).map((f) => `sent back by V${v.no}: ${f.title}: ${shownText(f.shown)} fails (${b.label(f.shown.run)})`);
+  if (b.inOpenBatch(card)) return b.standingFindings(b.batchOf(card)).filter((x) => x.finding.about === card.id).map((x) => `sent back by V${x.no}: ${x.finding.title}: ${showsText(b, x.finding)}`);
+  if (b.isDone(card) || card.landed) return [];
+  return b.findingsOn(card.id).map((x) => `stands from V${x.no}, and the batch that takes the card next starts with it: ${x.finding.title}: ${showsText(b, x.finding)}`);
+}
+
+// a finding about no card, or about one that went back while its work stays on the branch, is the batch's own to mend
+function batchFindings(b, batch) {
+  if (!b.isOpenBatch(batch)) return [];
+  return b.standingFindings(batch).filter((x) => !batch.active.includes(x.finding.about))
+    .map((x) => `stands from V${x.no}${x.finding.about ? `, about card ${b.cards.get(x.finding.about)?.no}, which is not in the batch any more` : ''}: ${x.finding.title}: ${showsText(b, x.finding)}`);
 }
 
 function evidence(ctx, card) {
@@ -842,7 +862,7 @@ export function cmdShow(ctx) {
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
-      out.push(...sentBackLines(b, c));
+      out.push(...sentBackLines(b, c), ...b.endedOf(({ finding }) => finding.about === c.id).map((y) => `finding ${endedLine(b, y)}`));
       if (c.proof) out.push(`proof: ${c.proof}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
       if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
@@ -879,6 +899,7 @@ export function cmdShow(ctx) {
           out.push(cutTail(r.tail, 1200));
         }
       }
+      out.push(...batchFindings(b, x), ...b.endedOf(({ key }) => x.tally.mends.some((y) => y.key === key)).map((y) => `finding ${endedLine(b, y)}`));
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.branchOf(x.repo ?? null)} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
@@ -931,7 +952,8 @@ export function cmdShow(ctx) {
     }
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
-      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
+      if (ent.finding) out.push(`of finding ${b.findingLabel(ent.finding)}, because: ${ent.why}`, ...(ent.verdict ? [`${ent.verdict.says}: ${ent.verdict.because}`] : []));
+      (ent.verdict?.findings ?? []).forEach((f) => out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run ?? f.shown.cmdRun)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`, ...confirmedOf(b, ent).filter((x) => x.f === f).map((x) => x.line)));
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
@@ -946,7 +968,7 @@ export function cmdShow(ctx) {
         if (log.file) out.push('log:', readText(log.file).replace(/\n$/, ''));
         else out.push(logLine(log));
       }
-      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
+      json = { ...json, kind: ent.kind, verdict: ent.verdict, confirmed: confirmedOf(b, ent).map((x) => x.json), drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
       break;
     }
     case 'decision':
@@ -1231,9 +1253,11 @@ export function cmdList(ctx) {
   } else {
     throw new Refusal(`list takes cards, findings, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
   }
-  if (ctx.json) return { [what]: rows.map((r) => r.json) };
+  const ended = what === 'findings' ? b.endedUnasked() : [];
+  if (ctx.json) return { [what]: rows.map((r) => r.json), ...(what === 'findings' ? { ended: ended.map((x) => ({ finding: b.findingLabel(x.key), title: x.finding.title, plain: x.finding.plain, by: x.end.by, why: x.end.why, at: x.end.at })) } : {}) };
   if (!rows.length) ctx.out(`no ${what}`);
   rows.forEach((r) => ctx.out(r.line));
+  for (const x of ended) ctx.out(`ended without his words, not waiting: ${endedLine(b, x)}${x.finding.plain ? ` · ${x.finding.plain}` : ''}`);
 }
 
 export function cmdProbes(ctx) {

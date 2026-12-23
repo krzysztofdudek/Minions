@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { endedLine, listStranded } from './reviews.mjs';
 import path from 'node:path';
 import { commonDir, topLevel } from './git.mjs';
 import { runProbe } from './probes.mjs';
@@ -219,8 +220,9 @@ export function cmdRelease(ctx) {
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => b.sameRepo(c.repo, repo));
+  const ended = b.endedUnasked();
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
+  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), ended: ended.map((x) => b.findingLabel(x.key)), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
@@ -232,6 +234,7 @@ export function cmdRelease(ctx) {
   const closing = write ? waits.filter((w) => b.liveProbes(w.card).length === w.probes.length && w.probes.every((p) => ran.some((x) => x.probe.id === p.id && passed(x)))) : [];
   if (closing.length) {
     ctx.append([{ do: 'card.done', cards: closing.map((w) => w.card.id), note: `the release wrote ${CHANGELOG} and its check passed on it` }]);
+    listStranded(ctx, closing.flatMap((w) => b.findingsOn(w.card.id)), 'its card was closed with no batch');
     for (const w of closing) for (const probe of w.probes) runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id });
   }
   if (ctx.json) return { ...json, description: descriptionJson(described), written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
@@ -245,6 +248,7 @@ export function cmdRelease(ctx) {
   for (const line of endedRuleLines(ctx, ctx.board(), ending)) ctx.out(line);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
   for (const line of findingLines(ctx, findings)) ctx.out(line);
+  for (const x of ended) ctx.out(`ended without his words, for him to read: ${endedLine(b, x)}`);
   for (const line of descriptionLines(ctx, described, { write })) ctx.out(line);
   const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${ctx.board().otherRepo(repo) ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
