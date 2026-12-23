@@ -298,7 +298,7 @@ export class Tick {
     // the landing that runs finishes a half-made one itself
     if (this.lander?.busy || this.sweeper?.busy) return;
     const b = this.b;
-    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+    const repos = repoKeys(b);
     for (const repo of repos) {
       const dir = ctx.repoDir(repo, { quiet: true });
       if (!dir || !b.target || !commonDir(dir)) continue;
@@ -371,7 +371,7 @@ export class Tick {
       }
       if (!auto) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
-      const repo = batch.repo ?? '';
+      const repo = this.b.repoKey(batch.repo);
       if (!repos.has(repo)) repos.set(repo, []);
       repos.get(repo).push(batch);
     }
@@ -638,7 +638,7 @@ export class Tick {
     for (const repo of b.debtRepos()) {
       if (this.away(repo)) continue;
       yield;
-      const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
+      const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo));
       if (open) {
         this.reviewer(open);
         continue;
@@ -1206,7 +1206,7 @@ export function elsewhereText(machine) {
 }
 
 function repoKeys(b) {
-  return new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+  return b.reposOf([...b.batches.values()].map((x) => x.repo ?? null));
 }
 
 function repoOfRef(b, ref) {

@@ -5,7 +5,7 @@ import { withEnv } from '../board.mjs';
 const TAX = 'The rate is 23%.\n';
 const NEW_TAX = 'The rate is 8%.\n';
 
-test('who built a card cut from a requirement does not give the look that proves the requirement', withEnv({ git: false }, (e) => {
+test('who built a card cut from a requirement does not give the look that proves the requirement', withEnv({}, (e) => {
   e.board('g');
   const req = e.leaf('invoices show the tax', '[see] an invoice shows the tax', ['--words', 'agreed']);
   const card = Number(e.ok(['add', '--under', `${req}.1`, '--words', 'w']).match(/^(\d+) /m)[1]);
@@ -18,7 +18,7 @@ test('who built a card cut from a requirement does not give the look that proves
   assert.equal(e.thing(req).column, 'delivered');
 }));
 
-test('an [owner] criterion of a requirement is proven only by a tick given after the last agreement', withEnv({ git: false }, (e) => {
+test('an [owner] criterion of a requirement is proven only by a tick given after the last agreement', withEnv({}, (e) => {
   e.board('g');
   const req = e.leaf('invoices show the tax', ['[see] an invoice shows the tax', '[owner] the accountant approves the layout'], ['--doc', '-', '--words', 'agreed'], { input: TAX });
   e.ok(['tick', String(req), '2', '--words', 'the accountant approved the 23% layout']);
@@ -35,7 +35,7 @@ test('an [owner] criterion of a requirement is proven only by a tick given after
   assert.match(e.ok(['show', String(req)]), /^ {2}2\. said: \[owner\] the accountant approves the layout: ticked by the owner$/m);
 }));
 
-test('the owner returns a delivered requirement: his ticks on it are taken back, and its proof is given again', withEnv({ git: false }, (e) => {
+test('the owner returns a delivered requirement: his ticks on it are taken back, and its proof is given again', withEnv({}, (e) => {
   e.board('g');
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--c', '[owner] the layout pleases him', '--words', 'agreed']);
   e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);

@@ -76,7 +76,6 @@ const STATES = {
       e.ok(['dispatch', add(e, 'first', '--c', '[run] it works')]);
       return add(e, 'one', '--c', '[run] it works');
     }, /^its place in the queue/, /^its place in the queue/],
-    'no criterion': [(e) => String(e.matter('one', ['--tag', 'feature:work'])), /^the session that leads the board, which writes what done means for it$/, /^the session that leads the board/],
     'a question to the owner': [(e) => {
       const no = add(e, 'one', '--c', '[run] it works');
       e.ok(['ask', 'Blue or red?', '--context', 'The button needs a colour.', '--option', 'blue => it is blue', '--option', 'red => it is red', '--recommend', '1', '--because', 'it is calmer', '--blocks', no]);
@@ -128,6 +127,12 @@ const STATES = {
       e.ok(['done', no, '--note', 'made by hand', '--by', 'w7']);
       return no;
     }, /^the owner, whose tick it waits for$/, /^the owner/],
+    'no criterion': [(e) => {
+      const no = String(e.matter('one', ['--tag', 'feature:work']));
+      const place = wtOf(e.ok(['dispatch', no]));
+      e.ok(['report', 'B1', '-'], { cwd: place, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: 'made', doc: '# One' } } }) });
+      return no;
+    }, /^the session that leads the board, which reads its report and closes it$/, /^the session that leads the board/],
     'a look a review brings': [(e) => {
       const no = add(e, 'one', '--c', '[see] reads well');
       e.ok(['done', no, '--note', 'made by hand', '--by', 'w7']);

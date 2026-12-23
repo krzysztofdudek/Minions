@@ -290,20 +290,32 @@ export class Config {
   gates() {
     return this.checks().map((c) => ({ name: c.name, when: this.gateWhen(c.name) }));
   }
+  get product() {
+    return this.raw.product?.value ?? null;
+  }
+  // a setting of one repository, by its name; what names no repository is the product's
+  ofRepo(key, repo) {
+    const name = repo ?? this.product;
+    return name ? this.get(`${key}.${name}`) : null;
+  }
+  mergeByKey(repo) {
+    const name = repo ?? this.product;
+    return name && (name !== this.product || this.has(`merge.by.${name}`)) ? `merge.by.${name}` : 'merge.by';
+  }
   mergeBy(repo) {
-    return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
+    return this.get(this.mergeByKey(repo)) ?? 'owner';
   }
   deliverOf(repo) {
-    return (repo ? this.get(`deliver.${repo}`) : null) ?? this.get('deliver');
+    return this.ofRepo('deliver', repo) ?? this.get('deliver');
   }
   joinOf(repo) {
-    return (repo ? this.get(`land.join.${repo}`) : null) ?? this.get('land.join') ?? 'merge';
+    return this.ofRepo('land.join', repo) ?? this.get('land.join') ?? 'merge';
   }
   branchesOf(repo) {
-    return (repo ? this.get(`branches.${repo}`) : null) ?? this.get('branches') ?? '{name}';
+    return this.ofRepo('branches', repo) ?? this.get('branches') ?? '{name}';
   }
   pushBranchOf(repo) {
-    return (repo ? this.get(`push.branch.${repo}`) : null) ?? this.get('push.branch');
+    return this.ofRepo('push.branch', repo) ?? this.get('push.branch');
   }
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');

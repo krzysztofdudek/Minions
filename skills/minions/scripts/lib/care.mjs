@@ -37,8 +37,8 @@ export function mergeByText(b, repo) {
   return b.config.mergeBy(repo ?? null) === 'worker' ? 'its worker merges it' : 'the owner merges it';
 }
 
-export function mergeByKey(repo) {
-  return repo ? `merge.by.${repo}` : 'merge.by';
+export function mergeByKey(b, repo) {
+  return b.config.mergeByKey(repo ?? null);
 }
 
 export function recordSeen(ctx, batch, { gates, remarks = [], mergeable, note }) {

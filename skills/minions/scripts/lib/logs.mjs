@@ -3,7 +3,8 @@ import path from 'node:path';
 import { localDir, writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { clockNow } from './clock.mjs';
-import { ownerOnlyDir, readJson } from './util.mjs';
+import { topLevel } from './git.mjs';
+import { ownerOnlyDir, readJson, samePath } from './util.mjs';
 import { readMessages } from './agentlog.mjs';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -84,7 +85,8 @@ function stillNeeded(root, b, a, text) {
   if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : lead?.state === 'open') return true;
   // the checkout of a repository the board no longer names is one no sweep can reach
   const repo = (batch ?? review ?? lead)?.repo;
-  if (repo && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
+  const aroundBoard = b.sameRepo(repo, null) && samePath(topLevel(root) ?? '', root);
+  if (repo && !aroundBoard && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
   return !a.checkout && /"(threadId|runId)":"/.test(text) && !/"minions":"checkout"[^\n]*"state":"(removed|none)"/.test(text);
 }
 
