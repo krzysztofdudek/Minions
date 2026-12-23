@@ -2,33 +2,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, oneLocalDay, SCRIPT } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
+import { withEnv, oneLocalDay } from '../board.mjs';
 
-const ROOT = path.join(path.dirname(SCRIPT), '..', '..', '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const SKILL_DIR = path.join(ROOT, 'skills', 'minions');
 const PROMPT = /^You are a Minions worker\. Go to .+ and run: .+ brief B1(?: --root .+)?\. Do what it prints\. End with the one line the tool gives you\.$/m;
 
 test('dispatch prints the prompt that raises a separate worker for a card on a code repository', oneLocalDay(withEnv({}, (e) => {
-  e.ok(['init', 'code', '--words', 'go']);
-  e.ok(['add', 'change', '--c', '[see] ok', '--words', 'w']);
-  const out = e.ok(['dispatch', '1']);
+  e.board('code');
+  const change = e.card('change', '[see] ok', ['--words', 'w']);
+  const out = e.ok(['dispatch', String(change)]);
   assert.match(out, /^Raise a fresh agent with exactly this prompt:$/m);
   assert.match(out, PROMPT);
 })));
 
 test('dispatch --here on a code repository prints the same prompt for a separate worker, so the work happens in the checkout and the console carries no card', oneLocalDay(withEnv({}, (e) => {
-  e.ok(['init', 'code', '--words', 'go']);
-  e.ok(['add', 'change', '--c', '[see] ok', '--words', 'w']);
-  const out = e.ok(['dispatch', '1', '--here']);
-  assert.match(out, /^B1 open: cards 1 · worker w1 · /m);
+  e.board('code');
+  const change = e.card('change', '[see] ok', ['--words', 'w']);
+  const out = e.ok(['dispatch', String(change), '--here']);
+  assert.match(out, new RegExp(`^B1 open: cards ${change} · worker w1 · `, 'm'));
   assert.match(out, /^Raise a fresh agent with exactly this prompt:$/m);
   assert.match(out, PROMPT);
 })));
 
 test('dispatch --here on a board in a plain folder prints the prompt for a separate worker, which works in that folder', oneLocalDay(withEnv({ git: false }, (e) => {
-  e.ok(['init', 'notes', '--words', 'go']);
-  e.ok(['add', 'write what we found', '--c', '[see] the note says what we found', '--words', 'w']);
-  const out = e.ok(['dispatch', '1', '--here']);
+  e.board('notes');
+  const note = e.matter('write what we found', ['--c', '[see] the note says what we found', '--words', 'w']);
+  const out = e.ok(['dispatch', String(note), '--here']);
   assert.match(out, /^Raise a fresh agent with exactly this prompt:$/m);
   assert.match(out, PROMPT);
 })));
