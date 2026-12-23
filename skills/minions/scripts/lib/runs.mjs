@@ -15,7 +15,7 @@ import { launchSpec } from './runners.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn, givenTags } from './backing.mjs';
+import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, givenTags } from './backing.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv, inCheck, checkEnv } from './suites.mjs';
 import { userDir } from './machine.mjs';
@@ -935,7 +935,6 @@ function fileFlaky(ctx, check, ev, changed) {
     const held = openResultCard(b, name, check, repo);
     if (held) {
       if (held.tags.includes('flaky')) continue;
-      letHeldIn(ctx, { test, card: held }, common);
       ctx.append([{ do: 'card.edit', card: held.id, set: { tags: [...new Set([...ctx.board().cards.get(held.id).tags, 'flaky'])] } }]);
       lines.push(`card ${held.no} holds ${resultText(name, check)} already: marked flaky`);
       continue;

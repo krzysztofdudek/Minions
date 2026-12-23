@@ -50,7 +50,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Question.** To the owner: the question, what he needs to know, two to four options, one advised with why, what happens meanwhile; more parts: `ask --file`. Until he answers its cards wait, unless a sentence of his lets the work go on with its default.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** For the owner, on a requirement or matter filed without his words (`--plain`, item 2 of Shaping the board).
-- **His views.** The tool has no page of its own: he sees the board through you and through what `minions` prints. `minions hub` drives the engine and serves nothing to look at. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
+- **His views.** The tool has no page of its own: he sees the board through you and through what `minions` prints. `minions hub` drives the engine and serves nothing to look at.
 - **Labels.** A card is its number; `B` batch, `Q` question and the rest: The commands, under Labels.
 - **Safe point.** A moment when an agent has committed all it has; an agent asked to stop commits there and ends.
 

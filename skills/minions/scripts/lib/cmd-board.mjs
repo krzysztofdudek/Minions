@@ -1341,6 +1341,7 @@ function refuseIntoMatter(ctx, card, set) {
   if (!isMatter(next)) {
     const items = b.itemsOf(card);
     if (items.length) throw new Refusal(`card ${card.no} holds what goes out (${items.map((d) => b.label(d)).join(' ')}), and only a matter, work that does not change the product, holds it; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+    if (isMatter(card) && changesProduct(b) && !next.brings && !['requirement', 'idea'].includes(next.kind)) throw new Refusal(`card ${card.no} would hold no text of its own: it has words of its own as a matter, and work that changes the product reads as the criteria it names; nothing is recorded`, ctx.retry('--under <requirement>.<n>', { drop: ['under'] }));
     return;
   }
   const was = isMatter(card);

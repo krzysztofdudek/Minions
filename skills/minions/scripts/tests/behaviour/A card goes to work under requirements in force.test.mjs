@@ -110,6 +110,22 @@ test('A card that names criteria of an agreed requirement enters Ready when it i
   e.ok(['edit', String(leads), '--kind', 'defect']);
   assert.equal(column(e, leads), 'ideas', 'a later edit lets nothing in');
 
+  const paid = matter('a note of fees', ...words);
+  for (const [no, filedBy] of [[leads, 'the lead'], [matter('a note of bills', '--by', 'agentA'), 'an agent'], [paid, 'the owner']]) {
+    const was = column(e, no);
+    for (const place of [[], ['--from', String(good)]]) {
+      const turned = e.run(['edit', String(no), '--result', 'merge', ...place, ...words]);
+      assert.equal(turned.code, 1, `a matter ${filedBy} filed turned into work on the product with words of its own: ${turned.all}`);
+      assert.match(turned.all, /would hold no text of its own/);
+    }
+    assert.match(e.ok(['show', String(no)]), /^result: record$/m);
+    assert.equal(column(e, no), was);
+  }
+  const moved = matter('a note of stock');
+  e.ok(['edit', String(moved), '--result', 'merge', '--under', `${good}.1`]);
+  assert.equal(column(e, moved), 'ideas', 'named under a criterion, it is work on the product, and the edit lets nothing in');
+  assert.doesNotMatch(e.ok(['show', String(moved)]), /a note of stock/);
+
   const cut = e.leaf('totals add up', '[run] totals add up');
   e.ok(['tag', TAG, '--title', 'The work', ...words]);
   e.ok(['edit', String(cut), '--tag', TAG, ...words]);
