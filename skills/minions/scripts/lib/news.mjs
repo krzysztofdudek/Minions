@@ -7,7 +7,7 @@ import { agentThread } from './runners.mjs';
 import { writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
 
-export const NEWS_WAIT = 'something new: an answer that decides, a landed commit it waits on or that touches its files, or an edit of the criteria or why of one of its cards by the owner or the lead';
+export const NEWS_WAIT = 'something new: an answer that decides, a landed commit it waits on or that touches its files, an edit of the criteria or why of one of its cards by the owner or the lead, a change of the agreed text of a criterion one of its cards names, or a rule that starts or stops reaching one of its cards';
 
 function batchesOf(b, ids) {
   const out = new Map();
@@ -67,10 +67,25 @@ function settledN(c) {
   return Math.max(c?.landed?.n ?? 0, c?.done?.n ?? 0, c?.mark ? c.markN ?? 0 : 0);
 }
 
+// a rule or an agreed text that reads otherwise for these cards than when the turn that saw `seen` started
+function changedSince(b, seen) {
+  if (!seen) return null;
+  const cards = Object.keys(seen.criteria).map((id) => b.cards.get(id)).filter(Boolean);
+  for (const c of cards) {
+    if (b.namedAgreed(c).join('\n') !== seen.criteria[c.id].join('\n')) return { kind: 'text', text: `a change of the agreed text of a criterion card ${c.no} names` };
+  }
+  const now = b.briefRules(cards);
+  const came = now.find((id) => !seen.rules.includes(id));
+  if (came) return { kind: 'rule', text: `rule D${b.decisions.get(came).no}, which now reaches it` };
+  const gone = seen.rules.find((id) => !now.includes(id));
+  return gone ? { kind: 'rule', text: `the end of rule D${b.decisions.get(gone).no} for it` } : null;
+}
+
 // What came since `since` that gives the next agent on these cards, batches or reviews something to work from, and nothing else:
 // an answer about them that decides; a card they wait on landing or being done; a landing that touches the files of one of their
-// batches; an edit of the criteria or why of one of their cards by the owner or the lead; a word on a batch's conflict markers.
-export function newsSince(b, ids, since, { ctx = null } = {}) {
+// batches; an edit of the criteria or why of one of their cards by the owner or the lead; a word on a batch's conflict markers;
+// and, against what `seen` holds of that moment, an agreed text a card names or a rule that reaches it.
+export function newsSince(b, ids, since, { ctx = null, seen = null } = {}) {
   const set = new Set(ids);
   const batches = batchesOf(b, ids);
   const cards = [...new Set([...ids, ...batches.flatMap((x) => x.active)])].map((id) => b.cards.get(id)).filter(Boolean);
@@ -81,6 +96,8 @@ export function newsSince(b, ids, since, { ctx = null } = {}) {
     return { kind: 'answer', n: a.n, text: `the answer to Q${q.no}` };
   }
   for (const c of cards) if ((c.editN ?? 0) > since) return { kind: 'edit', n: c.editN, text: `an edit of card ${c.no}` };
+  const changed = changedSince(b, seen);
+  if (changed) return changed;
   for (const x of batches) if ((x.markersFine?.n ?? 0) > since) return { kind: 'word', n: x.markersFine.n, text: `a word on the conflict markers of B${x.no}` };
   for (const c of cards) {
     for (const id of c.after) {
@@ -120,7 +137,7 @@ export function lastTurn(b, batch) {
 export function waitsNews(b, batch, ctx = null) {
   if (batch.state !== 'back') return null;
   const last = lastTurn(b, batch);
-  if (!last || newsSince(b, [batch.id], turnStart(last), { ctx })) return null;
+  if (!last || newsSince(b, [batch.id], turnStart(last), { ctx, seen: last.seen })) return null;
   if (ctx && toldNews(ctx, batch)) return null;
   return { agent: last };
 }
@@ -140,7 +157,7 @@ export function toldNews(ctx, batch) {
   if (!last || !ownThread(ctx, last)) return null;
   const since = turnStart(last);
   const answers = answersFor(b, batch, since);
-  const news = newsSince(b, [batch.id], since, { ctx });
+  const news = newsSince(b, [batch.id], since, { ctx, seen: last.seen });
   const f = batch.lastBack;
   const back = f && f.n > since && !['question', 'markers'].includes(f.kind) && (last.told ?? 0) < b.config.get('attempts') ? f : null;
   return answers.length || news || back ? { agent: last, answers, news, back } : null;
