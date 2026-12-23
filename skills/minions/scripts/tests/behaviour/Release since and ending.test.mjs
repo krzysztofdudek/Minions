@@ -42,7 +42,7 @@ test('The last version of a release is the newest of the releases in the record 
 
   const next = section(e, '0.3.0');
   assert.deepEqual(next.leaves.map((x) => x.no), [late]);
-  assert.equal(next.note.since, '0.2.0');
+  assert.equal(next.upgrade.from, '0.2.0');
   assert.doesNotMatch(next.section, /CSV/);
   assert.deepEqual(section(e, '0.2.0').leaves.map((x) => x.no), [early, late], 'the version being written is no last version of its own');
 }));
@@ -61,7 +61,7 @@ test('What a release names as come into force since the last version holds no le
   assert.equal(e.thing(defect).column, 'done');
 
   const next = section(e, '0.3.0');
-  assert.deepEqual(next.note.changes, []);
+  assert.deepEqual(next.leaves.filter((x) => x.group !== 'fixed'), []);
 }));
 
 test('Making a release prints each rule that ends with its tag, before the owner\'s yes and again when the section is written.', withEnv({}, (e) => {
@@ -98,7 +98,7 @@ test('a release starts from the newest version below the one written, a pre-rele
     // the pre-release stays recorded under it
     ['plain', ['0.4.0'], ['0.4.0', '0.4.0', '0.4.0', '0.5.0']],
   ];
-  const since = (version) => section(e, version).note.since;
+  const since = (version) => section(e, version).upgrade.from;
   const under = (tag, ask) => {
     if (tag) git(e.dir, 'tag', tag);
     const said = ask();

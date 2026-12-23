@@ -8,7 +8,7 @@ import { realMs } from './clock.mjs';
 import { writeJson, VERSION, cut, UsageError } from './util.mjs';
 
 // the environment holds over the settings file, which is how a container gets the key without a file of its own
-export const KEY_ENV = 'MINIONS_HUB_KEY';
+const KEY_ENV = 'MINIONS_HUB_KEY';
 export const KEY_HEADER = 'x-minions-key';
 export const DOOR_PORT = 4517;
 // every request hubs make to each other goes under /peer/<version>/; a hub answers only the versions it speaks
@@ -34,7 +34,7 @@ function storeKey(env, key) {
 }
 
 // compared in constant time, whatever the lengths
-export function sameKey(a, b) {
+function sameKey(a, b) {
   const h = (x) => crypto.createHash('sha256').update(String(x)).digest();
   return crypto.timingSafeEqual(h(a), h(b));
 }
@@ -81,7 +81,7 @@ export function keyCmd(ctx) {
 const shown = (e) => ({ machine: e.machine, board: e.board ?? null, batch: e.batch ?? null, folder: e.folder ?? null, cmd: e.cmd, since: new Date(e.since).toISOString(), ...(e.first ? { first: true } : {}) });
 
 // the resources whose queue this machine keeps: those it names and hands on to no keeper
-export function keptResources(env) {
+function keptResources(env) {
   const all = resourcesOf(env);
   return Object.keys(all).filter((n) => !keeperOf(env, n));
 }
@@ -187,13 +187,6 @@ export function makeDoor({ env = process.env, clock = realMs } = {}) {
     if (p === '/hello') {
       if (req.method !== 'GET') return refuse(res, 405, 'method', 'hello is a GET');
       return answer(res, 200, { ok: true, machine: machineName(env), version: VERSION, peer: PEER_VERSIONS, resources: keptResources(env) });
-    }
-    if (p === '/resources') {
-      if (req.method !== 'GET') return refuse(res, 405, 'method', 'the list of resources is a GET');
-      const all = resourcesOf(env);
-      const view = useView(env);
-      const resources = keptResources(env).map((n) => ({ name: n, what: all[n], using: (view[n]?.using ?? []).map(shown), waiting: (view[n]?.waiting ?? []).map(shown) }));
-      return answer(res, 200, { ok: true, machine: machineName(env), resources });
     }
     const r = p.match(/^\/resources\/([^/]+)\/(take|free)$/);
     if (!r) return refuse(res, 404, 'not-found', `no such request: ${cut(p, 60)}`);
