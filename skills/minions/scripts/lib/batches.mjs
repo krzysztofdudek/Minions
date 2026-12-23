@@ -13,7 +13,7 @@ import { runProbe, runProbes, showsFault, unrunText, cannotLook, saidBy } from '
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
 import { reachProblem, wayOf } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
-import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
+import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard, failedNames } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -26,7 +26,7 @@ import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, k
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
-import { checkResults, fileResults, backingCards, unfiled, unfiledText, nameCheckCmd } from './backing.mjs';
+import { checkResults, fileResults, backingCards, unfiled, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
 import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
@@ -1313,7 +1313,9 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
       const got = checkGroup(ctx, g, { cwd: dir, where, ...of, repo, whole: out.checks });
       if (!got.run) continue;
       if (notRunOf(got.run)) return holdOn(g.check, got.run);
-      const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red');
+      // a defect of the check's own result is let off with the check, when what still fails there is not what it was filed for
+      const letOffCheck = out.left.some((l) => l.k.check === g.check);
+      const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red' && !(letOffCheck && failedNames(v).every((n) => n === g.check)));
       if (red.length) {
         out.red = { kind: 'tests', run: got.run, text: `${red.map(redText).join('; ')} after the merge (R${got.run.no})`, detail: red.map(redText).join('; ') };
         return out;

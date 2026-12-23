@@ -104,7 +104,7 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   inbox(e, 'V1', { findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] });
   e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
   assert.deepEqual(kinds(e), ['drift', 'escalated', 'stuck', 'tick', 'wait'].sort());
-  assert.ok(MATTERS.every((k) => ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'].includes(k)) && MATTERS.length === 10, 'the kinds of matter are the situations calls were raised for');
+  assert.ok(MATTERS.every((k) => ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt', 'red'].includes(k)) && MATTERS.length === 11, 'the kinds of matter are the situations calls were raised for');
 
   const sends = [];
   let at = 0;

@@ -109,6 +109,7 @@ export const WATCH_EVENTS = [
     wait: 'work that stands still with nobody holding it',
     drift: 'work beyond the order',
     doubt: 'a doubt of a reviewer about a changed test or other safeguard',
+    red: 'a red check that no requirement names',
   } },
 ];
 

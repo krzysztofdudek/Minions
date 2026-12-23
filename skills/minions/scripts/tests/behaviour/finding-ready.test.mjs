@@ -85,10 +85,12 @@ test('a found entry is filed as a defect or a proposed requirement and a review 
   const flaky = script(e, 'flaky.mjs', `import fs from 'node:fs';\nconst f = ${JSON.stringify(counter)};\nconst n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;\nfs.writeFileSync(f, String(n + 1));\nprocess.exit(n % 2 === 0 ? 1 : 0);\n`);
   e.ok(['set', 'checks.wobbly.cmd', flaky, ...words]);
   e.ok(['set', 'checks.wobbly.retries', '1', ...words]);
-  assert.match(e.ok(['run', 'wobbly']), /filed card \d+: check wobbly is flaky/);
-  const engine = titled(e, 'check wobbly is flaky');
+  e.ok(['probe', String(e.leaf('the till never wobbles', '[run] steady')), '--test', 'wobbly', '--check', 'wobbly']);
+  const filed = e.ok(['run', 'wobbly']).match(/filed card (\d+), marked flaky, for the result of check wobbly itself/);
+  assert.ok(filed);
+  const engine = e.thing(filed[1]);
   assert.equal(engine.kind, 'defect');
-  assert.ok(checksOf(e, 'check wobbly is flaky').some((by) => ['run', 'see'].includes(by)), 'the engine gives its card a criterion');
+  assert.ok(engine.evidence.some((x) => /^\[run/.test(x.text)), 'the engine gives its card a criterion');
 }));
 
 test("a card an agent files carries no engine tag, whatever cards it came from; the card the tool files for a flaky check carries the board's one engine tag", withEnv({}, (e) => {
@@ -110,8 +112,9 @@ test("a card an agent files carries no engine tag, whatever cards it came from; 
   const flaky = script(e, 'flaky.mjs', `import fs from 'node:fs';\nconst f = ${JSON.stringify(counter)};\nconst n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;\nfs.writeFileSync(f, String(n + 1));\nprocess.exit(n % 2 === 0 ? 1 : 0);\n`);
   e.ok(['set', 'checks.wobbly.cmd', flaky, ...words]);
   e.ok(['set', 'checks.wobbly.retries', '1', ...words]);
-  e.ok(['run', 'wobbly']);
-  assert.deepEqual(titled(e, 'check wobbly is flaky').tags, ['epic:shop', 'flaky']);
+  e.ok(['probe', String(e.leaf('the till never wobbles', '[run] steady')), '--test', 'wobbly', '--check', 'wobbly']);
+  const no = e.ok(['run', 'wobbly']).match(/filed card (\d+), marked flaky/)[1];
+  assert.deepEqual(e.thing(no).tags, ['epic:shop', 'flaky']);
 
   e.ok(['tag', 'epic:post', '--title', 'Post', ...words]);
   e.ok(['set', 'engine.tags', 'epic:shop epic:post', ...words]);

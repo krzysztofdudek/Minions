@@ -30,6 +30,8 @@ function requirement(e, title, tests) {
   return no;
 }
 
+const whole = (e) => e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green', ['--words', 'agreed'])), '--test', 'fast']);
+
 function landCard(e, title) {
   const no = e.card(title, '[see] green', ['--area', title, '--words', title]);
   const out = e.ok(['dispatch', String(no)]);
@@ -63,6 +65,7 @@ test('a check whose every failed test a criterion names files no card for itself
 
 test('a named test gone from a whole run that lists as many tests as the last one on the target files its own card', withEnv({}, (e) => {
   board(e);
+  whole(e);
   results(e, ['tax passed', 'other passed']);
   const one = requirement(e, 'invoices show the tax', ['tax']);
   e.run(['run', 'fast']);
@@ -72,18 +75,19 @@ test('a named test gone from a whole run that lists as many tests as the last on
   assert.ok(gone, 'the renamed test is gone');
   assert.deepEqual(cameFrom(e, gone.no), [one]);
   assert.equal(titleOf(e, gone), 'invoices show the tax (criterion 1): the test "tax" is gone');
-  assert.equal(cardTitled(e, /^main is red by itself/).length, 1, 'the failed test nobody names keeps the check\'s card');
+  assert.equal(testCards(e, 's > other').length, 1, 'the failed test nobody names stands under the criterion that names the check');
 }));
 
 test('a run that lists fewer tests than the last whole run on the target says nothing of a named test it does not list', withEnv({}, (e) => {
   board(e);
+  whole(e);
   results(e, ['tax passed', 'other passed']);
   requirement(e, 'invoices show the tax', ['tax']);
   e.run(['run', 'fast']);
   results(e, ['other failed']);
   landCard(e, 'menu');
-  assert.equal(testCards(e).length, 0);
-  assert.equal(cardTitled(e, /^main is red by itself/).length, 1);
+  assert.equal(testCards(e, 'tax').length, 0);
+  assert.equal(testCards(e, 's > other').length, 1);
 }));
 
 const red = (e) => testCards(e).map((c) => e.thing(c.no));

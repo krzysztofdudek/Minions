@@ -28,10 +28,11 @@ test("a check that cannot start, on the merge as on the target, holds the batch 
 test('a check red on the target again while the defect filed for it is still open reuses that defect', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
   e.board('the goal', e.passing(check));
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   const menu = e.card('menu', '[run] green', ['--area', 'ui', '--words', 'menu']);
   commitFile(e.dir, 'broken.txt', 'x\n', 'someone breaks main');
   const b1 = landCard(e, menu, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '1: menu'));
-  const filed = b1.out.match(/filed (\d+) ready \(defect from R\d+\)/);
+  const filed = b1.out.match(/filed (\d+) ready \(defect under criterion 1 of requirement \d+, which the owner agreed\)/);
   assert.ok(filed, b1.out);
   const red = Number(filed[1]);
   git(e.dir, 'rm', '-q', 'broken.txt');
@@ -52,6 +53,7 @@ test('a check red on the target again while the defect filed for it is still ope
 test('with no engine tags listed, the engine still takes the defect filed for a check red on the target, and no other untagged card', withEnv({}, (e) => {
   e.board('the goal', e.passing(script(e, 'whole.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken') ? 1 : 0);\n")));
   e.matter('make a', ['--done', '--note', 'built', '--words', 'w']);
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   commitFile(e.dir, 'broken', 'x\n', 'someone breaks main');
   const menu = e.card('menu', '[run] green', ['--area', 'ui', '--words', 'menu']);
   landCard(e, menu, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '2: menu'));

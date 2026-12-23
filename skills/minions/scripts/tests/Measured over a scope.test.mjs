@@ -146,7 +146,7 @@ test('items are named only on a criterion measured over a scope, and only a requ
   refused(e, ['probe', '2', '--every', '--check', 'fast'], /asks for check speed/);
 }));
 
-test('a check that measures a scope and is red on the target by itself gets one card under its requirement, whatever the number of items', withEnv({}, (e) => {
+test('a check that measures a scope and is red on the target by itself gets one card under its requirement for each item that fails', withEnv({}, (e) => {
   board(e);
   measure(e);
   e.ok(['set', 'checks.speed.when', 'landing', ...words]);
@@ -157,9 +157,8 @@ test('a check that measures a scope and is red on the target by itself gets one 
   commitFile(wt, 'menu.txt', 'menu\n', 'the menu');
   const r = report(e, 'B1', wt, { 4: { state: 'done', proof: 'it opens' } });
   const filed = e.events().filter((x) => x.do === 'card.add' && x.kind === 'defect');
-  assert.equal(filed.length, 1, r.all);
-  assert.match(filed[0].why, /2 items of the scope of \[run\] 1 of requirement 2 \(.*\) not met: show; next/);
-  assert.deepEqual(e.json(['show', String(filed[0].no)]).links.from, [2]);
+  assert.deepEqual(filed.map((x) => x.red_test.test).sort(), ['next failed', 'show failed'].map((x) => x.split(' ')[0]).sort(), r.all);
+  for (const x of filed) assert.deepEqual(e.json(['show', String(x.no)]).links.from, [2]);
 }));
 
 test('the read-only commands of the tool are a scope one check measures, each command an item, though they are no branch of the tree', withEnv({}, (e) => {
