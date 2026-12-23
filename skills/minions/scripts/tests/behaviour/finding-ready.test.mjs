@@ -67,14 +67,14 @@ test('a found entry is filed as a defect or a proposed requirement and a review 
   assert.equal(column(e, titled(e, 'a receipt shows the shop name').no), 'ideas', 'a proposed requirement waits for a yes');
 
   const d = e.ok(['review', '--debt']);
-  inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w' }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, blocks: false, title: 'a refund prints a receipt', why: 'w' }] });
   const noCriterion = e.run(['verdict', 'V1', '--code', codeOf(d)]);
   assert.equal(noCriterion.code, 1);
   assert.match(noCriterion.all, /finding 1 \("a refund prints a receipt"\) has no \[run\] or \[see\] criterion; give it "done": .*; nothing is recorded/);
   assert.doesNotMatch(noCriterion.all, /or a "probe" that fails now/, 'a probe does not stand for the criterion of a finding beyond what is written');
   inbox(e, 'V1', { findings: [
-    { beyond: true, plain: PLAIN, title: 'a refund prints a receipt', why: 'w', done: ['[see] a refund prints a receipt'] },
-    { breaks: { requirement: 2, quote: 'every invoice total adds up' }, test: 'a refund total adds up', plain: PLAIN, title: 'a refund total is off', why: 'w' },
+    { beyond: true, plain: PLAIN, blocks: false, title: 'a refund prints a receipt', why: 'w', done: ['[see] a refund prints a receipt'] },
+    { breaks: { requirement: 2, quote: 'every invoice total adds up' }, test: 'a refund total adds up', plain: PLAIN, blocks: false, title: 'a refund total is off', why: 'w' },
   ] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.equal(titled(e, 'a refund prints a receipt').kind, 'requirement', 'a proposed requirement, which only the owner takes into the tree');
@@ -124,9 +124,9 @@ test("accepting a filed finding with the owner's words takes a defect into Ready
   e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(r.data) });
   const d = e.ok(['review', '--debt']);
   inbox(e, 'V1', { findings: [
-    { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w', done: ['[see] the receipt shows the shop name'] },
-    { argues: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, title: 'a total rounds per line', why: 'w', done: ['[run] each line rounds'] },
-    { beyond: true, plain: PLAIN, title: 'a receipt names the cashier', why: 'w', done: ['[see] the cashier is named'] },
+    { beyond: true, plain: PLAIN, blocks: false, title: 'a receipt shows the shop name', why: 'w', done: ['[see] the receipt shows the shop name'] },
+    { argues: { requirement: 2, quote: 'every invoice total adds up' }, plain: PLAIN, blocks: false, title: 'a total rounds per line', why: 'w', done: ['[run] each line rounds'] },
+    { beyond: true, plain: PLAIN, blocks: false, title: 'a receipt names the cashier', why: 'w', done: ['[see] the cashier is named'] },
   ] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const beyond = titled(e, 'a receipt shows the shop name').no;

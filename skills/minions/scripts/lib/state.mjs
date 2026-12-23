@@ -7,7 +7,7 @@ import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
-import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet } from './outcomes.mjs';
+import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, couldNotStart, ownOutcome } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { productText } from './shipping.mjs';
@@ -1468,9 +1468,9 @@ export class Board {
     return c;
   }
 
-  // a run that recorded the outcome of each test, of the check run as configured: the whole check, or its command for chosen tests
+  // a run that recorded results, of the check run as configured: the whole check, with its own result and those its reader lists, or its command for chosen tests
   outcomeRun(r, check) {
-    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || r.tampered || !r.tests?.length) return false;
+    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || r.tampered || (!r.tests?.length && !ownOutcome(r))) return false;
     const chk = this.config.check(check);
     if (!chk) return false;
     return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
@@ -2842,7 +2842,7 @@ export function byRank(a, b) {
 
 export function redOnTarget(b, run) {
   if (run.state !== 'done' || run.where !== 'target' || run.dirty || run.failedLanding) return false;
-  if (!(run.exit !== 0 || run.tampered || run.flaky)) return false;
+  if (!(run.exit !== 0 || run.tampered || run.flaky) || couldNotStart(run)) return false;
   if (run.probe) {
     const p = b.probes.get(run.probe);
     const c = p ? b.cards.get(p.card) : null;
