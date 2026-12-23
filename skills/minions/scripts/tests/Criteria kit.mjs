@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { git, commitFile, script } from './board.mjs';
 import { asking } from './Random orders kit.mjs';
 import { leafEntries, firstWorked } from '../lib/shipping.mjs';

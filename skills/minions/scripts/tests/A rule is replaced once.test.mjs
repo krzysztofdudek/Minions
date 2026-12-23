@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
-const AGENT = { env: { MINIONS_BY: 'w1' } };
 const holding = (e) => e.json(['list', 'decisions']).decisions.map((d) => d.label);
 
 function board(e) {

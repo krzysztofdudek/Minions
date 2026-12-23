@@ -63,20 +63,8 @@ function story(e, cmd) {
 }
 
 // the time and the record's own ids differ between two boards by nature
-const timeless = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['at', 'since', 'ref'].includes(k) ? undefined : v)));
 
 // what the board does with its work: no answer of the decision model may change any of it
-function work(e) {
-  const b = e.state();
-  return {
-    cards: e.json(['list', 'cards', '--all']).cards.map((c) => [c.no, c.column, c.kind, c.blocked]),
-    prunings: e.json(['list', 'prunings']).prunings.map((p) => [p.label, p.knocks ?? null, p.state ?? null]),
-    changes: e.json(['list', 'changes']).changes.map((c) => [c.label, c.state]),
-    questions: e.json(['list', 'questions']).questions.map((q) => [q.label, q.to, q.answered]),
-    waiting: timeless(b.waiting),
-    requirements: timeless(e.json(['requirements'])),
-  };
-}
 
 test('its answers show as sifted, never as seen or failed, and each call is recorded with its token count', withEnv({}, (e) => {
   const cmd = model(e);
