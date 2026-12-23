@@ -6,6 +6,7 @@ import { git, withEnv } from '../board.mjs';
 
 const TRIAL = 'MINIONS_TEST_PRESENT';
 const onTrial = { env: { [TRIAL]: '1' } };
+const asEver = { env: { [TRIAL]: '' } };
 const recordOf = (dir) => path.join(dir, '.minions', 'record');
 
 test('a board made with the variable of the tests keeps what stands in its own store, and no file of its past', withEnv(onTrial, (e) => {
@@ -31,7 +32,7 @@ test('each act is one write of the record with who, when and what, and a command
   assert.match(git(recordOf(e.dir), 'log', '--all', '-1', '--format=%B'), /drop it/);
 }));
 
-test('the variable of the tests is refused with a sentence on a board that is no trial, and nothing is written there', withEnv({}, (e) => {
+test('the variable of the tests is refused with a sentence on a board that is no trial, and nothing is written there', withEnv(asEver, (e) => {
   e.board('ship it');
   for (const args of [['next'], ['add', 'paint the door', '--plain', 'The door is painted.']]) {
     let r;
@@ -42,7 +43,7 @@ test('the variable of the tests is refused with a sentence on a board that is no
   assert.ok(!fs.existsSync(recordOf(e.dir)));
 }));
 
-test('a board made without the variable has no store of what stands', withEnv({}, (e) => {
+test('a board made without the variable has no store of what stands', withEnv(asEver, (e) => {
   e.board('ship it');
   e.matter('paint the door');
   assert.ok(!fs.existsSync(recordOf(e.dir)));

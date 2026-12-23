@@ -17,6 +17,7 @@ import { nowIso, pidAlive } from '../lib/util.mjs';
 import { liveAgent, handHeld, holderName } from '../lib/moves.mjs';
 import { leadSilence, leadThread } from '../lib/watch.mjs';
 import * as views from '../lib/views.mjs';
+import { actsOf } from './record.mjs';
 
 const lazy = (fields) => {
   const out = {};
@@ -45,11 +46,13 @@ export function boardState({ cwd, env }) {
     };
   });
   const last = (name, sorted, n) => ({ count: sorted.length, latest: sorted.slice(...n).map((c) => views.cardJson(ctx, c)) });
+  // a board read from a record of what stands holds no acts: they are what the record was told up to the moment this state was read
+  const acts = () => (b.past ? actsOf(ctx.root).filter((x) => x.n <= b.n) : b.events);
   return lazy({
     n: () => b.n,
-    record: () => b.events,
+    record: () => acts(),
     words: () => b.ownerWords(b.since.n),
-    said: () => b.events.flatMap((e) => {
+    said: () => acts().flatMap((e) => {
       if (e.do === 'batch.report') return [`${b.label(e.batch)} reported by ${/^w\d+$/.test(e.by) ? 'worker ' : ''}${e.by}`];
       if (e.do === 'batch.stand') return [`${b.label(e.agent)} stood down on ${b.label(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`];
       if (e.do === 'lead.open') return [`L${e.no} ${e.situation}`];
