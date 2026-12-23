@@ -1,21 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
+import { withEnv } from '../board.mjs';
 
 const NONE = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
 
-// The command refuses to close a tag with an unfinished card under it, so the closed state is written to the record here.
-function closedOnRecord(e, tag) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  ctx.append([{ do: 'tag', tag, state: 'closed' }]);
-}
-
 test('list tags and list areas say so when there is nothing to list', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'loose']);
+  e.board('g');
+  e.ok(['add', '--plain', 'The owner would lose time.', 'loose', '--result', 'record']);
   assert.match(e.ok(['list', 'tags']), /^no tags$/m);
   assert.match(e.ok(['list', 'areas']), /^no areas$/m);
   assert.deepEqual(e.json(['list', 'tags']), { tags: [] });
@@ -23,14 +14,15 @@ test('list tags and list areas say so when there is nothing to list', withEnv({}
 }));
 
 test('list tags prints title, state, cards per column and the rules scoped to the tag', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'one', '--words', 'w']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--tag', 'one']);
-  e.ok(['add', 'c', '--c', '[see] ok', '--tag', 'shelf', '--words', 'w']);
-  e.ok(['add', 'd', '--c', '[see] ok', '--tag', 'old', '--words', 'w']);
+  e.board('g');
+  e.matter('a', ['--c', '[see] ok', '--tag', 'one']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--result', 'record', '--tag', 'one']);
+  e.matter('c', ['--c', '[see] ok', '--tag', 'shelf']);
+  e.matter('d', ['--c', '[see] ok', '--tag', 'release:0.1.0']);
   e.ok(['tag', 'one', '--title', 'First release', '--words', 'w']);
   e.ok(['tag', 'shelf', '--park', '--words', 'w']);
-  closedOnRecord(e, 'old');
+  // a release closes its tag, with the card that is still unfinished under it
+  e.ok(['release', '0.1.0', '--write', '--words', 'release it']);
   e.ok(['tag', 'empty', '--title', 'Not started', '--words', 'w']);
   e.ok(['decide', 'keep it small', '--scope', 'tag:one', '--words', 'his word']);
   e.ok(['decide', 'nothing leaves', '--scope', 'tag:one', '--boundary', '--words', 'never']);
@@ -39,9 +31,10 @@ test('list tags prints title, state, cards per column and the rules scoped to th
 
   const text = e.ok(['list', 'tags']).trimEnd().split('\n');
   assert.deepEqual(text.filter((l) => !l.startsWith('    ')), [
+    'release:',
+    '  release:0.1.0 · closed · 1 ready',
     'no family:',
     '  empty (Not started) · open · no cards',
-    '  old · closed · 1 ready',
     '  one (First release) · open · 1 ideas · 1 ready',
     '  shelf · put away · 1 parked',
   ]);
@@ -52,18 +45,18 @@ test('list tags prints title, state, cards per column and the rules scoped to th
   assert.ok(!text.some((l) => l.includes('about all')));
 
   const tags = e.json(['list', 'tags']).tags;
-  assert.deepEqual(tags.map((s) => [s.tag, s.title, s.state]), [['empty', 'Not started', 'open'], ['old', null, 'closed'], ['one', 'First release', 'open'], ['shelf', null, 'parked']]);
+  assert.deepEqual(tags.map((s) => [s.tag, s.title, s.state]), [['release:0.1.0', null, 'closed'], ['empty', 'Not started', 'open'], ['one', 'First release', 'open'], ['shelf', null, 'parked']]);
   const one = tags.find((s) => s.tag === 'one');
   assert.deepEqual(one.columns, { ...NONE, ideas: 1, ready: 1 });
   assert.deepEqual(one.rules.map((r) => [r.label, r.text, r.boundary]), [['D1', 'keep it small', false], ['D2', 'nothing leaves', true]]);
 }));
 
 test('list areas prints each area with its counts and whether a batch is open in it', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a', '--c', '[see] ok', '--area', 'views', '--words', 'w']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--area', 'views']);
-  e.ok(['add', 'c', '--c', '[see] ok', '--area', 'engine', '--words', 'w']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'no area']);
+  e.board('g');
+  e.matter('a', ['--c', '[see] ok', '--area', 'views']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--result', 'record', '--area', 'views']);
+  e.matter('c', ['--c', '[see] ok', '--area', 'engine']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'no area', '--result', 'record']);
   e.ok(['dispatch', '1']);
 
   assert.deepEqual(e.ok(['list', 'areas']).trimEnd().split('\n'), [

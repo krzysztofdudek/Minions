@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv } from './helpers.mjs';
+import { withEnv } from './board.mjs';
 import { readEvents, sharedEventsDir } from '../lib/store.mjs';
 import { fold } from '../lib/state.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
@@ -19,8 +19,8 @@ const next = (ev, more = {}) => {
 };
 
 function board(e) {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'a card', '--c', 'it works', '--words', 'w']);
+  e.board();
+  e.matter('a card', ['--c', 'it works', '--words', 'w']);
   e.ok(['run', 'fast', '--cmd', 'node -e 0']);
   forgetProcessCaches();
   return recordFile(e);
@@ -58,7 +58,7 @@ test('a process that read the record sees what is appended after, a line only on
 test('the boards a process folds from the record it keeps are equal, and folding one leaves the record as it was read', withEnv({}, (e) => {
   board(e);
   e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w']);
-  e.ok(['add', 'another card', '--c', 'it works too', '--tag', 'pay', '--words', 'w']);
+  e.matter('another card', ['--c', 'it works too', '--tag', 'pay', '--words', 'w']);
   e.ok(['edit', '1', '--class', 'critical']);
   e.ok(['decide', 'never push', '--scope', 'lead', '--words', 'nie pushuj']);
   forgetProcessCaches();
