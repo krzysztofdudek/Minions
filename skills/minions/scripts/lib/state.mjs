@@ -1678,6 +1678,17 @@ export class Board {
     return true;
   }
 
+  // the rules in force now that closing this tag would end
+  rulesEndingWith(tag) {
+    const was = this.decisionsInForce();
+    const had = this.series.get(tag);
+    this.series.set(tag, { ...had, tag, state: 'closed' });
+    const ended = was.filter((d) => !this.decisionInForce(d));
+    if (had) this.series.set(tag, had);
+    else this.series.delete(tag);
+    return ended;
+  }
+
   // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
   closedAsIssue(c) {
     return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);

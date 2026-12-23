@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, stubDocker } from './helpers.mjs';
+import { withEnv, stubDocker, askTheRealDocker } from './helpers.mjs';
 import { imageTagsOf } from '../lib/containers.mjs';
+
+askTheRealDocker();
 
 const setup = (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
