@@ -105,8 +105,9 @@ test('group landing: a red group lands the good batches one at a time and sends 
   const back = fails(e).filter((f) => f.kind === 'red');
   assert.equal(back.length, 1);
   assert.equal(back[0].batch, 'B2');
-  const red = landingChecks(e).find((r) => /^where landing \(B2\)/m.test(e.ok(['show', r.label])) && r.exit !== 0);
-  assert.ok(red, 'a red landing check of B2 alone');
+  const red = landingChecks(e).find((r) => out.includes(`B2 back to you: landing check fast RED (${r.label})`));
+  assert.notEqual(red.exit, 0);
+  assert.match(e.ok(['show', red.label]), /^where landing \(B2\)/m);
   assert.match(out, at(`B2 back to you: landing check fast RED \\(${red.label}\\); main was not touched`));
   assert.match(out, at('B3 landed at [0-9a-f]{7} · fast green .*'));
   assert.deepEqual(['B1', 'B2', 'B3'].map((x) => e.json(['show', x]).state), ['landed', 'back', 'landed']);
