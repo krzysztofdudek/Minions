@@ -24,8 +24,11 @@ test('a check with no command for chosen tests runs whole for a finding its resu
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
 }));
 
-for (const by of ['command', 'result']) {
-  test(`a ${by} cut off at the report gives the batch no pass: sent back by the landing, its next fix still lands on what shows the finding, past its rounds too`, withEnv({}, (e) => {
+for (const [by, name] of [
+  ['command', 'a command cut off at the report gives the batch no pass: sent back by the landing, its next fix still lands on what shows the finding, past its rounds too'],
+  ['result', 'a result cut off at the report gives the batch no pass: sent back by the landing, its next fix still lands on what shows the finding, past its rounds too'],
+]) {
+  test(name, withEnv({}, (e) => {
     board(e, { rounds: 1 });
     const x = sentBack(e, by);
     assert.match(mend(x, CUT), /B1 waits: .* not run, stopped at its time limit twice/);
@@ -42,13 +45,13 @@ test('a review after what showed each finding has passed spends no round, whatev
   board(e);
   const x = sentBack(e, 'result');
   mend(x, PASSES);
-  const passed = git(x.wt, 'rev-parse', 'HEAD');
+  const at = git(x.wt, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'page.txt', 'main has a page of its own\n', 'main takes the name');
   assert.match(e.run(['land', 'B1']).all, /B1 back to you: conflict with main in page\.txt/);
   try { git(x.wt, 'merge', '-q', 'main'); } catch {}
   assert.match(mend(x, PASSES, 'both\n'), /^B1 reported: waits for a review/m);
   const second = verdict(x, [finding(x, 'text')]);
-  assert.match(second.brief, new RegExp(`^V1 asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at ${passed.slice(0, 7)}; it came back and its worker committed again\\. Judge the commits since ${passed.slice(0, 7)} in full`, 'm'));
+  assert.match(second.brief, new RegExp(`^V1 asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at ${at.slice(0, 7)}; it came back and its worker committed again\\. Judge the commits since ${at.slice(0, 7)} in full`, 'm'));
   assert.match(second.said, /^V2 changes: B1 back/m);
   assert.match(mend(x, PASSES, 'both, and said so\n'), /^B1 reported: waits for a review/m);
   const third = verdict(x, [finding(x, 'text')]);
@@ -57,8 +60,22 @@ test('a review after what showed each finding has passed spends no round, whatev
   assert.match(e.run(['review', 'B1']).err, /B1 has had 2 rounds: hand it to another worker/);
 }));
 
-for (const [first, open] of [['an approval', (e) => { const x = reported(e); verdict(x); return x; }], ['what showed each finding has passed', (e) => { const x = sentBack(e, 'result'); mend(x, PASSES); return x; }]]) {
-  test(`after ${first}, a merge of main with no conflict is nothing new to judge, and a commit beside it is`, withEnv({}, (e) => {
+const approved = (e) => {
+  const x = reported(e);
+  verdict(x);
+  return x;
+};
+const passed = (e) => {
+  const x = sentBack(e, 'result');
+  mend(x, PASSES);
+  return x;
+};
+
+for (const [open, name] of [
+  [approved, 'after an approval, a merge of main with no conflict is nothing new to judge, and a commit beside it is'],
+  [passed, 'after what showed each finding has passed, a merge of main with no conflict is nothing new to judge, and a commit beside it is'],
+]) {
+  test(name, withEnv({}, (e) => {
     board(e);
     // red only where the page meets the news, so main is green by itself and the landing sends the batch back
     e.ok(['set', 'checks.fast.cmd', script(e, 'fast.mjs', "import fs from 'node:fs';\nconst there = (f) => fs.existsSync(f);\nprocess.exitCode = there('page.txt') && there('news.txt') && !there('fixed.txt') ? 1 : 0;\n"), '--words', 'yes']);

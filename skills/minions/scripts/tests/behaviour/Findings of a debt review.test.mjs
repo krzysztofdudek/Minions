@@ -33,11 +33,11 @@ function judged(e, shown) {
 
 const gate = (e) => e.run(['gate', '--tag', 'release:1']).all;
 
-for (const [by, shown, says] of [
-  ['a named result', { test: TEST }, /the result "the total adds up" of fast fails \(R\d+\)/],
-  ['a command', { probe: 'node -e "process.exit(1)"' }, /probe P1 .*`node -e "process\.exit\(1\)"`|probe P1/],
+for (const [shown, says, name] of [
+  [{ test: TEST }, /the result "the total adds up" of fast fails \(R\d+\)/, 'a debt review sends nothing back for a blocker shown by a named result: its batch leaves the debt, and the defect waits on the list of findings with what shows it, holds the release and leads Ready once he takes it in'],
+  [{ probe: 'node -e "process.exit(1)"' }, /probe P1/, 'a debt review sends nothing back for a blocker shown by a command: its batch leaves the debt, and the defect waits on the list of findings with what shows it, holds the release and leads Ready once he takes it in'],
 ]) {
-  test(`a debt review sends nothing back for a blocker shown by ${by}: its batch leaves the debt, and the defect waits on the list of findings with what shows it, holds the release and leads Ready once he takes it in`, withEnv({}, (e) => {
+  test(name, withEnv({}, (e) => {
     const { said, card, other, no } = judged(e, shown);
     assert.match(said, new RegExp(`^V1 findings: 1 batch leaves the debt · 1 card filed \\(${no}\\) · blocker ${no} waits on the list of findings the owner reads at the release$`, 'm'));
     assert.equal(e.thing('B1').state, 'landed');

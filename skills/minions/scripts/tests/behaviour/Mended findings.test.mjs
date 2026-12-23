@@ -12,9 +12,32 @@ const UNSEEN = {
   result: { [BLIND]: /the result "the page is safe" of suite did not run( after the merge)?: R\d+ does not list it, so nothing shows that "the page is open" \(V1\) is mended/, [CUT]: /suite not run, stopped at its time limit twice \(R\d+\)/ },
   command: { [BLIND]: /P1 not run, it exits 2, not 1/, [CUT]: /P1 not run, stopped at its time limit twice \(R\d+\)/ },
 };
+// each row: what shows the finding, how that goes, what comes of the batch, what is said, and the names of its two tests
 const ROWS = [
-  ['result', PASSES, 'lands'], ['result', FAILS, 'back', STILL.result], ['result', BLIND, 'back', UNSEEN.result[BLIND]], ['result', CUT, 'waits', UNSEEN.result[CUT]],
-  ['command', PASSES, 'lands'], ['command', FAILS, 'back', STILL.command], ['command', BLIND, 'waits', UNSEEN.command[BLIND]], ['command', CUT, 'waits', UNSEEN.command[CUT]],
+  ['result', PASSES, 'lands', null,
+    'a report on whose tip a finding shown by a result passes needs no other review',
+    'a landing on whose merge a finding shown by a result passes, alone and with another batch: both land'],
+  ['result', FAILS, 'back', STILL.result,
+    'a report on whose tip a finding shown by a result fails sends the batch back',
+    'a landing on whose merge a finding shown by a result fails, alone and with another batch: it goes back with main and its branch as they were'],
+  ['result', BLIND, 'back', UNSEEN.result[BLIND],
+    'a report on whose tip a finding shown by a result is not run sends the batch back',
+    'a landing on whose merge a finding shown by a result is not run, alone and with another batch: it goes back with main and its branch as they were'],
+  ['result', CUT, 'waits', UNSEEN.result[CUT],
+    'a report on whose tip a finding shown by a result is cut off leaves the batch waiting, and nothing lands on it',
+    'a landing on whose merge a finding shown by a result is cut off, alone and with another batch: it waits, with main as it was'],
+  ['command', PASSES, 'lands', null,
+    'a report on whose tip a finding shown by a command passes needs no other review',
+    'a landing on whose merge a finding shown by a command passes, alone and with another batch: both land'],
+  ['command', FAILS, 'back', STILL.command,
+    'a report on whose tip a finding shown by a command fails sends the batch back',
+    'a landing on whose merge a finding shown by a command fails, alone and with another batch: it goes back with main and its branch as they were'],
+  ['command', BLIND, 'waits', UNSEEN.command[BLIND],
+    'a report on whose tip a finding shown by a command is not run leaves the batch waiting, and nothing lands on it',
+    'a landing on whose merge a finding shown by a command is not run, alone and with another batch: it waits, with main as it was'],
+  ['command', CUT, 'waits', UNSEEN.command[CUT],
+    'a report on whose tip a finding shown by a command is cut off leaves the batch waiting, and nothing lands on it',
+    'a landing on whose merge a finding shown by a command is cut off, alone and with another batch: it waits, with main as it was'],
 ];
 
 function told(out, how, says, row) {
@@ -23,8 +46,8 @@ function told(out, how, says, row) {
   else assert.doesNotMatch(out, /still fails/, row);
 }
 
-for (const [by, how, comes, says] of ROWS) {
-  test(`a report on whose tip a finding shown by a ${by} ${{ [PASSES]: 'passes', [FAILS]: 'fails', [BLIND]: 'is not run', [CUT]: 'is cut off' }[how]} ${{ lands: 'needs no other review', back: 'sends the batch back', waits: 'leaves the batch waiting, and nothing lands on it' }[comes]}`, withEnv({}, (e) => {
+for (const [by, how, comes, says, atReport, atLanding] of ROWS) {
+  test(atReport, withEnv({}, (e) => {
     board(e);
     const x = sentBack(e, by);
     const before = main(e);
@@ -46,7 +69,7 @@ for (const [by, how, comes, says] of ROWS) {
     assert.equal(main(e), before);
   }));
 
-  test(`a landing on whose merge a finding shown by a ${by} ${{ [PASSES]: 'passes', [FAILS]: 'fails', [BLIND]: 'is not run', [CUT]: 'is cut off' }[how]}, alone and with another batch: ${{ lands: 'both land', back: 'it goes back with main and its branch as they were', waits: 'it waits, with main as it was' }[comes]}`, withEnv({}, (e) => {
+  test(atLanding, withEnv({}, (e) => {
     board(e);
     const x = sentBack(e, by);
     assert.match(mend(x, PASSES), /^B1 reported: ready to land/m);
@@ -76,8 +99,12 @@ for (const [by, how, comes, says] of ROWS) {
   }));
 }
 
-for (const [how, says, after] of [[FAILS, /the named tests of \[run\] \d of card \d+ fail: "the page is safe" after the merge/, 'back'], [CUT, /suite not run, stopped at its time limit twice \(R\d+\); main was not touched/, 'reported'], [PASSES, /^B1 landed at /m, 'landed']]) {
-  test(`the landing of a fix runs the failing test its defect card names, on the merge: ${{ back: 'red sends it back', reported: 'cut off it waits', landed: 'green it lands' }[after]}`, withEnv({}, (e) => {
+for (const [how, says, after, name] of [
+  [FAILS, /the named tests of \[run\] \d of card \d+ fail: "the page is safe" after the merge/, 'back', 'the landing of a fix runs, on the merge, the failing test its defect card names: red sends it back'],
+  [CUT, /suite not run, stopped at its time limit twice \(R\d+\); main was not touched/, 'reported', 'the landing of a fix runs, on the merge, the failing test its defect card names: cut off it waits'],
+  [PASSES, /^B1 landed at /m, 'landed', 'the landing of a fix runs, on the merge, the failing test its defect card names: green it lands'],
+]) {
+  test(name, withEnv({}, (e) => {
     board(e);
     const leaf = e.leaf('pages are safe', '[see] nobody sees another one\'s page');
     const card = Number(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the page is safe', '--words', 'mend it']).match(/^(\d+) /m)[1]);
