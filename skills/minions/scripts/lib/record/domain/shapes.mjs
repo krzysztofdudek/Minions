@@ -6,7 +6,8 @@
 //                                   put(value) takes a value that is found only when the whole board stands. A shape that only adds to a part that another
 //                                   line of the list reads gives undefined
 //   at(kind, files, [key, …])    -> what JSON gives for the thing of this key, from the texts of the files of the board, and the keys that are left; for a field
-//                                   the field itself. A shape whose things are named at no other place has none
+//                                   the field itself. A shape has none when its kinds are never shared, or when it writes copies alone, which nothing names
+//   keyOf(kind, file)            -> of a shape with a file for each thing: the key of the thing in this file
 //   folder                       -> whether the kind has a folder of files, and not one file that it may share with others
 //
 // Every shape here is generic: it writes whatever the board holds. What a machine keeps for its own work has shapes of its own (machine.mjs), which also
@@ -131,22 +132,25 @@ export function tellLater(held, kind_, hear, { after }) {
   return thing;
 }
 
-const namesIn = (file, name) => name.slice(file.length + 1).replace(/\.json$/, '').split('/').map(nameIn);
-
 // A file of its own for each thing that has a name and no number. namesOf(key, thing) gives the names its file stands under, keyOf(names of the thing) its key
 // on the board; the things come back in the order of their acts, and those with none in that of their files.
-export const named = (namesOf, keyOf, hereOnly = []) => ({
-  write: ({ file, place }, map, { fields }, { board }) => [...map].flatMap(([key, thing]) => {
-    const name = `${[file, ...namesOf(key, thing).map(nameOf)].join('/')}.json`;
-    return fields(thing, [...place, key], { forms: formsOf({}, hereOnly), board }).map(([field, text]) => [name, field, text]);
-  }),
-  read: ({ file }, files, { value }) => new Map([...files].map(([name, thing]) => [keyOf(namesIn(file, name)), value(thing)]).sort(([, a], [, b]) => (a.n ?? 0) - (b.n ?? 0))),
-  at({ file }, files, [key, ...keys]) {
-    const name = [...files.keys()].find((one) => one.startsWith(`${file}/`) && keyOf(namesIn(file, one)) === key);
-    return [name && JSON.parse(files.get(name)), keys];
-  },
-  folder: true,
-});
+export const named = (namesOf, keyOf, hereOnly = []) => {
+  const fileOf = ({ file }, key, thing) => `${[file, ...namesOf(key, thing).map(nameOf)].join('/')}.json`;
+  const keyIn = ({ file }, name) => keyOf(name.slice(file.length + 1).replace(/\.json$/, '').split('/').map(nameIn));
+  return {
+    write: (kind, map, { fields }, { board }) => [...map].flatMap(([key, thing]) => {
+      const name = fileOf(kind, key, thing);
+      return fields(thing, [...kind.place, key], { forms: formsOf({}, hereOnly), board }).map(([field, text]) => [name, field, text]);
+    }),
+    read: (kind, files, { value }) => new Map([...files].map(([name, thing]) => [keyIn(kind, name), value(thing)]).sort(([, a], [, b]) => (a.n ?? 0) - (b.n ?? 0))),
+    at(kind, files, [key, ...keys]) {
+      const name = [...files.keys()].find((one) => one.startsWith(`${kind.file}/`) && keyIn(kind, one) === key);
+      return [name && JSON.parse(files.get(name)), keys];
+    },
+    keyOf: keyIn,
+    folder: true,
+  };
+};
 
 // one file for each repository, which several parts may share, each under a name of its own
 export const byRepository = (field) => ({
@@ -167,19 +171,23 @@ export const byRepository = (field) => ({
 });
 
 // The fields of the things of a part that another line of the list writes without them, because they name what only this machine has. A name with a dot is a
-// field inside a field.
+// field inside a field. n says which act made what they belong to: another machine may have made that anew since, and then they say nothing of it.
 const inside = (thing, name) => name.split('.').slice(0, -1).reduce((at, key) => at?.[key], thing);
 const last = (name) => name.split('.').at(-1);
+const madeAt = (thing, name) => inside(thing, name)?.n ?? thing.n ?? null;
 export const ownFields = (names) => ({
   write({ file, place }, map, { spell }) {
-    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.map((name) => [name, inside(thing, name)?.[last(name)]]).filter(([, value]) => value != null))]);
+    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.map((name) => [name, inside(thing, name)?.[last(name)], madeAt(thing, name)]).filter(([, value]) => value != null).map(([name, value, n]) => [name, { n, value }]))]);
     return held.filter(([, fields]) => Object.keys(fields).length).map(([key, fields]) => [file, key, spell(fields, [...place, key, 'here'])]);
   },
   read({ file, place }, files, { value, after }) {
     const held = Object.entries(files.get(file) ?? {}).map(([key, fields]) => [key, value(fields)]);
     after((board) => {
       const map = place.reduce((at, key) => at[key], board);
-      for (const [key, fields] of held) for (const [name, value] of map.has(key) ? Object.entries(fields) : []) inside(map.get(key), name)[last(name)] = value;
+      for (const [key, fields] of held) {
+        const thing = map.get(key);
+        for (const [name, { n, value: said }] of thing ? Object.entries(fields) : []) if (inside(thing, name) && madeAt(thing, name) === n) inside(thing, name)[last(name)] = said;
+      }
     });
   },
   folder: false,

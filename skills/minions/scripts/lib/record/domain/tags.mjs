@@ -2,14 +2,17 @@
 import { nameIn, nameOf } from './filenames.mjs';
 import { plain } from './shapes.mjs';
 
+const tagOf = ({ file }, name) => nameIn(name.slice(file.length + 1).replace(/\.json$/, ''));
+
 export const TAGS = {
   folder: true,
+  keyOf: tagOf,
   write: ({ file, place }, tags, { spell, stands }) => [...tags].flatMap(([tag, one]) => {
     stands(one, [...place, tag]);
     return Object.entries(plain({ ...one, ticks: [...one.ticks] })).filter(([key]) => key !== 'tag').map(([key, value]) => [`${file}/${nameOf(tag)}.json`, key, spell(value, [...place, tag, key])]);
   }),
-  read: ({ file }, files, { value }) => new Map([...files].map(([name, held]) => {
-    const one = { tag: nameIn(name.slice(file.length + 1).replace(/\.json$/, '')), ...value(held) };
+  read: (kind, files, { value }) => new Map([...files].map(([name, held]) => {
+    const one = { tag: tagOf(kind, name), ...value(held) };
     return Object.assign(one, { ticks: new Set(one.ticks) });
   }).sort((a, b) => a.n - b.n).map((one) => [one.tag, one])),
   at({ file }, files, [tag, ...keys]) {

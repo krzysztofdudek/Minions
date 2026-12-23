@@ -8,9 +8,8 @@ export const AREAS = {
 };
 
 export const REASONS = {
-  named: 'what all machines share still names a run or a review of one machine, and another clone cannot read it',
   asked: 'only the way it sets its question up goes with the old form: another test asks the same on a board of the new form, and ASKED names it',
-  held: 'it asks what another machine is told of a batch that one machine holds, and no card says yet who holds it and where',
+  held: 'it asks what another machine is told of a batch or a run that one machine holds, and no card says yet who holds it and where',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
   past: 'the command answers from the past entries of the board, which the new form does not hand out',
   ended: 'it asks for a question, a rule or a text after it has ended, and nothing reads the past of one thing back yet',
@@ -35,6 +34,9 @@ export const LIST = {
     },
     'behaviour/change-parts.test.mjs': {
       'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
+    },
+    'behaviour/Settings by the owner\'s words.test.mjs': {
+      'a pace setting or the product repository is set by any caller without words, and every other key is refused without the owner\'s words with nothing recorded': 'setting',
     },
     'behaviour/cold-build.test.mjs': {
       'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
@@ -153,7 +155,7 @@ export const LIST = {
       'while the result that showed a finding runs, a landing holds neither the board nor its read of the record': 'memory',
     },
     'programs/Words over a defect outlast its number.test.mjs': {
-      'words over an open defect still hold after the shared board gives the defect its number': 'named',
+      'words over an open defect still hold after the shared board gives the defect its number': 'gone',
     },
     'programs/copies.test.mjs': {
       'while an engine runs, a write from a copy of minions whose code differs is refused with the engine\'s tool, also at the same version; a copy of the same code and every read pass': 'copy',
@@ -167,11 +169,10 @@ export const LIST = {
       'a message on its way to a lead while the hub starts again on new code arrives, and is not sent again': 'copy',
     },
     'programs/log-elsewhere.test.mjs': {
-      'on another machine show of the card names the machine that holds the log and the day it goes': 'named',
+      'on another machine show of the card names the machine that holds the log and the day it goes': 'held',
     },
     'sync-files.test.mjs': {
-      'a command that shows a fault travels whole in the record: one registered on one clone runs on the other after a sync': 'named',
-      'pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card': 'named',
+      'pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card': 'held',
     },
   },
   form: {
@@ -253,7 +254,7 @@ export const LIST = {
     },
     'store.test.mjs': {
       'event files with CRLF endings are read and appended to; unknown events and fields are ignored': 'files',
-      'two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet': 'named',
+      'two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet': 'gone',
       'two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve': 'asked',
     },
     'sync-files.test.mjs': {
