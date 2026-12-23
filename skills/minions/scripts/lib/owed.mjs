@@ -19,7 +19,7 @@ export function parseMoment(raw) {
   return { moment: `${m[1].startsWith('enter') ? 'enter' : 'leave'}:${m[2]}` };
 }
 
-export function momentText(moment, { past = false } = {}) {
+function momentText(moment, { past = false } = {}) {
   const [kind, col] = String(moment).split(':');
   if (kind === 'enter') return past ? `the first card entered ${col}` : `when the first card enters ${col}`;
   if (kind === 'leave') return past ? `the last card left ${col}` : `when the last card leaves ${col}`;
@@ -266,7 +266,7 @@ export function itemJson(b, d) {
   };
 }
 
-export const onOneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const onOneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 export function itemLine(b, d) {
   return `O${d.no} of card ${b.cards.get(d.card)?.no}, to ${cut(onOneLine(d.to), 60)}, ${cut(onOneLine(d.place), 60)}: "${cut(onOneLine(d.text), 90)}" · ${itemStageText(d)}`;

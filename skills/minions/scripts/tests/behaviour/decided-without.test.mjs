@@ -107,7 +107,7 @@ test('owner and the board\'s state give the matters decided without the owner fo
   assert.deepEqual(json.reasons.map((r) => [r.kind, r.matters.map((x) => [x.label, x.asked, x.questions])]), [['product', [['Q1', 2, ['Q1', 'Q2']]]]]);
   assert.equal(json.others, 1);
 
-  const state = e.json(['board']).decidedWithout;
+  const state = e.state().decidedWithout;
   assert.deepEqual(Object.keys(state), ['day', 'week', 'all']);
   assert.equal(state.day.matters, 2);
   assert.deepEqual(state.week.reasons[0].matters.map((x) => x.label), ['Q1']);

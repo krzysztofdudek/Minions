@@ -35,7 +35,7 @@ test('a question to someone outside is listed on its own in next, the owner dige
   const j = e.json(['owner']);
   assert.deepEqual(j.waiting.map((w) => w.label), ['Q2']);
   assert.deepEqual(j.outside.map((w) => [w.label, w.who, w.default]), [['Q1', 'Anna, finance', 'keep the old one']]);
-  const board = e.json(['board']);
+  const board = e.state();
   assert.deepEqual(board.waiting.map((w) => w.label), ['Q2']);
   assert.deepEqual(board.outside.map((w) => [w.label, w.who]), [['Q1', 'Anna, finance']]);
   assert.deepEqual(e.json(['next']).outside.map((w) => w.label), ['Q1']);
@@ -47,7 +47,7 @@ test('a question to someone outside leaves the defaults in force alone, so nothi
   const h = e.json(['health']);
   assert.equal(h.defaults.value, 0);
   assert.equal(h.defaults.level, 'ok');
-  assert.equal(e.json(['board']).outside.length, 1);
+  assert.equal(e.state().outside.length, 1);
 }));
 
 test('an answer from outside is recorded by anyone with who gave it, and against the default it prints what must be undone', withEnv({}, (e) => {

@@ -87,7 +87,7 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits on the list of findings the owner reads at the release$/m);
   assert.equal(col(e, 3), 'ideas');
   assert.deepEqual(e.json(['owner']).waiting, []);
-  assert.deepEqual(e.json(['board']).settle, [], 'a finding raises nothing to settle');
+  assert.deepEqual(e.state().settle, [], 'a finding raises nothing to settle');
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [3]);
   const g = e.run(['gate']);
   assert.equal(g.code, 1);
