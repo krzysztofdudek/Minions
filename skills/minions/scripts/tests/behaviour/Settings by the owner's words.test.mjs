@@ -8,7 +8,7 @@ const PACE = { wip: '2', 'batch.max': '4', attempts: '5', rounds: '3', stale: '4
 const OTHER = {
   intake: 'open', mode: 'fast', 'review.routine': 'none', 'review.standard': 'before', 'review.critical': 'none', 'review.clears': 'true',
   target: 'next', 'land.check': 'full', 'probes.container': 'false', 'land.auto': 'false', 'land.size': '2048', 'protect.paths': 'spec/**',
-  'protect.skips': '.skip(', 'land.parallel': '2', 'land.join': 'squash', branches: 'work/{name}', deliver: 'pr', 'deliver.remote': 'up',
+  'protect.skips': '.skip(', 'land.join': 'squash', branches: 'work/{name}', deliver: 'pr', 'deliver.remote': 'up',
   'sync.push': 'true', 'sync.keep': '10', 'sync.timeout': '100', 'push.branch': 'next', 'pr.depth': '3', 'pr.status': 'node status.mjs',
   'push.ci': 'node ci.mjs', 'merge.by': 'worker', 'checkpoint.cards': '3', 'checkpoint.lines': '100', 'checkpoint.look': '60',
   'checkpoint.check': 'full', takeovers: '4', 'wait.limit': '40', 'agent.silent': '50', 'lead.silent': '50', worktrees: 'wt/{name}',

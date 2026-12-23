@@ -56,7 +56,6 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | Key | Default | What it changes |
 |---|---|---|
 | `land.auto` | `true` | The tool lands at report time when the checks allow; with the engine driven on this machine, the engine lands instead |
-| `land.parallel` | `4` | How many probes of one landing run at once |
 | `land.size` | `1048576` | Bytes; a landing that adds or changes a larger file is flagged as a protection change |
 | `land.join` | `merge` | How a landing joins the target: `merge` (a merge commit), `squash` (one commit with the worker's landing message) or `ff` (the batch's own commits on the target with no merge commit, replayed on its tip when it moved on; a conflict sends the batch back as a merge's does) |
 | `land.join.<name>` | `land.join` | The same for the repository `<name>` |
