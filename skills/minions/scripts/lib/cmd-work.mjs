@@ -18,7 +18,7 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
@@ -474,7 +474,7 @@ export function cmdDoctor(ctx) {
 }
 
 export function cmdStop(ctx) {
-  if (!ctx.args.pos.length) return ctx.args.bool('hard') ? hardStop(ctx) : softStop(ctx);
+  if (!ctx.args.pos.length) return ctx.args.bool('hard') && !ctx.args.bool('soft') ? hardStop(ctx) : softStop(ctx);
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireConsole(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
