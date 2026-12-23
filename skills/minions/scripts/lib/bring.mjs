@@ -34,7 +34,7 @@ function waysToName(ctx) {
 const MOST_CRITERIA = 2;
 
 // --under <requirement>.<n>, one or more; a requirement alone waits for the criteria a change the card travels with brings to it
-export function leavesNamed(ctx, value, { card = null, where = '', fix = () => ctx.retry('--under <requirement>.<n>', { drop: ['under'] }) } = {}) {
+export function leavesNamed(ctx, value, { card = null, where = '', fix = () => ctx.retry('--under <requirement>.<n>', { drop: ['under'] }), onItsWay = null } = {}) {
   const b = ctx.board();
   const tokens = [value].flat().flatMap((t) => String(t ?? '').split(/[\s,]+/)).filter(Boolean);
   if (!tokens.length) throw new UsageError(`${where}--under names the criteria of a requirement the card brings the code to: <requirement>.<n>, such as 12.3`, fix());
@@ -53,7 +53,7 @@ export function leavesNamed(ctx, value, { card = null, where = '', fix = () => c
     if (n < 1 || n > criteria.length) {
       const coming = b.onItsWay(req).find((w) => (w.part.set?.criteria ?? []).length >= n);
       throw new Refusal(`${where}requirement ${req.no} has ${criteria.length ? `criteria 1 to ${criteria.length}` : 'no criterion of its own'}, got ${n}${coming ? `: C${coming.ch.no}, on its way, brings one of that number, and a card names it once it travels with C${coming.ch.no}` : ''}; ${NONE}`,
-        coming ? `do: ${card ? '' : `file the card with --under ${req.no}, then `}put the card into that change: ${ctx.cmd(`edit ${req.no} --with ${card ? card.no : '<card>'}`)}` : ctx.cmd(`show ${req.no}`));
+        coming ? onItsWay?.() ?? `do: ${card ? '' : `file the card with --under ${req.no}, then `}put the card into that change: ${ctx.cmd(`edit ${req.no} --with ${card ? card.no : '<card>'}`)}` : ctx.cmd(`show ${req.no}`));
     }
     if (!ns.includes(n)) ns.push(n);
   }
