@@ -19,7 +19,7 @@ function start(e, one) {
   his('set', 'product', 'shop');
   his('set', 'checks.fast.cmd', 'node -e 0');
   his('set', 'checks.fast.outcomes', 'junit out/junit.xml');
-  for (const tag of ['spring', 'summer', 'north', 'south', 'east', 'garden', 'yard']) his('tag', tag, '--title', tag);
+  for (const tag of ['spring', 'summer', 'north', 'south', 'east', 'garden', 'yard', 'pond']) his('tag', tag, '--title', tag);
   his('tag', 'east', '--parent', 'south');
   his('tag', 'gate', '--title', 'gate', '--c', '[see] it opens', '--c', '[see] it shuts');
   const matter = (title) => String(e.matter(title, [], at));
@@ -28,7 +28,10 @@ function start(e, one) {
   const door = String(e.leaf('The door shuts', ['[see] it shuts', '[see] it is quiet', '[see] it is light'], [], at));
   const lock = String(e.leaf('The lock turns', '[run] it turns', [], at));
   const bell = String(e.leaf('The bell rings', '[run] it rings', [], at));
-  const change = (n, text) => labelOf('C', one.ok('edit', door, '--add-c', text, '--with', numberOf(his('add', '--under', `${door}.${n}`))));
+  const pane = String(e.leaf('The window opens', ['[see] it opens', '[see] it stays open'], [], at));
+  const roof = String(e.leaf('The roof holds', '[see] it holds', [], at));
+  const cardFor = (what, n) => numberOf(his('add', '--under', `${what}.${n}`));
+  const change = (n, text, what = door) => labelOf('C', one.ok('edit', what, '--add-c', text, '--with', cardFor(what, n)));
   const sold = (what, words = []) => labelOf('X', one.ok('prune', '--branch', bell, what, '--why', 'none is sold', ...words));
   const done = matter('sweep the yard');
   his('done', done, '--note', 'it is swept');
@@ -38,6 +41,7 @@ function start(e, one) {
   const names = {
     news, door, lock, bell, done, item: item('It is out.'), wait: matter('oil the lock'), many: matter('paint the door'),
     paper: sold('paper'), wood: sold('wood'), gold: sold('gold', WORDS), left: change(1, '[see] it locks'), told: change(2, '[see] it shines'), more: change(3, '[see] it is green'),
+    pane, wide: change(1, '[see] it opens wide', pane), beside: cardFor(pane, 2), dry: change(1, '[see] it is dry', roof),
   };
   his('decide', 'doors are red', '--scope', `card:${door}`);
   return { ...names, read: e.thing(names.item, at).read, rule: labelOf('D', one.ok('list', 'decisions')) };
@@ -95,6 +99,13 @@ const PAIRS = {
   'a change dropped, and given a part': ({ more, lock }) => ({
     a: ['change', 'drop', more, '--why', 'it stays', ...WORDS], b: ['edit', lock, '--title', 'The key turns', '--in', more], b_after: /C\d+ is dropped BY/, a_after: null,
   }),
+  'a change given another card, and dropped': ({ pane, wide, beside }) => ({
+    a: ['edit', pane, '--with', beside], b: ['change', 'drop', wide, '--why', 'it stays', ...WORDS], b_after: /card \d+ \(The window opens .*\) reads otherwise BY: .*it opens wide/, a_after: /C\d+ is dropped BY/,
+  }),
+  'a change agreed, and dropped': ({ dry }) => ({
+    a: ['change', 'agree', dry, ...WORDS], b: ['change', 'drop', dry, '--why', 'it stays', ...WORDS], b_after: null, a_after: /C\d+ is dropped BY/,
+  }),
+  'one act made twice': () => ({ a: ['tag', 'pond', '--parent', 'garden', ...WORDS], b: ['tag', 'pond', '--parent', 'garden', ...WORDS], both: ['tag:pond', /garden/] }),
   'a done matter given back twice': ({ done }) => ({
     a: ['return', done, '--words', 'the yard is wet'], b: ['return', done, '--words', 'the yard is cold'], b_after: /card \d+ \(sweep the yard\) is not done any more BY/, a_after: /card \d+ \(sweep the yard\) is not done any more BY/,
   }),
