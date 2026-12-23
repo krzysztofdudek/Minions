@@ -33,6 +33,20 @@ export function treeIndex(b) {
   });
 }
 
+// why a card cannot stand under a requirement, or null when it can: only an agreed requirement of the tree with criteria of its own backs work
+// laid: its first criteria come from an agreed change the card travels with, and count as its own, as they do once that change is in force
+export function unprovable(b, r, { laid = false } = {}) {
+  if (r.mark === 'dropped') return 'is retired: it was dropped';
+  if (r.mark === 'deferred' || b.column(r) === 'parked') return 'is put away';
+  if (!r.accepted) return 'is proposed, not agreed';
+  if (b.prunedBy(r).length) return 'is pruned';
+  if (b.requirementStage(r) === 'stale') return 'is stale';
+  if (!laid && b.holdsOthers(r)) return 'only holds others: it has no criteria of its own';
+  if (!laid && !r.criteria.length) return 'has no criteria of its own';
+  if (!treeIndex(b).at.has(r.id)) return 'is outside the tree: no branch holds it';
+  return null;
+}
+
 // every requirement a card came from, at any depth, nearest first; a requirement counts too, agreed or not
 export function requirementsCameFrom(b, card) {
   const reqs = [];
@@ -50,8 +64,7 @@ export function requirementsCameFrom(b, card) {
   return reqs;
 }
 
-// Where a card hangs in the tree: a requirement in the tree is its own place; a card that came from one belongs to the nearest, which is behind it;
-// any other card where a hand put it before home made that link, else where the decision model read it, with no requirement behind it.
+// Where a card hangs in the tree: a requirement in the tree is its own place, and a card that came from one belongs to the nearest.
 // A matter has no place in the tree, whatever it came from.
 export function homeOf(b, card) {
   if (isMatter(card)) return null;
@@ -59,22 +72,9 @@ export function homeOf(b, card) {
   const where = (req, by, extra = {}) => ({ req, by, ...at.get(req.id), ...extra });
   if (at.has(card.id)) return where(card, 'requirement');
   const r = requirementsCameFrom(b, card).find((x) => at.has(x.id));
-  if (r) {
-    const link = card.linked?.[r.id] ?? null;
-    return where(r, 'came', { who: link?.by ?? card.by, confirmed: !!link?.home, card });
-  }
-  // a requirement outside the tree has no place in it, whatever the decision model or a hand wrote in its place record
-  if (card.kind === 'requirement') return null;
-  const h = card.home;
-  const req = h?.req ? b.cards.get(h.req) : null;
-  if (req && at.has(req.id)) return where(req, h.hand ? 'hand' : 'sifted', { p: h.p ?? null, who: h.by });
-  return null;
-}
-
-// a place a card's origin fixes: a requirement of the tree, or the requirement it came from
-export function fixedHome(b, card) {
-  const h = homeOf(b, card);
-  return h && (h.by === 'requirement' || h.by === 'came') ? h : null;
+  if (!r) return null;
+  const link = card.linked?.[r.id] ?? null;
+  return where(r, 'came', { who: link?.by ?? card.by, confirmed: !!link?.home, card });
 }
 
 export const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
@@ -91,18 +91,12 @@ export function tenseOf(b, card, req) {
 const tenseIn = (b, h) => (h.card.kind === 'requirement' ? null : tenseOf(b, h.card, h.req));
 
 export const TENSE_TEXT = { restores: 'restores a text in force', builds: 'builds a change on its way' };
-export const NOT_BEHIND = 'no requirement behind it';
-
-// a place the decision model gave, or one a hand set before home linked cards, puts no requirement behind a card: it only says which branch counts it
-export const backed = (h) => !!h && (h.by === 'came' || h.by === 'requirement');
 
 export function homeText(b, h) {
   if (!h) return null;
   const top = b.cards.get(h.top);
   const req = `requirement ${h.req.no} (${cut(h.req.title, 60)})`;
   const branch = h.req.id === h.top ? 'a top branch' : `in the branch of ${top.no} (${cut(top.title, 60)})`;
-  if (h.by === 'sifted') return `${NOT_BEHIND} · the decision model reads it under ${req}, ${branch}${h.p != null ? ` (${h.p.toFixed(2)})` : ''}`;
-  if (h.by === 'hand') return `${NOT_BEHIND} · set by hand${h.who ? ` (${h.who})` : ''} under ${req}, ${branch}`;
   if (h.by === 'requirement') return `${req}, ${branch} · a requirement of the tree`;
   const how = h.confirmed ? `put under it by ${h.who}` : `it came from it, linked by ${h.who}`;
   const tense = tenseIn(b, h);
@@ -111,16 +105,7 @@ export function homeText(b, h) {
 
 export function homeJson(b, h) {
   if (!h) return null;
-  const json = { requirement: h.req.no, top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by, ...(h.by === 'sifted' ? { p: h.p } : {}) };
+  const json = { requirement: h.req.no, top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by };
   if (h.by === 'requirement') return json;
-  return { ...json, behind: backed(h), ...(h.by === 'came' ? { who: h.who, confirmed: h.confirmed, tense: tenseIn(b, h) } : {}) };
-}
-
-// grown: a card that came from other work (a finding, a found entry, a card filed from a batch, a review, a run or a question); a card cut from a requirement is ordered
-export function grown(b, card) {
-  if (card.kind === 'requirement' && !card.beyond && !card.argues && !card.from) return false;
-  if ((card.caused_by ?? []).length) return true;
-  if (b.cameFrom(card).some((c) => c.kind !== 'requirement')) return true;
-  const src = card.from ? b.entity(card.from) : null;
-  return !!src && ['batch', 'review', 'run', 'question', 'lead'].includes(src.kind_);
+  return { ...json, who: h.who, confirmed: h.confirmed, tense: tenseIn(b, h) };
 }
