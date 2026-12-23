@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { script, SCRIPT, git, PATIENCE, track, inlineScript } from './helpers.mjs';
+import { spawn } from 'node:child_process';
+import { script, SCRIPT, PATIENCE, track, inlineScript } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';

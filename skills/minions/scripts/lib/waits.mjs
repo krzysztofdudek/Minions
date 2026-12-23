@@ -6,7 +6,7 @@ import { landsAfter } from './turns.mjs';
 import { twinToCancel } from './state.mjs';
 import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
-import { pidAlive, plural } from './util.mjs';
+import { pidAlive } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { Holders, HELD_COLUMNS } from './holders.mjs';
 import { folderHolds } from './use.mjs';

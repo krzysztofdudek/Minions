@@ -46,7 +46,7 @@ import { SCRIPT } from './context.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed, criteriaNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
-import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount, oldSubjectCards } from './traces.mjs';
+import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
 import { askGit } from './history.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';

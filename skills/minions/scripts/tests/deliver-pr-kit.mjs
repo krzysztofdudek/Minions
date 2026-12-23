@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { script, git, commitFile, cloneRepo } from './helpers.mjs';
 
