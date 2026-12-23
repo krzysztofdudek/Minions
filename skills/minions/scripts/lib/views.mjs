@@ -27,7 +27,7 @@ import { knownRedLines } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runWaitingProbes, cannotLook } from './probes.mjs';
 import { cut, cutTail, short, secs, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
-import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
+import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf, leafText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
@@ -642,6 +642,25 @@ function evidence(ctx, card) {
   return ev;
 }
 
+// a card that names requirements prints its criteria under the one each comes from, with that one's title and line for the owner; what names no criterion follows them
+function doneWhenLines(b, card, ev) {
+  const line = (i) => `  ${i + 1}. ${ev[i].level}: ${ev[i].text}`;
+  const all = ev.map((_, i) => i);
+  const leaves = (card.brings ?? []).map((x) => b.cards.get(x.ref)).filter(Boolean);
+  if (!leaves.length) return ev.length ? ['done when:', ...all.map(line)] : [];
+  const under = new Set();
+  const out = ['done when:'];
+  for (const req of leaves) {
+    const { title, plain } = leafText(b, card, req).text;
+    out.push(`  requirement ${req.no} · ${title}`, ...(plain ? [`    for the owner: ${plain}`] : []));
+    for (const i of all.filter((x) => card.whence?.[x]?.ref === req.id)) {
+      under.add(i);
+      out.push(line(i));
+    }
+  }
+  return [...out, ...all.filter((i) => !under.has(i)).map(line)];
+}
+
 function carriedJson(card) {
   return { carrier: card.carried.carrier, progress: card.carried.progress, since: card.carried.at };
 }
@@ -811,12 +830,13 @@ export function cmdShow(ctx) {
         return;
       }
       out.push(`${c.no} · ${c.title}`);
+      if (c.kind === 'requirement' && c.plain) out.push(`for the owner: ${c.plain}`);
       out.push(`${b.column(c)}${c.priority != null ? ` · priority ${c.priority}` : ''} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo && (b.otherRepo(c.repo) || !ctx.repoAround()) ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
       for (const w of b.windowsOf(c)) out.push(`window ${w.window} (${w.tag ? `tag ${w.tag}` : 'its own'})`);
       if (b.outRef(c)) out.push(`goes out under: ${b.outRef(c)}`);
       else if (c.refs.length) out.push(`goes out under: not chosen (${ctx.m} edit ${c.no} --out <one of its references>)`);
-      if (c.plain) out.push(`for the owner: ${c.plain}`);
+      if (c.plain && c.kind !== 'requirement' && !c.brings) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (c.brings) out.push(bringsText(b, c));
       if (breaksText(b, c)) out.push(breaksText(b, c));
@@ -845,10 +865,7 @@ export function cmdShow(ctx) {
       if (day) out.push(`first day: ${day}`);
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
-      if (ev.length) {
-        out.push('done when:');
-        ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
-      }
+      out.push(...doneWhenLines(b, c, ev));
       if (c.kind === 'requirement' && ev.length) out.push(metLine(b, c));
       for (const d of b.itemsOf(c)) out.push(`goes out: ${itemLine(b, d)}`);
       out.push(...siftedLines(b, c.id));
