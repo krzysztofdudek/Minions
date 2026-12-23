@@ -462,7 +462,7 @@ export class Ctx {
     return ent;
   }
 
-  // a question or a rule that has left the record, on a board that has it again: the command reads it as it stood, and an act that names it brings it back
+  // a question, a rule or a text that has left the record, on a board that has it again: the command reads it as it stood, and an act that names it brings it back
   goneThing(p) {
     const was = this.boardOf ? null : this.board().past?.withGone(this.board().label({ kind_: p.kind, no: p.no }));
     return was ? this.take(was).findLabel(p) : null;

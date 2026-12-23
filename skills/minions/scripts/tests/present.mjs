@@ -73,7 +73,7 @@ function pastOf(root, state) {
     lastBy: (ms) => all().reduce((n, line) => (!line.second && Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n ?? splitId(line.id)[1]) : n), 0),
     gone: () => goneIn(all()),
     textOf: (file) => storeOf(root).versions(file, 2, past.tip).find((one) => typeof one.text === 'string')?.text ?? null,
-    // this board with a question or a rule that has gone, each rule that ended it or was ended by it, and what ended those, as they stood last, or null when there was
+    // this board with a question, a rule or a text that has gone, each rule that ended it or was ended by it, and what ended those, as they stood last, or null when there was
     // none of that number
     withGone(label) {
       const files = new Map(state.files);

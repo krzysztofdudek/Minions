@@ -195,3 +195,20 @@ test('a pull request that waits for his merge stays written with the title of wh
   two.ok('sync');
   assert.equal(waits(), undefined);
 }));
+
+test('a rule and a text that have gone are read by their numbers as they stood, with what ended them, and neither ends twice', withEnv(onTrial, (e) => {
+  e.board('the goal of the board', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0);')}`]);
+  e.ok(['decide', 'round once', '--scope', 'worker', ...YES]);
+  e.ok(['decide', 'round twice', '--scope', 'worker', '--replaces', 'D1', ...YES]);
+  e.ok(['overturn', 'D2', '--words', 'no more']);
+  const said = /nothing holds in its place, since D3 ended it, by the owner \("no more"\)/;
+  assert.match(e.ok(['show', 'D1']), /^ended by the later decision "round twice"$/m);
+  assert.match(e.run(['decide', 'round up', '--scope', 'worker', '--replaces', 'D1', ...YES]).err, said);
+  e.ok(['owed', 'shop', 'enter:doing', 'Move {key}', ...YES]);
+  const no = e.card('the page', '[run] green', ['--ref', 'shop:A-1']);
+  e.ok(['dispatch', String(no)]);
+  e.ok(['duty', 'done', 'O1', '--note', 'moved']);
+  assert.ok(!('duties/0/1.json' in keptBy(e).files));
+  assert.match(e.ok(['show', 'O1']), /Move A-1/);
+  assert.match(e.run(['duty', 'done', 'O1', '--note', 'again']).err, /O1 is done already, by /);
+}));

@@ -12,7 +12,7 @@ import { labelOf } from './labels.mjs';
 import { filesOf } from './shapes.mjs';
 
 const FOLDER = { decisions: 'rules', questions: 'questions', duties: 'duties' };
-const PART = { D: 'decisions', Q: 'questions' };
+const PART = { D: 'decisions', Q: 'questions', O: 'duties' };
 
 const isOpen = (board, card) => (card.kind === 'requirement' ? card.mark !== 'dropped' : !['done', 'delivered', 'dropped'].includes(board.column(card)));
 const GROUND = /^(card|tag|ref|area):(.+)$/;
@@ -139,7 +139,7 @@ export function filesNamed(texts, ids, textOf) {
 
 const HUNDRED = 100;
 export function fileOfLabel(label) {
-  const [, letter, no] = label.match(/^([DQ])(\d+)$/) ?? [];
+  const [, letter, no] = label.match(/^([DQO])(\d+)$/) ?? [];
   return letter ? `${FOLDER[PART[letter]]}/${Math.floor(no / HUNDRED)}/${no}.json` : null;
 }
 
