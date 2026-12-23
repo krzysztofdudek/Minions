@@ -238,8 +238,8 @@ function remarkOpen(b, q) {
 
 // what the picked option does was not done, or nobody said which option his words mean; an act that holds by now, whoever did it, is nothing left to do
 function actLeft(b, q) {
-  const { act, pick, heldThen, n } = q.answer;
-  if (!['open', 'refused'].includes(act)) return false;
+  const { act, pick, heldThen, over, n } = q.answer;
+  if (over || !['open', 'refused'].includes(act)) return false;
   if (pick) return !!q.acts[pick - 1] && !actInPlace(b, q.acts[pick - 1], n);
   return heldThen || q.acts.some((x) => x && !actInPlace(b, x, n));
 }
@@ -293,7 +293,7 @@ export function keepDone(b) {
   for (const q of b.questions.values()) {
     const a = q.answer;
     if (!a) continue;
-    if (['open', 'refused'].includes(a.act) && !actLeft(b, q)) a.act = a.pick ? 'done' : 'none';
+    if (['open', 'refused'].includes(a.act) && !actLeft(b, q)) a.over = true;
     if (a.owes?.includes('tick') && !tickOwed(b, { tag: q.series, card: q.card }, a.n)) noTick(a);
   }
 }

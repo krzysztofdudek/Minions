@@ -296,6 +296,7 @@ A field the tool's list does not name is kept under `more` and told to whoever w
 | `answer.reach` | whom and what it holds for |
 | `answer.act` | what became of the act of the option: `done`, `refused`, `open` or `none` |
 | `answer.in_place` | that the options had an act that changes a thing in place, and none was picked |
+| `answer.over` | that an act which was refused or still open held at some moment since, so nothing is left to do about it. `answer.act` and `said.refused` go on saying what became of the act itself |
 | `answer.take` | that the lead has to be told |
 | `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once a card is filed from it, once nobody waits for the tick, or once somebody said that nothing is left |
 | `answer.ruled` | that a rule was made of it, also when that rule has ended since |
