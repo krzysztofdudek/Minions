@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
-import { setup, settle, of, HEAD } from './engine-kit.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { leadMatters } from '../lib/matters.mjs';
-import { holderLine, unheldWaits, waitIds } from '../lib/waits.mjs';
-import { clockMs } from '../lib/clock.mjs';
-import { simulatedGitHub } from './sim/github/world.mjs';
+import { withEnv, git, script } from '../board.mjs';
+import { setup, settle, HEAD } from '../engine-kit.mjs';
+import { card } from '../engine-tree-kit.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { leadMatters } from '../../lib/matters.mjs';
+import { holderLine, unheldWaits, waitIds } from '../../lib/waits.mjs';
+import { clockMs } from '../../lib/clock.mjs';
+import { simulatedGitHub } from '../sim/github/world.mjs';
 
 const STATE = `import fs from 'node:fs';
 import path from 'node:path';
@@ -76,12 +77,19 @@ function fakeGitHub(e) {
   };
 }
 
+// the card each land call filed, in the order of the calls, so of the batches B1, B2 and on
+const filed = new WeakMap();
+const cardOf = (e, batch) => filed.get(e)[batch - 1];
+
 async function land(e, title, env) {
-  e.ok(['add', '--tag', 'feature:work', title, '--c', 'it works', '--area', 'a', '--words', 'w']);
+  filed.set(e, [...(filed.get(e) ?? []), card(e, title, '[see] it works', ['--area', 'a'])]);
   assert.match(e.ok(['_engine', '--once'], { env }), /dispatched/);
   await settle(e);
   return e.ok(['_engine', '--once'], { env });
 }
+
+const landings = (e) => e.json(['list', 'batches']).batches.filter((x) => e.json(['show', x.label]).landed).length;
+const feed = (e) => e.json(['board']).feed.slice().reverse();
 
 const tip = (e) => git(e.dir, 'rev-parse', 'HEAD');
 
@@ -99,9 +107,18 @@ function holderOf(e, no) {
   return { ...holderLine(ctx, card, now), waits: unheldWaits(ctx, now).filter((w) => waitIds(w).includes(card.id)) };
 }
 
+// what the whole suite says of its one named test, which a run of the check reads beside the command's own exit
+function suite(e, outcome) {
+  e.ok(['set', 'checks.full.outcomes', `command ${script(e, `suite ${outcome}.mjs`, `console.log('${outcome} the whole suite');\n`)}`, '--words', 'the whole suite names its tests']);
+}
+
 // a card whose one criterion is a green run of the whole suite, landed and waiting for it
 async function landWhole(e, title, env) {
-  const no = e.ok(['add', '--tag', 'feature:work', title, '--c', '[run:full] the whole suite is green', '--area', 'a', '--words', 'w']).match(/^(\d+)/m)[1];
+  const leaf = e.leaf(title, '[run:full] the whole suite is green');
+  suite(e, 'passed');
+  e.ok(['probe', String(leaf), '--test', 'the whole suite', '--criterion', '1']);
+  const no = e.ok(['add', '--tag', 'feature:work', '--under', `${leaf}.1`, '--area', 'a', '--words', 'w']).match(/^(\d+)/m)[1];
+  filed.set(e, [...(filed.get(e) ?? []), Number(no)]);
   assert.match(e.ok(['_engine', '--once'], { env }), /dispatched/);
   await settle(e);
   e.ok(['_engine', '--once'], { env });
@@ -127,7 +144,7 @@ test('push groups: landings made while a CI run of next is unfinished go in one 
 
   const said = [];
   for (const title of ['make one', 'make two', 'make three']) said.push(await land(e, title, gh.env));
-  assert.equal(of(e, 'batch.land').length, 3, 'the landings do not wait for the run');
+  assert.equal(landings(e), 3, 'the landings do not wait for the run');
   assert.notEqual(tip(e), base);
   assert.equal(gh.next(), base, 'nothing is pushed while the run of the earlier push goes');
   assert.match(said[0], new RegExp(`waits for the CI run of ${base.slice(0, 7)} on origin/next to end`));
@@ -139,7 +156,7 @@ test('push groups: landings made while a CI run of next is unfinished go in one 
   assert.equal(gh.next(), tip(e), 'the push holds all three landings');
   assert.deepEqual(gh.pushes().map((p) => p.sha), [base, tip(e)], 'one push for the three');
   assert.deepEqual(gh.pushes().map((p) => p.going), [0, 0], 'no push came while a run of next went');
-  assert.equal(of(e, 'push').filter((p) => p.state === 'pushed').length, 2);
+  assert.equal(feed(e).filter((x) => / pushed to origin\/next$/.test(x.text)).length, 2);
 }));
 
 test('push groups: a card waiting for a green run of full is held by the push that carries its landing while the CI run of next goes, then by that run, and no lead is called for it', withEnv({}, async (e) => {
@@ -242,7 +259,7 @@ test('push groups: a card waiting for a green run of full is held again by the C
   assert.deepEqual(h.waits, [], 'no lead is called for a card a run holds');
   assert.match(e.ok(['health']), /CI running again/);
   assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
-  assert.equal(of(e, 'ci').filter((c) => c.commit === landed).map((c) => c.state).join(), 'ended,going');
+  assert.deepEqual(feed(e).map((x) => x.text).filter((t) => t.startsWith(`CI of ${landed.slice(0, 7)} on next `)).map((t) => t.slice(`CI of ${landed.slice(0, 7)} on next `.length)), ['ended without a result: cancelled', 'runs again']);
 
   gh.end(landed, 'cancelled');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /ended without a result: cancelled/);
@@ -309,10 +326,10 @@ test('push groups: while gh cannot answer, health says the tip is held back from
   gh.fail('HTTP 502: Bad Gateway (https://api.github.com/graphql)');
   const said = [];
   for (const title of ['make one', 'make two']) said.push(await land(e, title, gh.env));
-  assert.equal(of(e, 'batch.land').length, 2);
+  assert.equal(landings(e), 2);
   assert.equal(gh.next(), base, 'nothing is pushed while GitHub does not answer');
   assert.match(said[0], new RegExp(`held back from origin/next: the CI cannot say whether the run of ${base.slice(0, 7)} ended \\(gh run list ended with an error: HTTP 502`));
-  const held = of(e, 'push.held');
+  const held = feed(e).filter((x) => / held back from the branch: | no longer held back$/.test(x.text));
   assert.equal(held.length, 1, 'the hold is recorded once while its reason stays the same');
   const health = e.ok(['health']);
   assert.match(health, new RegExp(`push after landing: ${base.slice(0, 7)} pushed to origin/next .*· the tip is held back from origin/next since ${held[0].at.replace(/[.]/g, '\\.')}, 2 landings wait: the CI does not answer whether the run of ${base.slice(0, 7)} ended \\(gh run list ended with an error: HTTP 502: Bad Gateway`));
@@ -361,11 +378,11 @@ test('push groups: a red run files a card that lists the landings of its group a
   const out = e.ok(['_engine', '--once'], { env: gh.env });
   const no = out.match(new RegExp(`CI of ${group.slice(0, 7)} on origin/next is red: filed card (\\d+)`))?.[1];
   assert.ok(no, out);
-  const card = e.json(['show', no]);
-  assert.match(card.why, /the landings this push carried: B2 \(card 2\), B3 \(card 3\)/);
-  assert.doesNotMatch(card.why, /B1 \(card 1\)/, 'the landing of the earlier push is not in the group');
-  assert.match(card.why, /the failing tests reach what B3 \(card 3\) changed: lib\/work-B3\.mjs/);
-  assert.match(e.ok(['show', no]), /^caused by: 3$/m);
+  const filedCard = e.json(['show', no]);
+  assert.match(filedCard.why, new RegExp(`the landings this push carried: B2 \\(card ${cardOf(e, 2)}\\), B3 \\(card ${cardOf(e, 3)}\\)`));
+  assert.doesNotMatch(filedCard.why, new RegExp(`B1 \\(card ${cardOf(e, 1)}\\)`), 'the landing of the earlier push is not in the group');
+  assert.match(filedCard.why, new RegExp(`the failing tests reach what B3 \\(card ${cardOf(e, 3)}\\) changed: lib/work-B3\\.mjs`));
+  assert.match(e.ok(['show', no]), new RegExp(`^caused by: ${cardOf(e, 3)}$`, 'm'));
 }));
 
 test('push groups: when the failing tests reach what no single landing of the group changed, the card lists the group and names none', withEnv({}, async (e) => {
@@ -385,9 +402,9 @@ test('push groups: when the failing tests reach what no single landing of the gr
   gh.end(group, 'failure', { jobs, log });
   const no = e.ok(['_engine', '--once'], { env: gh.env }).match(/is red: filed card (\d+)/)?.[1];
   assert.ok(no);
-  const card = e.json(['show', no]);
-  assert.match(card.why, /the landings this push carried: B2 \(card 2\), B3 \(card 3\)/);
-  assert.doesNotMatch(card.why, /the failing tests reach/);
+  const filedCard = e.json(['show', no]);
+  assert.match(filedCard.why, new RegExp(`the landings this push carried: B2 \\(card ${cardOf(e, 2)}\\), B3 \\(card ${cardOf(e, 3)}\\)`));
+  assert.doesNotMatch(filedCard.why, /the failing tests reach/);
 }));
 
 // a card waiting for a full run, landed with two more landings behind it in one push, whose run goes
@@ -421,6 +438,7 @@ test('push groups: a card waiting for a full run is held again by the CI run of 
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
+  suite(e, 'failed');
   gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card, as 1 test failed here for the first time/);
   gh.again(carried);
@@ -446,6 +464,7 @@ test("push groups: once the CI run of next over the commit that carries a card's
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
+  suite(e, 'failed');
   gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card, as 1 test failed here for the first time/);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${carried.slice(0, 7)}, after its CI run ended red: red`));
@@ -491,6 +510,7 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
   const landed = tip(e);
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
+  suite(e, 'failed');
   gh.end(landed, 'failure');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
   gh.again(landed);
@@ -499,6 +519,7 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   assert.ok(!leadMatters(libCtx(e)).some((m) => m.cards.some((c) => String(c.no) === String(no))), 'the run going on next brings it: no matter waits for the lead');
 
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  suite(e, 'passed');
   gh.end(landed, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is green/);
   assert.equal(holderOf(e, no).text, `the run of full that reads the CI result of ${landed.slice(0, 7)}, which the engine makes next`);
