@@ -71,7 +71,7 @@ test('bring: the first brief adopts a fitting checkout; report lands from there 
   const wt = own(e, 'mine');
   const out = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(out, new RegExp(`^B1 lives here now: ${wt.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}, on branch mine$`, 'm'));
-  assert.ok(out.includes(`Work only in ${wt}, on branch mine. Do what the cards say and nothing else.`), out);
+  assert.ok(out.includes(`Work only in ${wt}, on branch mine. Your work is the criteria named below and nothing else.`), out);
   const [ad] = of(e, 'batch.adopt');
   assert.equal(ad.worktree, wt);
   assert.equal(ad.branch, 'mine');
