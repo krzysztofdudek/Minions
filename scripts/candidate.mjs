@@ -25,32 +25,32 @@ const RED = ['failure', 'timed_out'];
 const USAGE = 'usage: node scripts/candidate.mjs start <batch> <tip> | gate | tidy';
 const FETCH_JUNIT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
 
-class CannotAsk extends Error {}
+export class CannotAsk extends Error {}
 
-function run(program, args, env) {
+export function run(program, args, env) {
   const r = spawnSync(program, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10 * 60 * 1000, windowsHide: true, env: env ? { ...process.env, ...env } : process.env });
   const out = String(r.stdout ?? '');
   const said = String(r.stderr ?? '').trim().split('\n').pop() || (r.error ? r.error.message : `${program} exited ${r.status}`);
   return { status: r.error ? null : r.status, out, said };
 }
 
-function must(program, args) {
+export function must(program, args) {
   const r = run(program, args);
   if (r.status !== 0) throw new CannotAsk(`${program} ${args.slice(0, 2).join(' ')}: ${r.said}`);
   return r.out.trim();
 }
 
-const short = (sha) => sha.slice(0, 7);
-const parents = (sha) => must('git', ['rev-list', '--parents', '-n', '1', sha]).split(' ').slice(1);
-const known = (sha) => run('git', ['cat-file', '-e', `${sha}^{commit}`]).status === 0;
+export const short = (sha) => sha.slice(0, 7);
+export const parents = (sha) => must('git', ['rev-list', '--parents', '-n', '1', sha]).split(' ').slice(1);
+export const known = (sha) => run('git', ['cat-file', '-e', `${sha}^{commit}`]).status === 0;
 
-function branches() {
-  return must('git', ['ls-remote', 'origin', `refs/heads/${PREFIX}*`]).split('\n').filter(Boolean)
+export function branches(prefix = PREFIX) {
+  return must('git', ['ls-remote', 'origin', `refs/heads/${prefix}*`]).split('\n').filter(Boolean)
     .map((line) => line.split('\t'))
     .map(([sha, ref]) => ({ sha, branch: ref.slice('refs/heads/'.length) }));
 }
 
-function push(sha, branch) {
+export function push(sha, branch) {
   must('git', ['push', '--quiet', '--force', 'origin', `${sha}:refs/heads/${branch}`]);
 }
 
@@ -133,7 +133,7 @@ function failures(found, seen) {
   }
 }
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export async function gate({ say = console.log, waitMs = WAIT_MS, pollMs = POLL_MS, lostMs = LOST_MS } = {}) {
   const chain = merges();
