@@ -133,12 +133,13 @@ export function fold(events) {
 
 // the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
 function settleRepos(b) {
-  for (const c of b.cards.values()) c.repo = repoOfCard(b, c);
-}
-
-export function repoOfCard(b, c) {
-  const taken = b.batchOf(c);
-  return c.repoGiven ?? (taken && taken.state !== 'cancelled' ? taken.repo ?? null : b.proofs.product);
+  const { product } = b;
+  for (const c of b.cards.values()) {
+    const taken = b.batchOf(c);
+    const kept = taken && taken.state !== 'cancelled';
+    // a matter changes no product, so it is worked in no repository but one it names
+    c.repo = c.repoGiven ?? (kept ? taken.repo ?? null : isMatter(c) ? null : product);
+  }
 }
 
 // Records written before this carry the rule's text after a colon too: endsWithNothing reads them as endings.
@@ -233,7 +234,22 @@ export class Board {
 
   get loop() { return this.init?.loop ?? null; }
   get target() { return this.config.get('target') ?? this.init?.target ?? null; }
-  branchOf(repo) { return (repo ? this.config.get(`target.${repo}`) : null) ?? this.target; }
+  branchOf(repo) {
+    const name = repo ?? this.product;
+    return (name ? this.config.get(`target.${name}`) : null) ?? this.target;
+  }
+
+  get product() { return this.config.product; }
+
+  // What names no repository belongs to the product, whether it was recorded before the product was named or after: a batch, a run, a push or a card that names
+  // none is of the same repository as one that names the product. The entry itself keeps what it was recorded with.
+  repoKey(repo) { return repo == null || repo === this.product ? '' : repo; }
+  sameRepo(x, y) { return this.repoKey(x) === this.repoKey(y); }
+  // the name a line for a person gives beside its work: none for the product
+  otherRepo(repo) { return this.repoKey(repo) || null; }
+
+  // the repositories these name, each once, and always the one that needs no name
+  reposOf(named) { return new Set([null, ...named].map((r) => r ?? this.product)); }
   get mode() { return this.init?.mode ?? 'local'; }
 
   // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
@@ -580,7 +596,7 @@ export class Board {
     const areas = new Map();
     let held = null;
     for (const area of new Set(cards.map((c) => c.area).filter(Boolean))) {
-      const open = this.openBatches().filter((x) => (x.repo ?? null) === repo && x.area === area && this.holdsArea(x));
+      const open = this.openBatches().filter((x) => this.sameRepo(x.repo, repo) && x.area === area && this.holdsArea(x));
       if (!open.length) continue;
       const tops = open.filter((x) => !open.some((y) => this.standsOn(y)?.id === x.id));
       if (!this.deliversPr(repo) || tops.length !== 1 || !this.inPr(tops[0])) {
@@ -633,7 +649,7 @@ export class Board {
       const fixes = this.knownFixes(repo);
       const landedAt = new Set();
       for (const x of this.batches.values()) {
-        if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
+        if (x.state !== 'landed' || !this.sameRepo(x.repo, repo)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
       const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
@@ -654,7 +670,7 @@ export class Board {
     const since = this.runs.get(k.run)?.n ?? 0;
     let last = null;
     for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
-      if (r.n < since || (r.repo ?? null) !== (k.repo ?? null) || !this.onTarget(r)) continue;
+      if (r.n < since || !this.sameRepo(r.repo, k.repo) || !this.onTarget(r)) continue;
       last = r;
       break;
     }
@@ -662,7 +678,7 @@ export class Board {
   }
 
   allKnownRed() {
-    const repos = new Set([...this.batches.values()].map((x) => x.repo ?? null).concat(this.gateRuns.map((g) => g.repo ?? null)));
+    const repos = this.reposOf([...this.batches.values(), ...this.gateRuns].map((x) => x.repo ?? null));
     return [...repos].flatMap((r) => this.knownRed(r));
   }
 
@@ -802,14 +818,14 @@ export class Board {
       if (!commit) return null;
       for (const r of runs) {
         if (!pred(r) || r.n < Math.max(card.landed.n, card.resetN) || !this.onTarget(r)) continue;
-        if ((r.repo ?? null) === (card.repo ?? null) && this.contains(card.repo, commit, r.commit)) return r;
+        if (this.sameRepo(r.repo, card.repo) && this.contains(card.repo, commit, r.commit)) return r;
       }
       return null;
     }
     if (card.done) {
       for (const r of runs) {
         if (!pred(r) || r.n <= card.done.n || r.n < card.resetN || r.commit == null) continue;
-        if (r.probe || (this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null))) return r;
+        if (r.probe || (this.onTarget(r) && this.sameRepo(r.repo, card.repo))) return r;
       }
     }
     return null;
@@ -911,7 +927,7 @@ export class Board {
       if (card.landed?.result === 'show') {
         const s = this.seeOk(card);
         items.push({ type: 'look', ok: !!s, detail: s });
-      }
+      } else if (this.closedByLead(card)) items.push({ type: 'close', ok: !!card.done && card.done.n > card.landed.n, detail: card.done });
       let reviewOk = true;
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
@@ -920,6 +936,11 @@ export class Board {
       const satisfied = !this.itemsToGo(card).length && (!!card.done?.out || (finished && items.every((x) => x.ok) && reviewOk));
       return { items, reviewOk, finished, satisfied };
     });
+  }
+
+  // a reported matter that carries nothing its report could meet
+  closedByLead(card) {
+    return isMatter(card) && card.landed?.result === 'record' && !card.criteria.length;
   }
 
   // what goes out from a matter, without what was turned down
@@ -989,7 +1010,7 @@ export class Board {
 
   // a fault in the code of a repository where accepted work has landed is a fault in work the owner commissioned
   landedIn(repo) {
-    return this.m(`landed:${repo ?? ''}`, () => [...this.cards.values()].some((c) => c.accepted && c.landed && (this.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)));
+    return this.m(`landed:${repo ?? ''}`, () => [...this.cards.values()].some((c) => c.accepted && c.landed && this.sameRepo(this.batches.get(c.landed.batch)?.repo, repo)));
   }
 
   isDone(card) {
@@ -1390,8 +1411,9 @@ export class Board {
     return this.holdingBack(card).length > 0;
   }
 
+  // a matter with no criterion is worked like any other, and the session that leads the board closes it after its report
   unshaped(card) {
-    return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
+    return !isMatter(card) && card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
   }
 
   engineTags() {
@@ -1415,7 +1437,7 @@ export class Board {
     return this.m(`redTargetFix:${card.repo ?? ''}`, () => new Set([
       ...this.knownFixes(card.repo ?? null).map((k) => k.card.id),
       ...this.gateKnown(card.repo ?? null).map((k) => k.card.id),
-      ...(this.lasts.redCi.get(card.repo ?? '')?.keys() ?? []),
+      ...(this.lasts.redCi.get(this.repoKey(card.repo))?.keys() ?? []),
     ])).has(card.id);
   }
 
@@ -2075,7 +2097,7 @@ export class Board {
   debtBatches(repo, area) {
     return this.m(`debt:${repo}:${area}`, () => [...this.batches.values()].filter((b) => {
       if (b.state !== 'landed' || b.coveredBy || b.landed.result) return false;
-      if (repo !== undefined && (b.repo ?? null) !== (repo ?? null)) return false;
+      if (repo !== undefined && !this.sameRepo(b.repo, repo)) return false;
       if (area && b.area !== area) return false;
       if (b.landed.req === 'checkpoint') return true;
       if (b.landed.req === 'none') {
@@ -2089,7 +2111,7 @@ export class Board {
   debtLooks(repo, area) {
     return this.m(`looks:${repo}:${area}`, () => {
       const inDebt = new Set(this.debtBatches(repo).flatMap((x) => x.active));
-      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id)
+      return [...this.cards.values()].filter((c) => this.sameRepo(c.repo, repo) && (!area || c.area === area) && !inDebt.has(c.id)
         && this.column(c) === 'checking' && this.waitsForLook(c) && !this.waitsForBlocker(c)).sort(byNo);
     });
   }
@@ -2102,7 +2124,7 @@ export class Board {
   }
 
   debtRepos() {
-    return new Set([null, ...[...this.batches.values()].map((x) => x.repo ?? null), ...[...this.cards.values()].filter((c) => c.done).map((c) => c.repo ?? null)]);
+    return this.reposOf([...[...this.batches.values()].map((x) => x.repo ?? null), ...[...this.cards.values()].filter((c) => c.done).map((c) => c.repo ?? null)]);
   }
 
   debt(repo, area) {
@@ -2229,14 +2251,14 @@ export class Board {
   }
 
   lastGate(repo, name) {
-    return this.gateRuns.findLast((g) => g.gate === name && (g.repo ?? null) === (repo ?? null)) ?? null;
+    return this.gateRuns.findLast((g) => g.gate === name && this.sameRepo(g.repo, repo)) ?? null;
   }
 
   // what an interval gate found red and filed: known and being fixed while its card is open, so it is charged to nobody else
   gateKnown(repo) {
     const out = [];
     for (const g of this.gateRuns) {
-      if (repo !== undefined && (g.repo ?? null) !== (repo ?? null)) continue;
+      if (repo !== undefined && !this.sameRepo(g.repo, repo)) continue;
       for (const f of g.filed) {
         const card = this.cards.get(f.card);
         if (!card || out.some((k) => k.card.id === card.id) || this.isDone(card) || ['dropped', 'parked'].includes(this.column(card))) continue;
@@ -2793,7 +2815,7 @@ function keepsDoing(b, req) {
   req.didN = b.n;
 }
 
-const tipOf = (b, card) => b.proofs.tips.get(card.repoGiven ?? b.proofs.product) ?? null;
+const tipOf = (b, card) => b.proofs.tips.get(b.repoKey(card.repoGiven)) ?? null;
 
 function targetMoved(b, e) {
   for (const commit of [e.commit, e.checked]) if (commit && !b.targetMoves.has(commit)) b.targetMoves.set(commit, e.n);
@@ -3410,7 +3432,7 @@ function turnBack(b, batch, e) {
 // the entries of the lists of what is not in the tree, on the board's own repository, that a landing opened before the rule took hold or that stood before the lists were first taken
 export function olderOutside(b) {
   let n = 0;
-  for (const [k, v] of b.outsideOpen) if ((b.outsideRepo.get(k) ?? null) === null && (v === null || !b.doorStart || (v.n ?? 0) < b.doorStart.n)) n++;
+  for (const [k, v] of b.outsideOpen) if (b.sameRepo(b.outsideRepo.get(k), null) && (v === null || !b.doorStart || (v.n ?? 0) < b.doorStart.n)) n++;
   return n;
 }
 
@@ -3546,8 +3568,8 @@ const HANDLERS = {
     }
   },
   release(b, e) {
-    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: (e.repo ?? null) === null && b.outsideTaken ? olderOutside(b) : null };
-    b.releases.set(`${r.repo ?? ''}@${r.version}`, r);
+    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: b.sameRepo(e.repo, null) && b.outsideTaken ? olderOutside(b) : null };
+    b.releases.set(`${b.repoKey(r.repo)}@${r.version}`, r);
     for (const id of r.cards) {
       const c = b.cards.get(id);
       if (c) c.released = { version: r.version, date: r.date, n: e.n, at: e.at };
@@ -4221,7 +4243,7 @@ const HANDLERS = {
     };
     const lists = (m) => (m ? Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? v.map(to) : v])) : m);
     for (const x of b.batches.values()) {
-      if ((x.repo ?? null) !== (e.repo ?? null)) continue;
+      if (!b.sameRepo(x.repo, e.repo)) continue;
       each(x, ['base', 'tip', 'onTip']);
       each(x.landed, ['commit', 'checked', 'tip', 'from']);
       for (const k of ['commits', 'stood']) if (x.landed?.[k]) x.landed[k] = lists(x.landed[k]);
@@ -4233,7 +4255,7 @@ const HANDLERS = {
         if (r.commits) r.commits = lists(r.commits);
       }
     }
-    for (const c of b.cards.values()) if ((c.repo ?? null) === (e.repo ?? null)) each(c.landed, ['commit', 'checked', 'tip']);
+    for (const c of b.cards.values()) if (b.sameRepo(c.repo, e.repo)) each(c.landed, ['commit', 'checked', 'tip']);
   },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -4562,7 +4584,7 @@ const HANDLERS = {
     if (a) a.gone = { thread: e.thread ?? null, n: e.n, at: e.at };
   },
   'remote.down'(b, e) {
-    const key = e.repo ?? '';
+    const key = b.repoKey(e.repo);
     b.remotes.set(key, { since: b.remotes.get(key)?.since ?? e.at, at: e.at, n: e.n, remote: e.remote, said: e.said });
     const batch = e.batch ? b.batches.get(e.batch) : null;
     if (batch) batch.remote = true;
@@ -4572,14 +4594,14 @@ const HANDLERS = {
     b.runnerFails.set(e.role, { role: e.role, ref: e.ref ?? null, said: e.said ?? '', n: e.n, at: e.at });
   },
   'remote.up'(b, e) {
-    b.remotes.delete(e.repo ?? '');
+    b.remotes.delete(b.repoKey(e.repo));
   },
   push(b, e) {
-    b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
   },
   // a hold for a CI command that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
   'push.held'(b, e) {
-    const key = e.repo ?? '';
+    const key = b.repoKey(e.repo);
     const prev = b.pushHolds.get(key);
     const open = !!prev?.said && prev.n > (b.pushes.get(key)?.n ?? 0);
     b.pushHolds.set(key, { commit: e.commit, said: e.said ?? null, since: open && e.said ? prev.since : e.at, at: e.at, n: e.n });
@@ -4588,7 +4610,7 @@ const HANDLERS = {
     b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });
   },
   ci(b, e) {
-    b.cis.set(e.repo ?? '', { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
+    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {
     const batch = b.batches.get(e.batch);

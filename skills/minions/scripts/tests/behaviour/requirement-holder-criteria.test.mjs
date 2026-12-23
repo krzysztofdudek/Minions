@@ -16,7 +16,7 @@ function land(e, no, file) {
   return e.ok(['land', e.json(['show', String(no)]).batch]);
 }
 
-test('the owner takes every criterion off a requirement with requirements under it: it holds them, and the requirement under it is not stale', withEnv({ git: false }, (e) => {
+test('the owner takes every criterion off a requirement with requirements under it: it holds them, and the requirement under it is not stale', withEnv({}, (e) => {
   e.board('g');
   tree(e);
   e.ok(['edit', '1', '--replace-c', '', '--words', 'the owner takes the criterion off']);
@@ -42,14 +42,14 @@ test('a landing does not put a holder whose criteria were taken off back on the 
   assert.equal(e.json(['show', '1']).stage, 'delivered');
 }));
 
-test('a holder whose plain line changes in the same act is treated as any other change: what is under it turns stale', withEnv({ git: false }, (e) => {
+test('a holder whose plain line changes in the same act is treated as any other change: what is under it turns stale', withEnv({}, (e) => {
   e.board('g');
   tree(e);
   e.ok(['edit', '1', '--replace-c', '', '--plain', 'Invoices show the tax on every line.', '--words', 'the owner rewords it and takes the criterion off']);
   assert.match(e.ok(['show', '2']), /requirement: stale/);
 }));
 
-test('an agent\'s proposal to take every criterion off a holder carries the same way once the owner says yes', withEnv({ git: false }, (e) => {
+test('an agent\'s proposal to take every criterion off a holder carries the same way once the owner says yes', withEnv({}, (e) => {
   e.board('g');
   tree(e);
   assert.match(e.ok(['edit', '1', '--replace-c', '']), /^C1 proposed/m);

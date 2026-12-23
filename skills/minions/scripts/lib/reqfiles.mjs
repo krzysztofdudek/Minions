@@ -8,7 +8,7 @@ import { parseCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
 import { sameCriterion } from './rebase.mjs';
 import { agreedText, sameLine, byRank, quotePoint, partOn, changeAgreed, changedSinceAgreed } from './state.mjs';
-import { isMatter } from './door.mjs';
+import { holdsMatters, isMatter, NO_PRODUCT, nameProduct } from './door.mjs';
 import { Refusal, UsageError, plural, cut, localDay } from './util.mjs';
 import { linesText } from './sources.mjs';
 import { fileStem } from './relink.mjs';
@@ -631,6 +631,7 @@ function runStep(ctx, argv, stdin = '') {
 }
 
 export function cmdImport(ctx) {
+  if (holdsMatters(ctx.board())) throw new Refusal(`${NO_PRODUCT}, and a requirement is a promise of a product; ${NONE}`, `do: name the product, ${nameProduct(ctx)}, then ${ctx.retry()}`);
   const dir = dirArg(ctx, 'import');
   const dry = ctx.args.bool('dry');
   const read = readFiles(ctx, dir);

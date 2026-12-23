@@ -726,7 +726,7 @@ export function whereOf(ctx, dir) {
   for (const x of b.openBatches()) if (x.worktree && samePath(x.worktree, top)) return { where: 'batch', batch: x.id };
   for (const r of b.reviews.values()) if (!r.verdict && r.kind === 'debt' && r.worktree && samePath(r.worktree, top)) return { where: 'review', review: r.id };
   try {
-    if (samePath(ctx.targetCheckout(null), top)) return { where: 'target' };
+    if (samePath(ctx.targetCheckout(ctx.board().product), top)) return { where: 'target' };
   } catch {}
   return { where: 'other' };
 }
@@ -825,7 +825,8 @@ function endsUncaught(output) {
 // where the code of a run stands on the target, so that no reader has to ask git
 function onLine(ctx, o, commit) {
   if (!commit || !['target', 'landing'].includes(o.where)) return {};
-  const revert = ctx.board().proofs.reverts.get(o.repo ?? null);
+  const b = ctx.board();
+  const revert = b.proofs.reverts.get(b.repoKey(o.repo));
   // the count of commits cannot tell a checkout that is behind and has commits of its own
   return { depth: depthOf(o.cwd, commit) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
 }

@@ -14,19 +14,18 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { settings: 0, product: null, landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
+  return { settings: 0, landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
 
-const repoOf = (b, card) => card.repoGiven ?? b.proofs.product;
-const sameRepo = (b, req, x) => (x.repo ?? null) === (repoOf(b, req) ?? null);
+const sameRepo = (b, req, x) => b.sameRepo(req.repoGiven, x.repo);
 const kept = (r) => ({ kind_: 'run', id: r.id, no: r.no, n: r.n, at: r.at, commit: r.commit, depth: r.depth, lacks: r.lacks, repo: r.repo, check: r.check, cmd: r.cmd, asked: r.asked, probe: r.probe, exit: r.exit, tampered: r.tampered });
 
 // whether a run was made at code that holds a move of the target, a landing or a revert. The target only grows, so of two of its commits the one with more
 // commits in it holds the other. The number of a run says when it was written, not which code it ran at: it answers only where git counted no commits.
 function holds(b, move, r) {
-  if (!move.commit || !r.commit || (move.repo ?? null) !== (r.repo ?? null)) return r.n > move.n;
+  if (!move.commit || !r.commit || !b.sameRepo(move.repo, r.repo)) return r.n > move.n;
   if (r.commit === move.commit || r.commit === move.checked) return true;
   if (r.lacks && r.lacks === move.commit) return false;
   if (move.depth != null && r.depth != null) return r.depth > move.depth;
@@ -142,9 +141,9 @@ function stillSet(b, x) {
 }
 
 const listed = new WeakMap();
-function keyOf(b, req, named) {
+function keyOf(named) {
   if (!listed.has(named.tests)) listed.set(named.tests, JSON.stringify(named.tests));
-  return `${repoOf(b, req) ?? ''}\0${named.every ? 'every' : listed.get(named.tests)}`;
+  return `${named.check}\0${named.every ? 'every' : listed.get(named.tests)}`;
 }
 
 // The values of the tests a criterion names. Tests first named together now begin with the results the board keeps, and so do those that stand on a run
@@ -153,12 +152,13 @@ function valuesOf(b, req, named) {
   const { tests, settings, recent } = b.proofs;
   if (!tests.has(named.check)) tests.set(named.check, new Map());
   const ofCheck = tests.get(named.check);
-  const key = keyOf(b, req, named);
-  const had = ofCheck.get(key);
+  const key = keyOf(named);
+  const repo = b.repoKey(req.repoGiven);
+  const had = ofCheck.get(`${repo}\0${key}`);
   if (had && (had.settings === settings || stillSet(b, had))) return Object.assign(had, { settings });
-  const x = { key: `${named.check}\0${key}`, check: named.check, tests: named.tests, every: !!named.every, repo: repoOf(b, req) ?? null, settings, last: null, green: null, first: null, once: null, kept: null, broken: null };
-  ofCheck.set(key, x);
-  for (const r of recent.get(named.check) ?? []) if ((r.repo ?? null) === x.repo) takeNamed(b, x, r);
+  const x = { key, check: named.check, tests: named.tests, every: !!named.every, repo, settings, last: null, green: null, first: null, once: null, kept: null, broken: null };
+  ofCheck.set(`${repo}\0${key}`, x);
+  for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, repo || null)) takeNamed(b, x, r);
   return x;
 }
 
@@ -195,7 +195,7 @@ function greenAfter(b, x, r) {
 
 const provesWhole = (r) => r.configured && r.exit === 0 && r.expect !== 'fail';
 const provenByWhole = (b, req, index) => !!req.agreed && !req.agreed.ownTests && !b.testsOf(req, index).length;
-const wholeKey = (repo, check) => `${repo ?? ''}\0${check}`;
+const wholeKey = (b, repo, check) => `${b.repoKey(repo)}\0${check}`;
 
 // the last green run of a command, or of a whole check, and the first, as far as they count for a criterion
 function greenFor(b, slot, key, x) {
@@ -206,10 +206,10 @@ function greenFor(b, slot, key, x) {
 
 function takeCheck(b, r) {
   const { landCheck, touched, tests, whole, recent } = b.proofs;
-  const repo = r.repo ?? null;
+  const repo = b.repoKey(r.repo);
   for (const x of tests.get(r.check)?.values() ?? []) if (x.repo === repo) takeNamed(b, x, r);
   const proves = provesWhole(r);
-  if (proves) whole.set(wholeKey(repo, r.check), greenAfter(b, whole.get(wholeKey(repo, r.check)), r));
+  if (proves) whole.set(wholeKey(b, repo, r.check), greenAfter(b, whole.get(wholeKey(b, repo, r.check)), r));
   const list = [...(recent.get(r.check) ?? []), r];
   const alike = list.filter((x) => !!x.asked === !!r.asked);
   recent.set(r.check, alike.length > KEPT ? list.filter((x) => x !== alike[0]) : list);
@@ -264,7 +264,7 @@ function takeTried(b, id) {
 function landed(b, e) {
   const batch = b.batches.get(e.batch);
   if (!batch) return;
-  if (e.commit) b.proofs.tips.set(batch.repo ?? null, e.commit);
+  if (e.commit) b.proofs.tips.set(b.repoKey(batch.repo), e.commit);
   for (const id of batch.active) mend(b, id, landingOf(b, batch.id, e.n));
   takeTried(b, batch.id);
 }
@@ -348,7 +348,7 @@ export function carryProof(b, from, to, c) {
 function keepVerdict(b, e) {
   const r = b.reviews.get(e.review);
   if (!r) return;
-  const v = { kind_: 'review', id: r.id, no: r.no, kind: r.kind, batch: r.batch, reviewer: r.reviewer, n: r.n, tip: b.proofs.tips.get(r.repo ?? null) ?? null, verdict: { verdict: r.verdict.verdict, n: r.verdict.n, at: r.verdict.at, findings: r.verdict.findings.filter((f) => f.confirmed) } };
+  const v = { kind_: 'review', id: r.id, no: r.no, kind: r.kind, batch: r.batch, reviewer: r.reviewer, n: r.n, tip: b.proofs.tips.get(b.repoKey(r.repo)) ?? null, verdict: { verdict: r.verdict.verdict, n: r.verdict.n, at: r.verdict.at, findings: r.verdict.findings.filter((f) => f.confirmed) } };
   const put = (list) => [...list.filter((x) => x.id !== v.id), v].sort((x, y) => x.n - y.n);
   for (const id of r.kind === 'batch' ? [r.batch] : r.covered) {
     const batch = b.batches.get(id);
@@ -377,7 +377,7 @@ function gather(b, card) {
     const looks = given.flatMap((y) => {
       const n = Math.max(y.n, inAt.n);
       const sawIt = !slot.taken.includes(card.id) || (y.review ? y.of === card.landed?.batch || y.opened > inAt.n : y.n > inAt.n);
-      return y.n > since && n >= slot.mended && sawIt ? [{ ...y, n, tip: y.n < inAt.n ? b.proofs.tips.get(repoOf(b, at.req) ?? null) ?? null : y.tip, card: card.id }] : [];
+      return y.n > since && n >= slot.mended && sawIt ? [{ ...y, n, tip: y.n < inAt.n ? b.proofs.tips.get(b.repoKey(at.req.repoGiven)) ?? null : y.tip, card: card.id }] : [];
     });
     slot.looks = [...slot.looks.filter((y) => y.card !== card.id), ...looks];
   });
@@ -428,7 +428,7 @@ function proven(b, req, slot, index) {
     const earlier = namedEarlier(b, req, index);
     if (isNamed(earlier)) return { ...at, ok: false, run: null, check, tests, first: null, untested: true, earlier };
     if (!provenByWhole(b, req, index)) return { ...at, ok: false, run: null, check, tests, first: null, untested: true };
-    const { run, first } = greenFor(b, slot, check, b.proofs.whole.get(wholeKey(repoOf(b, req), check)));
+    const { run, first } = greenFor(b, slot, check, b.proofs.whole.get(wholeKey(b, req.repoGiven, check)));
     return { ...at, ok: !!run, run, check, first, once: first, tests: [], untested: true, suite: true };
   }
   if (c.by === 'see') {
@@ -497,13 +497,21 @@ function marked(b, e) {
 function renamed(b, e) {
   const map = e.map && typeof e.map === 'object' ? e.map : {};
   const to = (c) => map[c] ?? c;
-  const move = (m) => (m && (m.repo ?? null) === (e.repo ?? null) ? { ...m, commit: to(m.commit), checked: to(m.checked) } : m);
+  const move = (m) => (m && b.sameRepo(m.repo, e.repo) ? { ...m, commit: to(m.commit), checked: to(m.checked) } : m);
   for (const [was, now] of Object.entries(map)) if (b.targetMoves.has(was)) b.targetMoves.set(now, b.targetMoves.get(was));
-  const tip = b.proofs.tips.get(e.repo ?? null);
-  if (tip) b.proofs.tips.set(e.repo ?? null, to(tip));
-  const revert = b.proofs.reverts.get(e.repo ?? null);
-  if (revert) b.proofs.reverts.set(e.repo ?? null, to(revert));
+  for (const known of [b.proofs.tips, b.proofs.reverts]) {
+    const key = b.repoKey(e.repo);
+    if (known.has(key)) known.set(key, to(known.get(key)));
+  }
   for (const req of b.proofs.requirements) for (const slot of [...slotsOf(b, req), ...req.standing.aside]) Object.assign(slot, { move: move(slot.move), born: move(slot.born) });
+}
+
+// what named no repository and what names the product are of one repository from now on
+function nameProduct(b) {
+  const p = b.proofs;
+  for (const k of ['tips', 'reverts']) p[k] = new Map([...p[k]].map(([repo, commit]) => [b.repoKey(repo || null), commit]));
+  p.whole = new Map([...p.whole].map(([key, x]) => [wholeKey(b, x.green.repo, x.green.check), x]));
+  p.tests = new Map();
 }
 
 const TAKE = {
@@ -511,7 +519,7 @@ const TAKE = {
   'run.end': (b, e) => b.runs.has(e.run) && arrive(b, b.runs.get(e.run)),
   'batch.land': landed,
   'batch.revert'(b, e) {
-    if (e.commit) b.proofs.reverts.set(b.batches.get(e.batch)?.repo ?? null, e.commit);
+    if (e.commit) b.proofs.reverts.set(b.repoKey(b.batches.get(e.batch)?.repo), e.commit);
     takeTried(b, e.batch);
   },
   'card.done': (b, e) => (e.cards ?? []).forEach((id) => mend(b, id, { n: e.n, commit: null })),
@@ -520,7 +528,7 @@ const TAKE = {
   'history.rewrite': renamed,
   config(b, e) {
     if (!/^(checks\.|land\.|product$)/.test(String(e.key))) return;
-    b.proofs.product = b.config.get('product') ?? null;
+    if (e.key === 'product') nameProduct(b);
     b.proofs.landCheck = b.landCheckName();
     b.proofs.settings++;
     for (const req of b.proofs.requirements) b.proofs.touched.add(req.id);

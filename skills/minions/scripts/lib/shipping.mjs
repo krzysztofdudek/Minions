@@ -1,4 +1,4 @@
-import { changeCards, changeParts, changedSinceAgreed, changeWaits, isProposal, namesCriterion, newCriteria, partOn, repoOfCard } from './state.mjs';
+import { changeCards, changeParts, changedSinceAgreed, changeWaits, isProposal, namesCriterion, newCriteria, partOn } from './state.mjs';
 import { sameWords } from './rebase.mjs';
 import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
@@ -20,7 +20,7 @@ const byNo = (x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x
 // the last release of a repository, other than the version written again
 export function lastRelease(b, repo = null, version = null) {
   let last = null;
-  for (const r of b.releases.values()) if ((r.repo ?? null) === (repo ?? null) && r.version !== version && (!last || r.n > last.n)) last = r;
+  for (const r of b.releases.values()) if (b.sameRepo(r.repo, repo) && r.version !== version && (!last || r.n > last.n)) last = r;
   return last;
 }
 
@@ -68,7 +68,7 @@ const olderVersion = (a, c) => compareVersions(a, c) < 0;
 // the time of the tag decides.
 function tagMoment(b, dir, repo, tag) {
   const held = new Set(git(dir, ['rev-list', `refs/tags/${tag.name}`], { allowFail: true }).out.split('\n'));
-  const landed = [...b.cards.values()].filter((c) => c.landed?.commit && (c.repo ?? null) === (repo ?? null)).map((c) => c.landed);
+  const landed = [...b.cards.values()].filter((c) => c.landed?.commit && b.sameRepo(c.repo, repo)).map((c) => c.landed);
   const inTag = Math.max(0, ...landed.filter((x) => held.has(x.commit)).map((x) => x.n));
   const outside = Math.min(Infinity, ...landed.filter((x) => !held.has(x.commit)).map((x) => x.n));
   const moments = [...[...b.cards.values()].flatMap((c) => [c.landed ?? c.done, ...(c.held ?? []).map((x) => ({ n: x.from, at: x.at }))]), ...[...b.changes.values()].map((ch) => ch.inForce)];
@@ -81,7 +81,7 @@ export function lastVersion(b, { repo = null, version = null, dir = null } = {})
   const below = (v) => !version || olderVersion(v, version);
   let recorded = null;
   for (const r of b.releases.values()) {
-    if ((r.repo ?? null) !== (repo ?? null) || !below(r.version)) continue;
+    if (!b.sameRepo(r.repo, repo) || !below(r.version)) continue;
     if (!recorded || !olderVersion(r.version, recorded.version)) recorded = r;
   }
   const listed = dir ? git(dir, ['for-each-ref', '--format=%(refname:short) %(creatordate:unix)', 'refs/tags'], { allowFail: true }) : null;
@@ -318,7 +318,7 @@ const sameText = (was, r) => !!was && was.agreed === (r.agreed?.text ?? null) &&
 // landed that his words released over.
 export function releaseNote(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
-  const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
+  const all = changes(b).filter((x) => b.sameRepo(x.req?.repo, repo));
   // defects alone repaired what the product did already
   // delivered at the last version and reading the same since: whatever came after repaired it
   const repaired = (r) => sameText(heldAt(r, last), r) && heldAt(r, last).did != null;
@@ -418,7 +418,7 @@ export function formLeftOut(b, opts = {}) {
 
 function allLeafEntries(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
-  const here = (c) => (c.repo ?? null) === (repo ?? null);
+  const here = (c) => b.sameRepo(c.repo, repo);
   const inForce = inForceTest(b);
   const served = servedBy(b);
   const groupOf = (r, cards) => {
@@ -434,7 +434,7 @@ function allLeafEntries(b, { version = null, repo = null, last = lastRelease(b, 
   for (const r of b.cards.values()) {
     if (retired(b, r)) {
       const was = heldAt(r, last);
-      if (was?.did != null && was.repos.includes(repo ?? null)) out.push({ group: 'removed', leaf: r, cards: [] });
+      if (was?.did != null && was.repos.some((x) => b.sameRepo(x, repo))) out.push({ group: 'removed', leaf: r, cards: [] });
       continue;
     }
     if (!isLeaf(b, r)) continue;
@@ -445,13 +445,19 @@ function allLeafEntries(b, { version = null, repo = null, last = lastRelease(b, 
   return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
 }
 
+// the repository a card names, or the one its batch does; none for what belongs to the product
+function namedRepo(b, c) {
+  const taken = b.batchOf(c);
+  return c.repoGiven ?? (taken && taken.state !== 'cancelled' ? taken.repo ?? null : null);
+}
+
 // the repositories a leaf is in: those whose cards built it; one that no card built, in its own
 function reposOf(b, r) {
   const from = new Set([r.id]);
   for (const id of from) for (const c of b.ledTo(b.cards.get(id))) if (c.kind !== 'requirement') from.add(c.id);
   for (const ch of b.travellingOn(r)) for (const id of ch.cards) from.add(id);
   const built = b.cardsOf([...from]).filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && workIn(c) && leavesOf(b, c).includes(r));
-  return [...new Set((built.length ? built : [r]).map((c) => repoOfCard(b, c) ?? null))];
+  return [...new Set((built.length ? built : [r]).map((c) => namedRepo(b, c)))];
 }
 
 // What the product does under each of these requirements since this write: the text it does, the text agreed, and the repositories it is in. A write that
@@ -470,8 +476,8 @@ export function keepHeld(b, reqs, { n: from, at }) {
 export function keepWorked(b, { version, repo }) {
   for (const r of b.proofs.requirements) {
     const now = r.held?.at(-1);
-    if (r.worked?.version === version && r.worked.repo === repo) r.worked = null;
-    if (!r.worked && now?.did != null && now.repos.includes(repo)) r.worked = { version, repo };
+    if (r.worked?.version === version && b.sameRepo(r.worked.repo, repo)) r.worked = null;
+    if (!r.worked && now?.did != null && now.repos.some((x) => b.sameRepo(x, repo))) r.worked = { version, repo };
   }
 }
 
@@ -481,7 +487,7 @@ export const firstWorked = (r) => r.firstVersion ?? r.worked?.version;
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(byNo);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && b.sameRepo(c.repo, repo)).sort(byNo);
 }
 
 export function entryText(x) {

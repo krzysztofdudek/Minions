@@ -39,6 +39,8 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
   const second = path.join(e.dir, 'other');
   fs.mkdirSync(second);
   const said = e.board('second loop', [], { cwd: second });
+  e.ok(['repo', 'add', 'repo', e.dir], { cwd: second });
+  e.ok(['set', 'product', 'repo'], { cwd: second });
   const other = e.card('first card', '[see] ok', [], { cwd: second });
   const out2 = e.ok(['dispatch', String(other)], { cwd: second });
   const wt2 = worktreeOf(out2);
