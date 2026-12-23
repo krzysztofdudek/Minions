@@ -61,6 +61,7 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 - `tests-ask-the-tool`: a test asks the tool what happened. It does not read or write the event files, take `store.mjs` or `state.mjs`, or use a helper that does so. Another `.jsonl` file is no file of the record.
 - `tests-start-no-program`: a test starts no second process, engine or hub, and runs none of its commands as a process. git, and the small programs that play agents and checks, are started by the tool and the helpers, and stay real.
 - `tests-never-wait`: a test does not pause for a time. It waits for an event, moves the clock, or lets a stand-in wait for its go. The old files and helpers that waited when the rule reached them stand on a list in the rule, which may only shrink.
+- `tests-stand-alone`: no test calls a test inside it. The report of a run writes such a test as a suite, so it is not found by its name. A test over several cases runs them one after another and names the case in the failure. The rule holds for every file under `tests/` and for the scripts of the repository.
 - `invented-only`: a contract and a simulated side name no address, mail address or phone number that could be real, only this machine and what is reserved for examples.
 - `known-place` refuses a file under `tests/` that none of these folders takes.
 

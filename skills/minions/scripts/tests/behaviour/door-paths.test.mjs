@@ -291,8 +291,11 @@ test('a card with no agreed requirement behind it is taken into work by nobody, 
   assert.match(e.ok(['show', early]), /^blocked by: no agreed requirement behind it$/m);
   assert.doesNotMatch(e.json(['next']).moves.map((m) => m.cmd ?? '').join('\n'), new RegExp(`dispatch ${early}\\b`));
   const req = fileCard(e, 'the corner shows the time', '--kind', 'requirement', '--from', '1', '--plain', 'The time shows.', '--c', '[see] a clock shows the time', '--with', clock);
-  const both = owner(e, ['accept', clock]);
-  assert.match(both, new RegExp(`^accepted ${clock} ${req}: ready, agreed`, 'm'));
+  const alone = e.run(['accept', clock, ...words]);
+  assert.equal(alone.code, 1, alone.all);
+  assert.match(alone.all, new RegExp(`requirement ${req0} is proposed, not agreed`));
+  const both = owner(e, ['accept', req0, clock]);
+  assert.match(both, new RegExp(`^accepted ${req0} ${clock} ${req}: agreed, ready`, 'm'));
   e.ok(['edit', early, '--under', '2.1', ...words]);
   assert.doesNotMatch(e.ok(['show', early]), /^blocked by:/m);
 }));

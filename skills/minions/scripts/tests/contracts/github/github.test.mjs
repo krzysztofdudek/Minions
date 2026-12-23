@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT } from '../../helpers.mjs';
 import { simulatedGitHub } from '../../sim/github/world.mjs';
+import { eachCase } from '../../Cases kit.mjs';
 
 const TEMPLATES = path.resolve(path.dirname(SCRIPT), 'templates');
 const RUN_FIELDS = 'databaseId,name,workflowName,status,conclusion,url';
@@ -176,7 +177,8 @@ test('the real GitHub answers each question as the simulated one does', async (t
   } catch (e) {
     return t.skip(`did not run: gh is absent or has no access (${String(e.message).split('\n')[0]})`);
   }
-  for (const question of QUESTIONS) {
-    await t.test(question.name, (inner) => (subjects[question.needs] ? question.check(gh, subjects) : inner.skip(`did not run: this repository shows nothing to ask about (${question.needs})`)));
-  }
+  const asked = QUESTIONS.filter((question) => subjects[question.needs]);
+  for (const question of QUESTIONS) if (!asked.includes(question)) t.diagnostic(`${question.name} did not run: this repository shows nothing to ask about (${question.needs})`);
+  if (!asked.length) return t.skip('did not run: this repository shows nothing to ask about');
+  await eachCase(asked.map((question) => [question.name, question]), (question) => question.check(gh, subjects));
 });

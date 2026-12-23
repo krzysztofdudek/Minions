@@ -13,6 +13,8 @@ rules:
     why: A test of behaviour runs inside one process, so a test that needs a second one says so by its place, tests/programs (spec 13).
   tests-never-wait:
     why: A pause is too long on a fast machine and too short on a busy one (spec 13).
+  tests-stand-alone:
+    why: A test that calls a test is written in the report of a run as a suite, so neither the run of chosen tests nor the proof of a criterion finds it by its name (spec 13).
   nothing-from-outside:
     why: The rules of an area and the simulated sides run in memory only as long as they reach no file, no program and no clock (spec 13).
   timers-in-one-place:
@@ -85,7 +87,7 @@ types:
       tests:
         about: The node:test suites of the tool and their helpers; their data may be in another language where a test checks how the tool handles it. A file that no kind below takes lies in no known place.
         paths: ["skills/minions/scripts/tests/**"]
-        rules: [built-ins-only]
+        rules: [built-ins-only, tests-stand-alone]
         may_use: [tests, tool, area-domain, area-port, area-use-case, area-adapter, support-files]
         types:
           behaviour-test:
@@ -124,7 +126,7 @@ types:
       scripts:
         about: The repository's own Node scripts for releases, CI results and the soak, with the test of one of them.
         paths: ["scripts/*.mjs"]
-        rules: [built-ins-only]
+        rules: [built-ins-only, tests-stand-alone]
         may_use: [scripts, tool, ci-workflow]
       test-times:
         about: The seconds each test file took on each system, which the shard script cuts the CI shards by.
