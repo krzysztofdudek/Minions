@@ -172,7 +172,7 @@ export const BRIEF_DOCS = 8000;
 const DOC_PART = 600;
 
 // one that does not fit in what is left of the brief's budget is given as its first part and the command that shows the rest
-function documentLines(ctx, doc, budget, no) {
+function documentLines(ctx, doc, budget, shows) {
   const ind = (t) => t.split('\n').map((l) => `   ${l}`.trimEnd());
   if (doc.length <= budget.left) {
     budget.left -= doc.length;
@@ -183,24 +183,31 @@ function documentLines(ctx, doc, budget, no) {
   if (nl > DOC_PART / 2) part = part.slice(0, nl);
   part = part.trimEnd();
   budget.left = Math.max(0, budget.left - part.length);
-  return ['   document, its first part:', ...ind(part), `   … ${plural(doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${no} --doc`)}`];
+  return ['   document, its first part:', ...ind(part), `   … ${plural(doc.length - part.length, 'more character')}: ${ctx.cmd(shows)}`];
 }
 
 function docLines(ctx, c, budget) {
   // a card that names requirements has no document but theirs, which are printed with them
-  return !c.doc || c.brings ? [] : documentLines(ctx, c.doc, budget, c.no);
+  return !c.doc || c.brings ? [] : documentLines(ctx, c.doc, budget, `show ${c.no} --doc`);
 }
 
 const namedReqs = (b, c) => [...new Map((c.brings ?? []).map((x) => [x.ref, b.cards.get(x.ref)])).values()].filter(Boolean);
+
+// a document a change on its way brings is printed by that change: the requirement shows the one in force until it lands
+function documentShownBy(b, c, r, doc) {
+  const ch = doc === r.doc ? null : changesOfCard(b, c).find((x) => changeParts(x).some((p) => p.on === r.id));
+  return ch ? `show C${ch.no}` : `show ${r.no} --doc`;
+}
 
 function leafLines(ctx, c, budget, shown) {
   const b = ctx.board();
   return namedReqs(b, c).flatMap((r) => {
     const { text } = leafText(b, c, r);
-    const head = `   requirement ${r.no} · ${text.title ?? r.title}${b.suspended(r) ? ` · stale: suspended until ${b.suspendedUntil(r)}: do not build toward it` : ''}`;
+    // the head line of a card with one requirement holds its title already
+    const head = `   requirement ${r.no}${namedReqs(b, c).length > 1 ? ` · ${text.title ?? r.title}` : ''}${b.suspended(r) ? ` · stale: suspended until ${b.suspendedUntil(r)}: do not build toward it` : ''}`;
     if (shown.has(r.id)) return [`${head} (above)`];
     shown.add(r.id);
-    return [head, ...(text.doc ? documentLines(ctx, text.doc, budget, r.no) : [])];
+    return [head, ...(text.doc ? documentLines(ctx, text.doc, budget, documentShownBy(b, c, r, text.doc)) : [])];
   });
 }
 
@@ -213,19 +220,17 @@ function fromLeaf(b, c, i) {
   return at < 0 ? ` — requirement ${req.no}` : ` — requirement ${req.no} criterion ${at + 1}`;
 }
 
-// one criterion may name hundreds of tests: the brief lists those that fit and the card's own view has them all
-const NAMED_CHARS = 1500;
+// one criterion may name hundreds of tests: past a few, the card's own view lists them
+const NAMED_LISTED = 10;
 
 function testsToPass(ctx, c, i) {
   const named = ctx.board().namedTests(c, i);
   if (!named || named.every) return '';
-  const listed = [];
-  for (const t of named.tests.map((x) => `"${x}"`)) {
-    if (listed.length && listed.join(', ').length + t.length > NAMED_CHARS) break;
-    listed.push(t);
-  }
-  const rest = named.tests.length - listed.length;
-  return ` · tests of check ${named.check}: ${listed.join(', ')}${rest ? ` and ${rest} more: ${ctx.cmd(`show ${c.no}`)}` : ''}`;
+  // the test a defect shows broken is named by its own criterion
+  const tests = c.redTest && c.whence?.[i]?.ref ? named.tests.filter((t) => t !== c.redTest.test) : c.redTest ? [] : named.tests;
+  if (!tests.length) return '';
+  const listed = tests.length > NAMED_LISTED ? `${tests.length} tests, listed by ${ctx.cmd(`show ${c.no}`)}` : tests.map((t) => `"${t}"`).join(', ');
+  return ` · tests of check ${named.check}: ${listed}`;
 }
 
 // a requirement measured over a scope written in words holds for every card whose work is in that scope
@@ -471,12 +476,13 @@ function codeLines(ctx, b, cards) {
   const budget = { left: CODE_LINES_CHARS };
   const out = [];
   for (const r of reqs) {
-    const lines = briefCodeLines(ctx, r, dl);
+    const titled = !cards.some((c) => namedReqs(b, c).length === 1 && namedReqs(b, c)[0].id === r.id);
+    const lines = briefCodeLines(ctx, r, dl).map((l, i) => (i || titled ? l : l.replace(` · ${cut(r.title, 80)}`, '')));
     const size = lines.reduce((n, l) => n + l.length + 1, 0);
     if (size <= budget.left) {
       budget.left -= size;
       out.push(...lines);
-    } else out.push(`requirement ${r.no} · ${cut(r.title, 80)}: its lines: ${ctx.cmd(`impact ${r.no} --lines`)}`);
+    } else out.push(`requirement ${r.no}${titled ? ` · ${cut(r.title, 80)}` : ''}: its lines: ${ctx.cmd(`impact ${r.no} --lines`)}`);
   }
   return out;
 }
@@ -504,7 +510,7 @@ export function workerBrief(ctx, batch) {
   const budget = { left: BRIEF_DOCS };
   const reqShown = new Set();
   for (const c of cards) {
-    cl.push(cardHead(b, c));
+    cl.push(c.redTest && c.brings ? cardHead(b, c).replace(`: the test "${c.redTest.test}" `, ': a test ') : cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
     if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);
     cl.push(...docLines(ctx, c, budget));
@@ -726,7 +732,8 @@ function alsoInRange(b, review) {
 }
 
 function addedLines(b, c) {
-  return (c.findings ?? []).map((f) => `   added by a finding of ${f.from ? b.label(f.from) : f.by}: ${f.title}${f.why ? `: ${f.why}` : ''}`);
+  // a card that names criteria holds no words of an agent about what to build
+  return (c.brings ? [] : c.findings ?? []).map((f) => `   added by a finding of ${f.from ? b.label(f.from) : f.by}: ${f.title}${f.why ? `: ${f.why}` : ''}`);
 }
 
 function findingLines(b, cards, known) {

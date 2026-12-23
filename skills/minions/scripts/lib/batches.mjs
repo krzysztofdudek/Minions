@@ -802,6 +802,7 @@ function reportBatch(ctx, batch, data) {
     const described = descriptionFile(b);
     if (described && fileTouched(wt, from, head(wt), described) && guardedDescription(b)) throw new Refusal(`${descriptionRefusal(batch, described)}; nothing is recorded`, `do: ${descriptionUndo(batch, target, described)}`);
   }
+  if (data.notes != null) ctx.out('"notes" in the report is not read: no brief takes a note about an area; what the next worker must know belongs in the code, its tests or a finding');
   if (matterBatch(batch)) refuseProductChange(ctx, batch, data);
   let found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
