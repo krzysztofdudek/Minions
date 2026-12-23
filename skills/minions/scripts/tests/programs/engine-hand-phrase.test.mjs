@@ -34,7 +34,7 @@ test('engine: no call is opened only to write the line of a card for the owner, 
   }
   assert.deepEqual(leadCalls(e), [], 'no lead call is opened');
   assert.equal(questions(e).length, 1, 'the engine asks nothing of its own');
-  const idea = e.json(['owner']).waiting.find((w) => w.kind === 'idea');
+  const idea = e.owner().waiting.find((w) => w.kind === 'idea');
   assert.deepEqual(idea.told.slice(0, 2), ['A new idea, not agreed yet: Die Rechnungsseite lädt schneller.', 'Nobody works on it until you take it.'], 'what waits on him is told in English at once, not held back for a phrase');
   assert.doesNotMatch(e.ok(['next']), /answer Q1/, 'whoever heard the answer named the option, so nothing of it waits to be read');
   assert.doesNotMatch(e.ok(['help']), /\bphrase\b/);

@@ -30,7 +30,7 @@ test('an answer of the owner to a question passed on to him sends back what was 
   e.ok(['dispatch', String(open)]);
   assert.match(e.ok(['brief', 'B2']), /Q1: Which way\? → a/, 'work started after the question was passed on goes on with the same choice');
 
-  const mine = e.json(['owner']).waiting.find((w) => w.label === 'Q2').cmd;
+  const mine = e.owner().waiting.find((w) => w.label === 'Q2').cmd;
   const out = e.ok(printed(mine, { '<n>|none': 'none', '"…"': '"neither, take c"' }));
   assert.match(out, new RegExp(`B2 \\(cards ${open}\\) was built under it: held, back to its worker`));
   assert.match(out, new RegExp(`B1 \\(cards ${landed}\\) was built under it and has landed`));
@@ -340,7 +340,7 @@ test('a question to someone outside names who is asked, needs no default when it
   e.ok(['ask', 'Which host?', '--to', 'outside', '--who', 'the bank', '--blocks', String(no), '--default', 'the old one']);
   assert.equal(blocked(e, no), true);
   assert.match(e.ok(['next']), /^waiting outside: 2 questions$/m, 'its cards wait, so no line says the work runs on');
-  const board = e.json(['owner']);
+  const board = e.owner();
   assert.deepEqual([board.waiting.filter((w) => w.kind === 'question'), board.outside.map((w) => w.label)], [[], ['Q1', 'Q2']]);
   assert.equal(e.json(['health']).defaults.value, 0);
   const [first, second] = board.outside.map((w) => w.cmd);

@@ -32,7 +32,7 @@ test('a question to someone outside is listed on its own in next, the owner dige
   const owner = e.ok(['owner']);
   assert.match(owner, /^waiting on you$/m);
   assert.match(owner, /^waiting outside: 1 question, meanwhile the work runs on its default$/m);
-  const j = e.json(['owner']);
+  const j = e.owner();
   assert.deepEqual(j.waiting.map((w) => w.label), ['Q2']);
   assert.deepEqual(j.outside.map((w) => [w.label, w.who, w.default]), [['Q1', 'Anna, finance', 'keep the old one']]);
   const board = e.state();

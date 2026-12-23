@@ -5,12 +5,15 @@ import { launchSpec } from './runners.mjs';
 import { SEND_LIMIT_MS, carryLetter, letterEnd } from './letters.mjs';
 import { eventsMark } from './store.mjs';
 import { realMs } from './clock.mjs';
-import { watchEvents, answerEvents, leadThread, leadOf, setLeadThread, lookOf, silentSince, SENT_FILE } from './watch.mjs';
+import { watchEvents, answerEvents, leadThread, leadOf, setLeadThread, endedTitle, lookOf, silentSince, SENT_FILE } from './watch.mjs';
+import { GONE } from './t3flow.mjs';
 import { ownerItemLines } from './views.mjs';
 import { readJson, writeJson, nowIso, cut, randomBase36 } from './util.mjs';
 
 // the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time; a failed send is tried again after retryMs
 export const LEAD_SEND = { lookMs: 15000, idleLookMs: 60000, retryMs: 60000 };
+// how long a thread with no title that T3 says is settled, archived or gone is left alone
+export const CLOSED_ASK_MS = 10 * 60000;
 
 export function eventMessage(it) {
   const body = it.owned ? ownerItemLines(it).join('\n') : `${it.line}   → ${it.cmd}`;
@@ -76,28 +79,48 @@ const isOpen = (t) => !t.settled && !t.settledAt && !t.archived;
 
 const known = (t) => ({ title: t.title, project: t.projectId });
 
-// The thread the message goes to. The owner rotates long-lived threads, so an open thread with the learnt title comes first, the kept one among
-// several, else the newest. With none, the kept thread is still the lead while it is open: it was renamed. A thread T3 says nothing about is sent
-// to by its id, and the send says what is wrong
-export async function findLeadThread(env, root, lead) {
-  const shown = (await askT3(env, ['thread', 'show', lead.thread])).data?.thread;
-  const kept = shown && isOpen(shown) ? { thread: lead.thread, ...known(shown) } : null;
-  if (kept && (!lead.title || shown.title === lead.title)) return kept;
-  const title = lead.title ?? shown?.title;
-  if (!title) return { thread: lead.thread };
-  const listed = await askT3(env, ['thread', 'list', '--project', lead.project ?? shown?.projectId ?? root]);
-  if (!Array.isArray(listed.data)) return kept ?? { why: `T3 gave no list of threads: ${listed.said.trim().split('\n')[0]}` };
-  const titled = listed.data.filter((t) => t.title === title && isOpen(t));
-  const newest = titled.find((t) => t.threadId === lead.thread) ?? titled.sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))[0];
-  if (newest) return { thread: newest.threadId, ...known(newest) };
-  return kept ?? { why: `no open T3 thread is titled "${title}" and the kept thread ${lead.thread} is not open` };
+// what T3 says of the kept thread: open, closed for good (settled, archived or gone), or nothing that can be told
+async function askKept(env, thread) {
+  const r = await askT3(env, ['thread', 'show', thread]);
+  const shown = r.data?.thread;
+  if (shown) return { shown, closed: isOpen(shown) ? null : shown.archived ? 'archived' : 'settled' };
+  return { closed: GONE.test(r.said) ? 'gone' : null };
 }
 
-// a thread named before its title was kept
+// The thread the message goes to. The owner rotates long-lived threads, so an open thread with the title the lead was named by comes first, then
+// one with the title learnt last, the kept one among several, else the newest. With none, the kept thread is still the lead while it is open: it
+// was renamed. A thread with an end date in its title is never the lead. A thread T3 says nothing about is sent to by its id, and the send says
+// what is wrong
+export async function findLeadThread(env, root, lead) {
+  const { shown, closed } = await askKept(env, lead.thread);
+  const ended = endedTitle(shown?.title);
+  const kept = shown && !closed && !ended ? { thread: lead.thread, ...known(shown) } : null;
+  const titles = [...new Set([lead.named, lead.title ?? shown?.title].filter((t) => t && !endedTitle(t)))];
+  if (kept && (!titles.length || shown.title === titles[0])) return { ...kept, closed };
+  if (!titles.length) return ended ? { why: `the kept thread ${lead.thread} has an end date in its title`, closed } : { thread: lead.thread, closed };
+  const listed = await askT3(env, ['thread', 'list', '--project', lead.project ?? shown?.projectId ?? root]);
+  if (!Array.isArray(listed.data)) return { ...(kept ?? { why: `T3 gave no list of threads: ${listed.said.trim().split('\n')[0]}` }), closed };
+  for (const title of titles) {
+    const titled = listed.data.filter((t) => t.title === title && isOpen(t));
+    const found = titled.find((t) => t.threadId === lead.thread) ?? titled.sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))[0];
+    if (found) return { thread: found.threadId, ...known(found), closed };
+  }
+  return { ...(kept ?? { why: `no open T3 thread is titled "${titles.join('" or "')}" and the kept thread ${lead.thread} is not open` }), closed };
+}
+
+// writes what T3 said of the lead's thread, unless the record changed while T3 was asked: a thread named or taken off meanwhile stays. False then
+function learn(ctx, before, thread, info) {
+  if (JSON.stringify(leadOf(ctx.root)) !== JSON.stringify(before)) return false;
+  setLeadThread(ctx, thread, { ...info, named: before.named ?? before.title });
+  return true;
+}
+
+// a thread named before its title was kept; what T3 said of one that is closed for good
 async function learnTitle(ctx, env) {
   const lead = leadOf(ctx.root);
-  const t = (await askT3(env, ['thread', 'show', lead.thread])).data?.thread;
-  if (t && isOpen(t)) setLeadThread(ctx, lead.thread, known(t));
+  const { shown, closed } = await askKept(env, lead.thread);
+  if (shown && !closed && !endedTitle(shown.title)) learn(ctx, lead, lead.thread, known(shown));
+  return closed;
 }
 
 function boardCtx(root, env, boardOf) {
@@ -117,6 +140,8 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
   const looks = new Map();
   const busy = new Set();
   const learnt = new Map();
+  // a kept thread with no title that T3 called closed: the record it was said of, and when
+  const shut = new Map();
 
   // what is known of a message on its way goes into the state: its keys count as sent, or it may be sent again, or it stays on its way. True once it is settled
   const settle = (ctx, file, state, r) => {
@@ -146,14 +171,16 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       return 0;
     }
     const at = now();
-    if (!send && !leadOf(root).title && !(at < learnt.get(root))) {
-      learnt.set(root, at + LEAD_SEND.idleLookMs);
-      await learnTitle(ctx, env);
+    const record = JSON.stringify(leadOf(root));
+    const closed = () => (shut.get(root)?.record === record ? shut.get(root) : null);
+    if (!send && !leadOf(root).title && !closed() && !(at < learnt.get(root)?.at && learnt.get(root).record === record)) {
+      learnt.set(root, { at: at + LEAD_SEND.idleLookMs, record });
+      if (await learnTitle(ctx, env)) shut.set(root, { record, at });
     }
     const look = lookOf(ctx);
     const mark = `${eventsMark(root)}\n${look ?? ''}`;
     const last = looks.get(root);
-    if (last && at < last.retry) return 0;
+    if (last && last.thread === thread && at < last.retry) return 0;
     const file = ctx.local(SENT_FILE);
     // a hub that is gone left a message on its way: until it is known how that ended, nothing else goes
     const left = readJson(file, {});
@@ -196,13 +223,25 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       return 0;
     }
     const lead = leadOf(root);
+    const quiet = !lead.title && closed();
+    if (quiet && at < quiet.at + CLOSED_ASK_MS) {
+      looks.get(root).retry = quiet.at + CLOSED_ASK_MS;
+      return 0;
+    }
     const found = await locate(env, root, lead);
+    if (!lead.title && found.closed) shut.set(root, { record: JSON.stringify(lead), at });
+    else shut.delete(root);
+    // a thread named or taken off while T3 was asked: the next look takes it from the start
+    if (JSON.stringify(leadOf(root)) !== JSON.stringify(lead)) {
+      looks.delete(root);
+      return 0;
+    }
     if (!found.thread) {
       looks.get(root).retry = at + LEAD_SEND.retryMs;
       say(root, `the watch's events were not sent: ${found.why}`);
       return 0;
     }
-    if (found.thread !== lead.thread || (found.title && found.title !== lead.title)) setLeadThread(ctx, found.thread, found);
+    if (found.thread !== lead.thread || (found.title && found.title !== lead.title)) learn(ctx, lead, found.thread, found);
     const to = found.thread;
     const answers = fresh.filter((it) => it.event === 'answer').map(({ question, answer }) => ({ question, answer }));
     const onWay = { id: randomBase36(12), thread: to, message: messageOf(fresh), keys: fresh.map((it) => it.key), answers, keep, look, begun: realMs() };

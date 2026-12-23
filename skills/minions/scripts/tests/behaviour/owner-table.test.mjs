@@ -15,7 +15,7 @@ function board(e) {
   return { menu: String(menu), footer: String(footer), header: String(header), dark: String(dark) };
 }
 
-const signed = (e) => e.json(['owner']).words.length;
+const signed = (e) => e.owner().words.length;
 test('an agent of the board does no console act, and its refusal names the lead, not the owner', withEnv({}, (e) => {
   const no = board(e);
   const wt = wtOf(e.ok(['dispatch', no.footer]));

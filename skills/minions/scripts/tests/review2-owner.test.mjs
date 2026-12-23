@@ -26,6 +26,6 @@ test('a seen recorded with words an agent wrote does not hide the earlier acts r
   e.ok(['add', '--plain', 'The owner would lose time.', 'delete old accounts', '--c', '[see] they are gone']);
   e.ok(['accept', '1', '--words', 'yes, delete them']);
   assert.equal(e.run(['seen', '--words', 'seen']).code, 2);
-  const digest = e.json(['owner']);
+  const digest = e.owner();
   assert.ok(digest.words.some((g) => /yes, delete them/.test(g.words) || /seen/.test(g.what)), JSON.stringify(digest.words));
 }));

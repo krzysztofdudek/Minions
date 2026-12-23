@@ -28,7 +28,7 @@ test('one sentence ticks a selector of requirements as one act of the owner, nam
   for (const no of ['1', '2', '3']) assert.equal(e.json(['show', no]).stage, 'delivered', `requirement ${no} is delivered by the one tick`);
   assert.equal(e.json(['show', '4']).stage, 'agreed', 'a requirement outside the selector stays as it was');
 
-  const words = e.json(['owner']).words.filter((w) => w.words === SENTENCE);
+  const words = e.owner().words.filter((w) => w.words === SENTENCE);
   assert.equal(words.length, 1, 'the owner\'s words list shows the sentence once');
   assert.equal(words[0].what, 'tick');
   assert.deepEqual(words[0].covered, ['1', '2', '3']);
@@ -67,7 +67,7 @@ test('accept takes a selector and records one act of the owner for the whole set
   assert.equal(e.json(['show', '1']).stage, 'agreed');
   assert.equal(e.json(['show', '2']).stage, 'agreed');
   assert.equal(e.json(['show', '3']).stage, 'proposed');
-  assert.deepEqual(e.json(['owner']).words.find((w) => w.words === 'billing is agreed').covered, ['1', '2']);
+  assert.deepEqual(e.owner().words.find((w) => w.words === 'billing is agreed').covered, ['1', '2']);
 }));
 
 test('a named group of proposed prunings is put in force by one sentence, recorded as one act of the owner', withEnv({ git: false }, (e) => {
@@ -89,7 +89,7 @@ test('a named group of proposed prunings is put in force by one sentence, record
   assert.equal(e.json(['show', 'X1']).inForce, true);
   assert.equal(e.json(['show', 'X2']).inForce, true);
   assert.equal(e.json(['show', 'X3']).proposed, true, 'a pruning outside the group stays proposed');
-  const group = e.json(['owner']).words.find((w) => w.words === 'no paper at all');
+  const group = e.owner().words.find((w) => w.words === 'no paper at all');
   assert.deepEqual([group.what, group.covered], ['pruning put in force', ['X1', 'X2']], 'one act, in plain words, naming both prunings');
   assert.match(e.run(['prune', '--group', 'paper', '--words', 'again']).err, /none waits for your words/);
   assert.match(e.run(['prune', '--group', 'nothing', '--words', 'w']).err, /no pruning is in the group nothing/);

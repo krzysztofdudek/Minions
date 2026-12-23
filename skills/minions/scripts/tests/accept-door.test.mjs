@@ -59,15 +59,15 @@ test('a defect enters work under the criterion it breaks or naming the card that
 
 test('a board with no tree refuses nothing until the owner answers its first item, which appears once it holds work; next and the page say its work cannot be traced; a board he takes out stays out', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
-  assert.equal(e.json(['owner']).trace, null, 'a board with no work asks nothing');
+  assert.equal(e.owner().trace, null, 'a board with no work asks nothing');
   assert.doesNotMatch(e.ok(['next']), /cannot be traced/);
   owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
   assert.equal(column(e, 1), 'ready', 'nothing is refused before he answers');
   e.ok(['add', 'a fault', '--kind', 'defect', '--c', '[see] fixed', '--plain', 'Usterka.']);
   assert.match(owner(e, ['accept', '2']), /^accepted 2: ready/m);
-  const item = e.json(['owner']).trace;
+  const item = e.owner().trace;
   assert.ok(item, 'the first item appears once the board holds work');
-  assert.deepEqual(e.json(['owner']).waiting, [], 'it holds nothing, so it stands apart from what waits on him');
+  assert.deepEqual(e.owner().waiting, [], 'it holds nothing, so it stands apart from what waits on him');
   assert.match(e.ok(['owner']), /^the board's first question, which holds nothing until you answer: the work on this board cannot be traced/m);
   assert.deepEqual(item.say.map((x) => x.said), ['trace: start', 'trace: out']);
   assert.match(item.told.join(' '), /The work on this board cannot be traced to what the product promises: the board has no list of promises yet\. If you start one, it begins from the goal you gave the board: a shop that sells\./);
@@ -75,7 +75,7 @@ test('a board with no tree refuses nothing until the owner answers its first ite
 
   assert.notEqual(e.run(['trace', 'out']).code, 0, 'the answer is his');
   assert.match(owner(e, ['trace', 'out']), /^this board is out: its work is not traced to requirements, nothing is held for it, and it does not ask again/m);
-  assert.equal(e.json(['owner']).trace, null);
+  assert.equal(e.owner().trace, null);
   assert.match(e.ok(['next']), /^this board is out of the rule that work stands under a requirement: the owner took it out on \d{4}-\d{2}-\d{2} \("tak"\)/m);
   owner(e, ['add', 'another till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
   assert.equal(column(e, 3), 'ready', 'a board he took out stays out');

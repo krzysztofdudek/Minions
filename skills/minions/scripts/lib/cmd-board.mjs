@@ -2487,7 +2487,7 @@ export function addExhibit(ctx, card, src, caption, extra = {}) {
   const rel = `${card.no}/${name}`;
   const b = ctx.board();
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
-  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, ...extra }]);
+  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, bytes: fs.statSync(src).size, ...extra }]);
   return rel;
 }
 

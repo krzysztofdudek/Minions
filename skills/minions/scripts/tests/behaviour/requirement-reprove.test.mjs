@@ -46,7 +46,7 @@ test('a landing that changes a delivered requirement\'s places, or any landing f
   for (const { batch } of [other, touching]) assert.doesNotMatch(JSON.stringify(e.json(['show', batch]).landed), /reprove/, 'no landing records a mark');
   const gate = e.run(['gate']);
   assert.doesNotMatch(gate.out, /re-prove/);
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove'), []);
+  assert.deepEqual(e.owner().waiting.filter((x) => x.kind === 'reprove'), []);
 }));
 
 test('every requirement shows the day and the target commit it was delivered at, in text and in JSON', withEnv({}, (e) => {
