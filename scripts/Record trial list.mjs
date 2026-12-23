@@ -28,13 +28,6 @@ export const LIST = {
       'a rule that was replaced or ended is not replaced again, by his words or in a proposal': 'ended',
       'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'ended',
     },
-    'Intake line dropped cards.test.mjs': {
-      'owner prints no intake line on a day when the lead has dropped no card, and none once its acts are older than a day': 'past',
-      'owner prints the lead\'s intake of the last day with the count of the cards it dropped and their numbers, in one line': 'past',
-    },
-    'behaviour/Health let in by rule.test.mjs': {
-      'health counts the cards let into work without the owner\'s accept, split by the rule that let each in': 'setting',
-    },
     'behaviour/change-parts.test.mjs': {
       'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
     },
@@ -49,12 +42,6 @@ export const LIST = {
     },
     'behaviour/ended-with-nothing.test.mjs': {
       'a rule ended with nothing in its place leaves no rule in force: no brief or list of rules prints its text, and its own history shows the owner\'s words that ended it': 'ended',
-    },
-    'behaviour/intake-day.test.mjs': {
-      'a card the lead put away and the owner then dropped himself keeps no undo: the drop is his': 'past',
-      'a card the lead took and the owner then changed has no undo left to offer': 'past',
-      'owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it': 'past',
-      'the day line carries the sentence the lead wrote with each decision, as written, and the cards with their undo': 'past',
     },
     'behaviour/outside-question.test.mjs': {
       'an answer from outside is recorded by anyone with who gave it, and against the default it prints what must be undone': 'ended',
@@ -74,9 +61,6 @@ export const LIST = {
     'behaviour/refs.test.mjs': {
       'show of a decision names the cards it let in, also after it is taken back': 'ended',
     },
-    'behaviour/requirement.test.mjs': {
-      'a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake': 'setting',
-    },
     'behaviour/tag-parents.test.mjs': {
       'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
     },
@@ -93,9 +77,6 @@ export const LIST = {
     'behaviour/withdraw-standing.test.mjs': {
       'a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed': 'ended',
     },
-    'board-kept.test.mjs': {
-      'init, bulk add, acceptance by each rule and intake, add --done': 'setting',
-    },
     'card-tick-question-withdrawn.test.mjs': {
       'a tick asked as a question about one card leaves the owner\'s list once he ticks each of the card\'s criteria of his by its number, and the refused answer promises no return': 'ended',
     },
@@ -105,16 +86,6 @@ export const LIST = {
     'decision-reach-kept.test.mjs': {
       'a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out': 'ended',
       'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'ended',
-    },
-    'gate-proof-kept.test.mjs': {
-      'requirements counts the cards worked with no requirement behind them': 'setting',
-      'the gate is ready with work landed with no requirement behind it on the board, and prints a line for it': 'setting',
-    },
-    'give-back.test.mjs': {
-      'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter': 'past',
-    },
-    'matter-kept.test.mjs': {
-      'product work that went in without the owner\'s words becomes a matter only with them': 'setting',
     },
     'once-rulings.test.mjs': {
       'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',
