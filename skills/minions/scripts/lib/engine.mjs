@@ -80,7 +80,7 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
   return ctx;
 }
 
-// a removed runner is told once in an engine's life, not at every round
+// what is told once in an engine's life, not at every round
 const told = processCache();
 
 function agentsOn(b, ref, role, sinceN = 0) {
@@ -738,7 +738,7 @@ export class Tick {
     try {
       return yield* this.round();
     } finally {
-      endRound(this.ctx, this.lander?.busy || this.sweeper?.busy);
+      endRound(this.ctx, this.lander?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
@@ -834,6 +834,18 @@ export class Tick {
     this.checking ||= this.sweeper.busy;
   }
 
+  opens() {
+    const { opened, refused } = this.step('the cards for criteria the target does not meet', () => openCards(this.ctx));
+    if (opened) this.say(opened);
+    for (const line of refused) this.sayOnce(line);
+  }
+
+  sayOnce(line) {
+    const key = `${this.ctx.root}\0${line}`;
+    if (!told.has(key)) this.say(line);
+    told.set(key, true);
+  }
+
   *round() {
     const handed = handNumbers(this.ctx);
     if (handed) this.say(handedText(handed));
@@ -856,13 +868,11 @@ export class Tick {
     } else yield* this.lands();
     yield* this.follows();
     yield;
-    const opened = this.step('the cards for criteria the target does not meet', () => openCards(this.ctx));
-    if (opened) this.say(opened);
+    this.opens();
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     const removed = removedRunnerLine(this.ctx);
     if (removed) {
-      if (!told.has(removed)) this.say(removed);
-      told.set(removed, true);
+      this.sayOnce(removed);
       return this.result('removed runner');
     }
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
@@ -1126,7 +1136,7 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
       return;
     }
     try {
-      endRound(engineCtx(root, process.env, { keep: true }), !idle());
+      endRound(engineCtx(root, process.env, { keep: true }), lander.busy);
     } catch (e) {
       log(`engine: ${e.message}`);
     }

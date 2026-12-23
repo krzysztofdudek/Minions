@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, probeScript } from '../board.mjs';
+import { withEnv, script, commitFile, codeOf } from '../board.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -255,16 +255,17 @@ test('a reviewer never clears a change it made: a debt review that lists a flag 
 }));
 
 test('with review.clears on, a debt review opens for a change to what protects with no batch in the debt, and refuses when there is neither', withEnv({}, (e) => {
-  setup(e);
+  setup(e, { clears: false });
   const none = e.run(['review', '--debt']);
   assert.equal(none.code, 1);
   assert.match(none.all, /nothing landed is waiting for a debt review/);
-  const fail = probeScript(e, 'fail1.mjs', 'process.exit(1)\n');
-  const total = e.leaf('The screen shows the total', '[see] ok');
-  e.ok(['add', '--under', `${total}.1`, '--kind', 'defect', '--probe', fail, '--words', 'w']);
-  e.ok(['probe', 'retire', 'P1', '--why', 'the screen is gone']);
-  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 0 batches/m);
-  const brief = e.ok(['brief', 'V1']);
+  landTrimmed(e, 1);
+  const first = e.ok(['review', '--debt']);
+  inbox(e, 'V1', { findings: [] });
+  e.ok(['verdict', 'V1', '--code', codeOf(first)]);
+  e.ok(['set', 'review.clears', 'true', '--words', 'reviewers may clear what they looked at']);
+  assert.match(e.ok(['review', '--debt']), /^V2 open: the debt of 0 batches/m);
+  const brief = e.ok(['brief', 'V2']);
   assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
-  assert.match(brief, /^- P1: retired/m);
+  assert.match(brief, /^- B1: deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)$/m);
 }));
