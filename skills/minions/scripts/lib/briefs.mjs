@@ -936,7 +936,7 @@ function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Repeat no run the tool recorded green on this commit, and start no check marked heavy. ${logRef}`,
       `2. Look first at what was only said: proof lines and [see] criteria.`,
-      `3. Hunt for what the proof misses, inside What you check. Write only in the temp folder.`,
+      `3. Hunt for what the proof does not show, inside What you check. Write only in temp.`,
       showing,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
