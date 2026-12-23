@@ -60,9 +60,19 @@ function finished(c) {
   return !!(c.landed || c.done || c.mark === 'dropped');
 }
 
+// a question under which the work goes on is about something else than what stops it
+function openToOwner(b) {
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && q.waits !== 'option' && b.awaitsAnswer(q));
+}
+
+export function askedAbout(b, cards) {
+  const open = openToOwner(b);
+  return cards.length > 0 && cards.every((c) => open.some((q) => holds(b, q, c)));
+}
+
 function writtenUp(b, t) {
-  const open = [...b.questions.values()].filter((q) => q.to === 'owner' && writes(b, q, t) && b.awaitsAnswer(q));
-  if (t.kind === 'tick') return open.length > 0;
+  const open = openToOwner(b);
+  if (t.kind === 'tick') return open.some((q) => writes(b, q, t));
   return t.about.length > 0 && t.about.every((c) => open.some((q) => holds(b, q, c) || accepts(q, c)));
 }
 

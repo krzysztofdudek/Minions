@@ -67,7 +67,7 @@ function everyCardAnswered(e, where) {
 // each state: what makes it (it answers the card's number), who holds the card now, and who does two days later (null: nobody, so a lead is called)
 const STATES = {
   ideas: {
-    'an idea of the owner\'s to let in': [idea, /^the owner, whose word lets it in$/, /^the owner/],
+    'an idea that names agreed criteria': [idea, /^the session that leads the board, whose word or the owner's lets it in$/, /^the session that leads the board/],
   },
   ready: {
     'next to start': [(e) => add(e, 'one', '--c', '[run] it works'), /^the engine: a worker to start on it$/, null],
@@ -81,7 +81,7 @@ const STATES = {
       e.ok(['ask', 'Blue or red?', '--context', 'The button needs a colour.', '--option', 'blue => it is blue', '--option', 'red => it is red', '--recommend', '1', '--because', 'it is calmer', '--blocks', no]);
       return no;
     }, /^the owner, asked in Q1$/, /^the owner, asked in Q1$/],
-    'after a card that is held': [(e) => add(e, 'two', '--c', '[run] it works', '--after', idea(e)), /^card 3, held by the owner/, /^card 3, held by the owner/],
+    'after a card that is held': [(e) => add(e, 'two', '--c', '[run] it works', '--after', idea(e)), /^card 3, held by the session that leads the board/, /^card 3, held by the session that leads the board/],
     'after a card nobody holds': [(e) => add(e, 'two', '--c', '[run] it works', '--after', add(e, 'one', '--c', '[run] it works', '--needs', 'vpn')), null, null],
     'after a card that is put away': [(e) => {
       const first = add(e, 'one', '--c', '[run] it works');
@@ -220,9 +220,9 @@ test('a checking card that waits for a green run of full is held by the open car
   const no = addRun(e, 'waits for the whole suite', 'full', '--after', first);
   e.ok(['done', no, '--note', 'made by hand', '--by', 'w7']);
   assert.equal(e.json(['show', no]).column, 'checking');
-  for (const ms of [0, DAYS]) assert.match(holder(e, no, ms).text, new RegExp(`^card ${first}, held by the owner`));
+  for (const ms of [0, DAYS]) assert.match(holder(e, no, ms).text, new RegExp(`^card ${first}, held by the session that leads the board`));
   assert.deepEqual(waitMatters(e), []);
-  assert.match(e.ok(['show', no]), new RegExp(`^held by: card ${first}, held by the owner`, 'm'));
+  assert.match(e.ok(['show', no]), new RegExp(`^held by: card ${first}, held by the session that leads the board`, 'm'));
   e.ok(['drop', first, '--why', 'not needed', '--words', 'not needed']);
   assert.equal(holder(e, no, DAYS).held, false);
   assert.match(holder(e, no, DAYS).text, /a green run of full on main$/);
