@@ -74,6 +74,9 @@ test('a fix of a shown defect is taken with the reason why no result can show it
   const out = report(e, wt, card, { no_test: 'the menu is drawn by hand' });
   assert.match(out.all, /B2 landed at/);
   assert.match(e.ok(['show', 'P1']), /is mended/);
+
+  e.ok(['revert', 'B2', '--why', 'not wanted']);
+  assert.match(e.ok(['show', 'P1']), /readFileSync/);
 }));
 
 test('a command that passes, or ends any other way than exit 1, is refused on filing and says what it did, and nothing is recorded', withEnv({}, (e) => {
