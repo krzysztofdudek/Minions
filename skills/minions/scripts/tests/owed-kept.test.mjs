@@ -29,12 +29,9 @@ test('open duties show apart from what waits on the owner in next, owner, board 
   assert.match(owner, /^waiting on you: nothing$/m);
   assert.match(owner, /^owed outside: 1 duty/m);
   assert.deepEqual(e.json(['owner']).owed.map((d) => d.label), ['O1']);
-  const j = e.json(['board']);
+  const j = e.state();
   assert.deepEqual(j.owed.map((d) => [d.label, d.ref, d.text, d.state]), [['O1', 'jira:A-9', 'Select A-9', 'open']]);
   assert.deepEqual(j.waiting, []);
-  assert.equal(j.board.engine.waitsOnOwner ?? 0, 0);
-  assert.ok(!j.feed.some((f) => /ref\.state/.test(f.text)));
-  assert.ok(j.feed.some((f) => f.text === 'O1 owed outside for jira:A-9: Select A-9'));
   assert.match(sessionContext(engineCtx(e.dir)), /^owed outside: 1 duty/m);
 
   e.ok(['add', 'from the engine', '--plain', PLAIN, '--ref', 'jira:B-1']);

@@ -85,7 +85,7 @@ test('a link to a card that does not exist is refused with the corrected command
 test('board --json and the card panel carry both directions', withEnv({ git: false }, (e) => {
   threeCards(e);
   e.matter('related one', ['--related', '2', '--words', 'w']);
-  const b = e.json(['board']);
+  const b = e.state();
   const card = (no) => [...b.columns.ideas, ...b.columns.ready].find((c) => c.no === no);
   assert.deepEqual(card(1).links, { from: [], to: [2], related: [] });
   assert.deepEqual(card(2).links, { from: [1], to: [], related: [3] });

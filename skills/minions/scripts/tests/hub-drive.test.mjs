@@ -68,9 +68,9 @@ test('hub drives every board whose engine is on, each in an engine process of it
     await until('alpha lands', () => column(e, alpha, 1) === 'done');
     assert.match(await stopHub(e, h1, hub.child), /^stopped the hub at \S+; every engine stays on in its record$/m);
     for (const d of [alpha, beta]) assert.ok(engineDriver(d) === null && !fs.existsSync(engineLockDir(d)), 'the engines are gone and their locks let go once the stop returns');
-    assert.equal(e.json(['board'], { cwd: alpha }).board.engine.on, true);
-    assert.equal(e.json(['board'], { cwd: beta }).board.engine.on, true);
-    assert.equal(e.json(['board'], { cwd: off }).board.engine.on, false);
+    assert.equal(e.state({ cwd: alpha }).board.engine.on, true);
+    assert.equal(e.state({ cwd: beta }).board.engine.on, true);
+    assert.equal(e.state({ cwd: off }).board.engine.on, false);
 
     e.ok(['add', '--tag', 'feature:work', 'beta later', '--c', 'works', '--area', 'b2', '--words', 'w'], { cwd: beta });
     hub = await started('of home1, started again', h1);
@@ -105,7 +105,6 @@ test('a shared board names the machine that drives it; an engine on another mach
   const away = e.ok(['_engine', '--once'], at(two));
   assert.match(away, /the engine of this shared board runs on one: this machine does not drive it; the session that leads the board moves it here \(engine on\)/);
   assert.deepEqual(eventsOf(dir).filter((x) => x.do === 'batch.open' || x.do === 'agent.start'), []);
-  assert.equal(e.json(['board'], at(two)).board.engine.why, 'it runs on one');
 
   const hub = await startHub(e, two);
   try {

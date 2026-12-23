@@ -59,8 +59,8 @@ test('a check whose every failed test a criterion names files no card for itself
   const [tax] = testCards(e, 's > tax');
   assert.deepEqual(cameFrom(e, tax.no), [one]);
   assert.equal(cardTitled(e, /^main is red by itself/).length, 0);
-  assert.deepEqual(e.json(['board']).known.map((k) => k.card), [tax.no]);
-  assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card]), [['fast', tax.no]]);
+  assert.deepEqual(e.state().known.map((k) => k.card), [tax.no]);
+  assert.deepEqual(e.state().known.map((k) => [k.check, k.card]), [['fast', tax.no]]);
 }));
 
 test('a named test gone from a whole run that lists as many tests as the last one on the target files its own card', withEnv({}, (e) => {
@@ -112,7 +112,7 @@ test('the batch that mends one of two tests red on the target lands while the ot
   requirement(e, 'invoices round each line', ['rounding']);
   results(e, ['tax failed', 'rounding failed']);
   landCard(e, 'menu');
-  const [known] = e.json(['board']).known;
+  const [known] = e.state().known;
   const mine = cards(e).find((c) => c.no === known.card);
   const out = e.ok(['dispatch', String(mine.no)]);
   const wt = wtOf(out);

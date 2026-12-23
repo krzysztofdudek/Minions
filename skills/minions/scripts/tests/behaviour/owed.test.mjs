@@ -64,7 +64,7 @@ test('the first card of a reference that enters a column owes one duty for the r
   e.ok(['dispatch', String(three), '--here', '--force']);
   assert.equal(duties(e).length, 2, 'a system with no line owes nothing');
   e.ok(['next']);
-  e.ok(['board', '--json']);
+  e.ok(['next', '--json']);
   assert.equal(duties(e).length, 2, 'looking at the board records nothing more');
 
   assert.match(e.ok(['duties']), new RegExp(`^O1 jira:A-1: "Move A-1 to In Progress" · the first card entered doing · since \\S+ · cards ${one} ${two}   → .* duty done O1 --note "…"$`, 'm'));

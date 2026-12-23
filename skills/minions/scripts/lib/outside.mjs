@@ -244,11 +244,6 @@ function branchesOf(b, entries, measured) {
 
 const measuredOf = (o) => ({ surface: o.surface.measured, code: o.code.measured });
 
-export function countsAt(o, key) {
-  const row = o.branches.find((r) => (r.branch ? String(r.branch.no) : 'none') === String(key));
-  return row ? row.counts : blankCounts(measuredOf(o));
-}
-
 export function countsText(counts) {
   return OUT_KINDS.map((k) => (counts[k] === NOT_MEASURED ? `${UNCOUNTED[k]} ${NOT_MEASURED}` : plural(counts[k], ...OUT_TEXT[k]))).join(' · ');
 }

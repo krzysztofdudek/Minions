@@ -109,7 +109,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
   assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'see the file']), /^B1 finished by its report in .*: nothing lands · cards 2 done$/m);
 }));
 
-test('views: show, list, owner, health, stats, board text and json, move and edit', withEnv({}, (e) => {
+test('views: show, list, owner, health, stats, move and edit', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] ok', '--area', 'z', '--words', 'w']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
@@ -118,15 +118,11 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.match(e.ok(['edit', '2', '--class', 'critical', '--title', 'B card']), /2 edited: title, class/);
   const list = e.json(['list', 'cards', '--column', 'ready']).cards.map((c) => c.no);
   assert.deepEqual(list, [3, 2, 1]);
-  const bj = e.json(['board']);
-  for (const k of ['n', 'at', 'board', 'tags', 'columns', 'waiting', 'settle', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
-  assert.deepEqual(Object.keys(bj.columns), ['ideas', 'ready', 'doing', 'carried', 'checking', 'done', 'parked']);
+  const bj = e.state();
   assert.equal(bj.columns.ideas[0].no, 4);
-  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'outside', 'evidence', 'links', 'place']);
   assert.equal(bj.columns.ready[0].outside, true);
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
-  assert.match(e.ok(['board']), /READY \(3\)/);
   assert.match(e.ok(['owner']), /^1\. 4 {3}→ minions accept 4 --words "…"\n {3}A new idea, not agreed yet: The owner would lose time\.$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
@@ -141,17 +137,7 @@ test('the state the Health screen reads lists what was recorded in the owner\'s 
   e.ok(['add', 'a card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
   ruledByLead(e, 'dates stay as written', ['card:1']);
   e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'short']);
-  const st = e.json(['board']);
-  assert.deepEqual(st.words.map((w) => w.words), ['short', 'w', 'go']);
+  const st = e.state();
+  assert.deepEqual(e.json(['owner']).words.map((w) => w.words).sort(), ['go', 'short', 'w']);
   assert.deepEqual(st.decided.map((d) => [d.label, d.by, d.text]), [['D1', 'lead', 'dates stay as written']]);
-}));
-
-test('the state the Health screen reads gives the last 50 events as plain lines, the newest first', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  for (let i = 1; i <= 60; i++) e.ok(['add', `card ${i}`, '--c', '[see] it works', '--area', 'a', '--words', 'w']);
-  const feed = e.json(['board']).feed;
-  assert.equal(feed.length, 50);
-  assert.match(feed[0].text, /filed 60: card 60$/);
-  assert.match(feed[49].text, /filed 11: card 11$/);
-  assert.ok(feed.every((f) => typeof f.text === 'string' && !f.text.includes('\n')));
 }));

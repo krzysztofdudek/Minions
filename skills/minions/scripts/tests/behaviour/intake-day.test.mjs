@@ -30,7 +30,7 @@ test('the day line carries the sentence the lead wrote with each decision, as wr
   const cards = setUp(e);
   const { defect, idea } = cards;
   decided(e, cards);
-  const day = e.json(['board']).intake;
+  const day = e.state().intake;
   assert.equal(day.label, LABEL);
   assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[defect, 'taken', 'drop'], [idea, 'put', 'bring back']]);
   assert.deepEqual(day.lines, [{ text: LINE_TAKEN, cards: [defect] }, { text: LINE_PUT, cards: [idea] }]);
@@ -58,7 +58,7 @@ test('a card the lead took and the owner then changed has no undo left to offer'
   const { defect, idea } = cards;
   decided(e, cards);
   e.ok(['drop', String(defect), '--why', 'not wanted', '--words', 'nie']);
-  const day = e.json(['board']).intake;
+  const day = e.state().intake;
   assert.deepEqual(day.cards.map((c) => [c.no, c.undo]), [[defect, null], [idea, 'bring back']]);
 }));
 
@@ -67,11 +67,11 @@ test('a card the lead put away and the owner then dropped himself keeps no undo:
   const { defect, idea } = cards;
   decided(e, cards);
   e.ok(['drop', String(idea), '--why', 'never', '--words', 'nigdy']);
-  const day = e.json(['board']).intake;
+  const day = e.state().intake;
   assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[defect, 'taken', 'drop'], [idea, 'put', null]]);
   e.ok(['reopen', String(idea), '--why', 'again', '--words', 'jednak']);
   e.ok(['defer', String(idea), '--why', 'not now after all', '--line', LINE_PUT], LEAD);
-  assert.deepEqual(e.json(['board']).intake.cards.map((c) => [c.no, c.undo]), [[defect, 'drop'], [idea, 'bring back']], 'the lead\'s own later act is its to undo again');
+  assert.deepEqual(e.state().intake.cards.map((c) => [c.no, c.undo]), [[defect, 'drop'], [idea, 'bring back']], 'the lead\'s own later act is its to undo again');
 }));
 
 test('a line goes only with the lead\'s intake: the owner\'s own accept refuses one and records nothing', withEnv({}, (e) => {
@@ -79,15 +79,15 @@ test('a line goes only with the lead\'s intake: the owner\'s own accept refuses 
   const r = e.run(['accept', String(defect), '--words', 'go', '--line', LINE_TAKEN]);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /--line goes with the lead's intake/);
-  assert.equal(e.json(['board']).intake, null);
+  assert.equal(e.state().intake, null);
 }));
 
 test('a line that holds no words is refused, and a day with no intake by the lead shows no day line', withEnv({}, (e) => {
   const { defect } = setUp(e);
-  assert.equal(e.json(['board']).intake, null);
+  assert.equal(e.state().intake, null);
   assert.doesNotMatch(e.ok(['next']), /intake of the last day/);
   const r = e.run(['accept', String(defect), '--note', 'it is about the first card', '--line', '  '], LEAD);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /--line holds no words/);
-  assert.equal(e.json(['board']).intake, null);
+  assert.equal(e.state().intake, null);
 }));

@@ -54,8 +54,8 @@ test('list cards, the batches next proposes and the board page data give the car
   e.ok(['move', '3', '--priority', '2']);
   e.ok(['move', '4', '--priority', '1']);
   assert.deepEqual(listed(e), [4, 3, 1, 2]);
-  assert.deepEqual(e.json(['board']).order, [4, 3, 1, 2]);
-  assert.deepEqual(e.json(['board']).columns.ready.map((c) => c.no), [4, 3, 1, 2]);
+  assert.deepEqual(e.state().order, [4, 3, 1, 2]);
+  assert.deepEqual(e.state().columns.ready.map((c) => c.no), [4, 3, 1, 2]);
   assert.deepEqual(offered(e), [4, 3, 1, 2]);
 }));
 

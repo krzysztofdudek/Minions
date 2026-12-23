@@ -60,7 +60,7 @@ test('the words that pick a sentence record nothing in the owner\'s name', withE
   e.ok(['set', 'checks.slow.cmd', node('process.exit(0)'), '--words', 'a slow check']);
   e.ok(['run', 'slow', '--detach']);
   await until('the run ended', () => e.wrote(() => e.ok(['filed', '--words', 'and fix'])));
-  const feed = e.json(['board']).feed.map((x) => x.text);
-  assert.equal(feed.filter((x) => x.endsWith('run.end')).length, 1);
-  assert.equal(feed[0], 'lead run.end');
+  const record = e.state().record;
+  assert.equal(record.filter((x) => x.do === 'run.end').length, 1);
+  assert.deepEqual([record.at(-1).by, record.at(-1).do], ['lead', 'run.end']);
 }));

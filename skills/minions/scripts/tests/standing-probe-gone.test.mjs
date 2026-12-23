@@ -64,7 +64,7 @@ test('help lists no standing probe command, the settings are gone, and an old re
     assert.equal(set.code, 1, key);
     assert.match(set.all, /is not a setting any more/, key);
   }
-  for (const args of [['next'], ['owner'], ['board'], ['health'], ['list', 'probes'], ['show', '1'], ['show', 'P1'], ['gate'], ['config']]) {
+  for (const args of [['next'], ['owner'], ['health'], ['list', 'probes'], ['show', '1'], ['show', 'P1'], ['gate'], ['config']]) {
     const r = e.run(args);
     assert.equal(r.err.includes('TypeError') || r.err.includes('ReferenceError'), false, `${args.join(' ')}: ${r.err}`);
     assert.ok(r.code === 0 || args[0] === 'gate', `${args.join(' ')} exited ${r.code}: ${r.err}`);

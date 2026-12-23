@@ -8,6 +8,7 @@ import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
+import { boardState } from './state.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
 import { takeBrings } from '../lib/bring.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
@@ -638,6 +639,9 @@ export class Env {
   json(args, opts) {
     return JSON.parse(this.ok([...args, '--json'], opts));
   }
+  state(opts = {}) {
+    return boardState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env) });
+  }
   events() {
     const dir = path.join(this.dir, '.minions', 'events');
     // A writer appends under the record lock and this read takes none, so the last line can be cut short while it is written; a line that does not parse is skipped.
@@ -763,8 +767,8 @@ function runLogs(dir) {
 
 function explanation(e) {
   const parts = runLogs(e.dir);
-  const board = e.run(['board', '--json']);
-  parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
+  const board = e.run(['next']);
+  parts.push(`--- minions next\n${String(board.all ?? '')}`);
   parts.push(placesText(e));
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
 }

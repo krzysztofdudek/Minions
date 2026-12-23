@@ -246,16 +246,6 @@ export function traceLine(ctx) {
   return null;
 }
 
-// what the state says of a board the rule does not hold on yet, or of one taken out
-export function traceJson(b) {
-  const t = traceState(b);
-  const asked = traceAsked(b);
-  const text = t.state === 'out' ? `You took this board out on ${String(t.at).slice(0, 10)}: its work is not traced to what the product promises.`
-    : t.state === 'waits' ? `This board has no requirement tree, so its work cannot be traced to what the product promises. ${asked ? 'It asks you whether to start one from its goal or to take the board out; until you answer, nothing is held for it.' : 'It asks you once it holds work.'}`
-    : t.from === 'owner' && !treeIndex(b).tops.length ? `You started tracing this board's work on ${String(t.at).slice(0, 10)}: its tree grows as agents write what the product already does.` : null;
-  return { state: t.state, from: t.from ?? null, at: t.at ?? null, asked, text };
-}
-
 // a board with no tree is asked once, when it holds work the rule would hold: an open card with nothing behind it
 export function traceAsked(b) {
   if (traceState(b).state !== 'waits') return false;

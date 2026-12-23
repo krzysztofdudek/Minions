@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, yesterday } from './helpers.mjs';
 
-const changes = (e) => e.json(['board']).plan.changes;
+const changes = (e) => e.json(['today']);
 const of = (e, no) => changes(e).cards.find((c) => c.no === no);
 
 test('a board started today has its start as the baseline, and every card filed since is new', withEnv({}, (e) => {
@@ -55,10 +55,7 @@ test('the plan marks each card new, reworded, moved, state changed or dropped si
   assert.deepEqual(of(e, 4).states, ['accepted']);
   assert.equal(of(e, 4).was.word, 'idea');
   assert.deepEqual(of(e, 5).kinds, ['dropped']);
-  assert.equal(of(e, 5).struck, true);
-  assert.equal(of(e, 5).before, 6, 'a dropped row keeps its place: before the card that followed it, which kept its own while put away');
   assert.deepEqual(of(e, 6).states, ['put away']);
-  assert.equal(of(e, 6).struck, true);
   assert.equal(of(e, 7), undefined, 'a card that goes into work is not marked');
   assert.deepEqual(ch.counts, { new: 1, reworded: 1, moved: 2, state: 2, dropped: 1 });
   assert.deepEqual(ch.cards.map((c) => c.no), [6, 5, 4, 2, 3, 1, 8], 'the newest change first');

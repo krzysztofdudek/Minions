@@ -46,7 +46,7 @@ test('the skill tells the console how to shape a plan with the owner: work start
   assert.match(part, /cards wait as ideas/);
   assert.match(part, /requirements are not agreed/);
   assert.match(part, /minions accept <cards> --words/);
-  assert.match(part, /minions plan --changes/);
+  assert.match(part, /minions today/);
   assert.match(part, /Nothing records what he has seen, so nobody marks it for him/);
   assert.match(part, /two or three plain sentences/);
   assert.match(part, /at most one question/);
