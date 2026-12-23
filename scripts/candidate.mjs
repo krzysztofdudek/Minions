@@ -3,7 +3,8 @@
 //   node scripts/candidate.mjs start <batch> <tip>   makes that merge, pushes it to candidate/<batch> of origin and says its commit
 //   node scripts/candidate.mjs gate                  run in the folder of the merge that would land: green, red, or waits for the runs that still go
 //   node scripts/candidate.mjs tidy                  takes away the candidate branches of batches that landed or were closed
-// The target is the local branch next, which landings move. CANDIDATE_POLL_MS and CANDIDATE_WAIT_MS set how often and how long gate asks.
+// The target is the local branch main, which landings move; the branch next is only where origin gets main.
+// CANDIDATE_POLL_MS and CANDIDATE_WAIT_MS set how often and how long gate asks.
 // Exit codes: 0 green or done, 1 red or the tip does not merge, 2 on a wrong call, 126 when git or GitHub cannot be asked (nothing is said of the work).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
 
-const TARGET = 'next';
+const TARGET = 'main';
 const PREFIX = 'candidate/';
 const WORKFLOW = 'ci';
 const WAIT_MS = 25 * 60 * 1000;

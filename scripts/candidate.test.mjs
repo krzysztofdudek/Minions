@@ -55,7 +55,7 @@ if (args[0] === 'run' && args[1] === 'list') {
 }
 `;
 
-// a checkout of next with a bare origin, and a gh of the test first on PATH
+// this repository's layout: landings move the local main, origin has main and the branch next that main is pushed to; and a gh of the test first on PATH
 function world(fn) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'candidate-test-'));
   try {
@@ -82,23 +82,24 @@ function world(fn) {
       return git('rev-parse', 'HEAD');
     };
     const branch = (name, file, text = name) => {
-      git('checkout', '-q', '-b', name, 'next');
+      git('checkout', '-q', '-b', name, 'main');
       const tip = commit(file, text);
-      git('checkout', '-q', 'next');
+      git('checkout', '-q', 'main');
       return tip;
     };
-    git('init', '-q', '--bare', '-b', 'next', path.join(base, 'origin.git'));
-    git('init', '-q', '-b', 'next');
+    git('init', '-q', '--bare', '-b', 'main', path.join(base, 'origin.git'));
+    git('init', '-q', '-b', 'main');
     git('remote', 'add', 'origin', path.join(base, 'origin.git'));
     commit('a.txt', 'start');
-    git('push', '-q', 'origin', 'next');
+    git('push', '-q', 'origin', 'main', 'main:next');
+    git('fetch', '-q', 'origin');
     const run = (...args) => {
       const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, env, encoding: 'utf8' });
       return { code: r.status, out: r.stdout + r.stderr };
     };
     // the folder of the merge a landing would make, each batch on the one before it
     const merge = (...tips) => {
-      git('checkout', '-q', '--detach', 'next');
+      git('checkout', '-q', '--detach', 'main');
       for (const tip of tips) git('merge', '-q', '--no-ff', '-m', 'landing', tip);
       return git('rev-parse', 'HEAD');
     };
@@ -124,7 +125,7 @@ test('a candidate is the merge of the reported tip with the target as it stands,
     assert.equal(git('rev-parse', 'HEAD'), target);
     const refused = run('start', 'B2', clash);
     assert.equal(refused.code, 1, refused.out);
-    assert.match(refused.out, /conflicts with next in c\.txt/);
+    assert.match(refused.out, /conflicts with main in c\.txt/);
     assert.deepEqual(onOrigin(), ['candidate/B1']);
   });
 });
@@ -141,10 +142,10 @@ test('a landing is let in only by a green run on a candidate of each tip it merg
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /waiting for the run/);
     assert.match(r.out, /gate: green/);
-    assert.match(r.out, /next has moved since a candidate was made; the whole suite is not run again/);
+    assert.match(r.out, /main has moved since a candidate was made; the whole suite is not run again/);
     assert.equal(runs().length, 2);
     assert.deepEqual(onOrigin(), []);
-    git('checkout', '-q', 'next');
+    git('checkout', '-q', 'main');
     assert.match(run('gate').out, /green, no batch is merged here/);
   });
 });
@@ -158,9 +159,23 @@ test('a red run of the candidate holds the landing and names the failing tests',
     const r = run('gate');
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /gate: red/);
+    assert.doesNotMatch(r.out, /has moved/);
     assert.match(r.out, /failed: adds up/);
     assert.doesNotMatch(r.out, /failed: holds/);
     assert.deepEqual(onOrigin(), ['candidate/B1']);
+  });
+});
+
+test('the run of another commit does not let a candidate in, however green it is', onPosix, () => {
+  world(({ branch, run, merge, plan }) => {
+    const tip = branch('work', 'b.txt');
+    const other = branch('other', 'c.txt');
+    run('start', 'B1', tip);
+    run('start', 'B2', other);
+    merge(tip);
+    plan({ ends: { 1: ['failure'], 2: ['success'] } });
+    const r = run('gate');
+    assert.equal(r.code, 1, r.out);
   });
 });
 
@@ -196,5 +211,8 @@ test('tidy takes away the candidates of batches that landed or were closed, and 
     const r = run('tidy');
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(onOrigin(), ['candidate/B3']);
+    git('merge', '-q', '--no-ff', '-m', 'landed', waiting);
+    run('tidy');
+    assert.deepEqual(onOrigin(), []);
   });
 });
