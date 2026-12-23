@@ -100,6 +100,7 @@ export const KINDS = Object.freeze([
   kind('proofs.waiting', 'proofs.json', FIELD, SHARED),
   kind('proofs.touched', 'proofs.json', FIELD, SHARED),
   kind('proofs.asks', 'proofs.json', FIELD, SHARED),
+  kind('proofs.defects', 'proofs.json', FIELD, SHARED),
   kind('proofs.requirements', 'proofs.json', FIELD, SHARED),
   kind('proofs.changed', 'proofs.json', FIELD, SHARED),
   kind('proofs.far', 'proofs.json', FIELD, SHARED),

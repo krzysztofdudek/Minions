@@ -51,6 +51,8 @@ export class Ctx {
     this.json = args.bool('json');
     this.lines = [];
     this.backLines = [];
+    // said after everything else, so that the answer's own lines come first
+    this.after = [];
     this.m = ownName(env);
     this.endsAgents = false;
     this._board = null;
