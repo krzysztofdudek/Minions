@@ -26,6 +26,8 @@ if [ -z "$program" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
   # naming every test file of the checkout is the whole suite too, as a list or as patterns
   if [ -n "$named" ]; then
     left=$(git ls-files -co --exclude-standard -- '*.test.mjs' 2>/dev/null | while IFS= read -r file; do
+      # a file deleted or renamed and not committed yet is still in the index
+      [ -e "$file" ] || continue
       found=
       for arg in "$@"; do
         arg=${arg#"$PWD"/}

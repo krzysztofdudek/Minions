@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, linkTool, askTheRealDocker } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool, askTheRealDocker, git } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 
 askTheRealDocker();
@@ -64,6 +64,11 @@ test('scripts/test.sh: every test file of the checkout named one by one, or by p
     assert.match(r.all, /the whole test suite runs on GitHub, not on this machine/, r.all);
     assert.deepEqual(r.calls, [], r.all);
   }
+  fs.writeFileSync(path.join(e.dir, 'gone.test.mjs'), '');
+  git(e.dir, 'add', 'gone.test.mjs');
+  fs.rmSync(path.join(e.dir, 'gone.test.mjs'));
+  const without = run(files);
+  assert.match(without.all, /the whole test suite runs on GitHub, not on this machine/, 'a file deleted and not committed yet is none of the checkout\'s');
   for (const [args, env] of [[[files[0]], {}], [files, { GITHUB_ACTIONS: 'true' }]]) {
     const r = run(args, env);
     assert.doesNotMatch(r.all, /the whole test suite runs on GitHub/, r.all);
