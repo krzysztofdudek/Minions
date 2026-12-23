@@ -947,7 +947,7 @@ Console. Hands a batch to a fresh worker, who continues in the same worktree. Us
 - `--model "<text>"`: the model to record for the new worker.
 - `--hand`: a helper this session raises carries the batch, and the tool prints its prompt, even with the engine on; the engine starts no worker on it.
 - `--carrier <thread id or label>`: with `--hand`, who carries it.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason. Required. `show <B>` prints it beside the new worker's name, every takeover in order.
 
 After `takeovers` takeovers (default 2) it is refused, also with `--hand`, and prints the question to ask him: drop the cards, or allow more tries, which is `minions set takeovers <n> --words "<his words>"` and then `takeover` again. Meanwhile `cancel` is the other way out.
 
@@ -958,7 +958,7 @@ Console. Closes a batch without landing it. Its cards go back to Ready and a run
 `minions cancel <B> --why "…"`
 
 - `<B>`: the batch.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason. Required. `show <B>` prints it, also after the batch is gone from the lists.
 
 #### `revert`
 
