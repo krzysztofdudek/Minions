@@ -50,7 +50,7 @@ test('hub --stop returns only once the hub and its engines are gone: it waits fo
     await push.begun();
     const engine = engineDriver(slow.dir).pid;
     const stop = hubCommand(e, ['--stop'], { MINIONS_HOME: h });
-    await until(() => `the stop says what it waits for: ${stop.all}`, () => stop.all.includes(`waiting for the step its engine is in to end: slow (pid ${engine})`));
+    await until(() => `the stop says what it waits for: ${stop.all}`, () => stop.all.includes(`waiting for the step its engine is in to end: slow (pid ${engine})`), undefined, stop.child);
     assert.ok(!pidAlive(hub.child.pid), 'the hub is gone');
     assert.ok(pidAlive(engine), 'the engine ends its step');
     assert.equal(stop.code, null, 'the stop has not returned');
@@ -84,7 +84,7 @@ const nextLook = () => new Promise((r) => setTimeout(r, 6000));
 // a stop that names every one of these engines, returns only after the last of them ended, and leaves none
 async function waitsForEach(e, h, names, pids, pushes) {
   const stop = hubCommand(e, ['--stop'], { MINIONS_HOME: h });
-  await until(() => `the stop says what it waits for: ${stop.all}`, () => stop.code !== null || stop.all.includes('waiting for the step'));
+  await until(() => `the stop says what it waits for: ${stop.all}`, () => stop.code !== null || stop.all.includes('waiting for the step'), undefined, stop.child);
   names.forEach((name, i) => assert.ok(stop.all.includes(`${name} (pid ${pids[i]})`), `${name}: ${stop.all}`));
   for (const [i, push] of pushes.entries()) {
     assert.ok(pidAlive(pids[i]), `the engine of ${names[i]} is in its step`);
@@ -149,7 +149,7 @@ test('hub --stop waits for an engine that a hub ended outright left in a step, w
     await gone;
     e.ok(['hub', 'find', 'remove', at], cmd);
     const none = hubCommand(e, ['--stop'], { MINIONS_HOME: h });
-    await until(() => `the stop with no hub waits: ${none.all}`, () => none.all.includes(`slow (pid ${pids[0]})`));
+    await until(() => `the stop with no hub waits: ${none.all}`, () => none.all.includes(`slow (pid ${pids[0]})`), undefined, none.child);
     assert.equal(none.code, null);
     next = await startHub(e, h);
     await waitsForEach(e, h, ['slow'], pids, pushes);

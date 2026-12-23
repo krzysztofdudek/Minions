@@ -307,7 +307,7 @@ const SAY_WAIT_MS = 5000;
 
 // The rule for a lock taken to write what a command has done: it waits as long as a live process holds the lock, and says so once.
 // A command that has done nothing yet, or that comes back to look again, gives waitMs and gets LockHeld.
-export function dirLock(dir, { waitMs = null, staleMs = HOLDER_LOST_MS, pidCheck = true, lost = null, onWait } = {}) {
+export function dirLock(dir, { waitMs = null, staleMs = HOLDER_LOST_MS, pidCheck = true, lost = null, onWait, whole = false } = {}) {
   ensureDir(path.dirname(dir));
   const start = realMs();
   let delay = 10;
@@ -321,12 +321,25 @@ export function dirLock(dir, { waitMs = null, staleMs = HOLDER_LOST_MS, pidCheck
       return null;
     }
   };
+  // `whole`: the folder appears with its owner already named in it, so a run that says whom it waits for never reads a lock without one
+  const take = () => {
+    const made = whole ? `${dir}.taking-${token}` : dir;
+    if (whole && fs.existsSync(dir)) throw Object.assign(new Error(`${dir} is held`), { code: 'EEXIST' });
+    fs.mkdirSync(made);
+    const next = path.join(made, `owner.${token}`);
+    fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
+    fs.renameSync(next, ownerFile(made));
+    if (!whole) return;
+    try {
+      fs.renameSync(made, dir);
+    } catch (e) {
+      fs.rmSync(made, { recursive: true, force: true });
+      throw fs.existsSync(dir) ? Object.assign(e, { code: 'EEXIST' }) : e;
+    }
+  };
   for (;;) {
     try {
-      fs.mkdirSync(dir);
-      const next = path.join(dir, `owner.${token}`);
-      fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
-      fs.renameSync(next, ownerFile(dir));
+      take();
       const release = () => {
         const owned = readOwner(dir);
         // an owner file that cannot be read now does not show who holds the lock: the mark tells the next taker and every reader that this holder let go

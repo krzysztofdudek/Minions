@@ -35,7 +35,7 @@ function start(e, args, cwd) {
   child.stdout.on('data', (d) => { all += d; });
   child.stderr.on('data', (d) => { all += d; });
   const done = new Promise((r) => child.once('close', (code) => r({ code, all })));
-  return { done, said: () => all };
+  return { child, done, said: () => all };
 }
 
 const suites = (e) => {
@@ -53,11 +53,11 @@ test('with one full suite at a time, two runs of fast started together run one a
   assert.match(e.ok(['hub', 'suites']), /0 of 1 full test suites at once on this machine/);
   fs.writeFileSync(b.hold, '');
   const first = start(e, ['run', 'fast'], one);
-  await until('the first run started its check', () => b.order().includes('start B1'));
+  await until('the first run started its check', () => b.order().includes('start B1'), undefined, first.child);
   const second = start(e, ['run', 'fast'], two);
-  await until('the second run waits', () => suites(e).waiting.length === 1);
+  await until('the second run waits', () => suites(e).waiting.length === 1, undefined, second.child);
   assert.match(e.ok(['hub', 'suites']), /1 of 1 full test suites at once on this machine · 1 waiting\n- runs: check fast of B1 on repo \(pid \d+\)\n- waits: check fast of B2 on repo/);
-  await until('the second run says it waits', () => /waiting for a free place/.test(second.said()));
+  await until('the second run says it waits', () => /waiting for a free place/.test(second.said()), undefined, second.child);
   assert.deepEqual(b.order(), ['start B1'], 'the second check does not start while the first runs');
   fs.writeFileSync(b.go, '');
   const [r1, r2] = await Promise.all([first.done, second.done]);

@@ -106,9 +106,11 @@ types:
           old-test:
             about: A test file not moved into a folder of its kind yet.
             paths: ["skills/minions/scripts/tests/*.test.mjs"]
+            rules: [tests-never-wait]
           test-helper:
             about: What several test files share.
             paths: ["skills/minions/scripts/tests/*.mjs", "!skills/minions/scripts/tests/*.test.mjs"]
+            rules: [tests-never-wait]
       scripts:
         about: The repository's own Node scripts for releases, CI results and the soak, with the test of one of them.
         paths: ["scripts/*.mjs"]
