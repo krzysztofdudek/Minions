@@ -43,7 +43,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | overrides the preset for that class; the values are under `mode` in The commands |
-| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new command on a card the batch does not carry, a probe retired, conflict markers), or answer `doubt`, which goes to the lead to decide; off, only his `fine` clears them |
+| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new command on a card the batch does not carry, conflict markers), or answer `doubt`, which goes to the lead to decide; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
 | `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed once no Ready card in the engine's tags can start, which is at the release, or sooner when such a card waits behind a card of the debt |
@@ -56,7 +56,6 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | Key | Default | What it changes |
 |---|---|---|
 | `land.auto` | `true` | The tool lands at report time when the checks allow; with the engine driven on this machine, the engine lands instead |
-| `land.parallel` | `4` | How many probes of one landing run at once |
 | `land.size` | `1048576` | Bytes; a landing that adds or changes a larger file is flagged as a protection change |
 | `land.join` | `merge` | How a landing joins the target: `merge` (a merge commit), `squash` (one commit with the worker's landing message) or `ff` (the batch's own commits on the target with no merge commit, replayed on its tip when it moved on; a conflict sends the batch back as a merge's does) |
 | `land.join.<name>` | `land.join` | The same for the repository `<name>` |

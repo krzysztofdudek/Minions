@@ -656,7 +656,7 @@ export class Board {
   knownRed(repo) {
     if (repo === undefined) return this.allKnownRed();
     return this.m(`knownRed:${repo ?? ''}`, () => {
-      const fixes = this.knownFixes(repo);
+      const fixes = this.knownFixes(repo).filter((k) => !k.probe);
       const landedAt = new Set();
       for (const x of this.batches.values()) {
         if (x.state !== 'landed' || !this.sameRepo(x.repo, repo)) continue;
@@ -665,11 +665,9 @@ export class Board {
       const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
-        // the gate of standing probes an older version ran is the one gate named probes
-        const probes = g.gate === 'probes' && !this.config.check('probes');
-        const key = probes ? `probe:${g.part}` : `check:${g.part}`;
+        const key = `check:${g.part}`;
         if (out.some((k) => k.key === key)) continue;
-        out.push({ ...g, key, check: probes ? null : g.part, probe: probes ? g.part : null, repo: g.repo ?? null, run: null });
+        out.push({ ...g, key, check: g.part, probe: null, repo: g.repo ?? null, run: null });
       }
       return out;
     });
@@ -693,8 +691,7 @@ export class Board {
   }
 
   knownText(k) {
-    const p = k.probe ? this.probes.get(k.probe) : null;
-    return `${p ? `P${p.no}` : k.check} (card ${k.card.no} fixes it)`;
+    return `${k.check} (card ${k.card.no} fixes it)`;
   }
 
   workersOf(card) {
@@ -4368,7 +4365,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0] });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], exclusive: false, repairs: [] });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], repairs: [] });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -4426,18 +4423,6 @@ const HANDLERS = {
     b.fine.delete(p.id);
     b.cleared.delete(p.id);
     for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.entry.id);
-  },
-  'probe.exclusive'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (p) p.exclusive = !!e.on;
-  },
-  'probe.move'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    p.cmd = e.cmd;
-    const moved = (f) => (f.path === e.from ? { ...f, path: e.to } : f);
-    p.files = p.files.map(moved);
-    p.repairs = p.repairs.map((r) => ({ ...r, files: r.files.map(moved) }));
   },
   'probe.attach'(b, e) {
     const p = b.probes.get(e.probe);
