@@ -3,8 +3,7 @@ import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { shq } from './util.mjs';
 
-export const OUTCOMES = ['passed', 'failed', 'skipped'];
-export const READERS = ['junit', 'tap'];
+const READERS = ['junit', 'tap'];
 export const TESTS_MARK = '{tests}';
 const READ_TIMEOUT_MS = 120000;
 
@@ -224,7 +223,7 @@ export function readOutcomes(reader, { cwd, started, env, shell }) {
   return { tests };
 }
 
-export function testCounts(tests) {
+function testCounts(tests) {
   const n = { passed: 0, failed: 0, skipped: 0 };
   for (const t of tests) n[t.outcome] = (n[t.outcome] ?? 0) + 1;
   return n;
@@ -285,7 +284,7 @@ export function coversNames(run, names) {
 }
 
 // a run takes a proof away when it lists one of the tests as failed or does not list it; a skipped one only leaves it unproven
-export const breaksNamed = (outcomes) => (outcomes ?? []).some((x) => x.outcome === 'failed' || x.outcome === 'missing');
+const breaksNamed = (outcomes) => (outcomes ?? []).some((x) => x.outcome === 'failed' || x.outcome === 'missing');
 
 // What a criterion names in a run: its tests by name, or, for one measured over a whole scope, every result of its check, one for each item of the scope.
 // A run of chosen tests says nothing of the items it was not asked for, so only a whole run speaks for a scope.
