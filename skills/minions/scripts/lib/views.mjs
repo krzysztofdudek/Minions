@@ -20,7 +20,7 @@ import { health, healthDetail, stats, targetTip, notIntegrated } from './health.
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
-import { runLine, runCommand, verdictWord, CUT_OFF, notRunOf } from './runs.mjs';
+import { runLine, runCommand, verdictWord, notRunOf, notRunReason } from './runs.mjs';
 import { testLines, testsJson, namedText as namedTestsText, itemsText, outcomesFor, namedVerdict, speaksFor } from './outcomes.mjs';
 import { knownRedLines } from './gates.mjs';
 import { whenText } from './config.mjs';
@@ -65,6 +65,7 @@ import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
+import { shownText } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
 import { withinLines, readAtGate, gateLines } from './within.mjs';
@@ -501,8 +502,8 @@ function criterionEvidence(ctx, card, it) {
       return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})${why ? ` · named again on the changed text: ${cut(why, 80)}` : ''}` } : { level: 'pending', text: `${t}: its test ${named} green on the target` };
     }
     if (it.earlier) return { level: 'pending', text: `${t}: ${renameText(ctx.m, card, it.index, it.earlier)}` };
-    if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}, or ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };
-    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}, or ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
+    if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };
+    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
     if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target; no test of its own` };
     if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: ${it.see.review ? `${b.label(b.reviews.get(it.see.review))} by` : 'seen by'} ${it.see.by}${it.see.card ? ` on card ${b.cards.get(it.see.card).no}` : ''}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
@@ -545,6 +546,13 @@ export function requirementLines(ctx, c) {
   const answered = rulelessLines(b, [c]);
   if (answered.length) out.push('answered questions, no rules:', ...answered.map((l) => `  ${l.slice(2)}`));
   return out;
+}
+
+// what sent the batch of a card back with a named result, until a later review says otherwise; a finding shown by a command stands on the card as that command
+function sentBackLines(b, card) {
+  const v = b.inOpenBatch(card) ? b.lastVerdict(b.batchOf(card)) : null;
+  if (v?.verdict.verdict !== 'changes') return [];
+  return v.verdict.findings.filter((f) => f.confirmed && f.about === card.id && f.shown).map((f) => `sent back by V${v.no}: ${f.title}: ${shownText(f.shown)} fails (${b.label(f.shown.run)})`);
 }
 
 function evidence(ctx, card) {
@@ -591,7 +599,7 @@ function evidence(ctx, card) {
       else {
         const check = it.detail?.check;
         const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0, b.runsOfCheck(check)) : null;
-        ev.push(red ? { level: red.exit === CUT_OFF ? 'pending' : 'failed', text: `${t}: R${red.no} ${check} ${verdictWord(red.exit)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
+        ev.push(red ? { level: notRunOf(red) ? 'pending' : 'failed', text: `${t}: R${red.no} ${check} ${verdictWord(red)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
       }
     } else if (c.by === 'see') {
       if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} by ${it.detail.by}` : it.detail.how === 'report' ? `finished by the report of ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
@@ -820,6 +828,7 @@ export function cmdShow(ctx) {
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
+      out.push(...sentBackLines(b, c));
       if (c.proof) out.push(`proof: ${c.proof}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
       if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
@@ -906,7 +915,7 @@ export function cmdShow(ctx) {
     }
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
-      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
+      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
@@ -1751,9 +1760,9 @@ export function gate(ctx, tag) {
     if (!r) {
       reasons.push(`${c.name} not run at the tip`);
       lines.push(`${c.name} (${when}): not run at ${short(tip)} (${ctx.m} run ${c.name} in the target checkout)`);
-    } else if (r.exit === CUT_OFF) {
+    } else if (notRunOf(r)) {
       reasons.push(`${c.name} not run at the tip`);
-      lines.push(`${c.name} (${when}): not run at ${short(tip)}, stopped at its time limit (R${r.no})`);
+      lines.push(`${c.name} (${when}): not run at ${short(tip)}, ${notRunReason(r)} (R${r.no})`);
     } else if (r.exit !== 0) {
       reasons.push(`${c.name} red at the tip`);
       lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
@@ -1886,7 +1895,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
       }
       if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
       const r = tipRuns.get(y.check) ?? null;
-      return { y, red: r && r.exit !== 0 && r.exit !== CUT_OFF ? [`${y.check} red (R${r.no})`] : [], ok: !!r && r.exit === 0 };
+      return { y, red: r && r.exit !== 0 && !notRunOf(r) ? [`${y.check} red (R${r.no})`] : [], ok: !!r && r.exit === 0 };
     });
     const changing = b.changingCriteria(x.card);
     const red = runs.filter((z) => z.red.length && !changing.has(z.y.index));
@@ -1901,7 +1910,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
     if (lost.length > 20) out.push(`  and ${lost.length - 20} more: ${cut(lost.slice(20).map((l) => l.card.no).join(' '), 300)}`);
   }
   if (missing.length) {
-    out.push(`requirements with a [run] criterion that has no test of its own: ${missing.length} (${ctx.m} probe <requirement> "<a command that runs only its test>" --criterion <n>, or ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>)`);
+    out.push(`requirements with a [run] criterion that has no test of its own: ${missing.length} (${ctx.m} probe <requirement> --test "<test name>" --criterion <n>)`);
     for (const m of missing.slice(0, 20)) out.push(`  ${m.card.no} · ${cut(m.card.title, 60)} · ${m.bare.map((y) => `[run] ${y.index + 1}`).join(', ')}${m.suite.length ? ` · proven by the whole suite only: ${m.suite.map((y) => `[run] ${y.index + 1}`).join(', ')}` : ''}`);
     if (missing.length > 20) out.push(`  and ${missing.length - 20} more: ${cut(missing.slice(20).map((m) => m.card.no).join(' '), 300)}`);
   }
@@ -2237,7 +2246,7 @@ function feedLine(b, e) {
         break;
       }
       text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
-    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : notRunOf(e) ? 'not run' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : notRunOf(e) ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
+    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : verdictWord(e)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : notRunOf(e) ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;

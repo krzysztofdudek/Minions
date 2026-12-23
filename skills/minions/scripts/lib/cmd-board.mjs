@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText } from './outcomes.mjs';
+import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { setLeadThread } from './watch.mjs';
@@ -12,7 +12,7 @@ import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -31,7 +31,7 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
-import { namedEarlier, earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
+import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
@@ -666,7 +666,7 @@ export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
   const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
-  return untested.map((x) => x.earlier ? `[run] ${x.index + 1} of requirement ${card.no}: ${renameText(ctx.m, card, x.index, x.earlier)}` : `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
+  return untested.map((x) => x.earlier ? `[run] ${x.index + 1} of requirement ${card.no}: ${renameText(ctx.m, card, x.index, x.earlier)}` : `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only the results named on it prove it, and a green run proves no criterion that does not name it; name one: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
 }
 
 // a change on its way says how far its cards are; a new requirement on its way holds no text in force until it comes in
@@ -2259,7 +2259,7 @@ export function cmdProbe(ctx) {
   }
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
-  if (card.kind === 'requirement' && (a.has('criterion') || card.criteria.some((c) => c.by === 'run'))) return probeRequirement(ctx, card, cmd);
+  if (card.kind === 'requirement') throw commandNoProof(ctx, card);
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
@@ -2290,45 +2290,24 @@ function needsWhy(ctx, what, card, index) {
   throw new Refusal(`${what} was named on the earlier text of [run] ${index + 1} of ${ofCard(card)}, which reads otherwise now: naming the same result again needs why it still covers it; nothing is recorded`, ctx.retry('--why "<why it still covers the text as it reads now>"', { drop: ['why'] }));
 }
 
-// on a requirement a probe is the test of one of its [run] criteria: it may pass already, and it proves that criterion once it is green on the target
-function probeRequirement(ctx, card, cmd) {
-  const a = ctx.args;
-  const usage = `${ctx.m} probe ${card.no} "<a command that runs only the test of the criterion>" --criterion <n>`;
-  if (a.has('at')) throw new UsageError(`a requirement's test runs on the target as it is: --at is for a card's probe`, usage);
-  const b = ctx.board();
+// what proves a requirement lies in the product with its code: a command kept in the board's record shows a defect and proves nothing
+function commandNoProof(ctx, card) {
   const runs = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
-  if (!runs.length) throw new Refusal(`requirement ${card.no} has no [run] criterion of its own: a test proves only such a criterion; nothing is recorded`, ctx.cmd(`edit ${card.no} --c "[run] …" --words "…"`));
-  let index;
-  if (a.has('criterion')) {
-    const n = Number(a.get('criterion'));
-    const hit = runs.find((x) => x.i + 1 === n);
-    if (!hit) throw new Refusal(`criterion ${a.get('criterion')} of requirement ${card.no} is no [run] criterion: its [run] criteria are ${runs.map((x) => x.i + 1).join(', ')}; nothing is recorded`, ctx.retry('', { map: { criterion: () => String(runs[0].i + 1) } }));
-    index = hit.i;
-  } else {
-    const bare = runs.filter((x) => !b.testsOf(card, x.i).length && !b.namedTests(card, x.i));
-    if (runs.length > 1 && bare.length !== 1) throw new UsageError(`requirement ${card.no} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one this test stands for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
-    index = (bare[0] ?? runs[0]).i;
-  }
-  const same = namedEarlier(b, card, index).probes.find((p) => p.cmd === cmd);
-  if (same) needsWhy(ctx, `P${same.no}`, card, index);
-  const r = registerTest(ctx, card, cmd, index, same ? { probe: same, why: a.get('why') } : null);
-  if (r.unrun) throw new Refusal(`the test could not run (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 0 when the test passes and 1 when it fails, then ${usage.replace('<n>', String(index + 1))}`);
-  const nb = ctx.board();
-  const now = nb.cards.get(card.id);
-  ctx.out(`P${r.probe.no} is the test of [run] ${index + 1} of requirement ${card.no}: ${r.green ? 'green' : 'red'} on the target now (R${r.run.no})`);
-  ctx.out(`requirement ${card.no}: ${nb.column(now)} · ${requirementText(nb, now)}`);
+  const n = ctx.args.has('criterion') ? ctx.args.get('criterion') : runs.length ? runs[0].i + 1 : '<n>';
+  return new Refusal(`a command kept in the board's record proves no criterion of requirement ${card.no}: only a named result of a check of the product does, and the script that gives it lies in the product with the code; nothing is recorded`,
+    `do: ${ctx.m} probe ${card.no} --test "<a test, or the name of a check for its own result>" --criterion ${n}`);
 }
 
-// the check whose tests a criterion may name: the one asked for, the criterion's own, or the landing check
-function checkNamed(ctx, crit, at, usage) {
+// the check whose results a criterion may name: the one asked for, the criterion's own, the one it names itself, or the landing check
+function checkNamed(ctx, crit, at, usage, names) {
   const a = ctx.args;
   const b = ctx.board();
-  const check = a.get('check') ?? crit.check ?? b.config.landCheck();
+  const check = a.get('check') ?? crit.check ?? names.find((n) => b.config.check(n)) ?? b.config.landCheck();
   if (!check) throw new UsageError(`${at} names no check and no check lands work: say whose tests these are`, usage.replace('[--check <check>]', '--check <check>'));
   if (crit.check && crit.check !== check) throw new Refusal(`${at} asks for check ${crit.check}: its tests are tests of ${crit.check}, not of ${check}; nothing is recorded`, ctx.retry('', { map: { check: () => crit.check } }));
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
-  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
+  if (!chk.outcomes && !(names.length && names.every((n) => n === check))) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
   return { check, chk };
 }
 
@@ -2362,7 +2341,7 @@ function probeNamed(ctx, card) {
   }
   const measure = every ? null : b.namedTests(b.leafAt(card, index)?.req ?? card, b.leafAt(card, index)?.index ?? index);
   if (measure?.every && card.kind !== 'requirement') throw new Refusal(`[run] ${index + 1} of ${what} is measured by check ${measure.check} over every item of its scope: a card says which of them it is about; nothing is recorded`, ctx.cmd(`edit ${card.no} --about "<item>"`));
-  const { check, chk } = checkNamed(ctx, card.criteria[index], `[run] ${index + 1} of ${what}`, usage);
+  const { check, chk } = checkNamed(ctx, card.criteria[index], `[run] ${index + 1} of ${what}`, usage, names);
   const before = earlierOf(b, card, index);
   const same = every ? before.every.filter((x) => x === check).map((x) => `every item ${x} lists`) : before.tests.filter((t) => names.includes(t)).map((t) => `"${t}"`);
   if (same.length) needsWhy(ctx, same.join(', '), card, index);
@@ -2375,13 +2354,14 @@ function probeNamed(ctx, card) {
     ctx.out(`requirement ${card.no}: ${ctx.board().column(now)} · ${requirementText(ctx.board(), now)}`);
     return;
   }
-  ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
+  if (names.length === 1 && namesCheck(check, names)) ctx.out(`[run] ${index + 1} of ${what} is proven by the result of check ${check} itself: a whole run of it that ends green proves it, a red one makes it red`);
+  else ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
   const [g] = namedGroups(nb, [now]).filter((x) => x.items.some((y) => y.index === index)).map((x) => ({ ...x, names, items: x.items.filter((y) => y.index === index) }));
   const where = namedPlace(ctx, now);
   if (!where) ctx.out(`nothing runs now: card ${card.no} is not built yet; its tests run when it is reported or lands`);
-  else if (!chk.only) ctx.out(`nothing runs now: ${namedWaitText(g)}`);
+  else if (!chk.only || namesCheck(check, names)) ctx.out(`nothing runs now: ${namedWaitText(g)}`);
   else {
     const { run } = checkGroup(ctx, g, where);
     const [v] = groupVerdicts(ctx, g, run);
@@ -2408,13 +2388,13 @@ function probeAhead(ctx, req, names, usage) {
   const said = fresh.map((i) => `${i + 1}. ${cut(criteria[i].text, 60)}`).join('; ');
   if (!fresh.includes(index)) throw new Refusal(fresh.length ? `--criterion names a [run] criterion ${label} adds or rewords, by its number in the text it leaves: ${said}; ${none}` : `${label} adds or rewords no [run] criterion of requirement ${req.no}; ${none}`, fresh.length ? ctx.retry(`--criterion ${fresh[0] + 1}`, { drop: ['criterion'] }) : ctx.cmd(`show ${label}`));
   const at = `[run] ${index + 1} of requirement ${req.no}, as ${label} leaves it`;
-  const { check, chk } = checkNamed(ctx, criteria[index], at, usage);
+  const { check, chk } = checkNamed(ctx, criteria[index], at, usage, names);
   const same = namedBeforeChange(b, req, criteria, index).tests.filter((t) => names.includes(t));
   if (same.length) needsWhy(ctx, quotedNames(same), req, index);
   ctx.append([{ do: 'criterion.tests', card: req.id, criterion: index, change: ch.id, check, tests: names, ...(same.length ? { why: a.get('why') } : {}) }]);
   ctx.out(`${at}, is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}`);
   const where = namedPlace(ctx, req);
-  if (where && chk.only) {
+  if (where && chk.only && !namesCheck(check, names)) {
     const g = { check, names, items: [{ card: req, index, tests: names, every: false }] };
     const { run } = checkGroup(ctx, g, where);
     ctx.out(`R${run.no} on the target: ${groupVerdicts(ctx, g, run)[0].text}`);

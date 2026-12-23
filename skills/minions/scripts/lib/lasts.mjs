@@ -1,4 +1,6 @@
 // The last push, CI result and result of each check, as values the board keeps: no reader of them searches past events or runs.
+import { couldNotStart } from './outcomes.mjs';
+
 const KEPT_RESULTS = 20;
 const keyOf = (repo) => repo ?? '';
 const deliveryKey = (repo, branch) => `${keyOf(repo)}\0${branch}`;
@@ -66,7 +68,7 @@ function keepRun(b, r) {
   if (r.state === 'running') return;
   if (!r.probe && r.n >= (l.ran.get(r.check)?.n ?? 0)) l.ran.set(r.check, r);
   if (r.state !== 'done' || r.tampered || r.dirty || !['target', 'landing'].includes(r.where)) return;
-  if (!r.probe && !r.configured) return;
+  if ((!r.probe && !r.configured) || couldNotStart(r)) return;
   const key = resultKey(r.check, r.probe);
   keepNewest(l.results, key, r);
   if (r.exit === 0) keepNewest(l.greens, key, r);
