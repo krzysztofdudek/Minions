@@ -446,7 +446,7 @@ export function docProblem(doc) {
   if (doc == null) return null;
   if (typeof doc !== 'string') return 'the document is one string of markdown';
   const n = normDoc(doc).length;
-  return n > DOC_MAX ? `the document is ${n} characters, and a card's document holds at most ${DOC_MAX}` : null;
+  return n > DOC_MAX ? `the document is ${n} characters, and a document holds at most ${DOC_MAX}` : null;
 }
 
 function docFromFlag(ctx) {
@@ -1161,7 +1161,7 @@ function refuseWithoutPlain(ctx, inputs, single) {
     const problem = plainProblem(inp.plain);
     const notOne = inp.plain != null && typeof inp.plain !== 'string';
     if (inp.brings || !problem || (ctx.isOwner && !notOne)) return;
-    if (single) throw plainRefusal('a card filed without the owner\'s words', problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
+    if (single) throw plainRefusal(`a ${inp.kind === 'requirement' ? 'requirement' : 'card'} filed without the owner's words`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     throw plainRefusal(`card ${i + 1} of the list ("${cut(String(inp.title ?? ''), 50)}")`, problem, `do: give that card "plain": "<what goes wrong for the owner, and what he loses>" in the list, then ${ctx.retry()}`);
   });
 }
@@ -1495,7 +1495,7 @@ function editCard(ctx, card) {
   if (a.has('why')) set.why = a.get('why');
   if (a.has('plain')) {
     const problem = ctx.isOwner ? (hasWords(a.get('plain')) ? null : 'it holds no letter or digit') : plainProblem(a.get('plain'));
-    if (problem) throw plainRefusal(`card ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
+    if (problem) throw plainRefusal(`${card.kind === 'requirement' ? 'requirement' : 'card'} ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     set.plain = String(a.get('plain')).trim();
   }
   if (a.has('c') && card.criteria.length) {

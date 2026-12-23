@@ -24,7 +24,7 @@ test('add and edit take --doc <file> or --doc -; show prints it, show --doc prin
   assert.equal(e.wrote(() => {
     const long = e.run(['edit', '1', '--doc', '-'], { input: 'x'.repeat(20001) });
     assert.equal(long.code, 1);
-    assert.match(long.err, /^minions: the document is 20001 characters, and a card's document holds at most 20000; nothing is recorded$/m);
+    assert.match(long.err, /^minions: the document is 20001 characters, and a document holds at most 20000; nothing is recorded$/m);
     const longAdd = e.run(['add', 'another', '--doc', '-', '--plain', PLAIN, '--result', 'record'], { input: 'y'.repeat(25000) });
     assert.match(longAdd.err, /the document is 25000 characters/);
   }), false);
@@ -73,4 +73,23 @@ test('a brief gives a document whole when it fits its budget, and otherwise its 
   assert.match(third, /^3 · third.*\n {3}document, its first part:\n {3}line 0 of/);
   assert.match(third, /\n {3}… \d+ more characters: minions show 3 --doc\n {3}done when:/);
   assert.doesNotMatch(third.slice(0, third.indexOf('done when')), /line 119/);
+}));
+
+test('a requirement takes its document when it is filed and when it is edited, loses it to an empty one, and refuses one over 20000 characters with its size', withEnv({}, (e) => {
+  e.board('g', ['--words', 'w']);
+  const file = path.join(e.base, 'examples.md');
+  fs.writeFileSync(file, `﻿${DOC.replace(/\n/g, '\r\n')}  \r\n\r\n`);
+  const no = e.leaf('items are kept', '[see] an item is kept', ['--doc', file, '--words', 'w']);
+  assert.equal(e.thing(no).doc, DOC.trimEnd());
+  e.ok(['edit', String(no), '--doc', '-', '--words', 'w'], { input: 'one example\r\nand another \n\n' });
+  assert.equal(e.ok(['show', String(no), '--doc']), 'one example\nand another\n');
+  assert.equal(e.wrote(() => {
+    const long = e.run(['edit', String(no), '--doc', '-', '--words', 'w'], { input: 'x'.repeat(20001) });
+    assert.equal(long.code, 1);
+    assert.match(long.err, /the document is 20001 characters, and a document holds at most 20000; nothing is recorded/);
+    const added = e.run(['add', 'more', '--kind', 'requirement', '--plain', PLAIN, '--c', '[see] ok', '--doc', '-'], { input: 'y'.repeat(25000) });
+    assert.match(added.err, /the document is 25000 characters/);
+  }), false);
+  e.ok(['edit', String(no), '--doc', '-', '--words', 'w'], { input: '' });
+  assert.equal(e.thing(no).doc, null);
 }));
