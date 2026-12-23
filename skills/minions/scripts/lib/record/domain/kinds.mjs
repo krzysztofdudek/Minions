@@ -5,9 +5,11 @@
 // can be written, and tests/behaviour/Board on files.test.mjs is red: run it with the change. It proves a part only when an act of its orders fills it, so an
 // act that no order there makes is added to them too (tests/Random orders of the board kit.mjs, tests/Board on files kit.mjs).
 //
-// A part that two kinds hold is written by the first of them here, and the other names it (spelling.mjs). So a kind whose things are named by others, and stay
-// where they are, stands before those others: the runs and the reviews first of all.
-import { FIELD, LINES, LIST, NUMBERED } from './shapes.mjs';
+// A part that two kinds hold is written by the first of them here, and the other names it (spelling.mjs). What is SHARED is written before what is OWN, and what a
+// machine still works on before its log, so nothing names a place that may go while it stays. A thing that only this machine has, a batch, a run, a review, an
+// agent or a call of a lead, is named in the SHARED files by facts and never by its number or its id (names.mjs).
+import { GIVEN, THINGS } from './machine.mjs';
+import { FIELD, LIST, NUMBERED } from './shapes.mjs';
 
 const SHARED = 'shared';
 const OWN = 'own';
@@ -15,19 +17,19 @@ const OWN = 'own';
 const kind = (part, file, shape, lies) => Object.freeze({ part, place: Object.freeze(part.split('.')), file, shape, lies });
 
 export const KINDS = Object.freeze([
-  kind('runs', 'log/runs', LINES, OWN),
-  kind('reviews', 'work/reviews', NUMBERED, OWN),
+  kind('runs', 'log', THINGS.runs, OWN),
+  kind('reviews', 'work', THINGS.reviews, OWN),
   kind('cards', 'cards', NUMBERED, SHARED),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
-  kind('batches', 'work/batches', NUMBERED, OWN),
+  kind('batches', 'work', THINGS.batches, OWN),
   kind('probes', 'probes', NUMBERED, SHARED),
   kind('decisions', 'rules', NUMBERED, SHARED),
   kind('questions', 'questions', NUMBERED, SHARED),
   kind('duties', 'duties', NUMBERED, SHARED),
   kind('changes', 'changes', NUMBERED, SHARED),
   kind('prunings', 'prunings', NUMBERED, SHARED),
-  kind('agents', 'work/agents', LINES, OWN),
-  kind('leads', 'work/leads', LINES, OWN),
+  kind('agents', 'work', THINGS.agents, OWN),
+  kind('leads', 'work', THINGS.leads, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
   kind('sifts', 'log/sifts', LIST, OWN),
 
@@ -52,17 +54,17 @@ export const KINDS = Object.freeze([
   kind('nos.change', 'numbers.json', FIELD, SHARED),
   kind('dups', 'numbers.json', FIELD, SHARED),
   kind('numbers', 'numbers.json', FIELD, SHARED),
-  kind('nos.batch', 'work/numbers.json', FIELD, OWN),
-  kind('nos.review', 'work/numbers.json', FIELD, OWN),
-  kind('nos.run', 'work/numbers.json', FIELD, OWN),
-  kind('nos.agent', 'work/numbers.json', FIELD, OWN),
-  kind('nos.lead', 'work/numbers.json', FIELD, OWN),
+  kind('nos.batch', 'work/numbers.json', GIVEN('batches'), OWN),
+  kind('nos.review', 'work/numbers.json', GIVEN('reviews'), OWN),
+  kind('nos.run', 'work/numbers.json', GIVEN('runs'), OWN),
+  kind('nos.agent', 'work/numbers.json', GIVEN('agents'), OWN),
+  kind('nos.lead', 'work/numbers.json', GIVEN('leads'), OWN),
 
   kind('writers', 'clones.json', FIELD, SHARED),
   kind('machinesOf', 'clones.json', FIELD, SHARED),
   kind('landedBy', 'work/batches.json', FIELD, OWN),
   // it names the agents that wrote, and every act changes it
-  kind('actsBy', 'log/counts.json', FIELD, OWN),
+  kind('actsBy', 'work/counts.json', FIELD, OWN),
   kind('dutyAt', 'duties.json', FIELD, SHARED),
 
   kind('laters', 'waits.json', FIELD, SHARED),
@@ -125,6 +127,9 @@ export const KINDS = Object.freeze([
   kind('remotes', 'work/trouble.json', FIELD, OWN),
   kind('runnerFails', 'work/trouble.json', FIELD, OWN),
 ]);
+
+// what only this machine has, in the order it is read
+export const MACHINE = Object.freeze(Object.keys(THINGS));
 
 // What a board holds and no file has, each with why. Whatever is neither here nor above cannot be written: it is an error and not a part that is lost.
 export const NOT_WRITTEN = Object.freeze({

@@ -1,0 +1,118 @@
+// How a file that other machines get speaks of a thing that only one machine has: a batch, a run, a review, an agent, a call of a lead. Their numbers and ids
+// mean nothing elsewhere, so such a file says what the thing was in facts everybody can read: when it was made, by which act of the board, and its commit.
+//
+//   batch of 2026-12-23T10:00:00Z, act 1432, commit 3fa91c2…      worker of … and reviewer of … stand for the names the tool gives its agents
+//
+// On the machine that has the thing the fact finds it again, by all but the commit, which comes later. Where nobody has it the fact itself stands on the board,
+// and is written back as it came. A second thing of one moment and one act is told by its place among them, and so is a second worker of a batch.
+const ROLES = 'batch|run|review|agent|lead|worker|reviewer|agent name|lead name';
+const ONE = `((?:${ROLES}) of [^\\s,"]+, act \\d+(?:, \\d+)?)(?:, commit \\w+)?`;
+const FACT = new RegExp(`^${ONE}$`);
+const FACTS = new RegExp(ONE, 'g');
+const TOOL_NAMED = /^[wr]\d+(-\d+)?$/;
+
+// A text the tool puts together, a key as merge:<id> or a list as JSON, names a thing in any place of it. A sentence is not such a text: what somebody typed
+// stays as typed.
+const isMade = (text) => !/\s/.test(text) || /^[[{]/.test(text) || text.includes('\0');
+const MAY_NAME = /\.\d|by:[wrAL]\d/;
+const WORD = /[^\s"':;,|\\/()[\]{}<>=@#&\0]+/g;
+const NAMED_AFTER_BY = /(?<![\w.-])by:([\w-]+)/g;
+// the fields that hold who did something
+const WHO = new Set(['by', 'markBy', 'reviewer', 'carrier']);
+
+const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent', leads: 'lead' };
+// the names the tool gives to those who work: a name that somebody chose is no number of this machine
+const toolNamed = (name) => (TOOL_NAMED.test(name) ? name : null);
+const PEOPLE = {
+  batches: (x) => x.workers.map((name) => ['worker', toolNamed(name)]),
+  reviews: (x) => [['reviewer', toolNamed(x.reviewer)]],
+  agents: (x) => [['agent name', `A${x.no}`]],
+  leads: (x) => [['lead name', `L${x.no}`]],
+};
+const COMMIT = { batches: (x) => x.landed?.commit, runs: (x) => x.commit, reviews: (x) => x.to };
+
+// what a result tells where its run is not: everything asked of a kept result but its output and the list of its tests, which are the log of its machine
+const TOLD = {
+  check: null, cmd: null, repo: null, where: 'other', probe: null, commit: null, depth: null, lacks: null, dirty: false, state: 'done', exit: null, secs: null, expect: 'pass', flaky: false,
+  refused: null, detached: false, endCommit: null, failing: null, configured: false, asked: null, endN: undefined, endAt: undefined, failedLanding: undefined,
+};
+const UNTOLD = { batch: null, group: null, review: null, tail: '', not_covered: null, pid: null, log: null, machine: null, tests: null, tests_note: null, ciBranch: null };
+
+// the things made from their facts: they are written back as facts
+const AWAY = new WeakSet();
+
+// parts: the maps of the board that hold what only this machine has, by their names
+export function namesOf(parts) {
+  const texts = new Map();
+  const things = new Map();
+  const people = new Map();
+  const found = new Map();
+  const taken = new Map();
+  const nextAt = (stem) => {
+    const no = (taken.get(stem) ?? 0) + 1;
+    taken.set(stem, no);
+    return no > 1 ? `${stem}, ${no}` : stem;
+  };
+  for (const [part, map] of Object.entries(parts)) {
+    for (const thing of map.values()) {
+      const key = nextAt(`${NAMED[part]} of ${thing.at}, act ${thing.n}`);
+      const commit = COMMIT[part]?.(thing);
+      const text = commit ? `${key}, commit ${commit}` : key;
+      // a moment that is no plain text of a time gives no fact that could be read back
+      if (!FACT.test(text)) throw new Error(`the board cannot be written: ${thing.id} in ${part} was made at ${thing.at} by act ${thing.n}, which is no moment`);
+      texts.set(thing.id, text);
+      things.set(thing, text);
+      found.set(key, thing);
+      for (const [role, name] of PEOPLE[part]?.(thing) ?? []) {
+        const who = nextAt(`${role} of ${thing.at}, act ${thing.n}`);
+        if (!name || people.has(name)) continue;
+        people.set(name, who);
+        found.set(who, name);
+      }
+    }
+  }
+  const thingOf = (fact) => found.get(fact.match(FACT)?.[1]);
+  const textOf = (said) => said.replace(FACTS, (fact, key) => {
+    const thing = found.get(key);
+    return thing === undefined ? fact : typeof thing === 'string' ? thing : thing.id;
+  });
+  // whether a text says facts, and only of things that this machine does not have
+  const isAway = (text) => {
+    let away = false;
+    let here = false;
+    const rest = text.replace(FACTS, (_, key) => {
+      if (found.has(key)) here = true;
+      else away = true;
+      return 'x';
+    });
+    return away && !here && isMade(rest);
+  };
+  const saidOf = (text) => (MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word).replace(NAMED_AFTER_BY, (whole, name) => (people.has(name) ? `by:${people.get(name)}` : whole)) : text);
+  return {
+    // what a file of every machine says for a text of the board, or null when the text names nothing of one machine; field: the key it stands under
+    fact(text, field) {
+      const said = (WHO.has(field) ? people.get(text) : null) ?? saidOf(text);
+      if (said === text) return text.includes(', act ') && isAway(text) ? text : null;
+      if (textOf(said) !== text) throw new Error(`the board cannot be written: ${text} would not be read back from ${said}`);
+      return said;
+    },
+    // the text on this board that such a text stands for
+    text: textOf,
+    // the fact of a thing that stands whole in another place, or null
+    factOfThing: (thing) => things.get(thing) ?? (AWAY.has(thing) ? thing.id : null),
+    thing: (fact) => thingOf(fact) ?? null,
+    isHere: (id) => texts.has(id),
+  };
+}
+
+// what a file says beside the fact of a thing that another place holds whole
+export const toldOf = (thing) => (thing.kind_ === 'run' ? Object.fromEntries(Object.entries(TOLD).filter(([key, usual]) => thing[key] !== usual && thing[key] !== undefined).map(([key]) => [key, thing[key]])) : {});
+
+// the thing as it reads where its machine's own files are not
+export function elsewhere(fact, kind, told) {
+  const [, at, n] = fact.match(/ of ([^\s,]+), act (\d+)/);
+  const usual = kind === 'run' ? Object.fromEntries(Object.entries({ ...TOLD, ...UNTOLD }).filter(([, value]) => value !== undefined)) : {};
+  const thing = { ...usual, ...told, id: fact, kind_: kind, no: null, n: Number(n), at };
+  AWAY.add(thing);
+  return thing;
+}

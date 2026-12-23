@@ -1,5 +1,7 @@
 // The whole board as files, and back. A board that was read goes on with the acts that come after: it is in every part the board that was written.
-import { KINDS, NOT_WRITTEN, workOut } from './kinds.mjs';
+import { KINDS, MACHINE, NOT_WRITTEN, workOut } from './kinds.mjs';
+import { isTexts, placesOf } from './machine.mjs';
+import { namesOf } from './names.mjs';
 import { reader, speller } from './spelling.mjs';
 
 const partOf = (board, place) => place.reduce((at, key) => at[key], board);
@@ -17,11 +19,22 @@ function listAndBoardAgree(board) {
   if (stale.length) throw new Error(`the board cannot be written: the list of kinds has a line for ${stale.join(', ')}, which no board has`);
 }
 
-// the kinds of the files that lie here, by the file they share or by the folder that is theirs
+// what tells the file of a place from the others: the file its kind shares with others, or the thing it is of
+const KIND_AT = new Map(KINDS.map((kind) => [kind.part, kind]));
+function fileOf([part, piece]) {
+  const { file, shape } = KIND_AT.get(part) ?? KIND_AT.get(`${part}.${piece}`);
+  return shape.folder ? `${part} ${piece}` : file;
+}
+
+const namesOn = (board) => namesOf(Object.fromEntries(MACHINE.map((part) => [part, board[part]])));
+
+// the kinds of the files that lie here, by the file they share, by the folder that is theirs or by the names they take
 function takersOf(lies) {
   const files = new Map();
   const folders = new Map();
-  for (const kind of KINDS.filter((one) => one.lies === lies)) {
+  const here = KINDS.filter((one) => one.lies === lies);
+  const picky = here.filter(({ shape }) => shape.takes);
+  for (const kind of here.filter(({ shape }) => !shape.takes)) {
     const into = kind.shape.folder ? folders : files;
     into.set(kind.file, [...into.get(kind.file) ?? [], kind]);
   }
@@ -29,7 +42,12 @@ function takersOf(lies) {
     for (let at = name.indexOf('/'); at >= 0; at = name.indexOf('/', at + 1)) if (folders.has(name.slice(0, at))) return folders.get(name.slice(0, at));
     return null;
   };
-  return (name) => files.get(name) ?? folderOf(name);
+  return (name) => {
+    const kinds = files.get(name) ?? folderOf(name);
+    if (kinds) return kinds;
+    const takers = picky.filter(({ shape }) => shape.takes(name));
+    return takers.length ? takers : null;
+  };
 }
 
 const joined = (name, pieces) => (name.endsWith('.jsonl')
@@ -47,37 +65,55 @@ const parsed = (name, text) => {
 // { shared, own }: each a Map from path to text
 export function writeBoard(board) {
   listAndBoardAgree(board);
-  const spelling = speller();
+  const places = placesOf(board);
+  const spelling = speller(namesOn(board), fileOf);
   const files = { shared: new Map(), own: new Map() };
-  for (const kind of KINDS) {
-    const into = files[kind.lies];
-    for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling)) {
-      if (!into.has(name)) into.set(name, []);
-      into.get(name).push([key, text]);
+  const write = (kinds, work) => {
+    for (const kind of kinds) {
+      const into = files[kind.lies];
+      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work })) {
+        if (!into.has(name)) into.set(name, []);
+        into.get(name).push([key, text]);
+      }
     }
-  }
+  };
+  write(KINDS.filter(({ lies }) => lies === 'shared'));
+  spelling.own();
+  const own = KINDS.filter(({ lies }) => lies === 'own');
+  const isLog = ({ file, shape }) => !shape.takes && file.startsWith('log/');
+  write(own.filter((kind) => !isLog(kind)), true);
+  write(own.filter((kind) => isLog(kind) || kind.shape.takes), false);
   for (const into of Object.values(files)) for (const [name, pieces] of into) into.set(name, joined(name, pieces));
   return files;
 }
 
 // board: a new one, which gets the parts that the files hold
 export function readBoard(files, board) {
-  const reading = reader();
+  const texts = new Map();
+  const reading = reader(texts);
   const mine = new Map(KINDS.map((kind) => [kind, new Map()]));
   for (const [lies, those] of Object.entries(files)) {
     const takers = takersOf(lies);
     for (const [name, text] of those) {
+      if (lies === 'own' && isTexts(name)) {
+        for (const [key, one] of Object.entries(parsed(name, text))) texts.set(key, one);
+        continue;
+      }
       const kinds = takers(name);
       if (!kinds) throw new Error(`the board cannot be read: no kind of the list has the file ${name}`);
       const content = parsed(name, text);
       for (const kind of kinds) mine.get(kind).set(name, content);
     }
   }
-  for (const kind of KINDS) {
+  const read = (kind) => {
     const holder = partOf(board, kind.place.slice(0, -1));
     const key = kind.place.at(-1);
-    holder[key] = kind.shape.read(kind, mine.get(kind), reading, (found) => { holder[key] = found; });
-  }
+    holder[key] = kind.shape.read(kind, mine.get(kind), reading, (found) => { holder[key] = found; }, board);
+  };
+  const own = new Set(KINDS.filter(({ part }) => MACHINE.includes(part)));
+  own.forEach(read);
+  reading.nameBy(namesOn(board));
+  KINDS.filter((kind) => !own.has(kind)).forEach(read);
   reading.settle(board);
   workOut(board);
   board.folding = false;
