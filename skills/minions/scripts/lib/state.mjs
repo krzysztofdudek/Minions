@@ -1030,11 +1030,15 @@ export class Board {
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
       }
       if (card.landed?.result === 'show') {
-        const s = this.seeOk(card);
         const bare = this.closedByLead(card);
-        items.push({ type: 'look', ok: !!s || (bare && this.closedSince(card)), detail: s });
-        if (bare) items.push({ type: 'close', ok: this.closedSince(card) || ['owner', 'lead', 'console'].includes(s?.by), detail: card.done });
-      } else if (this.closedByLead(card)) items.push({ type: 'close', ok: this.closedSince(card), detail: card.done });
+        const closer = bare ? this.closerOf(card) : null;
+        const s = this.seeOk(card) ?? closer;
+        items.push({ type: 'look', ok: !!s, detail: s });
+        if (bare) items.push({ type: 'close', ok: !!closer, detail: closer });
+      } else if (this.closedByLead(card)) {
+        const closer = this.closerOf(card);
+        items.push({ type: 'close', ok: !!closer, detail: closer });
+      }
       let reviewOk = true;
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
@@ -1050,8 +1054,11 @@ export class Board {
     return isMatter(card) && ['record', 'show'].includes(card.landed?.result) && !card.criteria.length;
   }
 
-  closedSince(card) {
-    return !!card.done && card.done.n > card.landed.n;
+  // the declaration or, for a shown result, the look of the lead or the owner that closed a matter with no criterion
+  closerOf(card) {
+    if (card.done && card.done.n > card.landed.n) return card.done;
+    if (card.landed.result !== 'show') return null;
+    return card.sees.find((x) => x.n > card.resetN && ['owner', 'lead', 'console'].includes(x.by)) ?? null;
   }
 
   // what goes out from a matter, without what was turned down

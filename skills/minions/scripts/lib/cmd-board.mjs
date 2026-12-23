@@ -1594,6 +1594,7 @@ function editCard(ctx, card) {
   }
   if ('for' in set && card.for === 'owner' && set.for == null && !ctx.isOwner) refuseHandBack(ctx, card);
   keepsMatter(ctx, card, set);
+  if (set.criteria?.length && b.closedByLead(card)) ctx.requireConsole(`giving a criterion to card ${card.no}, a reported matter with none,`);
   const owners = editNeedsOwner(b, card, set);
   if (set.tags) refuseNewTag(ctx, set.tags);
   if (set.tags) refuseClosedTags(ctx, set.tags.filter((t) => !card.tags.includes(t)));

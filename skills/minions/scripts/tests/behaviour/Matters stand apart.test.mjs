@@ -44,6 +44,7 @@ const closing = (e) => {
   const till = wtOf(e.ok(['dispatch', String(shown)]));
   report(e, 'B2', shown, till, ['http://example.invalid/till']);
   assert.match(e.ok(['next']), new RegExp(`card ${shown} is reported and names no criterion`));
+  assert.match(e.ok(['show', String(shown)]), /held by: the session that leads the board, which reads its report and closes it/);
   e.ok(['see', String(shown), ...AGENT]);
   assert.equal(e.thing(shown).column, 'checking', 'an agent\'s look does not close a shown matter with no criterion');
   e.ok(['done', String(shown), '--note', 'seen']);
@@ -94,3 +95,60 @@ const ownWords = (e) => {
 
 test('on a board with a product a matter keeps a line for the owner that anyone may correct and a document under the limit, each edited on its own', withEnv({}, ownWords));
 test('on a board with no product a matter keeps a line for the owner that anyone may correct and a document under the limit, each edited on its own', withEnv({ git: false }, ownWords));
+
+const readable = (e, no, by) => {
+  const shown = e.ok(['show', String(no)]);
+  if (by) assert.match(shown, by, `card ${no} says who closed it`);
+  for (const read of [['list', 'cards'], ['next'], ['health'], ['stats']]) {
+    e.ok(read);
+    e.json(read);
+  }
+  assert.equal(e.thing(no).column, 'done');
+};
+
+const everyClose = (e) => {
+  e.board('a shop', e.passing());
+  let batch = 0;
+  const reported = (title, flags, links) => {
+    const no = e.matter(title, flags);
+    const place = wtOf(e.ok(['dispatch', String(no)]));
+    report(e, `B${++batch}`, no, place, links);
+    return no;
+  };
+  const shown = (title) => reported(title, ['--result', 'show'], ['http://example.invalid/till']);
+  const ways = [
+    [(no) => e.ok(['done', String(no), '--note', 'read']), /looked at by lead/],
+    [(no) => e.ok(['see', String(no)]), /closed by lead/],
+    [(no) => e.ok(['see', String(no), '--words', 'good']), /closed by owner/],
+    [(no) => { e.ok(['see', String(no), ...AGENT]); e.ok(['see', String(no), '--words', 'good']); }, /closed by owner/],
+    [(no) => { e.ok(['see', String(no), ...AGENT]); e.ok(['see', String(no)]); }, /closed by lead/],
+  ];
+  ways.forEach(([close, by], i) => {
+    const no = shown(`a mock ${i}`);
+    close(no);
+    readable(e, no, by);
+  });
+  for (const [title, words, by] of [['ask the banks', [], /closed by lead/], ['ask the landlord', ['--words', 'good'], /closed by owner/]]) {
+    const no = reported(title, []);
+    e.ok(['done', String(no), '--note', 'read', ...words]);
+    readable(e, no, by);
+  }
+  readable(e, e.matter('paid the rent', ['--done', '--note', 'paid']));
+  const back = e.matter('call the bank', ['--for', 'owner']);
+  e.ok(['edit', String(back), '--for', 'agents', '--words', 'you call']);
+  report(e, `B${++batch}`, back, wtOf(e.ok(['dispatch', String(back)])));
+  e.ok(['done', String(back), '--note', 'read']);
+  readable(e, back, /closed by lead/);
+};
+
+test('on a board with a product a matter with no criterion reads whole however the lead or the owner closed it, and says who did', withEnv({}, everyClose));
+test('on a board with no product a matter with no criterion reads whole however the lead or the owner closed it, and says who did', withEnv({ git: false }, everyClose));
+
+test('a criterion an agent adds to a reported matter with none is refused and does not close it, and the lead may give it one', withEnv({}, (e) => {
+  e.board('a shop', e.passing());
+  const no = e.matter('ask the three banks');
+  report(e, 'B1', no, wtOf(e.ok(['dispatch', String(no)])));
+  for (const flag of ['--c', '--add-c', '--replace-c']) refused(e, ['edit', String(no), flag, '[run] the rates are noted', ...AGENT], /a reported matter with none, is the console's/);
+  assert.equal(e.thing(no).column, 'checking');
+  e.ok(['edit', String(no), '--c', '[see] the rates are noted']);
+}));

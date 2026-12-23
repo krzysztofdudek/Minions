@@ -1,11 +1,10 @@
 import { parseCards } from './input.mjs';
 import { siftOn, siftHomes, offText, NOT_PROOF } from './sift.mjs';
 import { treeIndex, homeOf, fixedHome, homeText, homeJson, requirementsCameFrom } from './tree.mjs';
-import { isMatter, matterNames } from './door.mjs';
+import { isMatter, matterNames, MATTER_PLACE } from './door.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
 
 const NONE = 'nothing is recorded';
-export const MATTER_PLACE = 'none, it is a matter: work that does not change the product stands outside the tree';
 
 function noTree(ctx) {
   return new Refusal(`the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; ${NONE}`, ctx.cmd('requirements'));

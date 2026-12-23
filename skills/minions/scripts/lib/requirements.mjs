@@ -11,8 +11,7 @@ import { proposalSay } from './foryou.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { firstDay, doorOn, workedUnbacked, isMatter } from './door.mjs';
-import { MATTER_PLACE } from './homes.mjs';
+import { firstDay, doorOn, workedUnbacked, isMatter, MATTER_PLACE } from './door.mjs';
 import { cutForm } from './bring.mjs';
 import { notMetText, itemsText } from './outcomes.mjs';
 

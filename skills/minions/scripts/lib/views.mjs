@@ -59,8 +59,7 @@ import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, pa
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter, filedMatter, matterRule } from './door.mjs';
-import { MATTER_PLACE } from './homes.mjs';
+import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
