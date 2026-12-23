@@ -28,10 +28,6 @@ export function findingWorkTags(b, card) {
   return b.inheritedTagsOf(work).filter((t) => have.includes(t) && !b.tagInClosedBranch(t) && !card.tags.includes(t));
 }
 
-export function proposalTarget(b, card) {
-  return isProposal(card) && !card.mark;
-}
-
 function whereText(b, card) {
   const under = b.cardsOf(card.from_cards);
   if (under.length) return under.map((c) => `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no} (${plural(b.proposalsUnder(c).length, 'proposal')} there)`).join(', ');

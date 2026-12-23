@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile, git, codeOf } from '../board.mjs';
-import { board, state, main, reviews, verdict, finding, pair, reported, report, handIn, page, mend, PASSES, FAILS } from '../Mended findings kit.mjs';
+import { board, state, main, reviews, verdict, finding, pair, reported, report, handIn, mend, PASSES, FAILS } from '../Mended findings kit.mjs';
 
 const faultyOf = (x) => git(x.wt, 'log', '--format=%H', '--diff-filter=A', '--', 'page.txt').split('\n')[0];
 
