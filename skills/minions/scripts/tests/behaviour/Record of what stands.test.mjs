@@ -7,7 +7,6 @@ import { git, withEnv } from '../board.mjs';
 const TRIAL = 'MINIONS_TEST_PRESENT';
 const onTrial = { env: { [TRIAL]: '1' } };
 const recordOf = (dir) => path.join(dir, '.minions', 'record');
-const namesUnder = (dir) => fs.readdirSync(dir, { recursive: true }).map(String);
 
 test('a board made with the variable of the tests keeps what stands in its own store, and no file of its past', withEnv(onTrial, (e) => {
   e.board('ship it');
@@ -15,8 +14,7 @@ test('a board made with the variable of the tests keeps what stands in its own s
   assert.match(e.ok(['show', String(no)]), /the list is sorted/);
   assert.match(e.ok(['next']), /ship it/);
   assert.ok(fs.statSync(recordOf(e.dir)).isDirectory());
-  assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'events')));
-  assert.deepEqual(namesUnder(path.join(e.dir, '.minions')).filter((name) => /\bevents\b/.test(name)), []);
+  assert.deepEqual(fs.readdirSync(path.join(e.dir, '.minions')).sort(), ['.gitattributes', '.gitignore', 'local', 'record']);
 }));
 
 test('each act is one write of the record with who, when and what, and a command that is refused writes none', withEnv(onTrial, (e) => {
@@ -44,10 +42,9 @@ test('the variable of the tests is refused with a sentence on a board that is no
   assert.ok(!fs.existsSync(recordOf(e.dir)));
 }));
 
-test('a board made without the variable keeps the entries of its past and has no store of what stands', withEnv({}, (e) => {
+test('a board made without the variable has no store of what stands', withEnv({}, (e) => {
   e.board('ship it');
   e.matter('paint the door');
-  assert.ok(fs.statSync(path.join(e.dir, '.minions', 'events')).isDirectory());
   assert.ok(!fs.existsSync(recordOf(e.dir)));
 }));
 

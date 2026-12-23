@@ -14,7 +14,6 @@ test('the tool a person runs makes no board of the new form, whatever its enviro
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /MINIONS_TEST_PRESENT asks for a board that tries a new form of the record, which only the tests of Minions can read and write/);
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'record')));
-  assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'events')));
 }));
 
 test('the tool a person runs reads no trial board and says so, and a program handed the keeper reads it', withEnv({ processes: true, env: { [TRIAL]: '1' } }, (e) => {

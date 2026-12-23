@@ -6,6 +6,8 @@
 //   node "scripts/Long run.mjs" <name> <tip> tests <test file> …                   the named files, run whole
 //   node "scripts/Long run.mjs" <name> <tip> rounds <n> <test file> …              the named files, <n> times over (scripts/soak.mjs)
 //   node "scripts/Long run.mjs" <name> <tip> costs <test file> … [--base <ref>]    what each file costs, on the tip and beside it on the base
+//   node "scripts/Long run.mjs" <name> <tip> record <test file> … | all            test files of the tool, or all of them, with every board they make on the
+//                                                                                 new form of the record, against its list (scripts/Record trial.mjs)
 // Of faults each test file and each list is one job on GitHub; the other kinds are cut into jobs of about five minutes by the times of
 // "Test times per file.csv". Each job runs in the dev container. A commit on the tip that says in its message
 // what to run is pushed to long/<name>; the workflow long starts from it, and the branch is taken away once the run is read. A call cut off and made
@@ -21,6 +23,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CannotAsk, branches, dropAt, known, must, parents, publicOnly, push, run, runsOf, short, sleep } from './candidate.mjs';
 import { readList } from './Plant faults.mjs';
+import { TESTS, answer, optionsOf, trialEnv } from './Record trial.mjs';
 import { cutShards, readTimes } from './Shard tests.mjs';
 import { read as readCounts } from './Test costs.mjs';
 
@@ -37,7 +40,8 @@ const USAGE = `usage: node "scripts/Long run.mjs" <name> <tip> <kind> …, the k
   faults (<test file> [options of "Plant faults.mjs"])… | --list <list file> […]
   tests <test file>…
   rounds <n> <test file>…
-  costs <test file>… [--base <ref>]`;
+  costs <test file>… [--base <ref>]
+  record <test file>… | all`;
 
 class Refused extends Error {}
 
@@ -174,6 +178,21 @@ export const KINDS = {
       const rows = (side) => Object.assign({}, ...outputs.map((text) => JSON.parse(text)[side] ?? {}));
       const sides = [['tip', rows('tip')], ...(jobs[0].base ? [['base', rows('base')]] : [])];
       return table(jobs.flatMap((job) => job.files).sort(), sides);
+    },
+  },
+  record: {
+    read(words, { repoPath, tip, times }) {
+      const all = () => must('git', ['ls-tree', '-r', '-z', '--name-only', '--full-tree', tip, TESTS]).split('\0').filter((file) => file.endsWith('.test.mjs'));
+      return cut(words.join() === 'all' ? all() : testFiles(words, repoPath), times).map((files) => ({ files }));
+    },
+    check(job, { has }) {
+      checkFiles(job.files, has);
+      for (const file of job.files) if (!file.startsWith(TESTS)) throw new Refused(`${file} is no test of the tool, so it makes no board`);
+    },
+    label,
+    run(job) {
+      const ran = testSh([...testsOptions(), ...optionsOf(), ...job.files], trialEnv);
+      return { ...answer(job.files, ran.stdout), stderr: ran.stderr };
     },
   },
   faults: {
