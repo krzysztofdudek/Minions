@@ -162,7 +162,7 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', class: 'standard', tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null,
+  kind: 'task', title: '', plain: null, class: 'standard', tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);

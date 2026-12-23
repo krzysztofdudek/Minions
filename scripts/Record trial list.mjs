@@ -102,6 +102,7 @@ export const LIST = {
       'help lists no import of a Jarl loop and no series command, and an old record that brought a loop over loads clean': 'older',
     },
     'old-record.test.mjs': {
+      'a requirement whose agreement was taken back waits for the yes of the owner, and one he agreed after that reads agreed by him': 'older',
       'a record written before card links, consideration and documents keeps its target in a folder that is no repository, and shows no line about a missing repository or a rule cost': 'older',
       'a record written before card links, consideration and documents reads as before': 'older',
       'a record written before card links, consideration and documents shows no record line in a folder that is no repository': 'older',
