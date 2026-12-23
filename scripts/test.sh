@@ -23,6 +23,18 @@ if [ -z "$program" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
       *) named=1; break ;;
     esac
   done
+  # naming every test file of the checkout is the whole suite too, as a list or as patterns
+  if [ -n "$named" ]; then
+    left=$(git ls-files -co --exclude-standard -- '*.test.mjs' 2>/dev/null | while IFS= read -r file; do
+      found=
+      for arg in "$@"; do
+        arg=${arg#"$PWD"/}
+        case "$file" in ${arg#./}) found=1; break ;; esac
+      done
+      [ -n "$found" ] && echo ran || { echo left; break; }
+    done)
+    case "$left" in ''|*left*) ;; *) named= ;; esac
+  fi
   [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: it runs in groups on the board's pushes of next, so a branch is not pushed for a run of its own; read the runs of next there (gh run list --branch next, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those

@@ -53,6 +53,23 @@ test('scripts/test.sh: a flag and its value name no test file, so the run is ref
   }
 }));
 
+test('scripts/test.sh: every test file of the checkout named one by one, or by patterns, is refused on this machine like the whole suite', { skip: SKIP }, withEnv({}, (e) => {
+  const run = setup(e);
+  const files = ['a.test.mjs', 'sub/b.test.mjs'];
+  fs.mkdirSync(path.join(e.dir, 'sub'));
+  for (const f of files) fs.writeFileSync(path.join(e.dir, f), '');
+  for (const args of [files, [`./${files[0]}`, path.join(e.dir, files[1])], ['*.test.mjs'], ['--test-concurrency', '1', ...files, 'a.test.mjs']]) {
+    const r = run(args);
+    assert.notEqual(r.code, 0, `${args.join(' ')}\n${r.all}`);
+    assert.match(r.all, /the whole test suite runs on GitHub, not on this machine/, r.all);
+    assert.deepEqual(r.calls, [], r.all);
+  }
+  for (const [args, env] of [[[files[0]], {}], [files, { GITHUB_ACTIONS: 'true' }]]) {
+    const r = run(args, env);
+    assert.doesNotMatch(r.all, /the whole test suite runs on GitHub/, r.all);
+  }
+}));
+
 test('scripts/test.sh: with named test files it runs them in the dev container, as before', { skip: LINUX }, withEnv({ git: false }, (e) => {
   const run = setup(e);
   const r = run(['--test-concurrency=1', 'a.test.mjs']);
