@@ -30,6 +30,14 @@ const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'minio
 const copy = path.join(base, 'checkout');
 const SKIP = new Set(['.git', 'node_modules']);
 fs.cpSync(ROOT, copy, { recursive: true, filter: (from) => !SKIP.has(path.basename(from)) });
+// some tests ask git which files the repository holds, so the copy is a repository of its own
+for (const git of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=soak', '-c', 'user.email=soak@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'soak']]) {
+  const done = spawnSync('git', git, { cwd: copy, encoding: 'utf8' });
+  if (done.status !== 0) {
+    console.error(`cannot make the copy a repository: ${(done.stderr || done.error?.message || '').trim()}`);
+    process.exit(2);
+  }
+}
 
 console.log(`${runs} rounds of ${files.length ? files.join(', ') : 'the suite'}, ${atOnce} at once on ${cores} cores${pinned ? '' : ' (not pinned: no taskset)'}, on a copy in ${copy}`);
 

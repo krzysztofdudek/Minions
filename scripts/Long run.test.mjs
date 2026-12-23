@@ -25,7 +25,8 @@ const plan = read('plan.json', {});
 if (args[1] === 'list') {
   for (const line of git('--git-dir', origin, 'for-each-ref', '--format=%(objectname) %(refname:lstrip=2)', 'refs/heads/long').split('\\n').filter(Boolean)) {
     const [sha, branch] = line.split(' ');
-    if (runs.some((r) => r.headSha === sha)) continue;
+    // two names can hold one commit, made in the same second of the same request, and GitHub runs each
+    if (runs.some((r) => r.headSha === sha && r.headBranch === branch)) continue;
     const run = { databaseId: runs.length + 1, headSha: sha, headBranch: branch, workflowName: 'long', status: 'in_progress', conclusion: '' };
     runs.push(run);
     if (plan.hold) continue;
