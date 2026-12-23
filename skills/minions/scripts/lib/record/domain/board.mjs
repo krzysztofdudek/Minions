@@ -1,5 +1,6 @@
 // The whole board as files, and back. A board that was read goes on with the acts that come after: it is in every part the board that was written.
 import { KINDS, NOT_WRITTEN, workOut } from './kinds.mjs';
+import { finderOf } from './runs.mjs';
 import { reader, speller } from './spelling.mjs';
 
 const partOf = (board, place) => place.reduce((at, key) => at[key], board);
@@ -51,7 +52,7 @@ export function writeBoard(board) {
   const files = { shared: new Map(), own: new Map() };
   for (const kind of KINDS) {
     const into = files[kind.lies];
-    for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling)) {
+    for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, board)) {
       if (!into.has(name)) into.set(name, []);
       into.get(name).push([key, text]);
     }
@@ -76,10 +77,13 @@ export function readBoard(files, board) {
   for (const kind of KINDS) {
     const holder = partOf(board, kind.place.slice(0, -1));
     const key = kind.place.at(-1);
-    holder[key] = kind.shape.read(kind, mine.get(kind), reading, (found) => { holder[key] = found; });
+    const value = kind.shape.read(kind, mine.get(kind), reading, (found) => { holder[key] = found; });
+    if (value !== undefined) holder[key] = value;
   }
   reading.settle(board);
   workOut(board);
+  reading.finish(board, finderOf(board));
+  board.workOut();
   board.folding = false;
   return board;
 }

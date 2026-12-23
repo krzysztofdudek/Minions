@@ -68,25 +68,30 @@ export function speller() {
   }
 
   const homeAt = (place) => place.reduce((above, key) => ({ above, key }), null);
+  const at = (value, place) => spell(value, homeAt(place.slice(0, -1)), place.at(-1));
 
   return {
     // the text of what stands at this place, a list of keys from the board down
-    spell: (value, place) => spell(value, homeAt(place.slice(0, -1)), place.at(-1)),
-    // Of a thing that has a file or a line of its own: the text of each of its fields. It is at home there and nowhere else.
-    fields(thing, place) {
+    spell: at,
+    // Of a thing that has a file or a line of its own: the text of each of its fields. It is at home there and nowhere else. forms: the fields that are written
+    // in a form of their own (shapes.mjs).
+    fields(thing, place, forms = {}, board = null) {
       const home = homeAt(place);
       if (thing === null || typeof thing !== 'object' || Array.isArray(thing) || !isPlain(thing)) throw refuse(home, 'no thing with fields');
       if (Object.hasOwn(thing, MARK)) throw refuse(home, `a field named ${MARK}, which is the sign of the spelling`);
       if (homes.has(thing)) throw refuse(home, `a thing that was written at ${textOf(pathOf(homes.get(thing)))} already: its kind has to stand before that one in the list`);
       homes.set(thing, home);
-      return Object.keys(thing).map((key) => [key, spell(thing[key], home, key)]);
+      const own = (key) => forms[key].write(thing[key], thing, { spell: at, place: [...place, key] }, board);
+      return Object.keys(thing).map((key) => [key, Object.hasOwn(forms, key) && thing[key] != null ? own(key) : spell(thing[key], home, key)]);
     },
   };
 }
 
-// The reading of one board: value() gives back a part as it was, but for the places that name another, which settle() fills once the whole board stands.
+// The reading of one board: value() gives back a part as it was, but for the places that name another, which settle() fills once the whole board stands. What
+// needs the board itself to be read is given to after(), which finish() does once the places are filled; what needs that in turn, with last.
 export function reader() {
   const named = [];
+  const waiting = [[], []];
 
   const MARKED = {
     undefined: () => undefined,
@@ -122,6 +127,10 @@ export function reader() {
 
   return {
     value,
+    after: (read, last = false) => waiting[last ? 1 : 0].push(read),
+    finish(board, find) {
+      for (const read of waiting.flat()) read(board, find);
+    },
     settle(board) {
       const places = named.map(({ path }) => path.reduce((at, key) => (at instanceof Map ? at.get(key) : at?.[key]), board));
       places.forEach((found, i) => {

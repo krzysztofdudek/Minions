@@ -6,9 +6,25 @@ import { act } from '../lib/record/use-cases/act.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
 import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
 
-// Worked out again from what is written, so it has to come out the same too. Each is only ever asked for one key, so the order of their keys is no part of them.
-const WORKED_OUT = { endedRuns: (set) => new Set([...set].sort()), runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: (map) => byKey(map) };
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
+const inOrder = (set) => new Set([...set].sort());
+const byId = (list) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
+
+// Worked out again from what is written, so it has to come out the same too. Each is only ever asked for one key, so the order of their keys is no part of them.
+const WORKED_OUT = { endedRuns: inOrder, runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: byKey, targetMoves: byKey };
+
+const nested = (x) => (x instanceof Map ? byKey(new Map([...x].map(([key, inner]) => [key, nested(inner)]))) : x);
+
+// Kept in a file for each name, or worked out: asked for by their key too, and one that holds nothing is one that is missing.
+const filled = (map) => byKey(new Map([...map].filter(([, value]) => value.size ?? value.length)));
+const BY_NAME = {
+  releases: byKey,
+  sources: byKey,
+  cis: byKey,
+  lasts: (lasts) => ({ ...lasts, redCi: byKey(lasts.redCi), known: byKey(lasts.known) }),
+  proofs: (p) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: new Map([...filled(p.waiting)].map(([id, slots]) => [id, [...slots].sort((a, b) => (`${a.req} ${a.c.text}` < `${b.req} ${b.c.text}` ? -1 : 1))])), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder(p.parents), requirements: byId(p.requirements) }),
+};
+const asKept = { ...WORKED_OUT, ...BY_NAME };
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
 
@@ -45,7 +61,7 @@ export function differences(got, want, most = 5) {
   const parts = [...new Set([...partsOf(got), ...partsOf(want)])];
   const found = parts.flatMap((part) => {
     const here = [];
-    const [a, b] = [got, want].map((board) => (WORKED_OUT[part] ?? ((value) => value))(board[part]));
+    const [a, b] = [got, want].map((board) => (asKept[part] ?? ((value) => value))(board[part]));
     compare(a, b, part, { pairs, found: here, most });
     return here;
   });

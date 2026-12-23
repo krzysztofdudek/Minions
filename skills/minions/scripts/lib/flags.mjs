@@ -52,6 +52,27 @@ export function debtFlags(b, repo, area) {
   return out;
 }
 
+const landedHere = (b) => [...b.batches.values()].filter((x) => x.state === 'landed' && x.landed.commit);
+const whatLanded = (b, x) => ({ repo: b.repoKey(x.repo), commit: x.landed.commit, at: x.landed.at, cards: [...x.active] });
+
+// each landing of this machine that holds something nobody judged yet, with the doubt a reviewer has of it
+export function landedFlags(b) {
+  return landedHere(b).flatMap((x) => {
+    const items = landedItems(x);
+    if (!items.length || flagSettled(b, x.id, items)) return [];
+    return [{ ...whatLanded(b, x), items, doubt: doubtWaiting(b, x.id)?.doubt ?? null }];
+  });
+}
+
+// each landing of this machine that no review has looked at yet; taken: since when a machine reviews it
+export function landedDebt(b) {
+  const reviews = [...b.reviews.values()].filter((r) => r.kind === 'debt' && !r.verdict);
+  return landedHere(b).filter((x) => b.debtBatches(x.repo ?? null).includes(x)).map((x) => {
+    const review = reviews.find((r) => b.sameRepo(r.repo, x.repo) && (!r.area || r.area === x.area));
+    return { ...whatLanded(b, x), lines: x.landed.lines, taken: review ? { at: review.at, machine: review.machine } : null };
+  });
+}
+
 export function flagBatches(b, flag) {
   const x = b.batches.get(flag.ref);
   return x ? [x] : [];

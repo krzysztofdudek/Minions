@@ -17,7 +17,8 @@ import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './re
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
 import { keepWords, takeWords } from './gaps.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, workOutProofs } from './proofs.mjs';
+import { landedDebt, landedFlags } from './flags.mjs';
+import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -247,6 +248,8 @@ export class Board {
     // the gaps his words let out, by the change or the requirement they are of, and the commits, each as he was shown it (gaps.mjs)
     this.letOut = new Map();
     this.commitsLetOut = new Map();
+    // what other machines landed and somebody still has to judge, as their record says it
+    this.elsewhere = { flags: new Map(), debt: new Map() };
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -815,10 +818,9 @@ export class Board {
 
   // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
-    const since = this.runs.get(k.run)?.n ?? 0;
     let last = null;
     for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
-      if (r.n < since || !this.sameRepo(r.repo, k.repo) || !this.onTarget(r)) continue;
+      if (r.n < k.since || !this.sameRepo(r.repo, k.repo) || !this.onTarget(r)) continue;
       last = r;
       break;
     }
@@ -1460,6 +1462,20 @@ export class Board {
   // how a run on the target speaks of the tests a criterion names
   outcomesIn(run, named) {
     return outcomesFor(run, named);
+  }
+
+  // the results of the tests named on a criterion now, of a requirement or of a change on its way, or null when nothing was kept of them yet
+  resultsOf(req, named) {
+    return resultsKept(this, req, named);
+  }
+
+  resultsNamed() {
+    return resultsNamed(this);
+  }
+
+  // what this machine landed and somebody still has to judge
+  landedToJudge() {
+    return { flags: landedFlags(this), debt: landedDebt(this) };
   }
 
   // the proof of a requirement's own criteria on the target
@@ -4421,7 +4437,7 @@ const HANDLERS = {
     }
     for (const card of e.cards ?? []) {
       if (!b.cards.has(card) || guardCards(p).includes(card)) continue;
-      p.attached.push({ card, n: e.n, batch: e.batch ?? null, replaces: e.replaces ?? null });
+      p.attached.push({ card, n: e.n, replaces: e.replaces ?? null });
       b.cards.get(card).probes.push(p.id);
     }
   },

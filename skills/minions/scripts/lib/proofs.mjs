@@ -15,7 +15,7 @@ import { changeParts, namesCriterion, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { landCheck: null, counted: null, last: new Map(), recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), defects: new Map(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
+  return { landCheck: null, last: new Map(), recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), defects: new Map(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -146,8 +146,10 @@ function takeNamed(b, x, r, byName) {
   return !was !== !x.green || failed !== !!x.broken;
 }
 
+const commandsOf = ({ cmd = null, only = null }) => `${cmd}\0${only}`;
+
 const listed = new WeakMap();
-function listOf(named) {
+export function listOf(named) {
   if (named.every) return 'every';
   if (!listed.has(named.tests)) listed.set(named.tests, JSON.stringify(named.tests));
   return listed.get(named.tests);
@@ -161,13 +163,22 @@ function valuesOf(b, req, named) {
   const { tests, recent } = b.proofs;
   const { cmd = null, only = null } = b.config.check(named.check) ?? {};
   const list = listOf(named);
-  const known = within(within(within(tests, named.check), b.repoKey(req.repoGiven)), `${cmd}\0${only}`);
+  const known = within(within(within(tests, named.check), b.repoKey(req.repoGiven)), commandsOf({ cmd, only }));
   const had = known.get(list);
   if (had) return had;
   const x = { key: `${named.check}\0${cmd}\0${only}\0${list}`, check: named.check, cmd, only, own: named.tests.includes(named.check), tests: Object.freeze([...named.tests]), every: !!named.every, last: null, green: null, first: null, once: null, kept: null, broken: null };
   known.set(list, x);
   for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, req.repoGiven)) takeNamed(b, x, r);
   return x;
+}
+
+export const resultsKept = (b, req, named) => b.proofs.tests.get(named.check)?.get(b.repoKey(req.repoGiven))?.get(commandsOf(b.config.check(named.check) ?? {}))?.get(listOf(named)) ?? null;
+
+// the results of the tests that a criterion names now, or that a change on its way names
+export function resultsNamed(b) {
+  const named = b.proofs.requirements.flatMap((req) => Object.values(req.named ?? {}).map((x) => [req, x]));
+  const ahead = [...b.travelling].flatMap((id) => b.changes.get(id).ahead.map((x) => [b.cards.get(x.on), x.named]));
+  return new Set([...named, ...ahead].map(([req, x]) => resultsKept(b, req, x)).filter(Boolean));
 }
 
 // the first result that counts for a criterion in a stretch of green ones: the first of the stretch, or the first after what the criterion counts from, which
@@ -478,7 +489,7 @@ function gather(b, card) {
       const n = Math.max(y.n, inAt.n);
       const sawIt = !slot.taken.includes(card.id) || (y.review ? y.of === card.landed?.batch || y.opened > inAt.n : y.n > inAt.n);
       if (y.n <= since || n < slot.mended || !sawIt) return [];
-      return [{ by: y.by, note: y.note, review: y.review ?? null, n, at: y.at, commit: y.commit, tip: y.n < inAt.n ? b.proofs.tips.get(b.repoKey(at.req.repoGiven)) ?? null : y.tip, waits: y.waits, card: card.id }];
+      return [{ by: y.by, note: y.note, review: y.review?.id ?? null, given: y.n, n, at: y.at, commit: y.commit, tip: y.n < inAt.n ? b.proofs.tips.get(b.repoKey(at.req.repoGiven)) ?? null : y.tip, waits: Object.freeze([...y.waits]), card: card.id }];
     });
     slot.looks = [...slot.looks.filter((y) => y.card !== card.id), ...looks];
   });
@@ -578,7 +589,7 @@ export function provenAhead(b, ch, { req, part, c }) {
 function actOf(b, e) {
   const check = b.runs.get(e.do === 'run' ? e.id : e.run)?.check;
   const cards = e.card ? null : e.cards ?? b.batches.get(e.batch ?? b.reviews.get(e.review)?.batch)?.active;
-  return { n: e.n, at: e.at, do: e.do, ...(check ? { check } : {}), ...(e.card ? { card: e.card } : {}), ...(cards?.length ? { cards: [...cards] } : {}), ...(e.change ? { change: e.change } : {}) };
+  return { n: e.n, at: e.at, do: e.do, ...(check ? { check } : {}), ...(e.card ? { card: e.card } : {}), ...(cards?.length ? { cards: Object.freeze([...cards]) } : {}), ...(e.change ? { change: e.change } : {}) };
 }
 
 // the checks whose green result would prove what of a requirement is not proven yet
@@ -613,7 +624,7 @@ export function workOutProofs(b) {
 function turnMarks(b, req, e) {
   const slots = slotsOf(b, req);
   // words the requirement no longer says are met by nothing, until it says them again
-  for (const slot of req.standing.aside) if (slot.met) Object.assign(slot, { met: false, ok: false, lostAt: actOf(b, e) });
+  for (const slot of req.standing.aside) if (slot.met) Object.assign(slot, { met: false, ok: false, lostAt: Object.freeze(actOf(b, e)) });
   const own = proofOf(b, req);
   const proven = own.items.length > 0 && own.items.every((x) => x.once);
   if (proven !== !!req.standing.proven) {
@@ -623,9 +634,9 @@ function turnMarks(b, req, e) {
   req.standing.proven = proven;
   for (const x of metOf(b, req, own)) {
     const slot = slots[x.index];
-    if (x.met && !slot.met) slot.metAt = { ...actOf(b, e), commit: x.since?.commit ?? x.since?.tip ?? null };
+    if (x.met && !slot.met) slot.metAt = Object.freeze({ ...actOf(b, e), commit: x.since?.commit ?? x.since?.tip ?? null });
     const defect = own.items[x.index].defects?.[0];
-    if (!x.met && slot.met) slot.lostAt = { ...actOf(b, e), ...(defect ? { card: defect.id } : {}) };
+    if (!x.met && slot.met) slot.lostAt = Object.freeze({ ...actOf(b, e), ...(defect ? { card: defect.id } : {}) });
     if (x.met !== slot.met || x.ok !== slot.ok) {
       b.proofs.changed?.add(req.id);
       b.proofs.far.add(req.id);
@@ -824,7 +835,6 @@ const NAMES = new Set(['criterion.tests', 'probe.add', 'probe.retire', 'probe.un
 export function keepProofs(b, e, from) {
   if (!TAKE[e.do] && !CARDS.has(e.do) && e.card === undefined) return;
   // a requirement is in the repositories its cards and their batches name
-  if (e.commit && e.depth != null) b.proofs.counted = { commit: e.commit, depth: e.depth };
   const repo = e.repo ?? e.set?.repo;
   if (typeof repo === 'string') b.proofs.repos.add(repo);
   if ((e.do === 'card.add' ? e.kind : e.do === 'card.edit' && e.set?.kind) && b.cards.has(e.card ?? e.id)) {

@@ -7,20 +7,31 @@
 //
 // A part that two kinds hold is written by the first of them here, and the other names it (spelling.mjs). So a kind whose things are named by others, and stay
 // where they are, stands before those others: the runs and the reviews first of all.
-import { FIELD, LINES, LIST, NUMBERED } from './shapes.mjs';
+//
+// A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
+// thing without it, the second writes it into a file of this machine.
+import { GREEN_RUN, LAST_RUN, STANDING } from './criteria.mjs';
+import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
+import { GATES, GATES_BROKEN_BY, GREEN_RUNS, LAST_RUNS, NAMED_RESULTS, OTHER_RESULTS } from './results.mjs';
+import { FIELD, LINES, LIST, NUMBERED, byRepository, named, numbered, ownFields } from './shapes.mjs';
 
 const SHARED = 'shared';
 const OWN = 'own';
 
 const kind = (part, file, shape, lies) => Object.freeze({ part, place: Object.freeze(part.split('.')), file, shape, lies });
 
+const OF_A_PROBE = ['run', 'review', 'batch'];
+const OF_A_RELEASE = ['batch'];
+const OF_A_KNOWN_RED = ['run'];
+
 export const KINDS = Object.freeze([
   kind('runs', 'log/runs', LINES, OWN),
   kind('reviews', 'work/reviews', NUMBERED, OWN),
-  kind('cards', 'cards', NUMBERED, SHARED),
+  kind('cards', 'cards', numbered({ standing: STANDING }), SHARED),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
   kind('batches', 'work/batches', NUMBERED, OWN),
-  kind('probes', 'probes', NUMBERED, SHARED),
+  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN }, OF_A_PROBE), SHARED),
+  kind('probes', 'work/probes.json', ownFields(OF_A_PROBE), OWN),
   kind('decisions', 'rules', NUMBERED, SHARED),
   kind('questions', 'questions', NUMBERED, SHARED),
   kind('duties', 'duties', NUMBERED, SHARED),
@@ -69,7 +80,7 @@ export const KINDS = Object.freeze([
   kind('owedLines', 'waits.json', FIELD, SHARED),
   kind('refStates', 'refs.json', FIELD, SHARED),
   kind('repointed', 'refs.json', FIELD, SHARED),
-  kind('sources', 'sources.json', FIELD, SHARED),
+  kind('sources', 'sources', named((ref) => [ref], ([ref]) => ref), SHARED),
   kind('series', 'tags.json', FIELD, SHARED),
   kind('loopedParents', 'tags.json', FIELD, SHARED),
   kind('travelling', 'changes.json', FIELD, SHARED),
@@ -81,42 +92,36 @@ export const KINDS = Object.freeze([
   kind('outsideBranches', 'outside.json', FIELD, SHARED),
 
   kind('cardFindings', 'work/findings.json', FIELD, OWN),
-  kind('fine', 'flags.json', FIELD, SHARED),
-  kind('cleared', 'flags.json', FIELD, SHARED),
-  kind('endedDoubts', 'flags.json', FIELD, SHARED),
-  kind('entries', 'flags.json', FIELD, SHARED),
-  kind('releases', 'releases.json', FIELD, SHARED),
-  kind('letOut', 'releases.json', FIELD, SHARED),
-  kind('commitsLetOut', 'releases.json', FIELD, SHARED),
+  // what was said to a flag names the batch and the review it was said of; what is left to judge goes to every machine by its commit
+  kind('fine', 'work/flags.json', FIELD, OWN),
+  kind('cleared', 'work/flags.json', FIELD, OWN),
+  kind('endedDoubts', 'work/flags.json', FIELD, OWN),
+  kind('entries', 'work/flags.json', FIELD, OWN),
+  kind('elsewhere.flags', 'flags', FLAGS, SHARED),
+  kind('elsewhere.debt', 'debt', DEBT, SHARED),
+  kind('releases', 'releases', named((key, { version }) => [key.slice(0, -version.length - 1), version], ([repo, version]) => `${repo}@${version}`, OF_A_RELEASE), SHARED),
+  kind('releases', 'work/releases.json', ownFields(OF_A_RELEASE), OWN),
+  kind('letOut', 'released-over.json', LET_OUT, SHARED),
+  kind('commitsLetOut', 'released-over.json', FIELD, SHARED),
 
-  kind('proofs.landCheck', 'proofs.json', FIELD, SHARED),
-  kind('proofs.counted', 'proofs.json', FIELD, SHARED),
-  kind('proofs.recent', 'proofs.json', FIELD, SHARED),
-  kind('proofs.tests', 'proofs.json', FIELD, SHARED),
-  kind('proofs.whole', 'proofs.json', FIELD, SHARED),
-  kind('proofs.reverts', 'proofs.json', FIELD, SHARED),
-  kind('proofs.tried', 'proofs.json', FIELD, SHARED),
-  kind('proofs.tips', 'proofs.json', FIELD, SHARED),
-  kind('proofs.waiting', 'proofs.json', FIELD, SHARED),
-  kind('proofs.touched', 'proofs.json', FIELD, SHARED),
-  kind('proofs.asks', 'proofs.json', FIELD, SHARED),
-  kind('proofs.defects', 'proofs.json', FIELD, SHARED),
-  kind('proofs.requirements', 'proofs.json', FIELD, SHARED),
-  kind('proofs.changed', 'proofs.json', FIELD, SHARED),
-  kind('proofs.far', 'proofs.json', FIELD, SHARED),
-  kind('proofs.parents', 'proofs.json', FIELD, SHARED),
-  kind('proofs.hears', 'proofs.json', FIELD, SHARED),
-  kind('proofs.repos', 'proofs.json', FIELD, SHARED),
-
-  kind('lasts.results', 'checks.json', FIELD, SHARED),
-  kind('lasts.greens', 'checks.json', FIELD, SHARED),
-  kind('lasts.ran', 'checks.json', FIELD, SHARED),
-  kind('lasts.known', 'checks.json', FIELD, SHARED),
-  kind('lasts.redCi', 'checks.json', FIELD, SHARED),
-  kind('gateRuns', 'checks.json', FIELD, SHARED),
-  kind('cis', 'checks.json', FIELD, SHARED),
-  kind('targetMoves', 'target.json', FIELD, SHARED),
-  kind('commits', 'target.json', FIELD, SHARED),
+  kind('proofs.last', 'checks', LAST_RUNS, SHARED),
+  kind('proofs.whole', 'checks', GREEN_RUNS, SHARED),
+  kind('proofs.tests', 'checks', NAMED_RESULTS, SHARED),
+  kind('proofs.tests', 'work/results.json', OTHER_RESULTS, OWN),
+  kind('gateRuns', 'checks', GATES, SHARED),
+  kind('gateRuns', 'work/gates.json', GATES_BROKEN_BY, OWN),
+  kind('cis', 'ci', byRepository('last'), SHARED),
+  kind('lasts.redCi', 'ci', byRepository('red'), SHARED),
+  kind('lasts.known', 'known', named((key) => key.split('\0'), (names) => names.join('\0'), OF_A_KNOWN_RED), SHARED),
+  kind('lasts.known', 'work/known.json', ownFields(OF_A_KNOWN_RED), OWN),
+  kind('proofs.reverts', 'target.json', FIELD, SHARED),
+  kind('proofs.tips', 'target.json', FIELD, SHARED),
+  kind('proofs.repos', 'target.json', FIELD, SHARED),
+  kind('proofs.recent', 'work/results.json', FIELD, OWN),
+  kind('proofs.tried', 'work/results.json', FIELD, OWN),
+  kind('lasts.results', 'work/results.json', FIELD, OWN),
+  kind('lasts.greens', 'work/results.json', FIELD, OWN),
+  kind('lasts.ran', 'work/results.json', FIELD, OWN),
   kind('lasts.deliveries', 'work/pushes.json', FIELD, OWN),
   kind('lasts.carriers', 'work/pushes.json', FIELD, OWN),
   kind('lasts.workedN', 'work/pushes.json', FIELD, OWN),
@@ -143,6 +148,18 @@ export const NOT_WRITTEN = Object.freeze({
   oracle: 'what a command puts on the board to answer from',
   ender: 'what a command puts on the board to answer from',
   landing: 'what a command puts on the board to answer from',
+  targetMoves: 'worked out again from the batches this machine landed',
+  commits: 'gathered when it is asked for',
+  'proofs.landCheck': 'worked out again from the settings',
+  'proofs.requirements': 'worked out again from the cards',
+  'proofs.parents': 'worked out again from the cards',
+  'proofs.defects': 'worked out again from the cards',
+  'proofs.waiting': 'worked out again from what each criterion holds',
+  'proofs.hears': 'worked out again from what each criterion holds',
+  'proofs.touched': 'empty between two acts',
+  'proofs.asks': 'empty between two acts',
+  'proofs.changed': 'empty between two acts',
+  'proofs.far': 'empty between two acts',
 });
 
 // what a board that was read works out again from the parts that were written

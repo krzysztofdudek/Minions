@@ -70,11 +70,14 @@ export function wordsOver(entries) {
   return [...lists].map(([key, list]) => ({ key, gaps: [...list.values()] }));
 }
 
+// one gap can stand under a change and under a requirement, and never changes
+const asShown = (gap) => Object.freeze({ ...gap, ...Object.fromEntries(['tests', 'probes'].filter((k) => Array.isArray(gap[k])).map((k) => [k, Object.freeze([...gap[k]])])) });
+
 export function takeWords(b, { changes = [], commits = [], ...e }) {
   const words = Object.freeze({ by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   for (const { key, gaps = [] } of changes) {
     const list = b.letOut.get(key) ?? b.letOut.set(key, new Map()).get(key);
-    for (const gap of gaps) list.set(asSeen(gap), { gap, words });
+    for (const gap of gaps) list.set(asSeen(gap), { gap: asShown(gap), words });
   }
   for (const commit of commits) b.commitsLetOut.set(commit, words);
 }
