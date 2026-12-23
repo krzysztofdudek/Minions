@@ -53,7 +53,7 @@ Unknown event types and unknown fields are ignored by the fold, so a newer write
 
 Appends take the directory lock `local/lock` (mkdir; retry with backoff for as long as a live process holds it, which the command says once, on standard error, after 5 s: a landing, a report or a verdict that has done its work never loses it to a busy record; a lock older than 10 minutes is stale, and so is one whose process is gone (a process killed while it wrote, as Windows does when a hub is ended) or one that names no owner for more than 10 s; a stale lock is taken over by renaming it away, so two takers cannot both win; a taker never removes a lock it did not make, and one that finds it moved a fresh lock puts it back or gives up).
 The owner line goes into the lock whole (written aside, then renamed into it).
-The landing lock, the engine lock and the lock of an `exclusive` check are stale when their process is gone, and also when they name no owner for more than 10 s: a process stopped between making the lock and naming itself left it, and nobody holds it.
+The landing lock, the engine lock and the lock under which checks run one at a time are stale when their process is gone, and also when they name no owner for more than 10 s: a process stopped between making the lock and naming itself left it, and nobody holds it.
 The append computes `n` and `seq` under the lock.
 When a file's last byte is not a line end, the append writes one first.
 A line that does not parse is skipped by the fold and named by `doctor`; it never stops a command.
