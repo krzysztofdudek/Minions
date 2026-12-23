@@ -881,6 +881,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.under?.agreed ? { under: true } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
+      ...(inp.seen ? { seen: inp.seen } : {}),
       ...(brings && inp.about?.length ? { about: inp.about } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
@@ -903,7 +904,8 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     let attach = null;
     let outcome = null;
     let waiting = false;
-    if (probe && !deferred) {
+    if (probe && inp.probeRun) attach = { run: inp.probeRun };
+    else if (probe && !deferred) {
       const run = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
       // a found card of a report is filed while its probe waits for the board's start, so the report goes on; an add by hand files nothing
       if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start')}, then add the card again`);
@@ -3021,11 +3023,16 @@ function tryAct(ctx, q, pick) {
   const b = ctx.board();
   const doing = actDoing(b, act);
   const named = act.do === 'accept' ? act.cards.filter((id) => !b.cards.get(id)?.accepted).length : null;
+  const before = ctx.draft?.length;
   try {
     const lines = runOptionAct(ctx, act, ctx.who.words);
     return { act, lines, done: named == null ? actText(b, act) : `${actText(b, act)}: ${named} of the ${act.cards.length} it named let in${named < act.cards.length ? `, ${act.cards.length - named} accepted already` : ''}`, doing };
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
+    if (ctx.draft) {
+      ctx.draft.length = before;
+      ctx.invalidate();
+    }
     return { act, refused: cut(e.message, 200), doing };
   }
 }
@@ -3172,7 +3179,7 @@ export function cmdAnswer(ctx) {
   const against = went.filter((w) => w.option !== pick);
   const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const written = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, ...(told ? { told } : {}), ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(told ? { told } : {}), ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);

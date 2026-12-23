@@ -608,6 +608,17 @@ minions answer <Q> --pick <n>|none --words "…"
 - `--same-as <n>|none`: only when passing a question on, and required then when work went on under it: which option of `Q<m>` means the same as the choice that work went on with, or `none`. Read what the two questions ask, not the words of the options: "yes" to one can be "no" to the other. His pick of that option keeps the work; anything else he says sends it back. The answer prints the two side by side: check them.
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 
+#### `say`
+
+Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question, the rule it makes and what the option does, as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+
+`minions say <Q> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
+
+- `--print <print>`: the `print` the question had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
+- `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
+- `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help: read `why`) or `bad-call`.
+
 #### `withdraw`
 
 His words. Withdraws an open question to the owner that he says nothing needs any more, with the reason: it leaves his list, the cards it held are free of it and a later answer is refused. Nothing is answered and no decision of his is recorded. The session that leads the board records it; no agent of the board does, and the engine does not either: a question about open work stays on his list even when its cards stand under an agreed requirement or an earlier decision of his is close to it.
@@ -890,7 +901,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate. 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `disputes` (confirmed findings that are themselves wrong, each with why), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, and the failing test that shows it, `test`, or proposes a requirement with `title`, `plain` and `criteria`) and `exhibits` (files to attach). A `notes` field is not read, and the report says so. A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof`, or `stuck` with the question; a `changelog` line for a card is refused), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `disputes` (confirmed findings that are themselves wrong, each with why), `found` (what the worker found outside its cards: on a board with a requirement tree each entry names an agreed criterion the code breaks, `under`, with one of `test` (a result that fails), `cmd` (a command that fails now) or `seen` (what was seen, on a [see] criterion), or proposes a requirement with `title`, `plain` and `criteria`) and `exhibits` (files to attach). A `notes` field is not read, and the report says so. A refused report records nothing.
 
 #### `land`
 
@@ -1110,8 +1121,8 @@ It also holds the release for these, each until it is settled or his words relea
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. The board keeps the list of the gaps he was shown, each as he saw it: a card's work with the landing that brought it, a card still open, a criterion with its text, its tests and what it lacks. The gate holds on every gap that is not on the list exactly so, and a gap leaves the list for good once it closes. What holds the release again, whatever a card reads as since:
-  - another gap, also of a criterion he let out: its text or the tests named on it changed (also when they were changed back), its result fails and did not before, or it was met in between; an open card dropped and brought back; a commit no card brought;
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. The board keeps the list of the gaps he was shown, each as he saw it: a card's work with the landing that brought it, a card still open, a criterion with its text, its tests and what it lacks, where each open defect on it and what its results lack are gaps of their own. The gate holds on every gap that is not on the list exactly so, and a gap leaves the list for good once it closes. What holds the release again, whatever a card reads as since:
+  - another gap, also of a criterion he let out: its text or the tests named on it changed (also when they were changed back), its result fails and did not before, a defect on it that he was not shown, or it was met in between; an open card dropped and brought back; a commit no card brought;
   - any landing or revert of a card of the same requirement, also when that card is gone since;
   - a later word of his against the same work: a card or the requirement returned, a landed card dropped with his words, a card of a change half landed dropped with `--revert`, a rule of his whose scope names the requirement or one of its cards. A rule with a wider scope ends nothing, and neither does a card the lead tidies away;
   - the next release of the repository the work is in. A release of another one ends nothing.

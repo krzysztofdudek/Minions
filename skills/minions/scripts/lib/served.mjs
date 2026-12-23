@@ -5,6 +5,7 @@ import { canBack } from './backing.mjs';
 import { changeWaits, namesCriterion } from './state.mjs';
 import { earlierOf, earlierText } from './rewording.mjs';
 import { sameCriterion } from './rebase.mjs';
+import { breaksAt } from './proofs.mjs';
 
 // What a landing serves and what it brings to the tree. Each card serves the requirements it stands under and the changes on their way it builds,
 // each read at the version of its text then. The tests a branch adds, removes or edits are read from its diff: a test file's declarations by name,
@@ -84,8 +85,7 @@ export function servedCriteria(b, card) {
     if (!out.some((x) => x.owner.id === owner.id && x.index === index)) out.push({ owner, index });
   };
   for (const r of nearestRequirements(b, card)) if (canBack(b, r)) for (const { i } of runCriteria(r)) add(r, i);
-  const broken = card.breaks?.ref ? b.cards.get(card.breaks.ref) : null;
-  if (broken && Number.isInteger(card.breaks.criterion) && broken.criteria[card.breaks.criterion - 1]?.by === 'run') add(broken, card.breaks.criterion - 1);
+  for (const { req, index } of breaksAt(b, card)) if (req.criteria[index].by === 'run') add(req, index);
   for (const { i } of runCriteria(card)) {
     const at = b.leafAt(card, i);
     if (at) add(at.req, at.index);

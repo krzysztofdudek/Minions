@@ -81,7 +81,7 @@ function world(fn, names) {
     fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(bin, 'lawcheck'), FAKE_LAWCHECK, { mode: 0o755 });
     fs.mkdirSync(path.join(base, '.config'));
-    if (names) fs.writeFileSync(path.join(base, '.config', 'private-names'), names);
+    if (names !== null) fs.writeFileSync(path.join(base, '.config', 'private-names'), names ?? '');
     const env = {
       ...process.env, HOME: base, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CANDIDATE_POLL_MS: '10', CANDIDATE_WAIT_MS: '3000',
       GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
@@ -343,4 +343,105 @@ test('a line that only a merge commit brings is looked at too', onPosix, () => {
     assert.equal(r.code, 2, r.out);
     assert.match(r.out, /a home folder of a person in b\.txt, line 2/);
   });
+});
+
+const refusedStart = ({ run }, batch, tip) => {
+  const r = run('start', batch, tip);
+  assert.equal(r.code, 2, r.out);
+  assert.doesNotMatch(r.out, /zorblat|quux|marigold/i);
+  return r.out;
+};
+
+test('a file that git does not compare as text is read whole', onPosix, () => {
+  world((w) => {
+    w.commit('.gitattributes', '*.bin binary\n*.quiet -diff\n');
+    w.git('push', '-q', 'origin', 'main');
+    w.git('fetch', '-q', 'origin');
+    for (const [name, file, text] of [['binary', 'x.bin', 'a\nZorblat'], ['quiet', 'x.quiet', 'a\nZorblat'], ['nul', 'x.dat', 'a\0\nZorblat']]) {
+      w.git('checkout', '-q', '-b', name, 'main');
+      fs.writeFileSync(path.join(w.git('rev-parse', '--show-toplevel'), file), text);
+      w.git('add', file);
+      w.git('commit', '-qm', 'one');
+      const tip = w.git('rev-parse', 'HEAD');
+      w.git('checkout', '-q', 'main');
+      const out = refusedStart(w, 'B1', tip);
+      assert.match(out, new RegExp(`adds a name of the list of private names in ${file.replace('.', '\\.')}, line`), out);
+    }
+  }, NAMED[0]);
+});
+
+test('a name in a message, an author, a committer, the name of a file or of the branch is refused, and what origin holds already is not', onPosix, () => {
+  world((w) => {
+    const { git, branch, run } = w;
+    const on = (name, ...args) => {
+      git('checkout', '-q', '-b', name, 'main');
+      git('commit', '-q', '--allow-empty', ...args);
+      const tip = git('rev-parse', 'HEAD');
+      git('checkout', '-q', 'main');
+      return tip;
+    };
+    assert.match(refusedStart(w, 'B1', on('message', '-m', 'one', '-m', 'asked by Zorblat')), /adds a name .* in its message, line 3:/);
+    assert.match(refusedStart(w, 'B1', on('author', '--author=Zorblat <z@example.com>', '-m', 'one')), /in its author:/);
+    assert.match(refusedStart(w, 'B1', branch('file', 'Zorblat.txt', 'clean')), /in the name of the file ….txt:/);
+    assert.match(run('start', 'zorblat', branch('batch', 'b.txt')).out, /the name of the branch holds a name/);
+    const public_ = on('old-author', '--author=Zorblat <z@example.com>', '-m', 'one');
+    git('push', '-q', 'origin', `${public_}:refs/heads/old`);
+    git('fetch', '-q', 'origin');
+    const again = on('same-author', '--author=Zorblat <z@example.com>', '-m', 'by Zorblat <z@example.com>');
+    const made = run('start', 'B1', again);
+    assert.equal(made.code, 0, made.out);
+  }, NAMED[0]);
+});
+
+test('a name of two words is found across a hyphen, an underscore, a dot, nothing or a line break, but not when the list allows the word', onPosix, () => {
+  world((w) => {
+    for (const [name, text] of [['hyphen', 'Quux-Holdings'], ['under', 'quux_holdings'], ['dot', 'quux.holdings'], ['none', 'QuuxHoldings'], ['lines', '// Quux\n// Holdings']]) {
+      assert.match(refusedStart(w, 'B1', w.branch(name, `${name}.txt`, text)), /adds a name of the list of private names/);
+    }
+  }, NAMED[1]);
+  world(({ branch, run, git }) => {
+    const allow = path.join(git('rev-parse', '--show-toplevel'), '..', '.config', 'git-rules');
+    fs.mkdirSync(allow);
+    fs.writeFileSync(path.join(allow, 'private-words.txt'), 'Zorblat\nmarigold\n');
+    fs.writeFileSync(path.join(allow, 'private-words-allowed.txt'), 'zorblat\n');
+    assert.equal(run('start', 'B1', branch('allowed', 'a1.txt', 'Zorblat')).code, 0);
+    assert.equal(run('start', 'B2', branch('second-list', 'a2.txt', 'marigold')).code, 2);
+  });
+});
+
+test('an address of a computer is refused but for the invented one of the tests', onPosix, () => {
+  world((w) => {
+    for (const [name, text] of [['name', `https://${'box'}.tail-1.ts.${'net'}:443/`], ['number', `100.${100}.3.4`]]) {
+      assert.match(refusedStart(w, 'B1', w.branch(name, `${name}.txt`, text)), /adds an address of a computer in/);
+    }
+    const made = w.run('start', 'B1', w.branch('clean', 'clean.txt', `100.${64}.0.7 and 100.200.0.1 and <tailnet>.ts.net`));
+    assert.equal(made.code, 0, made.out);
+  });
+});
+
+test('nothing goes to an origin that holds none of the commits, because what is public cannot be told', onPosix, () => {
+  world((w) => {
+    const tip = w.branch('work', 'b.txt');
+    w.git('update-ref', '-d', 'refs/remotes/origin/main');
+    w.git('update-ref', '-d', 'refs/remotes/origin/next');
+    assert.match(refusedStart(w, 'B1', tip), /origin holds none of the commits/);
+    assert.deepEqual(w.onOrigin(), []);
+  });
+});
+
+test('a list of names that cannot be read stops the push, and only a machine of GitHub goes without one', onPosix, () => {
+  const kept = process.env.GITHUB_ACTIONS;
+  try {
+    for (const [github, code] of [[undefined, 126], ['true', 0]]) {
+      if (github) process.env.GITHUB_ACTIONS = github;
+      else delete process.env.GITHUB_ACTIONS;
+      world(({ branch, run }) => {
+        const r = run('start', 'B1', branch('work', 'b.txt'));
+        assert.equal(r.code, code, r.out);
+      }, null);
+    }
+  } finally {
+    if (kept === undefined) delete process.env.GITHUB_ACTIONS;
+    else process.env.GITHUB_ACTIONS = kept;
+  }
 });

@@ -57,7 +57,7 @@ test('a finding that proposes a requirement is filed as one proposed requirement
   let refused;
   assert.equal(e.wrote(() => { refused = e.run(['verdict', 'V1', '--code', codeOf(d)]); }), false, 'a refused verdict records nothing');
   assert.equal(refused.code, 1);
-  assert.match(refused.all, /finding 1 \("a total drops a cent"\) names no failing test: give "test": "<the failing test that shows it, by its exact name>", as one string; nothing is recorded/);
+  assert.match(refused.all, /finding 1 \("a total drops a cent"\) names nothing that shows it broken: give it exactly one of "test": .*nothing is recorded/);
 
   inbox(e, 'V1', { covered: 'all', findings: [
     { title: 'a receipt names the cashier', plain: PLAIN, why: 'w', blocks: false, beyond: true, done: ['[see] the cashier is named'] },

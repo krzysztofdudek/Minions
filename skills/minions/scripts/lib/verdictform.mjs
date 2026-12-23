@@ -18,7 +18,7 @@ const read = () => null;
 const VERDICT = { findings: list('findings, [] when there is none'), covered: words('what you read and tried'), not_covered: words('what you did not look at'), drift: list('entries'), flags: list('judgments'), changelog: read };
 const FINDING = {
   title: words('the title of the finding'), blocks: flag, plain: read, why: words('what a user hits'), where: words('the place, file:line'), test: words('the exact name of a result'), check: words('the name of a check'),
-  probe: words('one command'), about: number, kind: words('one kind'), difficulty: words('one difficulty'), done: lines, breaks: object, argues: object, beyond: flag, stops: number, adds_to: number, pruned: words('the label of a pruning'),
+  probe: words('one command'), cmd: words('one command'), seen: words('what was seen'), about: number, kind: words('one kind'), difficulty: words('one difficulty'), done: lines, breaks: object, argues: object, beyond: flag, stops: number, adds_to: number, pruned: words('the label of a pruning'),
   for: words('owner'), needs: names, result: words('merge, show or record'), on: words('the name of a branch'),
 };
 const QUOTED = { card: number, requirement: number, owner: words('the label of a decision or a question'), test: words('the exact name of a test'), criterion: (x) => (Number.isInteger(x) ? null : 'is the number of a criterion'), quote: words('the words it breaks') };
@@ -27,7 +27,7 @@ const UNSAID = new Set(['changelog', 'meanwhile', 'nothing_waits']);
 const DRIFT = { question: read, context: read, options: list('two to four options'), recommend: number, because: read, meanwhile: read, nothing_waits: read, blocks: read };
 const FLAG = { flag: words('the label of a change'), clear: words('why the change is right'), doubt: words('one plain line for the lead') };
 
-const MEANT = { criteria: 'done', command: 'probe', cmd: 'probe', blocking: 'blocks', blocker: 'blocks', card: 'about', description: 'plain', finding: 'findings' };
+const MEANT = { criteria: 'done', command: 'probe', blocking: 'blocks', blocker: 'blocks', card: 'about', description: 'plain', finding: 'findings' };
 
 function apart(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);

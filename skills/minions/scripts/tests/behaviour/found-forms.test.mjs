@@ -35,10 +35,10 @@ test('a report whose found entry neither names an agreed criterion with a failin
   const wt = shop(e);
   const none = (more, drop = []) => Object.fromEntries(Object.entries({ ...PROPOSED, ...more }).filter(([k]) => !drop.includes(k)));
   const bad = [
-    [{}, /names neither a criterion with its failing test nor a proposed requirement: an entry either names what the code breaks/],
-    [{ under: '2.1' }, /names no failing test/],
-    [{ under: '2.1', test: ['totals'] }, /names no failing test/],
-    [{ test: 'totals' }, /names a failing test and no criterion/],
+    [{}, /names neither a criterion with what shows it broken nor a proposed requirement: an entry either names what the code breaks/],
+    [{ under: '2.1' }, /names nothing that shows it broken/],
+    [{ under: '2.1', test: ['totals'] }, /gives "test", which is not one string/],
+    [{ test: 'totals' }, /names what shows it broken and no criterion/],
     [{ under: '2', test: 'totals' }, /names requirement 2 and none of its criteria/],
     [{ under: 2.1, test: 'totals' }, /"under" is one string/],
     [{ under: '2.3', test: 'totals' }, /requirement 2 has criteria 1 to 2, got 3/],
@@ -53,8 +53,8 @@ test('a report whose found entry neither names an agreed criterion with a failin
     [none({ plain: 'See B12.' }), /a label such as B12/],
     [none({}, ['criteria']), /has no \[run\] or \[see\] criterion/],
     [none({ criteria: ['[owner] he likes it'] }), /has no \[run\] or \[see\] criterion/],
-    [none({ kind: 'defect' }), /is of kind "defect" and names no criterion with its failing test/],
-    [none({ breaks: { requirement: 2, quote: 'every total adds up' } }), /says what it breaks in "breaks": name the criterion and the test that shows it/],
+    [none({ kind: 'defect' }), /is of kind "defect" and names no criterion and what shows it broken/],
+    [none({ breaks: { requirement: 2, quote: 'every total adds up' } }), /says what it breaks in "breaks": name the criterion in "under" instead/],
     [none({ probe: 'node -e "process.exit(1)"' }), /gives "probe": a proposed requirement is no work/],
     [none({ priority: 1, window: 'night' }), /gives "priority", "window": a proposed requirement is no work/],
     [none({ for: 'owner' }), /gives "for": work that does not change the product is no found entry/],
@@ -78,7 +78,7 @@ test('the worker brief asks for one of the two forms of a found entry on a board
   const wt = shop(e);
   const brief = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(brief, /^\d+\. Something outside your cards goes into `found`\. .* Each entry takes one of two forms:$/m);
-  assert.match(brief, /^ {3}- the code breaks an agreed requirement: "under" names it and its criterion, "test" the failing test that shows it, by its exact name\. It takes no text of its own\. Give it a difficulty, /m);
+  assert.match(brief, /^ {3}- the code breaks an agreed requirement: "under" names it and its criterion, with exactly one of "test": .*"cmd": .*"seen": .*\. It takes no text of its own\. Give it a difficulty, /m);
   assert.match(brief, /^ {3}- no requirement says it: propose one, with a "title" .*, a plain line and at least one \[run\] or \[see\] criterion; "requirement" names the one it concerns\. It carries "plain": 1 to 3 sentences for the owner/m);
   assert.match(brief, /^ "found": \[\{"under": "<requirement>\.<n>", "test": "…", "difficulty": "…"\}, \{"requirement": <n>, "title": "…", "plain": "…", "criteria": \["\[run\] …"\]\}\],$/m);
   assert.doesNotMatch(brief, /"kind": "defect"/);
