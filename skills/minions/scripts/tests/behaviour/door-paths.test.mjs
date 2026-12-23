@@ -225,8 +225,7 @@ test('change apply and adding a criterion to an agreed requirement without the o
   assert.match(agreed.all, /only proposes a requirement: agreeing requirement 6 takes the owner's words; nothing is recorded/);
   assert.match(e.run(['accept', '6', '--note', 'x', '--line', 'l', ...told]).all, /^minions: accept has no option --about, --decided, --means; nothing is recorded$/m);
   assert.doesNotMatch(e.ok(['owner']), /written in your place/);
-  assert.deepEqual(e.json(['requirements']).agreed, { words: 3, intake: { requirements: 0, criteria: 0 }, session: 0 });
-  assert.doesNotMatch(e.ok(['requirements']), /brought by the intake in his place/);
+  assert.deepEqual(e.json(['requirements']).agreed, { words: 3, session: 0 });
 }));
 
 test('acceptance at filing takes in only a card already backed: his words, a rule that accepts and an open intake leave an unbacked card in Ideas', withEnv({}, (e) => {

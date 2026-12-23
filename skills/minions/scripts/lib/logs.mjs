@@ -11,7 +11,7 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const today = () => clockNow().toISOString().slice(0, 10);
-export const goesOn = (at, days) => new Date(Date.parse(at.slice(0, 10)) + days * DAY_MS).toISOString().slice(0, 10);
+const goesOn = (at, days) => new Date(Date.parse(at.slice(0, 10)) + days * DAY_MS).toISOString().slice(0, 10);
 
 const logRoot = (root) => localDir(root, 'log');
 

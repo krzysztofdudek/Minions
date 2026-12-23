@@ -55,7 +55,7 @@ function compare(got, want, at, { pairs, found, most }) {
   a.forEach(([key, value], i) => compare(value, b[i][1], `${at} > ${String(key)}`, { pairs, found, most }));
 }
 
-export const partsOf = (board) => Object.keys(board).filter((part) => !Object.hasOwn(NOT_WRITTEN, part) || Object.hasOwn(WORKED_OUT, part));
+const partsOf = (board) => Object.keys(board).filter((part) => !Object.hasOwn(NOT_WRITTEN, part) || Object.hasOwn(WORKED_OUT, part));
 
 // { parts: how many were compared, found: the places that differ, by part }
 export function differences(got, want, most = 5) {

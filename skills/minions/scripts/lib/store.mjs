@@ -408,7 +408,7 @@ export function readEvents(root) {
 // The record as one long-lived reader holds it, for several askers that each stand at a place of their own: what came after an asker's place, and the place it
 // stands at now. `whole`: everything, because it had no place yet, the record was rewritten, or an event came that belongs before its place, as another
 // clone's may.
-export function followRecord(root) {
+function followRecord(root) {
   let held = null;
   return {
     after(place = null) {
@@ -500,7 +500,7 @@ function damagedOf(file) {
   }
 }
 
-export function withRecordLock(root, fn) {
+function withRecordLock(root, fn) {
   const release = dirLock(localDir(root, 'lock'));
   try {
     return fn();

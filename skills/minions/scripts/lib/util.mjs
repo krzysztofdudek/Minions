@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { clockNow, realMs } from './clock.mjs';
@@ -72,21 +71,6 @@ export function randomBase36(len) {
 const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
 export function sleepSync(ms) {
   Atomics.wait(sleepBuf, 0, 0, ms);
-}
-
-// SUITE_LOAD lists readings instead of the machine's, one for each reading and the last one again after them: a test keeps the machine busy for as many readings as it wants
-const readings = { raw: null, taken: 0 };
-export function machineLoad() {
-  const raw = process.env.SUITE_LOAD;
-  if (!raw) return os.loadavg()[0];
-  if (readings.raw !== raw) Object.assign(readings, { raw, taken: 0 });
-  const list = raw.split(',').map(Number);
-  return list[Math.min(readings.taken++, list.length - 1)];
-}
-
-// a machine is calm while its load, the average of the last minute, is under its number of cores
-export function machineCalm() {
-  return machineLoad() < os.availableParallelism();
 }
 
 // on Linux only: elsewhere a killed process can stay listed as a zombie until its parent reaps it, which a wait here would stall
@@ -441,7 +425,7 @@ function takeStale(dir, seen) {
 
 const CASELESS = process.platform === 'win32' || process.platform === 'darwin';
 
-export function normPath(p) {
+function normPath(p) {
   if (!p) return p;
   let v = path.resolve(String(p).split('/').join(path.sep));
   if (CASELESS) v = v.toLowerCase();

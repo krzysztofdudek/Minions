@@ -24,8 +24,6 @@ const TEST_LINES = [
 ];
 const FILE_LINES = [/^\s*test at (.+?):\d+:\d+\s*$/, /^\s*location: '(.+?):\d+:\d+'\s*$/];
 
-const QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { url } } } } } } }`;
-
 class Stop extends Error {
   constructor(message, code = 1) {
     super(message);
@@ -37,7 +35,6 @@ const cut = (s, n) => {
   s = String(s ?? '');
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
-const plural = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
 const parse = (text) => {
   try {
     return JSON.parse(text);

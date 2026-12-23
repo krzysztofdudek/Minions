@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, codeOf, PATIENCE, parts, until, probeScript, makeRepo } from './helpers.mjs';
-import { at, clone, world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
+import { withEnv, script, codeOf, PATIENCE, parts, until, probeScript, makeRepo } from './helpers.mjs';
+import { world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
   const w = world(e, ['one', 'two', 'three']);

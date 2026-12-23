@@ -37,8 +37,6 @@ function countsAsEdit(e) {
   return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set || 'brings' in e.set);
 }
 
-// the write-up for the owner of a matter an agent settled in his place: what it was about, what was decided, what it means for him
-const toldOf = (t) => (t && typeof t === 'object' && ['about', 'decided', 'means'].every((k) => typeof t[k] === 'string' && t[k].trim()) ? { about: t.about, decided: t.decided, means: t.means } : null);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
@@ -2784,7 +2782,7 @@ export class Board {
     const out = [];
     let last = null;
     for (const e of this.ownerActs) {
-      if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
+      if (e.n <= sinceN) continue;
       const did = e.do === 'later' && e.back ? 'later.back' : e.do;
       if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
         last.what.push(did);
@@ -2816,7 +2814,7 @@ export class Board {
 
   // the acts of the owner since a moment, each as one act: what the owner's words list and the count of Health count
   ownerActsSince(sinceN = 0) {
-    return this.ownerActs.filter((e) => e.n > sinceN && !(e.do === 'seen' && e.via === 'board'));
+    return this.ownerActs.filter((e) => e.n > sinceN);
   }
 
   // the cards and prunings one act of the owner covered, by their labels
@@ -3035,7 +3033,7 @@ export function twoCarriersText(b, card) {
 }
 
 // a check made on a board read up to event n does not see what another process wrote since: a card carried or given to a batch after that read
-export function takenSince(events, n, ids) {
+function takenSince(events, n, ids) {
   const want = new Set(ids);
   const out = [];
   for (const e of events) {
@@ -4041,12 +4039,7 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (c?.kind === 'requirement') c.form = !!e.form;
   },
-  'card.source'(b, e) {
-    const c = b.cards.get(e.card);
-    if (c && e.source) c.source = e.source;
-  },
   'card.accept'(b, e) {
-    const told = e.session ? toldOf(e.told) : null;
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       const waited = c && !c.accepted;
@@ -4057,7 +4050,7 @@ const HANDLERS = {
       if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };
       // a requirement moved from another board keeps the words and days of his yes there, not those of the move
       const said = e.said?.[id];
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (waited) c.thing = thingOf(b, c);
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
@@ -4289,7 +4282,7 @@ const HANDLERS = {
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at, ...(toldOf(e.told) ? { told: toldOf(e.told), added: Number(e.added) || 0 } : {}) };
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at };
   },
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
@@ -4470,16 +4463,6 @@ const HANDLERS = {
       if (!b.cards.has(card) || guardCards(p).includes(card)) continue;
       p.attached.push({ card, n: e.n, replaces: e.replaces ?? null });
       b.cards.get(card).probes.push(p.id);
-    }
-  },
-  'probe.detach'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    const gone = new Set((e.cards ?? []).filter((card) => card !== p.card));
-    p.attached = p.attached.filter((a) => !gone.has(a.card));
-    for (const card of gone) {
-      const c = b.cards.get(card);
-      if (c) c.probes = c.probes.filter((id) => id !== p.id);
     }
   },
   'batch.open'(b, e) {
@@ -4837,7 +4820,7 @@ const HANDLERS = {
     // older boards hold options that turned the engine on: an act changes the board and nothing else, so such an option has none
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
@@ -4862,7 +4845,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
@@ -4923,8 +4906,6 @@ const HANDLERS = {
       b.dups.push(ent);
     } else nos.set(e.no, ent.id);
   },
-  // an earlier page recorded what the owner had seen; it counts for nothing now (4.1)
-  seen() {},
   fine(b, e) {
     if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
     const p = b.probes.get(e.ref);

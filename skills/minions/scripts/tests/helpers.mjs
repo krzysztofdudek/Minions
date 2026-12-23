@@ -112,7 +112,7 @@ export function runInside(args, { cwd, env, input }) {
   return { code, out: out.text, err: err.text, all: out.text + err.text };
 }
 
-export function startsProcess(args) {
+function startsProcess(args) {
   const { name } = findCommand(args);
   // the engine's loop keeps running, while one pass of it ends by itself
   if (name === '_engine' && !args.includes('--once')) return true;
@@ -344,7 +344,6 @@ export function readingOf(state) {
 export function withoutWindowStarts(state) {
   const s = JSON.parse(JSON.stringify(state));
   for (const period of ['day', 'week']) {
-    if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
     if (s.branches?.periods) delete s.branches.periods[period];
   }
   return s;
@@ -638,7 +637,7 @@ export class Env {
   }
   // what the owner's list is made of; what another program reads of it is owner --json
   owner(opts = {}) {
-    return ownerState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env), period: opts.period });
+    return ownerState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env) });
   }
   events() {
     return actsOf(this.dir);
@@ -860,7 +859,7 @@ export function trackEvents(repo, recordDir) {
 }
 
 // a record written before tracing began: the tracing record of its init is taken out, so the board starts with no tree and no answer
-export const beforeTracing = (e) => changeActs(e.dir, (act) => (act.do === 'trace' ? null : act));
+const beforeTracing = (e) => changeActs(e.dir, (act) => (act.do === 'trace' ? null : act));
 
 export function parts({ meanwhile, blocks, tag, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
   const choices = options ?? [meanwhile ?? 'go on as planned', meanwhile === 'change course' ? 'go on as planned' : 'change course'];
@@ -947,5 +946,5 @@ export const yesterday = (e) => changeActs(e.dir, (act) => ({ ...act, at: `${new
 export const olderRecordCard = (e, no, fields) => changeActs(e.dir, (act) => (act.do === 'card.add' && act.no === no ? { ...act, ...fields } : act));
 
 // a report that hands in the cards of a batch, with the reason a fix of a defect shown by a command gives when no test can show it
-export const NO_TEST = 'no test of the suite can show this fault';
+const NO_TEST = 'no test of the suite can show this fault';
 export const handedIn = (cards, proof) => JSON.stringify({ cards: Object.fromEntries(cards.map((no) => [no, { state: 'done', proof, no_test: NO_TEST }])) });

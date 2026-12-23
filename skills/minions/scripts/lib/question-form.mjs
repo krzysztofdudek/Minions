@@ -20,7 +20,7 @@ export const FILE_FORM = JSON.stringify({
 export const limitsLine = () => `the limits, in characters a person counts: short ${LIMITS.short}, text ${LIMITS.text}, context ${LIMITS.context}, details ${LIMITS.details} and ${LIMITS.detailsWords[0]} to ${LIMITS.detailsWords[1]} words, ${LIMITS.options[0]} to ${LIMITS.options[1]} options, choice ${LIMITS.choice}, leads ${LIMITS.leads}, recommended ${LIMITS.recommended}, up to ${LIMITS.pictures} pictures, up to ${LIMITS.preview} pairs of preview with texts of ${LIMITS.previewText}, stands ${LIMITS.stands}, stands_short ${LIMITS.stands_short} (only with weight 1 to 3), meanwhile ${LIMITS.meanwhile}, without ${LIMITS.without}`;
 
 const segmenter = new Intl.Segmenter();
-export function charCount(text) {
+function charCount(text) {
   let n = 0;
   for (const _ of segmenter.segment(text)) n++;
   return n;

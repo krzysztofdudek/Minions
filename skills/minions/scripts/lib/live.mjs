@@ -1,4 +1,4 @@
-import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
+import { offeredProposals, liveAgent, debtStill, checkoutWait, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';

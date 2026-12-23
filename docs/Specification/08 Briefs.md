@@ -262,7 +262,7 @@ The rule about `plain` ends with: `A drift entry may reach the owner as a questi
 No agent is raised to decide one thing, so there is no lead brief (the owner's word of 2026-12-15: every board has a lead thread).
 What the engine once raised a lead call for is a matter of the session that leads the board (11.5): the watch sends it to the lead's thread once as `decide`, with what to decide and the command that settles it, and `next` lists it among the moves.
 The lead decides it as any of its own moves: by the reading that keeps what exists, with one line why; what changes what the owner sees or gets is a question to him that the card waits on (`ask … --blocks <card>`), and that runs on its choice only when a sentence of his lets such work go on (`--meanwhile <n> --allowed-by "…"`), written for a stranger (6.1); what is never its alone stays his: the goal, a protection, taking a card he did not let in into work, anything that leaves the machine, money.
-`brief` takes a batch or a review; a lead call's label of an older record names no brief and is refused.
+`brief` takes a batch or a review.
 
 ### 8.5 Budgets
 

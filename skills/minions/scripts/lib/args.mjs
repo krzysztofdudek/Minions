@@ -36,7 +36,7 @@ export function parseArgs(argv, booleans = new Set()) {
   return new Args(pos, flags, argv, new Set([...GLOBAL_BOOL, ...booleans]));
 }
 
-export class Args {
+class Args {
   constructor(pos, flags, raw, booleans = GLOBAL_BOOL) {
     this.booleans = booleans;
     // every option the call was asked about: a test tells by it that a command reads what it takes
