@@ -65,11 +65,11 @@ export function cli(argv, { cwd, env, stdin }) {
   // a program reads the answer on standard output, whatever went wrong; the command itself says what it knows of its own failures
   const failProgram = (e) => {
     process.stderr.write(`minions: ${e.message}\n${e.hint ? `${e.hint}\n` : ''}${env.MINIONS_DEBUG ? `${e.stack}\n` : ''}`);
-    process.stdout.write(`${JSON.stringify({ code: e instanceof UsageError ? 'bad-call' : 'stopped', said: null, why: e.message })}\n`);
+    process.stdout.write(`${JSON.stringify({ code: e.word ?? (e instanceof UsageError ? 'bad-call' : 'stopped'), ...(spec.forProgram ? { said: null } : {}), why: e.why ?? e.message })}\n`);
     return e instanceof Refusal ? e.code : 1;
   };
   const fail = (e) => {
-    if (spec.forProgram) return failProgram(e);
+    if (spec.forProgram || (spec.codes && argv.includes('--json'))) return failProgram(e);
     if (ctx?.lines.length && !ctx.json) process.stdout.write(ctx.lines.join('\n') + '\n');
     if (e instanceof Refusal) {
       process.stderr.write(`minions: ${e.message}\n${e.hint ? `${e.hint}\n` : ''}`);
