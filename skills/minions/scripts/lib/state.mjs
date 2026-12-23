@@ -3973,6 +3973,7 @@ const HANDLERS = {
       b.bringing.add(c.id);
     }
     if ('red_test' in set) c.redTest = set.red_test ?? null;
+    if ('breaks' in set) c.breaks = set.breaks;
     if (old && !sameText(old, textOf(c))) {
       c.reread = null;
       settleWay(b, c.id, e, { cause: e.change ? 'apply' : 'edit', by: e.change ?? null }, old);
