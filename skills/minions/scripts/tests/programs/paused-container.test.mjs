@@ -39,7 +39,7 @@ test('a paused board starts no dev container: add --probe, probe and edit --prob
   const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) });
   const tool = (args) => spawnSync(process.execPath, ['-r', hide, SCRIPT, ...args], { cwd: e.dir, encoding: 'utf8', env });
 
-  assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
+  assert.equal(tool(['stop', '--hard', '--words', 'the machine needs its memory']).status, 0);
 
   const before = cards(e).length;
   const added = tool(defect(form, 'sh -c "exit 1"'));
@@ -95,12 +95,12 @@ test('on a paused board a landing whose probe would need the dev container waits
   const { tool, wt, log, no, probe } = pausedScene(e);
   // Windows refuses a dev-container probe on a running board, so there the batch is reported after the pause, where the probe waits as on the other systems
   const windows = process.platform === 'win32';
-  if (windows) assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
+  if (windows) assert.equal(tool(['stop', '--hard', '--words', 'the machine needs its memory']).status, 0);
   const reported = text(tool(['report', 'B1', '-'], { cwd: wt, input: handedIn([no]) }));
   if (windows) assert.match(reported, new RegExp(`B1 waits: ${probe} not run`));
   else {
     assert.match(reported, /ready to land/);
-    assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
+    assert.equal(tool(['stop', '--hard', '--words', 'the machine needs its memory']).status, 0);
   }
   fs.rmSync(log, { force: true });
   const land = tool(['land', 'B1']);
@@ -122,7 +122,7 @@ test('a report on a paused board waits at its probe instead of sending the batch
   const built = Number(e.ok(['add', '--under', `${menu}.1`, '--words', 'w']).match(/^(\d+) /m)[1]);
   const footer = e.leaf('the footer is wrong', '[run] the footer shows the current year');
   e.ok(['done', String(built), '--note', 'built']);
-  assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
+  assert.equal(tool(['stop', '--hard', '--words', 'the machine needs its memory']).status, 0);
   fs.rmSync(log, { force: true });
   const found = [
     { under: `${menu}.1`, test: 'the menu opens', kind: 'defect', difficulty: 'ordinary', probe: 'sh -c "exit 1"' },

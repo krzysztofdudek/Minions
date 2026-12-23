@@ -44,6 +44,9 @@ export async function prepareAll() {
 // the arguments of the last command that ran, with what it asked of them
 export const reading = { last: null };
 
+// names a person or an older brief may still call, with the command that does their work now
+const NOW = { pause: 'stop --hard', resume: 'start' };
+
 // Returns the exit code, or a promise of it for a command that keeps running (hub, hook, the engine loop).
 export function cli(argv, { cwd, env, stdin }) {
   const { command, named, index } = commandOf(argv);
@@ -53,7 +56,7 @@ export function cli(argv, { cwd, env, stdin }) {
   }
   const spec = COMMANDS[command];
   if (!spec) {
-    process.stderr.write(`minions: unknown command ${command}\ntry: ${ownName(env)} help\n`);
+    process.stderr.write(`minions: unknown command ${command}\ntry: ${ownName(env)} ${NOW[command] ?? 'help'}\n`);
     return 2;
   }
   const rest = index >= 0 ? [...argv.slice(0, index), ...argv.slice(index + 1)] : argv;

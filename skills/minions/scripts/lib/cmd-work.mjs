@@ -534,10 +534,6 @@ export function cmdStop(ctx) {
   ctx.out(`A${a.no} stopped${ref ? `: ${ref} goes to its next attempt` : ''}`);
 }
 
-export function cmdPause(ctx) {
-  return ctx.args.bool('soft') ? softStop(ctx) : hardStop(ctx);
-}
-
 function agentWhere(b, a) {
   const x = b.batches.get(a.ref) ?? b.reviews.get(a.ref);
   return `${b.label(a)} (${a.role}${a.ref ? ` on ${b.label(a.ref)}` : ''}${x?.worktree ? `, in ${x.worktree}` : ''})`;
@@ -608,7 +604,7 @@ function hardStop(ctx) {
 }
 
 // Each agent a stop ended goes on in its own T3 thread, told that it was stopped; only one whose thread is gone is replaced, by a new agent that takes its work from its checkout.
-export function cmdResume(ctx) {
+export function cmdStart(ctx) {
   ctx.requireConsole('starting the board');
   const b = ctx.board();
   if (!b.paused) {
