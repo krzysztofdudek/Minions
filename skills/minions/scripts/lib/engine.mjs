@@ -737,7 +737,7 @@ export class Tick {
     try {
       return yield* this.round();
     } finally {
-      endRound(this.ctx, this.lander?.busy || this.sweeper?.busy);
+      endRound(this.ctx, this.lander?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
@@ -1122,7 +1122,7 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
       return;
     }
     try {
-      endRound(engineCtx(root, process.env, { keep: true }), !idle());
+      endRound(engineCtx(root, process.env, { keep: true }), lander.busy);
     } catch (e) {
       log(`engine: ${e.message}`);
     }

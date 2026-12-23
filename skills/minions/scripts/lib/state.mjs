@@ -646,7 +646,7 @@ export class Board {
   knownRed(repo) {
     if (repo === undefined) return this.allKnownRed();
     return this.m(`knownRed:${repo ?? ''}`, () => {
-      const fixes = this.knownFixes(repo);
+      const fixes = this.knownFixes(repo).filter((k) => !k.probe);
       const landedAt = new Set();
       for (const x of this.batches.values()) {
         if (x.state !== 'landed' || !this.sameRepo(x.repo, repo)) continue;
@@ -655,11 +655,9 @@ export class Board {
       const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
-        // the gate of standing probes an older version ran is the one gate named probes
-        const probes = g.gate === 'probes' && !this.config.check('probes');
-        const key = probes ? `probe:${g.part}` : `check:${g.part}`;
+        const key = `check:${g.part}`;
         if (out.some((k) => k.key === key)) continue;
-        out.push({ ...g, key, check: probes ? null : g.part, probe: probes ? g.part : null, repo: g.repo ?? null, run: null });
+        out.push({ ...g, key, check: g.part, probe: null, repo: g.repo ?? null, run: null });
       }
       return out;
     });
@@ -683,8 +681,7 @@ export class Board {
   }
 
   knownText(k) {
-    const p = k.probe ? this.probes.get(k.probe) : null;
-    return `${p ? `P${p.no}` : k.check} (card ${k.card.no} fixes it)`;
+    return `${k.check} (card ${k.card.no} fixes it)`;
   }
 
   workersOf(card) {

@@ -3401,7 +3401,7 @@ export function cmdFine(ctx) {
     ctx.out(`${b.label(ent)}: the conflict markers in ${ent.lastBack.detail} are fine; the next landing of ${b.label(ent)} takes them as they are`);
     return;
   }
-  const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : (!!ent.retired || openRepairs(ent).length > 0);
+  const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : openRepairs(ent).length > 0;
   if (!flagged) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
   if (b.fine.has(ent.id)) throw new Refusal(`${b.label(ent)} is marked fine already`, ctx.cmd('health'));
   ctx.append([{ do: 'fine', ref: ent.id }]);
