@@ -37,7 +37,7 @@ import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
@@ -1096,6 +1096,8 @@ const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replac
 
 function addToCard(ctx, card, inp) {
   const b = ctx.board();
+  // an edit cannot add to work that has landed, and a second failing test would take the place of the one the card has
+  if (card.landed || card.done || (inp.redTest && card.redTest && inp.redTest.test !== card.redTest.test)) return ctx.retry('--again');
   const given = [inp.criteria].flat().filter((t) => t != null && String(t).trim() !== '')
     .map((t) => (typeof t === 'object' ? { by: b.config.landCheck() ? 'run' : 'see', ...t } : parseCriterion(t, b.config.landCheck()).c));
   const criteria = given.filter((c) => !card.criteria.some((old) => sameCriterion(old, c))).map(criterionText);
@@ -1106,6 +1108,14 @@ function addToCard(ctx, card, inp) {
   const tags = inp.tags.filter(Boolean).map(String).filter((t) => !card.tags.includes(t));
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
+  if (inp.brings) {
+    const have = criteriaNamed(card.brings);
+    const more = criteriaNamed(inp.brings).filter((c) => !have.includes(c));
+    if (more.length && have.length + more.length <= 2) for (const c of [...have, ...more]) flags.push('--under', criterionNo(b, c));
+    if (inp.redTest && !card.redTest) flags.push('--kind', 'defect', '--test', inp.redTest.test);
+    const items = [inp.about ?? []].flat().filter((x) => !card.about.includes(x));
+    if (items.length) for (const x of [...card.about, ...items]) flags.push('--about', x);
+  }
   const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
   for (const r of refs) flags.push('--ref', r);
   if (!criteria.length && !flags.length) {
@@ -1122,7 +1132,16 @@ function refuseDuplicates(ctx, inputs) {
   const b = ctx.board();
   const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort(compareNos);
   const listed = new Set();
+  const claimed = new Set();
   for (const inp of inputs) {
+    const wanted = criteriaNamed(inp.brings);
+    for (const at of wanted) {
+      const card = open.find((c) => criteriaNamed(c.brings).includes(at));
+      if (card) throw new Refusal(`card ${card.no} (${b.column(card)}) names criterion ${criterionNo(b, at)} already: "${cut(card.title, 80)}". Add to it, or file a second card with --again`, addToCard(ctx, card, inp));
+      if (claimed.has(at)) throw new Refusal(`two cards of the list name criterion ${criterionNo(b, at)}`, 'do: leave one of the two in the list, or file both with --again');
+    }
+    for (const at of wanted) claimed.add(at);
+    if (wanted.length) continue;
     if (!inp.title || !String(inp.title).trim()) continue;
     const key = titleKey(inp.title);
     const card = open.find((c) => titleKey(c.title) === key);
