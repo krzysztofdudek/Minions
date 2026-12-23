@@ -33,13 +33,16 @@ import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
 import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
-import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText } from './branches.mjs';
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
+import { askLanding, askedLandings, endAsked, takeTurn, turnHeld, turnText as landingNow } from './landqueue.mjs';
+import { Ctx } from './context.mjs';
+import { parseArgs } from './args.mjs';
+import { SCRIPT } from './context.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
@@ -2588,7 +2591,7 @@ export function land(ctx, batch, opts = {}) {
   return r.landed && !batch.own ? { ...r, lines: [...r.lines, ...gatesAfter(ctx, batch.repo ?? null)] } : r;
 }
 
-function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = {}) {
+function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn, held = false } = {}) {
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
   if (ctx.board().needsReview(batch)) throw new Refusal([`B${batch.no} needs a review before it lands`, describedText(ctx.board(), batch)].filter(Boolean).join(': '), ctx.cmd(`review B${batch.no}`));
@@ -2604,6 +2607,19 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = 
   if (hold && !(deliversPr(ctx.board(), batch.repo ?? null) && !batch.here && repoDir)) throw holdRefusal(ctx, batch, hold);
   if (batch.own) return finishOwn(ctx, batch, { auto });
   if (!repoDir) return landPlain(ctx, batch, { auto });
+  const locked = () => landLocked(ctx, batch, { repoDir, auto, named, away, lockWait, turn });
+  // --here and --commit say which work and where it stands, which the process of another landing is not told
+  if (held || batch.here || named) return locked();
+  const entry = lockWait == null ? askLanding(repoDir, { root: ctx.root, batch: batch.id, by: ctx.who.by, auto }) : null;
+  const release = takeTurn(repoDir, { batches: `B${batch.no}` });
+  if (!release) {
+    if (!entry) throw turnHeld(repoDir);
+    return { lines: [`B${batch.no} lands next: ${landingNow(repoDir)} and takes B${batch.no} when it is done. Your part is done; see: ${ctx.cmd(`show B${batch.no}`)}`], batch, next: true };
+  }
+  return inTurn(ctx, repoDir, release, entry, locked);
+}
+
+function landLocked(ctx, batch, { repoDir, auto, named, away, lockWait, turn }) {
   const release = landLock(ctx, repoDir, lockWait == null ? {} : { waitMs: lockWait });
   try {
     const recovered = recoverLanding(ctx, repoDir, batch.repo ?? null);
@@ -2623,6 +2639,90 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = 
   } finally {
     release();
   }
+}
+
+// runs a landing this process has the turn for, then lands what was asked for meanwhile; its own answer comes last
+function inTurn(ctx, repoDir, release, entry, fn) {
+  let result;
+  try {
+    result = fn();
+  } catch (e) {
+    throw withLines(e, handOver(ctx, repoDir, release, entry));
+  }
+  const others = handOver(ctx, repoDir, release, entry);
+  return others.length ? { ...result, lines: [...others, ...result.lines] } : result;
+}
+
+// an ask written while the turn is let go finds it taken or free: what still waits after the release is taken again
+function handOver(ctx, repoDir, release, entry) {
+  if (entry) endAsked([entry]);
+  const lines = [];
+  const gates = [];
+  for (let turn = release; turn; turn = askedLandings(repoDir).length ? takeTurn(repoDir, {}) : null) {
+    try {
+      while (askedLandings(repoDir).length) lines.push(...landAsked(ctx, repoDir, gates));
+    } finally {
+      turn();
+    }
+  }
+  for (const [c, repo] of gates) lines.push(...gatesAfter(c, repo));
+  return lines.length ? ['landed for others meanwhile:', ...lines] : lines;
+}
+
+function boardOfAsk(ctx, root, by) {
+  if (samePath(root, ctx.root)) return ctx;
+  const other = new Ctx({ args: parseArgs(['--by', by ?? ctx.who.by]), cwd: root, env: ctx.env, stdin: () => '', command: 'land' });
+  other.root = root;
+  return other;
+}
+
+// every batch asked for at this moment, of the board of the first ask: as one group, and one at a time what the group leaves
+function landAsked(ctx, repoDir, gates) {
+  const asked = askedLandings(repoDir);
+  const { root, by } = asked[0];
+  const mine = asked.filter((x) => x.root === root);
+  const lines = [];
+  try {
+    const c = boardOfAsk(ctx, root, by);
+    c.invalidate();
+    const autos = new Map(mine.map((x) => [x.batch, x.auto]));
+    const waiting = [...autos.keys()].map((id) => c.board().batches.get(id)).filter((x) => x?.state === 'reported');
+    const repos = new Map();
+    for (const x of waiting) repos.set(c.board().repoKey(x.repo), [...(repos.get(c.board().repoKey(x.repo)) ?? []), x]);
+    for (const list of repos.values()) {
+      let rest = [...list].sort((x, y) => reportedAt(x) - reportedAt(y));
+      const unmark = markLanding(c.root, rest.map((x) => x.id));
+      try {
+        const landed = () => rest.some((x) => c.board().batches.get(x.id).state === 'landed');
+        const g = landTogetherBatches(c, rest, { lockWait: 4 * 3600 * 1000 });
+        lines.push(...g.lines);
+        let any = landed();
+        for (const x of g.rest) {
+          const batch = c.board().batches.get(x.id);
+          if (batch.state !== 'reported') continue;
+          try {
+            const r = landBatch(c, batch, { auto: autos.get(x.id), held: true });
+            lines.push(...r.lines);
+            any ||= !!r.landed;
+          } catch (e) {
+            if (!(e instanceof Refusal)) throw e;
+            lines.push(...notLandedLines(`B${batch.no} not landed:`, e.message));
+          }
+        }
+        if (any) gates.push([c, list[0].repo ?? null]);
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        lines.push(e.message);
+      } finally {
+        unmark();
+      }
+    }
+  } catch (e) {
+    // a board that cannot be read any more keeps no other board waiting
+    lines.push(`the landing asked for on the board in ${root} was not run: ${cut(e.message.split('\n')[0], 200)}`);
+  }
+  endAsked(mine.map((x) => x.file));
+  return lines;
 }
 
 function reportedAt(x) {
@@ -2723,7 +2823,12 @@ function withLines(err, lines) {
 export function landTogether(ctx, batches, opts = {}) {
   const unmark = markLanding(ctx.root, batches.map((x) => x.id));
   try {
-    return landTogetherBatches(ctx, batches, opts);
+    const repo = batches[0]?.repo ?? null;
+    const repoDir = ctx.repoDir(repo, { quiet: true });
+    if (!repoDir || deliversPr(ctx.board(), repo) || batches.length < 2) return landTogetherBatches(ctx, batches, opts);
+    const release = takeTurn(repoDir, { batches: batches.map((x) => `B${x.no}`).join(' ') });
+    if (!release) throw turnHeld(repoDir);
+    return inTurn(ctx, repoDir, release, null, () => landTogetherBatches(ctx, batches, opts));
   } finally {
     unmark();
   }
