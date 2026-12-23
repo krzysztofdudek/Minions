@@ -104,7 +104,7 @@ export function gainTags(ctx, card, tags) {
 }
 
 // a red result is mended by somebody: the open defect an agent filed for it leaves the list of findings and enters Ready, with what a defect the tool files would carry
-export function letHeldIn(ctx, { test, card }, common) {
+function letHeldIn(ctx, { test, card }, common) {
   const b = ctx.board();
   const now = b.cards.get(card.id);
   const backer = waitsAsFinding(b, now) ? namedBacker(b, now, test.backers ?? []) : null;
