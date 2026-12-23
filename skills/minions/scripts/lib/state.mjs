@@ -1114,12 +1114,12 @@ export class Board {
     return [...new Set(moments)].filter((t) => t > from);
   }
 
-  sinceAt(req, index, at) {
+  proofFrom(req, index, at) {
     return this.proofSince(req, index, this.saidSince(req, index), at);
   }
 
   ticksMet(req, index, from) {
-    return [req.tickN?.[index], req.tickN?.all].filter((n) => n > from && !this.sinceAt(req, index, n).held);
+    return [req.tickN?.[index], req.tickN?.all].filter((n) => n > from && !this.proofFrom(req, index, n).held);
   }
 
   runsMet(req, index, from) {
@@ -1129,9 +1129,9 @@ export class Board {
     const whole = suiteProves(req) ? this.runsOfCheck(req.criteria[index].check || this.landCheckName()).filter((r) => !r.probe && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && r.expect !== 'fail' && this.onTarget(r) && (r.repo ?? null) === (req.repo ?? null)) : [];
     return namings.filter((x) => x.until > from).flatMap((x) => {
       const within = [Math.max(x.from, from), x.until];
-      const met = this.provenWithin(req, { named: x.named, probes, since: (t) => this.sinceAt(req, index, t), index }, ...within);
+      const met = this.provenWithin(req, { named: x.named, probes, since: (t) => this.proofFrom(req, index, t), index }, ...within);
       if (x.named || probes.length) return met;
-      return whole.map((r) => ({ r, t: this.spokeAt(r) })).filter(({ r, t }) => t >= within[0] && t < x.until && this.countsFrom(this.sinceAt(req, index, t))(r)).map(({ t }) => t);
+      return whole.map((r) => ({ r, t: this.spokeAt(r) })).filter(({ r, t }) => t >= within[0] && t < x.until && this.countsFrom(this.proofFrom(req, index, t))(r)).map(({ t }) => t);
     });
   }
 
@@ -1181,7 +1181,7 @@ export class Board {
     ];
     const turns = [...looks.map((x) => x.n), ...cards.flatMap((c) => (c.marks ?? []).map((m) => m.n))].filter((t) => t > from);
     return turns.filter((t) => {
-      const after = this.sinceAt(req, index, t);
+      const after = this.proofFrom(req, index, t);
       if (after.held) return false;
       return looks.some((x) => x.n <= t && x.n > Math.max(after.n, after.mended) && !(x.card && this.droppedAt(x.card, t)) && !built(x.by, t));
     });
