@@ -15,12 +15,12 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the cards filed for one outside thing, dropped ones too | `minions filed --ref <system>:<key>` |
 | where the whole of that thing stands | `minions show ref <system>:<key>` · `minions list refs` |
 | the cards, and the words the board uses | `minions list cards` · `list tags` · `list areas` · `list decisions` · `list questions` |
-| the plan in the whole order, and what changed in it since the start of today | `minions plan [--by <family or level>,…] [--tag <tag>] [--done]` (such as `--by release,area`) · `minions plan --changes` |
+| what changed on the board since the start of today | `minions today [--tag <tag>]` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
 `minions next` and `minions owner` only read too. The moves they print are the console's. `watch` is the console's, and `owner --wait` is for a script where no console runs (The commands).
 
-An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies as that section says.
+An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions today` before it answers and replies as that section says.
 
 **File with where it came from.**
 

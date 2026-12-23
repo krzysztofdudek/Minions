@@ -115,7 +115,7 @@ A reviewer, only while the owner has `review.clears` on: it clears a change list
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
 Nothing records what the owner has seen.
-What changed is counted from a moment that no agent can move, the start of today on the machine's clock (`plan --changes`, `filed --all`, the owner's words in `health`, `board --json`), and counting it records nothing.
+What changed is counted from a moment that no agent can move, the start of today on the machine's clock (`today`, `filed --all`, the owner's words in `health`), and counting it records nothing.
 
 The board as it stood then is the record's events folded up to the last event before the moment; for a board started after it, that is an empty board, and every card is new.
 What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
@@ -191,7 +191,7 @@ The reading decides nothing: the question is filed either way, and the lead or t
 A question to the lead is read in the same call, with the same state and the same six questions, once it is filed (a worker's stop) or as `ask` files it, so that the lead sees what the owner would see: one `sift` event with `task: question` on it, the line `sifted, Q<n>, read for the owner: …` to the agent that asked, and the reading in the line the watch sends the lead about the question (11.5). A question to someone outside and one the owner asks are not read.
 A matter is one question, or several the reading joins: by `same` at 0.6 or more, whatever each reads, or his on the same card and of the same kind; a matter reads the hardest reading of its questions and is counted by them.
 Whoever settles in his place a question whose matter reads as his, hard or easy to undo, writes it up for him (rule D895 of the owner): an agent's answer, a question to the owner the lead takes back, and a question to the lead with a default, which the work goes on with until it is answered. The write-up has three parts, what it was about, what was decided and what it means for him, each 1 to 3 sentences passing the check of text meant for him (6.1); without it the answer, or the question with its default, is refused (7.2). One write-up stands for its whole matter, and a matter the owner answered himself needs none.
-`owner` and `board --json` list for a period the matters decided without him: those of his matters in which an agent answered, the lead took a question back, or a question to the lead runs on its default, and none of whose questions he answered himself (7.3).
+`owner` lists for a period the matters decided without him: those of his matters in which an agent answered, the lead took a question back, or a question to the lead runs on its default, and none of whose questions he answered himself (7.3).
 
 The same call reads each part of the question as a person stopped in the street would, one who has read nothing of the project: not the board, its code, its files or any earlier question (rule D895 of the owner: nothing reaches him that a stranger could not answer).
 For the question, its context, each option with what it leads to, and the reason, it asks `clear_question`, `clear_context`, `clear_option_<n>` and `clear_reason` (`yes`, `no`): reading only the question as it is written, could that person understand this part well enough to answer.
