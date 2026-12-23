@@ -1,6 +1,5 @@
 import { offText } from './live.mjs';
 import fs from 'node:fs';
-import { unprovable } from './tree.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
 import { isPresent } from './trial.mjs';

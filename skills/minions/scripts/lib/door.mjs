@@ -192,7 +192,7 @@ export function ideaStep(b, card) {
 }
 
 // a card filed for a check red on the target goes to work at once even when the record gives it nothing to stand under
-export function redFix(b, card) {
+function redFix(b, card) {
   const src = card.from ? b.entity(card.from) : null;
   return src?.kind_ === 'run' && redOnTarget(b, src);
 }
