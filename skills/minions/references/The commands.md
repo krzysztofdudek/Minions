@@ -231,7 +231,7 @@ minions add -
 - `--from <cards and a label>`: where the card comes from: any number of cards and at most one other label (a review, batch, run, question or decision). A card of another board is written `<board>#<number>`.
 - `--related <cards>`: cards linked with no direction.
 - `--remark <address> --from <B>`: files the card for a remark on a batch's pull request; needs `--from` a batch that has a pull request, and each remark is filed once. On a board with a requirement tree the remark takes one of two cards: a defect on the criterion it shows unmet (`--kind defect --under <requirement>.<n> --test "<failing test>"`, or `--probe "<command>"` in place of the test; a remark with neither is refused), or a proposed requirement (`--kind requirement` with `--plain` and a `--c` criterion), which waits on the list of findings. A remark that is a question goes by `ask --remark`.
-- `--doc <file>|-`: the card's document, from a file or from standard input with `-`; at most 20 000 characters.
+- `--doc <file>|-`: the document of a requirement or a matter, from a file or from standard input with `-`; at most 20 000 characters. An empty one removes it at `edit`.
 - `--repo <name>`: the repository the card works in, as named with `repo add`; the default is the record's own.
 - `--ref <system>:<key>`: an outside thing the card is about, such as `jira:ABC-12`; once for each.
 - `--out <system>:<key>`: of several references, the one the card goes out under.

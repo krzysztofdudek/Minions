@@ -12,7 +12,7 @@ Ready is taken from in this order, so moving a card that is not accepted leaves 
 
 `plain` is the line for the owner; `title` and `why` are for agents.
 It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms.
-A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card.
+A requirement or a matter filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6) that can become a card with words of its own, such as a proposed requirement. A found entry or a finding that names an agreed criterion and its failing test needs none: its card holds no text and reads as that criterion.
 Without it, or with one that holds what the owner does not read (a backtick; a card or batch number, also one after the word for a card, a batch or a task in his language, such as `karcie 1482`; a label of the board such as `B12`, for a batch, a check, a decision, a question, a review, a pruning, a change or a run; a file name; a command, such as `minions report` or `git push`; a command flag; a setting name, such as `review.clears`; a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
 The refusal lists every one of them it found, each with its words.
 The owner's own cards need none.
