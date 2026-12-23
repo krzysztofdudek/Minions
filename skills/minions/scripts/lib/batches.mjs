@@ -7,7 +7,7 @@ import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
-import { runCommand, CUT_OFF, notRunOf, containerNote } from './runs.mjs';
+import { runCommand, CUT_OFF, notRunOf, notRunReason } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText, cannotLook } from './probes.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
@@ -1000,6 +1000,10 @@ function reportBatch(ctx, batch, data) {
       lines.push(namedWaitText(g));
       continue;
     }
+    if (got.run && notRunOf(got.run)) {
+      lines.push(`${g.check} not run, ${notRunWhy(got.run)} (R${got.run.no}): it says nothing of the work, and the landing runs it again`);
+      continue;
+    }
     const vs = groupVerdicts(ctx, g, got.run);
     const red = vs.filter((v) => v.verdict === 'red');
     if (red.length) {
@@ -1070,9 +1074,9 @@ function verifyLanding(ctx, batch, dir, how = {}) {
 
 // a probe that should pass did not run when its time limit stopped it twice, its dev container kept it from running, or it could not look: the work waits on it, and nothing is sent back
 const heldProbe = (r) => notRunOf(r) || cannotLook(r);
-const notRunWhy = (r) => containerNote(r) ?? (r.exit === CUT_OFF ? 'stopped at its time limit twice' : unrunText(r));
+const notRunWhy = (r) => r.exit === CUT_OFF ? 'stopped at its time limit twice' : notRunOf(r) ? notRunReason(r) : unrunText(r);
 
-// a check its time limit stopped twice, or a probe held as not run, did not run: the landing waits on it, and nothing is sent back to the worker
+// a check its time limit stopped twice or whose command could not start, or a probe held as not run, did not run: the landing waits on it, and nothing is sent back to the worker
 function heldText(v, target) {
   return `${v.held.name} not run, ${notRunWhy(v.held.run)} (R${v.held.run.no}); ${target} was not touched`;
 }
@@ -1158,7 +1162,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
     out.check ??= r;
     out.checks.push(r);
-    if (r.exit === CUT_OFF) return holdOn(lc, r);
+    if (notRunOf(r)) return holdOn(lc, r);
     if (r.exit !== 0) {
       out.red = settle([{ key: `check:${lc}`, item: { check: lc }, red: { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` } }]) ?? undefined;
       if (out.red) return out;
@@ -1180,6 +1184,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     for (const g of namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)))) {
       const got = checkGroup(ctx, g, { cwd: dir, where, ...of, repo, whole: out.checks });
       if (!got.run) continue;
+      if (notRunOf(got.run)) return holdOn(g.check, got.run);
       const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red');
       if (red.length) {
         out.red = { kind: 'tests', run: got.run, text: `${red.map(redText).join('; ')} after the merge (R${got.run.no})`, detail: red.map(redText).join('; ') };

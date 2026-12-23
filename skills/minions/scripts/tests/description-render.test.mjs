@@ -58,7 +58,9 @@ test('the release writes the description from the titles, criteria and documents
   e.older(['add', 'credit notes', '--from', '3', '--plain', 'Credit notes lack the tax.', '--c', '[see] the tax shows', '--words', 'w']);
   e.ok(['add', 'Prices are in euro', '--kind', 'requirement', '--plain', 'Prices show in euro.', '--c', '[see] a price shows euro']);
   e.ok(['add', 'Orders', '--kind', 'requirement', '--c', '[see] an order lists its lines', '--words', 'agreed']);
-  e.ok(['probe', '2', 'node -e 0', '--criterion', '1']);
+  e.ok(['set', 'checks.fast.cmd', 'node -e 0', '--words', 'the tests']);
+  e.ok(['probe', '2', '--test', 'fast', '--criterion', '1']);
+  e.ok(['run', 'fast']);
   for (const r of ['2', '6']) e.ok(['see', r, '--note', 'the product does it', '--by', 'tester']);
   e.ok(['quote', '2', `${REF}#3`]);
   e.ok(['quote', 'context', `${REF}#1,4,5`]);

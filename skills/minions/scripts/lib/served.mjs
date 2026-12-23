@@ -122,12 +122,12 @@ function found(dir, rev, names, files = null) {
   return new Set(r.out.split('\n').filter(Boolean));
 }
 
-// every test a criterion names, with the card and criterion that name it
+// every test a criterion names, with the card and criterion that name it; the result of a check itself is no test a file holds
 export function namedTestsOf(b, repo = null) {
   const out = [];
   for (const c of b.cards.values()) {
     if (!c.named || (c.repo ?? null) !== (repo ?? null) || c.mark === 'dropped') continue;
-    for (const [k, n] of Object.entries(c.named)) for (const test of n.tests ?? []) out.push({ owner: c, index: Number(k), test, check: n.check });
+    for (const [k, n] of Object.entries(c.named)) for (const test of (n.tests ?? []).filter((t) => t !== n.check)) out.push({ owner: c, index: Number(k), test, check: n.check });
   }
   return out;
 }
@@ -189,6 +189,9 @@ function namingCheck(b, owner, index) {
   if (land && b.config.check(land)?.outcomes) return land;
   return b.config.checks().find((c) => c.outcomes)?.name ?? null;
 }
+
+// the check a report names itself, in place of one of its tests
+const checkItself = (b, crit, tests) => tests.find((t) => b.config.check(t) && tests.length === 1 && (crit.check ?? t) === t) ?? null;
 
 const keysText = (pool) => pool.map((x) => criterionKey(x.owner, x.index)).join(', ');
 
@@ -307,7 +310,7 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
   const edits = editedNamed(b, dir, from, tip, batch.repo ?? null).filter((x) => !served.has(x.owner.id)).map((x) => ({ card: x.owner.id, criterion: x.index, test: x.test }));
   const naming = [];
   for (const p of placed) {
-    const check = namingCheck(b, p.owner, p.index);
+    const check = checkItself(b, p.owner.criteria[p.index], p.tests) ?? namingCheck(b, p.owner, p.index);
     if (!check) continue;
     const before = b.namedTests(p.owner, p.index);
     if (before?.every) refuse(`criterion ${criterionKey(p.owner, p.index)} is measured by check ${before.check} over every item of its scope, so no single test stands on it: leave ${p.tests.map((t) => `"${t}"`).join(', ')} out of "tests"`);

@@ -5,6 +5,13 @@
 //   { do: 'begin', dir, old, go, held, answer, from, changes, lines }   that write made, and moved to by a git that holds the lock on the
 //                                                           tip, makes the file held, and goes on once go is there; answer gets what the move said
 //   { do: 'file', dir, by, cards, go }                      so many cards filed one after another, once the file go is there
+//   { do: 'share', dir, place, branch, limit, by, deeds, meet, other }   the acts of one machine of a shared board, one after another. Before
+//                                                           it hands over its first write of each, it waits in the folder meet until
+//                                                           the machine called other is there too. It says what each act answered,
+//                                                           and how many answers were lost before and after the writes went in.
+//                                                           With trouble, before each act another one of the machine files a card that
+//                                                           waits, two of three first answers are lost, half of them after the writes
+//                                                           went in, and another command of the machine looks in the first pause
 //
 // A job with a step kills itself there and says "cut", or says "ended" when it came to its end first. The steps are: before each start
 // of git, inside it where it writes, and after it. Inside, a real git is started and killed: one that got half of the write, one that
@@ -13,10 +20,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { gitStore } from '../lib/record/adapters/store/git.mjs';
+import { gitRemote } from '../lib/record/adapters/remote/git.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
+import { sharedAct } from '../lib/record/use-cases/shared-act.mjs';
 import { realMs } from '../lib/clock.mjs';
+import { git as toolGit } from '../lib/git.mjs';
 import { sleepSync } from '../lib/util.mjs';
-import { fileCard } from './Record acts.mjs';
+import { deedOf, fileCard, redo } from './Record acts.mjs';
 
 const job = JSON.parse(process.argv[2]);
 const say = (text) => fs.writeSync(1, text);
@@ -146,6 +156,57 @@ const JOBS = {
   file() {
     while (!fs.existsSync(job.go)) sleepSync(2);
     for (let i = 1; i <= job.cards; i++) if (act(given, fileCard(`card ${i} of ${job.by}`, job.by)).tip === undefined) return false;
+    return true;
+  },
+  share() {
+    let lost = null;
+    const losses = { before: 0, after: 0 };
+    const start = (cwd, argv, options) => {
+      if (!argv.includes('push') || lost === null) return toolGit(cwd, argv, options);
+      const when = lost;
+      lost = null;
+      if (when === 'after') {
+        const r = toolGit(cwd, argv, options);
+        // somebody was first, and git sent nothing whose answer could be lost
+        if (!r.ok) return r;
+        losses.after += 1;
+      // what git leaves there once it has begun to send
+      } else {
+        fs.writeFileSync(options.env.GIT_TRACE2_EVENT, '{"event":"child_start","argv":["git","pack-objects"]}\n');
+        losses.before += 1;
+      }
+      return { ok: false, code: null, out: '', err: 'no answer', timedOut: true };
+    };
+    const remote = gitRemote(job.dir, { ...job, start: job.trouble ? start : undefined });
+    const calm = gitRemote(job.dir, job);
+    const nowhere = gitRemote(job.dir, { ...job, place: `${job.place} is not here` });
+    const shared = { ...given, redo, putAside() {} };
+    const answers = job.deeds.map((does, i) => {
+      let met = false;
+      let looked = !job.trouble;
+      if (job.trouble) {
+        const waits = sharedAct({ ...shared, remote: nowhere }, deedOf({ do: 'file', title: `card ${i} of ${job.by}` }, job.by));
+        if (!waits.waits) throw new Error(`the card does not wait: ${JSON.stringify(waits)}`);
+      }
+      const pause = (ms) => {
+        if (!looked) {
+          looked = true;
+          sharedAct({ ...shared, remote: calm }, null);
+        }
+        sleepSync(ms);
+      };
+      const handOver = (from, to) => {
+        if (!met) {
+          met = true;
+          fs.writeFileSync(path.join(job.meet, `${i} ${job.by}`), '');
+          while (!fs.existsSync(path.join(job.meet, `${i} ${job.other}`))) sleepSync(2);
+          if (job.trouble) lost = [null, 'before', 'after'][(i + (job.by < job.other ? 0 : Math.floor(i / 3))) % 3];
+        }
+        return remote.handOver(from, to);
+      };
+      return sharedAct({ ...shared, pause, remote: { ...remote, handOver } }, deedOf(does, job.by));
+    });
+    fs.writeFileSync(path.join(job.meet, `answers ${job.by}`), JSON.stringify({ answers, losses }));
     return true;
   },
 };

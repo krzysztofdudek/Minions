@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, probeScript, commitFile } from './helpers.mjs';
+import { listsResults, withEnv, commitFile } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { Holders } from '../lib/holders.mjs';
@@ -49,7 +49,8 @@ test('dispatch and land --here refuse a requirement, the moves and the engine\'s
 test('every card cut from a requirement done does not deliver it: its line counts the done ones and the ones the tool saw proved beside what it still lacks', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--words', 'agreed']);
-  e.ok(['probe', '1', probeScript(e, 'tax.test.cjs', "process.exit(require('fs').existsSync('tax.txt') ? 0 : 1)\n")]);
+  listsResults(e);
+  e.ok(['probe', '1', '--test', 'the tax']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[run] the tests pass', '--words', 'w']);
   e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] the total is right', '--words', 'w']);
   e.ok(['add', 'a dropped idea', '--from', '1', '--kind', 'idea', '--words', 'w']);
@@ -62,7 +63,7 @@ test('every card cut from a requirement done does not deliver it: its line count
   e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'agreed');
   assert.match(e.ok(['list', 'cards']), /^1 · .* · agreed: 2 cards came from it, all done · its own criteria not proven on the target: 0 of 1 met \(not met: 1\)$/m);
-  commitFile(e.dir, 'tax.txt', 'the tax\n', 'the tax');
+  commitFile(e.dir, 'results.txt', 'passed the tax\n', 'the tax');
   e.run(['gate']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
