@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { withEnv } from '../board.mjs';
 
 test('an open batch with no commit and no event for longer than stale minutes is stalled: next and health show it', withEnv({}, (e) => {

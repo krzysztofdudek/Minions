@@ -8,7 +8,7 @@ function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
 }
 
-test('the state counts from the start of today what changed, and health shows the details behind a changed protection, a default and the debt', oneLocalDay(withEnv({}, (e) => {
+test('health shows the details behind a changed protection, a default and the debt', oneLocalDay(withEnv({}, (e) => {
   e.ok(['init', 'show it', '--words', 'go']);
   commitFile(e.dir, 'tests/a.test.js', 'test(1)\ntest(2)\ntest(3)\n', 'tests');
   e.ok(['add', 'loosen', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
