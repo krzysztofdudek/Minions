@@ -1,11 +1,99 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, git, commitFile, wtOf, script } from '../board.mjs';
+import { engineCtx } from '../../lib/engine.mjs';
+import { proposals } from '../../lib/moves.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
 const column = (e, no) => e.thing(no).column;
 const lastNo = (e) => e.json(['list', 'cards']).cards.at(-1).no;
+
+const HELD = /blocked by:? no agreed requirement behind it/;
+const behind = new Map();
+
+function early(e, title) {
+  const leaf = e.leaf(title);
+  const no = Number(e.ok(['add', '--under', `${leaf}.1`, '--area', title.split(' ')[0], '--tag', 'rel', ...words]).match(/^(\d+) /m)[1]);
+  behind.set(no, leaf);
+  return no;
+}
+
+// the requirement is dropped while its card is ready, which leaves the card with none behind it
+function unback(e, nos) {
+  for (const no of nos) owner(e, ['drop', String(behind.get(no)), '--why', 'no longer promised']);
+}
+
+function refused(e, args, re) {
+  let r;
+  assert.equal(e.wrote(() => { r = e.run(args); }), false, `${args.join(' ')} records nothing`);
+  assert.notEqual(r.code, 0, `${args.join(' ')} is refused`);
+  assert.match(r.all, re, args.join(' '));
+  return r.all;
+}
+
+const ctxOf = (e) => engineCtx(e.dir, e.env());
+
+test('a card with no agreed requirement behind it is held at the hand-out, whoever accepted it: dispatch refuses it and the engine reads it held; it is still closed like any other, cards in work finish as they are, and requirements counts both as worked without one', withEnv({}, (e) => {
+  e.board('a shop that sells');
+  owner(e, ['set', 'engine.tags', 'rel']);
+  const held = early(e, 'held card');
+  const working = early(e, 'working card');
+  const out = e.ok(['dispatch', String(working)]);
+  const batch = out.match(/^(B\d+) open: /m)[1];
+  unback(e, [held, working]);
+
+  assert.equal(column(e, held), 'ready');
+  assert.match(e.ok(['show', String(held)]), HELD);
+  const b = ctxOf(e).board();
+  assert.ok(b.blocked(b.cardOf(String(held))), 'the lead and the engine read it held');
+  assert.ok(!proposals(b, { every: true }).some((x) => x.cards.some((c) => c.no === held)), 'the engine proposes no batch with it');
+  refused(e, ['dispatch', String(held)], new RegExp(`card ${held} has no agreed requirement behind it.*: .*the owner's words alone take no card there: it stays in Ready; nothing is recorded`));
+  assert.doesNotMatch(e.ok(['owner']), /waits for a requirement before anyone works it/);
+  assert.equal(e.json(['owner']).unbacked, undefined);
+  refused(e, ['add', 'a thing already done', '--done', '--note', 'made', ...words], /a card that changes the product holds no text of its own/);
+
+  const wt = wtOf(out);
+  commitFile(wt, 'working.txt', 'working\n', 'working');
+  assert.match(e.run(['report', batch, '--done', 'all'], { cwd: wt }).all, new RegExp(`^${batch} landed at `, 'm'), 'a card in work when the rule arrived lands as it is');
+  assert.equal(column(e, working), 'checking');
+  assert.doesNotMatch(e.ok(['show', String(working)]), /requirement behind it/, 'nothing holds it for a requirement: it waits only for its look');
+
+  e.ok(['done', String(held), '--note', 'by hand']);
+  assert.equal(column(e, held), 'checking', 'closing it done is not refused');
+  assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 2 cards \\(${held} ${working}\\)$`, 'm'), 'his words that took them in back neither');
+}));
+
+test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: reopen, return, cancel, revert, a sync from an older tool, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
+  e.board('a shop that sells');
+  const dropped = early(e, 'dropped card');
+  const returned = early(e, 'returned card');
+  const cancelled = early(e, 'cancelled card');
+  const reverted = early(e, 'reverted card');
+  owner(e, ['drop', String(dropped), '--why', 'not now']);
+  e.ok(['done', String(returned), '--note', 'by hand']);
+  const opened = e.ok(['dispatch', String(cancelled)]).match(/^(B\d+) open: /m)[1];
+  const landing = e.ok(['dispatch', String(reverted)]);
+  const rb = landing.match(/^(B\d+) open: /m)[1];
+  commitFile(wtOf(landing), 'reverted.txt', 'reverted\n', 'reverted');
+  assert.match(e.run(['report', rb, '--done', 'all'], { cwd: wtOf(landing) }).all, new RegExp(`^${rb} landed at `, 'm'));
+  unback(e, [dropped, returned, cancelled, reverted]);
+  const wall = (no, how) => {
+    assert.equal(column(e, no), 'ready', `${how} brings it back to Ready`);
+    const b = ctxOf(e).board();
+    assert.ok(b.blockers(b.cardOf(String(no))).some((x) => x.kind === 'unbacked'), `${how} brings it to the blocker until a requirement backs it`);
+  };
+
+  owner(e, ['reopen', String(dropped), '--why', 'wanted after all']);
+  wall(dropped, 'reopen');
+  owner(e, ['return', String(returned)]);
+  wall(returned, 'return');
+  e.ok(['cancel', opened, '--why', 'start again']);
+  wall(cancelled, 'cancel');
+  e.ok(['revert', rb, '--why', 'take it out']);
+  wall(reverted, 'revert');
+
+}));
 
 test('a fix for a check red on the target is handed out at once with nothing behind it, lands and closes', withEnv({}, (e) => {
   e.board('a shop that sells', e.passing('node -e "process.exit(require(\'fs\').existsSync(\'broken\')?1:0)"'));

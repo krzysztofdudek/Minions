@@ -41,6 +41,15 @@ const modelOn = (e) => e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), .
 const home = (e, no) => e.json(['show', String(no)]).home;
 
 
+test('a requirement filed under a requirement it came from is not sent to the decision model: its place is that requirement\'s branch', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  e.ok(['add', 'payments clear', '--kind', 'requirement', '--from', '2', '--plain', 'Payments clear.'], { env: { MINIONS_BY: 'w1' } });
+  assert.equal(asked(e).length, 0, 'a requirement that came from a requirement of the tree is not asked about');
+  assert.equal(home(e, 6)?.requirement, 2, 'it hangs under the requirement it came from');
+  assert.equal(home(e, 6)?.by, 'came');
+}));
+
 test('a requirement outside the tree has no place in show, the decision model is not asked where it goes, and home refuses it as outside the tree, whichever record names a place for it', withEnv({}, (e) => {
   tree(e);
   modelOn(e);

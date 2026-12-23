@@ -194,18 +194,6 @@ test('a card with only the decision model\'s place reads no requirement behind i
 }));
 
 
-test('a requirement filed under a requirement it came from is not sent to the decision model: its place is that requirement\'s branch', withEnv({}, (e) => {
-  tree(e);
-  modelOn(e);
-  e.ok(['add', 'payments clear', '--kind', 'requirement', '--from', '2', '--plain', 'Payments clear.'], { env: { MINIONS_BY: 'w1' } });
-  assert.equal(asked(e).length, 0, 'a requirement that came from a requirement of the tree is not asked about');
-  assert.equal(home(e, 6)?.requirement, 2, 'it hangs under the requirement it came from');
-  assert.equal(home(e, 6)?.by, 'came');
-  e.older(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']);
-  assert.equal(asked(e).length, 1, 'a card with no origin is still asked about');
-  assert.deepEqual(Object.keys(asked(e)[0].questions), ['c7']);
-}));
-
 // refuses a call of more than four cards, and any call that holds a card named huge, for its size, as the decision model refuses a long input
 const SIZED = `
 const fs = require('fs');

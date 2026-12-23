@@ -16,7 +16,8 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   e.board('g');
   const tax = e.leaf('invoices show the tax');
   const cent = under(e, tax, '--kind', 'defect', '--area', 'billing', '--probe', "node -e \"process.exit(require('fs').existsSync('fixed.txt')?0:1)\"", '--by', 'w9');
-  const old = fixed(e, e.leaf('an old promise'));
+  const old = e.matter('an old defect, fixed', ['--kind', 'defect', '--c', '[see] ok']);
+  e.ok(['done', String(old), '--note', 'fixed']);
   e.ok(['see', String(old), '--note', 'looked', '--by', 'tester']);
   const tried = under(e, tax, '--area', 'ui', '--words', 'w');
   const matter = numbered(e.ok(['add', 'look into the totals', '--result', 'record', '--by', 'w9', '--plain', PLAIN]));
