@@ -385,7 +385,7 @@ export function checkingProbesRun(ctx, repos) {
 
 // a landing made by a command: the engine, when it lands here, runs the due gates and the probes of checking cards itself
 export function gatesAfter(ctx, repo) {
-  if (engineLands(ctx, repo ?? null)) return [];
+  if (ctx.isEngine || engineLands(ctx, repo ?? null)) return [];
   const out = runDueGates(ctx, repo);
   const repoDir = leftToLand(ctx.board(), repo) ? null : ctx.repoDir(repo, { quiet: true });
   if (repoDir) out.push(...underLandLock(ctx, repoDir, () => runWaitingProbes(ctx, (c) => ctx.board().sameRepo(c.repo, repo))));
