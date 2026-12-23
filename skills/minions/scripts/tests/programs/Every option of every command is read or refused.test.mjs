@@ -150,7 +150,10 @@ const committed = (e) => {
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'the record');
   // a board of the new form is on the remote already, so this computer goes one act back for a sync to have something to bring
-  if (PRESENT) git(path.join(dir, '.minions', 'record'), 'update-ref', 'refs/heads/board', 'refs/heads/board~1');
+  if (PRESENT) {
+    e.ok(['set', 'wip', '4', '--words', 'w'], { cwd: dir });
+    git(path.join(dir, '.minions', 'record'), 'update-ref', 'refs/heads/board', 'refs/heads/board~1');
+  }
   return dir;
 };
 // two cards of one change to a requirement, of which one has landed: only then does --narrow choose something

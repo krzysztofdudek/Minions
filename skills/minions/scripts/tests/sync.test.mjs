@@ -132,16 +132,18 @@ test('a git failure the sync did not expect stops it as unsynced, says what git 
   letPush(one.m);
   one.m.ok(['sync']);
   one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
-  const lock = path.join(one.dir, '.git', 'refs', ...line.split('/')) + '.lock';
+  // a file stands where the sync makes its own: the lock of the line, or the folder of what arrives
+  const lock = PRESENT ? path.join(one.m.dir, '.minions', 'record', 'refs', 'arrived') : path.join(one.dir, '.git', 'refs', ...line.split('/')) + '.lock';
+  fs.rmSync(lock, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   fs.writeFileSync(lock, '');
   const r = one.m.run(['sync']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /sync stopped: git failed: .*lock/);
+  assert.match(r.all, PRESENT ? /sync stopped: .*arrived/ : /sync stopped: git failed: .*lock/);
   assert.doesNotMatch(r.all, /internal error/);
-  assert.match(one.m.ok(['next']), /^record unsynced since .*git failed/m);
+  assert.match(one.m.ok(['next']), PRESENT ? /^record unsynced since .*arrived/m : /^record unsynced since .*git failed/m);
   fs.rmSync(lock);
-  assert.match(one.m.ok(['sync']), /pushed to origin$/m);
+  assert.match(one.m.ok(['sync']), ALL_SENT);
   assert.doesNotMatch(one.m.ok(['next']), /unsynced/);
 }));
 

@@ -127,10 +127,12 @@ test('a shared record leaves the working copy clean after sync, and a clone made
 }));
 
 test('a first sync before anyone pushed the record says what is missing and records nothing', withEnv({ git: false }, (e) => {
-  const { one, two } = world(e, ['one', 'two'], { join: false });
+  const { one, two, origin, line } = world(e, ['one', 'two'], { join: false });
+  // a board of the new form is there from its first act on, unless somebody took its branch away
+  if (PRESENT) git(origin, 'update-ref', '-d', `refs/heads/${line}`);
   const r = two.m.run(['sync']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /origin holds no minions-record\/\w+ yet: the clone that started the board has to push it/);
+  assert.match(r.all, PRESENT ? /origin holds no minions-board\/\w+ yet: the clone that started the board has to send it/ : /origin holds no minions-record\/\w+ yet: the clone that started the board has to push it/);
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'events')));
   letPush(one.m);
   one.m.ok(['sync']);
