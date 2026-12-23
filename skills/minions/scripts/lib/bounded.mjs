@@ -1,4 +1,5 @@
 // git with a time limit that stays in the caller's session, so what it starts can still ask on the terminal
+// With --alone it is in a session of its own, where nothing can ask, and ends what it started also when its caller is gone
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { pidAlive, sleepSync } from './util.mjs';
@@ -62,11 +63,22 @@ function stopStarted() {
 }
 
 const [ms, ...args] = process.argv.slice(2);
+const alone = args[0] === '--alone';
+if (alone) args.shift();
+const caller = process.ppid;
 const child = spawn('git', args, { stdio: 'inherit' });
 const timer = setTimeout(() => {
   stopStarted();
   process.exit(TIMED_OUT);
 }, Number(ms));
+// a caller that is killed cannot say so: its child is handed to another parent, and on Windows only its number is free
+if (alone) {
+  setInterval(() => {
+    if (process.ppid === caller && pidAlive(caller)) return;
+    stopStarted();
+    process.exit(TIMED_OUT);
+  }, 100);
+}
 child.on('error', (e) => {
   process.stderr.write(e.message);
   process.exit(127);

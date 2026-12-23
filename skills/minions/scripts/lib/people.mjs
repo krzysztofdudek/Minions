@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { KeyRefusal, freshen, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
+import { KeyRefusal, bringToShow, freshen, isCutShort, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
 import { machineName, userDir } from './machine.mjs';
 import { checkEnd, checkEnded, checkKey, countingOf, digitsOf, isText, standing } from './signature/door.mjs';
 import { newestEntry } from './store.mjs';
@@ -191,8 +191,19 @@ const UNDONE = {
   'taken-out': 'somebody took it out of the list, and it stays ended',
 };
 
+// Whether the past that would let this key count is not there to be read: the key that vouched for it has ended, and no list from before that end holds that key,
+// as in a clone cut short or after the list came from another repository or folder.
+function notSeen({ endings }, people, name, entry) {
+  const by = entry?.vouched?.by;
+  const ended = by && holdersOf(people, by).find(({ person }) => person.name === name)?.entry.until;
+  if (!ended) return false;
+  const before = endings(by);
+  return before.length > 0 && !before.some((then) => holdersOf(then, by).some(({ person }) => person.name === name));
+}
+
 function show(ctx) {
   const place = placeOf(ctx);
+  const { failed, brought } = bringToShow(ctx, place);
   const list = listAt(place, tipOf(place));
   const { people, commit, undone } = list;
   const wordOf = judge(ctx, list, people);
@@ -203,15 +214,24 @@ function show(ctx) {
       return { entry, counts: why === null, why, ended: why === 'ended' ? checkEnded({ person: name, entry, people }).word : null, undone: undone.get(entry?.id) ?? null };
     }),
   }));
-  ctx.out(commit ? `the list of keys as of ${short(commit)}, on ${place.branch}${place.remote ? ` of ${place.remote}, as this computer last fetched it` : ''}` : `no list of keys yet: ${place.file} is not on ${place.branch}, so every answer stands as not signed`);
+  ctx.out(commit ? `the list of keys as of ${short(commit)}, on ${place.branch}${place.remote ? ` of ${place.remote}` : ''}` : `no list of keys yet: ${place.file} is not on ${place.branch}, so every answer stands as not signed`);
+  if (failed) ctx.out(`this is the list as this computer last fetched it: no-network: ${failed}`);
+  const cut = isCutShort(place);
+  const unshallow = `git -C "${place.top}" fetch --unshallow`;
+  if (cut && all.some(({ keys }) => keys.some(({ counts }) => counts))) ctx.out(`this clone holds only a part of the history, so it cannot tell whether a key that counts here was once ended: ${unshallow}`);
   for (const { name, keys } of all) {
     ctx.out(`${name}${keys.length ? '' : ': no key'}`);
     for (const { entry, counts, why, ended, undone: how } of keys) {
-      const said = ended ? whoEnded(entry, ended) : counts ? 'counts on this computer' : `does not count here: ${whyNot(why)}`;
+      let said = ended ? whoEnded(entry, ended) : counts ? 'counts on this computer' : `does not count here: ${whyNot(why)}`;
+      if (why === 'unknown-key' && notSeen(list, people, name, entry)) {
+        said += cut
+          ? `; this computer could not look whether it was vouched for before that key ended, for this clone holds only a part of the history: ${unshallow}, or add a new key and compare its new digits`
+          : '; this computer could not look whether it was vouched for before that key ended, for the history from before that end is not here, as after a move to another repository or folder: add a new key and compare its new digits';
+      }
       ctx.out(`  ${entry?.id ?? 'a key with no id'}  ${Array.isArray(entry?.pages) ? entry.pages.join(' ') : ''}  ${said}${how ? `; ${UNDONE[how]}` : ''}`);
     }
   }
-  return { form: 1, commit, people: all };
+  return { form: 1, commit, people: all, fetched: !failed, why: failed ? 'no-network' : null, fetched_at: brought ? new Date(brought).toISOString() : null };
 }
 
 const ACTS = { add, digits, end };
