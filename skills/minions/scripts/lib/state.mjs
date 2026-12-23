@@ -1,3 +1,5 @@
+// The board: what its acts make of it. A new part of it, in the constructor of Board below, needs its line in the list of kinds (record/domain/kinds.mjs), which
+// says how it is written down; without one no board can be written, and tests/behaviour/Board on files.test.mjs is red. Run that test with the change.
 import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumbering, numberingOf } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';

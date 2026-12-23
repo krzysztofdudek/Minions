@@ -79,11 +79,10 @@ export function compareNos(a, b) {
   return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
 }
 
-export const newNumbering = () => ({ init: null, shared: false, numberer: null, pending: null });
+export const newNumbering = () => ({ shared: false, numberer: null, pending: null });
 
 export function keepNumbering(k, e) {
   if (e.do === 'init') {
-    k.init = e;
     k.shared = e.mode === 'shared';
     k.numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
     k.pending = null;
@@ -104,7 +103,7 @@ export function keepNumbering(k, e) {
   }
 }
 
-export const numberingOf = (k) => (k.init && k.shared ? { ...k.numberer, pending: k.pending } : null);
+export const numberingOf = (k) => (k.numberer && k.shared ? { ...k.numberer, pending: k.pending } : null);
 
 export function numberingWriter(events) {
   const k = newNumbering();
