@@ -1600,9 +1600,10 @@ function editCard(ctx, card) {
   const reading = card.kind === 'requirement' ? readingAgainKeys(b) : null;
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
+  const { title } = card;
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
-  const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
+  const follow = 'title' in set ? followTitle(ctx, title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
   const said = { brings: 'what it brings the code to', red_test: 'its failing test', about: 'the items it is about' };
   ctx.out(`${card.no} edited${shown.length ? `: ${shown.map((k) => said[k] ?? k).join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
