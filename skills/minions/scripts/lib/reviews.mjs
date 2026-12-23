@@ -478,7 +478,7 @@ function leafOf(ctx, review, raw, named, at, fix) {
   const brings = leavesNamed(ctx, `${req.no}.${k}`, { where: `${at}: `, fix: () => fix });
   const why = notAgreed(b, req);
   if (why) throw new Refusal(`${at}: requirement ${req.no} ${why}, so the code breaks nothing agreed there; nothing is recorded`, fix);
-  const { redTest, seen } = shownBy(ctx, { test: raw.test, cmd: raw.probe, seen: raw.seen }, brings, { repo: review.repo ?? null, where: `${at}: `, refuse: (what) => {
+  const { redTest, seen } = shownBy(ctx, { test: raw.test, cmd: raw.cmd ?? (raw.test == null && raw.seen == null ? raw.probe : undefined), seen: raw.seen }, brings, { repo: review.repo ?? null, where: `${at}: `, refuse: (what) => {
     throw new Refusal(`${at} ${what}; nothing is recorded`, fix);
   } });
   return { brings, redTest, seen, breaks: brokenAt(b, brings) };
