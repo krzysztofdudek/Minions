@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { commitFile, git, withEnv } from '../board.mjs';
+import { CARD_TELLS } from '../../lib/record/domain/cards.mjs';
+import { CHANGE_TELLS, PRUNING } from '../../lib/record/domain/changes.mjs';
+import { commitFile, git, readSpec, withEnv } from '../board.mjs';
 import { actsIn } from '../Board on files kit.mjs';
 import { PASSES, board, report, sentBack, state, verdict } from '../Mended findings kit.mjs';
 
@@ -64,3 +66,17 @@ test('a card that ended is shown whole from the history, and one that is brought
   assert.equal(back.why, 'it is grey');
   assert.match(e.ok(['show', matter]), /The door is painted blue/);
 }));
+
+// the names a table of the section of the specification on these kinds has, by the words in bold before it
+function namedInSpec(kind) {
+  const text = readSpec();
+  const section = text.slice(text.indexOf('### 3.7 ')).split(/^#{2,3} /m)[1];
+  const part = section.split(`**${kind}**`)[1]?.split(/^\*\*/m)[0] ?? '';
+  return [...part.matchAll(/^\| `(\w+)` \|/gm)].map(([, name]) => name).sort();
+}
+
+for (const [kind, names] of [['A card and a requirement', CARD_TELLS.file], ['The line of a card that ended', CARD_TELLS.line], ['A change', CHANGE_TELLS.file], ['The line of a change that ended', CHANGE_TELLS.line], ['A pruning', PRUNING.names]]) {
+  test(`the specification names every field the record may hold under "${kind}", and no other`, () => {
+    assert.deepEqual(namedInSpec(kind), [...names].sort());
+  });
+}
