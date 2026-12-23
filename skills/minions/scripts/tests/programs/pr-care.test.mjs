@@ -119,7 +119,7 @@ test('merge.by says who merges each repository\'s pull requests: repo add and sh
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
   assert.match(e.ok(['visit', 'B1']), /^6\. Never merge it: the owner merges it\./m);
-  assert.match(e.ok(['visit', 'B1']), /^Decide within the owner's rules: .*, ask it as one question, as step 4 says, and go on with the rest of the visit\.$/m);
+  assert.match(e.ok(['visit', 'B1']), /^Decide within the owner's rules: .*, ask it as step 4 says, and go on\.$/m);
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes'], { env: { MINIONS_BY: 'w1' } });
   assert.match(e.ok(['next']), /B1 can be merged, said by w1 just now: https:\/\/forge\.example\/pull\/1; the owner merges it/, 'next says who said it and when');
   e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);

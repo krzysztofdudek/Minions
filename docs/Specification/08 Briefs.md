@@ -281,7 +281,7 @@ It is refused for a batch that does not wait for its pull request.
 # Visit brief · the pull request of batch B3
 You look after the pull request of batch B3 on the board "<goal, cut to 120 characters>" once: look, act, record what you saw, and stop. Work only in <worktree>, on branch <branch>. A visit is no attempt and nobody waits on you: what you leave undone, the next visit takes.
 Nobody reads this chat: a question goes into what you hand in.
-Decide within the owner's rules: the ones below and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, ask it as one question, as step 4 says, and go on with the rest of the visit.
+Decide within the owner's rules: the ones below and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, ask it as step 4 says, and go on.
 
 ## Boundaries
 ## The pull request
