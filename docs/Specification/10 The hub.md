@@ -69,6 +69,7 @@ It reads an entry once, at the hub's start or when it comes, and adds it to the 
 A look at a record that did not change reads nothing.
 Only a board with a lead thread is held whole; of another board the reader holds its entries, and builds the board once a day to clear its logs.
 The reader also finds the boards, so what has to be waited for in place, such as git or a slow disk, is waited for there: the hub answers while the reader works or waits, and at its start it needs no part of a record before its first answer.
+A look of the reader that has not come back within a minute is told in the hub's output and by `hub --status` (`its look at the boards that began at <time> has not come back: until it does, no event of a watch is sent to a lead, and no engine starts or stops for what came since`; `lookSince` in `hub.json` and in `--json`), and the output says when it came back.
 
 **One driver per board.**
 An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub`, `url`, `parent`, `machine`, `started`).

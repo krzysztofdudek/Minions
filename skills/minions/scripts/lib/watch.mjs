@@ -202,6 +202,7 @@ function cmdEvents(ctx) {
 
 const THREAD_FILE = 'lead-thread.json';
 export const SENT_FILE = 'lead-thread-sent.json';
+export const letterOnWay = (root) => readJson(localDir(root, SENT_FILE), {}).onWay ?? null;
 const LOOK_FILE = 'lead-look.json';
 
 export const leadThreadOf = (root) => readJson(localDir(root, THREAD_FILE), null)?.thread ?? null;

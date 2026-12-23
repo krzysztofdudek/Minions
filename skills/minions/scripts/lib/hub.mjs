@@ -658,6 +658,8 @@ function enginesEnd(started) {
   }
 }
 
+const lateText = (look, since) => `${look} that began at ${since} has not come back: until it does, no event of a watch is sent to a lead, and no engine starts or stops for what came since`;
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
@@ -681,11 +683,12 @@ export async function cmdHub(ctx) {
     ctx.out(running.url);
     if (running.door) ctx.out(`door for other machines: ${running.door}${hubKey(env).key ? '' : ' · no key is set, so it refuses every request'}`);
     ctx.out(`holds ${plural(roots.length, 'board')}, drives ${machine.driven} · patterns in ${settingsFile(env)}`);
+    if (running.lookSince) ctx.out(lateText('its look at the boards', running.lookSince));
     ctx.out(machine.line);
     if (machine.seats.cap != null) ctx.out(machine.seats.text);
     for (const b of boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
     for (const x of machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
-    return { url: running.url, door: running.door ?? null, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine, stands: boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
+    return { url: running.url, door: running.door ?? null, pid: running.pid, port: running.port, started: running.started, ...(running.lookSince ? { lookSince: running.lookSince } : {}), boards: roots.length, machine, stands: boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
   }
   if (a.bool('stop')) {
     if (silent) throw silentRefusal(ctx, silent, file);
@@ -759,7 +762,8 @@ export async function cmdHub(ctx) {
   }
   const restarted = env.MINIONS_HUB_RESTART === String(process.ppid);
   fs.mkdirSync(userDir(env), { recursive: true });
-  writeJson(file, { pid: process.pid, port, url, ...(doorUrl ? { door: doorUrl } : {}), started: nowIso(), id, hub: true, ...(restarted ? { starter: process.ppid } : {}) });
+  const record = { pid: process.pid, port, url, ...(doorUrl ? { door: doorUrl } : {}), started: nowIso(), id, hub: true, ...(restarted ? { starter: process.ppid } : {}) };
+  writeJson(file, record);
   process.stdout.write(`${url}\n`);
   if (doorUrl) process.stdout.write(`door for other machines: ${doorUrl}${hubKey(env).key ? '' : ` · no key is set, so it refuses every request until ${ctx.m} hub key --new`}\n`);
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
@@ -767,7 +771,14 @@ export async function cmdHub(ctx) {
   const ownCommon = commonDir(CODE_DIR);
   const commonOf = (d) => (d === CODE_DIR ? ownCommon : reader.commonOf(d));
   driver.begin(url);
-  reader = new ReaderBeside({ env, say: (root, l) => say(root ? `${path.basename(root)}: ${l}` : l), told: () => hub.see() });
+  const late = (began, took) => {
+    const since = began == null ? null : nowIso(new Date(began));
+    say(since ? lateText('the look at the boards', since) : `the look at the boards came back after ${Math.round(took / 1000)} s: events go to the leads again`);
+    if (readJson(file, null)?.pid === process.pid) writeJson(file, { ...record, ...(since ? { lookSince: since } : {}) });
+  };
+  // SUITE_LATE_LOOK is the tests' own: in milliseconds, how long a look may take before it is told
+  const lateMs = Number(env.SUITE_LATE_LOOK) || undefined;
+  reader = new ReaderBeside({ env, late, lateMs, say: (root, l) => say(root ? `${path.basename(root)}: ${l}` : l), told: () => hub.see() });
   const sweep = () => reader.look({ sweep: true });
   sweep();
   const sweeps = setInterval(sweep, SWEEP_EVERY);

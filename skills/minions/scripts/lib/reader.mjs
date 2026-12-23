@@ -7,6 +7,10 @@ import { drivenElsewhere } from './engine.mjs';
 import { keySpec } from './config.mjs';
 import { sweepLogs, sweepDue } from './logs.mjs';
 import { spawnLock, releaseSpawnLock } from './spawns.mjs';
+import { realMs } from './clock.mjs';
+
+// a look longer than this is told: until it comes back no lead hears of anything
+const LATE_MS = 60000;
 
 function ownWriter(root) {
   try {
@@ -103,12 +107,15 @@ export function makeReader({ env = process.env } = {}) {
 // The hub's reader in a thread beside it, so the hub answers while a record is read and while git, a lock or a disk is waited for: what waits in place, waits
 // there. It finds the boards too, since git names their folders. It is asked for one look at a time: what comes while it works waits for the next.
 export class ReaderBeside {
-  constructor({ env = process.env, say = () => {}, told = () => {} } = {}) {
+  constructor({ env = process.env, say = () => {}, told = () => {}, late = () => {}, lateMs = LATE_MS } = {}) {
     this.env = env;
     this.say = say;
     this.told = told;
+    this.late = late;
+    this.lateMs = lateMs;
+    this.began = null;
+    this.lateSince = null;
     this.boards = new Map();
-    this.sending = new Int32Array(new SharedArrayBuffer(4));
     this.busy = false;
     this.sweeps = false;
     this.closed = false;
@@ -117,15 +124,12 @@ export class ReaderBeside {
   }
 
   open() {
-    const w = new Worker(new URL('./reader-thread.mjs', import.meta.url), { workerData: { env: { ...this.env }, sending: this.sending, spawnLock } });
+    const w = new Worker(new URL('./reader-thread.mjs', import.meta.url), { workerData: { env: { ...this.env }, spawnLock } });
     const thread = w.threadId;
-    this.gone = new Promise((resolve) => {
-      w.on('exit', () => {
-        releaseSpawnLock(thread);
-        if (this.worker === w) this.worker = null;
-        this.busy = false;
-        resolve();
-      });
+    w.on('exit', () => {
+      releaseSpawnLock(thread);
+      if (this.worker === w) this.worker = null;
+      this.back();
     });
     w.on('message', (m) => {
       if (m.said != null) this.say(m.root, m.said);
@@ -133,7 +137,7 @@ export class ReaderBeside {
         this.boards = new Map(m.boards);
         if (!this.closed) this.told();
       }
-      if (m.looked) this.busy = false;
+      if (m.looked) this.back();
     });
     w.on('error', (e) => this.say(null, `the thread that reads the boards ended: ${e.message}`));
     return w;
@@ -151,24 +155,31 @@ export class ReaderBeside {
     return this.boards.get(root)?.common ?? null;
   }
 
+  back() {
+    this.busy = false;
+    if (this.lateSince == null || this.closed) return;
+    this.lateSince = null;
+    this.late(null, realMs() - this.began);
+  }
+
   look({ sweep = false } = {}) {
     this.sweeps ||= sweep;
+    if (this.busy && !this.closed && this.lateSince == null && realMs() - this.began >= this.lateMs) {
+      this.lateSince = this.began;
+      this.late(this.began);
+    }
     if (this.busy || this.closed) return;
     this.busy = true;
+    this.began = realMs();
     this.worker ??= this.open();
     this.worker.postMessage({ sweep: this.sweeps });
     this.sweeps = false;
   }
 
-  // A message on its way to a lead is waited for, or the next hub would send it again; anything else is only a reading, and ends at once.
+  // Everything it does is a reading or is written down before it is done, a message to a lead included, so it ends at once; but a thread that waits for a
+  // program ends only with it
   async close(patience) {
     this.closed = true;
-    if (!this.worker) return;
-    if (Atomics.load(this.sending, 0)) {
-      this.worker.postMessage({ end: true });
-      await Promise.race([this.gone, patience]);
-    }
-    // a thread that waits for a program ends only with it
     await Promise.race([this.worker?.terminate(), patience]);
   }
 }
