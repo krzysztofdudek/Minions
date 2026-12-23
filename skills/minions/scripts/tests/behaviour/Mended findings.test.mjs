@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile, git } from '../board.mjs';
+import { withEnv, commitFile, git, wtOf } from '../board.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { landTogether } from '../../lib/batches.mjs';
@@ -73,5 +73,21 @@ for (const [by, how, comes, says] of ROWS) {
     assert.equal(state(x), comes === 'back' ? 'back' : 'reported');
     assert.equal(main(e), before);
     assert.equal(git(x.wt, 'rev-parse', 'HEAD'), branch, 'its checkout is back on its own work');
+  }));
+}
+
+for (const [how, says, after] of [[FAILS, /the named tests of \[run\] \d of card \d+ fail: "the page is safe" after the merge/, 'back'], [CUT, /suite not run, stopped at its time limit twice \(R\d+\); main was not touched/, 'reported'], [PASSES, /^B1 landed at /m, 'landed']]) {
+  test(`the landing of a fix runs the failing test its defect card names, on the merge: ${{ back: 'red sends it back', reported: 'cut off it waits', landed: 'green it lands' }[after]}`, withEnv({}, (e) => {
+    board(e);
+    const leaf = e.leaf('pages are safe', '[run:suite] nobody sees another one\'s page');
+    const card = Number(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the page is safe', '--words', 'mend it']).match(/^(\d+) /m)[1]);
+    const wt = wtOf(e.ok(['dispatch', String(card)]));
+    commitFile(wt, 'page.txt', 'closed\n', 'close the page');
+    assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 reported: ready to land/m);
+    commitFile(e.dir, 'main.txt', `${how}\n`, 'main changes the page');
+    const before = main(e);
+    assert.match(e.run(['land', 'B1']).all, says);
+    assert.equal(e.thing('B1').state, after);
+    assert.equal(main(e) === before, after !== 'landed');
   }));
 }

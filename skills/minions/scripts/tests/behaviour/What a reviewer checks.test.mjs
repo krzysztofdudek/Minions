@@ -33,6 +33,6 @@ test('the reviewer\'s brief holds the cards in scope with their criteria and pro
 
   assert.match(brief, /^1\. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy\./m);
   assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it\. This batch holds a critical card: /m);
-  assert.match(brief, /^ {3}Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect, another code when it cannot look\. .* A verdict whose blocking finding it does not show is refused\.$/m);
+  assert.match(brief, /^ {3}Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look\. .* A blocking finding not shown so refuses the verdict\.$/m);
   assert.doesNotMatch(brief, /stands? guard|on guard|standing/);
 }));

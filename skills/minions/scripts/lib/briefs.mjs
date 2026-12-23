@@ -813,7 +813,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
-  const showing = `   Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect, another code when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A verdict whose blocking finding it does not show is refused.`;
+  const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.`;
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);

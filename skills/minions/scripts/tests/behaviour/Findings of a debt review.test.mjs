@@ -63,5 +63,5 @@ test('a blocking finding of a debt review that nothing shows is an ordinary find
 test('the brief of a debt review asks for a result or a command that fails now, and says where a confirmed blocker waits', withEnv({}, (e) => {
   const { brief } = judged(e, {});
   assert.match(brief, /^4\. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it\. A confirmed blocking finding waits on the list the owner reads and holds the release\.$/m);
-  assert.match(brief, /^ {3}Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect/m);
+  assert.match(brief, /^ {3}Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect/m);
 }));
