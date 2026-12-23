@@ -14,7 +14,7 @@ import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -3030,8 +3030,8 @@ function targetMoved(b, e) {
 }
 
 // a text the product went on doing went out of it with the landing that brought it
-function undoes(b, card, landedN) {
-  for (const req of b.requirementsOf(card)) if (landedN < (req.didN ?? 0)) req.did = null;
+function undoes(reqs, landedN) {
+  for (const req of reqs) if (landedN < (req.didN ?? 0)) req.did = null;
 }
 
 // a text not proven came into the product only with a card or a change of its requirement; asked first, since most edits of one meet neither
@@ -4502,8 +4502,9 @@ const HANDLERS = {
     const move = { n: e.n, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, repo: batch.repo ?? null };
     // a card left out of the landing may have commits in it all the same
     for (const c of b.cardsOf(batch.cards)) {
-      takeProofBack(b, c, e, { move });
-      undoes(b, c, batch.landed?.n ?? 0);
+      const { list, reqs } = broughtIn(b, batch, c);
+      takeProofBack(b, c, e, { move, brought: list });
+      undoes(reqs, batch.landed?.n ?? 0);
     }
     for (const c of b.cardsOf(batch.active)) {
       c.resetN = e.n;

@@ -121,6 +121,12 @@ function placesOf(b, pick, roll) {
   };
 }
 
+// a board that tells which commit holds another by its record, as git does for a command
+function told(b) {
+  b.oracle = (_, commit, by) => heldByRecord(b, commit, by);
+  return b;
+}
+
 // plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing
 export function play(e, roll, moves) {
   const act = (...args) => e.run(args);
@@ -139,7 +145,7 @@ export function play(e, roll, moves) {
     const { code } = acts[name](new Proxy(on, { get: (_, k) => (used.push(on[k] ?? 'none'), on[k] ?? 'none') }));
     if (code !== 0) continue;
     order.push([name, ...used].join(' '));
-    if (name === 'version') twice.push(...leafEntries(asking(e), { version: '9.0.0' }).map((x) => `${x.group} ${x.leaf.no} right after ${order.length} acts`));
+    if (name === 'version') twice.push(...leafEntries(told(asking(e)), { version: '9.0.0' }).map((x) => `${x.group} ${x.leaf.no} right after ${order.length} acts`));
   }
   return { order, twice, events: readEvents(e.dir) };
 }
@@ -151,7 +157,7 @@ export function stale(events) {
   const out = new Set();
   events.forEach((e, i) => {
     b.apply(e);
-    b.oracle = (_, commit, by) => heldByRecord(b, commit, by);
+    told(b);
     b.settled(() => {
       for (const r of b.proofs.requirements) {
         const kept = r.held?.at(-1)?.did ?? null;

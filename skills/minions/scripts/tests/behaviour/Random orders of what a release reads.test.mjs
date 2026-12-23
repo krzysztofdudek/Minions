@@ -4,7 +4,9 @@ import { withEnv } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play, stale, doubled } from '../Random orders of the board kit.mjs';
 
-const SEEDS = [1, 2, 3, 4];
+// picked for the faults they show when one is planted: a change that comes in, a card or a requirement that moves or is put away, and a cut that a result, a landing,
+// a return or a tag ends
+const SEEDS = [3, 9, 19, 139, 365, 372];
 const MOVES = 30;
 
 for (const seed of SEEDS) {

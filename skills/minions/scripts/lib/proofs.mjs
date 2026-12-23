@@ -109,7 +109,7 @@ const madeAt = (move, r) => !!move && !!r.commit && (r.commit === move.commit ||
 
 // the check that lands the card which brings a criterion's text into force runs before the write that brings it in, at the very commit that landed
 function counts(b, slot, r, { named = false, since = slot.n } = {}) {
-  if (r.n <= slot.runs || waitsFor(b, slot)) return false;
+  if (r.n <= slot.runs) return false;
   if (r.n <= since && !(named && madeAt(slot.born, r))) return false;
   return !slot.move || holds(b, slot.move, r);
 }
@@ -299,6 +299,7 @@ function landed(b, e) {
   if (!batch) return;
   if (e.commit) b.proofs.tips.set(b.repoKey(batch.repo), e.commit);
   for (const id of batch.active) mend(b, id, landingOf(b, batch.id, e.n));
+  batch.brought = new Map(b.cardsOf(batch.cards).map((card) => [card.id, { names: namesOf(card), list: broughtBy(b, card).map(({ req, c }) => ({ req: req.id, c })) }]));
   takeTried(b, batch.id);
 }
 
@@ -349,9 +350,21 @@ function waitOn(b, slot, id) {
   if (!list.includes(slot)) b.proofs.waiting.set(id, [...list, slot]);
 }
 
+const namesOf = (card) => (card.brings ? card.brings.flatMap((x) => x.points.map((p) => `${x.ref}.${p.n}`)) : card.from_cards).join(' ');
+
+// The criteria a landing brought the code to with a card. A card the owner returned can name another one by now, which this landing brought nothing of; one that
+// names the same brought its words as they read now too.
+export function broughtIn(b, batch, card) {
+  const then = batch.brought?.get(card.id);
+  if (!then) return { list: broughtBy(b, card), reqs: b.requirementsOf(card) };
+  const list = then.list.flatMap(({ req, c }) => carriers(b, b.cards.get(req), c).map((r) => ({ req: r, c })));
+  if (then.names === namesOf(card)) return { list: [...list, ...broughtBy(b, card)], reqs: [...list.map((x) => x.req), ...b.requirementsOf(card)] };
+  return { list, reqs: list.map((x) => x.req) };
+}
+
 // Work of a card is taken back: it clears what proved the criteria the card brought the code to, also those of a change not in force yet
-export function takeProofBack(b, card, e, { returned = false, move = null } = {}) {
-  for (const { req, c } of broughtBy(b, card)) {
+export function takeProofBack(b, card, e, { returned = false, move = null, brought = broughtBy(b, card) } = {}) {
+  for (const { req, c } of brought) {
     const slot = slotOf(b, req, c);
     clear(b, slot, e.n);
     moveTo(b, slot, move);
@@ -501,7 +514,7 @@ export function provenAhead(b, ch, { req, part, c }) {
   // what took work back from the criterion holds for the tests named on it before the change is in force too
   const slot = slotOf(b, req, c);
   const { green } = valuesOf(b, req, x.named);
-  return !!green && counts(b, slot, green.run, { since: x.named.n });
+  return !!green && !waitsFor(b, slot) && counts(b, slot, green.run, { since: x.named.n });
 }
 
 const actOf = (b, e) => ({ n: e.n, at: e.at, do: e.do, by: e.by, ...Object.fromEntries(['card', 'cards', 'batch', 'run', 'review', 'change'].filter((k) => e[k] != null).map((k) => [k, e[k]])), ...(e.do === 'run' ? { run: e.id } : {}) });
@@ -703,6 +716,8 @@ function touch(b, card, named = false) {
     return;
   }
   gather(b, card);
+  // a criterion can wait for a returned card that names another one by now
+  for (const slot of b.proofs.waiting.get(card.id) ?? []) touched.add(slot.req);
   for (const id of card.from_cards) {
     const req = b.cards.get(id);
     if (req?.kind !== 'requirement') continue;
