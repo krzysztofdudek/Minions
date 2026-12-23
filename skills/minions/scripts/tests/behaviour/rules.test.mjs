@@ -26,7 +26,7 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   e.ok(['edit', '1', '--class', 'critical']);
   assert.equal(e.json(['show', '1']).class, 'critical');
   e.ok(['edit', '1', '--replace-c', '[see] it reads well', '--words', 'only the reading matters']);
-  assert.ok(e.json(['owner']).words.some((w) => w.words === 'only the reading matters'));
+  assert.ok(e.owner().words.some((w) => w.words === 'only the reading matters'));
   e.ok(['add', '--plain', 'The owner would lose time.', '--result', 'record', 'an idea of an agent']);
   e.ok(['edit', '2', '--kind', 'defect', '--c', '[see] x']);
   e.ok(['drop', '2', '--why', 'not needed']);
@@ -215,10 +215,10 @@ test('an act of the owner needs words with a letter or a digit; the board lists 
   assert.equal(r.code, 1);
   assert.match(r.err, /--words holds no letter or digit/);
   e.matter('a card', ['--words', '1']);
-  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
+  assert.ok(e.owner().words.some((w) => w.words === '1'));
   assert.equal(e.run(['seen', '--words', 'seen it']).code, 2);
-  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
-  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
+  assert.ok(e.owner().words.some((w) => w.words === '1'));
+  assert.ok(e.owner().words.some((w) => w.words === '1'));
   e.clock.shift(86400000);
-  assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'), 'a new day starts the list again');
+  assert.ok(!e.owner().words.some((w) => w.words === '1'), 'a new day starts the list again');
 }));

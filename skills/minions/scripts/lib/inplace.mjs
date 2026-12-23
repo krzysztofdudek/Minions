@@ -38,7 +38,6 @@ export function actInPlace(b, act) {
     case 'park': return act.tag ? b.series.get(act.tag)?.state === 'parked' : cards.every((c) => c.mark === 'deferred');
     case 'unpark': return act.tag ? b.series.get(act.tag)?.state !== 'parked' : cards.every((c) => !c.mark || c.mark === 'open');
     case 'done': return cards.every((c) => !!c.done || !!c.landed);
-    case 'engine': return !!b.engine?.on;
     case 'overturn': return !b.decisionInForce(b.decisions.get(act.rule));
     case 'fine': return b.fine?.has?.(act.ref) ?? false;
     case 'retire': return (act.probes ?? []).every((id) => !!b.probes.get(id)?.retired);

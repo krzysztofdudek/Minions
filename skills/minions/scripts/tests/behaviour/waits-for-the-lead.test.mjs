@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, commitFile, git, makeRepo, wtOf, codeOf } from '../board.mjs';
 
 const ask = (e, flags) => e.ok(['ask', 'What now?', '--context', 'Only you can say.', '--option', 'this => it is so', '--option', 'that => it is otherwise', '--recommend', '1', '--because', 'it is small', ...flags]);
-const listed = (e) => e.json(['owner']).waiting;
+const listed = (e) => e.owner().waiting;
 const moves = (e) => e.json(['next']).moves.map((m) => `${m.text} → ${m.cmd}`);
 
 const KINDS = {

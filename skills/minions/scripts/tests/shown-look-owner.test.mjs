@@ -19,7 +19,7 @@ test("a review that gives a shown result its look puts its card on the owner's l
   const owner = e.ok(['owner']);
   assert.match(owner, /^waiting on you$/m);
   assert.match(owner, /^1\. 1 {3}→ .*\n {3}A finished result waits for you to look at it: A first look at the new screen\.\n {3}To look at it: http:\/\/example\.test\/proto\n/m);
-  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'look').map((w) => [w.card, w.branch]), [[1, null]]);
+  assert.deepEqual(e.owner().waiting.filter((w) => w.kind === 'look').map((w) => [w.card, w.branch]), [[1, null]]);
   e.ok(['see', '1', '--note', 'it reads well', '--words', 'I looked at it']);
   assert.doesNotMatch(e.ok(['owner']), /A finished result waits/);
 }));

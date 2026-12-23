@@ -18,9 +18,9 @@ function finish(e, card) {
   e.ok(['see', card, '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
 }
 
-const waiting = (e) => e.json(['owner']).waiting.map((w) => `${w.kind}:${w.item}`);
-const later = (e) => e.json(['owner']).later.map((x) => [x.kind, x.label, x.until, x.text]);
-const writeUp = (e) => e.json(['owner']).to_write_up.map((x) => x.line).join('\n');
+const waiting = (e) => e.owner().waiting.map((w) => `${w.kind}:${w.item}`);
+const later = (e) => e.owner().later.map((x) => [x.kind, x.label, x.until, x.text]);
+const writeUp = (e) => e.owner().to_write_up.map((x) => x.line).join('\n');
 
 test("a tag's own criterion of the owner comes up for nobody while a card of it is neither done nor dropped, and gate still counts it", withEnv({ git: false }, (e) => {
   e.board('g');
@@ -142,12 +142,12 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   assert.deepEqual(waiting(e), ['merge:B1']);
   e.ok(['pr', 'B1', '--seen', '--gates', 'red', '--mergeable', 'no']);
   e.ok(['later', 'B1', '--words', 'not now']);
-  assert.match(e.json(['owner']).later[0].title, /^Pull request #1 waits to be merged \(B1\)$/);
+  assert.match(e.owner().later[0].title, /^Pull request #1 waits to be merged \(B1\)$/);
   e.ok(['later', 'B1', '--back', '--words', 'now']);
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes']);
   assert.match(e.ok(['later', 'B1', '--until', FUTURE, '--words', 'after the demo']), /^B1 put off until 2999-01-01: /m);
   assert.deepEqual(waiting(e), []);
-  assert.deepEqual(e.json(['owner']).merges.count, 0);
+  assert.deepEqual(e.owner().merges.count, 0);
   assert.deepEqual(later(e), [['merge', 'B1', { day: FUTURE }, 'until 2999-01-01']]);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   assert.match(e.ok(['owner']), /^- B1 .*later B1 --back --words "…" \(he says B1: now\)$/m);
@@ -156,7 +156,7 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
 }));
 
 // his words behind each such act, as the list of what he said holds them
-const acts = (e, what) => e.json(['owner']).words.filter((w) => w.what.includes(what)).map((w) => w.words);
+const acts = (e, what) => e.owner().words.filter((w) => w.what.includes(what)).map((w) => w.words);
 const putOff = (e) => e.state().later.map((x) => [x.label, x.text, x.words]);
 
 test('what he put off is listed to him, and he can bring any of it back at once', withEnv({ git: false }, async (e) => {
@@ -184,7 +184,7 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   assert.deepEqual(putOff(e), []);
   assert.doesNotMatch(e.ok(['owner']), /put off by you/);
   assert.deepEqual(acts(e, 'item brought back').sort(), ['Bring back', 'now after all']);
-  assert.match(JSON.stringify(e.json(['owner']).words), /item put off.*item brought back|items brought back|item brought back/);
+  assert.match(JSON.stringify(e.owner().words), /item put off.*item brought back|items brought back|item brought back/);
 
   e.ok(['later', 'Q2', '--back', '--words', 'show me']);
   assert.deepEqual(waiting(e), ['question:Q1', 'question:Q2', 'task:1']);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, parts, inlineScript, wtOf } from '../board.mjs';
+import { withEnv, script, commitFile, codeOf, parts, inlineScript, skillPart, wtOf } from '../board.mjs';
 import { plainProblem, readsEnglish } from '../../lib/plain.mjs';
 
 const PLAIN = 'Twoje zdjęcia znikają po powrocie do listy, więc ich szukasz od nowa.';
@@ -134,19 +134,36 @@ test("the worker and reviewer briefs say how to write the plain line and quote t
   assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
 }));
 
+test('how a question to the owner is written, for a person who has read nothing, stands in the skill of the session that leads and in the brief of a debt reviewer', withEnv({}, (e) => {
+  const ask = skillPart('The commands').split('\n#### `ask`\n')[1].split('\n#### ')[0];
+  assert.match(ask, /Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command\./);
+  setup(e);
+  const x = e.card('x', '[see] y', ['--area', 'a', '--words', HIS]);
+  const wt = wtOf(e.ok(['dispatch', String(x)]));
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', '--debt']);
+  const brief = e.ok(['brief', 'V1']);
+  assert.match(brief, /^# Reviewer brief · review V1 of everything landed since /m);
+  assert.match(brief, /A drift entry may reach the owner as a question: write each of its parts the same way\. Write to him as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name\./);
+}));
+
 test("an idea waiting for the owner carries its plain line to the owner's list and the board", withEnv({ git: false }, (e) => {
   e.board('g', ['--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--result', 'record', '--why', 'cache', '--plain', PLAIN]);
-  assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  assert.deepEqual(e.owner().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   assert.deepEqual(e.state().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 
-test("an idea on For you carries the reason its agent gave, from the owner list to the state", () => {
-  const root = path.join(import.meta.dirname, '..', '..');
-  const views = fs.readFileSync(path.join(root, 'lib', 'views.mjs'), 'utf8');
-  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
-});
+test("an idea on For you carries the reason its agent gave, from the owner list to the state", withEnv({ git: false }, (e) => {
+  e.board('g', ['--words', 'go ahead with this board']);
+  e.ok(['add', 'photos vanish', '--kind', 'idea', '--result', 'record', '--why', 'the list forgets them', '--plain', PLAIN]);
+  for (const { waiting } of [e.owner(), e.state()]) {
+    const idea = waiting.find((w) => w.kind === 'idea');
+    assert.equal(idea.why, 'the list forgets them');
+    assert.deepEqual(idea.say.map((x) => x.said), ['1: accept', '1: put away', '1: drop']);
+  }
+}));
 
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {
   assert.equal(plainProblem('Every photo(s) and file(ies) you add is lost when the page reloads.'), null);

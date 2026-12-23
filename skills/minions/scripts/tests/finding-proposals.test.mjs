@@ -27,7 +27,7 @@ function landedUnderRequirement(e) {
 }
 
 const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', done: ['[see] every line is counted'], ...more });
-const asked = (e) => e.json(['owner']);
+const asked = (e) => e.owner();
 const waitingNos = (o) => o.waiting.flatMap((x) => x.cards ?? []);
 const leadNos = (o) => o.to_write_up.flatMap((x) => x.cards ?? []);
 

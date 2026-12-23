@@ -4,7 +4,7 @@ import { withEnv } from '../board.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
 
-const listed = (e) => e.json(['owner']).waiting;
+const listed = (e) => e.owner().waiting;
 const names = (e) => listed(e).map((it) => `${it.kind} ${it.name}`).sort();
 const headline = (e) => e.ok(['next']).match(/^on the owner: .*$/m)?.[0] ?? '';
 const filedNo = (out) => Number(out.match(/^(\d+) /m)[1]);
