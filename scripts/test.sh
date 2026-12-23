@@ -90,18 +90,21 @@ stop() {
 }
 trap stop HUP INT TERM
 # programs that go first on the tests' PATH. docker: runs side by side share the Docker of the dev container, and what a run makes there carries its number, so another run does not count it as its own.
-# git, with MINIONS_GIT_CALLS naming a file: it writes a line there for each git call, so a CI job can count the git calls of its tests; it holds the file's path itself, because some tests drop the MINIONS_ names
+# With MINIONS_CALLS naming a folder, each start of git, docker and Node writes a line there, and each test file its processor time, so a CI job can hold what
+# its tests cost (scripts/Test costs.mjs). git and docker get the folder written into them, because some tests drop the MINIONS_ names
 wrappers="$suite/wrappers"
-[ -z "${MINIONS_GIT_CALLS:-}" ] || : > "$MINIONS_GIT_CALLS"
+[ -z "${MINIONS_CALLS:-}" ] || { mkdir -p "$MINIONS_CALLS" && rm -f "$MINIONS_CALLS/git" "$MINIONS_CALLS/docker" "$MINIONS_CALLS/node" "$MINIONS_CALLS/processor"; } || { echo "cannot make the folder $MINIONS_CALLS" >&2; exit 1; }
 in_container --workspace-folder . sh -c 'mkdir -p "$1" || exit 1
-printf "%s\n" "#!/bin/sh" "case \"\${1:-}\" in run|create|build) what=\$1; shift; exec /usr/bin/docker \"\$what\" --label suite-run=$2 \"\$@\" ;; esac" "exec /usr/bin/docker \"\$@\"" > "$1/docker"
+count=:
+[ -z "$3" ] || count="echo \"\${SUITE_FILE:-}\" >> \"$3/docker\""
+printf "%s\n" "#!/bin/sh" "$count" "case \"\${1:-}\" in run|create|build) what=\$1; shift; exec /usr/bin/docker \"\$what\" --label suite-run=$2 \"\$@\" ;; esac" "exec /usr/bin/docker \"\$@\"" > "$1/docker"
 chmod +x "$1/docker"
 if [ -n "$3" ]; then
-  printf "%s\n" "#!/bin/sh" "echo start >> \"$3\"" "exec /usr/bin/git \"\$@\"" > "$1/git"
+  printf "%s\n" "#!/bin/sh" "echo \"\${SUITE_FILE:-}\" >> \"$3/git\"" "exec /usr/bin/git \"\$@\"" > "$1/git"
   chmod +x "$1/git"
-fi' sh "$wrappers" "$run" "${MINIONS_GIT_CALLS:-}" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
+fi' sh "$wrappers" "$run" "${MINIONS_CALLS:-}" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
 if [ -n "$program" ]; then set -- node "$program" "$@"; else set -- node --test "$@"; fi
-in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; exec "$@"' "$wrappers" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" "$@" || status=$?
+in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; [ -z "$1" ] || { SUITE_CALLS=$1; NODE_OPTIONS="${NODE_OPTIONS:-} --import=\"$PWD/scripts/count-starts.mjs\""; export SUITE_CALLS NODE_OPTIONS; }; shift; exec "$@"' "$wrappers" "${MINIONS_CALLS:-}" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ] && [ -z "$(docker ps -q --filter "id=$box")" ]; then
   echo "the dev container of this checkout no longer runs, so its engines, hubs and agents cannot be checked" >&2

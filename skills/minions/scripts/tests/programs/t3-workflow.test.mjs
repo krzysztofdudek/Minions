@@ -2,18 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, PATIENCE, TOOL } from './helpers.mjs';
-import { setup, of } from './engine-kit.mjs';
-import { PRESETS } from '../lib/presets.mjs';
-import { buildArgv, promptInput } from '../lib/runners.mjs';
-import { WORKFLOW_SOURCE } from '../lib/t3flow.mjs';
-import { readMessages } from '../lib/agentlog.mjs';
-import { fakeT3, drive, agentLog, presetTests } from './t3-workflow-kit.mjs';
-import { logPath } from '../lib/logs.mjs';
+import { withEnv, git, PATIENCE, TOOL } from '../board.mjs';
+import { setup } from '../engine-tree-kit.mjs';
+import { PRESETS } from '../../lib/presets.mjs';
+import { buildArgv, promptInput } from '../../lib/runners.mjs';
+import { WORKFLOW_SOURCE } from '../../lib/t3flow.mjs';
+import { readMessages } from '../../lib/agentlog.mjs';
+import { fakeT3, drive, agentLog, presetTests, addWork, recorded } from '../t3-workflow-kit.mjs';
+import { logPath } from '../../lib/logs.mjs';
 
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
   const t = fakeT3(e);
-  e.ok(['init', 'the goal', '--words', 'go']);
+  e.board();
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
   assert.match(out, /^the workflow .*minions-agent\.ts starts each agent as a step, so its thread stays off T3's thread list/m);
@@ -35,8 +35,8 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
   const t = fakeT3(e);
   setup(e);
   presetTests(e);
-  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  const c1 = addWork(e);
+  await drive(e, () => e.thing(c1).column === 'done' && recorded(e, 'agent.end').length === 1, 'the landing');
   const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
   const [start] = t.starts();
   assert.equal(start.key, `minions-${writer}-A1`);
@@ -49,12 +49,12 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
   assert.match(start.payload.prompt, /^You are a Minions worker\. In your own checkout of .*, run: node \S+ brief B1\./);
   assert.ok(start.payload.prompt.includes(`run: ${TOOL} brief B1.`), start.payload.prompt);
   assert.ok(!t.calls().some((c) => c[0] === 'thread' && c[1] !== 'show' && c[1] !== 'list'), 'no thread is started outside a workflow');
-  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  assert.equal(recorded(e, 'agent.end')[0].state, 'done');
   const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
   assert.equal(end.length, 1);
   assert.equal(end[0].text, 'reported B1');
   assert.match(end[0].title, /^completed · thread workflow:run-minions-/);
-  const [ad] = of(e, 'batch.adopt');
+  const ad = e.thing('B1');
   assert.equal(ad.branch, 'make-it');
   assert.ok(!fs.existsSync(ad.worktree), 'the adopted worktree goes with the landing');
   assert.equal(git(e.dir, 'branch', '--list', ad.branch), '');
@@ -67,22 +67,22 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
   setup(e);
   presetTests(e);
   t.mode('linger');
-  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const c1 = addWork(e);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
   const deadline = Date.now() + PATIENCE;
-  while (shows() < 2 && !of(e, 'agent.end').length) {
+  while (shows() < 2 && !recorded(e, 'agent.end').length) {
     if (Date.now() > deadline) throw new Error('the run never ended');
     e.ok(['_engine', '--once']);
     await new Promise((r) => setTimeout(r, 50));
   }
   for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
-  assert.equal(of(e, 'agent.start').length, 1, 'no second worker while the first one\'s thread waits');
-  assert.deepEqual(of(e, 'agent.end'), []);
+  assert.equal(recorded(e, 'agent.start').length, 1, 'no second worker while the first one\'s thread waits');
+  assert.deepEqual(recorded(e, 'agent.end'), []);
   assert.equal(t.starts().length, 1);
   fs.writeFileSync(path.join(t.state, 'release'), '');
-  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
-  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1]);
-  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  await drive(e, () => e.thing(c1).column === 'done' && recorded(e, 'agent.end').length === 1, 'the landing');
+  assert.deepEqual(recorded(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1]);
+  assert.equal(recorded(e, 'agent.end')[0].state, 'done');
   const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
   assert.equal(end.length, 1);
   assert.equal(end[0].text, 'reported B1', 'the attempt ends with the thread\'s last word, not the turn the run ended on');
@@ -95,7 +95,7 @@ test('t3-workflow: a worker whose time limit is up while its thread still works 
   // the limit must outlast a slow workflow start: the run is logged only once the start has printed it, and a shorter limit ends the worker before then
   e.ok(['set', 'runner.worker.timeout', '20', '--words', 'a limit that outlasts a slow start']);
   t.mode('linger');
-  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const c1 = addWork(e);
   const log = logPath(e.dir, 'A1.log');
   const over = () => fs.existsSync(log) && /^minions: the time limit is up, but its thread in T3 still works/m.test(agentLog(e, 1));
   const deadline = Date.now() + PATIENCE;
@@ -106,13 +106,13 @@ test('t3-workflow: a worker whose time limit is up while its thread still works 
   }
   assert.match(agentLog(e, 1), /^minions: stopped after 20 s \(timeout\)$/m);
   for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
-  assert.deepEqual(of(e, 'agent.end'), [], 'the worker stays at work while its thread does');
-  assert.equal(of(e, 'agent.start').length, 1, 'no second worker in the checkout the thread still works in');
+  assert.deepEqual(recorded(e, 'agent.end'), [], 'the worker stays at work while its thread does');
+  assert.equal(recorded(e, 'agent.start').length, 1, 'no second worker in the checkout the thread still works in');
   assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'the run that ended is not cancelled, so its log does not hide the thread');
   assert.match(e.run(['stop', 'A1', '--words', 'stop it']).err, /^minions: A1 is not stopped: its run in T3 has ended, but its thread still works/m);
   assert.equal(agentLog(e, 1).match(/the time limit is up/g).length, 1, 'the log says it once');
   fs.writeFileSync(path.join(t.state, 'release'), '');
-  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
-  assert.equal(of(e, 'agent.end')[0].state, 'timeout');
-  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no second worker');
+  await drive(e, () => e.thing(c1).column === 'done' && recorded(e, 'agent.end').length === 1, 'the landing');
+  assert.equal(recorded(e, 'agent.end')[0].state, 'timeout');
+  assert.deepEqual(recorded(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no second worker');
 }));
