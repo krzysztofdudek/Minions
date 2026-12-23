@@ -191,6 +191,11 @@ test('a report on a board that names no product is refused when an entry it foun
   }
 }));
 
+test('a requirement on a board that names no product is refused with the command that names it and records nothing', withEnv({ git: false }, (e) => {
+  e.board();
+  refused(e, ['add', 'it opens', '--kind', 'requirement', '--plain', PLAIN, '--words', 'w'], /this board names no product repository.*nothing is recorded\ndo: name the product, .* set product <repository name>/);
+}));
+
 test('a matter worked in a folder too big to compare is reported by the file its proof names there, and a proof that names none is refused', withEnv({ git: false }, (e) => {
   const many = path.join(e.dir, 'many');
   fs.mkdirSync(many);
