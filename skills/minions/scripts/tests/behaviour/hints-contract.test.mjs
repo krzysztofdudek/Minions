@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile, codeOf, wtOf, script } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { watchEvents } from '../lib/watch.mjs';
+import { withEnv, commitFile, codeOf, wtOf, script } from '../board.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { watchEvents } from '../../lib/watch.mjs';
 
 // a refusal that names who calls rather than what is asked: the command was printed to someone who may not run it
 const WHO = /this call comes from|is the owner's: it needs his exact words|you carry B\d+|only the agent that added it|is the console's|needs the owner's say-so|only the lead (?:retires|brings)|is the lead's to ask/;
@@ -73,15 +73,16 @@ function refusedForWho(e, text, as) {
 }
 
 function board(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   commitFile(e.dir, 'CHANGELOG.md', '# Changelog\n\n## Unreleased\n', 'changelog');
-  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--class', 'critical', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--area', 'b', '--words', 'w']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  const totals = e.card('totals', '[see] totals add up', ['--class', 'critical', '--area', 'a', '--words', 'w']);
+  const exported = e.card('export', '[see] it exports', ['--area', 'b', '--words', 'w']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.', '--result', 'record']);
+  return { totals, exported };
 }
 
 test('for each role on a fixture board, and for each matter the watch sends the lead, every printed command runs and none is refused because of who calls', withEnv({}, (e) => {
-  board(e);
+  const { totals, exported } = board(e);
   const check = (who, text, as) => {
     const r = refusedForWho(e, text, as);
     assert.ok(r.cmds.length, `${who}: its text prints commands`);
@@ -90,17 +91,17 @@ test('for each role on a fixture board, and for each matter the watch sends the 
   // what the hub sends the lead's thread, each matter as its line and the command that settles it
   const decide = () => watchEvents(libCtx(e)).filter((x) => x.event === 'decide').map((x) => `${x.line}   → ${x.cmd}`).join('\n');
 
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const wt = wtOf(e.ok(['dispatch', String(totals)]));
   check('the worker', e.ok(['brief', 'B1'], { cwd: wt }), { cwd: wt });
 
-  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  const wt2 = wtOf(e.ok(['dispatch', String(exported)]));
   commitFile(wt2, 'export.txt', 'csv\n', 'export');
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'stuck', note: 'which format do they want for the export' } } }) });
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { [exported]: { state: 'stuck', note: 'which format do they want for the export' } } }) });
   assert.ok(libCtx(e).board().questionsOpen()[0], 'the stop asks a question');
   check('the lead on a stop', decide(), {});
 
   commitFile(wt, 'totals.txt', 'right\n', 'totals');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [totals]: { state: 'done', proof: 'totals.txt' } } }) });
   const review = e.ok(['review', 'B1']);
   const rwt = review.match(/^V1 open: .* · (\S+)$/m)?.[1];
   assert.ok(rwt, review);
@@ -108,8 +109,8 @@ test('for each role on a fixture board, and for each matter the watch sends the 
   check('the reviewer', e.ok(['brief', 'V1'], reviewer), reviewer);
 
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  e.ok(['add', 'waits for the whole suite', '--c', '[run] it works', '--area', 'c', '--words', 'w']);
-  e.ok(['done', '4', '--note', 'made by hand', '--by', 'w7']);
+  const suite = e.card('waits for the whole suite', '[run] it works', ['--area', 'c', '--words', 'w']);
+  e.ok(['done', String(suite), '--note', 'made by hand', '--by', 'w7']);
   check('the lead on a wait', decide(), {});
 
   check('the console', e.ok(['next']), {});
@@ -127,14 +128,14 @@ function tryArgs(err) {
 }
 
 test('add --from with a value it refuses prints a try line whose command is accepted', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--words', 'w']);
+  e.board('the goal');
+  e.matter('export', ['--plain', 'You cannot export the list.', '--c', '[see] it exports', '--words', 'w']);
   for (const from of ['minions-lead handover', 'handover, 1', 'V9 handover 1', 'Q7 R8', '1 77 x']) {
-    const refused = e.run(['add', `a fault from a handover: ${from}`, '--plain', 'The export loses the last row.', '--c', '[see] the last row is exported', '--from', from]);
+    const refused = e.run(['add', `a fault from a handover: ${from}`, '--plain', 'The export loses the last row.', '--c', '[see] the last row is exported', '--from', from, '--result', 'record']);
     assert.equal(refused.code, 1, refused.all);
     const again = e.run(tryArgs(refused.err));
     assert.equal(again.code, 0, `--from "${from}": the try line is refused too\n${refused.err}\n${again.all}`);
     assert.match(again.out, /^\d+ /m);
   }
-  assert.equal(e.events().filter((x) => x.do === 'card.add' && x.title.startsWith('a fault from a handover')).length, 5);
+  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => c.title.startsWith('a fault from a handover')).length, 5);
 }));
