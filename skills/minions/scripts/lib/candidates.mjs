@@ -11,7 +11,7 @@ const open = (ch) => !ch.applied && !ch.dropped;
 const NAMED = [/`([^`\n]{2,60})`/g, /(?<![\w-])(--[a-z][\w-]*)/g, /(?<![\w.])([a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+)(?![\w(])/g, /\bminions ([a-z][a-z-]+)/g];
 const FILES = /\.(?:m?js|json|md|ya?ml|txt|sh|html|css)$/;
 
-export function namedIn(text) {
+function namedIn(text) {
   const out = new Set();
   for (const re of NAMED) {
     for (const m of String(text ?? '').matchAll(re)) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, wtOf, commitFile } from './helpers.mjs';
+import { withEnv, wtOf } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'ok'];

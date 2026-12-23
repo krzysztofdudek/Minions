@@ -8,10 +8,10 @@ import { isMatter } from './door.mjs';
 import { clockMs } from './clock.mjs';
 import { refuseDropped } from './input.mjs';
 
-export const OWED_COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+const OWED_COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 const BY = { by: 'minions' };
 
-export function parseMoment(raw) {
+function parseMoment(raw) {
   const s = String(raw ?? '').trim().toLowerCase();
   if (s === 'done' || s === 'back') return { moment: s };
   const m = s.match(/^(enters?|leaves?)[:\s]+([a-z]+)$/);
@@ -28,7 +28,7 @@ function momentText(moment, { past = false } = {}) {
   return past ? 'a card went back' : 'when a card goes back (a return or a revert)';
 }
 
-export function fillText(text, ref) {
+function fillText(text, ref) {
   const system = refSystem(ref);
   const key = ref.slice(system.length + 1);
   return String(text).split('{ref}').join(ref).split('{key}').join(key).split('{system}').join(system);
@@ -85,7 +85,7 @@ function systemRefs(b, systems) {
   return [...refs].filter((r) => systems.has(refSystem(r))).sort();
 }
 
-export function owedItems(b) {
+function owedItems(b) {
   const lines = [...b.owedLines.values()];
   if (!lines.length || b.closed) return [];
   const items = [];
@@ -159,7 +159,7 @@ function lineJson(l) {
   return { system: l.system, moment: l.moment, when: momentText(l.moment), text: l.text, words: l.words ?? null, via: l.via ?? null, at: l.at };
 }
 
-export function owedTable(b) {
+function owedTable(b) {
   return [...b.owedLines.values()].sort((x, y) => x.system.localeCompare(y.system) || x.n - y.n);
 }
 
@@ -235,7 +235,7 @@ export function openItems(b) {
 }
 
 // waits: for the owner's yes; agreed: and not out; out; dropped: turned down or given up, so no item any more
-export function itemStage(d) {
+function itemStage(d) {
   if (d.state === 'done') return 'out';
   if (d.state === 'skipped') return 'dropped';
   return d.agreed ? 'agreed' : 'waits';
@@ -273,7 +273,7 @@ export function itemLine(b, d) {
   return `O${d.no} of card ${b.cards.get(d.card)?.no}, to ${cut(onOneLine(d.to), 60)}, ${cut(onOneLine(d.place), 60)}: "${cut(onOneLine(d.text), 90)}" · ${itemStageText(d)}`;
 }
 
-export function dutyLine(b, d) {
+function dutyLine(b, d) {
   if (d.card) return itemLine(b, d);
   const cards = b.cardsOf(d.cards).map((c) => c.no);
   return `O${d.no} ${d.ref}: "${cut(d.text, 90)}" · ${momentText(d.moment, { past: true })} · since ${d.at}${cards.length ? ` · cards ${cards.join(' ')}` : ''}`;

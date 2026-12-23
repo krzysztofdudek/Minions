@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { withEnv, script, commitFile, wtOf, skillPart } from '../board.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
 import { proposals } from '../../lib/moves.mjs';

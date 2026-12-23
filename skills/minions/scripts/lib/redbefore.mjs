@@ -15,7 +15,7 @@ import { breaksAt } from './proofs.mjs';
 const WHY_WORDS = 3;
 
 // the defect's cards a report hands in as done whose command shows them
-export const shownByCommand = (b, batch, cards) => b.cardsOf(batch.active)
+const shownByCommand = (b, batch, cards) => b.cardsOf(batch.active)
   .filter((c) => cards[c.id]?.state === 'done' && c.kind === 'defect' && b.liveProbes(c).some((p) => p.card === c.id));
 
 function namesGiven(tests) {

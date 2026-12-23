@@ -14,7 +14,7 @@ export const agents = (e) => e.state().agents;
 export const roles = (e) => agents(e).map((a) => a.role);
 export const batches = (e) => e.json(['list', 'batches']).batches;
 export const questions = (e) => e.json(['list', 'questions']).questions;
-export const feed = (e) => e.state().said;
+const feed = (e) => e.state().said;
 export const said = (e, re) => feed(e).filter((t) => re.test(t));
 export const leadCalls = (e) => said(e, /^L\d+ /);
 export const landings = (e) => said(e, /^B\d+ (landed at|shown|recorded|finished by its report)/);

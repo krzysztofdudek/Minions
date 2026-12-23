@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, commitFile, codeOf, probeScript, inlineScript, handedIn } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, probeScript, inlineScript, handedIn } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const col = (e, no) => e.json(['show', String(no)]).column;
