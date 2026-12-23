@@ -32,6 +32,9 @@ export const LIST = {
       'owner prints no intake line on a day when the lead has dropped no card, and none once its acts are older than a day': 'past',
       'owner prints the lead\'s intake of the last day with the count of the cards it dropped and their numbers, in one line': 'past',
     },
+    'behaviour/Health let in by rule.test.mjs': {
+      'health counts the cards let into work without the owner\'s accept, split by the rule that let each in': 'setting',
+    },
     'behaviour/change-parts.test.mjs': {
       'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
     },
@@ -70,6 +73,9 @@ export const LIST = {
     },
     'behaviour/refs.test.mjs': {
       'show of a decision names the cards it let in, also after it is taken back': 'ended',
+    },
+    'behaviour/requirement.test.mjs': {
+      'a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake': 'setting',
     },
     'behaviour/tag-parents.test.mjs': {
       'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
