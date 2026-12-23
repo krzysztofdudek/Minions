@@ -6,7 +6,8 @@
 //                It runs again for each new state, so it changes nothing but what it returns.
 //                An act that must leave a state in the history and then change it again, as when a file is filled and then goes, adds
 //                after: the changes of a second write on top of the first. The tip moves over both or over neither, and the second
-//                write holds its own line for each line of the act, under the same id, marked second.
+//                write holds its own line for each line of the act, under the same id, marked second. The last of them says gone, what
+//                went with that write, when the act gives it.
 // Handed in: store, now() in milliseconds, pause(ms), and chance() from 0 to 1, which keeps two writers from meeting again and again.
 //
 // Returns { tip, tries } for an act that is in the record, { refused, tries } for one that does not fit, and { gaveUp, tries } when
@@ -16,13 +17,17 @@ import { patience } from './patience.mjs';
 export const LONGEST_ACT = 120_000;
 
 // without a line of its own the second write would pass on another machine for one made by hand
-const secondOf = ({ id, person, machine, at, act: did }) => ({ id, person, machine, at, act: `finishes the act before: ${did}`, words: null, second: true });
+const secondOf = ({ id, person, machine, at, act: did }, gone) => ({ id, person, machine, at, act: `finishes the act before: ${did}${gone ? `${GONE}${gone}` : ''}`, words: null, second: true });
+
+const GONE = ' · gone: ';
+// what the second writes of these lines say went
+export const goneIn = (lines) => lines.filter((line) => line.second && line.act.includes(GONE)).map((line) => line.act.slice(line.act.lastIndexOf(GONE) + GONE.length));
 
 // the tip after the write or the two writes of an act on the tip from, null when the store holds that tip no more
-export function written(store, from, { changes, lines, after }) {
+export function written(store, from, { changes, lines, after, gone }) {
   const first = store.make({ from, changes, lines });
   if (first === null || after === undefined) return first;
-  return store.make({ from: first, changes: after, lines: lines.map(secondOf) });
+  return store.make({ from: first, changes: after, lines: lines.map((line, i) => secondOf(line, i === lines.length - 1 ? gone : null)) });
 }
 
 export function act({ store, now, pause, chance }, decide, longest = LONGEST_ACT) {

@@ -273,6 +273,7 @@ export function bringsEdit(ctx, card, set) {
     set.red_test = failingTest(ctx, a.get('test'), names, { repo: card.repo });
   }
   if (!names || kind !== 'defect') return;
+  if (set.brings) set.breaks = brokenAt(b, set.brings);
   if (!set.red_test && !card.redTest && !card.seen && !a.has('probe') && !card.probes.some((id) => !b.probes.get(id)?.retired)) throw new Refusal(`a defect names the requirement it breaks and what shows it broken, and ${no} has neither a failing test nor a command; ${NONE}`, ctx.retry('--test "<test name>"'));
 }
 

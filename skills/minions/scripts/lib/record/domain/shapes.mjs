@@ -1,6 +1,6 @@
 // How a kind of thing lies in files. A shape writes a part of the board as pieces and reads it back from them:
 //
-//   write(kind, value, speller, { board, places, work, unknown }) -> pieces [file, key, text]. In a file .json the pieces are the fields of one object, one on a line;
+//   write(kind, value, speller, { board, places, work, unknown, homes, wholes }) -> pieces [file, key, text]. In a file .json the pieces are the fields of one object, one on a line;
 //                                   in a file .jsonl each piece is a line, and its key is not written
 //   read(kind, files, reader, put, board) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
 //                                   put(value) takes a value that is found only when the whole board stands. A shape that only adds to a part that another
@@ -41,17 +41,21 @@ function readForms(thing, forms, { after }) {
   return thing;
 }
 
-// parts that share one file, each a field of it
-export const FIELD = {
-  write: ({ part, file, place }, value, { spell }) => [[file, part, spell(value, place)]],
-  read({ part, file }, files, { value }, put) {
-    const fields = files.get(file);
-    if (!fields || !Object.hasOwn(fields, part)) throw new Error(`the board cannot be read: ${file} holds no ${part}`);
-    return value(fields[part], put);
-  },
-  at: ({ part, file }, files, keys) => [JSON.parse(files.get(file))[part], keys],
+// what a file that several parts share holds under this name
+export function fieldOf(files, file, name) {
+  const fields = files.get(file);
+  if (!fields || !Object.hasOwn(fields, name)) throw new Error(`the board cannot be read: ${file} holds no ${name}`);
+  return fields[name];
+}
+
+// parts that share one file, each a field of it, under the name of the part or one of its own
+export const field = (name = null) => ({
+  write: ({ part, file, place }, value, { spell }) => [[file, name ?? part, spell(value, place)]],
+  read: ({ part, file }, files, { value }, put) => value(fieldOf(files, file, name ?? part), put),
+  at: ({ part, file }, files, keys) => [JSON.parse(files.get(file))[name ?? part], keys],
   folder: false,
-};
+});
+export const FIELD = field();
 
 // The writes that made two things tell which came first: by their number on the board, and for two machines at one number by the name of the machine.
 export function before(a, b) {
@@ -86,6 +90,11 @@ export function fileNames() {
     return own ? byNumber(thing) : byId(thing);
   };
 }
+// the file of each thing of a map, by its id
+export function filesOf(file, map) {
+  const named = fileNames();
+  return new Map([...map].map(([id, thing]) => [id, `${file}/${named(thing)}.json`]));
+}
 
 // of a kind that has few things the files lie in no folders of hundreds
 export const flat = (at) => at.replace(/^\d+\//, '');
@@ -105,37 +114,67 @@ export function atItsId(kind, files, [id, ...keys]) {
 // a file of its own for each thing of a map
 export const numbered = (forms = {}, hereOnly = []) => ({
   write({ part, file, place }, map, { fields }, { board }) {
-    const named = fileNames();
-    return inOrder({ part }, map).flatMap(([id, thing]) => {
-      const name = `${file}/${named(thing)}.json`;
-      return fields(thing, [...place, id], { forms: formsOf(forms, hereOnly), board }).map(([key, text]) => [name, key, text]);
-    });
+    const names = filesOf(file, map);
+    return inOrder({ part }, map).flatMap(([id, thing]) => fields(thing, [...place, id], { forms: formsOf(forms, hereOnly), board }).map(([key, text]) => [names.get(id), key, text]));
   },
   read: (kind, files, reader) => new Map([...files.values()].map((thing) => readForms(reader.value(thing), forms, reader)).sort(before).map((thing) => [thing.id, thing])),
   at: atItsId,
   folder: true,
 });
-export const NUMBERED = numbered();
 
-// the fields of a thing told in a form of its own stand in its file with nothing between
-export const told = ([thing, keys]) => [thing, ['told', 'line'].includes(keys[0]) ? keys.slice(1) : keys];
+const still = (value) => {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(still);
+  return value;
+};
+
+// A file of its own for each thing of a map, which says the thing in fields of the record's own:
+//   tell(thing, board, unknown) -> what the file says; a field with no value is left out
+//   hear(held, board)           -> the thing again, asked when the whole board stands. What it takes from the file as it is stays as it is
+export const told = ({ kind_, tell, hear }) => ({
+  write({ part, file, place }, map, { spell, stands }, { board, unknown }) {
+    const names = filesOf(file, map);
+    return inOrder({ part }, map).flatMap(([id, thing]) => {
+      stands(thing, [...place, id]);
+      return Object.entries(plain(tell(thing, board, unknown))).map(([key, value]) => [names.get(id), key, spell(value, [...place, id, key])]);
+    });
+  },
+  read: (kind, files, reader) => new Map([...files.values()].map((one) => tellLater(still(reader.value(one)), kind_, hear, reader)).sort(before).map((thing) => [thing.id, thing])),
+  at: atItsId,
+  folder: true,
+});
+
+// the thing with what tells it from the others, which the rest of the board is read by; all it holds comes when the board stands
+function tellLater(held, kind_, hear, { after }) {
+  const thing = { id: held.id, kind_, no: held.no, n: held.n };
+  after((board) => Object.assign(thing, hear(held, board)));
+  return thing;
+}
+
+// the fields of a thing told field by field stand in its file with nothing between
+export const insideTold = ([thing, keys]) => [thing, ['told', 'line'].includes(keys[0]) ? keys.slice(1) : keys];
 // for a form that asks the board, where nothing is asked but what the file says
 export const NOBODY = Object.freeze({ batches: new Map(), textAgreed: () => null });
 
+// What other lines of the list write into the file of a thing (beside.mjs) is no field of it: a shape that tells its things field by field says in homes where each
+// of them has its file, and takes those fields out as it reads.
+export const BESIDE = ['waits', 'later', 'later_merge', 'texts'];
+export const withoutBeside = (content) => Object.fromEntries(Object.entries(content).filter(([key]) => !BESIDE.includes(key)));
+
 // the same for a kind of few things that tells them field by field (told.mjs)
 export const toldBy = (teller) => ({
-  write({ part, file, place }, map, { fields, stands }, { board, unknown }) {
+  write({ part, file, place }, map, { fields, stands }, { board, unknown, homes }) {
     const named = fileNames();
     return inOrder({ part }, map).flatMap(([id, thing]) => {
       const odd = teller.odd(thing);
       if (odd.length) unknown(`${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name`);
       stands(thing, [...place, id]);
       const name = `${file}/${flat(named(thing))}.json`;
+      homes?.set(id, { part, file: name, ends: false });
       return fields(plain(teller.tell(thing, board)), [...place, id, 'told']).map(([key, text]) => [name, key, text]);
     });
   },
-  read: (kind, files, { value }, put, board) => new Map([...files.values()].map((said) => teller.read(value(said), board)).sort(before).map((thing) => [thing.id, thing])),
-  at: (kind, files, keys) => told(atItsId(kind, files, keys)),
+  read: (kind, files, { value }, put, board) => new Map([...files.values()].map((said) => teller.read(value(withoutBeside(said)), board)).sort(before).map((thing) => [thing.id, thing])),
+  at: (kind, files, keys) => insideTold(atItsId(kind, files, keys)),
   seen: (content) => teller.read(content, NOBODY),
   folder: true,
 });

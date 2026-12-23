@@ -14,7 +14,7 @@ function became(b, x) {
   if (o.criterion) return `asked for by ${b.cards.get(o.criterion.ref)?.no}.${o.criterion.n} (${name})${why}`;
   if (o.words) return `kept by his words: "${cut(o.words, 80)}" (${name})${why}`;
   if (o.card) return `filed as card ${b.label(o.card)} (${name})${why}`;
-  if (o.question) return `${askedText(b, b.questions.get(o.question))} (${name})${why}`;
+  if (o.question) return `${askedText(b, b.questions.get(o.question) ?? o.gone)} (${name})${why}`;
   return `closed (${name})${why}`;
 }
 

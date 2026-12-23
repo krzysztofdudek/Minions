@@ -76,10 +76,11 @@ export function writeBoard(board, unknown = () => {}, wholes = null) {
   const spelling = speller(names, fileOf, unknown);
   const files = { shared: new Map(), own: new Map() };
   const ended = wholes && [];
+  const homes = new Map();
   const write = (kinds, work) => {
     for (const kind of kinds) {
       const into = files[kind.lies];
-      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work, unknown, wholes: ended })) {
+      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work, unknown, homes, wholes: ended })) {
         if (!into.has(name)) into.set(name, []);
         into.get(name).push([key, text]);
       }
@@ -137,10 +138,12 @@ export function readBoard(files, board) {
 
 // A thing that ended, whole as it was: text is what the history holds of its file. It stands on the board it was read for, among the things that are there now.
 export function readThing(name, text, board) {
-  const { shape } = takersOf('shared')(name)[0];
+  const [{ shape }, ...beside] = takersOf('shared')(name);
   const reading = reader(new Map());
   reading.nameBy(namesOn(board));
-  const thing = shape.readWhole(parsed(name, text), reading, board);
+  const content = parsed(name, text);
+  const thing = shape.readWhole(content, reading, board);
+  for (const kind of beside) kind.shape.read(kind, new Map([[name, content]]), reading, () => {}, board);
   reading.settle(board);
   reading.finish(board, finderOf(board));
   return thing;
@@ -151,14 +154,6 @@ export function changesBetween(before, after) {
   const changes = new Map([...after].filter(([name, text]) => before.get(name) !== text));
   for (const name of before.keys()) if (!after.has(name)) changes.set(name, null);
   return changes;
-}
-
-// what an act writes that leads from the files before to these, as the use case of an act takes it (use-cases/act.mjs): where things ended, the first of two
-// writes holds the whole of each and the second takes it away
-export function writesOf(before, { shared }, wholes = new Map()) {
-  if (!wholes.size) return { changes: changesBetween(before, shared) };
-  const first = withWholes(shared, wholes);
-  return { changes: changesBetween(before, first), after: changesBetween(first, shared) };
 }
 
 // the shared files of a state with the whole of some things that ended beside their lines

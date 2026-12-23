@@ -18,7 +18,7 @@ import { KINDS } from './kinds.mjs';
 const MARK = '~';
 
 // What every act stamps and what the board works out from the rest: two acts that meet only there do not meet.
-const STAMP = /^(n|at|by|via|words|id|no|first|kind_)$|[a-z](N|At)$/;
+const STAMP = /^(n|at|by|via|person|words|id|no|first|kind_)$|[a-z](N|At)$/;
 const WORKED_OUT = new Set([
   'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
   'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'numbered', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
@@ -28,6 +28,8 @@ const WORKED_OUT = new Set([
   'markBy', 'markWhy', 'markWords', 'parkedBy',
   // two acts that bring lines of a source are both kept, matched by their words
   'copies', 'context', 'overrides',
+  // that a thing waits for a person, and the questions that were passed on to one
+  'waits', 'joined',
 ]);
 // what is worked out in one kind of thing and a person's word in another
 const SAID = { change: new Set(['agreed', 'held', 'account', 'ahead']), duty: new Set(['agreed']) };
@@ -35,9 +37,10 @@ const SAID = { change: new Set(['agreed', 'held', 'account', 'ahead']), duty: ne
 const SHOWN = { probe: new Set(['last', 'greens']) };
 const isFree = (key, kind) => !SAID[kind]?.has(key) && (WORKED_OUT.has(key) || SHOWN[kind]?.has(key) || STAMP.test(key));
 
-// The parts of the files shared by many fields that a person writes. Every other part there is worked out from the acts, whoever makes them.
-const WRITTEN = { goal: 'the goal', closed: 'the board', paused: 'the pause', trace: 'the tracing', cfgRaw: 'the setting', series: 'the tag', laters: 'what is put off', owedLines: 'the line of a day', releases: 'the release',
-  sources: 'the source', outsideHeld: 'the requirement that holds', entries: 'the entry' };
+// The parts of the board that a person writes, by their name in a file they share or, where each thing has a file, by their name on the board. Every other part is
+// worked out from the acts, whoever makes them.
+const WRITTEN = { goal: 'the goal', closed: 'the board', paused: 'the pause', settings: 'the setting', series: 'the tag', later: 'what is put off', owedLines: 'the line of a day', releases: 'the release',
+  sources: 'the source', outsideHeld: 'the requirement that holds' };
 // the parts whose things stand under one another, by the field that says so: none of them ever stands under itself
 const UNDER = { series: 'parent', sources: 'under' };
 
@@ -45,14 +48,15 @@ const IN_FOLDERS = KINDS.filter(({ lies, shape }) => lies === 'shared' && shape.
 const folderAt = (path) => IN_FOLDERS.find(({ file, shape }) => (shape.takes ? shape.takes(path) : path.startsWith(`${file}/`))) ?? null;
 // Things with an id have a file each. Of the other folders only those of a part that a person writes are asked: what a check, a gate, a CI or a landing showed
 // (checks/, known/, ci/, flags/, debt/) is worked out from the runs of every machine.
+const KIND_IN = { cards: 'card', questions: 'question', rules: 'decision', duties: 'duty', changes: 'change', prunings: 'pruning', probes: 'probe' };
 const isPart = ({ part }) => Object.hasOwn(WRITTEN, part);
 const isLines = (path) => path.endsWith('.jsonl');
 
 // The things that a file tells, each with its fields as the board names them, or null for a file of anything else. Those of a line are told with it.
 function thingsOf(path) {
-  const { shape } = folderAt(path) ?? {};
+  const { file, shape } = folderAt(path) ?? {};
   if (!shape || shape.keyOf || (isLines(path) && !shape.takes)) return null;
-  const seen = (content) => (shape.seen ? shape.seen(content, path) : content);
+  const seen = (content) => ({ kind_: KIND_IN[file], ...(shape.seen ? shape.seen(content, path) : content) });
   return (text, files) => (isLines(path) ? text.trimEnd().split('\n') : [text]).map((one) => seen(files ? writtenOut(JSON.parse(one), files) : JSON.parse(one)));
 }
 
@@ -160,6 +164,8 @@ const ENDS = {
   change: (c) => (c.dropped ? 'dropped' : c.applied ? 'applied' : c.inForce ? 'in force' : null),
   pruning: (p) => (p.dropped ? 'dropped' : p.lifted ? 'lifted' : null),
 };
+// a thing that has no file on the newest state
+const AWAY = 'not on the board';
 const endOf = (thing) => ENDS[thing.kind_]?.(thing) ?? null;
 
 const TEXT = ['title', 'plain', 'why', 'criteria', 'doc', 'kind', 'result'];
@@ -227,7 +233,7 @@ function writtenOut(value, files, within = []) {
   const [what, ...rest] = mark;
   if (what === 'map' || what === 'object') return { [MARK]: [what, ...rest.map(([key, one]) => [key, writtenOut(one, files, within)])] };
   const name = rest.join(' ');
-  const kind = what === 'same' && !within.includes(name) ? KINDS.find(({ lies, place }) => lies === 'shared' && place.every((key, i) => key === rest[i])) : undefined;
+  const kind = what === 'same' && !within.includes(name) ? KINDS.find(({ lies, place, shape }) => shape.at && lies === 'shared' && place.every((key, i) => key === rest[i])) : undefined;
   if (!kind) return value;
   const [thing, keys] = kind.shape.at(kind, files, rest.slice(kind.place.length));
   const found = keys.reduce((at, key) => viewOf(at).fields?.get(key) ?? viewOf(at).items?.[key], thing);
@@ -239,7 +245,7 @@ const partIn = (files, kind) => ({ [MARK]: ['map', ...[...files].filter(([path])
 const fileIn = (states, kind, key) => states.flatMap((files) => [...files.keys()]).find((path) => folderAt(path) === kind && kind.shape.keyOf(kind, path) === key) ?? null;
 
 // The things and the parts that read otherwise in one of the states, by a key that a new number does not change. Of a part: { of, at(place) }, at giving the file
-// that holds this place of the board and the way to it there.
+// that holds this place of the board and the way to it there. inside: the id of a text in the file of its matter.
 function gathered(states, paths) {
   const things = new Map();
   const parts = new Map();
@@ -252,13 +258,16 @@ function gathered(states, paths) {
     if (!read && (folderAt(path) || isLines(path))) continue;
     states.forEach((files, i) => {
       if (!files.has(path)) return;
-      for (const content of read?.(files.get(path), files) ?? []) {
-        const { id } = content;
-        if (id === undefined) continue;
-        if (!things.has(id)) things.set(id, { path, of: Array(states.length).fill() });
-        const thing = things.get(id);
-        if (i < 2 && !isLines(path)) thing.path = path;
-        thing.of[i] ??= content;
+      const add = (id, value, inside) => {
+        if (!things.has(id)) things.set(id, { path, inside, of: Array(states.length).fill() });
+        const one = things.get(id);
+        if (i < 2 && !isLines(path)) one.path = path;
+        one.of[i] ??= value;
+      };
+      for (const { texts = [], ...thing } of read?.(files.get(path), files) ?? []) {
+        if (thing.id === undefined) continue;
+        add(thing.id, thing);
+        for (const text of texts) add(text.id, { ...text, kind_: 'duty' }, text.id);
       }
       for (const [part, value] of read ? [] : Object.entries(parsed(files.get(path)))) {
         if (!Object.hasOwn(WRITTEN, part)) continue;
@@ -316,10 +325,10 @@ function turnedRound(part, [seen, now, , meant]) {
 
 // seen, now and after are the shared files of the three states, meant those of the first with the act on it, events the act as it stands on the newest one.
 // Each clash:
-//   { how, path, inFile, thing, place, was, now, wanted, once }
+//   { how, path, inFile, inside, thing, place, was, now, wanted, once }
 // how: changed, gone, first, left (the act writes to its field left, which the board does not take since the place changed) or round (it puts key under a thing
 // that stands under it). thing: { kind_, no, title } of the newest state, or null for a part of the board, which place names. path is the file that tells by its
-// versions who was first, and inFile the way to the place in it where that is not the place itself.
+// versions who was first, inFile the way to the place in it where that is not the place itself, and inside the id of the text it is of, when it is one of a matter.
 export function clashes({ seen, meant, now, after, events }) {
   const paths = [...new Set([...now.keys(), ...seen.keys(), ...after.keys()])].filter((path) => seen.get(path) !== now.get(path));
   if (paths.length === 0) return [];
@@ -333,22 +342,24 @@ export function clashes({ seen, meant, now, after, events }) {
     told.add(id);
     found.push({ once, thing: null, place: [], ...clash });
   };
-  const shown = ({ kind_, no, title, text }) => ({ kind_, no, title: title ?? text ?? null });
+  const shown = ({ kind_, no, title, text, waits }) => ({ kind_, no, title: title ?? text ?? waits?.shown?.text ?? waits?.asked?.text ?? null });
+  const away = (id, { path, inside, of: [was] }) => add(id, { how: 'gone', path, inside, thing: shown(was), place: [AWAY] });
   for (const event of events) {
     const first = filedFirst(event, things);
     if (first) add(first.thing.id, { how: 'first', path: first.path, thing: shown(first.thing), place: first.place, once: true });
     for (const key of ABOUT) {
       const [was, is] = things.get(event[key])?.of ?? [];
-      if (was && !is) add(event[key], { how: 'gone', path: things.get(event[key]).path, thing: shown(was), place: ['not on the board'] });
+      if (was && !is) away(event[key], things.get(event[key]));
     }
     for (const [id, fields] of STANDS_ON[event.do]?.(event) ?? []) {
       const thing = things.get(id);
       if (!thing) continue;
-      const [was, is] = thing.of;
-      if (was && is && endOf(is) && endOf(is) !== endOf(was)) add(id, { how: 'gone', path: thing.path, thing: shown(is), place: [endOf(is)] });
+      const { path, inside, of: [was, is] } = thing;
+      if (was && !is) away(id, thing);
+      if (was && is && endOf(is) && endOf(is) !== endOf(was)) add(id, { how: 'gone', path, inside, thing: shown(is), place: [endOf(is)] });
       for (const place of was && is ? (fields ?? []).map((field) => [field].flat()) : []) {
         const [before, there] = [was, is].map((one) => place.reduce(own, one));
-        if (!same(before, there)) add(id, { how: 'changed', path: thing.path, thing: shown(is), place, was: before, now: there });
+        if (!same(before, there)) add(id, { how: 'changed', path, inside, thing: shown(is), place, was: before, now: there });
       }
     }
     if (event.do === 'card.return') {
@@ -362,25 +373,26 @@ export function clashes({ seen, meant, now, after, events }) {
       if (!same(was, is)) add(`series ${event.tag}`, { how: 'changed', ...at(['series', event.tag, ...place]), place: ['series', event.tag, ...place], was, now: is });
     }
   }
-  for (const [id, { path, of }] of things) {
+  for (const [id, one] of things) {
+    const { path, inside, of } = one;
     const [was, is, will] = of;
     if (!was) continue;
     if (!is) {
-      if (!same(was, of[3])) add(id, { how: 'gone', path, thing: shown(was), place: ['not on the board'] });
+      if (!same(was, of[3])) away(id, one);
       continue;
     }
     const thing = shown(is);
     const kind = is.kind_;
     const left = leftOut(of, kind);
     if (endOf(is) && endOf(is) !== endOf(was)) {
-      const one = writes(is, will, kind) ?? left;
-      if (one) add(id, { how: 'gone', path, thing, place: [endOf(is)], wanted: one.wanted });
+      const wrote = writes(is, will, kind) ?? left;
+      if (wrote) add(id, { how: 'gone', path, inside, thing, place: [endOf(is)], wanted: wrote.wanted });
       continue;
     }
     const here = [];
     differ(of.slice(0, 3), [], here, kind);
-    for (const one of here) add(id, { how: 'changed', path, thing, ...one });
-    if (left) add(id, { thing, ...asLeft(left, () => ({ path }), changed(was, is, kind)) });
+    for (const met of here) add(id, { how: 'changed', path, inside, thing, ...met });
+    if (left) add(id, { inside, thing, ...asLeft(left, () => ({ path }), changed(was, is, kind)) });
   }
   for (const [part, { at, of }] of parts) {
     const round = UNDER[part] ? turnedRound(part, of) : null;
@@ -400,13 +412,21 @@ function asLeft({ place, wanted }, at, cause) {
   return { how: 'left', ...(cause ? at(cause.place) : { path: null }), ...(cause ?? { place }), left: place, wanted };
 }
 
+// A thing that is not on the board any more left it with the act that ended it (leaving.mjs), so how it ended stands in the version before: the clash as it is told.
+export function endedAs(clash, versions) {
+  if (clash.how !== 'gone' || clash.place[0] !== AWAY || versions[0]?.text !== null) return clash;
+  const last = versions.find(({ text }) => typeof text === 'string');
+  return last ? { ...clash, place: [endOf({ ...parsed(last.text), kind_: clash.thing.kind_ }) ?? 'over'] } : clash;
+}
+
 // The write that brought what a clash met, from the versions of its file as the store gives them, the newest first: its line, or null.
 export function firstOf(clash, versions) {
   const read = clash.path && !clash.inFile ? thingsOf(clash.path) : null;
   const at = (text) => {
     let value = text === null || text === undefined ? undefined : read ? read(text)[0] : parsed(text);
+    if (clash.inside) value = value?.texts?.find(({ id }) => id === clash.inside);
     // the file of a thing goes when it ends
-    if (clash.how === 'gone') return value ? endOf(value) : 'gone';
+    if (clash.how === 'gone') return value ? endOf({ ...value, kind_: clash.thing.kind_ }) : AWAY;
     if (clash.how === 'first') return Boolean(value);
     for (const key of clash.inFile ?? clash.place) {
       // what a version names stands in another file, and it is named anew when it changes
@@ -466,7 +486,7 @@ function readable(value) {
   if (Array.isArray(value)) return value.map(readable);
   if (value === null || typeof value !== 'object') return value;
   if (typeof value.text === 'string') return value.text;
-  const said = Object.entries(value).filter(([key]) => !isFree(key));
+  const said = Object.entries(value).filter(([key, one]) => !isFree(key) && !isNothing(one));
   return said.length ? Object.fromEntries(said.map(([key, one]) => [key, readable(one)])) : value.words ?? value.by ?? '';
 }
 // a text is quoted whole, since the person needs both to choose, and the inside of a bigger thing only as far as tells it from another
@@ -477,7 +497,7 @@ function quoted(value) {
   const text = JSON.stringify(shown);
   return typeof shown === 'string' ? `"${shown}"` : text.length > INSIDE ? `${text.slice(0, INSIDE)}…` : text;
 }
-const FIELDS = { named: 'tests', accepted: 'yes', proposed: 'proposal', dropped: 'end', agreed: 'yes', set: 'new text', landing: 'landing', criteria: 'criteria', batch: 'batch', carried: 'carrier', plain: 'words for the owner', cfgRaw: 'value' };
+const FIELDS = { named: 'tests', accepted: 'yes', proposed: 'proposal', dropped: 'end', agreed: 'yes', set: 'new text', landing: 'landing', criteria: 'criteria', batch: 'batch', carried: 'carrier', plain: 'words for the owner', later: 'put-off', until: 'end' };
 
 // a clash as a sentence for the person who made the act; line is what firstOf gave
 export function saidOf(clash, line) {
@@ -491,7 +511,7 @@ export function saidOf(clash, line) {
     return `${WRITTEN[part]} ${made} was put under ${now} since you read it${who}, so ${clash.key} cannot go under ${clash.under}: it would stand under itself`;
   }
   const named = (at) => (thing ? `the ${FIELDS[at[0]] ?? at[0]} of ${name}` : `${WRITTEN[at[0]]}${at.length > 1 ? ` ${at[1]}` : ''}`);
-  const shown = (value) => (thing || place[0] !== 'cfgRaw' ? value : own(value, 'value') ?? value);
+  const shown = (value) => (thing || place[0] !== 'settings' ? value : own(value, 'value') ?? value);
   if (how === 'left' && !clash.path) return `the board does not take what this act writes to ${named(clash.left)}: ${quoted(shown(wanted))}`;
   const reads = `${named(place)} reads otherwise since you read it${who}: it was ${quoted(shown(was))} and is ${quoted(shown(now))}`;
   if (how === 'left') return `${reads}, so the board does not take what this act writes to ${named(clash.left)}: ${quoted(shown(wanted))}`;

@@ -16,7 +16,7 @@ function start(e) {
   const leaf = String(e.leaf('The door shuts', ['[see] it shuts', '[see] it is quiet']));
   for (const text of ['Which red?', 'Which oil?']) e.ok(['ask', text, '--to', 'lead', '--blocks', door]);
   e.ok(['decide', 'doors are red', '--scope', 'all', ...W]);
-  e.ok(['set', 'wip', '4', ...W]);
+  e.ok(['set', 'rounds', '4', ...W]);
   return { door, lock, leaf };
 }
 
@@ -24,13 +24,13 @@ const CASES = {
   'fits: a rule beside a rule': (n) => [[['decide', 'locks are brass', '--scope', 'all', ...W]], [['decide', 'floors are oak', '--scope', 'all', ...W]]],
   'fits: another field of one card': ({ door }) => [[['edit', door, '--plain', 'Red.', ...W]], [['edit', door, '--title', 'paint it', ...W]]],
   'fits: the same text twice': ({ door }) => [[['edit', door, '--title', 'paint it', ...W]], [['edit', door, '--title', 'paint it', ...W]]],
-  'fits: another setting': () => [[['set', 'rounds', '3', ...W]], [['set', 'wip', '5', ...W]]],
+  'fits: another setting': () => [[['set', 'wip', '3', ...W]], [['set', 'rounds', '5', ...W]]],
   'fits: a question about a card whose text changed': ({ door }) => [[['edit', door, '--plain', 'Red.', ...W]], [['ask', 'Which brush?', '--to', 'lead', '--blocks', door]]],
   'one field, two texts': ({ door }) => [[['edit', door, '--title', 'paint it green', ...W]], [['edit', door, '--title', 'paint it blue', ...W]],
     /^the title of card \d+ \(paint it green\) reads otherwise since you read it, by one on attic at noon: it was "paint the door" and is "paint it green"; this act writes "paint it blue"$/],
   'a card that was dropped': ({ door }) => [[['drop', door, '--why', 'a new door', ...W]], [['edit', door, '--title', 'paint it blue', ...W]], /^card \d+ \(paint the door\) is dropped since you read it, by one on attic at noon$/],
   'one card dropped twice': ({ door }) => [[['drop', door, '--why', 'a new door', ...W]], [['drop', door, '--why', 'no paint', ...W]], /is dropped since you read it/],
-  'one setting, two values': () => [[['set', 'wip', '6', ...W]], [['set', 'wip', '5', ...W]], /^the setting wip reads otherwise since you read it, by one on attic at noon: it was .*4.* and is .*6.*; this act writes .*5/],
+  'one setting, two values': () => [[['set', 'rounds', '6', ...W]], [['set', 'rounds', '5', ...W]], /^the setting rounds reads otherwise since you read it, by one on attic at noon: it was .*4.* and is .*6.*; this act writes .*5/],
   'one goal, two texts': () => [[['goal', 'sell hats', ...W]], [['goal', 'sell coats', ...W]], /^the goal reads otherwise since you read it.*: it was "sell shoes" and is "sell hats"; this act writes "sell coats"$/],
   'one question answered twice': () => [[['answer', 'Q1', 'dark']], [['answer', 'Q1', 'light']], /^Q1 \(Which red\?\) is answered since you read it, by one on attic at noon$/],
   'one card taken twice': ({ lock }) => [[['dispatch', lock, '--here']], [['dispatch', lock, '--here']], /^the batch of card \d+ \(oil the lock\) reads otherwise since you read it, by one on attic at noon/],

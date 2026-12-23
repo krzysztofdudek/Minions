@@ -10,6 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
+import { unescaped } from '../skills/minions/scripts/lib/util.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPORT = 'junit-chosen.xml';
@@ -61,7 +62,7 @@ export function declaredTests(text) {
   const written = [];
   const built = [];
   for (const m of String(text).matchAll(DECLARATION)) {
-    const texts = m[1] ? [m[2].replace(/\\(.)/g, '$1')] : templateAt(m.input, m.index + m[0].length).texts;
+    const texts = m[1] ? [unescaped(m[2])] : templateAt(m.input, m.index + m[0].length).texts;
     if (texts.length === 1) written.push(texts[0]);
     // a name with no word of its own could be any name, so it declares none
     else if (/\p{L}/u.test(texts.join(''))) built.push(new RegExp(`^${texts.map(escaped).join('[^]*')}$`));

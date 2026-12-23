@@ -44,7 +44,8 @@ function start(e, one) {
     pane, wide: change(1, '[see] it opens wide', pane), beside: cardFor(pane, 2), dry: change(1, '[see] it is dry', roof),
   };
   his('decide', 'doors are red', '--scope', `card:${door}`);
-  return { ...names, read: e.thing(names.item, at).read, rule: labelOf('D', one.ok('list', 'decisions')) };
+  const rule = labelOf('D', one.ok('list', 'decisions'));
+  return { ...names, read: e.thing(names.item, at).read, rule, old: labelOf('D', his('decide', 'locks are brass', '--scope', 'all')) };
 }
 
 // Two acts that meet, a and b: what b meets when a was first and a when b was, null when it stands. both: they stand in either order, and what the first item shows
@@ -119,6 +120,10 @@ const PAIRS = {
   }),
   'a text that goes out changed, and settled as not to go': ({ item }) => ({
     once: true, a: ['duty', 'edit', item, '--place', 'the post'], b: ['duty', 'skip', item, '--why', 'it is old', ...WORDS], b_after: /O\d+/, a_after: /O\d+/, itself: /O\d+ changed while this was being recorded; nothing is recorded/,
+  }),
+  'a rule that two others take the place of': ({ old }) => ({
+    a: ['decide', 'locks are gold', '--scope', 'all', '--replaces', old, ...WORDS], b: ['decide', 'locks are grey', '--scope', 'all', '--replaces', old, ...WORDS],
+    b_after: /D\d+ \(locks are brass\) is ended BY/, a_after: /D\d+ \(locks are brass\) is ended BY/,
   }),
   'two entries for the tags of one card': ({ many }) => ({ a: ['edit', many, '--tag', 'spring', ...WORDS], b: ['edit', many, '--tag', 'summer', ...WORDS], both: [many, /· tags .*spring/, /· tags .*summer/] }),
   'two criteria for one card': ({ many }) => ({ a: ['edit', many, '--add-c', '[see] it is dry', ...WORDS], b: ['edit', many, '--add-c', '[see] it is red', ...WORDS], both: [many, /it is dry$/m, /it is red$/m] }),

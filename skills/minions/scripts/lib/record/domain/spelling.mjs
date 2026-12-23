@@ -134,7 +134,7 @@ export function speller(names, fileOf, unknown) {
     own() { ours = true; },
     // the text of what stands at this place, a list of keys from the board down
     spell: at,
-    // A thing whose file tells it in a form of its own stands at this place: whoever holds it too names it there.
+    // A thing whose file tells it in fields of the record's own stands at this place all the same: whoever holds it too names it there.
     stands(thing, place) {
       if (homes.has(thing)) throw refuse(homeAt(place), `a thing that was written at ${textOf(pathOf(homes.get(thing)))} already: its kind has to stand before that one in the list`);
       homes.set(thing, homeAt(place));

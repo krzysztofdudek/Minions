@@ -1,12 +1,18 @@
 // Whether two boards are one and the same: a board that was written down, read back and gone on from beside the board that went on without it.
+import path from 'node:path';
 import { Board, HANDLED, fold } from '../lib/state.mjs';
 import { actsOf } from './record.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
+import { goOnWaiting } from '../lib/kept-waits.mjs';
+import { gitStore } from '../lib/record/adapters/store/git.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
+import { settled, standingAfter } from '../lib/record/use-cases/standing.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
 import { cardKept } from '../lib/record/domain/cards.mjs';
 import { changeKept, pruningKept } from '../lib/record/domain/changes.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
+import { cardOfMerge } from '../lib/record/domain/put-offs.mjs';
+import { GONE_SETTINGS, isOfMachine } from '../lib/record/domain/settings.mjs';
 import { changesBetween, readBoard, readThing, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -29,8 +35,37 @@ const BY_NAME = {
   lasts: (lasts) => ({ ...lasts, redCi: byKey(lasts.redCi), known: byKey(lasts.known) }),
   proofs: (p, board) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: filled(new Map([...p.waiting].map(([id, slots]) => [id, standing(slots, board)]))), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: p.requirements.map((req) => req.id).sort() }),
 };
+
+// What a file says in fields of the record's own comes back as the same thing in new objects: a field that holds nothing is one that is missing, and nobody asks
+// for the order of the fields.
+function bare(x) {
+  if (x instanceof Map) return new Map([...x].map(([key, value]) => [key, bare(value)]));
+  if (Array.isArray(x)) return x.map(bare);
+  if (x === null || typeof x !== 'object' || x instanceof Set) return x;
+  return Object.fromEntries(Object.entries(x).filter(([, value]) => value != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => [key, bare(value)]));
+}
+// the settings of the board stand before those of the machine; among each their order says which check is the first
+const byHome = (raw) => new Map(Object.entries(raw).filter(([key]) => !GONE_SETTINGS.includes(key)).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
+const TOLD = { decisions: bare, questions: bare, duties: bare, dups: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
+
 const ended = (keptOf) => (map, board) => new Map([...map].map(([id, thing]) => [id, keptOf(thing, board)]));
-const asKept = { ...WORKED_OUT, ...BY_NAME, cards: ended(cardKept), changes: ended(changeKept), prunings: ended(pruningKept) };
+// what stood beside a thing that ended went with its file: the texts of a matter, and that it was put off
+const hasEnded = {
+  task: (board, id) => !!board.cards.get(id) && !!cardKept(board.cards.get(id), board).ended,
+  change: (board, id) => !!board.changes.get(id) && !!changeKept(board.changes.get(id), board).over,
+};
+const textStands = (board, id) => !hasEnded.task(board, board.duties.get(id)?.card);
+const putOffStands = (board, key) => {
+  const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+  return !(kind === 'merge' ? hasEnded.task(board, cardOfMerge(board, key)) : hasEnded[kind]?.(board, id));
+};
+const lastOf = (nos) => Math.max(0, ...[...nos.keys()].filter(Number.isInteger));
+const STANDING = {
+  duties: (map, board) => bare(new Map([...map].filter(([id]) => textStands(board, id)))),
+  laters: (map, board) => TOLD.laters(new Map([...map].filter(([key]) => putOffStands(board, key)))),
+  nos: (nos, board) => ({ ...nos, duty: { of: new Map([...nos.duty].filter(([, id]) => id !== null && board.duties.has(id) && textStands(board, id))), last: lastOf(nos.duty) } }),
+};
+const asKept = { ...WORKED_OUT, ...BY_NAME, ...TOLD, ...STANDING, cards: ended(cardKept), changes: ended(changeKept), prunings: ended(pruningKept) };
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
 
@@ -82,13 +117,15 @@ export function differences(got, want, most = 5) {
 }
 
 // a test does not go on with a board that holds something the gate does not know, though a command would
-export const writeBoard = (board, wholes = null) => writeAsItStands(board, (what) => { throw new Error(`the board cannot be written: ${what}`); }, wholes);
+const throwing = (what) => { throw new Error(`the board cannot be written: ${what}`); };
+export const writeBoard = (board, wholes = null) => writeAsItStands(board, throwing, wholes);
 
 // what a board asks of its history where no store holds one: the things that ended, each as it stood in the last file it had
 const historyOf = (wholes) => ({
   lastBy: () => 0,
+  brought: new Map(),
   whole(thing, board) {
-    const name = [...wholes.keys()].findLast((file) => JSON.parse(wholes.get(file)).id === thing.id);
+    const name = [...wholes.keys()].findLast((file) => file.endsWith('.json') && JSON.parse(wholes.get(file)).id === thing.id);
     return readThing(name, wholes.get(name), board);
   },
 });
@@ -102,26 +139,82 @@ export function writtenAndRead(board, wholes = new Map()) {
   return read;
 }
 
-// The acts of a record on two boards: one takes them in as they come, the other is written down after each of the cuts, read back and gone on from. cuts are
-// counts of acts, in order; what comes back is where the two differ, at the first cut or end that shows it.
+const LEADS = 'Shop • Lead';
+const taken = (board, acts) => goOnWaiting(board, structuredClone(acts), LEADS);
+
+// what the store of a record keeps of the files that went, for boards that no store holds
+function pastInMemory() {
+  const [texts, said] = [new Map(), []];
+  return {
+    ...historyOf(texts),
+    gone: () => said,
+    textOf: (file) => texts.get(file) ?? null,
+    keep({ first, standing, gone }) {
+      if (gone) said.push(gone);
+      for (const [file, text] of first.shared) {
+        if (standing.shared.has(file)) continue;
+        texts.delete(file);
+        texts.set(file, text);
+      }
+    },
+  };
+}
+
+// the first files that read otherwise in the two, with what they say
+function otherFiles(got, want, most = 5) {
+  const names = [...new Set([...got.keys(), ...want.keys()])].filter((name) => got.get(name) !== want.get(name));
+  return names.slice(0, most).map((name) => {
+    const [a, b] = [got, want].map((files) => files.get(name)?.split('\n') ?? ['no such file']);
+    const at = a.findIndex((line, i) => line !== b[i]);
+    return `${name}: ${a[at]?.slice(0, 300)} and not ${b[at]?.slice(0, 300)}`;
+  });
+}
+
+// The acts of a record on two boards. One takes them in as they come, and is written whole after each of the cuts: read back, it has to be in every part the board
+// that was written. The other goes on each time from what the record keeps of it, from which what ended has gone: its files have to say what the record keeps of
+// the first. cuts are counts of acts, in order; what comes back is where the two differ, at the first cut or end that shows it.
 export function goneOnFrom(events, cuts) {
   const plain = fold([]);
-  let read = fold([]);
-  const wholes = new Map();
+  const past = pastInMemory();
+  const boardWithPast = (files) => Object.assign(readFiles(files), { past });
+  const hands = { boardOf: boardWithPast, goOn: taken, past, unknown: throwing };
+  let files = settled(fold([]), { unknown: throwing }).standing;
+  let next = fold([]);
   let from = 0;
   for (const to of [...cuts, events.length]) {
     const more = events.slice(from, to);
     // each board gets acts of its own, since it keeps parts of them
-    plain.more(structuredClone(more));
-    read.more(structuredClone(more));
-    const before = differences(read, plain).found;
-    if (before.length) return before.map((one) => `after ${to} acts, gone on from ${from}: ${one}`);
-    read = writtenAndRead(read, wholes);
+    taken(plain, more);
+    const whole = settled(plain, { unknown: throwing });
+    const kept = standingAfter(hands, files, more, next ?? undefined);
+    past.keep(kept);
+    const read = boardWithPast(whole.kept);
     const { found } = differences(read, plain);
     if (found.length) return found.map((one) => `read back after ${to} acts: ${one}`);
+    if (otherFiles(kept.standing.shared, whole.standing.shared).length || otherFiles(kept.standing.own, whole.standing.own).length) {
+      const [got, want] = [kept, whole].map(({ standing }) => readFiles(standing));
+      const apart = differences(got, want).found;
+      if (apart.length) return apart.map((one) => `after ${to} acts, gone on from ${from}: ${one}`);
+    }
+    files = kept.standing;
+    next = whole.gone ? null : read;
     from = to;
   }
   return [];
+}
+
+// what lies in the store of a trial board: { file: what it holds }, but for the lists, of its newest state, or of the state before its last write, and what its last writes say
+export function keptBy(e) {
+  const store = gitStore(path.join(e.dir, '.minions', 'record'));
+  const lines = store.lines(null);
+  const at = (tip) => Object.fromEntries([...store.read(tip).files].filter(([name]) => name.endsWith('.json')).map(([name, text]) => [name, JSON.parse(text)]));
+  return { files: at(), lines: lines.map((line) => line.act), first: () => at(lines.findLast((line) => !line.second).tip) };
+}
+
+// the files every machine gets after each of these acts, before what ended has gone from them
+export function settledAfterEach(acts) {
+  const board = fold([]);
+  return acts.map((one) => settled(taken(board, [one]), { unknown: throwing }).first.shared);
 }
 
 export const actsIn = (e) => structuredClone(actsOf(e.dir));
@@ -173,6 +266,16 @@ export function amongOtherClones(events, roll) {
   ];
   const places = theirs.map(() => 1 + roll(events.length)).sort((a, b) => a - b);
   return events.flatMap((e, i) => [e, ...theirs.filter((_, j) => places[j] === i + 1)]).map((e, i) => ({ ...e, n: i + 1 }));
+}
+
+// The acts of a board with the lead told of each answer of his, soon or later, which the machine that delivers it writes and no command of a person does.
+export function heardByLead(events, roll) {
+  const line = [...events];
+  events.filter((x) => x.do === 'answer' && x.take).forEach((x, i) => {
+    const from = line.indexOf(x) + 1;
+    line.splice(from + roll(Math.min(8, line.length - from + 1)), 0, { do: 'answer.taken', id: `told.${i + 1}`, at: x.at, by: 'engine', question: x.question, answer: x.id, thread: 'told' });
+  });
+  return line.map((x, i) => ({ ...x, n: i + 1 }));
 }
 
 // a board put into a store of the record as one act, and the board that the store and this machine's own files give back
@@ -265,6 +368,41 @@ export function lookedAtInReview() {
     { by: 'r1', do: 'review.verdict', review: 'm.16', verdict: 'approve', findings: [], drift: [], entries: true },
     { by: 'lead', do: 'run', no: 1, check: 'fast', cmd: 'exit 0', repo: 'shop', where: 'batch', batch: 'm.5', commit: to, state: 'running', pid: 43, log: 'kept' },
   ].map((e, i) => ({ id: `m.${i + 1}`, n: i + 1, at, ...e }));
+}
+
+// A board that has something in every field a question, a rule, a text that goes out, a tag and the board itself may have, in no order that commands would make.
+export function withEveryField() {
+  const at = '2026-12-20T11:00:00Z';
+  const his = { by: 'owner', via: 'lead', words: 'yes' };
+  const text = { text: 'it is ready', place: 'the chat', to: 'alice' };
+  const more = [
+    { ...his, do: 'share', loop: 'shop' },
+    { by: 'lead', do: 'door.start', commit: 'd'.repeat(40) },
+    { ...his, do: 'duty', no: 1, card: 'm.4', ...text },
+    { by: 'lead', do: 'duty', no: 2, system: 'tracker', moment: 'done', ref: 'SHOP-1', text: 'SHOP-1 is done', line: 'm.19', cards: ['m.4'] },
+    { by: 'lead', do: 'duty.done', duty: 'm.22', note: 'told' },
+    { ...his, do: 'tag', tag: 'spring', title: 'Spring', criteria: [{ text: 'it is warm', by: 'see' }], parent: 'year', window: '09:00-17:00' },
+    { ...his, do: 'tag', tag: 'spring', state: 'parked', why: 'not now' },
+    { by: 'lead', do: 'question', no: 2, text: 'how wide?', to: 'lead', blocks: ['m.4'], options: [{ choice: 'wide', act: { do: 'accept', cards: ['m.4'] } }, { choice: 'narrow' }] },
+    { ...his, do: 'answer', question: 'm.26', text: 'as you like', said: { person: 'alice', at, print: '1:00' } },
+    { ...his, do: 'later', items: ['task:m.4', 'q:m.11'], until: { day: '2999-01-01' } },
+    { by: 'lead', do: 'pause' },
+    { by: 'lead', do: 'close', summary: 'done' },
+    { ...his, do: 'card.add', no: 4, title: 'pay the bill', plain: 'The bill is paid.', criteria: [], kind: 'task', for: 'owner', tags: [], after: [], caused_by: [], rank: 4 },
+  ].map((e, i) => ({ id: `m.${i + 19}`, n: i + 19, at, ...e }));
+  const board = taken(fold([]), [...lookedAtInReview(), ...more]);
+  const [question, answered] = [board.questions.get('m.11'), board.questions.get('m.26')];
+  const clone = { no: 7, first: 1, alias: 'garret-1', dup: true, numbered: { n: 30, at } };
+  Object.assign(question, clone, {
+    refs: ['SHOP-1'], tags: ['spring'], series: 'spring', to: 'outside', who: 'alice', finished: true, lead: 'm.8', review: 'm.16', about: 'm.5', detail: 'it is red', remark: { batch: 'm.5', url: 'https://example.ts.net/1' }, read: 'm.4',
+    refused: 1, unclear: ['wide'], withdrawn: { why: 'settled', by: 'lead', n: 30, at }, rewrites: 'm.26', passed: [{ id: 'm.26', same: 1 }], waits: 'option', meanwhile: 1, default: 'wide', allowed: 'go on',
+  });
+  Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done' });
+  Object.assign(question.answer, { settled: true });
+  Object.assign(board.decisions.get('m.10'), { ...clone, until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, meets: 'card', imported: 'R1', inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
+  Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at });
+  // the card has landed, so what stands beside it is in the write before its file goes
+  return settled(board, { unknown: throwing }).first.shared;
 }
 
 // what another machine of the board has when it got the shared files and has done nothing itself

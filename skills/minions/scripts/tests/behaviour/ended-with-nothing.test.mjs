@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf, git } from '../board.mjs';
 
 function board(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -37,4 +37,19 @@ test("a reviewer's brief does not hold the text of the ended rule on how rare a 
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /File only what a person using the product would plausibly hit; name the rest in "not_covered"\./);
   assert.doesNotMatch(brief, /once a year|one in a thousand/);
+}));
+
+test("a rule ended as a part of a change shows the owner's words that agreed the change in its own history", withEnv({}, (e) => {
+  e.board('the goal of the board', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  const leaf = e.leaf('invoices show the tax', '[see] an invoice shows the tax');
+  const card = e.card('the rate', '[see] ok');
+  e.ok(['decide', 'never round in the browser', '--scope', 'worker', '--words', 'never round in the browser']);
+  e.ok(['edit', String(leaf), '--add-c', '[see] an invoice shows the rate', '--with', String(card)]);
+  e.ok(['overturn', 'D1', '--in', 'C1']);
+  e.ok(['change', 'agree', 'C1', '--words', 'yes, throw that rule out']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'rate.txt', 'x\n', 'the rate');
+  e.ok(['land', '--here', String(card), '--since', start]);
+  assert.doesNotMatch(e.ok(['list', 'decisions']), /never round/);
+  assert.match(e.ok(['show', 'D1']), /^ended with the owner's words "yes, throw that rule out"$/m);
 }));

@@ -12,9 +12,12 @@ import { realMs } from '../lib/clock.mjs';
 import { git } from '../lib/git.mjs';
 import { processCache, randomBase36, readJson, Refusal, sleepSync, writeJson } from '../lib/util.mjs';
 import { handKeeper } from '../lib/trial.mjs';
+import { goOnWaiting } from '../lib/kept-waits.mjs';
+import { leadOf } from '../lib/watch.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { pastOf } from '../lib/record/use-cases/past.mjs';
-import { namesOn, readBoard, writeBoard, writesOf } from '../lib/record/domain/board.mjs';
+import { settled, standingAfter, writesFrom } from '../lib/record/use-cases/standing.mjs';
+import { namesOn, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
 import { lineOf } from '../lib/record/domain/lines.mjs';
 import { gitStore, newRecord, SEEN } from '../lib/record/adapters/store/git.mjs';
 
@@ -60,10 +63,15 @@ function stateOf(root, store = storeOf(root)) {
   }
 }
 
-function boardOf(root, { tip, files, own }) {
+function boardOf(root, state) {
+  const { tip, files, own } = state;
   const board = tip === null ? fold([]) : readBoard({ shared: files, own }, new Board());
   const store = storeOf(root);
-  board.past = pastOf({ store, tip, boardAt: (then) => boardOf(root, then === null ? { tip: then } : { ...store.read(then), own: writeBoard(fold([])).own }) });
+  board.past = pastOf({
+    store, tip,
+    boardAt: (then) => boardOf(root, then === null ? { tip: then } : { ...store.read(then), own: writeBoard(fold([])).own }),
+    boardWith: (file, text) => boardOf(root, { ...state, files: new Map(files).set(file, text) }),
+  });
   return board;
 }
 
@@ -72,7 +80,12 @@ function tipOf(root) {
   if (pin) return pin.tip;
   return fs.existsSync(recordDir(root)) ? storeOf(root).tip() : null;
 }
-const readPresent = (root) => boardOf(root, stateOf(root));
+// the process that wrote last still sees what ended with its own write, as a command that tells what it did has to
+const readPresent = (root) => {
+  const state = stateOf(root);
+  return boardOf(root, { ...state, files: state.seen ?? state.files });
+};
+const titleOf = (root) => leadOf(root)?.title ?? null;
 
 // an act as a line of JSON gives it back: a board keeps parts of the acts it takes in, so each board gets its own
 const asRead = (events) => events.map((e) => JSON.parse(JSON.stringify(e)));
@@ -84,7 +97,8 @@ function linesOf(machine, board, person = null) {
 }
 const chance = () => parseInt(randomBase36(4), 36) / 36 ** 4;
 
-// One write, worked out on the newest state and there whole or not at all. plan(state) says what stands after it, or null when nothing is written.
+// One act, worked out on the newest state and there whole or not at all. plan(state) says what stands after it, as standing.mjs gives it, with its
+// lines, or null when nothing is written.
 function put(root, plan) {
   const held = storeOf(root);
   let from = null;
@@ -93,16 +107,16 @@ function put(root, plan) {
     ...held,
     read: () => (from = stateOf(root, held)),
     move(was, tip) {
-      writeJson(ownFile(root, tip), Object.fromEntries(planned.to.own));
+      writeJson(ownFile(root, tip), Object.fromEntries(planned.first.own));
       return held.move(was, tip);
     },
   };
   const { tip, gaveUp } = act({ store, now: realMs, pause: sleepSync, chance }, () => {
     planned = plan(from);
-    return planned ? { ...writesOf(from.files, planned.to, planned.wholes), lines: planned.lines } : { refused: 'nothing to write' };
+    return planned ? { ...writesFrom(from.files, planned), lines: planned.lines } : { refused: 'nothing to write' };
   });
   if (gaveUp) throw new Refusal(gaveUp, 'do: run the command again');
-  if (tip !== undefined) settle(root, from, { tip, files: planned.to.shared, own: planned.to.own });
+  if (tip !== undefined) settle(root, from, { tip, files: planned.standing.shared, own: planned.first.own, seen: planned.kept.shared });
   return tip;
 }
 
@@ -121,8 +135,8 @@ function sharedOf(root, limit = Infinity) {
   return shared.sharedRecord(root, {
     recordDir: recordDir(root), branch: branchOf(root), limit: Number.isFinite(limit) || secs > 0 ? Math.min(limit, secs > 0 ? secs * 1000 : Infinity) : undefined, store: storeOf(root), seen: () => seenOf(root),
     kept: (tip) => (texts.get(root)?.tip === tip ? texts.get(root) : null),
-    keep: (state) => texts.set(root, { tip: state.tip, files: state.files, own: state.own }),
-    boardOf: (state) => boardOf(root, state), goOn, pause: sleepSync, chance, lineOf: (machine, board) => linesOf(machine, board, personOf(root)),
+    keep: (state) => texts.set(root, { tip: state.tip, files: state.files, own: state.own, seen: state.seen }),
+    boardOf: (state) => boardOf(root, state), goOn: (board, events, asks) => goOnWaiting(board, asRead(events), asks), pause: sleepSync, chance, lineOf: (machine, board) => linesOf(machine, board, personOf(root)),
   });
 }
 
@@ -131,7 +145,7 @@ const branchOf = (root) => `minions-board/${sharedLoop(root)}`;
 // One act of a shared board. What became of it is heard by the command that made it, or thrown when it is not written
 function appendShared(root, machine, decide, options = {}) {
   const given = new Set();
-  const said = sharedOf(root, options.limit).run(decide, { ...options, machine, give: (board) => given.add(board) });
+  const said = sharedOf(root, options.limit).run(decide, { ...options, machine, asks: titleOf(root), give: (board) => given.add(board) });
   if (said.nothing) return [];
   if (said.tip === undefined) throw shared.refusalOf(said);
   for (const board of given) board.past.tip = tipOf(root);
@@ -143,13 +157,15 @@ function appendShared(root, machine, decide, options = {}) {
 function append(root, machine, decide, options) {
   if (sharedLoop(root)) return appendShared(root, machine, decide, options);
   let written = null;
+  const asks = titleOf(root);
   put(root, (from) => {
     let now = null;
     written = decide(({ advance = false } = {}) => (advance ? boardOf(root, from) : (now ??= boardOf(root, from))));
     if (!written.length) return null;
-    const wholes = new Map();
-    const board = goOn(now ?? boardOf(root, from), written);
-    return { to: writeBoard(board, undefined, wholes), wholes, lines: written.map(linesOf(machine, board)) };
+    const board = now ?? boardOf(root, from);
+    const hands = { boardOf: ({ shared: files, own }) => boardOf(root, { ...from, files, own }), goOn: (one, acts) => goOnWaiting(one, asRead(acts), asks), past: board.past };
+    const after = standingAfter(hands, { shared: from.files, own: from.own }, written, board);
+    return { ...after, lines: written.map(linesOf(machine, after.board)) };
   });
   fs.appendFileSync(actsFile(root), asLines(written));
   return written;
@@ -171,10 +187,8 @@ export function standAfter(root, events) {
     texts.delete(root);
     made(root);
   }
-  const board = fold(asRead(events));
-  const wholes = new Map();
-  const to = writeBoard(board, undefined, wholes);
-  put(root, () => ({ to, wholes, lines: (alone ? events : events.slice(-1)).map(linesOf('test', board)) }));
+  const stands = settled(goOnWaiting(fold([]), asRead(events), titleOf(root)));
+  put(root, () => ({ ...stands, lines: (alone ? events : events.slice(-1)).map(linesOf('test', stands.board)) }));
   fs.writeFileSync(actsFile(root), asLines(events));
 }
 

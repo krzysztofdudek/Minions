@@ -57,16 +57,21 @@ test('a review that met a criterion, a merge put off, an agent started again, a 
   const apart = numberedApart(lookedAtInReview());
   const { board, files, there } = namesNothing(apart, apart.length);
   assert.deepEqual(differences(readFiles(files), board).found, []);
+  // the merge that was put off is told while its batch has not landed, and goes with the file of its card
+  const laters = (b) => [...b.laters.keys()];
+  const waiting = namesNothing(apart, apart.findIndex((act) => act.do === 'batch.landing'));
+  assert.deepEqual([laters(readFiles(waiting.files)), laters(waiting.there)], [['merge:m.5'], ['merge:batch of 2026-12-20T10:00:00Z, act 5']]);
+  assert.deepEqual([laters(readFiles(files)), laters(there)], [[], []]);
   const [here, away] = [board, there].map((b) => ({
-    looks: b.cards.get('m.3').standing.now[0].looks, later: [...b.laters.keys()], rule: [...b.decisions.values()][0].accepts, asker: [...b.questions.values()][0].by, taken: [...b.questions.values()][0].answer.taken,
+    looks: b.cards.get('m.3').standing.now[0].looks, rule: [...b.decisions.values()][0].accepts, asker: [...b.questions.values()][0].by, taken: [...b.questions.values()][0].answer.taken,
     resumed: b.ownerActs.find((x) => x.do === 'agent.resume'),
   }));
   assert.equal(here.looks.length, 1);
   assert.equal(here.looks[0].review, 'm.16');
-  assert.deepEqual([here.later, here.rule, here.asker], [['merge:m.5'], 'by:w7000001', 'A7000001']);
+  assert.deepEqual([here.rule, here.asker], ['by:w7000001', 'A7000001']);
   assert.deepEqual([away.looks[0].review, away.looks[0].by], [null, 'reviewer of 2026-12-20T10:00:00Z, act 16']);
-  assert.deepEqual([away.later, away.rule, away.asker], [
-    [`merge:batch of 2026-12-20T10:00:00Z, act 5, commit ${'b'.repeat(40)}`], 'by:worker of 2026-12-20T10:00:00Z, act 5', 'agent name of 2026-12-20T10:00:00Z, act 8',
+  assert.deepEqual([away.rule, away.asker], [
+    'by:worker of 2026-12-20T10:00:00Z, act 5', 'agent name of 2026-12-20T10:00:00Z, act 8',
   ]);
   for (const { taken, resumed } of [here, away]) assert.deepEqual([taken, resumed], [{ at: '2026-12-20T10:00:00Z' }, { id: 'm.9', n: 9, at: '2026-12-20T10:00:00Z', do: 'agent.resume', by: 'owner', words: 'yes', via: 'lead' }]);
 });
@@ -127,8 +132,8 @@ test('an id in a sentence or the name of an agent in a field that is not listed 
   const { at } = acts[0];
   const after = (title) => firstUnwritten([...structuredClone(acts), { id: 'm.90', n: 90, at, by: 'lead', do: 'tag', tag: 'spring', title, criteria: [] }]);
   assert.equal(after('r2 said so'), null);
-  assert.equal(after('mended in m.5 at last'), 'after act 90, tag: tags.json holds m.5, the id of something only one machine has');
-  assert.equal(after('w1'), 'after act 90, tag: tags.json holds w1, the name of an agent of one machine, in a field that names.mjs does not list');
+  assert.equal(after('mended in m.5 at last'), 'after act 90, tag: tags/spring.json holds m.5, the id of something only one machine has');
+  assert.equal(after('w1'), 'after act 90, tag: tags/spring.json holds w1, the name of an agent of one machine, in a field that names.mjs does not list');
   const board = boardOf(acts);
   board.cards.get('m.3').why = 'mended in m.5 at last';
   assert.equal(onAnotherMachine(writeBoard(board)).cards.get('m.3').why, 'mended in m.5 at last');

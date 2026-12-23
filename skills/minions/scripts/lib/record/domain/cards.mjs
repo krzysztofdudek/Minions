@@ -25,7 +25,7 @@ const FIELDS = {
   title: '', kind: 'task', why: null, plain: null, criteria: [], doc: null, docN: null, class: 'standard', classGiven: false, difficulty: 'ordinary', area: null, tags: [], repo: null, repoGiven: null,
   for: null, needs: [], result: null, on: null, out: null, pick: null, window: null, rank: null, priority: null,
   from: null, from_cards: [], linked: {}, caused_by: [], related: [], far_from: [], far_related: [], after: [], refs: [], about: [], quotes: null, remark: null, imported: null, source: null, firstVersion: null,
-  breaks: null, redTest: null, passed: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
+  breaks: null, redTest: null, passed: null, unreproduced: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
   thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
   batch: null, carried: null, holder: null, over: null, found: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null,
@@ -153,6 +153,8 @@ const readBy = (req, board) => board.cardsOf([...board.bringing]).some((card) =>
 // How a card ended, or null while somebody still has something to do with it: a result shown to a person waits for a look also when its criteria are met.
 function endOf(card, board) {
   if (card.over) return card.over;
+  // the texts that go out from a matter stand in its file, so it stays while one of them is still to go
+  if (board.itemsToGo(card).length) return null;
   const column = board.column(card);
   if (column === 'dropped' && card.kind === 'requirement' && readBy(card, board)) return null;
   if (column === 'dropped') return { how: 'dropped', n: card.markN ?? card.n, at: card.markAt ?? card.at };

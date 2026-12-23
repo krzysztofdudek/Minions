@@ -55,6 +55,7 @@ const ENDING = leavingLines({
   ended: /^finished\//,
   linesIn: (folder) => `finished/changes/${folder}.jsonl`,
   lineOnly: ['over', 'tookOver'],
+  labelled: ['rules'],
 });
 export const CHANGES = ENDING.shape;
 export const changeKept = ENDING.keptOf;
