@@ -407,3 +407,14 @@ test('a result from a checkout that lacks a revert the board knows proves nothin
   both();
   assert.deepEqual(reads(), [true, true], 'the result at the target is heard after the one from behind');
 }));
+
+test('naming the product anew takes nothing from what was proven before, however many runs came since', withEnv({}, (e) => {
+  const { run, look, reads } = twoProofs(e);
+  const since = asking(e).criteriaMet(asking(e).cardOf(String(run)))[0].since.n;
+  // more whole runs than the board keeps for a test named later
+  for (let i = 0; i < 21; i++) prove(e);
+  owner(e, 'set', 'product', 'the-shop');
+  assert.deepEqual(reads(), [true, true]);
+  assert.equal(asking(e).criteriaMet(asking(e).cardOf(String(run)))[0].since.n, since);
+  assert.equal(e.json(['show', String(look)]).column, 'delivered');
+}));

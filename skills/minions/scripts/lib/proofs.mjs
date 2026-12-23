@@ -162,11 +162,12 @@ function valuesOf(b, req, named) {
   return x;
 }
 
-// the first result that counts for a criterion in a stretch of green ones: the first of the stretch, or the first after what the criterion counts from
-function firstOf(slot, key, first, run, ok) {
+// the first result that counts for a criterion in a stretch of green ones: the first of the stretch, or the first after what the criterion counts from, which
+// for tests it names only now is the oldest of those the board keeps
+function firstOf(slot, key, first, oldest, ok) {
   const mark = slot.marks.get(key) ?? {};
   if (ok(first)) mark.first = first;
-  else if (!(mark.first?.n >= first.n)) mark.first = run;
+  else if (!(mark.first?.n >= first.n)) mark.first = oldest();
   mark.once ??= mark.first;
   slot.marks.set(key, mark);
   return mark;
@@ -178,7 +179,12 @@ function namedFor(b, req, slot, named) {
   const ok = (r) => counts(b, slot, r, { named: true });
   const at = (y) => (y && ok(y.run) ? y : null);
   const green = at(x.green);
-  const mark = green ? firstOf(slot, x.key, x.first, green.run, ok) : slot.marks.get(x.key);
+  const oldest = () => {
+    const passed = (r) => r.n >= x.first.n && sameRepo(b, req, r) && ok(r) && b.outcomeRun(r, x.check) && speaksFor(r, x) && namedVerdict(outcomesFor(r, x)) === 'green';
+    const r = (b.proofs.recent.get(x.check) ?? []).filter(passed).sort((y, z) => y.n - z.n)[0];
+    return r ? kept(r) : green.run;
+  };
+  const mark = green ? firstOf(slot, x.key, x.first, oldest, ok) : slot.marks.get(x.key);
   const keeps = green ? null : at(x.kept);
   return {
     green, last: at(x.last), first: mark && green ? mark.first : null, once: (x.once && ok(x.once) ? x.once : mark?.once) ?? null, broken: green ? null : at(x.broken),
@@ -201,7 +207,7 @@ const wholeKey = (b, repo, check) => `${b.repoKey(repo)}\0${check}`;
 function greenFor(b, slot, key, x) {
   const ok = (r) => counts(b, slot, r);
   if (!x?.green || !ok(x.green)) return { run: null, first: null };
-  return { run: x.green, first: firstOf(slot, key, x.first, x.green, ok).first };
+  return { run: x.green, first: firstOf(slot, key, x.first, () => x.green, ok).first };
 }
 
 function takeCheck(b, r) {
@@ -511,7 +517,15 @@ function nameProduct(b) {
   const p = b.proofs;
   for (const k of ['tips', 'reverts']) p[k] = new Map([...p[k]].map(([repo, commit]) => [b.repoKey(repo || null), commit]));
   p.whole = new Map([...p.whole].map(([key, x]) => [wholeKey(b, x.green.repo, x.green.check), x]));
-  p.tests = new Map();
+  for (const [check, ofCheck] of p.tests) {
+    const now = new Map();
+    for (const x of ofCheck.values()) {
+      x.repo = b.repoKey(x.repo || null);
+      const key = `${x.repo}\0${x.key}`;
+      if (!(now.get(key)?.last?.run.n > (x.last?.run.n ?? 0))) now.set(key, x);
+    }
+    p.tests.set(check, now);
+  }
 }
 
 const TAKE = {
