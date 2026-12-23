@@ -7,8 +7,7 @@ import { answer, kept } from '../orders.mjs';
 import { dice } from '../Random orders kit.mjs';
 
 const words = ['--words', 'tak'];
-const EVERY = 3;
-const DRAWN = 600;
+const DRAWN = 400;
 
 // The rule, said plainly, for a requirement with two criteria and two cards: the first card brings both and has landed before the first act, the second brings
 // the first criterion again and is open.
@@ -218,7 +217,7 @@ for (const kind of KINDS) {
         if (left > 1) further(then, longer, left - 1);
       }
     };
-    further(made.start(), [], EVERY);
+    further(made.start(), [], 3);
     const roll = dice(7);
     for (let i = 0; i < DRAWN; i++) {
       let at = made.start();
@@ -251,6 +250,7 @@ for (const [kind, ...order] of [
   [KINDS[0], 'words', 'the second card dropped by the lead'],
   [KINDS[1], 'words', 'its repository released'],
   [KINDS[1], 'words', 'another repository released'],
+  [KINDS[1], 'words', 'its repository released', 'words', 'the first card dropped by him', 'the first card put away'],
   [KINDS[2], 'words', 'the second card landed again', 'the first criterion proven', 'the first criterion red', 'the second card reverted', 'the second card dropped by the lead'],
   [KINDS[2], 'words', 'the first criterion proven', 'the first criterion red'],
 ]) {

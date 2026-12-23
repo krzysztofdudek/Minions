@@ -242,7 +242,7 @@ test('an open card he let out holds the release again once it was dropped and br
   e.run(['gate', '--over', ...words]);
   assert.doesNotMatch(reasonsOf(e.run(['gate']).all), /partly landed/);
   e.ok(['drop', String(tax), '--why', 'not needed', ...words]);
-  e.ok(['reopen', String(tax), '--why', 'needed']);
+  e.ok(['reopen', String(tax), '--why', 'needed', ...words]);
   assert.match(reasonsOf(e.run(['gate']).all), /1 change partly landed/);
 }));
 
