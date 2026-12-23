@@ -164,6 +164,20 @@ test('report auto-lands: a merge with git\'s own message and no mark of the boar
   assert.equal(e.thing(two).column, 'done');
 }));
 
+test('a report that still holds a note for an area lands, and no brief shows the note', withEnv({}, (e) => {
+  setup(e);
+  const card = e.card('make a', '[see] a exists', ['--area', 'ui']);
+  const wt = worktreeOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'a.txt', 'a\n', '1: add a');
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(inbox, { recursive: true });
+  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { [card]: { state: 'done', proof: 'a.txt' } }, not_covered: 'nothing', notes: { ui: 'pages live in shots/' } }));
+  assert.match(e.ok(['report', 'B1'], { cwd: wt }), /^B1 landed at /m);
+  const next = e.card('make b', '[see] b exists', ['--area', 'ui']);
+  const wt2 = worktreeOf(e.ok(['dispatch', String(next)]));
+  assert.doesNotMatch(e.ok(['brief', 'B2'], { cwd: wt2 }), /pages live in shots/);
+}));
+
 test('a red landing check leaves the target untouched and sends the batch back; a conflict aborts and names the files', withEnv({}, (e) => {
   setup(e);
   const broken = e.card('break it', '[see] works', ['--area', 'a']);
