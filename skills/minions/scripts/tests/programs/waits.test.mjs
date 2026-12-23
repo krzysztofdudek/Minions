@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, wtOf, until, track, SCRIPT, PATIENCE } from '../board.mjs';
 import { HEAD, WORKER, SLOW, runner, tick, settle, go } from '../engine-kit.mjs';
-import { world, onMachine } from '../sync-kit.mjs';
+import { world, onMachine, letPush } from '../sync-kit.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { leadMatters } from '../../lib/matters.mjs';
@@ -113,7 +113,7 @@ test('a card in two open batches shows in health with how long and the cancel as
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);

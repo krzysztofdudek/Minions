@@ -333,9 +333,11 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
       if (to === undefined && newest()[0] === null) return [];
       throw failed('read its lines', r);
     },
-    versions(file, most) {
-      const r = git(['--literal-pathspecs', 'log', '--format=%H', '--raw', '--root', '--no-abbrev', '--no-renames', ...(Number.isFinite(most) ? [`--max-count=${most}`] : []), TIP, '--', file]);
+    versions(file, most, to = undefined) {
+      if (to !== undefined && !ID.test(to)) return to === null ? [] : null;
+      const r = git(['--literal-pathspecs', 'log', '--format=%H', '--raw', '--root', '--no-abbrev', '--no-renames', ...(Number.isFinite(most) ? [`--max-count=${most}`] : []), to ?? TIP, '--', file]);
       if (!r.ok) {
+        if (to !== undefined && !holds(to)) return null;
         if (newest()[0] === null) return [];
         throw failed(`read the past of ${file}`, r);
       }

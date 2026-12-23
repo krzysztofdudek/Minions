@@ -313,7 +313,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   // with the engine on and a reviewer runner set, the engine starts this review's reviewer and makes its code; a code printed to the opener here would be refused once it does
   const byEngine = engine || (b.engine.on && !!runnerOf(b, 'reviewer'));
   const code = byEngine ? null : newCode();
-  const [ev] = ctx.append([(written, nextNo) => {
+  const [ev] = ctx.append([(written, nextNo, takeBack) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
     if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope or made a change it would judge, or finished a card in scope: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
@@ -326,6 +326,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
       fs.mkdirSync(path.dirname(wt), { recursive: true });
       git(repoDir, ['worktree', 'add', '-q', '--detach', wt, to]);
       wt = realpath(wt);
+      takeBack?.(() => git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true }));
       writeRootPointer(wt, ctx.root);
     }
     return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, paths: paths ?? undefined, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1, looks: d.looks.length ? d.looks.map((c) => c.id) : undefined, flags: flags.length ? flags : undefined };

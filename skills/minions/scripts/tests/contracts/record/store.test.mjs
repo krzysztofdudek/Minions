@@ -228,6 +228,25 @@ const LINES = [
     fault: (make) => wrong(make, (store) => ({ versions: (path, most) => store.versions(path).reverse().slice(0, most) })),
   },
   {
+    name: 'gives the versions of a thing as far as a write that the line does not hold',
+    holds(make) {
+      const store = make(OLD).open();
+      const path = 'cards/00/1.json';
+      const [filed, here, there] = [line('files it'), line('names it here'), line('names it there', { person: 'Olek' })];
+      const first = put(store, { [path]: 'one' }, filed);
+      const outside = store.make({ from: first, changes: new Map([[path, 'there']]), lines: [there] });
+      const second = put(store, { [path]: 'here' }, here);
+      const [one, mine, theirs] = [{ tip: first, text: 'one', lines: [filed] }, { tip: second, text: 'here', lines: [here] }, { tip: outside, text: 'there', lines: [there] }];
+      assert.deepEqual(store.versions(path), [mine, one]);
+      assert.deepEqual(store.versions(path, Infinity, outside), [theirs, one]);
+      assert.deepEqual(store.versions(path, 1, outside), [theirs]);
+      assert.deepEqual(store.versions(path, Infinity, first), [one]);
+      assert.deepEqual(store.versions(path, Infinity, null), []);
+      assert.equal(store.versions(path, Infinity, 'f'.repeat(40)), null);
+    },
+    fault: (make) => wrong(make, (store) => ({ versions: (path, most) => store.versions(path, most) })),
+  },
+  {
     name: 'names what changed between two tips',
     holds(make) {
       const store = make(OLD).open();

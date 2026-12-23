@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { withEnv } from './helpers.mjs';
-import { world, onMachine } from './sync-kit.mjs';
+import { world, onMachine, letPush } from './sync-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { NEXT } from '../lib/store.mjs';
@@ -12,7 +12,7 @@ test('stop: an agent another machine started is neither stopped nor signalled he
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['add', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
   mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
   mac.ok(['sync']);

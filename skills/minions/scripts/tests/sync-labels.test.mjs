@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, codeOf, PATIENCE, parts, until, probeScript, makeRepo } from './helpers.mjs';
-import { world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
+import { world, sameBoard, onMachine, numbered, letPush } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
   const w = world(e, ['one', 'two', 'three']);
   const mac = onMachine(e, w.one.m, 'Mac');
   const first = onMachine(e, w.two.m, 'Gaia');
   const second = onMachine(e, w.three.m, 'Gaia');
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   for (const c of [mac, first, second]) c.ok(['sync']);
   const a = first.ok(['add', 'filed in the first clone', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
   const b = second.ok(['add', 'filed in the second clone', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
@@ -30,7 +30,7 @@ test('only the clone that drives a shared board gives card numbers: another file
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Gaia Box');
-  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one);
   one.ok(['sync']);
   two.ok(['sync']);
   one.ok(['add', '--tag', 'feature:work', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
@@ -78,7 +78,7 @@ test('when the machine that drove a shared board never syncs again, the session 
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Gaia');
-  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one);
   one.ok(['add', '--tag', 'feature:work', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.ok(['sync']);
   two.ok(['sync']);
@@ -108,7 +108,7 @@ test('two batches opened on one card in two clones show as a conflict to settle 
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Gaia');
-  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one);
   one.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.ok(['sync']);
   two.ok(['sync']);
@@ -173,7 +173,7 @@ test('what a clone that does not drive the board opens takes a label until the d
   // a board that names a code repository lands its cards and owes their review, which this test numbers
   const code = makeRepo(path.join(e.base, 'code'));
   for (const m of [mac, gaia]) m.ok(['repo', 'add', 'code', code]);
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   for (const t of ['card one', 'card two']) mac.ok(['add', t, '--c', '[run] there', '--area', t, '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
@@ -312,7 +312,7 @@ test('a duty owed on a clone that does not drive the board takes a label until t
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['owed', 'jira', 'enter:doing', 'Move {key} to In Progress', '--words', 'the table']);
   mac.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--area', 'a', '--words', 'w']);
   mac.ok(['add', '--tag', 'feature:work', 'two', '--c', '[see] ok', '--ref', 'jira:A-2', '--area', 'b', '--words', 'w']);
@@ -337,7 +337,7 @@ test('an agent started on a clone that does not number the board yet keeps its l
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);

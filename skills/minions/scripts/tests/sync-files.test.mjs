@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { withEnv, git, probeScript } from './helpers.mjs';
-import { TOPIC, at, clone, write, commit, world, lineFiles } from './sync-kit.mjs';
+import { PRESENT, TOPIC, at, clone, write, commit, world, lineFiles, letPush } from './sync-kit.mjs';
 
 test('pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'the card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
   one.m.ok(['run', 'hello', '--cmd', 'node -e "console.log(42 * 1000 + 17)"']);
   write(e.base, 'from one/shot.txt', 'the picture of one');
@@ -33,7 +33,7 @@ test('pictures travel with sync and a run log stays on the machine that made it:
 
 test('a command that shows a fault travels whole in the record: one registered on one clone runs on the other after a sync', withEnv({ git: false }, (e) => {
   const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
   const hasA = probeScript(e, 'has-a.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
   assert.match(one.m.ok(['probe', '1', hasA]), /P1 guards card 1: red now/);
@@ -58,7 +58,7 @@ test('a card added on a clone that does not drive answers with its label, and it
 
 test('the line drops the pictures of finished cards once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {
   const { one, two, line } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'finished card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
   one.m.ok(['add', 'open card', '--c', '[see] there', '--area', 'b', '--words', 'w']);
   write(e.base, 'old.txt', 'picture of the finished card');
@@ -102,7 +102,7 @@ test('the line drops the pictures of finished cards once they are older than syn
 test('a shared record leaves the working copy clean after sync, and a clone made from it reads the board after its first sync', withEnv({ git: false }, (e) => {
   const w = world(e, ['one']);
   const { one, origin } = w;
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   const synced = one.m.ok(['sync']);
   assert.doesNotMatch(synced, /still tracks/);
@@ -127,12 +127,14 @@ test('a shared record leaves the working copy clean after sync, and a clone made
 }));
 
 test('a first sync before anyone pushed the record says what is missing and records nothing', withEnv({ git: false }, (e) => {
-  const { one, two } = world(e, ['one', 'two'], { join: false });
+  const { one, two, origin, line } = world(e, ['one', 'two'], { join: false });
+  // a board of the new form is there from its first act on, unless somebody took its branch away
+  if (PRESENT) git(origin, 'update-ref', '-d', `refs/heads/${line}`);
   const r = two.m.run(['sync']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /origin holds no minions-record\/\w+ yet: the clone that started the board has to push it/);
+  assert.match(r.all, PRESENT ? /origin holds no minions-board\/\w+ yet: the clone that started the board has to send it/ : /origin holds no minions-record\/\w+ yet: the clone that started the board has to push it/);
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'events')));
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   assert.equal(two.m.state().board.goal, 'shared topic');
@@ -140,7 +142,7 @@ test('a first sync before anyone pushed the record says what is missing and reco
 
 test('a shared record whose events git still tracks is told how to stop tracking them', withEnv({ git: false }, (e) => {
   const { one, line } = world(e, ['one'], { tracked: true });
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   assert.match(one.m.ok(['sync']), new RegExp(`^the repository still tracks this record's events, .*write ${line.split('/')[1]} to `, 'm'));
 }));
 
@@ -152,7 +154,7 @@ test('a board whose events git tracked keeps every clone\'s events when they sto
   git(two.dir, 'commit', '-q', '-m', 'two writes the board');
   git(two.dir, 'push', '-q');
   git(one.dir, 'pull', '-q', '--no-rebase');
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['sync']);
   const rec = path.join(one.m.dir, '.minions');
   fs.writeFileSync(path.join(rec, 'loop'), `${line.split('/')[1]}\n`);

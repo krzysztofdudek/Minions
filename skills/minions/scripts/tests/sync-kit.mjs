@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { TRIAL } from '../lib/trial.mjs';
 import { makeRepo, git, trackEvents, cloneRepo, withoutWindowStarts } from './helpers.mjs';
 
 export const TOPIC = ['Topics', '2026.12.05 - Shared topic'];
 export const ENV = { MINIONS_WORKTREES: undefined };
+
+// true when every board of this run keeps the new form of the record ("scripts/Record trial.mjs"), whose acts go to the remote by themselves
+export const PRESENT = Boolean(process.env[TRIAL]);
+
+// the owner's leave to push, which a board of the new form has from the words that shared it
+export const letPush = (m) => (PRESENT ? null : m.ok(['set', 'sync.push', 'true', '--words', 'push the record']));
+
+// what a sync says when nothing is left on this machine
+export const ALL_SENT = PRESENT ? /^sync: .* · (sent \d+ acts?|nothing waited here)$/m : /pushed to origin$/m;
 
 export function at(e, dir) {
   return {
@@ -59,10 +69,10 @@ export function world(e, clones = ['one', 'two'], { tracked = false, join = true
   git(first.dir, 'commit', '-q', '-m', 'the board');
   git(first.dir, 'push', '-q');
   for (const c of rest) git(c.dir, 'pull', '-q', '--no-rebase');
-  w.line = `minions-record/${first.m.state().board.loop}`;
+  w.line = `${PRESENT ? 'minions-board' : 'minions-record'}/${first.m.state().board.loop}`;
   if (join && !tracked && rest.length) {
     first.m.ok(['sync']);
-    git(first.dir, 'push', '-q', 'origin', `refs/${w.line}:refs/heads/${w.line}`);
+    if (!PRESENT) git(first.dir, 'push', '-q', 'origin', `refs/${w.line}:refs/heads/${w.line}`);
     for (const c of rest) c.m.ok(['sync']);
   }
   return w;
@@ -100,6 +110,8 @@ export const remoteTip = (origin, line) => {
     return null;
   }
 };
+// the newest commit of the record that this clone holds
+export const ownTip = ({ dir, m }, line) => (PRESENT ? git(path.join(m.dir, '.minions', 'record'), 'rev-parse', 'refs/heads/board') : git(dir, 'rev-parse', `refs/${line}`));
 export const lineFiles = (dir, ref) => git(dir, 'ls-tree', '-r', '--name-only', ref).split('\n').filter(Boolean);
 
 export function sameBoard(...ms) {
@@ -109,6 +121,8 @@ export function sameBoard(...ms) {
     delete s.board.root;
     for (const c of s.columns.doing) delete c.secs;
     delete s.health.side_work;
+    // the new form holds no past, so there these two come from the acts that a test's own commands made on one clone
+    if (PRESENT) for (const past of ['record', 'said']) delete s[past];
     return withoutWindowStarts(s);
   });
   for (const y of ys) assert.deepEqual(y, x);
