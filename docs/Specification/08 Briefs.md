@@ -111,9 +111,9 @@ full: <command> (heavy: do not run it)
 {"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
  "landing_message": "the landing commit's message, by the repository's rules",      (only for a merging batch in a git repository that lands by itself, with `land.join` not `ff`)
  "commits": {"21": ["<commit>", …], "22": ["<commit>", …]},      (only for a batch of more than one card in a git repository)
- "not_covered": "what your proof does not show",
  "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],
- "exhibits": [{"card": 21, "path": "…", "caption": "…"}]}
+ "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
+ "not_covered": "what your proof does not show"}
 
 "commits" says which card each commit serves, also a card you report stuck, waiting or leave out; a commit you name for no card serves every card you report done.      (only with the "commits" line)
 

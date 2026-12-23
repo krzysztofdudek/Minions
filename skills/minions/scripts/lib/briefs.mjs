@@ -613,12 +613,12 @@ export function workerBrief(ctx, batch) {
     `{"cards": ${example},`,
     ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
     ...(several ? [` "commits": {"${n1}": ["<commit>", …], "${cards[1].no}": ["<commit>", …]},`] : []),
-    ' "not_covered": "what your proof does not show",',
     namesRequirements(b)
       ? ' "found": [{"under": "<requirement>.<n>", "test": "…", "difficulty": "…"}, {"requirement": <n>, "title": "…", "plain": "…", "criteria": ["[run] …"]}],'
       : ' "found": [{"title": "…", "plain": "…", "why": "…", "criteria": ["[see] …"], "kind": "defect", "difficulty": "…"}],',
-    ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}]${batch.result === 'show' ? ',' : '}'}`,
-    ...(batch.result === 'show' ? [' "links": ["<an address to look at>"]}'] : []),
+    ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
+    ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
+    ' "not_covered": "what your proof does not show"}',
     '',
     ...(several ? ['"commits" says which card each commit serves, also a card you report stuck, waiting or leave out; a commit you name for no card serves every card you report done.', ''] : []),
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
