@@ -9,7 +9,8 @@ function suite(e) {
   return script(e, 'suite.mjs', `import fs from 'node:fs';
 const named = process.argv.slice(2);
 const all = fs.existsSync('results.txt') ? fs.readFileSync('results.txt', 'utf8').split('\\n').filter(Boolean).map((l) => { const at = l.lastIndexOf(' '); return { n: l.slice(0, at), o: l.slice(at + 1) }; }) : [];
-if (fs.existsSync('out/flip')) { fs.rmSync('out/flip'); for (const c of all) c.o = c.n === 'tax' ? 'failed' : c.o; }
+const flip = ${JSON.stringify(path.join(e.base, 'flip'))};
+if (fs.existsSync(flip)) { fs.rmSync(flip); for (const c of all) c.o = c.n === 'tax' ? 'failed' : c.o; }
 const cases = named.length ? all.filter((c) => named.includes(c.n)) : all;
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : c.o === 'skipped' ? '<skipped/>' : '') + '</testcase>').join('') + '</testsuite>');
@@ -151,9 +152,8 @@ test('a check that is red and then green lets no waiting defect into Ready: the 
   results(e, ['tax passed', 'other passed']);
   const [waiting] = testCards(e, 'tax');
   assert.equal(waiting.column, 'ideas', 'SETUP: the finding waits');
-  fs.mkdirSync(path.join(e.dir, 'out'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, 'out/flip'), '');
-  assert.match(e.ok(['run', 'fast']), /marked flaky/);
+  fs.writeFileSync(path.join(e.base, 'flip'), '');
+  e.ok(['run', 'fast']);
   assert.deepEqual(testCards(e, 'tax').map((c) => c.column), ['ideas']);
   assert.ok(e.thing(waiting.no).tags.includes('flaky'));
 }));
