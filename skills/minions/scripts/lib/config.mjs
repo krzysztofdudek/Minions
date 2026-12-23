@@ -4,13 +4,13 @@ import { canonTag, tagProblem } from './tags.mjs';
 import { OLDER_PRESET_TABLES, OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
 import { outcomesProblem, TESTS_MARK } from './outcomes.mjs';
 
-export const PRESETS = {
+const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
   balanced: { routine: 'none', standard: 'checkpoint', critical: 'before' },
   strict: { routine: 'checkpoint', standard: 'before', critical: 'before' },
 };
 
-export const ORDERS = {
+const ORDERS = {
   mode: ['fast', 'balanced', 'strict'],
   review: ['none', 'checkpoint', 'before'],
   intake: ['open', 'guarded', 'closed'],
@@ -108,7 +108,7 @@ export const PATTERNS = [
   [/^runner\.(worker|reviewer)\.stop$/, {}],
 ];
 
-export function whenValue(raw) {
+function whenValue(raw) {
   const t = String(raw).trim().toLowerCase();
   if (t === 'landing' || t === 'release') return t;
   const n = Number(t.replace(/^every\s+/, ''));

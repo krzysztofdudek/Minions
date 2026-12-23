@@ -30,14 +30,33 @@ const OLD_EVENTS = [
   ev({ by: 'lead', do: 'card.mark', cards: [id(14)], state: 'dropped', why: 'not wanted' }),
 ];
 
-function writeOldRecord(dir) {
+const agreedCard = (no, title) => ev({ by: 'lead', do: 'card.add', no, title, plain: `${title}.`, criteria: [{ text: title, by: 'see' }], kind: 'requirement', tags: [], after: [], caused_by: [], rank: no });
+const byTheSession = (card) => ev({ by: 'lead', do: 'card.accept', cards: [card], session: true });
+const takenBack = (card) => ev({ by: 'lead', do: 'card.demote', cards: [card] });
+
+function takenBackRecord() {
+  const waiting = agreedCard(1, 'It greets');
+  const agreedAgain = agreedCard(2, 'It shows the tax');
+  return [
+    OLD_EVENTS[0],
+    waiting,
+    byTheSession(waiting.id),
+    takenBack(waiting.id),
+    agreedAgain,
+    byTheSession(agreedAgain.id),
+    takenBack(agreedAgain.id),
+    ev({ by: 'owner', via: 'cli', words: 'yes', do: 'card.accept', cards: [agreedAgain.id] }),
+  ];
+}
+
+function writeOldRecord(dir, events = OLD_EVENTS) {
   const rec = path.join(dir, '.minions');
   fs.mkdirSync(path.join(rec, 'events'), { recursive: true });
   fs.mkdirSync(path.join(rec, 'local'), { recursive: true });
   fs.writeFileSync(path.join(rec, '.gitignore'), '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   fs.writeFileSync(path.join(rec, 'local', 'writer'), `${W}\n`);
-  fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), OLD_EVENTS.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), events.map((x) => JSON.stringify(x)).join('\n') + '\n');
 }
 
 const TEXTS = {
@@ -95,4 +114,14 @@ test('a record written before card links, consideration and documents keeps its 
   assert.doesNotMatch(e.run(['next']).out, /repository/, 'next');
   assert.doesNotMatch(e.run(['health']).out, /requirement rule costs/, 'health');
   assert.equal(e.json(['health']).rule_cost, undefined, 'the rule cost of health');
+}));
+
+test('a requirement whose agreement was taken back waits for the yes of the owner, and one he agreed after that reads agreed by him', withEnv({}, (e) => {
+  writeOldRecord(e.dir, takenBackRecord());
+  const waiting = e.ok(['show', '1']);
+  assert.match(waiting, /^ideas · /m);
+  assert.match(waiting, /^proposed again on .*without the owner's words, and waits for his yes$/m);
+  const his = e.ok(['show', '2']);
+  assert.match(his, /^agreed · /m);
+  assert.match(his, /^accepted: owner$/m);
 }));

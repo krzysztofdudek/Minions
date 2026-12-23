@@ -19,7 +19,7 @@ function batchesOf(b, ids) {
 }
 
 // a referral ("asked the owner: Q…") and a rewrite only pass the question on; the engine's own withdrawal decides nothing either
-export function decides(a) {
+function decides(a) {
   return !!a && !a.points && !a.rewritten && a.by !== 'engine';
 }
 
@@ -40,7 +40,7 @@ export function rulelessLines(b, cards, qs = ruleless(b, cards)) {
 
 // the files a batch changes: those its conflicts named, and, where the engine can read the checkout, its branch against the target
 const diffs = processCache();
-export function changedFiles(ctx, batch) {
+function changedFiles(ctx, batch) {
   const out = new Set(batch.tally.conflicted);
   if (!ctx || !batch.tip) return out;
   const b = ctx.board();
@@ -127,7 +127,7 @@ export function turnStart(a) {
 }
 
 // the last worker that met the batch as it stands: one that ended its turn or reported. A worker that died before it could is retried as before
-export function lastTurn(b, batch) {
+function lastTurn(b, batch) {
   return [...b.agents.values()]
     .filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'running' && isAttempt(a) && (a.state === 'done' || batch.reports.some((r) => r.n > turnStart(a))))
     .sort((x, y) => turnStart(x) - turnStart(y))
@@ -145,7 +145,7 @@ export function waitsNews(b, batch, ctx = null) {
 }
 
 // a worker's own thread that can still be told something: its runner keeps threads, this machine raised it, and no telling found it gone
-export function ownThread(ctx, a) {
+function ownThread(ctx, a) {
   if (!ctx || a.gone || a.state === 'running' || splitId(a.id)[0] !== writerId(ctx.root)) return null;
   return agentThread(ctx, a);
 }
@@ -166,7 +166,7 @@ export function toldNews(ctx, batch) {
 }
 
 // the news a resumed worker is told: the answers to the questions its batch stopped on
-export function answersFor(b, batch, since) {
+function answersFor(b, batch, since) {
   const cards = b.cardsOf(batch.active);
   const asked = new Set((batch.lastBack?.questions ?? []));
   return [...b.questions.values()].filter((q) => decides(q.answer) && q.answer.n > since && (asked.has(q.id) || cards.some((c) => isAbout(b, q, c)))).sort((x, y) => x.no - y.no);

@@ -8,7 +8,7 @@ import { secs, cut } from './util.mjs';
 // the keeper is asked by polling and no request stays open, so that every proxy passes it; the repeat is the beat. All of these follow the
 // beat, so that a test which shortens it runs in seconds
 const pollMs = (env) => beatMs(env) / 5;
-export const callMs = (env) => beatMs(env) / 2;
+const callMs = (env) => beatMs(env) / 2;
 const quietMs = (env) => beatMs(env) * 3;
 const repeatMs = (env) => beatMs(env) * 60;
 
@@ -25,7 +25,7 @@ export function keeperAddress(raw) {
 }
 
 // one request to the keeper's door: the answer, or silent when none came in time
-export function askKeeper(env, keeper, p, { method = 'GET', body = null } = {}) {
+function askKeeper(env, keeper, p, { method = 'GET', body = null } = {}) {
   return new Promise((resolve) => {
     let u;
     try {
@@ -69,7 +69,7 @@ export function askKeeper(env, keeper, p, { method = 'GET', body = null } = {}) 
 }
 
 // what an answer means: ok, or the cause that kept it from being one
-export function causeOf(r) {
+function causeOf(r) {
   if (r.silent) return { cause: 'silent' };
   if (!r.json) return { cause: 'not-a-door', said: `status ${r.status}` };
   if (r.json.ok === true) return { ok: true, answer: r.json };
@@ -77,7 +77,7 @@ export function causeOf(r) {
 }
 
 // one line that names the cause, with no part of a key
-export function causeText(env, name, keeper, { cause, said }) {
+function causeText(env, name, keeper, { cause, said }) {
   const of = `the keeper of ${name} at ${keeper}`;
   if (cause === 'silent') return `${of} does not answer`;
   if (cause === 'key') return hubKey(env).key ? `${of} refuses this machine's key` : `${of} asks for a key, and this machine has none`;

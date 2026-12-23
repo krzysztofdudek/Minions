@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, wtOf, commitFile, script } from '../board.mjs';
-import { HEAD, SLOW, setup, tick, settle, go } from '../engine-kit.mjs';
+import { withEnv, wtOf, commitFile } from '../board.mjs';
+import { SLOW, setup, tick, settle, go } from '../engine-kit.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { allWaits, cardWaits, holderLine } from '../../lib/waits.mjs';
@@ -20,7 +20,6 @@ function libCtx(e) {
   return ctx;
 }
 
-const QUIET = `${HEAD}process.exit(0);\n`;
 const atOnce = (e) => e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
 const numberOf = (out) => out.match(/^(\d+) /m)[1];
 

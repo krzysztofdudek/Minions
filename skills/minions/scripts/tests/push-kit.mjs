@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './helpers.mjs';
 import { settle, of } from './engine-kit.mjs';

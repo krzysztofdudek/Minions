@@ -124,3 +124,8 @@ test('unused code: a folder that is no checkout of the repository is refused wit
   assert.match(r.stderr, /name the root of a checkout/);
   assert.equal(r.stdout, '');
 });
+
+test('unused code: nothing in this repository is left that nothing uses', () => {
+  const r = spawnSync(process.execPath, [PROGRAM], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});

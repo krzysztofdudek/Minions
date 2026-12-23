@@ -9,7 +9,7 @@ import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainChecko
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
-import { runProbe, runProbes, showsFault, unrunText, cannotLook, saidBy, PROBE_TIMEOUT } from './probes.mjs';
+import { runProbe, runProbes, showsFault, unrunText, saidBy, PROBE_TIMEOUT } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
 import { reachProblem, wayOf, batchFindingTexts, commandProblem } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
@@ -45,7 +45,7 @@ import { askLanding, askedLandings, endAsked, takeTurn, turnHeld, turnText as la
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { SCRIPT } from './context.mjs';
-import { siftFindings, readFiled } from './sift.mjs';
+import { siftFindings } from './sift.mjs';
 import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed, criteriaNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount } from './traces.mjs';
@@ -997,7 +997,6 @@ function reportBatch(ctx, batch, data) {
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
   const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, carries: inGit ? carriedPass(ctx, batch, wt, tip) : undefined, disputes: disputes.length ? disputes : undefined, ruling: ruling || undefined, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined, placed: tree?.placed.length ? tree.placed : undefined, test_accounts: tree?.accounts.length ? tree.accounts : undefined, renames: tree?.renames.length ? tree.renames : undefined, edits_named: tree?.edits.length ? tree.edits : undefined }, ...(tree?.naming ?? []), ...docEdits, ...stuckEvents, ...wait]);
   writeLog(ctx.root, reportLog(batch, reported[0]), JSON.stringify(data, null, 2));
-  for (const q of reported.filter((x) => x.do === 'question')) readFiled(ctx, q.id);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);

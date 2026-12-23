@@ -53,8 +53,6 @@ function seed(e) {
   return { leaf, card, other, matter, list, note, check, ref: '{ref}' };
 }
 
-// Each row: a call that is taken, and what has to be done on the seeded board first. {name} stands for what the seed made.
-const W = '--words w';
 // one setup for one list of lines, so that rows that ask for the same one share its board
 const said = new Map();
 const ok = (...lines) => {
@@ -185,7 +183,6 @@ const dir = (e, n, m) => { m.dir = path.join(e.base, 'other'); fs.mkdirSync(m.di
 const base = (e, n, m) => { m.base = e.base; };
 const idea = (e, n, m) => { m.idea = e.ok(['add', 'later perhaps', '--kind', 'idea', '--result', 'record', '--plain', 'You would see it.']).match(/^(\d+) /m)[1]; };
 const owned = (e, n, m) => { m.owned = String(e.matter('call them', ['--for', 'owner'])); };
-const twice = (e, n, m) => { owned(e, n, m); m.two = String(e.matter('write to them', ['--for', 'owner'])); };
 const judging = (e, n, m) => { m.fee = e.leaf('fee', ['[owner] I like it']); m.tip = String(e.leaf('tip', ['[owner] I like it too'])); };
 const retiring = (e, n, m) => { change(e, n, m); m.fee = e.leaf('fee', ['[see] is paid']); };
 const here = (e) => { commitFile(e.dir, 'door.txt', 'shut\n', 'the door'); };

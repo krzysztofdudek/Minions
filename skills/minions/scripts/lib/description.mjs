@@ -11,7 +11,7 @@ import { cut, plural } from './util.mjs';
 // The product's written description is rendered from the requirement tree. Its hand-written text is kept as sources of this system, one per file,
 // and the release writes the file named by the setting description only once every line of them is decided and each quoted line is carried by
 // a requirement's document; from then on a batch that edits the file by hand is refused at the landing, as one that edits the changelog is.
-export const SYSTEM = 'description';
+const SYSTEM = 'description';
 
 const LABEL = 'a label such as B12 or V3';
 const NUMBER_KINDS = new Set(['a card or batch number', 'a card number', LABEL]);
@@ -20,7 +20,7 @@ const SHOWN = 10;
 
 export const descriptionFile = (b) => b.config.get('description') ?? null;
 
-export const descriptionSources = (b) => [...b.sources.keys()].filter((ref) => refSystem(ref) === SYSTEM).sort();
+const descriptionSources = (b) => [...b.sources.keys()].filter((ref) => refSystem(ref) === SYSTEM).sort();
 
 const inTree = (b, c) => c.kind === 'requirement' && !!c.accepted && !c.mark && !['pruned', 'proposed'].includes(b.requirementStage(c));
 
@@ -38,7 +38,7 @@ function docLines(b) {
 
 // how far the hand-written description is decomposed: its lines not decided yet (not decomposed, or held only by what is not agreed) and its
 // quoted lines that no agreed requirement's document carries; it is decomposed once a copy of it is kept and neither list holds a line
-export function decomposition(b) {
+function decomposition(b) {
   return b.m('description', () => decompose(b));
 }
 
@@ -127,7 +127,7 @@ function squeeze(lines) {
 
 // The texts in force, in the tree's order: each requirement as a heading, its document under it, then its criteria. A requirement whose text is
 // not in force is passed through, so what stands under it keeps its place; tags and the line for the owner are the board's and stay out.
-export function renderDescription(b, { repo = null } = {}) {
+function renderDescription(b, { repo = null } = {}) {
   const inForce = inForceTest(b);
   const mine = (c) => c.kind === 'requirement' && b.sameRepo(c.repo, repo);
   const shown = (c) => mine(c) && inForce(c);

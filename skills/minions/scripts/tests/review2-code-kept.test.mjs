@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { withEnv, script, commitFile, codeOf, PATIENCE, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, PATIENCE, wtOf } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 function criticalReported(e) {
