@@ -3693,8 +3693,10 @@ const HANDLERS = {
     if (e.title != null) s.title = e.title;
     if (Array.isArray(e.criteria)) s.criteria = e.criteria;
     if (e.state) {
-      if (e.state !== s.state) s.stateAt = e.at;
-      if (e.state === 'parked') s.parkedBy = e.by;
+      if (e.state !== s.state) {
+        s.stateAt = e.at;
+        if (e.state === 'parked') s.parkedBy = e.by;
+      }
       s.state = e.state;
     }
     if (e.declare || e.title != null || (e.criteria ?? []).length) {
@@ -3873,7 +3875,8 @@ const HANDLERS = {
   'card.mark'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (!c) continue;
+      // who put a card away stays who did it first
+      if (!c || (c.mark && c.mark === e.state)) continue;
       c.mark = e.state === 'open' ? null : e.state;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;

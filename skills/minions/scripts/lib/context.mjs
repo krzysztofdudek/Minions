@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canClose, judgeClosing } from './closing.mjs';
 import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
@@ -235,12 +236,26 @@ export class Ctx {
   append(items, who, { check } = {}) {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
-    const evs = check ? appendWith(this.root, who ?? this.who, (events) => (check(events), list), this.env) : append(this.root, who ?? this.who, list, this.env);
+    const evs = appendWith(this.root, who ?? this.who, (events) => (check?.(events), list), this.env, { judge: this.judge });
     this.invalidate();
     if (evs.length) this.wrote = true;
     this.sendBack(read, evs);
     return evs;
   }
+
+  // every act is judged by what it would do to the board, under the record's lock, before anything is written
+  judge = (events, written) => {
+    if (!written.some(canClose)) return;
+    const held = this._board;
+    const before = this.take(fold(events));
+    const after = this.take(fold([...events, ...written]));
+    this._board = before;
+    try {
+      judgeClosing(this, before, after);
+    } finally {
+      this._board = held;
+    }
+  };
 
   // the board reads what this act would record until the act records it, so its judgement sees what the act agrees
   judgeAfter(items) {
@@ -251,7 +266,7 @@ export class Ctx {
 
   appendBuilt(build, who) {
     const read = this.readBefore(null);
-    const evs = appendWith(this.root, who ?? this.who, build, this.env);
+    const evs = appendWith(this.root, who ?? this.who, build, this.env, { judge: this.judge });
     if (evs.length) this.invalidate();
     this.sendBack(read, evs);
     return evs;

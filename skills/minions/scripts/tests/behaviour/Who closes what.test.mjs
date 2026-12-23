@@ -67,7 +67,7 @@ test('the lead cannot undo his words by dropping what his words put away', withE
 test('a tag that holds accepted cards is put away with his words, and what his words put away comes back with them', withEnv({}, (e) => {
   e.board('a shop');
   e.card('it is safe', '[see] it is', ['--tag', 'next']);
-  refused(e, ['tag', 'next', '--park'], /which holds accepted cards, is the owner's/);
+  refused(e, ['tag', 'next', '--park'], /putting away card \d+ is the owner's/);
   e.ok(['tag', 'next', '--park', ...WORDS]);
   refused(e, ['tag', 'next', '--unpark'], /his words put it where it is/);
   e.ok(['tag', 'next', '--unpark', ...WORDS]);

@@ -40,17 +40,64 @@ const needs = (thing, act, byWords) => (byWords ? 'words' : CLOSING[thing][act])
 
 const isFiler = (ctx, filer) => ctx.who.by === filer && (filer !== 'lead' || ctx.isSession);
 
-// refuses the call that may not do this act to this thing; `what` names the act and the thing for the refusal
-export function requireClosing(ctx, { thing, act, filer = null, byWords = false, what }) {
-  const rule = needs(thing, act, byWords);
+// the events that can put away, drop or bring back; a pruning that knocks a card and a change that retires a requirement stand on his words already
+export const canClose = (e) => e.do === 'card.mark' || e.do === 'tag' || e.do === 'prune.drop' || (e.do === 'card.edit' && !!e.set?.tags);
+
+const parked = (b, tag) => [tag, ...b.tagAncestors(tag)].map((t) => b.series.get(t)).filter((s) => s?.state === 'parked');
+
+function standing(b, card) {
+  const held = card.tags.flatMap((t) => parked(b, t));
+  const state = card.mark === 'dropped' ? 'dropped' : card.mark === 'deferred' || held.length ? 'away' : null;
+  return { state, deferred: card.mark === 'deferred', byWords: (!!card.mark && card.markBy === 'owner') || held.some((s) => s.parkedBy === 'owner') };
+}
+
+// a thing that stays where it was, but no longer by his words, is brought back from them
+function actOf(was, now) {
+  // a dropped card that is then deferred is put away, and one that only shows again the put away tag it stands under is brought back
+  if (was.state !== now.state) return now.state === 'dropped' ? 'drop' : now.state && (!was.state || now.deferred) ? 'put away' : 'bring back';
+  return was.byWords && !now.byWords ? 'bring back' : null;
+}
+
+function changes(before, after) {
+  const out = [];
+  for (const card of before.cards.values()) {
+    const next = after.cards.get(card.id);
+    if (!next || card.done) continue;
+    const was = standing(before, card);
+    const act = actOf(was, standing(after, next));
+    if (act && !(act !== 'bring back' && before.column(card) === 'done')) out.push({ name: `card ${card.no}`, thing: thingOf(before, card), act, filer: card.by, byWords: was.byWords });
+  }
+  const his = (b, tag) => parked(b, tag).some((s) => s.parkedBy === 'owner');
+  for (const tag of before.series.keys()) {
+    if (his(before, tag) && !his(after, tag)) out.push({ name: `the tag ${tag}`, thing: 'card', act: 'bring back', filer: null, byWords: true });
+  }
+  for (const p of before.prunings.values()) {
+    if (p.proposed && after.prunings.get(p.id)?.dropped) out.push({ name: `X${p.no}, proposed by ${p.by},`, thing: 'proposal', act: 'drop', filer: p.by, byWords: false });
+  }
+  return out;
+}
+
+const DOING = { 'put away': 'putting away', drop: 'dropping', 'bring back': 'bringing back' };
+
+// compares the board before an act with the board after it, so no command changes by another way what needs his words
+export function judgeClosing(ctx, before, after) {
   if (ctx.isOwner) return;
-  if ((rule === 'filer' || rule === 'own') && isFiler(ctx, filer)) return;
-  if (rule === 'lead' || rule === 'own') {
-    ctx.requireConsole(what);
+  const words = [];
+  const session = [];
+  for (const x of changes(before, after)) {
+    const rule = needs(x.thing, x.act, x.byWords);
+    if ((rule === 'filer' || rule === 'own') && isFiler(ctx, x.filer)) continue;
+    (rule === 'lead' || rule === 'own' ? session : words).push({ ...x, rule });
+  }
+  const said = (list) => [...new Set(list.map((x) => x.act))].map((act) => `${DOING[act]} ${list.filter((x) => x.act === act).map((x) => x.name).join(', ')}`).join(' and ');
+  if (!words.length) {
+    if (session.length) ctx.requireConsole(said(session));
     return;
   }
+  const what = said(words);
   ctx.refuseAgent(what);
-  const why = byWords ? 'his words put it where it is' : `it is ${NAMES[thing]}`;
-  const takes = rule === 'filer' ? `it takes his exact words, or ${filer}, who filed it` : `it needs his exact words`;
-  throw new Refusal(`${what} is the owner's: ${why}, so ${takes}; nothing is recorded`, ctx.retry(`--words "<the owner's exact words>"`, { drop: ['words', 'by'] }));
+  const why = (x) => (x.byWords ? 'his words put it where it is' : `it is ${NAMES[x.thing]}`);
+  const takes = (x) => (x.rule === 'filer' ? `it takes his exact words, or ${x.filer}, who filed it` : 'it needs his exact words');
+  const reasons = words.length === 1 ? `${why(words[0])}, so ${takes(words[0])}` : words.map((x) => `${x.name}: ${why(x)}, so ${takes(x)}`).join('; ');
+  throw new Refusal(`${what} is the owner's: ${reasons}; nothing is recorded`, ctx.retry(`--words "<the owner's exact words>"`, { drop: ['words', 'by'] }));
 }

@@ -311,7 +311,7 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 | a finding, a matter or a proposal that waits for him | his words, or whoever filed it | his words, or whoever filed it | the console |
 | any other card not yet taken in | the console, or whoever filed it | the console, or whoever filed it | the console |
 
-The console is the session that leads the board; no other agent does what only it may. What his words put away or dropped moves again only with his words, whatever it is, and nothing comes back into a closed tag. Putting away or dropping a card takes `--why`, with his words too. A card in an open batch is refused until `cancel`. An idea with a plain line that is not about work he commissioned is his to decide: leave it to him. A card dropped with a reason leaves the criteria it named not met.
+The rule is asked of what an act does, whichever command does it: `drop`, `defer`, `reopen` and `mark`, `prune drop`, a `tag` put away, brought back, reopened, closed or moved under another, and `edit --tag`, `accept` or anything else that moves a card under or out of a tag that is put away. One card refused refuses the whole act. Who put a thing away stays who did it first. The console is the session that leads the board; no other agent does what only it may. What his words put away or dropped moves again only with his words, whatever it is, and nothing comes back into a closed tag. Putting away or dropping a card takes `--why`, with his words too. A card in an open batch is refused until `cancel`. An idea with a plain line that is not about work he commissioned is his to decide: leave it to him. A card dropped with a reason leaves the criteria it named not met.
 
 #### `defer`
 
