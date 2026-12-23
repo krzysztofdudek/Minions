@@ -566,10 +566,12 @@ A bigger matter has more parts than a command line holds. They come as one JSON 
 ```
 minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--blocks <cards or references> | --tag <tag> | --nothing-waits | --meanwhile <n> --allowed-by "<the owner's sentence>" [--blocks <cards or references>]) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--scope <scope>]… [--remark <address> --from <B>]
 minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions ask --file <question.json> | -   (to the owner with every part, the flags of what waits beside it)
 ```
 
 - `"<question>?"`: ends with one question mark and holds no other.
 - `--context`: what he needs to know to answer.
+- `--file <question.json>`, or `-` for standard input: a question to the owner with every part, in the form shown above; only the flags of what waits stand beside it.
 - `--option "<choice> => <what it leads to>"`: one choice and where it leads. Give two to four.
 - `--recommend <n>`: the number of the option you recommend. `--because` gives the reason.
 - `--meanwhile <n> --allowed-by "<his sentence>"`: work goes on with option `<n>` until he answers, and no card waits. It takes a sentence of his that lets such work go on, word for word; without one `ask` refuses it. The sentence stands with the question. The option's choice is the question's default, and an answer against it sends work back.
