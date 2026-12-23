@@ -26,7 +26,7 @@ import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, k
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
-import { fileRed, fileUnrun, filedLines, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
+import { fileRed, filedLines, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
 import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
@@ -1263,11 +1263,17 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     return out;
   };
   const { known, fixing, target, checks } = landingPlan(ctx.board(), members, repo);
+  // a red on the merge whose check could not be run on the target: nothing says whose it is, so the work waits
+  const noVerdict = (r, t) => {
+    if (t && !notRunOf(t)) return false;
+    out.held ??= { name: r.item.check, run: t ?? r.red.run, text: `${r.red.text}, and ${t ? `on ${target} ${r.item.check} not run, ${notRunWhy(t)} (R${t.no})` : `git could not check out ${target} to run it there`}: nothing says whose the red is` };
+    return true;
+  };
   // the target may have moved since its last run: a merge that fails more than that run is compared with the tip before anyone is charged
   const against = (k, r) => {
     const sorted = sortFailures(ctx, k, r.red.run);
     if (!sorted?.beyond.length || !onTip || sorted.base.commit === tip) return sorted;
-    onTip([r.item]);
+    if (noVerdict(r, onTip([r.item])[0])) return null;
     return ctx.board().knownBase(k) ? sortFailures(ctx, k, r.red.run) : { green: true };
   };
   const settle = (reds) => {
@@ -1280,6 +1286,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
         continue;
       }
       const sorted = against(k ?? f, r);
+      if (out.held) return null;
       if (f) {
         if (sorted?.fixes && !sorted.beyond.length && !sorted.fixed.length) out.left.push({ k: f, base: sorted.base, failing: sorted.mine });
         else fresh.push(r);
@@ -1296,9 +1303,10 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     const back = [];
     fresh.forEach((r, i) => {
       const t = onTarget[i];
-      if (t && t.exit === 0) return back.push(r);
-      out.found.push({ key: r.key, check: r.item.check, run: t ?? null, merged: r.red.run });
-      const extra = t && r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
+      if (noVerdict(r, t)) return;
+      if (t.exit === 0) return back.push(r);
+      out.found.push({ key: r.key, check: r.item.check, run: t });
+      const extra = r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
       if (extra.length) back.push({ ...r, red: { ...r.red, text: `${r.red.text}: ${target} is red too (R${t.no}), but it fails more here than on ${target}: ${failText(extra)}` } });
     });
     return back[0]?.red ?? null;
@@ -1310,7 +1318,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     if (notRunOf(r)) return holdOn(lc, r);
     if (r.exit !== 0) {
       out.red = settle([{ key: `check:${lc}`, item: { check: lc }, red: { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` } }]) ?? undefined;
-      if (out.red) return out;
+      if (out.red || out.held) return out;
     }
   }
   const { looks, mine, twins } = probesPlan(ctx.board(), members, repo, { skipOwn });
@@ -2303,7 +2311,7 @@ function markersBack(ctx, batch, wt, found, where) {
   };
 }
 
-// runs the reds of a merge again on the target's own tip; a check that cannot run there counts as red there
+// runs the reds of a merge again on the target's own tip; one that cannot run there says nothing of the target
 function checkTip(ctx, batch, wt, tip, merged, items) {
   const co = git(wt, ['checkout', '-q', '-f', '--detach', tip], { allowFail: true });
   if (!co.ok) return items.map(() => null);
@@ -2324,9 +2332,8 @@ function recordKnown(ctx, batch, v, tip) {
   const repo = batch.repo ?? null;
   const target = ctx.board().branchOf(repo);
   for (const f of v.found) {
-    const run = f.run ?? f.merged;
-    const check = f.check;
-    const { done, none } = f.run && !notRunOf(f.run) ? f.run.filing ?? { done: [], none: [] } : fileUnrun(ctx, check, run);
+    const { run, check } = f;
+    const { done, none } = run.filing ?? { done: [], none: [] };
     const filed = done.filter((x) => x.filed).map((x) => x.card);
     const card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? done[0]?.card ?? null;
     if (card) ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `${check} red on ${target} at ${short(tip)} by itself`, run: run.id, card: card.id, check, commit: tip }]);
@@ -2338,7 +2345,7 @@ function recordKnown(ctx, batch, v, tip) {
       none.length ? `${unfiledText(none, check)}: ${nameCheckCmd(ctx, check)}` : null,
       card ? `it holds no landing until it is green on ${target} again` : null,
     ].filter(Boolean).join('; ');
-    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (${f.run ? `R${f.run.no}` : 'it could not run there'}); ${said}`);
+    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (R${run.no}); ${said}`);
   }
   return lines;
 }

@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
-import { runCommand, notRunOf, notRunReason } from './runs.mjs';
+import { runCommand, notRunOf, notRunReason, verdictWord } from './runs.mjs';
 import { checkingPending, runCheckingProbes, runWaitingProbes } from './probes.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
-import { backingCards, meets, unfiledText, nameCheckCmd } from './backing.mjs';
+import { backingCards, filedLines, meets, unfiledText, nameCheckCmd } from './backing.mjs';
 import { pushBranch } from './pushes.mjs';
 import { delivery, resultKey } from './lasts.mjs';
 
@@ -290,7 +290,7 @@ export function ciChecksOwed(b, repo) {
   return ciChecks(b).filter((check) => ciCheckOwed(b, repo, check));
 }
 
-// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; what a red CI failed is filed by the CI reading, once it is red in two concluded runs in a row
+// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; the tests a red CI named are filed by the CI reading, and what this run lists when it named none by the run itself, each once it is red in two concluded runs in a row
 export function runCiCheck(ctx, repo) {
   const b = ctx.board();
   if (ctx.halt?.stopped()) return [];
@@ -306,7 +306,7 @@ function runOwedCiCheck(ctx, b, repo, check) {
   if (made.busy) return [];
   const head = `check ${check} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
   if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
-  return [`${head}: ${made.value.exit === 0 ? 'green' : 'red'} (R${made.value.no})`, ...made.lines];
+  return [`${head}: ${verdictWord(made.value).toLowerCase()} (R${made.value.no})`, ...filedLines(ctx, check, made.value.filing), ...made.lines];
 }
 
 const CHECKING_LOOK = 'checking-probes.json';

@@ -103,7 +103,7 @@ test('CI result: the release gate counts the green run of the check made after a
   assert.equal(fullRuns(e).length, 1, 'the gate starts no run of the check');
 }));
 
-test('CI result: a red CI run that names no failed test files the result of the check that reads it, on the second red run in a row, and nothing while no criterion names the check', withEnv({}, (e) => {
+test('CI result: when a red CI run names no failed test, what the check that reads it lists is filed once two of its runs in a row failed it, and nothing while no criterion names it', withEnv({}, (e) => {
   const ci = board(e, ['tax passed']);
   const defects = () => e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect').map((c) => c.title);
   const round = () => e.ok(['_engine', '--once'], { env: ci.env });
@@ -112,13 +112,13 @@ test('CI result: a red CI run that names no failed test files the result of the 
     ci.red(git(e.dir, 'rev-parse', 'HEAD'), id, ['test'], []);
     return round() + round();
   };
-  assert.match(red(31), /is red: no new card: the result of check full itself waits for the next concluded run/);
-  assert.match(red(32), /is red: no new card: the result of check full itself failed again and no criterion of an agreed requirement names the result of check full itself, so no defect is filed; name the check with .*--test "full"/);
+  commitFile(e.dir, 'results.txt', 'tax failed\n', 'the tax breaks');
+  assert.match(red(31), /is red: no new card: check full says what failed, as the CI run named no failed test[\s\S]*after its CI run ended red: red \(R\d+\)$/m);
+  assert.match(red(32), /no criterion of an agreed requirement names "s > tax" or the result of check full itself, so no defect is filed: .*--test "full"/);
   assert.deepEqual(defects(), []);
   const whole = e.ok(['add', 'the shop works', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[run] the whole suite passes', '--words', 'w']).match(/^(\d+) /m)[1];
   e.ok(['probe', whole, '--test', 'full', '--criterion', '1']);
-  assert.match(red(33), /is red: filed card/);
-  assert.match(red(34), /is red: card \d+ holds it already/);
-  assert.equal(defects().length, 1);
-  assert.match(defects()[0], /^the shop works/);
+  assert.match(red(33), /after its CI run ended red: red \(R\d+\)[\s\S]*filed card \d+ for "s > tax"/);
+  assert.doesNotMatch(red(34), /filed card/);
+  assert.deepEqual(defects(), ['the shop works (criterion 1): the test "s > tax" fails']);
 }));

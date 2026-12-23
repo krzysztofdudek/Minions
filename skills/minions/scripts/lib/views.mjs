@@ -506,10 +506,8 @@ function requirementEvidence(ctx, card) {
   return b.requirementState(card).own.items.map((it) => {
     const ev = { ...criterionEvidence(ctx, card, it), met: !!met[it.index]?.met, ...(met[it.index]?.items ? { items: met[it.index].items } : {}) };
     const w = changing.get(it.index);
-    const own = w && it.defects ? criterionEvidence(ctx, card, { ...it, defects: undefined }) : ev;
-    if (!w || own.level !== 'failed') return ev;
-    const held = it.defects ? ` · ${it.defects.map((d) => `defect ${d.no}`).join(' and ')} open on it` : '';
-    return { ...ev, level: 'pending', text: `${own.text}${held} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
+    if (!w || ev.level !== 'failed') return ev;
+    return { ...ev, level: 'pending', text: `${ev.text} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
   });
 }
 
@@ -521,7 +519,7 @@ function metLine(b, card) {
 function criterionEvidence(ctx, card, it) {
   if (it.defects) {
     const own = criterionEvidence(ctx, card, { ...it, defects: undefined });
-    return { level: 'pending', text: `${own.text} · not met while ${it.defects.map((d) => `defect ${d.no}`).join(' and ')} is open on it` };
+    return { level: own.level === 'failed' ? 'failed' : 'pending', text: `${own.text} · not met while ${it.defects.map((d) => `defect ${d.no}`).join(' and ')} is open on it` };
   }
   const b = ctx.board();
   {

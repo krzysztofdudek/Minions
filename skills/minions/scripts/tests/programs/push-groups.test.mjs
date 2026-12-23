@@ -518,7 +518,7 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
   suite(e, 'failed');
   gh.end(landed, 'failure');
-  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card: the result of check full itself waits for the next concluded run/);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: no new card: check full says what failed, as the CI run named no failed test/);
   gh.again(landed);
   e.ok(['_engine', '--once'], { env: gh.env });
   assert.equal(holderOf(e, no).held, true, holderOf(e, no).text);

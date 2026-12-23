@@ -774,6 +774,7 @@ export function runCommand(ctx, o) {
   const cwd = o.cwd;
   const top = topLevel(cwd);
   const commit = top ? head(top) : null;
+  const began = ctx.board().n;
   // a folder of its own is made and ended by the process that runs the check (execMain)
   const copy = checkFolder(ctx, o, top, commit);
   const dirty = !copy?.commit && top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
@@ -834,12 +835,12 @@ export function runCommand(ctx, o) {
       fs.appendFileSync(tmpLog, '\nminions: cut off by its time limit: run once more\n');
       continue;
     }
-    if (!couldNotStart({ check: o.check, exit: r.exit })) {
+    if (r.exit !== CUT_OFF && !couldNotStart({ check: o.check, exit: r.exit })) {
       sawRed = true;
       for (const t of r.tests ?? []) if (t.outcome === 'failed') failedOnce.add(t.name);
     }
   }
-  return recordDone(ctx, o, { commit, dirty, r, flaky, changed: failedOnce.size ? [...failedOnce] : [o.check], tmpLog, waits });
+  return recordDone(ctx, o, { commit, began, dirty, r, flaky, changed: failedOnce.size ? [...failedOnce] : [o.check], tmpLog, waits });
 }
 
 // what a program prints last after an error it did not catch: Node's version line, or a Python traceback that ends in the error; read only when no Node process of the run could tell it, as in a container the run's environment does not reach, or when the program is not Node
@@ -860,7 +861,7 @@ function onLine(ctx, o, commit) {
   return { depth: (counted?.commit === commit ? counted.depth : depthOf(o.cwd, commit)) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
 }
 
-function recordDone(ctx, o, { commit, dirty, r, flaky = false, changed, tmpLog, waits = false }) {
+function recordDone(ctx, o, { commit, began, dirty, r, flaky = false, changed, tmpLog, waits = false }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
@@ -870,7 +871,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, changed, tmpLog, 
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, ...onLine(ctx, o, commit), dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, uncaught, refused: r.refused, failing, log, waits: waits || undefined,
-    asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
+    asked: o.only ?? undefined, began, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev, changed);

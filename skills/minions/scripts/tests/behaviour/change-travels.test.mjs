@@ -127,13 +127,13 @@ process.exitCode = all.some(([, o]) => o === 'failed') ? 1 : 0;
   commitFile(e.dir, 'results.txt', 'tax failed\nrate failed\n', 'results');
   e.run(['run', 'fast']);
   let show = e.ok(['show', '2']);
-  assert.match(show, /^ {2}1\. pending: \[run\] the tax shows: .*"tax" failed .* · not met while defect \d+ is open on it$/m, 'with nothing of the change landed the text in force is judged as it is');
+  assert.match(show, /^ {2}1\. failed: \[run\] the tax shows: .*"tax" failed .* · not met while defect \d+ is open on it$/m, 'with nothing of the change landed the text in force is judged as it is');
   e.ok(['done', '3', '--note', 'euro']);
   e.run(['run', 'fast']);
   show = e.ok(['show', '2']);
   assert.match(show, /^requirement: agreed · being changed, 1 of 2 cards of C1 landed: the earlier text holds · /m);
   assert.match(show, /^ {2}1\. pending: \[run\] the tax shows: .* · being changed by C1, 1 of 2 cards landed: not read as not met until it comes into force$/m);
-  assert.match(show, /^ {2}2\. pending: \[run\] the rate shows: .*"rate" failed .* · not met while defect \d+ is open on it$/m, 'a criterion the change keeps is judged as before');
+  assert.match(show, /^ {2}2\. failed: \[run\] the rate shows: .*"rate" failed .* · not met while defect \d+ is open on it$/m, 'a criterion the change keeps is judged as before');
   assert.match(show, /^being changed, 1 of 2: C1, the criteria of requirement 2/m);
 }));
 

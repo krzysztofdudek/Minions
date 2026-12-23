@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+import { withEnv, script, commitFile, git, wtOf } from '../board.mjs';
 
 const words = ['--words', 'yes'];
 const defects = (e) => e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect').map((c) => e.thing(c.no));
@@ -216,4 +217,79 @@ test('an interval run names the landing that broke a result whose defect another
   e.ok(['land', 'B2']);
   assert.equal(defects(e).length, 1);
   assert.match(e.ok(['show', String(filed.no)]), new RegExp(`^caused by: ${breaks}$`, 'm'));
+}));
+
+// a check in the hands of a file: what cases.txt lists, then how.sh ends it, with 124 as a command stopped at its time limit does
+const HANDED = 'sh ./how.sh';
+function handed(e, how, cases) {
+  board(e, [['fast', HANDED]]);
+  e.ok(['set', 'checks.fast.outcomes', 'command cat cases.txt', ...words]);
+  commitFile(e.dir, 'cases.txt', cases, 'cases');
+  commitFile(e.dir, 'how.sh', how, 'how it ends');
+  nameOn(e, e.leaf('the pages open', '[run] the menu opens'), 1, 'menu');
+}
+const breaks = (wt) => {
+  commitFile(wt, 'cases.txt', 'failed menu\n', 'the menu breaks');
+  commitFile(wt, 'how.sh', 'exit 1\n', 'and the check with it');
+};
+
+for (const [why, how, said] of [
+  ['cut off at its time limit', 'exit 124\n', /not run: stopped at its time limit/],
+  ['whose command could not start', 'exit 127\n', /not run: its command could not start/],
+]) {
+  test(`a run ${why} files nothing for the results it listed, makes no check known red, and a batch that breaks the check goes back`, withEnv({}, (e) => {
+    handed(e, how, 'failed menu\n');
+    assert.match(e.run(['run', 'fast']).all, said);
+    assert.deepEqual(defects(e), []);
+    assert.doesNotMatch(e.ok(['next']), /known red|check fast is red/);
+    commitFile(e.dir, 'cases.txt', 'passed menu\n', 'the menu opens');
+    commitFile(e.dir, 'how.sh', 'exit 0\n', 'the check ends');
+    assert.match(landing(e, 'one', breaks), /B1 back to you: landing check fast RED/);
+  }));
+
+  test(`a batch red in a check waits when the run on the target is one ${why}, and nothing is filed`, withEnv({}, (e) => {
+    handed(e, how, 'passed menu\n');
+    const out = landing(e, 'one', breaks);
+    assert.match(out, /^B1 waits: landing check fast RED \(R\d+\), and on main fast not run, .*: nothing says whose the red is; main was not touched; the check runs again at the next landing$/m);
+    assert.deepEqual([defects(e), e.thing('B1').fails, e.thing('B1').state], [[], [], 'reported']);
+  }));
+}
+
+test('a run of chosen tests files nothing and makes no check known red', withEnv({}, (e) => {
+  handed(e, 'exit 1\n', 'failed menu\n');
+  e.ok(['set', 'checks.fast.only', 'sh ./how.sh # {tests}', ...words]);
+  assert.match(e.run(['run', 'fast', '--test', 'menu']).all, /RED/);
+  assert.deepEqual(defects(e), []);
+  assert.doesNotMatch(e.ok(['next']), /known red|check fast is red/);
+}));
+
+test('changes not committed in the target\'s checkout file nothing and make no check known red', withEnv({}, (e) => {
+  handed(e, 'exit 0\n', 'passed menu\n');
+  fs.writeFileSync(path.join(e.dir, 'cases.txt'), 'failed menu\n');
+  fs.writeFileSync(path.join(e.dir, 'how.sh'), 'exit 1\n');
+  e.run(['run', 'fast']);
+  assert.deepEqual(defects(e), []);
+  assert.doesNotMatch(e.ok(['next']), /known red|check fast is red/);
+}));
+
+test('a red run at an older commit than the last verdict files nothing, and a green one there leaves the check known red', withEnv({}, (e) => {
+  handed(e, 'exit 0\n', 'passed menu\n');
+  const before = git(e.dir, 'rev-parse', 'HEAD');
+  breaks(e.dir);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const runAt = (commit) => {
+    git(e.dir, 'reset', '-q', '--hard', commit);
+    e.run(['run', 'fast']);
+    git(e.dir, 'reset', '-q', '--hard', tip);
+  };
+  runAt(tip);
+  assert.deepEqual(defects(e).map(about), ['menu']);
+  runAt(before);
+  assert.match(e.ok(['next']), /known red, being fixed.*fast/);
+  e.ok(['drop', String(defects(e)[0].no), '--why', 'mended by hand', ...words]);
+  commitFile(e.dir, 'cases.txt', 'passed menu\n', 'mended');
+  commitFile(e.dir, 'how.sh', 'exit 0\n', 'green');
+  e.ok(['run', 'fast']);
+  runAt(tip);
+  assert.deepEqual(defects(e).filter((c) => c.column !== 'dropped').map(about), []);
 }));

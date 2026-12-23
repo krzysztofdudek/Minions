@@ -53,7 +53,7 @@ test('a criterion measured over a scope is met when the check lists at least one
   e.run(['run', 'speed']);
   assert.equal(met(e, 2), 'met on the target: 0 of 1 · 1 not met, 1 of 3 items meet it');
   assert.match(row(e, 2), / · \[run\] 1: 1 of 3 items meet it$/);
-  assert.match(e.ok(['show', '2']), /^ {2}1\. pending: .*: measured by speed over every item of its scope: 1 of 3 items meet it in R\d+; not yet "next" failed, "list cards" skipped on the target at [0-9a-f]{7} · not met while defect 3 is open on it$/m);
+  assert.match(e.ok(['show', '2']), /^ {2}1\. failed: .*: measured by speed over every item of its scope: 1 of 3 items meet it in R\d+; not yet "next" failed, "list cards" skipped on the target at [0-9a-f]{7} · not met while defect 3 is open on it$/m);
   assert.deepEqual(e.json(['requirements']).tree[0].children[0].items, [{ criterion: 1, met: 1, all: 3, check: 'speed' }]);
 
   items(e, ['show passed', 'next passed', 'list cards passed']);

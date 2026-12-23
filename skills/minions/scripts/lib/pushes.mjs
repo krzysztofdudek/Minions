@@ -365,7 +365,7 @@ function readerHolder(b, repo, check, name, dir, commit) {
 }
 
 // What a red CI that a configured check reads files: a defect for each result red in two concluded runs in a row, under the criteria that name it, else under
-// the one that names the check; the check's own result when the CI named no failed test. No card has words of the tool.
+// the one that names the check. When the CI named no failed test, the check says which results failed: its own run files them. No card has words of the tool.
 function fileReadRed(ctx, repo, push, failed, check) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
@@ -374,15 +374,20 @@ function fileReadRed(ctx, repo, push, failed, check) {
   const stands = checkBackers(b, check, { repo });
   const out = { about: [], aboutJobs: [], card: null, again: false, tested: [], waiting: [], why: [], reader: check };
   const due = [];
-  for (const name of listed.length ? listed : [check]) {
-    const backers = name === check ? [] : testBackers(b, name, { repo });
+  if (!listed.length) {
+    const holder = readerHolder(b, repo, check, check, dir, push.commit);
+    if (holder) out.tested.push({ test: { name: check }, card: holder, filed: false });
+    else out.why.push({ result: check, own: true, text: `says what failed, as the CI run named no failed test: what its run at ${short(push.commit)} lists gets a card once two of its runs in a row failed it` });
+  }
+  for (const name of listed) {
+    const backers = testBackers(b, name, { repo });
     const holder = readerHolder(b, repo, check, name, dir, push.commit);
-    const again = before?.state === 'red' && (listed.length ? (before.tests ?? []).includes(name) : true);
+    const again = before?.state === 'red' && (before.tests ?? []).includes(name);
     if (holder) out.tested.push({ test: { name }, card: holder, filed: false });
     else if (again) due.push({ name, outcome: 'failed', backers: backers.length ? backers : stands });
     else {
       out.waiting.push(name);
-      out.why.push({ result: name, ...(name === check ? { own: true } : {}), text: 'waits for the next concluded run: a card comes if it fails there again', unnamed: name !== check && !backers.length && !stands.length });
+      out.why.push({ result: name, text: 'waits for the next concluded run: a card comes if it fails there again', unnamed: !backers.length && !stands.length });
     }
   }
   const landed = landedSinceGreen(b, repo, push);
@@ -392,7 +397,7 @@ function fileReadRed(ctx, repo, push, failed, check) {
     repo, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ')}`, common: common(named),
   }));
   out.tested.push(...fileResults(ctx, stands.length ? due.filter((t) => t.backers === stands) : [], { check, common: (t) => common([t]) }));
-  for (const { name } of due.filter((t) => !t.backers.length)) out.why.push({ result: name, ...(name === check ? { own: true } : {}), text: `failed again and ${unfiledText([name], check)}`, names: check });
+  for (const { name } of due.filter((t) => !t.backers.length)) out.why.push({ result: name, text: `failed again and ${unfiledText([name], check)}`, names: check });
   const first = out.tested.find((x) => x.filed) ?? out.tested[0];
   if (!first) return out;
   const again = !first.filed;
@@ -676,7 +681,7 @@ export function followCiByHand(ctx) {
 
 // why a red run filed no card, one sentence for each failing result
 export function noCardText(why, m) {
-  return why.map((x) => `${x.own ? resultText(x.result, x.result) : `"${x.result}"`} ${x.text}${x.unnamed ? `; no agreed criterion names it, name one with ${m} probe <requirement> --test "${x.result}" --criterion <n>` : ''}${x.names ? `; name the check with ${m} probe <requirement> --test "${x.names}" --criterion <n>` : ''}`);
+  return why.map((x) => `${x.own ? `check ${x.result}` : `"${x.result}"`} ${x.text}${x.unnamed ? `; no agreed criterion names it, name one with ${m} probe <requirement> --test "${x.result}" --criterion <n>` : ''}${x.names ? `; name the check with ${m} probe <requirement> --test "${x.names}" --criterion <n>` : ''}`);
 }
 
 export function pushHealth(b, m, dir) {

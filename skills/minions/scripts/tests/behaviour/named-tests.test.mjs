@@ -62,7 +62,7 @@ test('a whole run settles a criterion that names tests and starts nothing more: 
   assert.equal(testRuns(e).length, before + 1, 'the whole run is the only run: nothing more starts for the named tests');
   const no = testRuns(e).at(-1).no;
   let show = e.ok(['show', String(req)]);
-  assert.match(show, new RegExp(`^ {2}1\\. pending: \\[run\\] the tax tests pass: its tests "tax", "wide", "gone" of fast: "tax" failed, "gone" not listed, "wide" skipped in R${no} on the target at [0-9a-f]{7} · not met while defect \\d+ is open on it$`, 'm'));
+  assert.match(show, new RegExp(`^ {2}1\\. failed: \\[run\\] the tax tests pass: its tests "tax", "wide", "gone" of fast: "tax" failed, "gone" not listed, "wide" skipped in R${no} on the target at [0-9a-f]{7} · not met while defect \\d+ is open on it$`, 'm'));
   assert.equal(e.json(['show', String(req)]).column, 'agreed');
   assert.equal(e.json(['show', String(req)]).delivery.tests[0].named.verdict, 'red');
 
