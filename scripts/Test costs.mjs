@@ -13,19 +13,25 @@ export const COMMON = { git: 2_500, node: 200, docker: 20 };
 // only fall. Set on 23 December 2026 from a run of the whole set.
 export const COSTLY = {
   'CI command.test.mjs': { node: 300 },
+  'Findings outlive their card.test.mjs': { git: 6800, node: 450 },
   'git.test.mjs': { git: 2500 },
+  'Homes of findings put away.test.mjs': { git: 7700, node: 500 },
+  'Homes of findings taken along.test.mjs': { git: 8300, node: 500 },
+  'Homes of findings.test.mjs': { git: 6900, node: 400 },
   'inner-docker.test.mjs': { node: 800 },
   'landing-guard.test.mjs': { git: 3700 },
   'left-by-finished-batches.test.mjs': { git: 5100 },
   'leftovers.test.mjs': { docker: 100 },
+  'Mended findings.test.mjs': { git: 4100, node: 300 },
   'no-run-came.test.mjs': { git: 15_600, node: 1400 },
+  'Nothing moves without his words.test.mjs': { git: 14_800 },
   'places-recorded.test.mjs': { git: 7700, node: 300 },
   'Plant faults.test.mjs': { node: 400 },
   'probe-shared-box.test.mjs': { node: 400 },
   'probe-twin-own-card.test.mjs': { node: 300 },
   'push-ci-runs.test.mjs': { git: 5100, node: 1000 },
   'push-defects.test.mjs': { node: 300 },
-  'push-groups.test.mjs': { git: 4400, node: 1000 },
+  'push-groups.test.mjs': { git: 5500, node: 1000 },
   'question-about.test.mjs': { git: 5800 },
   'question-waits.test.mjs': { git: 2700 },
   'remote.test.mjs': { git: 2600 },
@@ -37,6 +43,7 @@ export const COSTLY = {
   'sync.test.mjs': { git: 2600 },
   't3-workflow-checkouts.test.mjs': { node: 600 },
   't3-workflow-runs.test.mjs': { node: 300 },
+  'Ways round a finding.test.mjs': { git: 5400, node: 300 },
 };
 
 const PROGRAMS = ['git', 'node', 'docker'];
