@@ -102,7 +102,11 @@ function recordFiles(base) {
         const store = path.join(dir, 'record');
         if (fs.existsSync(store)) {
           read(path.join(store, 'refs', 'heads'));
-          for (const { name } of entries(dir)) if (!['local', 'record'].includes(name)) files.set(path.join(dir, name), fs.readFileSync(path.join(dir, name), 'utf8'));
+          for (const entry of entries(dir).filter(({ name }) => !['local', 'record'].includes(name))) {
+            const file = path.join(dir, entry.name);
+            if (entry.isDirectory()) read(file);
+            else files.set(file, fs.readFileSync(file, 'utf8'));
+          }
           continue;
         }
         read(dir, path.join(dir, 'local'));
