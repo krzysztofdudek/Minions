@@ -14,6 +14,7 @@ import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
+import { keepWords, takeWords } from './gaps.mjs';
 import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
@@ -211,7 +212,9 @@ export class Board {
     this.outsideHeld = new Map();
     this.outsideTaken = null;
     this.outsideBranches = new Map();
-    this.releasedOver = [];
+    // the gaps his words let out, by the change or the requirement they are of, and the commits, each as he was shown it (gaps.mjs)
+    this.letOut = new Map();
+    this.commitsLetOut = new Map();
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -275,6 +278,7 @@ export class Board {
     if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);
     settleProofs(this, e);
     keepCuts(this, e);
+    if (this.letOut.size || this.commitsLetOut.size) keepWords(this, e, TURNS.has(e.do) || PROVES.has(e.do));
   }
 
   create(kind, e, obj) {
@@ -4060,11 +4064,8 @@ const HANDLERS = {
   'door.start'(b, e) {
     b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null, outsideOld: b.outsideTaken ? olderOutside(b) : null };
   },
-  // the owner's words release over what the gate showed them: each change or requirement with the cards of it then in the product and the criteria
-  // then not proven, and the commits no card brought
-  'gate.over'(b, e) {
-    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])], unproven: [...(x.unproven ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
-  },
+  // the owner's words release over what the gate showed them
+  'gate.over': takeWords,
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
   },
