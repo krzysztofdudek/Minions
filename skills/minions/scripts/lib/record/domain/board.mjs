@@ -4,13 +4,17 @@ import { reader, speller } from './spelling.mjs';
 
 const partOf = (board, place) => place.reduce((at, key) => at[key], board);
 
-// every part the board holds is on the list, also each part of one that the list takes in pieces
-function nothingMissing(board) {
+const holds = (board, place) => place.reduce((at, key) => (at && Object.hasOwn(at, key) ? at[key] : undefined), board) !== undefined;
+
+// every part the board holds is on the list, also each part of one that the list takes in pieces, and every line of the list has its part
+function listAndBoardAgree(board) {
   const known = new Set(KINDS.map(({ part }) => part));
   const pieces = new Set(KINDS.filter(({ place }) => place.length > 1).map(({ place }) => place[0]));
   const parts = Object.keys(board).flatMap((part) => (pieces.has(part) ? Object.keys(board[part]).map((piece) => `${part}.${piece}`) : [part]));
   const missing = parts.filter((part) => !known.has(part) && !Object.hasOwn(NOT_WRITTEN, part));
   if (missing.length) throw new Error(`the board cannot be written: the list of kinds has no line for ${missing.join(', ')}`);
+  const stale = KINDS.filter(({ place }) => !holds(board, place)).map(({ part }) => part);
+  if (stale.length) throw new Error(`the board cannot be written: the list of kinds has a line for ${stale.join(', ')}, which no board has`);
 }
 
 // the kinds of the files that lie here, by the file they share or by the folder that is theirs
@@ -42,7 +46,7 @@ const parsed = (name, text) => {
 
 // { shared, own }: each a Map from path to text
 export function writeBoard(board) {
-  nothingMissing(board);
+  listAndBoardAgree(board);
   const spelling = speller();
   const files = { shared: new Map(), own: new Map() };
   for (const kind of KINDS) {
