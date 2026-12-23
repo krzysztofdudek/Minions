@@ -100,7 +100,7 @@ One table holds his acts, and these always need his words:
 - agreeing what a requirement promises or a change to it, and the setting of a branch; on an accepted requirement, an edit that changes its agreed text;
 - recording, replacing and ending a rule, and applying a change to one;
 - putting a pruning in force, and lifting one;
-- moving another board's requirements and cards onto this one, rewriting commits, and the table of what is owed outside (6.8);
+- moving another board's requirements and cards onto this one, and the table of what is owed outside (6.8);
 - agreeing what goes out from a matter, for exactly its text, and taking back an item he agreed (6.8);
 - his tick, sending back what he did not tick, and removing or changing an `[owner]` criterion of an accepted card;
 - his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them), and the board's first question on tracing its work (`trace`).

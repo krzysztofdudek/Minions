@@ -34,34 +34,21 @@ test('a criterion of a returned card that the owner rewords is proven by a resul
   assert.deepEqual(met(e, run), [true]);
 }));
 
-const REWRITE = ['scrub', '--words', 'yes'];
-for (const [when, acts] of [
-  ['between a revert and the next landing', (e, no) => {
-    owner(e, 'revert', 'B1', '--why', 'no');
-    e.ok(REWRITE);
-    land(e, no, 'export-2.txt', 'the export again');
-  }],
-  ['at the tip a result is given for next', (e, no) => {
-    owner(e, 'revert', 'B1', '--why', 'no');
-    land(e, no, 'export-2.txt', `${no}: the export again`);
-    e.ok(REWRITE);
-  }],
-]) {
-  test(`a history written anew ${when} keeps the later result a proof, and one that lists the test no more breaks it`, withEnv({}, (e) => {
-    board(e);
-    const req = leaf(e, 'the list exports', '[run:slow] the export passes');
-    e.ok(['probe', String(req), '--test', 'export', '--criterion', '1']);
-    const no = card(e, `${req}.1`);
-    land(e, no, 'export.txt', `${no}: add the export`);
-    prove(e);
-    acts(e, no);
-    prove(e);
-    assert.deepEqual(met(e, req), [true]);
-    takeOut(e, 'export-2.txt');
-    prove(e);
-    assert.deepEqual(met(e, req), [false]);
-  }));
-}
+test('a card that lands again after a revert keeps the later result a proof, and one that lists the test no more breaks it', withEnv({}, (e) => {
+  board(e);
+  const req = leaf(e, 'the list exports', '[run:slow] the export passes');
+  e.ok(['probe', String(req), '--test', 'export', '--criterion', '1']);
+  const no = card(e, `${req}.1`);
+  land(e, no, 'export.txt', `${no}: add the export`);
+  prove(e);
+  owner(e, 'revert', 'B1', '--why', 'no');
+  land(e, no, 'export-2.txt', 'the export again');
+  prove(e);
+  assert.deepEqual(met(e, req), [true]);
+  takeOut(e, 'export-2.txt');
+  prove(e);
+  assert.deepEqual(met(e, req), [false]);
+}));
 
 // Each row is one order of acts on a criterion two cards bring, a and b. t is the moment the owner speaks: after it the criterion was met or not (after),
 // and at the end it reads met or not, with the act that last took it away.

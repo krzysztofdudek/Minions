@@ -559,20 +559,6 @@ function marked(b, e) {
   }
 }
 
-// the history of the target written anew: the same commits under other names
-function renamed(b, e) {
-  const map = e.map && typeof e.map === 'object' ? e.map : {};
-  const to = (c) => map[c] ?? c;
-  const move = (m) => (m && b.sameRepo(m.repo, e.repo) ? { ...m, commit: to(m.commit), checked: to(m.checked) } : m);
-  for (const [was, now] of Object.entries(map)) if (b.targetMoves.has(was)) b.targetMoves.set(now, b.targetMoves.get(was));
-  for (const [was, now] of Object.entries(map)) if (b.commits?.has(was)) b.commits.set(now, b.commits.get(was));
-  for (const known of [b.proofs.tips, b.proofs.reverts]) {
-    const key = b.repoKey(e.repo);
-    if (known.has(key)) known.set(key, to(known.get(key)));
-  }
-  for (const req of b.proofs.requirements) for (const slot of [...slotsOf(b, req), ...req.standing.aside]) Object.assign(slot, { move: move(slot.move), born: move(slot.born) });
-}
-
 // what named no repository and what names the product are of one repository from now on
 function nameProduct(b) {
   const p = b.proofs;
@@ -621,7 +607,6 @@ const TAKE = {
   'card.done': (b, e) => (e.cards ?? []).forEach((id) => mend(b, id, { n: e.n, commit: null })),
   'card.mark': marked,
   'review.verdict': keepVerdict,
-  'history.rewrite': renamed,
   config(b, e) {
     if (!/^(checks\.|land\.|product$)/.test(String(e.key))) return;
     if (e.key === 'product') nameProduct(b);
