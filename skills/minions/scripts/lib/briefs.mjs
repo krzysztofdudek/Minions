@@ -77,7 +77,7 @@ function changeTexts(b, cards) {
       seen.add(ch.id);
       const nos = ch.cards.map((id) => b.cards.get(id)?.no).join(' ');
       // a card that names requirements is told of those alone; its change may hold many others
-      const named = c.brings ? new Set(ch.cards.flatMap((id) => (b.cards.get(id)?.brings ?? []).map((x) => x.ref))) : null;
+      const named = !!c.brings;
       for (const p of changeParts(ch).filter((x) => x.what === 'edit' || x.what === 'new')) {
         const req = b.cards.get(p.on);
         if (!req || (named && !cards.some((x) => (x.brings ?? []).some((y) => y.ref === p.on)))) continue;
