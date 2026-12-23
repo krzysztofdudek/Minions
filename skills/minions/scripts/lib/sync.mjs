@@ -4,13 +4,14 @@ import { spawn, spawnSync } from './spawns.mjs';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor, commonDir } from './git.mjs';
 import { isPresent } from './trial.mjs';
-import { writerId, sharedEventsDir, ownEventNames, joinEvents, takeShared, sharedLoop, localDir, loopFile } from './store.mjs';
+import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
-import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, samePath, randomBase36 } from './util.mjs';
+import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, samePath, randomBase36, sleepSync } from './util.mjs';
 import { realMs } from './clock.mjs';
+import { noteWriter } from './copies.mjs';
 
 const TRIES = 5;
 const LOCK_WAIT_MS = 10 * 60 * 1000;
@@ -19,13 +20,14 @@ const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_
 const WITHIN = 'MINIONS_SYNC_WITHIN';
 const BACKSTOP_MS = 15000;
 
-function remoteGit(b, cwd, args, deadline) {
-  if (!deadline) return plainRemoteGit(b, cwd, args, { env: PLAIN_C });
+function remoteGit(b, cwd, args, deadline, more = {}) {
+  const env = { ...PLAIN_C, ...more };
+  if (!deadline) return plainRemoteGit(b, cwd, args, { env });
   const left = deadline.at - realMs();
   if (left <= 0) throw new Stop(deadline.why);
   const secs = b.config.get('remote.timeout');
   const own = secs > 0 ? secs * 1000 : Infinity;
-  const r = plainGit(cwd, args, { env: PLAIN_C, allowFail: true, timeout: Math.min(own, left) });
+  const r = plainGit(cwd, args, { env, allowFail: true, timeout: Math.min(own, left) });
   if (r.timedOut && left < own) throw new Stop(deadline.why);
   return r;
 }
@@ -183,7 +185,8 @@ export function cmdShare(ctx) {
   ctx.next(ctx.cmd('sync'));
 }
 
-export function cmdSync(ctx) {
+// where a shared record travels: the repository that carries it, its remote and the board's line there; a refusal says what is missing
+function carrierOf(ctx) {
   if (isPresent(ctx.root)) throw new Refusal('this board tries the new form of the record, and nothing carries such a record to another machine yet; nothing is synced', ctx.cmd('next'));
   const b = ctx.board();
   const loop = b.loop ?? sharedLoop(ctx.root);
@@ -196,13 +199,33 @@ export function cmdSync(ctx) {
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
   if (!carriesRecord(top, ctx.rec)) throw new Refusal(`the record is not synced: ${top} holds no commit of the record folder ${ctx.rec}, so it may be a repository the board works on, and a repository the board works on never carries its record`, `do: if ${top} is a workspace and no code repository, commit ${ctx.rec} there once, then ${ctx.cmd('sync')}; otherwise start the shared board in a workspace and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
+  return { top, remote, line: recordLine(loop), loop };
+}
 
-  const deadline = deadlineOf(ctx.env) ?? ownDeadline(b.config.get('sync.timeout'));
+function underSyncLock(ctx, act) {
+  const deadline = deadlineOf(ctx.env) ?? ownDeadline(ctx.board().config.get('sync.timeout'));
   const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - realMs())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
   try {
-    return syncLocked(ctx, top, remote, loop, deadline);
+    return act(deadline);
   } finally {
     release();
+  }
+}
+
+export function cmdSync(ctx) {
+  const { top, remote, loop } = carrierOf(ctx);
+  return underSyncLock(ctx, (deadline) => syncLocked(ctx, top, remote, loop, deadline));
+}
+
+// brings the remote's line into this repository; what the clone holds of the record is not touched
+function bringLine(ctx, top, remote, line, deadline) {
+  const theirs = `refs/remotes/${remote}/${line}`;
+  const has = remoteGit(ctx.board(), top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], deadline);
+  if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
+  else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
+  else {
+    const f = remoteGit(ctx.board(), top, ['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${line}:${theirs}`], deadline);
+    if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
   }
 }
 
@@ -222,13 +245,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   let pushed = false;
   try {
     for (let tries = 1; ; tries++) {
-      const has = remoteGit(ctx.board(), top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], deadline);
-      if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
-      else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
-      else {
-        const f = remoteGit(ctx.board(), top, ['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${line}:${theirs}`], deadline);
-        if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
-      }
+      bringLine(ctx, top, remote, line, deadline);
       const R = revParse(top, theirs);
       const L = revParse(top, mine);
       if (!R && !L && !ctx.board().init) throw new Stop(`${remote} holds no ${line} yet: the clone that started the board has to push it`);
@@ -292,11 +309,115 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, handed, tidied, tip };
 }
 
+// Hands the commit over on top of the tip `from` and tells what became of it: 'taken', 'late' when another clone was first, 'refused' when the remote said no,
+// 'away' when nothing was sent, or 'unsure' when it was sent and nobody knows. What git says in words differs between hosts, so the tip there tells.
+function handOver(ctx, top, remote, line, from, tip, deadline) {
+  const trace = ctx.local('handed-over.trace');
+  const ask = (args, env) => {
+    try {
+      return remoteGit(ctx.board(), top, args, deadline, env);
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e;
+      return { ok: false, out: '', err: e.message, timedOut: true };
+    }
+  };
+  fs.rmSync(trace, { force: true });
+  const p = ask(['push', '--porcelain', remote, `${tip}:refs/heads/${line}`], { GIT_TRACE2_EVENT: trace });
+  // git starts this program to send what it has, once the remote let it in
+  const sent = fs.existsSync(trace) && fs.readFileSync(trace, 'utf8').includes('pack-objects');
+  fs.rmSync(trace, { force: true });
+  if (p.ok) return { came: 'taken' };
+  const why = `pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`;
+  const look = ask(['ls-remote', remote, `refs/heads/${line}`]);
+  const there = look.out.split(/\s/)[0] || null;
+  if (look.ok && there === tip) return { came: 'taken' };
+  if (look.ok && there !== from) return { came: 'late', why };
+  // a line that starts with ! is the remote's own answer, unless git says there that none came
+  if (look.ok && !p.timedOut && /^!\t(?!.*\t\[remote failure\])/m.test(p.out)) return { came: 'refused', why };
+  return { came: sent ? 'unsure' : 'away', why };
+}
+
+const REFUSALS = 3;
+
+// One act that is to stand on the shared record whole or not at all. It is made on the newest record of the remote and handed over there before this clone writes
+// a word of it; when another clone was first, it is made anew on what that one wrote. `draft` gives the entries, none when nothing is to be written.
+// `began` is called before the first try to hand it over. Returns { came }: 'written', 'nothing', or, with why, 'away', 'stopped' and 'unsure'.
+export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
+  const { top, remote, line } = carrierOf(ctx);
+  return underSyncLock(ctx, (deadline) => {
+    const mine = `refs/${line}`;
+    const theirs = `refs/remotes/${remote}/${line}`;
+    const writer = writerId(ctx.root);
+    let sent = null;
+    let refusals = 0;
+    const takeIn = (tips) => {
+      advance(ctx, top, mine, tips, writer);
+      materialize(ctx, top, mine, writer);
+      noteWriter(ctx.root);
+      writeJson(ctx.local('sync.json'), { at: nowIso() });
+      ctx.wrote = true;
+      ctx.invalidate();
+      return { came: 'written' };
+    };
+    const failed = (e, came) => {
+      if (!(e instanceof Stop) && !e?.git) throw e;
+      return { came, why: e.git ? `git failed: ${gist(e.git.err || e.git.out)}` : e.message };
+    };
+    for (let tries = 1; ; tries++) {
+      try {
+        bringLine(ctx, top, remote, line, deadline);
+      } catch (e) {
+        return failed(e, sent ? 'unsure' : 'away');
+      }
+      const R = revParse(top, theirs);
+      if (sent && isAncestor(top, sent, R)) return takeIn([sent, R]);
+      sent = null;
+      materialize(ctx, top, theirs, writer);
+      const prev = readJson(ctx.local('sync.json'), {});
+      writeJson(ctx.local('sync.json'), prev.since ? { ...prev, seen: nowIso() } : { at: nowIso() });
+      ctx.invalidate();
+      const events = draft();
+      if (!events.length) return { came: 'nothing' };
+      if (!ctx.board().config.get('sync.push')) return { came: 'stopped', why: `pushing the record of this board is not allowed: ${ctx.cmd('set sync.push true --words "…"')}` };
+      let tip;
+      try {
+        ({ tip } = commitOf(ctx, top, [revParse(top, mine), R], writer, { draft: events }));
+      } catch (e) {
+        return failed(e, 'stopped');
+      }
+      began();
+      const { came, why } = handOver(ctx, top, remote, line, R, tip, deadline);
+      if (came === 'taken') {
+        git(top, ['update-ref', theirs, tip]);
+        return takeIn([tip]);
+      }
+      if (came === 'away' || came === 'unsure') return { came, why };
+      if (came === 'late') {
+        if (tries >= TRIES) return { came: 'away', why: `another clone pushed ${line} first ${TRIES} times in a row` };
+        sent = tip;
+        continue;
+      }
+      // a remote says no also while the push of another clone holds the line
+      refusals += 1;
+      if (refusals >= REFUSALS) return { came: 'stopped', why };
+      sleepSync(refusals * 1000);
+    }
+  });
+}
+
 function trackedEventsText(ctx, loop) {
   return `the repository still tracks this record's events, so they show as modified after a sync · do, once: write ${loop} to ${path.join(ctx.rec, 'loop')}, put the lines local/ and /events/ into ${path.join(ctx.rec, '.gitignore')}, run git -C ${quoted(ctx.rec)} rm -r -q --cached events and commit the folder`;
 }
 
-function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
+function advance(ctx, top, ref, tips, writer, more) {
+  const { tip, made } = commitOf(ctx, top, tips, writer, more);
+  const old = revParse(top, ref);
+  if (tip && tip !== old) git(top, ['update-ref', ref, tip, ...(old ? [old] : [])]);
+  return made;
+}
+
+// the commit that joins these tips with what this clone wrote, and with the entries of a draft; it stands on no line yet
+function commitOf(ctx, top, tips, writer, { prune = false, draft = [] } = {}) {
   const heads = [...new Set(tips.filter(Boolean))];
   const parents = heads.length === 2 ? (isAncestor(top, heads[0], heads[1]) ? [heads[1]] : isAncestor(top, heads[1], heads[0]) ? [heads[0]] : heads) : heads;
   const files = joined(top, parents);
@@ -308,6 +429,10 @@ function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
     if (text === null) throw new Stop(`two clones wrote ${p} differently`, p);
     if (text !== there) files.set(p, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
   }
+  if (draft.length) {
+    const p = `events/${writer}.jsonl`;
+    files.set(p, git(top, ['hash-object', '-w', '--stdin'], { input: (files.has(p) ? blob(top, files.get(p)) : '') + linesOf(draft) }).out);
+  }
   const spent = spentFiles(ctx.board());
   // Only a board folded after the other tips' events were taken in knows enough to take a file off the line.
   if (prune) for (const sha of spent) files.delete(`files/${sha}`);
@@ -317,13 +442,11 @@ function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
     files.set(p, git(top, ['hash-object', '-w', '--no-filters', '--', file]).out);
   }
   const tree = mkTree(top, files);
-  const old = revParse(top, ref);
   let tip = parents.length === 1 && git(top, ['rev-parse', `${parents[0]}^{tree}`]).out === tree ? parents[0] : null;
-  if (!tip && !parents.length && !files.size) return false;
+  if (!tip && !parents.length && !files.size) return { tip: null, made: false };
   const made = !tip;
   if (made) tip = git(top, ['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], { input: `${parents.length > 1 ? 'Join the record' : 'Record'} of ${writer}\n` }).out;
-  if (tip !== old) git(top, ['update-ref', ref, tip, ...(old ? [old] : [])]);
-  return made;
+  return { tip, made };
 }
 
 function joined(top, tips) {
@@ -339,7 +462,12 @@ function joined(top, tips) {
       }
       const [a, b] = [blob(top, had), blob(top, oid)];
       if (b.startsWith(a)) files.set(p, oid);
-      else if (!a.startsWith(b)) throw new Stop(`two clones wrote ${p} differently`, p);
+      else if (!a.startsWith(b)) {
+        // an act handed over whole may reach the remote after its clone wrote on without it: both hold entries of that one clone, and none under one id
+        const text = p.startsWith('events/') ? joinTexts(a, b) : null;
+        if (text === null) throw new Stop(`two clones wrote ${p} differently`, p);
+        files.set(p, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+      }
     }
   }
   return files;

@@ -106,6 +106,10 @@ const report = (data) => (e, n, m) => {
 };
 const question = ok('ask "Which colour?" --context "The page has none yet." --option "red => warm" --option "blue => cold" --recommend 1 --because "warm" --blocks {card}');
 const asked = ok('ask "Which colour?" --to lead --default "red"');
+const shown = (e, n, m) => {
+  question(e, n, m);
+  m.print = e.json(['owner']).waits.find((w) => w.item === 'Q1').print;
+};
 const registered = ok('probe {card} "node -e \'process.exit(1)\'"');
 const own = (e, name) => {
   const dir = path.join(e.base, name);
@@ -270,6 +274,7 @@ const CALLS = {
   "ask": [["\"Which colour?\" --context \"The page has none yet.\" --option \"red => warm\" --option \"blue => cold\" --recommend 1 --because warm --blocks {card}", null], ["\"Which colour?\" --to lead --default red", null]],
   "owner": [["", question]],
   "answer": [["Q1 red --words w", question], ["Q1 red --pick 1", asked]],
+  "say": [["Q1 --print {print} --pick 1 --person Anna --at 2026-01-01T10:00:00Z --json", shown]],
   "withdraw": [["Q1 --why w --words w", question]],
   "later": [["Q1 --words w", question]],
   "done": [["{matter} --note w", null]],

@@ -154,6 +154,10 @@ export function joinEvents(there, rec, name) {
   try {
     local = fs.readFileSync(path.join(rec, 'events', name), 'utf8');
   } catch {}
+  return joinTexts(there, local);
+}
+
+export function joinTexts(there, local) {
   const known = new Map();
   for (const line of there.split('\n')) {
     const e = parseEvent(line);
@@ -619,16 +623,53 @@ function followEvents(root) {
   };
 }
 
+// the board as it stood when this entry was written, by the order every clone reads the entries in
+export const boardBefore = (root, entry) => fold(readEvents(root).filter((e) => compareEvents(e, entry) < 0));
+
 export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
 }
+
+// The highest number an entry of this clone took in a draft. A draft may have reached the remote when nobody here knows it yet, so no other entry takes its ids.
+const drafted = (root) => localDir(root, 'drafted');
+
+function draftedSeq(root) {
+  try {
+    return Number(fs.readFileSync(drafted(root), 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// the entries of a draft in one write, as long as the record is the one they were made on; false when something came since
+export function appendDraft(root, draft, env = process.env) {
+  if (isPresent(root)) return draftPresent(root, draft, env);
+  const file = path.join(recDir(root), 'events', `${writerId(root)}.jsonl`);
+  return withRecordLock(root, () => {
+    if (readEvents(root).some((e) => e.n >= draft[0].n)) return false;
+    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(draft));
+    noteWriter(root);
+    return true;
+  });
+}
+
+function draftPresent(root, draft, env) {
+  return withRecordLock(root, () => {
+    const written = presentKeeper(root).append(root, machineName(env), (latest) => (latest().n >= draft[0].n ? [] : draft));
+    if (written.length) noteWriter(root);
+    return written.length > 0;
+  });
+}
+
+export const linesOf = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 const refuseClosed = (closed) => {
   if (closed) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
 };
 
-export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null } = {}) {
-  return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held }));
+// `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either.
+export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null } = {}) {
+  return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft }));
 }
 
 // The entries of an act, each with its id, its number on the board, its moment and who made it. numbers gives an entry its label: next(kind, taken) the next one
@@ -674,17 +715,20 @@ function numbersOf(board) {
   };
 }
 
-function appendPresent(root, who, build, env, { dry, judge }) {
+function appendPresent(root, who, build, env, { dry, judge, draft }) {
   const writer = writerId(root);
   let planned = null;
-  const written = presentKeeper(root).append(root, machineName(env), (latest) => {
+  const keeper = presentKeeper(root);
+  const written = keeper.append(root, machineName(env), (standing) => {
+    const ahead = draft?.length ? keeper.goOn(standing({ advance: true }), draft) : null;
+    const latest = ahead ? () => ahead : standing;
     const board = latest();
     refuseClosed(board.closed);
     const items = build(latest) ?? [];
     if (items.length && !board.n && sharedLoop(root)) throw unsyncedClone(root);
     // the acts of one board are counted together, so the count tells an act of this writer from its others too
     planned = stamped(items, who, env, { writer, n: board.n, seq: board.n, numbers: numbersOf(board) });
-    if (dry) return [];
+    if (dry || draft) return [];
     judge?.(latest, planned);
     return planned;
   });
@@ -692,10 +736,10 @@ function appendPresent(root, who, build, env, { dry, judge }) {
   return planned;
 }
 
-function appendEvents(root, who, build, env, { dry, judge, held }) {
+function appendEvents(root, who, build, env, { dry, judge, held, draft }) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
-  const events = readEvents(root);
+  const events = draft ? [...readEvents(root), ...draft] : readEvents(root);
   refuseClosed(events.some((e) => e.do === 'close'));
   // The board of the record as it stands under the lock. `held`, the writer's own, serves while nothing came since it was read; only the judgement,
   // which follows the items, may take it further.
@@ -712,13 +756,14 @@ function appendEvents(root, who, build, env, { dry, judge, held }) {
   const seq = events.reduce((m, e) => {
     const i = e.id.lastIndexOf('.');
     return e.id.slice(0, i) === writer ? Math.max(m, Number(e.id.slice(i + 1))) : m;
-  }, 0);
+  }, draftedSeq(root));
   const written = stamped(items, who, env, { writer, n, seq, numbers: numbersIn(events, writer, env) });
-  if (dry) return written;
+  if (draft && written.length) fs.writeFileSync(drafted(root), `${splitId(written.at(-1).id)[1]}\n`);
+  if (dry || draft) return written;
   judge?.(latest, written);
   ensureDir(path.dirname(file));
   if (written.length) {
-    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(written));
     noteWriter(root);
   }
   return written;

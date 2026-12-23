@@ -36,6 +36,9 @@ export const LIST = {
       'the document a worker hands in with its report is no change of the plan, and an edit after its work is': 'past',
       'the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values': 'past',
     },
+    'behaviour/say.test.mjs': {
+      'say tells an answer given otherwise, a wording that changed, a question that is gone and a wrong call apart, on standard output, and records nothing': 'past',
+    },
     'behaviour/tag-parents.test.mjs': {
       'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
     },
@@ -59,6 +62,9 @@ export const LIST = {
   machine: {
     'behaviour/owner-json.test.mjs': {
       'a board keeps its key when it is shared, and owner --json says when this computer last saw the shared record, also after a sync that failed': 'sync',
+    },
+    'behaviour/say.test.mjs': {
+      'an answer through say on a shared board is on the remote when it is done, and one given while the remote is away or takes nothing is recorded nowhere': 'sync',
     },
     'behaviour/tag-parents.test.mjs': {
       'two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so': 'sync',
@@ -120,7 +126,14 @@ export const LIST = {
       'on another machine show of the card names the machine that holds the log and the day it goes': 'sync',
     },
     'programs/owner-answer-to-lead.test.mjs': {
+      'an answer that came through another program is told to the lead once, on this computer and on another': 'sync',
       'an answer that came by a sync from another computer is told to the lead once': 'sync',
+    },
+    'programs/say.test.mjs': {
+      'a say killed before its push leaves nothing, one killed after it leaves the whole answer, and the same call again ends in one answer': 'sync',
+      'an answer given while another clone withdraws the question is told that it is gone, and leaves no rule and no act': 'sync',
+      'an answer the remote took before it died is told as uncertain, and asked again as the answer that stands; one the remote refuses is recorded nowhere': 'sync',
+      'of two answers given at once from two clones the first at the remote stands, with one rule and the act of its option alone, and the other clones are told who answered': 'sync',
     },
     'programs/summary.test.mjs': {
       'summary: a sync the hub runs in the background leaves the page to the console': 'sync',
@@ -207,6 +220,9 @@ export const LIST = {
     },
     'behaviour/Board on files.test.mjs': {
       'a long record cut anywhere, written down and gone on from gives the board that was never written down': 'files',
+    },
+    'behaviour/say.test.mjs': {
+      'say ends in one line of JSON also when the record cannot be written, with nothing recorded': 'files',
     },
     'cold-build-kept.test.mjs': {
       'damaged lines stay right while the record grows, and after a file is mended or replaced': 'files',
