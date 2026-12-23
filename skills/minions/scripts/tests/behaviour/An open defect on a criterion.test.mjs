@@ -72,3 +72,33 @@ test('Filing a defect with a result that the last run on the target does not lis
   assert.match(out, /no run has shown the test "the menu closed" yet: R\d+, the last run of fast on main, does not list it; the likeliest of its results: "the menu closes", /);
   assert.doesNotMatch(add('the menu closes'), /no run has shown/);
 }));
+
+const gate = (e, ...over) => e.run(['gate', ...over]).all;
+const holds = (e) => /^not ready: .*not proven/m.test(gate(e));
+const app = (e, text) => {
+  commitFile(e.dir, 'app.txt', `${text}\n`, 'the app changes');
+  e.ok(['run', 'fast']);
+};
+
+test('after his words over a criterion with an open defect, a named result of that criterion that fails on the target holds the release again', withEnv({}, (e) => {
+  const { leaf, defect } = board(e);
+  const card = defect('--probe', SHOWS);
+  assert.ok(holds(e), gate(e));
+  gate(e, '--over', '--words', 'ship it with that fault');
+  assert.ok(!holds(e), gate(e));
+
+  app(e, 'bad');
+  assert.ok(holds(e), `a second fault does not ship under the words over the first: ${gate(e)}`);
+  assert.equal(met(e, leaf), '0');
+}));
+
+test('a defect he let out and mended leaves the rest of the gap standing', withEnv({}, (e) => {
+  const { defect } = board(e);
+  const card = defect('--probe', SHOWS);
+  app(e, 'bad');
+  gate(e, '--over', '--words', 'ship both faults');
+  assert.ok(!holds(e), gate(e));
+
+  e.ok(['drop', card, '--why', 'not a fault', '--words', 'drop it']);
+  assert.ok(!holds(e), gate(e));
+}));

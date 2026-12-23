@@ -3,6 +3,7 @@
 // said of them is kept whoever names them, and a criterion reads it there, so tests named elsewhere for a time are heard all the same. What a criterion holds
 // itself is which results count for it: the act that takes work off the target, or takes a card back, says there and then that only a result given after it, on
 // a commit that holds what the criterion waits for, counts again.
+import { criterionOf } from './breaks.mjs';
 import { allPassed, outcomesByName, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome, namedOutcomes, coversNames } from './outcomes.mjs';
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
@@ -274,15 +275,21 @@ function takeOnTarget(b, r) {
   }
 }
 
-// the criteria a defect says it breaks, where they stand now
-function brokenBy(b, card) {
-  if (card.brings) return (card.whence ?? []).map((_, k) => b.leafAt(card, k)).filter(Boolean);
+// the criterion a card says it breaks, where it stands now
+export function breaksAt(b, card) {
   const { ref, criterion, quote } = card.breaks ?? {};
-  const req = criterion ? b.cards.get(ref) : null;
-  if (!req) return [];
+  const req = b.cards.get(ref);
+  if (!req || (!criterion && req.kind !== 'requirement')) return [];
   const at = req.criteria.findIndex((c) => c.text === quote);
-  const index = at < 0 ? criterion - 1 : at;
+  // a review's finding quotes the criterion and gives no number
+  const index = at < 0 ? (criterionOf(req, card.breaks) ?? 0) - 1 : at;
   return req.criteria[index] ? [{ req, index }] : [];
+}
+
+// the criteria a defect names: those its cards bring it, else the one it says it breaks
+export function brokenBy(b, card) {
+  if (card.brings) return (card.whence ?? []).map((_, k) => b.leafAt(card, k)).filter(Boolean);
+  return breaksAt(b, card);
 }
 
 // whether the named result of a defect passes on the target, by the newest run kept that lists it
@@ -538,7 +545,7 @@ export function proofOf(b, req) {
     const x = proven(b, req, slot, i);
     const held = waitsFor(b, slot);
     const defects = openOn(b, req, i);
-    if (!held) return defects.length ? { ...x, ok: false, first: null, defects } : x;
+    if (!held) return defects.length ? { ...x, ok: false, first: null, defects, lacksResult: !x.ok || redNow(b, req, x) } : x;
     return { ...x, ok: false, first: null, once: null, held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
   });
   return { items, ok: items.length > 0 && items.every((x) => x.ok) };
