@@ -8,7 +8,7 @@ import { parseArgs } from './args.mjs';
 import { eventsMark, watchedDirs, dropKeptBoard } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
-import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
+import { waitsNews, toldNews, newsSince, turnStart, waitsUnreproduced } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
@@ -663,7 +663,7 @@ export class Tick {
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
-        .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id)) }))
+        .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !waitsUnreproduced(b, c)) }))
         .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;

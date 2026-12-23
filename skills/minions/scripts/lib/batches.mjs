@@ -963,7 +963,8 @@ function reportBatch(ctx, batch, data) {
   const faults = faultsShown(ctx, batch, found, wt, tracked ? head(wt) : null);
   const who = { by: batch.worker };
   const answered = answeredStuck(b, batch);
-  const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));
+  // a defect its worker could not reproduce is asked about never: it goes back to Ready with what was tried on the card
+  const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false);
   const stuckEvents = [];
   for (const id of batch.active) {
     const r = cards[id];
@@ -974,13 +975,13 @@ function reportBatch(ctx, batch, data) {
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
   const empty = inGit && noOwnCommit(ctx, batch, wt, tip, twins.some((t) => t.own), said);
   const stuckIds = stuckEvents.map((q) => q.card);
-  const kept = stuckIds.filter((id) => cards[id].reproduced !== false);
-  // with no card done and none waiting, an unreproduced card going back to Ready would end the batch and drop its commits
   const keepsWork = inGit && !!tip && !empty && tip !== batch.base && !onlyCaughtUp(ctx, batch, wt, tip);
   // a card that waits for another card goes back to Ready with no question; its committed work stays with the batch, as the work of a card ruled to land does
   const parked = batch.active.filter((id) => cards[id]?.state === 'waiting');
-  const carried = keepsWork ? [...ruledOut, ...parked] : [];
-  const waiting = !kept.length && keepsWork && !batch.active.some((id) => cards[id]?.state === 'done') ? stuckIds : kept;
+  // with a card done or asked about, an unreproduced card takes the work named for it along; alone, it goes back and the batch's work lands without it, so nothing is dropped
+  const alone = !batch.active.some((id) => cards[id]?.state === 'done' || (cards[id]?.state === 'stuck' && !ruledOut.includes(id)));
+  const carried = keepsWork ? [...ruledOut.filter((id) => answered.has(id) || alone), ...parked] : [];
+  const waiting = stuckIds;
   const standing = standsDown(ctx, batch, cards, keepsWork);
   if (standing) {
     ctx.append([{ do: 'batch.stand', batch: batch.id, agent: standing.agent.id, carrier: batch.carrier.name, note: standing.note ?? undefined }]);
@@ -997,11 +998,11 @@ function reportBatch(ctx, batch, data) {
   lines.push(...reportTwinLines(ctx.board(), batch, new Set(twinsGiven.map((t) => t.probe.id)), withdrawn));
   for (const q of stuckEvents) {
     const no = b.cards.get(q.card).no;
-    lines.push(waiting.includes(q.card) ? `card ${no} waits in B${batch.no} on a question to the lead; after the answer a worker continues it in ${wt}, on branch ${batch.branch ?? 'its branch'}` : `card ${no} back in Ready, held by a question to the lead`);
+    lines.push(`card ${no} waits in B${batch.no} on a question to the lead; after the answer a worker continues it in ${wt}, on branch ${batch.branch ?? 'its branch'}`);
   }
   for (const id of ruledOut) {
     const q = answered.get(id);
-    lines.push(`card ${b.cards.get(id).no} back in Ready, still unreproduced after the answer to Q${q.no}: the next batch works it by its criteria${keepsWork ? `, and B${batch.no}'s committed work goes on without it` : ''}`);
+    lines.push(`card ${b.cards.get(id).no} back in Ready, ${q ? `still unreproduced after the answer to Q${q.no}` : 'not reproduced, and nothing is asked: what was tried stands on the card'}: the next batch works it by its criteria${carried.includes(id) ? `, and B${batch.no}'s committed work goes on without it` : ''}`);
   }
   for (const id of parked) {
     const c = b.cards.get(id);
@@ -1993,10 +1994,23 @@ function noOwnCommit(ctx, batch, dir, tip, swaps, said = null) {
 
 // a branch that merged the target and holds nothing the target does not: merges alone are no work of the batch's own
 function onlyCaughtUp(ctx, batch, dir, tip) {
-  const ref = targetOf(ctx.board(), batch.repo ?? null).ref;
-  if (!revParse(dir, ref) || isAncestor(dir, tip, ref)) return false;
+  const b = ctx.board();
+  const ref = targetOf(b, batch.repo ?? null).ref;
+  if (!revParse(dir, ref)) return false;
+  // a branch the target holds whole: what was committed on it, or what a message gives to the batch, is its own work wherever it stands now
+  if (isAncestor(dir, tip, ref)) {
+    const commits = batch.here ? null : changesIn(ctx, dir, batch.base, tip);
+    return !!commits && !commits.some((c) => servesBatch(b, batch, c)) && !committedOn(dir);
+  }
   const shared = git(dir, ['merge-base', ref, tip], { allowFail: true });
   return shared.ok && git(dir, ['diff', '--quiet', shared.out.trim(), tip, ...outsideRecord(ctx, dir)], { allowFail: true }).ok;
+}
+
+// whether a commit was ever made on the checkout's branch, as its reflog has it; one that cannot be read counts as made
+function committedOn(dir) {
+  const branch = git(dir, ['symbolic-ref', '-q', 'HEAD'], { allowFail: true });
+  const log = branch.ok ? git(dir, ['log', '-g', '--format=%gs', branch.out.trim()], { allowFail: true }) : null;
+  return !log?.ok || !log.out.trim() || log.out.split('\n').some((l) => /^(commit|cherry-pick|revert|am)\b/.test(l));
 }
 
 function outsideRecord(ctx, dir) {

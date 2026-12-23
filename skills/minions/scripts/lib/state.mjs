@@ -4574,7 +4574,9 @@ const HANDLERS = {
         if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
       } else if (c) {
-        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}) };
+        const lost = r?.reproduced === false;
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}), ...(lost ? { unreproduced: true } : {}) };
+        if (lost) c.unreproduced = { note: r.note ?? null, batch: batch.id, n: e.n };
       }
     }
     batch.active = keep;
