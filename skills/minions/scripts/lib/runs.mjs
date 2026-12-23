@@ -963,7 +963,19 @@ function fileFlaky(ctx, check, ev) {
   return `filed card ${c.no}: ${title}`;
 }
 
+function removeOldStartFiles(dir, pattern) {
+  let names;
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const name of names) {
+    if (!pattern.test(name)) continue;
+    const file = path.join(dir, name);
+    if (!readJson(file, null)?.env) continue;
+    try { fs.rmSync(file, { force: true }); } catch {}
+  }
+}
+
 export function reconcileRuns(ctx) {
+  removeOldStartFiles(ctx.local('runs'), /^(R[a-z0-9-]+|\.x-[a-z0-9]+)\.json$/);
   let b;
   try {
     b = ctx.board();
