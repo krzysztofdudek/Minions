@@ -1,6 +1,6 @@
 // The one gate between a board and the files that every machine of it gets. Whatever goes into them passes here:
 //
-//   a text        one that names a batch, a run, a review, an agent or a call of a lead, at a place where the tool writes one, goes on with its facts (names.mjs)
+//   a text        one that names a batch, a run, a review, an agent or a call of a lead goes on with its facts, under whatever field it stands (names.mjs)
 //   an act        ACTS says of each whether it is about the board or about the work of one machine; of the second kind only OF_WORK may go on
 //   a copy        an object that says what such a thing was: only the fields COPIES gives its kind go on
 //   a field       ONLY_HERE names those that hold a process, a thread or a place, which mean nothing on another machine
@@ -9,7 +9,7 @@
 // it go on as it stands. There it says nothing to anybody, but a board that could not be written would be lost for good. The tests take it as an error: each
 // of their boards is written after every act (tests/Every act written kit.mjs), so whoever gives the board something new is told there. The speller (spelling.mjs) sends
 // each value through pass(), and the finished text of each such file goes through passText(), which finds what a shape wrote by itself and not with the speller.
-import { NAMED_AT } from './names.mjs';
+import { AGENTS_AT, isMade } from './names.mjs';
 
 const BOARD_ACTS = [
   'answer', 'answer.act', 'answer.read', 'branch.set', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.changelog', 'card.confirm', 'card.consider', 'card.cut', 'card.demote', 'card.done', 'card.edit',
@@ -62,8 +62,15 @@ export function pass(value, isHere, unknown) {
 
 const FIELD_HERE = new RegExp(`(?<!\\\\)"(?:(?:${ONLY_HERE.join('|')})": ?["\\d]|(?:${NAMED_BY.join('|')})": ?\\d)`);
 const TEXT = '"(?:[^"\\\\]|\\\\.)*"';
-// a field where the tool names somebody or something, with its text or its list of texts
-const NAMED_TEXT = new RegExp(`(?<!\\\\)"(${NAMED_AT.join('|')})": ?(${TEXT}|\\[${TEXT}(?:, ?${TEXT})*\\])`, 'g');
+// a field where the tool names an agent, with its text or its list of texts
+const NAMED_TEXT = new RegExp(`(?<!\\\\)"(${AGENTS_AT.join('|')})": ?(${TEXT}|\\[${TEXT}(?:, ?${TEXT})*\\])`, 'g');
+
+// what may be an id wherever it stands in a file; a sign that JSON wrote with a \ is no part of it
+const MAY_BE_ID = /\\(?:u[\da-f]{4}|.)|[\w-]+\.\d+/g;
+const TEXTS = new RegExp(TEXT, 'g');
+
+// the ids of what only one machine has, wherever they stand in a finished file
+export const idsIn = (text, names) => [...new Set([...text.matchAll(MAY_BE_ID)].map(([word]) => word).filter(names.isHere))];
 
 // text: a finished file of every machine; names: what this machine alone has (names.mjs)
 export function passText(file, text, names, unknown) {
@@ -71,4 +78,7 @@ export function passText(file, text, names, unknown) {
   const field = text.match(FIELD_HERE);
   if (field) round(field[0].slice(0, -1).trimEnd());
   for (const [, key, held] of text.matchAll(NAMED_TEXT)) for (const one of [JSON.parse(held)].flat()) if (names.fact(one, key) !== null) round(`${one} as ${key}`);
+  const ids = idsIn(text, names);
+  if (!ids.length) return;
+  for (const [held] of text.matchAll(TEXTS)) if (ids.some((id) => held.includes(id)) && isMade(JSON.parse(held))) round(JSON.parse(held));
 }

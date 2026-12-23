@@ -2,7 +2,8 @@
 // would come back as two objects, of which a later act changes one. So an object is spelled where it is met first, its home, and every other place names that home.
 //
 // What JSON cannot say stands under the key "~":
-//   {"~":["map",[key,value],…]}  {"~":["set",value,…]}  {"~":["undefined"]}  {"~":["object",[key,value],…]}  an object that has a key "~" itself
+//   {"~":["map",[key,value],…]}  {"~":["set",value,…]}  {"~":["undefined"]}  {"~":["object",[key,value],…]}  an object that has a key "~" itself, or one that names
+//                                       a thing only one machine has
 //   {"~":["same","cards","k3f9.7","criteria",0]}  the object that stands at this place of the board
 //
 // A home is a place on the board and not in a file, so the kind that holds it may change the form of its files and no other place has to know.
@@ -84,7 +85,7 @@ export function speller(names, fileOf, unknown) {
     if (!isPlain(value)) throw refuse(home, `a ${value.constructor?.name ?? 'thing'} that is no plain value`);
     passes(value, home);
     const keys = Object.keys(value);
-    if (keys.includes(MARK)) return `{"${MARK}":[${['"object"', ...keys.map((key) => `[${simple(key, home)},${spell(value[key], home, key)}]`)].join()}]}`;
+    if (keys.includes(MARK) || (!ours && keys.some((key) => names.fact(key, key) !== null))) return `{"${MARK}":[${['"object"', ...keys.map((key) => `[${simple(key, home)},${spell(value[key], home, key)}]`)].join()}]}`;
     return `{${keys.map((key) => `${JSON.stringify(key)}:${spell(value[key], home, key)}`).join()}}`;
   }
 

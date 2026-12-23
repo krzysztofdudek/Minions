@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fold } from '../lib/state.mjs';
 import { readEvents } from '../lib/store.mjs';
 import { isPresent } from '../lib/trial.mjs';
-import { writeBoard } from '../lib/record/domain/board.mjs';
+import { idsIn } from '../lib/record/domain/gate.mjs';
+import { namesOn, writeBoard } from '../lib/record/domain/board.mjs';
 import { actsOf } from './record.mjs';
 
 // a record made long on purpose says one act over and over
@@ -22,20 +23,26 @@ function boardsUnder(at, depth = 0) {
   return depth === DEPTH ? here : [...here, ...inside.filter((x) => x.name !== '.minions').flatMap((x) => boardsUnder(path.join(at, x.name), depth + 1))];
 }
 
-// the ids of what only one machine has, as one that stands in a text
-const idsOf = (board) => ['batches', 'runs', 'reviews', 'agents', 'leads'].flatMap((part) => [...board[part].keys()]);
+// the first name of an agent of this machine that stands whole in a file of every machine, or null: where the tool writes one it goes out as a fact
+function agentIn(text, names) {
+  for (const [, name] of text.matchAll(/"([wrAL]\d+(?:-\d+)?)"/g)) if (names.isAgent(name)) return name;
+  return null;
+}
 
 // what is wrong with the files of a board after these acts, or null; acts: a list that the board may keep
 export function firstUnwritten(acts) {
   const from = Math.max(0, acts.length - LAST);
   const board = fold(acts.slice(0, from));
-  const ids = new Set();
   for (const act of acts.slice(from)) {
     board.more([act]);
     const told = [];
     const { shared } = writeBoard(board, (what) => told.push(what));
-    for (const id of idsOf(board)) ids.add(id);
-    for (const [name, text] of shared) for (const [word] of text.matchAll(/[\w-]+\.\d+/g)) if (ids.has(word)) told.push(`${name} holds ${word}, the id of something only one machine has`);
+    const names = namesOn(board);
+    for (const [name, text] of shared) {
+      for (const id of idsIn(text, names)) told.push(`${name} holds ${id}, the id of something only one machine has`);
+      const agent = agentIn(text, names);
+      if (agent) told.push(`${name} holds ${agent}, the name of an agent of one machine, in a field that names.mjs does not list`);
+    }
     if (told.length) return `after act ${act.n}, ${act.do}: ${told[0]}`;
   }
   return null;

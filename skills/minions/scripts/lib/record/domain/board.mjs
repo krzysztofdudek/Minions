@@ -29,7 +29,8 @@ function fileOf([part, piece]) {
   return shape.folder ? `${part} ${piece}` : file;
 }
 
-const namesOn = (board) => namesOf(Object.fromEntries(MACHINE.map((part) => [part, board[part]])));
+// what this machine alone has, and the facts that stand for it
+export const namesOn = (board) => namesOf(Object.fromEntries(MACHINE.map((part) => [part, board[part]])));
 
 // the kinds of the files that lie here, by the file they share, by the folder that is theirs or by the names they take
 function takersOf(lies) {

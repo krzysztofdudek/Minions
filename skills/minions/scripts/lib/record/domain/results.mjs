@@ -140,11 +140,12 @@ export const NAMED_RESULTS = {
 
 // and what stays here: those of the others, and the lists that nothing was heard of yet
 export const OTHER_RESULTS = {
+  // in an order of their own, since a board that was read holds them in another one
   write({ part, file }, tests, speller, { board }) {
     const named = board.resultsNamed();
     const others = resultsIn(tests).filter(({ x }) => !named.has(x) || !hasResult(x));
     const line = ({ of, x }) => `  ${JSON.stringify({ ...of, cmd: x.cmd, only: x.only, ...resultFields(x, board, of) })}`;
-    return others.length ? [[file, part, `[\n${others.map(line).join(',\n')}\n]`]] : [];
+    return others.length ? [[file, part, `[\n${others.map(line).sort().join(',\n')}\n]`]] : [];
   },
   read({ part, file }, files, { after }) {
     after((board, find) => {

@@ -11,19 +11,29 @@ const FACT = new RegExp(`^${ONE}$`);
 const FACTS = new RegExp(ONE, 'g');
 const TOOL_NAMED = /^[wr]\d+(-\d+)?$/;
 
-// Such a thing is named only where the tool itself writes one, and the lists below are these places, each by the name of its field. Whatever stands in any other
-// is somebody's word and goes out as it was typed, also when it looks like a name or an id of this machine: a tag w1, a version r2, a goal.
+// An id names one thing and nobody makes one up, so it is found under whatever field it stands, also as a key, alone or in a text the tool put together, as
+// merge:<id>. In a sentence it stays, for the words are somebody's; a test whose
+// board holds one there fails, so the tool puts none into a sentence of its own (tests/Every act written kit.mjs).
 //
-// AGENT_AT   who did something
-// THING_AT   the id of a thing, alone or in a text the tool put together, as merge:<id>
+// A name such as w12 may also be somebody's word, a tag w1 or a version r2, so it is an agent only where the tool itself writes one:
+//
+// AGENT_AT   the fields that say who did something
 // TERMS      a text with who did something in one part of it: the rule by:w12 of what a decision accepts, and whom a question was read for
+//
+// Whoever adds a field with such a name adds it here. A test whose board holds the name of an agent in any other field fails too.
 const AGENT_AT = new Set(['by', 'markBy', 'parkedBy', 'worker', 'reviewer', 'carrier']);
-const THING_AT = new Set(['id', 'batch', 'run', 'review', 'agent', 'lead', 'from', 'ref', 'about', 'finding', 'items', 'laters']);
 const TERMS = { accepts: /(?<=(?:^|\s)by:)\S+(?=\s|$)/g, read: /(?<=^asker:).+$/g };
-export const NAMED_AT = Object.freeze([...AGENT_AT, ...THING_AT, ...Object.keys(TERMS)]);
+export const AGENTS_AT = Object.freeze([...AGENT_AT, ...Object.keys(TERMS)]);
 
+const isJson = (text) => {
+  try {
+    return typeof JSON.parse(text) === 'object';
+  } catch {
+    return false;
+  }
+};
 // A text the tool puts together, a key as merge:<id> or a list as JSON, names a thing in any place of it. A sentence is not such a text.
-const isMade = (text) => !/\s/.test(text) || /^[[{]/.test(text) || text.includes('\0');
+export const isMade = (text) => !/\s/.test(text) || text.includes('\0') || (/^[[{]/.test(text) && isJson(text));
 const MAY_NAME = /\.\d/;
 const WORD = /[^\s"':;,|\\/()[\]{}<>=@#&\0]+/g;
 const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent', leads: 'lead' };
@@ -95,15 +105,17 @@ export function namesOf(parts) {
   };
   const nameOf = (name) => people.get(name) ?? name;
   function saidOf(text, field) {
-    if (AGENT_AT.has(field)) return nameOf(text);
-    if (Object.hasOwn(TERMS, field)) return text.replace(TERMS[field], nameOf);
-    return THING_AT.has(field) && MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word) : text;
+    if (AGENT_AT.has(field) && people.has(text)) return nameOf(text);
+    const said = Object.hasOwn(TERMS, field) ? text.replace(TERMS[field], nameOf) : text;
+    if (!MAY_NAME.test(text)) return said;
+    const named = said.replace(WORD, (word) => texts.get(word) ?? word);
+    return named !== said && isMade(text) ? named : said;
   }
   return {
     // what a file of every machine says for a text of the board, or null when the text names nothing of one machine; field: the name of the field it stands in
     fact(text, field) {
       const said = saidOf(text, field);
-      if (said === text) return NAMED_AT.includes(field) && text.includes(', act ') && isAway(text, field) ? text : null;
+      if (said === text) return text.includes(', act ') && isAway(text, field) ? text : null;
       // what would come back as another text goes out as it stands
       return textOf(said) === text ? said : null;
     },
@@ -113,6 +125,7 @@ export function namesOf(parts) {
     factOfThing: (thing) => things.get(thing) ?? (AWAY.has(thing) ? thing.id : null),
     thing: (fact) => thingOf(fact) ?? null,
     isHere: (id) => texts.has(id),
+    isAgent: (name) => people.has(name),
   };
 }
 
@@ -123,7 +136,7 @@ export const toldOf = (thing) => (thing.kind_ === 'run' ? Object.fromEntries(Obj
 export function elsewhere(fact, kind, told) {
   const [, at, n] = fact.match(/ of ([^\s,]+), act (\d+)/);
   const usual = kind === 'run' ? Object.fromEntries(Object.entries({ ...TOLD, ...UNTOLD }).filter(([, value]) => value !== undefined)) : {};
-  const thing = { ...usual, ...told, id: fact, kind_: kind, no: null, n: Number(n), at };
+  const thing = { ...usual, ...(kind === 'run' ? { began: Number(n) } : {}), ...told, id: fact, kind_: kind, no: null, n: Number(n), at };
   AWAY.add(thing);
   return thing;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, wtOf } from '../board.mjs';
+import { commitFile, withEnv, wtOf } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
 import { backReason } from '../../lib/moves.mjs';
@@ -71,19 +71,68 @@ test('a review that met a criterion, a merge put off, an agent started again, a 
   for (const { taken, resumed } of [here, away]) assert.deepEqual([taken, resumed], [{ at: '2026-12-20T10:00:00Z' }, { id: 'm.9', n: 9, at: '2026-12-20T10:00:00Z', do: 'agent.resume', by: 'owner', words: 'yes', via: 'lead' }]);
 });
 
-test('every act the tool knows can be said by the owner, and what every machine gets of it names nothing of one machine', withEnv({}, (e) => {
+// the things only this machine has, in every form a field of an act may name them: whole, in a key, in a list, as a key, deeper inside
+const everyWay = (id) => ({ alone: id, made: `merge:${id}`, listed: ['m.2', id], json: JSON.stringify(['a page', id]), keyed: { [id]: 1 }, deep: [{ held: { [`batch:${id}`]: [id] } }] });
+
+test('every act the tool knows can be said by the owner, and whatever field of it names something of this machine, every machine gets the facts of that and this one has its own back', withEnv({}, (e) => {
   const { acts, back } = worked(e);
   const batch = acts.filter((x) => x.do === 'batch.open').at(-1).id;
   assert.deepEqual(unlistedActs(), []);
-  for (const line of [withAgents(acts.slice(0, back), batch), withAgents(lookedAtInReview(), 'm.5')]) {
+  const small = withAgents(lookedAtInReview(), 'm.5');
+  const told = [];
+  for (const line of [withAgents(acts.slice(0, back), batch), small]) {
     for (const [kind, ofWork] of ACTS) {
       const said = numberedApart(saidByHim(line, kind, ofWork));
       const { board, files } = namesNothing(said, said.length);
-      assert.equal(board.ownerActs.at(-1).do, kind);
+      const his = board.ownerActs.at(-1);
+      assert.equal(his.do, kind);
       assert.deepEqual(differences(readFiles(files), board).found, [], kind);
+      if (!ofWork && line === small) told.push(his);
     }
   }
+  const board = boardOf(numberedApart(small));
+  const things = ['batches', 'runs', 'reviews', 'agents', 'leads'].flatMap((part) => [...board[part].keys()].slice(-1));
+  assert.equal(things.length, 5);
+  // every field of each act but its own name, moment and author, and one that nobody has written yet
+  const HIS = ['id', 'n', 'at', 'do', 'by', 'via', 'words'];
+  for (const his of told) for (const field of [...Object.keys(his).filter((key) => !HIS.includes(key)), 'newField']) his[field] = things.map(everyWay);
+  board.ownerActs.push(...told);
+  const files = writeBoard(board);
+  assert.deepEqual(namesInShared(board, files), []);
+  assert.deepEqual(differences(readFiles(files), board).found, []);
+  const there = onAnotherMachine(files);
+  assert.deepEqual(writeBoard(there).shared, files.shared);
+  assert.match(there.ownerActs.at(-1).newField[0].alone, /^batch of 2026-12-20T10:00:00Z, act 5, commit b{40}$/);
 }));
+
+test('the owner lands a repair himself, and what every machine gets of the command it retires says which batch mended it by facts', withEnv({}, (e) => {
+  e.board('a shop', ['--check', 'fast=node -e 0']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'yes']);
+  const page = e.leaf('the page', '[see] it is there');
+  const defect = e.ok(['add', '--kind', 'defect', '--under', `${page}.1`, '--again', '--probe', 'test -f page.txt', '--words', 'mend it']).match(/^(\d+) /m)[1];
+  const wt = wtOf(e.ok(['dispatch', defect]));
+  commitFile(wt, 'page.txt', 'x\n', 'the page');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [defect]: { state: 'done', proof: 'it is there', no_test: 'the shop has no tests' } } }) });
+  e.ok(['land', 'B1', '--words', 'land it']);
+  const apart = numberedApart(actsIn(e));
+  const { board, files, there } = namesNothing(apart, apart.length);
+  const [here, away] = [board, there].map((b) => b.ownerActs.find((x) => x.do === 'probe.retire'));
+  const [batch] = board.batches.values();
+  assert.deepEqual([here.mended, away.mended], [batch.id, `batch of ${batch.at}, act ${batch.n}, commit ${batch.landed.commit}`]);
+  assert.deepEqual(differences(readFiles(files), board).found, []);
+}));
+
+test('an id in a sentence or the name of an agent in a field that is not listed fails the test whose board holds it, and goes out as it was typed', () => {
+  const acts = lookedAtInReview();
+  const { at } = acts[0];
+  const after = (title) => firstUnwritten([...structuredClone(acts), { id: 'm.90', n: 90, at, by: 'lead', do: 'tag', tag: 'spring', title, criteria: [] }]);
+  assert.equal(after('r2 said so'), null);
+  assert.equal(after('mended in m.5 at last'), 'after act 90, tag: tags.json holds m.5, the id of something only one machine has');
+  assert.equal(after('w1'), 'after act 90, tag: tags.json holds w1, the name of an agent of one machine, in a field that names.mjs does not list');
+  const board = boardOf(acts);
+  board.cards.get('m.4').why = 'mended in m.5 at last';
+  assert.equal(onAnotherMachine(writeBoard(board)).cards.get('m.4').why, 'mended in m.5 at last');
+});
 
 test('no test goes on with a board that holds what the gate to every machine does not know: an act, a copy of a review with its number, and a process or a thread wherever it stands', () => {
   const written = (change) => () => {
@@ -190,8 +239,10 @@ test('a text of a shared file that was written round the speller is told by the 
   tells([{ by: 'r1', note: null, n: 17 }], 'r1 as by');
   tells([{ reviewer: 'r1' }], 'r1 as reviewer');
   tells([{ by: 'A1' }], 'A1 as by');
-  tells([{ batch: 'm.5' }], 'm.5 as batch');
-  tells([{ items: ['m.3', 'merge:m.5'] }], 'merge:m.5 as items');
+  tells([{ batch: 'm.5' }], 'm.5');
+  tells([{ anywhere: { 'm.5': 1 } }], 'm.5');
+  tells([`batch\0m.5`], 'batch\0m.5');
+  tells([{ items: ['m.3', 'merge:m.5'] }], 'merge:m.5');
   tells([{ accepts: 'tag:w1 by:w1' }], 'tag:w1 by:w1 as accepts');
   tells([{ thread: 'first' }], '"thread":');
   tells([{ review: 1 }], '"review":');
@@ -295,7 +346,7 @@ test('the numbers a machine gives to its work go on after its log is gone', with
   const board = boardOf(worked(e).acts);
   const bare = readFiles(withoutLog(writeBoard(board)));
   for (const kind of ['batch', 'run', 'review']) assert.equal(Math.max(...bare.nos[kind].keys()), Math.max(...board.nos[kind].keys()), kind);
-  assert.equal(bare.runs.size, 0);
+  assert.deepEqual([...bare.runs.keys()], [bare.verdictOnTarget('fast', null).id]);
 }));
 
 test("a field of a machine's work that the list of its kind does not name fails the test that writes it", withEnv({}, (e) => {
