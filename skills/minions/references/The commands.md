@@ -617,7 +617,7 @@ Whoever runs the program that shows the owner his list (`owner --json`) and brin
 - `--print <print>`: the `print` the question had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
-- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help: read `why`) or `bad-call`.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
 
 #### `withdraw`
 
