@@ -66,7 +66,7 @@ export function answers(b) {
   }
   const lists = { added: [], changed: [], fixed: [], removed: [] };
   for (const x of leafEntries(b, { version: '0.2.0' })) lists[x.group].push(x.leaf.no);
-  const worked = Object.fromEntries([...b.cards.values()].filter((c) => c.kind === 'requirement').map((c) => [c.no, firstWorked(c) ?? null]));
+  const worked = Object.fromEntries([...b.cards.values()].filter((c) => c.kind === 'requirement').map((c) => [c.no, firstWorked(b, c) ?? null]));
   return { criteria, lists, worked };
 }
 

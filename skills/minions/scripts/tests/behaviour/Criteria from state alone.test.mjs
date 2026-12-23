@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withEnv, git, commitFile, wtOf } from '../board.mjs';
 import { owner, board, numberOf, leaf, card, commit, land, takeOut, met, wayOf, see, prove, forgetful, answers, twoProofs } from '../Criteria kit.mjs';
 import { asking } from '../Random orders kit.mjs';
+import { cardsToOpen } from '../../lib/opens.mjs';
 
 test('With nothing but the present state, each criterion reads met or not met with the result, the commit and the day, and a release lists what is new, changed, fixed and removed since the last version.', withEnv({}, (e) => {
   board(e);
@@ -159,4 +160,34 @@ test('a result from a checkout that lacks a revert the board knows proves nothin
   commit(e, 'export-2.txt');
   both();
   assert.deepEqual(reads(), [true, true], 'the result at the target is heard after the one from behind');
+}));
+
+test('a revert clears what its landing brought and not what the card names since, once the owner returned the card and it moved to another criterion', withEnv({}, (e) => {
+  const { run: exports, no } = twoProofs(e);
+  const opens = leaf(e, 'the list opens', '[see] it opens');
+  land(e, card(e, `${opens}.1`), 'open.txt');
+  see(e, opens);
+  owner(e, 'return', String(no));
+  e.ok(['edit', String(no), '--under', `${opens}.1`]);
+  land(e, no, 'open-2.txt');
+  prove(e);
+  assert.deepEqual([met(e, exports), met(e, opens)], [[true], [true]]);
+  owner(e, 'revert', 'B1', '--why', 'the export goes');
+  assert.deepEqual([met(e, exports), met(e, opens)], [[false], [true]]);
+}));
+
+test('the engine would open a card for a criterion that waits for a returned card which names another one now, once a result says how it stands', withEnv({}, (e) => {
+  const { run: exports, no } = twoProofs(e);
+  const opens = leaf(e, 'the list opens', '[see] it opens');
+  owner(e, 'tag', 'feature:work', '--title', 'the work');
+  owner(e, 'set', 'engine.tags', 'feature:work');
+  owner(e, 'edit', String(exports), '--tag', 'feature:work');
+  owner(e, 'return', String(no));
+  const opened = () => cardsToOpen(asking(e)).map((x) => `${x.req.no}.${x.criteria}`);
+  assert.deepEqual(opened(), [], 'the returned card names it');
+  e.ok(['edit', String(no), '--under', `${opens}.1`]);
+  assert.deepEqual(opened(), [], 'nothing was heard of it since');
+  prove(e);
+  assert.deepEqual(met(e, exports), [false]);
+  assert.deepEqual(opened(), [`${exports}.1`]);
 }));
