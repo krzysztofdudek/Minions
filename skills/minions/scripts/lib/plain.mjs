@@ -116,11 +116,6 @@ export function readsEnglish(said) {
   return !foreign && hits * 4 >= words.length && !words.some((w) => NOT_ENGLISH.has(w) || /rz|sz|cz/.test(w));
 }
 
-export function ownerReadsEnglish(b) {
-  const said = ownerSample(b);
-  return !said || readsEnglish(said);
-}
-
 export function plainHowLine(b, what = 'A card you file', { stranger = false } = {}) {
   const s = ownerSample(b);
   return `${what} carries "plain": ${stranger ? PLAIN_HOW.replace(/; no file.*$/, '') : PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
