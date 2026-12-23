@@ -33,7 +33,7 @@ function objectEnd(lines, i) {
 
 export const OUTPUTS = [...Object.keys(READERS), 'text'];
 
-export function readLine(reader, raw, line) {
+function readLine(reader, raw, line) {
   const read = READERS[reader];
   const message = ([kind, title, text, service]) => ({ line, kind, title, text, raw, service: !!service });
   if (!read) return [message(['other', '', raw])];

@@ -24,9 +24,9 @@ import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo, runThreadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
-export const ROLES = ['worker', 'reviewer'];
+const ROLES = ['worker', 'reviewer'];
 
-export function splitTemplate(tmpl) {
+function splitTemplate(tmpl) {
   const out = [];
   let cur = '';
   let inQuote = false;
@@ -70,7 +70,7 @@ export function buildArgv(tmpl, vars) {
   return out;
 }
 
-export function agentEnv(root, name, base = process.env) {
+function agentEnv(root, name, base = process.env) {
   return withAgentEnv(withoutCode(base), { MINIONS_ROOT: root, MINIONS_BY: name }, BIN);
 }
 
@@ -108,7 +108,7 @@ export function launchSpec(argv, env, platform = process.platform) {
 
 const CMD_UNSAFE = /["%^&|<>!\r\n]/;
 
-export function cmdUnsafe(role, tmpl, vars, keys) {
+function cmdUnsafe(role, tmpl, vars, keys) {
   if (CMD_UNSAFE.test(String(tmpl).replace(/"/g, ''))) return `runner.${role}.cmd`;
   const used = new Set([...String(tmpl).matchAll(PLACEHOLDERS)].map((m) => m[1]));
   for (const k of used) if (vars[k] != null && CMD_UNSAFE.test(String(vars[k]))) return keys[k] ?? `{${k}}`;
@@ -126,7 +126,7 @@ export function agentVars(choice) {
 export const SWITCH = 'runner preset t3-workflow --words "<the owner\'s exact words>"';
 
 // the removed platform a runner command starts, by its program; null for T3 or a command the owner wrote himself
-export function removedPlatform(cmd) {
+function removedPlatform(cmd) {
   const program = path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '');
   return Object.keys(REMOVED).find((k) => REMOVED[k] === program) ?? null;
 }
@@ -135,7 +135,7 @@ function removedText(role, gone) {
   return `the ${role} runner starts ${REMOVED[gone]}, and Minions runs agents only through T3 Code: no agent is started`;
 }
 
-export function refuseRemoved(ctx, role, cmd) {
+function refuseRemoved(ctx, role, cmd) {
   const gone = removedPlatform(cmd);
   if (gone) throw new Refusal(removedText(role, gone), `do: ${ctx.m} ${SWITCH}`);
 }
@@ -176,7 +176,7 @@ export function threadEnd(reader, text) {
 // the run a runner printed for an agent that has not ended: an object with a run id whose last status for that run is not an end
 const RUN_ENDS = new Set(['completed', 'paused', 'cancelled', 'stopped', 'skipped', 'failed', 'lost', 'refused']);
 
-export function openRun(reader, text) {
+function openRun(reader, text) {
   const last = new Map();
   for (const m of readMessages(reader, text).items) {
     let o;
@@ -191,7 +191,7 @@ export function openRun(reader, text) {
 }
 
 // a runner whose agent lives on in another program after its command is killed names the command that stops it, with {run}
-export function stopRun(ctx, a) {
+function stopRun(ctx, a) {
   const runner = runnerOf(ctx.board(), a.role);
   if (!runner?.stop) return null;
   const text = agentText(ctx.root, a);
@@ -207,7 +207,7 @@ export function stopRun(ctx, a) {
 }
 
 // the last run a runner printed for an agent, whatever its log says of it: Minions' own cancel ends the run, never the thread the run started
-export function lastRun(reader, text) {
+function lastRun(reader, text) {
   let found = null;
   for (const m of readMessages(reader, text).items) {
     let o;
@@ -227,7 +227,7 @@ export function lingeringThreadOf(ctx, a) {
 }
 
 // the T3 thread of a workflow agent as T3 shows it now, found through the run its log names as open; null for another runner, or when T3 says nothing
-export function threadOfAgent(ctx, a) {
+function threadOfAgent(ctx, a) {
   const run = openRunOf(ctx, a);
   if (!run) return null;
   const env = { ...process.env, ...ctx.env };
@@ -527,11 +527,11 @@ function threadOfLog(env, runner, text) {
   return run ? threadIdOfRun(env, run) : null;
 }
 
-export const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
-export const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
+const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
 
-export const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
 // the T3 thread an agent works in, as its log names it; null for an agent of another runner, or when its log names none
 export function agentThread(ctx, a) {
@@ -600,7 +600,7 @@ function backText(b, f) {
   return `a return of the kind ${f.kind}`;
 }
 
-export function toldMessage(b, batch, { answers, news, back }) {
+function toldMessage(b, batch, { answers, news, back }) {
   const parts = [];
   if (answers.length) parts.push(`The question you stopped on is answered: ${answers.map((q) => `Q${q.no} "${cut(q.text, 300)}" is answered: "${cut(q.answer.text, 1200)}".`).join(' ')}`);
   if (back) parts.push(`B${batch.no} came back to you: ${backText(b, back)}.`);

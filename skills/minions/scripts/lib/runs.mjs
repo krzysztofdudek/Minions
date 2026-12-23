@@ -242,7 +242,7 @@ export async function boxedProbeRun(spec, dir, options = {}) {
   return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone }) : null;
 }
 
-export function exclusiveLockDir(name) {
+function exclusiveLockDir(name) {
   return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
 }
 
@@ -320,7 +320,7 @@ function endMarked(mark) {
   return stopWhile(() => markedPids(mark).length > 0, () => signalMarked(mark, 'SIGKILL'));
 }
 
-export function execSpecFile(arg, env = process.env) {
+function execSpecFile(arg, env = process.env) {
   if (!arg) return null;
   if (arg.endsWith('.json')) return arg;
   const m = String(arg).match(/^([RA])([a-z0-9-]+)$/i);
@@ -736,11 +736,6 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, cl
   fs.rmSync(specFile, { force: true });
   fs.rmSync(resultFile, { force: true });
   return r;
-}
-
-export function checkoutState(dir) {
-  const top = topLevel(dir);
-  return top ? { top, commit: head(top) } : { top: null, commit: null };
 }
 
 export function whereOf(ctx, dir) {
