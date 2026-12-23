@@ -138,7 +138,8 @@ const TELLER = teller({
       return;
     }
     card.ticks = new Set(card.ticks);
-    card.linked = Object.fromEntries(card.from_cards.map((from) => [from, card.linked[from] ?? filedWith(card)]));
+    // also of a requirement whose place another one took: a revert puts it back
+    card.linked = { ...Object.fromEntries(card.from_cards.map((from) => [from, filedWith(card)])), ...card.linked };
     if (card.whence && !card.named) card.named = namedThere(card.whence);
   },
 });
