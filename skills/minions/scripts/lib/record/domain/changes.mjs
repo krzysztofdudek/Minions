@@ -58,19 +58,22 @@ const ENDING = leavingLines({
 export const CHANGES = ENDING.shape;
 export const changeKept = ENDING.keptOf;
 
-// A card it closed says so on its own line, so the pruning tells only of what was closed and is no card, and of a card that was brought back since.
-const closedBy = (board, pruning, { card }) => {
-  const its = card ? board.cards.get(card) : null;
+// A proposal it closed when it was recorded says so on its own line, so the pruning tells only of the findings that fell under it, and of a proposal brought back since.
+const closedBy = (board, pruning, { card, standing }) => {
+  const its = card && standing ? board.cards.get(card) : null;
   return its?.mark === 'dropped' && its.prunedUnder === pruning.id;
 };
-const knock = (card) => ({ title: card.title, plain: null, why: null, kind: card.kind, from: null, card: card.id, breaks: null, beyond: false, argues: null, named: false, standing: false, by: card.markBy, n: card.markN, at: card.markAt });
+const knock = (card) => ({ title: card.title, plain: null, why: null, kind: card.kind, from: null, card: card.id, breaks: null, beyond: false, argues: null, named: false, standing: true, by: card.markBy, n: card.markN, at: card.markAt });
 // what a pruning closed, after the cards were read
 export function closedCards(board) {
-  for (const card of board.cards.values()) if (card.mark === 'dropped' && card.prunedUnder) board.prunings.get(card.prunedUnder)?.knocks.push(knock(card));
+  for (const card of board.cards.values()) {
+    const knocks = card.mark === 'dropped' && board.prunings.get(card.prunedUnder)?.knocks;
+    if (knocks && !knocks.some((x) => x.card === card.id && x.n === card.markN)) knocks.push(knock(card));
+  }
   for (const { knocks } of board.prunings.values()) knocks.sort((a, b) => a.n - b.n);
 }
 // what the board keeps of a pruning: of each card it closed which one it is and when, the rest is told by that card
-export const pruningKept = (pruning) => ({ ...pruning, knocks: pruning.knocks.map((x) => (x.card ? { card: x.card, n: x.n } : x)) });
+export const pruningKept = (pruning) => ({ ...pruning, knocks: pruning.knocks.map((x) => (x.card && x.standing ? { card: x.card, n: x.n } : x)) });
 
 export const PRUNING = teller({
   kind: 'pruning',

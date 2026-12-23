@@ -652,7 +652,8 @@ function testRewriteEntries(ctx, rewrites) {
 
 function cardOf(ctx, v) {
   const p = ['string', 'number'].includes(typeof v) ? parseLabel(String(v)) : null;
-  return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
+  const b = ctx.board();
+  return p?.kind === 'card' ? b.wholeOf(b.find('card', p.no)) : null;
 }
 
 export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText, requirement, proposes = false }) {

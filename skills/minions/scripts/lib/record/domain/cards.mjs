@@ -28,7 +28,7 @@ const FIELDS = {
   breaks: null, redTest: null, passed: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
   thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
-  batch: null, carried: null, holder: null, over: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null,
+  batch: null, carried: null, holder: null, over: null, found: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null,
 };
 const AGREED = ['title', 'plain', 'criteria', 'doc'];
 const textNow = (card) => Object.fromEntries(AGREED.map((key) => [key, card[key] ?? null]));
@@ -162,7 +162,7 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', tags: [], refs: [], repo: null, repoGiven: null, accepted: null, for: null, landed: null, done: null, released: null, retired: null, batch: null, over: null, twinOf: null,
+  kind: 'task', title: '', tags: [], refs: [], repo: null, repoGiven: null, accepted: null, for: null, landed: null, done: null, released: null, retired: null, batch: null, over: null, found: null, twinOf: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);
@@ -172,6 +172,18 @@ const LINE_FORMS = {
   // how it landed or was finished; the batch is known to the machine that landed it, and to the others by its facts
   landed: { of: ['landed'], write: ({ landed }) => (landed ? filled({ ...landed, checked: null, tip: null }) : NONE), read: (x) => ({ landed: { batch: null, commit: null, checked: null, depth: null, result: null, tip: null, ...x } }) },
   done: { of: ['done'], write: ({ done }) => (done ? wordsText(filled({ ...done, by: person(done.by), note: null })) : NONE), read: (x) => ({ done: { by: null, note: null, ...readWords(x) } }) },
+  // the findings that count for it, its own and those added to it: what each named, and the title of one that is not the card
+  found: {
+    of: ['found'],
+    write(card) {
+      const found = card.found ?? [card, ...card.findings ?? []].flatMap((x) => {
+        const names = x.beyond ? 'beyond' : x.argues != null ? 'argues' : x.breaks != null ? 'breaks' : null;
+        return names ? [{ names, ...(x === card ? {} : { title: x.title }) }] : [];
+      });
+      return found.length ? found : NONE;
+    },
+    read: (found) => ({ found }),
+  },
   // its own commits, where the landing says which they are
   commits: { of: ['commits'], write: ({ commits }) => commits ?? NONE, read: (commits) => ({ commits }) },
   ended: {

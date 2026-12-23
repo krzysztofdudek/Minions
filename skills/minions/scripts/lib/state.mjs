@@ -137,17 +137,18 @@ function keepWritten(b, e) {
 // of it comes back from the history before the act.
 const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|number$|renumber$|finding)/;
 const NAMES = ['card', 'cards', 'change', 'on', 'target'];
+function makeWhole(b, thing) {
+  // the versions that took it with them, and the tags it got, came after its last whole form
+  const whole = { ...b.past.whole(thing, b), ...(thing.kind_ === 'card' ? { released: thing.released, tags: thing.tags } : {}) };
+  for (const key of Object.keys(thing)) delete thing[key];
+  Object.assign(thing, whole);
+  if (thing.kind_ !== 'card') return;
+  b.treeMoved(thing);
+  waitAgain(b, thing);
+}
 function bringBack(b, e) {
   const over = (id) => (typeof id === 'string' ? [b.cards.get(id) ?? b.changes.get(id)].filter((x) => x?.over) : []);
-  const back = (things) => things.forEach((thing) => {
-    // the versions that took it with them, and the tags it got, came after its last whole form
-    const whole = { ...b.past.whole(thing, b), ...(thing.kind_ === 'card' ? { released: thing.released, tags: thing.tags } : {}) };
-    for (const key of Object.keys(thing)) delete thing[key];
-    Object.assign(thing, whole);
-    if (thing.kind_ !== 'card') return;
-    b.treeMoved(thing);
-    waitAgain(b, thing);
-  });
+  const back = (things) => things.forEach((thing) => makeWhole(b, thing));
   const ids = REACHES.test(e.do) ? NAMES.flatMap((key) => [e[key]].flat()) : [];
   if (e.do === 'batch.land' || e.do === 'batch.revert') ids.push(...(b.batches.get(e.batch)?.cards ?? []));
   back(ids.flatMap(over));
@@ -394,6 +395,20 @@ export class Board {
   label(x) {
     const ent = typeof x === 'string' ? this.entity(x) : x;
     return ent ? label(ent.kind_, ent.no) : String(x);
+  }
+
+  // the thing somebody names: of one that ended the board has only its line, and whoever asks for it by its number gets the whole of it
+  wholeOf(thing) {
+    if (!thing || !this.past) return thing;
+    if (thing.over) makeWhole(this, thing);
+    // of a proposal that a pruning closed the proposal itself says what it was
+    for (const knock of thing.kind_ === 'pruning' ? thing.knocks : []) {
+      const card = this.cards.get(knock.card);
+      if (!card?.over || !knock.standing) continue;
+      const { plain, why, from, beyond, argues } = this.past.whole(card, this);
+      Object.assign(knock, { plain, why, from, beyond, argues });
+    }
+    return thing;
   }
 
   find(kind, no) {
