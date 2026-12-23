@@ -1,0 +1,24 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv } from '../board.mjs';
+
+test('a refused option gives its cause first and the corrected command on one try line, never the usage, and records nothing', withEnv({}, (e) => {
+  e.board('goal');
+  const page = e.card('page', '[see] it reads well', ['--words', 'make the page']);
+  assert.equal(e.wrote(() => {
+    const edit = e.run(['edit', String(page), '--tags', 'one', '--words', 'w']);
+    assert.equal(edit.code, 2);
+    assert.deepEqual(edit.err.split('\n'), [
+      'minions: edit has no option --tags: did you mean --tag?; nothing is recorded',
+      `try: minions edit ${page} --tag one --words w`,
+      '',
+    ]);
+    const decide = e.run(['decide', 'keep it short', '--scoe', 'worker']);
+    assert.equal(decide.code, 2);
+    assert.deepEqual(decide.err.split('\n'), [
+      'minions: decide has no option --scoe; nothing is recorded',
+      'try: minions decide "keep it short" --<option> worker',
+      '',
+    ]);
+  }), false);
+}));

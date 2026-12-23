@@ -254,7 +254,8 @@ test('three systems: no shell in the code, a root with a space, placeholders, ru
   e.ok(['run', 'fast']);
   const tail = e.events().find((x) => x.do === 'run').tail;
   const args = JSON.parse(tail.match(/ARGS (\[.*\]) ENV/)[1]);
-  assert.deepEqual(args, [e.dir, e.dir, path.join(e.dir, '.minions', 'probes') + '/x']);
+  assert.deepEqual(args.slice(1), [e.dir, path.join(e.dir, '.minions', 'probes') + '/x']);
+  assert.match(path.basename(args[0]), /^target-fast-/, 'the folder of the run is the one the check on the target made');
   const pf = path.join(e.dir, '.minions', 'probes', 'p', 'has.mjs');
   fs.mkdirSync(path.dirname(pf), { recursive: true });
   fs.writeFileSync(pf, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('f.txt') ? 0 : 1);\n");
