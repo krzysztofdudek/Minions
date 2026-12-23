@@ -2,40 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { SCRIPT, track, withEnv } from '../board.mjs';
+import { SCRIPT, withEnv } from '../board.mjs';
 import { sameBoard } from '../sync-kit.mjs';
-import { asked, callOf, rulesOf, say, shared, told } from '../Say kit.mjs';
+import { POSIX, asked, callOf, gitOf, hook, oneAnswer, quoted, rulesOf, say, shared, inProcess, told, unhook } from '../Say kit.mjs';
 
-const POSIX = { skip: process.platform === 'win32' && 'a hook of git on Windows does not know the process it runs for' };
-const quoted = (args) => args.map((a) => `'${String(a).replaceAll("'", "'\\''")}'`).join(' ');
-const hook = (dir, name, lines) => fs.writeFileSync(path.join(dir, 'hooks', name), `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
-const unhook = (dir, name) => fs.rmSync(path.join(dir, 'hooks', name));
-const gitOf = (dir) => path.join(dir, '.git');
 const tool = (m, args) => `(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; cd ${quoted([m.dir])} && ${quoted([process.execPath, SCRIPT, ...args])} >/dev/null 2>&1)`;
 // the first push of a clone waits until the other clone has run these commands to their end
 const firstRuns = (e, dir, m, ...calls) => {
   const mark = path.join(e.base, `raced ${path.basename(path.dirname(dir))}`);
   hook(gitOf(dir), 'pre-push', `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n${calls.map((args) => tool(m, args)).join('\n')}\nexit 0`);
   return () => assert.ok(fs.existsSync(mark), 'the other clone was first');
-};
-// `pid`: a file that gets the id of the process, for a hook that ends it
-const started = (e, m, args, pid) => new Promise((resolve) => {
-  const child = track(spawn(process.execPath, [SCRIPT, ...args], { cwd: m.dir, env: e.env({ MINIONS_WORKTREES: undefined }), stdio: ['ignore', 'pipe', 'pipe'] }));
-  if (pid) fs.writeFileSync(pid, String(child.pid));
-  let out = '';
-  child.stdout.on('data', (d) => { out += d; });
-  child.on('close', (code, signal) => resolve({ code, signal, out, all: `${out}${child.printed()}` }));
-});
-const oneAnswer = (ms, q, pick) => {
-  for (const m of ms) m.ok(['sync']);
-  sameBoard(...ms);
-  for (const m of ms) {
-    const rules = rulesOf(m, q);
-    assert.equal(rules.length, 1, JSON.stringify(rules));
-    assert.match(rules[0].text, pick === 1 ? /Leave them out$/ : /Keep them$/);
-    assert.equal(m.json(['show', String(q.slow)]).column === 'dropped', pick === 1);
-  }
 };
 
 test('of two answers given at once from two clones the first at the remote stands, with one rule and the act of its option alone, and the other clones are told who answered', withEnv({ git: false }, async (e) => {
@@ -50,7 +26,7 @@ test('of two answers given at once from two clones the first at the remote stand
   const next = asked(one, 'Should the mail leave out old orders?');
   one.ok(['sync']);
   two.ok(['sync']);
-  const both = (await Promise.all([started(e, one, callOf(next, 1)), started(e, two, callOf(next, 1, { person: 'Jan Kos' }))])).map(told);
+  const both = (await Promise.all([inProcess(e, one, callOf(next, 1)), inProcess(e, two, callOf(next, 1, { person: 'Jan Kos' }))])).map(told);
   assert.deepEqual(both.map((r) => r.code ?? 'done').sort(), ['answered', 'done']);
   assert.deepEqual(both[0].said, both[1].said);
 }));
@@ -97,13 +73,13 @@ test('a say killed before its push leaves nothing, one killed after it leaves th
   const pid = path.join(e.base, 'pid');
   const kill = `kill -9 $(cat ${quoted([pid])})`;
   hook(gitOf(clones.one), 'pre-push', `${kill}\nexit 1`);
-  assert.equal((await started(e, one, callOf(q, 1), pid)).signal, 'SIGKILL');
+  assert.equal((await inProcess(e, one, callOf(q, 1), { pid })).signal, 'SIGKILL');
   assert.deepEqual(rulesOf(one, q), []);
   assert.equal(one.json(['owner']).waits.length, 1);
 
   unhook(gitOf(clones.one), 'pre-push');
   hook(origin, 'post-receive', kill);
-  assert.equal((await started(e, one, callOf(q, 1), pid)).signal, 'SIGKILL');
+  assert.equal((await inProcess(e, one, callOf(q, 1), { pid })).signal, 'SIGKILL');
   unhook(origin, 'post-receive');
   const again = say(one, q, 1);
   assert.deepEqual([again.code, again.said.pick], ['answered', 1]);

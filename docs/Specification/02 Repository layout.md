@@ -24,6 +24,7 @@ docs/spec.md                              this file
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
 scripts/test.sh                           runs named test files inside the dev container; the whole suite runs on GitHub
 scripts/Long run.mjs                      starts a long run of a commit on GitHub (.github/workflows/long.yml) and reads its end (13)
+scripts/Record trial.mjs                  runs tests of the tool on the new form of the record, against scripts/Record trial list.mjs (13)
 ```
 
 The plugin's files for the five platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.antigravity-plugin/` with `hooks.json` at the root (Antigravity's, which no other platform reads), `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook).

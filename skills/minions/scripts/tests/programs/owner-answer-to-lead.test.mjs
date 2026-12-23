@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { script, withEnv } from '../board.mjs';
 import { world } from '../sync-kit.mjs';
-import { asked as askedIn, say, shared } from '../Say kit.mjs';
+import { AT, PERSON, asked as askedIn, say, shared } from '../Say kit.mjs';
 import { makeLeadSender, findLeadThread, LEAD_SEND, CLOSED_ASK_MS } from '../../lib/leadthread.mjs';
 
 const POSIX = { skip: process.platform === 'win32' && 'the stand-in for t3 is a shell script' };
@@ -44,7 +44,13 @@ function hub(t3, root, { said = [], find = null } = {}) {
     said,
     later: (ms) => { moved += ms; },
     restart: () => { sender = start(); },
-    pass: () => sender.pass([root]),
+    // a shared board's first look at its remote runs beside the pass, and what waited for it goes with the next one
+    pass: async () => {
+      await sender.pass([root]);
+      if (await sender.looked()) await sender.pass([root]);
+    },
+    passOnly: () => sender.pass([root]),
+    looked: () => sender.looked(),
   };
 }
 
@@ -299,7 +305,7 @@ test('an answer that came through another program is told to the lead once, on t
   const next = askedIn(one, 'Should the mail leave out old orders?');
   assert.equal(say(two, q, 2).exit, 0);
   assert.equal(say(one, next, 1).exit, 0);
-  const told = () => t3.got().flatMap((m) => m.text.split('\n')).filter((l) => /answered by the owner/.test(l));
+  const told = () => t3.got().flatMap((m) => m.text.split('\n')).filter((l) => l.includes(`answered by ${PERSON} at ${AT}: `));
   h.later(LEAD_SEND.lookMs + 1000);
   await h.pass();
   assert.deepEqual(told().map((l) => l.match(/: (option \d "[^"]+")/)[1]).sort(), ['option 1 "Leave them out"', 'option 2 "Keep them"']);
@@ -309,4 +315,77 @@ test('an answer that came through another program is told to the lead once, on t
   h.later(2 * 60 * 60 * 1000);
   await h.pass();
   assert.equal(told().length, 2);
+}));
+
+// two clones of one shared board whose lead's thread is named on the first one
+function twoClones(e) {
+  const w = world(e);
+  const t3 = fakeT3(e);
+  const [one, two] = [w.one.m, w.two.m];
+  one.ok(['watch', 'thread', LEAD]);
+  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  const asks = (text) => {
+    const q = two.ok(ASK(text)).match(/Q[\w-]+/)[0];
+    two.ok(['sync']);
+    return q;
+  };
+  const answers = (q) => {
+    two.ok(['answer', q, '--pick', '2', '--words', 'bone']);
+    two.ok(['sync']);
+  };
+  return { one, t3, dir: one.dir, asks, answers };
+}
+
+test('a hub that starts, or comes back after its machine slept, looks at the remote of a shared board before it tells the lead anything', POSIX, withEnv({ git: false }, async (e) => {
+  const { one, t3, dir, asks, answers } = twoClones(e);
+  const first = asks('Which colour should the invoice use?');
+  one.ok(['sync']);
+  answers(first);
+  const h = hub(t3, dir);
+  await h.pass();
+  assert.equal(t3.got().length, 1);
+  assert.match(t3.got()[0].text, /^Minions here, from the board's watch: answer\n.* answered by the owner at .* option 2 "bone"/);
+
+  const second = asks('Which font should the invoice use?');
+  one.ok(['sync']);
+  answers(second);
+  h.later(2 * 60 * 60 * 1000);
+  await h.pass();
+  assert.equal(t3.got().length, 2);
+  assert.match(t3.got()[1].text, /^Minions here, from the board's watch: answer\n.*Which font/);
+  assert.doesNotMatch(t3.got().map((m) => m.text).join('\n'), /unsynced since|watch: owner/);
+}));
+
+test('while the remote of a shared board does not answer, the lead is told what this computer holds and since when', POSIX, withEnv({ git: false }, async (e) => {
+  const { one, t3, dir, asks } = twoClones(e);
+  asks('Which colour should the invoice use?');
+  one.ok(['sync']);
+  git(dir, 'remote', 'set-url', 'origin', path.join(e.base, 'away.git'));
+  await hub(t3, dir).pass();
+  assert.equal(t3.got().length, 1);
+  assert.match(t3.got()[0].text, /Which colour[\s\S]*\nThis is what this computer holds: record unsynced since \d{4}-\d\d-\d\dT\S+: /);
+}));
+
+test('an answer this computer already holds goes to the lead at once while the first look at a remote that hangs still runs', POSIX, withEnv({ git: false }, async (e) => {
+  const { one, t3, dir } = twoClones(e);
+  one.ok(ASK('Which colour should the invoice use?'));
+  one.ok(ASK('Which font should the invoice use?'));
+  one.ok(['answer', 'Q1', '--pick', '1', '--words', 'gold']);
+  const go = path.join(e.base, 'go');
+  const slow = script(e, 'slow.mjs', `import fs from 'node:fs';
+const wait = () => (fs.existsSync(${JSON.stringify(go)}) ? process.exit(1) : setTimeout(wait, 20));
+wait();`);
+  git(dir, 'config', 'core.sshCommand', slow);
+  git(dir, 'remote', 'set-url', 'origin', 'ssh://nowhere/board.git');
+  const h = hub(t3, dir);
+  await h.passOnly();
+  assert.equal(t3.got().length, 1);
+  assert.match(t3.got()[0].text, /answered by the owner/);
+  assert.doesNotMatch(t3.got()[0].text, /Which font/);
+  fs.writeFileSync(go, '');
+  await h.looked();
+  await h.passOnly();
+  assert.match(t3.got()[1].text, /Which font[\s\S]*record unsynced since/);
 }));

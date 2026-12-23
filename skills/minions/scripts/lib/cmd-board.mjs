@@ -2,7 +2,7 @@ import { offText } from './live.mjs';
 import fs from 'node:fs';
 import { unprovable } from './tree.mjs';
 import path from 'node:path';
-import { NEXT, writerId, loopFile, makeEventsDir } from './store.mjs';
+import { NEXT, writerId, loopFile, makeRecord } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
@@ -101,9 +101,9 @@ export function cmdInit(ctx) {
   const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
-  makeEventsDir(rec);
   ensureDir(path.join(rec, 'local', 'inbox'));
-  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n/events/\n' : '*\n');
+  const kept = makeRecord(root, ctx.env);
+  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? `local/\n/${kept}/\n` : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
   writerId(root);
@@ -3141,9 +3141,10 @@ export function cmdAnswer(ctx) {
   if (went.length && pick == null) throw new Refusal(`the work went on while Q${q.no} was open, with ${went.map((w) => `"${cut(w.text, 80)}"${w.option ? ` (option ${w.option})` : ''}`).join(' and ')}: the answer names the option picked${!q.options.length && q.default ? ' (1 is that default)' : ''}, or none of them, in --pick; nothing is recorded`, ctx.retry('--pick <n>|none', { drop: ['pick'] }));
   const against = went.filter((w) => w.option !== pick);
   const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
+  const from = who ?? ctx.saidBy?.person;
   const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
-    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
+    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);
   const made = written.slice(1, 1 + scopes.length);

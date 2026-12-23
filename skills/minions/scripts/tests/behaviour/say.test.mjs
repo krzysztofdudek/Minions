@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git } from '../board.mjs';
+import { ENV } from '../sync-kit.mjs';
 import { AT, PERSON, asked, boardOn, callOf, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const column = (m, no) => m.json(['show', String(no)]).column;
@@ -19,7 +20,7 @@ test('say records the option picked with who picked it and when, makes the rule,
   assert.deepEqual(m.json(['owner']).waits, []);
   const rules = rulesOf(m, q);
   assert.equal(rules.length, 1);
-  assert.match(rules[0].text, /Answer: Leave them out$/);
+  assert.match(rules[0].text, /Answer from Anna Nowak: Leave them out$/);
   assert.match(m.ok(['next']), new RegExp(`\\b${q.page}\\b`));
 
   for (const [pick, who] of [[1], [2, { person: 'Jan Kos' }]]) {
@@ -129,4 +130,63 @@ test('an answer through say on a shared board is on the remote when it is done, 
   }
   fs.renameSync(origin, `${origin}.away`);
   assert.equal(say(one, q, 1).code, 'answered', 'what lies here is told also without the remote');
+}));
+
+test('where the record names who answered, show, next and the lead are told that name and moment, and without one they are told as before', withEnv({ git: false }, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const q = asked(m);
+  m.ok(['watch', 'thread', 'thread-lead']);
+  assert.equal(say(m, q, 1).exit, 0);
+  assert.match(m.ok(['show', 'Q1']), new RegExp(`^answered by ${PERSON} at ${AT}: option 1 "Leave them out"$`, 'm'));
+  assert.match(m.ok(['next']), new RegExp(`Q1 was answered by ${PERSON}, and the lead has not taken`));
+  const other = asked(m, 'Should the mail leave out old orders?');
+  m.ok(['answer', 'Q2', '--pick', '1', '--words', 'leave them']);
+  assert.match(m.ok(['show', 'Q2']), /^answered by owner \("leave them"\): /m);
+  assert.match(m.ok(['next']), /Q2 was answered, and the lead has not taken/);
+}));
+
+test('show of a question passed back from the one the owner answered prints the text of the answer, not an option of its own', withEnv({ git: false }, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const card = e.matter('wash the van');
+  m.ok(['ask', 'Which soap?', '--to', 'lead', '--blocks', String(card), '--option', 'green', '--option', 'blue']);
+  m.ok(['ask', 'Which soap shall it be?', '--to', 'lead', '--blocks', String(card)]);
+  const q = asked(m);
+  m.ok(['answer', 'Q1', `asked the owner: ${q.item}`]);
+  m.ok(['answer', 'Q2', `asked the owner: ${q.item}`]);
+  // what waits on the passed questions is shown with this one, so its print is read again
+  const { print } = m.json(['owner']).waits.find((w) => w.item === q.item);
+  assert.equal(say(m, { ...q, print }, 2).exit, 0);
+  for (const passed of ['Q1', 'Q2']) assert.match(m.ok(['show', passed]), new RegExp(`^answered by ${PERSON} at ${AT}: Keep them$`, 'm'));
+  assert.match(m.ok(['show', q.item]), /: option 2 "Keep them"$/m);
+}));
+
+test('an answer this clone holds is told whatever keeps the shared record from travelling: no remote any more, or another sync that holds the line', withEnv({ git: false }, (e) => {
+  const { one, clones, origin, q } = shared(e);
+  const lock = path.join(one.dir, '.minions', 'local', 'sync.lock');
+  const kept = {
+    'no remote': (call) => {
+      git(clones.one, 'remote', 'remove', 'origin');
+      const r = call();
+      git(clones.one, 'remote', 'add', 'origin', origin);
+      return r;
+    },
+    'another sync': (call) => {
+      fs.mkdirSync(lock);
+      fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n${AT}\nother\n`);
+      const r = call({ MINIONS_SYNC_WITHIN: '0.01' });
+      fs.rmSync(lock, { recursive: true });
+      return r;
+    },
+  };
+  const call = (env) => told(e.run(callOf(q, 1), { cwd: one.dir, env: { ...ENV, ...env } }));
+  assert.deepEqual([kept['no remote'](call), kept['another sync'](call)].map((r) => [r.code, r.said]), [['stopped', null], ['no-network', null]]);
+  const first = say(one, q, 1);
+  assert.equal(first.exit, 0);
+  for (const [what, hold] of Object.entries(kept)) {
+    let r;
+    assert.equal(e.wrote(() => { r = hold(call); }), false, what);
+    assert.deepEqual([r.exit, r.code, r.said], [1, 'answered', first.said], what);
+  }
 }));

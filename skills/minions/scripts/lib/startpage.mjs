@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { localDir, eventFileStats, linesAfter } from './store.mjs';
+import { localDir, eventFileStats, actsAfter } from './store.mjs';
 import { thisCopy } from './copies.mjs';
 import { ageText } from './care.mjs';
 import { realMs } from './clock.mjs';
@@ -62,7 +62,7 @@ function eventsAfter(root, page) {
   let count = 0;
   for (const s of eventFileStats(root)) {
     const kept = page.mark.find((k) => k.file === path.relative(root, s.file));
-    count += linesAfter(s.file, kept && kept.ino === s.ino && s.size >= kept.size ? kept.size : 0);
+    count += actsAfter(s, kept && kept.ino === s.ino && s.size >= kept.size ? kept.size : 0);
   }
   return count;
 }

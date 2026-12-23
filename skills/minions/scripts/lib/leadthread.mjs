@@ -7,11 +7,16 @@ import { eventsMark } from './store.mjs';
 import { realMs } from './clock.mjs';
 import { watchEvents, answerEvents, leadThread, leadOf, setLeadThread, endedTitle, lookOf, silentSince, SENT_FILE } from './watch.mjs';
 import { GONE } from './t3flow.mjs';
+import { isSharedRecord, syncInBackground, unsyncedLine } from './sync.mjs';
 import { ownerItemLines } from './views.mjs';
 import { readJson, writeJson, nowIso, cut, randomBase36 } from './util.mjs';
 
 // the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time; a failed send is tried again after retryMs
 export const LEAD_SEND = { lookMs: 15000, idleLookMs: 60000, retryMs: 60000 };
+// the hub passes every few seconds, so a gap this long means the machine slept
+const SLEPT_MS = 2 * 60000;
+// the time the hub gives a sync of its own
+const LOOK_LIMIT_MS = 300000;
 // how long a thread with no title that T3 says is settled, archived or gone is left alone
 export const CLOSED_ASK_MS = 10 * 60000;
 
@@ -134,7 +139,7 @@ function boardCtx(root, env, boardOf) {
 // on its way, so a restart of the hub sends none of them again, and forgets a key that is gone from the watch. The events that come while the lead has run no command since the last
 // message wait and join the next one, which goes once the lead has run a command, or once it has run none for lead.silent minutes after that message.
 // An answer of the owner waits for neither: it goes at once, and once it has arrived the record says which thread took it.
-export function makeLeadSender({ env = process.env, send = null, say = () => {}, now = realMs, gather = watchEvents, boardOf = null, find = null } = {}) {
+export function makeLeadSender({ env = process.env, send = null, say = () => {}, now = realMs, gather = watchEvents, boardOf = null, find = null, remote = (root) => syncInBackground(root, env, { limit: LOOK_LIMIT_MS }) } = {}) {
   // a send of the caller's own reaches threads that T3 does not know
   const locate = find ?? (send ? async (e, root, lead) => ({ thread: lead.thread }) : findLeadThread);
   const looks = new Map();
@@ -142,6 +147,10 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
   const learnt = new Map();
   // a kept thread with no title that T3 called closed: the record it was said of, and when
   const shut = new Map();
+  // the shared boards whose remote was looked at in this run of the hub, and since the machine last slept
+  const current = new Set();
+  const looking = new Map();
+  let passed = null;
 
   // what is known of a message on its way goes into the state: its keys count as sent, or it may be sent again, or it stays on its way. True once it is settled
   const settle = (ctx, file, state, r) => {
@@ -169,6 +178,18 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     if (!thread) {
       looks.delete(root);
       return 0;
+    }
+    // what another computer can have settled meanwhile waits for a look at the remote; an answer held here does not, so the look is not waited for
+    if (!current.has(root) && !isSharedRecord(root)) current.add(root);
+    if (!current.has(root) && !looking.has(root)) {
+      const look = Promise.resolve(remote(root)).catch((e) => say(root, `the remote was not looked at: ${e.message}`)).then(() => {
+        // a look that began before the machine slept tells nothing of what came since
+        if (looking.get(root) !== look) return;
+        looking.delete(root);
+        current.add(root);
+        looks.delete(root);
+      });
+      looking.set(root, look);
     }
     const at = now();
     const record = JSON.stringify(leadOf(root));
@@ -204,13 +225,15 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     const weigh = () => {
       const items = gather(ctx);
       const keys = new Set(items.map((it) => it.key));
-      const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
+      const first = !current.has(root);
+      // a record that may be behind the remote says nothing of what is gone
+      const sent = Object.fromEntries(Object.entries(before).filter(([k]) => first || keys.has(k)));
       const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
       const waits = silent != null && at - Date.parse(silent) < ctx.board().config.get('lead.silent') * 60000;
       looks.get(root).waits = waits;
-      const going = waits ? fresh.filter((it) => it.event === 'answer') : fresh;
+      const going = waits || first ? fresh.filter((it) => it.event === 'answer') : fresh;
       // answers that go ahead of the rest leave the hour of the rest as it was
-      return { sent, fresh: going, sends: going.length > 0, keep: waits };
+      return { sent, fresh: going, sends: going.length > 0, keep: waits || first };
     };
     let { sent, fresh, sends, keep } = weigh();
     // gathering takes a while on a large board: what was answered meanwhile is not sent
@@ -244,7 +267,9 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     if (found.thread !== lead.thread || (found.title && found.title !== lead.title)) learn(ctx, lead, found.thread, found);
     const to = found.thread;
     const answers = fresh.filter((it) => it.event === 'answer').map(({ question, answer }) => ({ question, answer }));
-    const onWay = { id: randomBase36(12), thread: to, message: messageOf(fresh), keys: fresh.map((it) => it.key), answers, keep, look, begun: realMs() };
+    const unsynced = isSharedRecord(root) ? unsyncedLine(ctx) : null;
+    const message = unsynced ? `${messageOf(fresh)}\nThis is what this computer holds: ${unsynced}` : messageOf(fresh);
+    const onWay = { id: randomBase36(12), thread: to, message, keys: fresh.map((it) => it.key), answers, keep, look, begun: realMs() };
     const going = { thread: to, sent, last: same ? state.last ?? null : null, onWay };
     // before it goes, so that a hub that starts while it goes does not send it again
     writeJson(file, going);
@@ -254,8 +279,19 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     return fresh.length;
   };
 
+  const woke = () => {
+    const at = now();
+    if (passed != null && at - passed > SLEPT_MS) {
+      current.clear();
+      looking.clear();
+    }
+    passed = at;
+  };
+
   return {
-    pass: (roots) => Promise.all(roots.filter((r) => !busy.has(r)).map(async (root) => {
+    // ends the looks at remotes that run now; false when none does
+    looked: () => (looking.size ? Promise.all(looking.values()).then(() => true) : Promise.resolve(false)),
+    pass: (roots) => (woke(), Promise.all(roots.filter((r) => !busy.has(r)).map(async (root) => {
       busy.add(root);
       try {
         return await pass(root);
@@ -265,6 +301,6 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       } finally {
         busy.delete(root);
       }
-    })),
+    }))),
   };
 }

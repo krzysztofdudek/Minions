@@ -3,18 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
 import { boardState, ownerState } from './state.mjs';
+import { actOfOldTool, actsOf, changeActs } from './record.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
 import { takeBrings } from '../lib/bring.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
+import { TRIAL } from '../lib/trial.mjs';
 import { testClock } from '../lib/clock.mjs';
 import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
 
@@ -57,6 +59,11 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
+// a command that runs as a program of its own knows the new form of the record only when it is handed the module that keeps it
+const KEEPER = `--import=${pathToFileURL(path.join(HERE, 'present.mjs'))}`;
+// and so does one that a test starts with the environment of its own process
+if (process.env[TRIAL]) process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
+const RECORDS = ['events', 'record'];
 const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
 // also with processes: older() and olderAdd() run the tool inside the test
 await prepareAll();
@@ -192,13 +199,9 @@ function plainTmpDir(prefix = 'minions-test-') {
 }
 
 // the checkout a batch or a review opened, read from the line that opened it: its path may hold spaces
-function recordOfLead(e, fields) {
-  const last = e.events().reduce((a, x) => (x.n > a.n ? x : a));
-  const n = last.n + 1;
-  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${n}`, n, at: last.at, by: 'lead', ...fields })}\n`);
-}
+const recordOfLead = (e, fields) => actOfOldTool(e.dir, fields);
 
-const cardId = (e, no) => e.events().find((x) => x.do === 'card.add' && x.no === Number(no)).id;
+const cardId = (e, no) => actsOf(e.dir).find((x) => x.do === 'card.add' && x.no === Number(no)).id;
 
 // no command agrees a requirement for the session any more, but the records of older boards hold such agreements
 export function agreedBySession(e, ...nos) {
@@ -207,7 +210,7 @@ export function agreedBySession(e, ...nos) {
 
 // no command records a rule without the owner's words any more, but the lead's answer to a question is a ruling of its own, and the records of older boards hold such rulings
 export function ruledByLead(e, text, scopes, fields = {}) {
-  const no = Math.max(0, ...e.events().filter((x) => x.do === 'decision').map((x) => x.no)) + 1;
+  const no = Math.max(0, ...actsOf(e.dir).filter((x) => x.do === 'decision').map((x) => x.no)) + 1;
   recordOfLead(e, { do: 'decision', no, text, scope: scopes.map((s) => (s.startsWith('card:') ? `card:${cardId(e, s.slice(5))}` : s)), replaces: [], meets: 'card', ...fields });
 }
 
@@ -386,16 +389,12 @@ const readOr = (file, fallback) => {
 // an agent that is still starting has no pid file yet: only the record names the wrapper that is about to start it.
 // A test may record a bystander's pid as an agent's, so only an agent the engine wrote a start file for counts.
 function wrapperPids(agents) {
-  const events = path.resolve(agents, '..', '..', 'events');
-  if (!fs.existsSync(events)) return [];
-  return fs.readdirSync(events).flatMap((f) => readOr(path.join(events, f), '').split(/\r?\n/)).flatMap((line) => {
-    if (!line.includes('"agent.start"')) return [];
-    let ev;
-    try {
-      ev = JSON.parse(line);
-    } catch {
-      return [];
-    }
+  const dir = path.resolve(agents, '..', '..', '..');
+  let acts = [];
+  try {
+    acts = actsOf(dir);
+  } catch {}
+  return acts.flatMap((ev) => {
     const file = (end) => path.join(agents, `A${ev.no}${end}`);
     return ev.do === 'agent.start' && fs.existsSync(file('.json')) && !fs.existsSync(file('.result.json')) ? [ev.pid] : [];
   });
@@ -564,6 +563,7 @@ export class Env {
     delete base.T3CODE_THREAD_ID;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), [STARTED_IN]: this.base, ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
+    if (e[TRIAL] && !e.NODE_OPTIONS?.includes(KEEPER)) e.NODE_OPTIONS = [e.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
     return e;
   }
   run(args, opts = {}) {
@@ -571,7 +571,7 @@ export class Env {
     // a board that init makes stands as one written before tracing began and before a board named its product, unless the test asks for a new one with traces: true
     const at = args.indexOf('--root');
     const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
-    if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'events'))) beforeTracing({ dir });
+    if (args[0] === 'init' && r.code === 0 && !this.traces && RECORDS.some((name) => fs.existsSync(path.join(dir, '.minions', name)))) beforeTracing({ dir });
     return r;
   }
   runCommand(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
@@ -639,16 +639,7 @@ export class Env {
     return ownerState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env) });
   }
   events() {
-    const dir = path.join(this.dir, '.minions', 'events');
-    // A writer appends under the record lock and this read takes none, so the last line can be cut short while it is written; a line that does not parse is skipped.
-    const parse = (l) => {
-      try {
-        return [JSON.parse(l)];
-      } catch {
-        return [];
-      }
-    };
-    return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).flatMap(parse));
+    return actsOf(this.dir);
   }
   async cleanup() {
     testClock.reset();
@@ -791,10 +782,9 @@ function placesText(e) {
 
 // the logs and the end of the record of a test folder, read before its removal begins
 function leftBehind(dir) {
-  const events = path.join(dir, '.minions', 'events');
   let record = '';
   try {
-    record = fs.readdirSync(events).sort().flatMap((f) => fs.readFileSync(path.join(events, f), 'utf8').split(/\r?\n/).filter(Boolean)).slice(-100).join('\n');
+    record = actsOf(dir).slice(-100).map((act) => JSON.stringify(act)).join('\n');
   } catch {}
   return `the logs of the runs and agents this test made, and the end of its record, read before its folder was removed:\n${runLogs(dir).join('\n')}\n--- the record ends with\n${record}`;
 }
@@ -867,13 +857,7 @@ export function trackEvents(repo, recordDir) {
 }
 
 // a record written before tracing began: the tracing record of its init is taken out, so the board starts with no tree and no answer
-function beforeTracing(e) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const name of fs.readdirSync(dir)) {
-    const file = path.join(dir, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((line) => !line.includes('"do":"trace"')).join('\n'));
-  }
-}
+const beforeTracing = (e) => changeActs(e.dir, (act) => (act.do === 'trace' ? null : act));
 
 export function parts({ meanwhile, blocks, tag, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
   const choices = options ?? [meanwhile ?? 'go on as planned', meanwhile === 'change course' ? 'go on as planned' : 'change course'];
@@ -954,42 +938,10 @@ if (args[0] === 'rmi') {
 }
 
 // Moves every event recorded so far to the day before, so what is recorded next counts as changed since the start of today (spec 4.1).
-export function yesterday(e) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
-    const file = path.join(dir, f);
-    const back = (l) => {
-      if (!l.trim()) return l;
-      const x = JSON.parse(l);
-      x.at = new Date(Date.parse(x.at) - 86400000).toISOString().slice(0, 19) + 'Z';
-      return JSON.stringify(x);
-    };
-    const was = fs.statSync(file).mtimeMs;
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(back).join('\n'));
-    // the rewrite keeps the size; a new time tells a process that keeps the record it read that the file changed
-    const at = new Date(Math.max(Date.now(), was + 1000));
-    fs.utimesSync(file, at, at);
-  }
-}
+export const yesterday = (e) => changeActs(e.dir, (act) => ({ ...act, at: `${new Date(Date.parse(act.at) - 86400000).toISOString().slice(0, 19)}Z` }));
 
 // no agent files a requirement any more, so a finding's proposal stands only in an older record: this makes the added card <no> the one such a record holds
-export function olderRecordCard(e, no, fields) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
-    const file = path.join(dir, f);
-    const text = fs.readFileSync(file, 'utf8');
-    const next = text.split('\n').map((l) => {
-      if (!l.trim()) return l;
-      const x = JSON.parse(l);
-      return x.do === 'card.add' && x.no === no ? JSON.stringify({ ...x, ...fields }) : l;
-    }).join('\n');
-    if (next === text) continue;
-    const was = fs.statSync(file).mtimeMs;
-    fs.writeFileSync(file, next);
-    const at = new Date(Math.max(Date.now(), was + 1000));
-    fs.utimesSync(file, at, at);
-  }
-}
+export const olderRecordCard = (e, no, fields) => changeActs(e.dir, (act) => (act.do === 'card.add' && act.no === no ? { ...act, ...fields } : act));
 
 // a report that hands in the cards of a batch, with the reason a fix of a defect shown by a command gives when no test can show it
 const NO_TEST = 'no test of the suite can show this fault';

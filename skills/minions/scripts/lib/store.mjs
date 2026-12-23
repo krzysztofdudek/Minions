@@ -5,6 +5,7 @@ import { compareEvents, splitId, maxNumbers, KINDS, KIND_BY_DO, numberingWriter,
 import { fold, engineApplies } from './state.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
+import { isPresent, makePresent, presentKeeper } from './trial.mjs';
 import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords, processCache } from './util.mjs';
 
 export const NEXT = '+';
@@ -76,7 +77,8 @@ export function sharedLoop(root) {
 }
 
 export function awaitsFirstSync(root) {
-  return !!sharedLoop(root) && !readEvents(root).length;
+  if (!sharedLoop(root)) return false;
+  return isPresent(root) ? presentKeeper(root).tip(root) === null : !readEvents(root).length;
 }
 
 export function unsyncedClone(root) {
@@ -96,16 +98,23 @@ function parseEvent(line) {
   }
 }
 
-export function eventDirs(root) {
+// the folders in which a file changes with every write of the record
+export function watchedDirs(root) {
+  return isPresent(root) ? [presentKeeper(root).watched(root)] : eventDirs(root);
+}
+
+function eventDirs(root) {
   return [path.join(recDir(root), 'events'), sharedEventsDir(root)];
 }
 
 export function eventsMark(root) {
+  if (isPresent(root)) return String(presentKeeper(root).tip(root));
   return eventFileStats(root).map((s) => `${path.basename(s.file)} ${s.size} ${s.mtimeMs}`).sort().join('\n');
 }
 
 // each event file with how long it is: a view kept beside the record is up to date while no file grew or was replaced
 export function eventFileStats(root) {
+  if (isPresent(root)) return [{ file: path.join(recDir(root), 'record'), ino: 0, size: presentKeeper(root).read(root).n, mtimeMs: 0, acts: true }];
   const out = [];
   for (const file of eventFiles(root)) {
     const st = fileStat(file);
@@ -116,6 +125,7 @@ export function eventFileStats(root) {
 
 // each event and log file of the record with its size and time, for a signature that changes with them
 export function eventStamps(root) {
+  if (isPresent(root)) return [`record:${presentKeeper(root).tip(root)}`];
   const out = [];
   for (const dir of eventDirs(root)) {
     let names = [];
@@ -183,12 +193,19 @@ export function takeShared(root, name, text) {
   fs.renameSync(tmp, file);
 }
 
-export function makeEventsDir(rec) {
-  ensureDir(path.join(rec, 'events'));
+// the name of the folder it made
+export function makeRecord(root, env) {
+  if (makePresent(root, env)) return 'record';
+  ensureDir(path.join(recDir(root), 'events'));
+  return 'events';
 }
 
-// how many whole lines the file holds after byte `from`: the events appended since a reader stopped there
-export function linesAfter(file, from = 0) {
+// how many acts came after a reader stopped at `from`, a place in what eventFileStats gave it: whole lines after that byte of an event file
+export function actsAfter({ file, size, acts }, from = 0) {
+  return acts ? size - from : linesAfter(file, from);
+}
+
+function linesAfter(file, from) {
   let fd;
   try {
     fd = fs.openSync(file, 'r');
@@ -374,6 +391,7 @@ function caughtUp(held, files) {
 // a thread that reads the record only now and then lets go of it in between
 export function forgetEvents(root) {
   parsed.delete(root);
+  if (isPresent(root)) presentKeeper(root).forget(root);
 }
 
 function catchUp(root, held) {
@@ -492,7 +510,7 @@ function withRecordLock(root, fn) {
 }
 
 export function readBoard(root) {
-  return fold(readEvents(root));
+  return isPresent(root) ? presentKeeper(root).read(root) : fold(readEvents(root));
 }
 
 // A board of 80,000 events takes a second to fold, and the engine asks for its board several times a round, every round, while
@@ -512,6 +530,7 @@ function sameEvents(a, b) {
 
 // `ahead`: acts an act of this command would record, read as if it had
 export function readKept(root, { keep, ahead, beforeFold }) {
+  if (isPresent(root)) return readKeptPresent(root, { keep, ahead, beforeFold });
   const events = readEvents(root);
   const kept = keep && !ahead.length ? keptBoards.get(root) : null;
   if (kept && sameEvents(kept.events, events)) return kept.board.reused();
@@ -519,6 +538,19 @@ export function readKept(root, { keep, ahead, beforeFold }) {
   beforeFold?.();
   const board = fold(ahead.length ? [...events, ...ahead] : events);
   if (keep && !ahead.length) keptBoards.set(root, { events, board });
+  return board;
+}
+
+function readKeptPresent(root, { keep, ahead, beforeFold }) {
+  const keeper = presentKeeper(root);
+  const tip = keeper.tip(root);
+  const kept = keep && !ahead.length ? keptBoards.get(root) : null;
+  if (kept?.tip === tip) return kept.board.reused();
+  keptBoards.delete(root);
+  beforeFold?.();
+  const board = keeper.read(root);
+  if (ahead.length) return keeper.goOn(board, ahead);
+  if (keep) keptBoards.set(root, { tip, board });
   return board;
 }
 
@@ -543,6 +575,30 @@ function note(f, e) {
 
 // what comes into a record, followed by one long-lived reader: its facts, and its board for who asks for one
 export function followBoard(root) {
+  return isPresent(root) ? followPresent(root) : followEvents(root);
+}
+
+function followPresent(root) {
+  const own = (writer, map) => [...map.values()].filter((x) => x.state === 'running' && writer != null && x.id.startsWith(`${writer}.`)).map((x) => x.id);
+  const keeper = presentKeeper(root);
+  let facts = null;
+  return {
+    facts(writer) {
+      const place = keeper.tip(root);
+      if (facts?.writer === writer && facts.place === place) return facts;
+      const b = keeper.read(root);
+      const pushes = Object.entries(b.cfgRaw).filter(([key]) => /^push\.branch(\.|$)/.test(key));
+      facts = { writer, place, mode: b.mode, on: b.engine.on, machine: b.engine.machine, pushes: new Map(pushes), logDays: b.cfgRaw['log.days'] ?? null, open: new Set([...own(writer, b.agents), ...own(writer, b.runs)]) };
+      return facts;
+    },
+    board(was, place) {
+      const tip = keeper.tip(root);
+      return { board: was && place === tip ? was.reused() : keeper.read(root), place: tip };
+    },
+  };
+}
+
+function followEvents(root) {
   const record = followRecord(root);
   let facts = null;
   return {
@@ -586,95 +642,176 @@ function draftedSeq(root) {
 }
 
 // the entries of a draft in one write, as long as the record is the one they were made on; false when something came since
-export function appendDraft(root, draft) {
+export function appendDraft(root, draft, env = process.env) {
+  if (isPresent(root)) return draftPresent(root, draft, env);
   const file = path.join(recDir(root), 'events', `${writerId(root)}.jsonl`);
   return withRecordLock(root, () => {
     if (readEvents(root).some((e) => e.n >= draft[0].n)) return false;
-    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(draft));
+    appendWhole(file, draft);
     noteWriter(root);
     return true;
   });
 }
 
+function draftPresent(root, draft, env) {
+  return withRecordLock(root, () => {
+    const written = presentKeeper(root).append(root, machineName(env), (latest) => (latest().n >= draft[0].n ? [] : draft));
+    if (written.length) noteWriter(root);
+    return written.length > 0;
+  });
+}
+
 export const linesOf = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
+
+const refuseClosed = (closed) => {
+  if (closed) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
+};
+
+// The entries of one act, all of them or none: a disk that runs out of room keeps what fitted, so the file is cut back to the length it had.
+function appendWhole(file, events) {
+  const before = fileStat(file)?.size ?? 0;
+  try {
+    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(events));
+  } catch (e) {
+    if ((fileStat(file)?.size ?? 0) > before) fs.truncateSync(file, before);
+    throw e;
+  }
+}
 
 // `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either.
 export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null } = {}) {
+  return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft }));
+}
+
+// The entries of an act, each with its id, its number on the board, its moment and who made it. numbers gives an entry its label: next(kind, taken) the next one
+// that is free, counted as taken when it is asked to be, and kindOf(id) what kind of thing an entry is about.
+function stamped(items, who, env, { writer, n, seq, numbers }) {
+  const written = [];
+  const kindOf = (id) => numbers.kindOf(id) ?? KIND_BY_DO[written.find((e) => e.id === id)?.do] ?? 'card';
+  for (const item of items) {
+    const made = typeof item === 'function' ? item(written, (kind) => numbers.next(kind)) : item;
+    const body = made && LOGGED.has(made.do) ? { ...made, machine: made.machine ?? machineName(env) } : made;
+    if (!body) continue;
+    const by = body.by ?? who.by;
+    const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by, ...(by === 'lead' && who.agent ? { agent: who.agent } : {}) };
+    if (by === 'owner') {
+      head.via = body.via ?? who.via ?? 'lead';
+      const words = body.words ?? who.words;
+      if (!hasWords(words)) throw new Error(`an act of the owner without his words (${body.do})`);
+      head.words = words;
+    }
+    const ev = { ...head };
+    for (const [k, v] of Object.entries(body)) {
+      if (k === 'by' || k === 'via' || k === 'words' || v === undefined) continue;
+      ev[k] = v;
+    }
+    const kind = ev.do === 'number' ? kindOf(ev.target) : KIND_BY_DO[ev.do];
+    if (kind && ev.no === NEXT) ev.no = numbers.next(kind, { taken: true, settled: ev.do === 'number' });
+    written.push(ev);
+  }
+  return written;
+}
+
+// the numbers of a board that holds only what stands: a number is given on the newest state, so two machines never give one twice and none needs a label of its own
+function numbersOf(board) {
+  const max = {};
+  const last = (kind) => (max[kind] ??= [...board.nos[kind].keys()].reduce((m, no) => (typeof no === 'number' && no > m ? no : m), 0));
+  return {
+    next(kind, { taken = false } = {}) {
+      const no = last(kind) + 1;
+      if (taken) max[kind] = no;
+      return no;
+    },
+    kindOf: (id) => board.entity(id)?.kind_,
+  };
+}
+
+function appendPresent(root, who, build, env, { dry, judge, draft }) {
+  const writer = writerId(root);
+  let planned = null;
+  const keeper = presentKeeper(root);
+  const written = keeper.append(root, machineName(env), (standing) => {
+    const ahead = draft?.length ? keeper.goOn(standing({ advance: true }), draft) : null;
+    const latest = ahead ? () => ahead : standing;
+    const board = latest();
+    refuseClosed(board.closed);
+    const items = build(latest) ?? [];
+    if (items.length && !board.n && sharedLoop(root)) throw unsyncedClone(root);
+    // the acts of one board are counted together, so the count tells an act of this writer from its others too
+    planned = stamped(items, who, env, { writer, n: board.n, seq: board.n, numbers: numbersOf(board) });
+    if (dry || draft) return [];
+    judge?.(latest, planned);
+    return planned;
+  });
+  if (written.length) noteWriter(root);
+  return planned;
+}
+
+function appendEvents(root, who, build, env, { dry, judge, held, draft }) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
-  return withRecordLock(root, () => {
-    const events = draft ? [...readEvents(root), ...draft] : readEvents(root);
-    if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
-    // The board of the record as it stands under the lock. `held`, the writer's own, serves while nothing came since it was read; only the judgement,
-    // which follows the items, may take it further.
-    let now = null;
-    const latest = ({ advance = false } = {}) => {
-      if (now) return now;
-      const mine = held && held.events.length <= events.length && held.events.every((e, i) => e.id === events[i].id) ? held : null;
-      if (mine?.events.length === events.length) return (now = mine);
-      return (now = mine && advance ? mine.more(events.slice(mine.events.length)) : fold(events));
-    };
-    const items = build(latest) ?? [];
-    if (items.length && !events.length && sharedLoop(root)) throw unsyncedClone(root);
-    let n = events.reduce((m, e) => Math.max(m, e.n), 0);
-    let seq = events.reduce((m, e) => {
-      const i = e.id.lastIndexOf('.');
-      return e.id.slice(0, i) === writer ? Math.max(m, Number(e.id.slice(i + 1))) : m;
-    }, draftedSeq(root));
-    const max = maxNumbers(events);
-    const numberer = numberingWriter(events);
-    const labelled = !!numberer && numberer.writer !== writer;
-    const aliases = {};
-    const alias = (kind) => {
-      if (!aliases[kind]) {
-        const machine = machineName(env);
-        const stem = aliasStem(aliasPrefix(machine), kind);
-        const from = labelBlock(events, writer, machine) * LABEL_BLOCK;
-        const counts = (e, s) => e.do === KINDS[kind].do && s > 0 && ((s > from && s <= from + LABEL_BLOCK) || e.id.slice(0, e.id.lastIndexOf('.')) === writer);
-        aliases[kind] = { stem, seq: events.reduce((m, e) => (counts(e, aliasSeq(e.no, stem)) ? Math.max(m, aliasSeq(e.no, stem)) : m), from) };
-      }
-      return aliases[kind];
-    };
-    const nextNo = (kind) => (labelled ? `${alias(kind).stem}${alias(kind).seq + 1}` : (max[kind] ?? 0) + 1);
-    let kindOf = null;
-    const kindOfTarget = (id) => {
-      if (!kindOf) kindOf = new Map(events.filter((e) => KIND_BY_DO[e.do]).map((e) => [e.id, KIND_BY_DO[e.do]]));
-      return kindOf.get(id) ?? KIND_BY_DO[written.find((e) => e.id === id)?.do] ?? 'card';
-    };
-    const written = [];
-    for (const item of items) {
-      const made = typeof item === 'function' ? item(written, nextNo) : item;
-      const body = made && LOGGED.has(made.do) ? { ...made, machine: made.machine ?? machineName(env) } : made;
-      if (!body) continue;
-      const by = body.by ?? who.by;
-      const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by, ...(by === 'lead' && who.agent ? { agent: who.agent } : {}) };
-      if (by === 'owner') {
-        head.via = body.via ?? who.via ?? 'lead';
-        const words = body.words ?? who.words;
-        if (!hasWords(words)) throw new Error(`an act of the owner without his words (${body.do})`);
-        head.words = words;
-      }
-      const ev = { ...head };
-      for (const [k, v] of Object.entries(body)) {
-        if (k === 'by' || k === 'via' || k === 'words' || v === undefined) continue;
-        ev[k] = v;
-      }
-      const kind = ev.do === 'number' ? kindOfTarget(ev.target) : KIND_BY_DO[ev.do];
-      if (kind && ev.no === NEXT && ev.do !== 'number' && labelled) ev.no = `${alias(kind).stem}${++alias(kind).seq}`;
-      else if (kind && ev.no === NEXT) {
-        max[kind] = (max[kind] ?? 0) + 1;
-        ev.no = max[kind];
-      }
-      written.push(ev);
+  const events = draft ? [...readEvents(root), ...draft] : readEvents(root);
+  refuseClosed(events.some((e) => e.do === 'close'));
+  // The board of the record as it stands under the lock. `held`, the writer's own, serves while nothing came since it was read; only the judgement,
+  // which follows the items, may take it further.
+  let now = null;
+  const latest = ({ advance = false } = {}) => {
+    if (now) return now;
+    const mine = held && held.events.length <= events.length && held.events.every((e, i) => e.id === events[i].id) ? held : null;
+    if (mine?.events.length === events.length) return (now = mine);
+    return (now = mine && advance ? mine.more(events.slice(mine.events.length)) : fold(events));
+  };
+  const items = build(latest) ?? [];
+  if (items.length && !events.length && sharedLoop(root)) throw unsyncedClone(root);
+  const n = events.reduce((m, e) => Math.max(m, e.n), 0);
+  const seq = events.reduce((m, e) => {
+    const i = e.id.lastIndexOf('.');
+    return e.id.slice(0, i) === writer ? Math.max(m, Number(e.id.slice(i + 1))) : m;
+  }, draftedSeq(root));
+  const written = stamped(items, who, env, { writer, n, seq, numbers: numbersIn(events, writer, env) });
+  if (draft && written.length) fs.writeFileSync(drafted(root), `${splitId(written.at(-1).id)[1]}\n`);
+  if (dry || draft) return written;
+  judge?.(latest, written);
+  ensureDir(path.dirname(file));
+  if (written.length) {
+    appendWhole(file, written);
+    noteWriter(root);
+  }
+  return written;
+}
+
+// the numbers of the entries: one clone gives them, and another gives a label of its own machine until that clone has settled it
+function numbersIn(events, writer, env) {
+  const max = maxNumbers(events);
+  const numberer = numberingWriter(events);
+  const labelled = !!numberer && numberer.writer !== writer;
+  const aliases = {};
+  const alias = (kind) => {
+    if (!aliases[kind]) {
+      const machine = machineName(env);
+      const stem = aliasStem(aliasPrefix(machine), kind);
+      const from = labelBlock(events, writer, machine) * LABEL_BLOCK;
+      const counts = (e, s) => e.do === KINDS[kind].do && s > 0 && ((s > from && s <= from + LABEL_BLOCK) || e.id.slice(0, e.id.lastIndexOf('.')) === writer);
+      aliases[kind] = { stem, seq: events.reduce((m, e) => (counts(e, aliasSeq(e.no, stem)) ? Math.max(m, aliasSeq(e.no, stem)) : m), from) };
     }
-    if (draft && written.length) fs.writeFileSync(drafted(root), `${seq}\n`);
-    if (dry || draft) return written;
-    judge?.(latest, written);
-    ensureDir(path.dirname(file));
-    if (written.length) {
-      fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(written));
-      noteWriter(root);
-    }
-    return written;
-  });
+    return aliases[kind];
+  };
+  let kinds = null;
+  return {
+    // settled: the number that takes the place of a label
+    next(kind, { taken = false, settled = false } = {}) {
+      if (labelled && !settled) {
+        const { stem, seq } = alias(kind);
+        if (taken) alias(kind).seq = seq + 1;
+        return `${stem}${seq + 1}`;
+      }
+      const no = (max[kind] ?? 0) + 1;
+      if (taken) max[kind] = no;
+      return no;
+    },
+    kindOf(id) {
+      kinds ??= new Map(events.filter((e) => KIND_BY_DO[e.do]).map((e) => [e.id, KIND_BY_DO[e.do]]));
+      return kinds.get(id);
+    },
+  };
 }

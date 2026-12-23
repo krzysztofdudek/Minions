@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { withEnv } from './helpers.mjs';
+import { actOfOldTool, firstWriter } from './record.mjs';
 
 const setup = (e) => e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
 
@@ -20,11 +19,7 @@ test('a probe added to a card whose result was recorded is refused, and one an o
   assert.equal(late.code, 1);
   assert.match(late.err, /card 1's result was recorded, not merged: no run could ever count for a probe added now/);
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
-  const dir = path.join(e.dir, '.minions', 'events');
-  const file = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).sort()[0];
-  const writer = path.basename(file, '.jsonl');
-  const last = e.events().filter((x) => x.id.startsWith(`${writer}.`)).at(-1);
-  fs.appendFileSync(path.join(dir, file), JSON.stringify({ id: `${writer}.${last.n + 1}`, n: last.n + 1, at: '2026-12-01T10:00:00Z', by: 'lead', do: 'probe.add', no: 1, card: e.events().find((x) => x.do === 'card.add').id, cmd: has('never.txt'), files: [] }) + '\n');
+  actOfOldTool(e.dir, { at: '2026-12-01T10:00:00Z', do: 'probe.add', no: 1, card: e.events().find((x) => x.do === 'card.add').id, cmd: has('never.txt'), files: [] }, firstWriter(e.dir));
   e.ok(['see', '1', '--note', 'read it', '--by', 'tester']);
   assert.equal(column(e, 1), 'done');
 }));

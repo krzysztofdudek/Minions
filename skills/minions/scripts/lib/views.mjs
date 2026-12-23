@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
 import { runLogFile } from './carried.mjs';
-import { readText, quote } from './util.mjs';
+import { readText, quote, personAt } from './util.mjs';
 import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText, codeUnreadLine } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
@@ -936,6 +936,8 @@ export function cmdShow(ctx) {
       out.push(batchLine(ctx, x));
       out.push(`branch ${x.branch ?? '-'} · base ${short(x.base)}${x.tip ? ` · tip ${short(x.tip)}` : ''} · ${x.here ? 'in place' : checkoutWait(x) ?? `worktree ${x.worktree}${x.bring ? " (its worker's checkout)" : ''}`}`);
       for (const h of folderHolds(ctx.env, x.worktree)) out.push(holdText(h));
+      for (const t of x.takeovers) out.push(`taken over by ${t.worker} at ${t.at}${t.why ? `: ${t.why}` : ''}`);
+      if (x.cancelled) out.push(`cancelled at ${x.cancelled.at}${x.cancelled.why ? `: ${x.cancelled.why}` : ''}`);
       if (x.model) out.push(`model ${x.model}`);
       if (x.built) out.push(`built under: ${[...x.built.decisions, ...x.built.defaults].map((id) => b.label(id)).join(' ') || 'no rule and no default'}`);
       for (const id of x.cards) {
@@ -973,7 +975,7 @@ export function cmdShow(ctx) {
       if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
       if (x.landed?.served) out.push(...servedLines(b, x.landed.served));
       out.push(...logLines(ctx, [x]));
-      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed ? { ...x.landed, served: x.landed.served ? servedJson(b, x.landed.served) : null } : x.landed };
+      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, takeovers: x.takeovers.map((t) => ({ worker: t.worker, why: t.why, at: t.at })), cancelled: x.cancelled ? { why: x.cancelled.why, at: x.cancelled.at } : null, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed ? { ...x.landed, served: x.landed.served ? servedJson(b, x.landed.served) : null } : x.landed };
       break;
     }
     case 'run': {
@@ -1062,7 +1064,8 @@ export function cmdShow(ctx) {
       if (ent.detail) out.push(`for agents: ${ent.detail}`);
       if (meanwhileOf(b, ent) === 'held') out.push(`holds: ${holdsText([...aboutOf(b, ent).refs], cardsHeld(b, ent).map((c) => c.no))}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
-      if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
+      if (personAt(ent.answer)) out.push(`answered by ${personAt(ent.answer).name} at ${personAt(ent.answer).at}: ${ent.answer.pick && !ent.answer.relayed ? `option ${ent.answer.pick} "${ent.options[ent.answer.pick - 1]}"` : ent.answer.text}`);
+      else if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       const withdrawn = b.withdrawnOf(ent);
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && !namesNothing(b, ent) ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));

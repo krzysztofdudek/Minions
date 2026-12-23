@@ -25,7 +25,7 @@ const OLD = { lock: 10_000, write: 600_000 };
 // how far from an age the contract looks: git keeps times in seconds
 const NEAR = 5_000;
 // what a command may cost in starts of git, which a side in memory hides: reading the state, an act with its reading, and the past of a path
-const MOST_STARTS = { read: 2, act: 4, versions: 2 };
+const MOST_STARTS = { read: 2, tip: 0, act: 4, versions: 2 };
 
 const files = (object) => new Map(Object.entries(object));
 const stateOf = (store, tip) => Object.fromEntries(store.read(tip).files);
@@ -86,6 +86,27 @@ const LINES = [
       assert.equal(stateOf(store)['board.json'], '{\n "next": 3\n}\n');
     },
     fault: (make) => wrong(make, (store) => ({ read: (tip) => { const { tip: at, files: all } = store.read(tip); return { tip: at, files: new Map([...all].map(([path, text]) => [path, text.trim()])) }; } })),
+  },
+  {
+    name: 'names the tip that a read gives, before the first write, after each move and after a sweep',
+    holds(make) {
+      const record = make(OLD);
+      const store = record.open();
+      const isRead = () => assert.equal(store.tip(), store.read().tip);
+      assert.equal(store.tip(), null);
+      const first = put(store, { a: '1' });
+      assert.equal(record.open().tip(), first);
+      const second = made(store, first, { a: '2' });
+      assert.equal(store.tip(), first, 'a write that is only made');
+      store.move(first, second);
+      assert.equal(store.tip(), second);
+      isRead();
+      store.move(second, first);
+      assert.equal(store.tip(), first, 'moved back');
+      store.sweep();
+      isRead();
+    },
+    fault: (make) => wrong(make, (store) => { let made = null; return { make: (write) => (made = store.make(write)), tip: () => made ?? store.tip() }; }),
   },
   {
     name: 'a write that is made changes nothing until the tip is moved to it',
@@ -521,6 +542,7 @@ const LINES = [
         assert.ok(starts <= MOST_STARTS[what], `${what} started git ${starts} times`);
       };
       within('read', () => record.open().read());
+      within('tip', () => record.open().tip());
       within('act', () => put(record.open(), { 'cards/00/1.json': 'changed', 'cards/00/2.json': null, 'cards/01/100.json': 'new' }));
       for (let i = 0; i < 12; i++) put(record.open(), { 'cards/00/3.json': `text ${i}` });
       within('versions', () => assert.equal(record.open().versions('cards/00/3.json').length, 13));

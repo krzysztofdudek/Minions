@@ -83,6 +83,7 @@ export function memoryRecord(old, name = 'tip') {
         readable();
         return holds(tip) ? { tip, files: new Map(filesAt(tip)) } : null;
       },
+      tip: () => newest,
       lines(after = null, to = newest) {
         readable();
         if (!holds(after) || !holds(to)) return null;

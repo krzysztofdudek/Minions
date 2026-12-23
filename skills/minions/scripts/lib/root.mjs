@@ -23,10 +23,10 @@ function namedRecord(cwd, id) {
 }
 
 export function isRecord(dir) {
-  // A shared record's events are not in git, so a fresh clone holds only the loop file until its first sync.
+  // A shared record's events are not in git, so a fresh clone holds only the loop file until its first sync. A record of what stands now lies in record.
   const stat = (name) => fs.statSync(path.join(dir, REC, name), { throwIfNoEntry: false });
   try {
-    return !!(stat('events')?.isDirectory() || stat('loop')?.isFile());
+    return !!(stat('events')?.isDirectory() || stat('loop')?.isFile() || stat('record')?.isDirectory());
   } catch {
     return false;
   }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, wtOf } from './helpers.mjs';
+import { changeActs } from './record.mjs';
 
 function okCheck(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
@@ -35,11 +36,7 @@ test('a review that has no code refuses a verdict until it is opened again', wit
   commitFile(wt, 'login.txt', 'login\n', '1: login');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(dir)) {
-    const file = path.join(dir, f);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((l) => !l.includes('"review.code"')).join('\n'));
-  }
+  changeActs(e.dir, (act) => (act.do === 'review.code' ? null : act));
   inbox(e, 'V1', { findings: [], covered: 'everything' });
   const none = e.run(['verdict', 'V1']);
   assert.equal(none.code, 1);

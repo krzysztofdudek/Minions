@@ -16,7 +16,7 @@ import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
 import { changeParts, partBase, readAgainText, leafText } from './state.mjs';
 import { textOf, leaves, alters, sameCriterion } from './rebase.mjs';
-import { cut, cutTail, short, plural, Refusal, quote, samePath } from './util.mjs';
+import { cut, cutTail, short, plural, Refusal, quote, samePath, personAt } from './util.mjs';
 import { copyIn, thisCopy, shown } from './copies.mjs';
 import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
@@ -408,7 +408,7 @@ function answeredLines(b, batch, f) {
   const cards = b.cardsOf(batch.active);
   const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
   const qs = [...b.questions.values()].filter((q) => q.n >= first && cards.some((c) => isAbout(b, q, c))).sort((x, y) => x.n - y.n);
-  const lines = qs.map((q) => `- card ${cards.filter((c) => isAbout(b, q, c)).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${q.answer.text}"` : 'Not answered yet.'}`);
+  const lines = qs.map((q) => `- card ${cards.filter((c) => isAbout(b, q, c)).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer${personAt(q.answer) ? ` from ${personAt(q.answer).name}` : ''}: "${q.answer.text}"` : 'Not answered yet.'}`);
   for (const c of cards) {
     if (c.kind === 'defect' && qs.some((q) => q.answer && isAbout(b, q, c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }

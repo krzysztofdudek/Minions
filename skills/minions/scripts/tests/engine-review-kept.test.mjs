@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, TOOL } from './helpers.mjs';
+import { recordText } from './record.mjs';
 import { REMOTE, runner, setup, tick, of, settle } from './engine-kit.mjs';
 
 test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
@@ -23,7 +24,7 @@ test('engine: with runner.reviewer.session remote the prompt carries --code and 
   assert.equal(seen.root, fs.realpathSync.native(e.dir).split(path.sep).join('/'));
   const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-V1.txt'), 'utf8');
   assert.ok(brief.includes(`Then run: minions verdict V1 --code ${seen.code} --root ${seen.root}`), brief);
-  const raw = fs.readdirSync(path.join(e.dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(e.dir, '.minions', 'events', f), 'utf8')).join('');
+  const raw = recordText(e.dir);
   assert.ok(!raw.includes(seen.code));
   tick(e);
   assert.equal(e.json(['show', 'V1']).verdict.verdict, 'approve');

@@ -199,6 +199,7 @@ const FAULTS = {
     'takes the store inside a function': "export const n = async () => (await import('../../lib/store.mjs')).readEvents('.');",
     'takes a helper that writes entries': "import { yesterday as back } from '../helpers.mjs';\nback({});",
     'takes a helper that reads the event files': "import { gates } from '../gate-when-kit.mjs';\ngates({});",
+    'takes a helper that asks either form of the record': "import { changeActs } from '../record.mjs';\nchangeActs('.', (act) => act);",
     'reads the folder of the event files': "import path from 'node:path';\nexport const n = (e) => path.join(e.dir, '.minions', 'events');",
     'names an event file of a commit': "export const n = (w) => `HEAD:.minions/events/${w}.jsonl`;",
     'reads the event files in a small program': 'export const n = `fs.readdirSync(path.join(root, \'.minions\', \'events\'))`;',

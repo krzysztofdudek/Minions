@@ -7,7 +7,7 @@ import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
-import { pidAlive, cut, plural } from './util.mjs';
+import { pidAlive, cut, plural, personAt } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
@@ -272,7 +272,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
 
   // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
   if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
-  else for (const q of untaken(b)) add(`Q${q.no} was answered, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, `${m} show Q${q.no}`, { engine: false, thread: true });
+  else for (const q of untaken(b)) add(`Q${q.no} was answered${personAt(q.answer) ? ` by ${personAt(q.answer).name}` : ''}, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, `${m} show Q${q.no}`, { engine: false, thread: true });
   for (const q of b.questions.values()) {
     const ans = q.answer;
     if (!ans || !['open', 'refused'].includes(ans.act)) continue;
