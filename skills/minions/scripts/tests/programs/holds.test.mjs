@@ -99,7 +99,7 @@ test('remote: a report while the remote is unreachable holds that repository, an
   assert.match(e.ok(['owner']), line);
   const board = e.json(['board']).board;
   assert.deepEqual([board.holds[0].kind, board.holds[0].stops], ['remote', true]);
-  assert.match(board.engine.why, /^origin cannot be reached|no server/);
+  assert.match(board.engine.why, /^origin cannot be reached|no hub runs the engine: minions hub/);
   e.ok(['set', 'remote.pause', '0', '--words', 'try at once']);
   tick(e);
   assert.equal(agents(e).length, 1);

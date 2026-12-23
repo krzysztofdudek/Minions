@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, boardOf, inlineScript } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, inlineScript } from './helpers.mjs';
 import { keepRef } from '../lib/git.mjs';
 
 const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
@@ -11,7 +11,6 @@ import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
 import { runnerPrompt } from '../lib/batches.mjs';
 import { pidAlive, quote } from '../lib/util.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
 
 const WAITS = "waits for its worker's checkout";
 const of = (e, kind) => e.events().filter((x) => x.do === kind);
@@ -520,13 +519,11 @@ test('bring: the t3-json reader turns the one object T3 prints into an ends mess
   const pretty = JSON.stringify({ threadId: 'th2', runId: 'ru2', status: 'failed', reply: null, error: 'the provider refused' }, null, 2);
   const b = readMessages('t3-json', `starting\n${pretty}\n`);
   assert.deepEqual(b.items.map(({ kind, text }) => [kind, text]), [['other', 'starting'], ['ends', 'the provider refused']]);
-  assert.equal(b.next, pretty.split('\n').length + 1);
+  assert.equal(b.items[1].line, pretty.split('\n').length + 1);
   assert.equal(b.items[1].raw, pretty);
-  const half = readMessages('t3-json', '{\n  "threadId": "th3",\n', { open: true });
-  assert.deepEqual([half.next, half.items.length], [0, 0]);
 });
 
-test('bring: the board, the inspector and the brief on the page read well for a batch that waits for its worker\'s checkout', withEnv({}, async (e) => {
+test('bring: the board and show read well for a batch that waits for its worker\'s checkout', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
@@ -537,25 +534,9 @@ test('bring: the board, the inspector and the brief on the page read well for a 
   assert.equal(d.worktree, null);
   assert.equal(d.bring, true);
   assert.match(e.ok(['board']), new RegExp(`B1 open, ${WAITS} · cards 1 · worker w1`));
-  const { server } = makeServer(e.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const base = `http://127.0.0.1:${port}/`;
-  try {
-    const batch = (await (await fetch(new URL('state?card=1', base))).json()).card.batch;
-    assert.equal(batch.label, 'B1');
-    assert.equal(batch.bring, true);
-    assert.equal(batch.checkout, WAITS);
-    assert.equal(batch.worktree, null);
-    const brief = await (await fetch(new URL('brief/B1', base))).text();
-    assert.match(brief, /It waits for its worker's checkout: a worktree on a branch of its own from main\. Do what the cards say and nothing else\./);
-    assert.equal(of(e, 'batch.adopt').length, 0);
-    const st = await boardOf(async () => (await fetch(new URL('state', base))).json());
-    assert.equal(st.columns.doing[0].line, WAITS);
-    assert.ok(st.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(st.next));
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
+  assert.match(e.ok(['show', 'B1']), new RegExp(WAITS));
+  assert.equal(of(e, 'batch.adopt').length, 0);
+  assert.ok(state.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(state.next));
   const wt = own(e, 'mine');
   e.ok(['brief', 'B1'], { cwd: wt });
   const after = e.json(['board']).columns.doing[0];

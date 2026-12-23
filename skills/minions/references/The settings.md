@@ -65,7 +65,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `deliver` | `local` | How work reaches the target: `local` (the tool moves the target) or `pr` (through pull requests on the remote) |
 | `deliver.<name>` | `deliver` | The same for the repository `<name>`; `none` takes the board's again |
 | `deliver.remote` | `origin` | The remote a board with `deliver pr` fetches from and looks in |
-| `push.branch` | none | The branch on `deliver.remote` the tool pushes the target's tip to after landings, such as `next`, with the engine on or off, while the hub or `serve` runs. `main` on the remote moves only at a release |
+| `push.branch` | none | The branch on `deliver.remote` the tool pushes the target's tip to after landings, such as `next`, with the engine on or off, while the hub runs. `main` on the remote moves only at a release |
 | `push.branch.<name>` | `push.branch` | The same for the repository `<name>` |
 | `push.ci` | none | The command that reads the CI of the branch the engine pushed, run in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` in its environment. It prints one JSON object: `{"state":"passed"}`, `{"state":"red","failed":[{"name":…,"url":…,"jobs":[…]}]}` (a red run files a defect), or `{"state":"not answering","ended":true|false,"said":"…"}` while it cannot answer yet; it exits 127 when it cannot run on this machine. `init` sets the ready GitHub script on a GitHub board. Without it the engine follows no CI and files nothing, except on a GitHub remote, where the ready GitHub script is the command |
 | `pr.depth` | `2` | With `deliver pr`, the most batches in one stack of pull requests |

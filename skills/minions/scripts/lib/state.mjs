@@ -1,6 +1,6 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { drained, localDay, startOfDay } from './util.mjs';
+import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -124,16 +124,8 @@ function ownCopy(v) {
 }
 
 export function fold(events) {
-  return drained(folding(events));
-}
-
-// the fold pauses after every event, so that a thread that must keep answering can fold between the steps; some events take a tenth of a millisecond
-export function* folding(events) {
   const b = new Board();
-  for (const e of events) {
-    b.apply(e);
-    yield;
-  }
+  for (const e of events) b.apply(e);
   b.folding = false;
   settleRepos(b);
   return b;
@@ -311,7 +303,7 @@ export class Board {
     return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
   }
 
-  // The moment what changed counts from (4.1): the start of today on the machine's clock, or the moment a page gives.
+  // The moment what changed counts from (4.1): the start of today on the machine's clock.
   get since() {
     if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
     return this._since;
@@ -320,12 +312,6 @@ export class Board {
   // a board kept for a later round counts its day again, from that round
   reused() {
     this._since = null;
-    this.memo.clear();
-    return this;
-  }
-
-  lookFrom(ms) {
-    this._since = this.sinceAt(ms);
     this.memo.clear();
     return this;
   }
@@ -1690,6 +1676,17 @@ export class Board {
       }
     }
     return true;
+  }
+
+  // the rules in force now that closing this tag would end
+  rulesEndingWith(tag) {
+    const was = this.decisionsInForce();
+    const had = this.series.get(tag);
+    this.series.set(tag, { ...had, tag, state: 'closed' });
+    const ended = was.filter((d) => !this.decisionInForce(d));
+    if (had) this.series.set(tag, had);
+    else this.series.delete(tag);
+    return ended;
   }
 
   // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
@@ -4328,7 +4325,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, stood: e.stood && typeof e.stood === 'object' ? e.stood : null, untold: e.untold && typeof e.untold === 'object' ? e.untold : null, unnamed: Array.isArray(e.unnamed) ? e.unnamed : [], served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
     batch.landing = null;
     if (!e.result) targetMoved(b, e);
     for (const r of Array.isArray(e.renames) ? e.renames : []) {
@@ -4419,7 +4416,8 @@ const HANDLERS = {
       if ((x.repo ?? null) !== (e.repo ?? null)) continue;
       each(x, ['base', 'tip', 'onTip']);
       each(x.landed, ['commit', 'checked', 'tip', 'from']);
-      if (x.landed?.commits) x.landed.commits = lists(x.landed.commits);
+      for (const k of ['commits', 'stood']) if (x.landed?.[k]) x.landed[k] = lists(x.landed[k]);
+      if (x.landed) x.landed.unnamed = x.landed.unnamed.map(to);
       each(x.reverted, ['commit', 'checked']);
       each(x.green, ['commit', 'target', 'tip']);
       for (const r of x.reports) {

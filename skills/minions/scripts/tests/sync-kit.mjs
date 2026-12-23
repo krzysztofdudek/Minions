@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRepo, git, trackEvents, cloneRepo, withoutWindowStarts } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
 
 export const TOPIC = ['Topics', '2026.12.05 - Shared topic'];
 export const ENV = { MINIONS_WORKTREES: undefined };
@@ -133,18 +132,3 @@ export function onMachine(e, m, machine) {
 
 export const numbered = (m) => m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title}`).sort();
 
-export async function served(root, fn) {
-  const { server } = makeServer(root);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const base = `http://127.0.0.1:${port}/`;
-  const get = async (p) => {
-    const r = await fetch(new URL(p, base));
-    return { status: r.status, text: await r.text() };
-  };
-  try {
-    await fn(get);
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((r) => server.close(r));
-  }
-}

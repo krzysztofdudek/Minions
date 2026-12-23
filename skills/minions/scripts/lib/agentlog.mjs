@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import { cut } from './util.mjs';
 
-export const LIMIT = 500;
-
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' ? v : '');
 function t3(o) {
@@ -47,31 +45,25 @@ export function readLine(reader, raw, line) {
   return [message(['other', '', raw])];
 }
 
-export function readMessages(reader, text, { after = 0, limit = Infinity, open = false } = {}) {
+export function readMessages(reader, text) {
   const lines = String(text ?? '').split(/\r?\n/);
-  // while the writer is alive, a line with no newline yet may be half of one: reading it would skip its rest for good
-  if (open || lines[lines.length - 1] === '') lines.pop();
+  if (lines[lines.length - 1] === '') lines.pop();
   const items = [];
-  let i = after;
-  let next = after;
-  for (; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i++) {
     let end = i;
     let found;
     if (WHOLE.has(reader) && lines[i].trim().startsWith('{') && !parses(lines[i])) {
       const whole = objectEnd(lines, i);
-      if (!whole && open) break;
       if (whole) {
         end = whole.end;
         found = readLine(reader, whole.raw, end + 1);
       }
     }
     found = found ?? readLine(reader, lines[i], i + 1);
-    if (items.length && items.length + found.length > limit) break;
-    for (const m of found.slice(0, limit)) items.push(m);
+    items.push(...found);
     i = end;
-    next = i + 1;
   }
-  return { next, items, more: i < lines.length };
+  return { items };
 }
 
 export function printMessage(m) {

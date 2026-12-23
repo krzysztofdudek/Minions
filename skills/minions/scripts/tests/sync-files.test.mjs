@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { withEnv, git } from './helpers.mjs';
-import { makeServer, listenFree } from '../lib/server.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
 import { readBoard } from '../lib/boards.mjs';
-import { TOPIC, at, clone, write, commit, world, lineFiles, served } from './sync-kit.mjs';
+import { TOPIC, at, clone, write, commit, world, lineFiles } from './sync-kit.mjs';
 
 test('pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
@@ -25,14 +24,11 @@ test('pictures travel with sync and a run log stays on the machine that made it:
   two.m.ok(['sync']);
   one.m.ok(['sync']);
   for (const m of [one.m, two.m]) {
-    await served(m.dir, async (get) => {
-      const card = JSON.parse((await get('state?card=1')).text).card;
-      const shown = {};
-      for (const x of card.exhibits) shown[x.caption] = (await get(x.url)).text;
-      assert.deepEqual(shown, { one: 'the picture of one', two: 'the picture of two' });
-      if (m === one.m) assert.match((await get('log/R1')).text, /^42017$/m);
-      else assert.equal((await get('log/R1')).status, 404);
-    });
+    const shown = {};
+    for (const [, caption, at] of m.ok(['show', '1']).matchAll(/^exhibit: \S+ \((\w+)\) · at (.+)$/gm)) shown[caption] = fs.readFileSync(at, 'utf8');
+    assert.deepEqual(shown, { one: 'the picture of one', two: 'the picture of two' });
+    if (m === one.m) assert.match(m.ok(['show', 'R1']), /^log:\n(.*\n)*?42017$/m);
+    else assert.match(m.ok(['show', 'R1']), /^its log is on .+ until \d{4}-\d\d-\d\d$/m);
   }
   assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all', '--', TOPIC.join('/')).split('\n').filter((l) => !/\.minions\/events\//.test(l) && l).length, 0);
 }));
@@ -124,19 +120,10 @@ test('a probe registered before the files it imports were recorded gets them at 
 test('a card added on a clone that does not drive answers with its label, and its state is asked for by that label', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);
-  const { server } = makeServer(two.m.dir);
-  const port = await listenFree(server, '127.0.0.1', 0);
-  const base = `http://127.0.0.1:${port}/`;
-  try {
-    const said = two.m.ok(['add', 'added on the clone', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
-    const label = said.match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/im)?.[1];
-    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, said);
-    const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
-    assert.equal(card.title, 'added on the clone');
-  } finally {
-    server.closeAllConnections?.();
-    await new Promise((res) => server.close(res));
-  }
+  const said = two.m.ok(['add', 'added on the clone', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
+  const label = said.match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/im)?.[1];
+  assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, said);
+  assert.equal(two.m.json(['show', label]).title, 'added on the clone');
 }));
 
 test('the line drops the pictures and probe files of finished and retired things once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {
@@ -183,10 +170,7 @@ test('the line drops the pictures and probe files of finished and retired things
   one.m.ok(['drop', '2', '--why', 'not needed', '--words', 'w']);
   one.m.ok(['sync']);
   assert.deepEqual(files(), []);
-  await served(one.m.dir, async (get) => {
-    const card = JSON.parse((await get('state?card=1')).text).card;
-    assert.equal((await get(card.exhibits[0].url)).text, 'picture of the finished card', 'the clone that made it keeps its own copy');
-  });
+  assert.equal(fs.readFileSync(one.m.ok(['show', '1']).match(/^exhibit: .* · at (.+)$/m)[1], 'utf8'), 'picture of the finished card', 'the clone that made it keeps its own copy');
 }));
 
 test('a shared record leaves the working copy clean after sync, and a clone made from it reads the board after its first sync', withEnv({ git: false }, (e) => {

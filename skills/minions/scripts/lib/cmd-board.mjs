@@ -27,7 +27,7 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
-import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
@@ -273,13 +273,7 @@ function closeTag(ctx, tag, before, said) {
   const nb = ctx.board();
   const ended = was.filter((d) => !nb.decisionInForce(nb.decisions.get(d.id)));
   ctx.out(`tag ${tag} closed`);
-  if (!ended.length) return;
-  ctx.out(`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`);
-  for (const d of ended) {
-    ctx.out(`  ${cut(decisionLine(nb, d).replace(/\s+/g, ' '), 200)}`);
-    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
-    ctx.out(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
-  }
+  for (const line of endedRuleLines(ctx, nb, ended)) ctx.out(line);
 }
 
 function heldAway(b, tag) {
@@ -382,25 +376,18 @@ export function cmdEngine(ctx) {
     ctx.out('engine off');
     return;
   }
-  const r = engineOnHere(ctx);
-  ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub or ${ctx.m} serve runs`);
-  if (r.sweptText) ctx.out(r.sweptText);
-  if (r.day) ctx.out(r.day);
+  const machine = machineName(ctx.env);
+  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
+  if (!b.engine.on || b.engine.machine !== machine) ctx.append([{ do: 'engine', on: true, machine }]);
+  const day = markDoorStart(ctx);
+  const swept = sweepT3Checkouts(ctx);
+  ctx.out(`engine on${moved ? `: moved here from ${moved}` : ''}${b.mode === 'shared' ? ` · driven on ${machine}` : ''}: it runs while ${ctx.m} hub runs`);
+  if (swept && (swept.removed || swept.stays)) ctx.out(sweptText(swept));
+  if (day) ctx.out(day);
 }
 
 function sweptText(s) {
   return `removed ${plural(s.removed, 'T3 checkout')} that finished agents left on this machine${s.stays ? ` · ${plural(s.stays, 'checkout')} stay: uncommitted changes or commits that exist nowhere else` : ''}`;
-}
-
-export function engineOnHere(ctx) {
-  const b = ctx.board();
-  const machine = machineName(ctx.env);
-  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
-  const was = b.engine.on && b.engine.machine === machine;
-  if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
-  const day = markDoorStart(ctx);
-  const swept = sweepT3Checkouts(ctx);
-  return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null, day };
 }
 
 function normalizeInputCard(raw, defaults) {

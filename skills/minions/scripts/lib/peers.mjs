@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { userDir, readSettings, settingsFile, machineName } from './machine.mjs';
 import { RESOURCE_RE, SUITES, resourcesOf, keeperOf } from './resources.mjs';
-import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, entryText, look } from './use.mjs';
+import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, look } from './use.mjs';
 import { realMs } from './clock.mjs';
 import { writeJson, VERSION, cut, UsageError } from './util.mjs';
 
@@ -84,26 +84,6 @@ const shown = (e) => ({ machine: e.machine, board: e.board ?? null, batch: e.bat
 export function keptResources(env) {
   const all = resourcesOf(env);
   return Object.keys(all).filter((n) => !keeperOf(env, n));
-}
-
-// each resource of the machine with what uses it and what waits, each with its machine, and one line that says it
-export function resourceLines(env) {
-  const all = resourcesOf(env);
-  const view = useView(env);
-  return Object.keys(all).map((name) => {
-    const x = view[name] ?? { using: [], waiting: [] };
-    const using = x.using.filter((e) => !e.keeper);
-    const waiting = x.waiting.filter((e) => !e.keeper);
-    const there = [...x.using, ...x.waiting].filter((e) => e.keeper);
-    const keeper = keeperOf(env, name);
-    const parts = [
-      using.length ? `used by ${using.map(entryText).join(', ')}` : keeper ? null : 'free',
-      waiting.length ? `waits: ${waiting.map(entryText).join(', ')}` : null,
-      keeper ? `kept by ${keeper}` : null,
-      there.length ? `at the keeper: ${there.map((e) => `${e.held ? 'holds' : 'waits'}: ${entryText(e)}`).join(', ')}` : null,
-    ].filter(Boolean);
-    return { name, what: all[name], keeper, using: using.map(shown), waiting: waiting.map(shown), line: `${name}: ${parts.join(' · ')}` };
-  });
 }
 
 function answer(res, status, body) {

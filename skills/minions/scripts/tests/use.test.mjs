@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, until, track, waitForGo, wtOf, SCRIPT } from './helpers.mjs';
+import { withEnv, until, track, waitForGo, wtOf, SCRIPT, askTheRealDocker } from './helpers.mjs';
 import { machineName } from '../lib/machine.mjs';
 import { dirLock } from '../lib/util.mjs';
 import { containerEntry } from '../lib/use.mjs';
+
+askTheRealDocker();
 
 const SENTENCE = 'loading or running a model';
 const POSIX = process.platform !== 'win32';
