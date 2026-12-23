@@ -89,7 +89,7 @@ test('work of a returned or dropped card stays in the product and holds the rele
   landHere(e, card, 'total again.txt');
   assert.match(reasonsOf(e.run(['gate']).all), /1 requirement built and not proven/);
 
-  e.ok(['drop', String(card), ...words]);
+  e.ok(['drop', String(card), '--why', 'not needed', ...words]);
   gate = e.run(['gate']);
   assert.match(reasonsOf(gate.all), /1 requirement built and not proven/);
   assert.match(gate.all, /^requirements: 0 waiting for work · 1 in work · 0 delivered$/m);

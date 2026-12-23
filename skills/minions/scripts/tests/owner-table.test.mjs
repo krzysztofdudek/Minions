@@ -89,12 +89,12 @@ test('an agent of the board does no console act, and its refusal names the lead,
 test('the session that leads the board files a card with a new tag and drops a proposed pruning without his words, and an agent is refused both with nothing recorded', withEnv({}, (e) => {
   board(e);
   const req = e.ok(['add', 'invoices on paper', '--kind', 'requirement', '--plain', 'Customers get their invoices on paper.', '--words', 'agreed']).match(/^(\d+)\b/m)[1];
-  assert.match(e.ok(['prune', '--branch', req, 'invoices on paper', '--why', 'every customer gets them by e-mail'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 proposed: /m);
+  assert.match(e.ok(['prune', '--branch', req, 'invoices on paper', '--why', 'every customer gets them by e-mail']), /^X1 proposed: /m);
   const wt = wtOf(e.ok(['dispatch', '2']));
   const tour = ['add', 'a tour of the page', '--c', '[see] the tour shows', '--plain', 'A new reader would not find the menu.', '--tag', 'onboarding'];
   for (const [args, why] of [
     [tour, /there is no tag onboarding, and a new tag is the console's: the session that leads the board starts it; .*nothing is recorded/],
-    [['prune', 'drop', 'X1', '--why', 'paper stays'], /dropping X1, proposed by analyst-7, is the console's: this call comes from w1, an agent of this board/],
+    [['prune', 'drop', 'X1', '--why', 'paper stays'], /X1, proposed by lead, .*w1, an agent of this board/],
   ]) {
     const before = e.events().length;
     const r = e.run(args, { cwd: wt });

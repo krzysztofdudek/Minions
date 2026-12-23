@@ -3654,6 +3654,7 @@ const HANDLERS = {
     if (Array.isArray(e.criteria)) s.criteria = e.criteria;
     if (e.state) {
       if (e.state !== s.state) s.stateAt = e.at;
+      if (e.state === 'parked') s.parkedBy = e.by;
       s.state = e.state;
     }
     if (e.declare || e.title != null || (e.criteria ?? []).length) {

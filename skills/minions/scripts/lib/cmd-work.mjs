@@ -10,7 +10,7 @@ import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
-import { driftEntries } from './drift.mjs';
+import { notAgreed } from './bring.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
 import { entryLabel } from './flags.mjs';
@@ -25,7 +25,7 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
-import { twoCarriers, twoCarriersText } from './state.mjs';
+import { twoCarriers, twoCarriersText, agreedRequirement } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
@@ -362,7 +362,7 @@ export function cmdVerdict(ctx) {
 // a drift entry or a doubt of a review's verdict, settled by the session that leads the board: no agent is raised for one
 function entryArg(ctx, kind) {
   const [rawReview, rawEntry] = ctx.args.pos;
-  const usage = kind === 'drift' ? 'drift V<n> <entry> --left|--card <n>|--asked <Q> --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n> --note "<why, one line>"';
+  const usage = kind === 'drift' ? 'drift V<n> <entry> --criterion <requirement>.<n>|--card <n>|--asked <Q>|--words "<his exact words>" --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n> --note "<why, one line>"';
   if (!rawReview || !rawEntry) throw new UsageError(`${kind} needs the review and the number of its ${kind === 'drift' ? 'drift entry' : 'doubt'}`, ctx.cmd(usage));
   const review = ctx.resolve(rawReview, ['review']);
   const b = ctx.board();
@@ -380,12 +380,28 @@ function askedArg(ctx) {
   return q;
 }
 
+// the agreed criterion that asks for work a reviewer took for more than was ordered
+function criterionArg(ctx) {
+  const raw = String(ctx.args.get('criterion') ?? '').trim();
+  const m = /^(\d+)\.(\d+)$/.exec(raw);
+  const fix = () => ctx.retry('--criterion <requirement>.<n>', { drop: ['criterion'] });
+  if (!m) throw new UsageError('--criterion names the agreed criterion that asks for the work: <requirement>.<n>, such as 12.3', fix());
+  const b = ctx.board();
+  const req = b.find('card', Number(m[1]));
+  const n = Number(m[2]);
+  if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}; nothing is recorded`, ctx.cmd('requirements'));
+  const why = notAgreed(b, req) ?? (req.mark ? `is ${req.mark}` : agreedRequirement(req) ? null : 'is not agreed');
+  if (why) throw new Refusal(`requirement ${req.no} ${why}: only an agreed criterion asks for work; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  if (!req.criteria[n - 1]) throw new Refusal(`requirement ${req.no} has criteria 1 to ${req.criteria.length}, got ${n}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  return { req, n };
+}
+
 function settleEntry(ctx, kind) {
   ctx.requireConsole(`settling a ${kind === 'drift' ? 'drift entry' : 'doubt'} of a review`);
   const { review, x, usage } = entryArg(ctx, kind);
   const b = ctx.board();
-  const ways = kind === 'drift' ? ['left', 'card', 'asked'] : ['keep', 'card'];
-  const given = ['left', 'keep', 'card', 'asked'].filter((k) => ctx.args.has(k));
+  const ways = kind === 'drift' ? ['criterion', 'card', 'asked', 'words'] : ['keep', 'card'];
+  const given = ['criterion', 'keep', 'card', 'asked', ...(kind === 'drift' ? ['words'] : [])].filter((k) => ctx.args.has(k));
   if (kind === 'doubt' && given.includes('asked')) throw new Refusal(`a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle ${entryLabel(b, x)} with --keep, which keeps the change, or --card <n>, the card you filed that restores what it removed; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
   if (given.length !== 1 || !ways.includes(given[0])) throw new Refusal(`a ${kind === 'drift' ? 'drift entry' : 'doubt'} is settled with one of ${ways.map((w) => `--${w}`).join(', ')}; nothing is recorded`, ctx.cmd(usage));
   const note = ctx.args.get('note')?.trim();
@@ -395,14 +411,14 @@ function settleEntry(ctx, kind) {
   // an older record's call on it closes with it, so the record tells one story
   const call = x.call && b.leads.get(x.call)?.state === 'open' ? [{ do: 'lead.close', lead: x.call, note, outcome: null }] : [];
   let became;
-  if (given[0] === 'left') {
-    const entry = driftEntries(review)[x.entry - 1];
-    const [d] = ctx.append([
-      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry?.question ?? ''} Why: ${note}`, scope: ['once'], about: review.id },
-      (written) => settle({ left: written[0].id }),
-      ...call,
-    ]);
-    became = `left as it is, recorded as D${d.no}`;
+  if (given[0] === 'criterion') {
+    const { req, n } = criterionArg(ctx);
+    ctx.append([settle({ criterion: { ref: req.id, n } }), ...call]);
+    became = `asked for by ${req.no}.${n}`;
+  } else if (given[0] === 'words') {
+    const words = ctx.args.get('words');
+    ctx.append([settle({ words }), ...call]);
+    became = `kept by his words: "${cut(words, 80)}"`;
   } else if (given[0] === 'keep') {
     ctx.append([settle({ kept: true }), ...call]);
     const flagged = review.verdict?.flags?.[x.entry - 1]?.ref;

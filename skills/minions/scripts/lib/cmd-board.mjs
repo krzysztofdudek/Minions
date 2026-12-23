@@ -40,6 +40,7 @@ import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exe
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
+import { requireClosing, thingOf } from './closing.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
@@ -217,7 +218,12 @@ export function cmdTag(ctx) {
   const said = () => moved && ctx.out(moved.text + (moved.event ? awayNote(away, heldAway(ctx.board(), tag)) : ''));
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
-    ctx.requireConsole({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the tag ${tag}`);
+    const what = `${{ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change]} the tag ${tag}`;
+    if (change === 'park') {
+      const ordered = b.tagCards(tag).some((c) => c.accepted && !['done', 'dropped'].includes(b.column(c)));
+      requireClosing(ctx, { thing: ordered ? 'card' : 'unaccepted', act: 'put away', what: ordered ? `${what}, which holds accepted cards,` : what });
+    } else if (change === 'unpark') requireClosing(ctx, { thing: 'card', act: 'bring back', byWords: s?.parkedBy === 'owner', what });
+    else ctx.requireConsole(what);
     if (change === 'park') {
       ctx.append([...before, { do: 'tag', tag, state: 'parked', why: a.get('why') }]);
       said();
@@ -2053,11 +2059,12 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
-  if (accepted.length) {
-    const what = `${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`;
-    ctx.requireConsole(what);
+  const act = { dropped: 'drop', deferred: 'put away', open: 'bring back' }[state];
+  const doing = { dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state];
+  for (const c of cards) {
+    requireClosing(ctx, { thing: thingOf(b, c), act, filer: c.by, byWords: !!c.mark && c.markBy === 'owner', what: `${doing} card ${c.no}` });
   }
+  if (state !== 'open' && !String(a.get('why') ?? '').trim()) throw new Refusal(`${doing} a card keeps its reason, so that whoever meets it later knows why: give --why; nothing is recorded`, ctx.retry('--why "…"', { drop: ['why'] }));
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
       const bt = b.batchOf(c);

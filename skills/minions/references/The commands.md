@@ -302,11 +302,20 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 
 **No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, his words included, records nothing, and prints what the decision model (`sift`, below) offers; once a requirement or change is filed with it, his one yes takes both in. With the decision model on, a card with a requirement behind it is read against that requirement first: one read as promising beyond or against it at `sift.beyond` or more is refused with each such part named and the two ways to mend it, and one the model gives no answer on waits with why; only that reading is recorded. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
-<a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). The console, alone, for an idea without a plain line (an idea about work he commissioned that the console filed is the console's). The console, without his words, for an accepted card or his own task too, also to reopen it; no agent does. An idea with a plain line that is not about work he commissioned is his to decide too: the tool does not refuse it, but leave it to him. With his words `--why` is not needed. The lead may put away or drop a defect that no command can show, and must give `--why`. A card in an open batch is refused until `cancel`.
+<a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). One rule says it for every command, by what the thing is:
+
+| The thing | Put away | Drop | Bring back |
+|---|---|---|---|
+| an agreed requirement, a matter he ordered, a task of his own | his words | his words | the console |
+| any other accepted card (one that names criteria) | his words | the console | the console |
+| a finding, a matter or a proposal that waits for him | his words, or whoever filed it | his words, or whoever filed it | the console |
+| any other card not yet taken in | the console, or whoever filed it | the console, or whoever filed it | the console |
+
+The console is the session that leads the board; no other agent does what only it may. What his words put away or dropped moves again only with his words, whatever it is, and nothing comes back into a closed tag. Putting away or dropping a card takes `--why`, with his words too. A card in an open batch is refused until `cancel`. An idea with a plain line that is not about work he commissioned is his to decide: leave it to him. A card dropped with a reason leaves the criteria it named not met.
 
 #### `defer`
 
-Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Puts a card away for later: it is put away (shown as parked) and nobody works it. Putting away an accepted card without his words is refused with the question that keeps it out of work.
+Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Puts a card away for later: it is put away (shown as parked) and nobody works it.
 
 `minions defer <cards> --why "…" [--line "…"]`
 
@@ -325,7 +334,6 @@ minions drop <card> --why "…" --words "…" --revert
 
 - `--why "…"`: the reason.
 - `--line "…"`: the lead's one plain sentence for the owner's daily line, when it drops an idea it decides.
-- With his words `--why` may be left out, on every form.
 - A card still open of a change that travels with cards and is partly landed is refused unless his words choose one of two ways: `--narrow` narrows the promise to what landed, with the text as it reads then (`--replace-c "<criterion>"` once for each criterion, `--plain "…"`, `--title "…"`, `--doc <file>|-`), and it comes into force once the cards left have landed; `--revert` keeps the earlier text, and the change drops once what landed of it is reverted (`revert <B>`). Dropping the last card of a change none of whose cards landed drops the change with it.
 
 #### `reopen`
@@ -632,15 +640,16 @@ His words (`--words "<his exact words>"`). Puts off an item that waits on him (a
 
 #### `drift`
 
-Console, with no words of his. Settles a drift entry of a review's verdict: work that went beyond what was asked. No agent is raised for it: the watch sends it to the lead's thread as `decide`, with this command and a question in the reviewer's words for when it is his. A refusal records nothing.
+Console. Settles a drift entry of a review's verdict: work that went beyond what was asked. It ends in one of the four ways below, and none of them leaves the work as it is on the lead's own say. No agent is raised for it: the watch sends it to the lead's thread as `decide`, with this command and a question in the reviewer's words for when it is his. A refusal records nothing.
 
 ```
-minions drift <V> <entry> --left|--card <n>|--asked <Q> --note "<what you decided and why>"
+minions drift <V> <entry> --criterion <requirement>.<n>|--card <n>|--asked <Q>|--words "<his exact words>" --note "<what you decided and why>"
 ```
 
 - `<V> <entry>`: the review and the number of its drift entry, as `show V<n>` and the watch name it (`V12 drift 1`).
 - `--note "<what you decided and why>"`: one line.
-- `--left`: leaves the work as it is, and records a ruling that reaches nobody and names the review.
+- `--criterion <requirement>.<n>`: the agreed criterion that asks for the work.
+- `--words "<his exact words>"`: his words that keep it.
 - `--card <n>`: the card filed for the fix after the verdict.
 - `--asked <Q>`: the question you put to the owner, when the drift goes against his words or changes what he sees or gets. A question to anyone else is refused.
 
