@@ -16,7 +16,8 @@ import { holderLine, proofLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { engineDriver, drivenElsewhere } from './engine.mjs';
-import { followCiByHand } from './pushes.mjs';
+import { followCiByHand, pushBranch, noCardText } from './pushes.mjs';
+import { delivery } from './lasts.mjs';
 import { health, healthDetail, stats, targetTip, notIntegrated } from './health.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { criterionText } from './input.mjs';
@@ -790,6 +791,14 @@ function logLines(ctx, batches, cards = []) {
   return [...places].map(([head, labels]) => `${head}: ${labels.join(' ')}`);
 }
 
+// a run of a check that reads the CI shows why the red CI run of its commit filed no card
+function noCardOfRun(ctx, run) {
+  const b = ctx.board();
+  const branch = b.config.check(run.check)?.ci && pushBranch(b, run.repo ?? null);
+  const why = branch ? delivery(b, run.repo ?? null, branch).commits.get(run.commit)?.why : null;
+  return why?.length ? ['no new card for the red CI run of this commit:', ...noCardText(why, ctx.m).map((x) => `  ${x}`)] : [];
+}
+
 export function cmdShow(ctx) {
   const t = ctx.args.pos[0];
   if (!t) {
@@ -939,6 +948,7 @@ export function cmdShow(ctx) {
       if (ent.not_covered) out.push(`not covered: ${ent.not_covered}`);
       if (ent.asked) out.push(`asked for: ${ent.asked.join('; ')}`);
       out.push(...testLines(ent));
+      out.push(...noCardOfRun(ctx, ent));
       const log = logOf(ctx, ent, `R${ent.first}.log`);
       const file = log.file ? runLogFile(ctx.root, ent) : null;
       if (file) out.push('log:', readText(file).replace(/\n$/, ''));
@@ -1792,7 +1802,7 @@ export function gate(ctx, tag) {
   const checkout = () => {
     if (tc === undefined) {
       tc = null;
-      try { tc = ctx.targetCheckout(b.product); } catch {}
+      try { tc = ctx.targetCheckout(null); } catch (e) { lines.push(`no check runs at the tip: ${e.message}`); }
     }
     return tc;
   };
@@ -1800,7 +1810,7 @@ export function gate(ctx, tag) {
   for (const c of tip ? b.config.checks() : []) {
     // a run that read the CI result of the push branch at the tip counts as one made here; a check that reads CI is never started by the gate
     const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
-    if (!atTip() && !c.ci && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
+    if (!atTip() && !c.ci && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
     const when = whenText(b.config.gateWhen(c.name));

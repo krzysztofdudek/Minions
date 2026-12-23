@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, wtOf, git } from '../board.mjs';
 
-// a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
+// a suite that writes a JUnit report: each line of results.txt beside the repository is a test and its outcome
 function board(e) {
   const cmd = script(e, 'suite.mjs', `import fs from 'node:fs';
 const named = process.argv.slice(2);
-const all = fs.existsSync('results.txt') ? fs.readFileSync('results.txt', 'utf8').split('\\n').filter(Boolean).map((l) => { const at = l.lastIndexOf(' '); return { n: l.slice(0, at), o: l.slice(at + 1) }; }) : [];
+const results = ${JSON.stringify(path.join(e.base, 'results.txt'))};
+const all = fs.existsSync(results) ? fs.readFileSync(results, 'utf8').split('\\n').filter(Boolean).map((l) => { const at = l.lastIndexOf(' '); return { n: l.slice(0, at), o: l.slice(at + 1) }; }) : [];
 const cases = named.length ? all.filter((c) => named.includes(c.n)) : all;
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
@@ -16,7 +17,7 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<te
   e.board('g', ['--check', `fast=${cmd}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   e.ok(['set', 'checks.fast.only', `${cmd} {tests}`, '--words', 'w']);
-  commitFile(e.dir, '.gitignore', 'out/\nresults.txt\n', 'reports stay out of git');
+  commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'invoices show the tax: invoice --tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax test passes', '--words', 'agreed']);
   return underTax(e);
@@ -72,7 +73,7 @@ test('the state gives per branch, in outside and at the gate, the source lines a
   copy(e, 'jira:INV-1', 'Invoices show the tax.\nInvoices go out by e-mail.\n', ['--day', '2026-12-01']);
   e.ok(['quote', '2', 'jira:INV-1#1']);
   e.ok(['source', 'words', '--file', '-'], { input: 'Credit notes cancel an invoice.\n' });
-  fs.writeFileSync(path.join(e.dir, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
+  fs.writeFileSync(path.join(e.base, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
   const first = landTax(e, card);
   assert.doesNotMatch(first.all + e.ok(['show', 'B1']), /not in the tree/);
   e.ok(['run', 'fast']);
@@ -166,7 +167,7 @@ test('a message of the owner that asks for something is kept as a source of its 
 
 test('an entry closes by a test named on a criterion, by a requirement the owner agreed, or by a cut whose reason is the owner\'s; entries that need him are one item per branch', withEnv({}, (e) => {
   const card = board(e);
-  fs.writeFileSync(path.join(e.dir, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
+  fs.writeFileSync(path.join(e.base, 'results.txt'), 'the tax line shows the rate passed\nan orphan test passed\n');
   landTax(e, card);
   e.ok(['run', 'fast']);
   commitFile(e.dir, 'src/export.mjs', 'export const out = 1;\n', 'an export');
