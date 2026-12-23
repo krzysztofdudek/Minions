@@ -138,7 +138,7 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.equal(owner.merges.batches[0].look.parts.who, 'said by w1');
   assert.equal(owner.merges.batches[0].can, true);
   assert.match(e.ok(['owner']), /^\s+can be merged now: said by w1 /m);
-  assert.equal(e.json(['board']).waiting.find((w) => w.kind === 'merge').label, 'B1');
+  assert.equal(e.state().waiting.find((w) => w.kind === 'merge').label, 'B1');
 
   assert.match(e.ok(['pr', 'B1', '--wake', '--why', 'a new review']), /^B1 woken: a new review: the engine looks at its pull request at its next round$/m);
   assert.match(tick(e), /A3 visit w1 started on B1/, 'a wake brings a visit');

@@ -94,8 +94,8 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.match(e.ok(['later', '1', '--until', '2', '--words', 'after the other work']), /^card 1 put off until card 2 is done: it leaves your list until then$/m);
   e.ok(['later', 'Q1', '--words', 'Not yet']);
   assert.deepEqual(waiting(e), []);
-  assert.deepEqual(e.json(['board']).own, []);
-  assert.deepEqual(e.json(['board']).waiting, []);
+  assert.deepEqual(e.state().own, []);
+  assert.deepEqual(e.state().waiting, []);
   assert.doesNotMatch(e.ok(['next']), /on the owner/);
   assert.deepEqual(later(e), [
     ['question', 'Q1', { day: tomorrow() }, `until ${tomorrow()}`],
@@ -157,7 +157,7 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
 
 // his words behind each such act, as the list of what he said holds them
 const acts = (e, what) => e.json(['owner']).words.filter((w) => w.what.includes(what)).map((w) => w.words);
-const putOff = (e) => e.json(['board']).later.map((x) => [x.label, x.text, x.words]);
+const putOff = (e) => e.state().later.map((x) => [x.label, x.text, x.words]);
 
 test('what he put off is listed to him, and he can bring any of it back at once', withEnv({ git: false }, async (e) => {
   e.board('g');
@@ -205,7 +205,7 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
   e.matter('send it', ['--c', '[see] ok', '--after', '1', '--tag', 'rel', '--words', 'w']);
   e.matter('file it', ['--c', '[see] ok', '--after', '2', '--words', 'w']);
   e.matter('unrelated', ['--c', '[see] ok', '--words', 'w']);
-  const before = e.json(['board']).n;
+  const before = e.state().n;
   for (const until of ['2', '3', 'rel']) {
     const r = e.run(['later', '1', '--until', until, '--words', 'w']);
     assert.equal(r.code, 1, until);
@@ -219,7 +219,7 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
   assert.equal(q.code, 1);
   assert.match(q.all, /Q1 holds a card that card 3 waits for, so card 3 cannot be done until it is answered/);
   assert.equal(e.run(['ask', 'again?', ...parts({ blocks: 1 }), '--not-before', '2']).code, 1);
-  assert.equal(e.json(['board']).n, before + 3);
+  assert.equal(e.state().n, before + 3);
 }));
 
 test('a question asked about one card is put off and brought back by the card number, and the put-off list names it by that number', withEnv({ git: false }, (e) => {

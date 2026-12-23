@@ -41,7 +41,7 @@ Then, in order:
    On a shared board the machine that recorded the newest landing or push of that repository does it, since with the engine off the record names no machine, and another clone may hold an older tip.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip and says what is in force on the first day (6.2.1); `engine on` does the same.
-   A reached budget asks the owner nothing: it is a named wait (11.4), which `next` and the board's state show as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
+   A reached budget asks the owner nothing: it is a named wait (11.4), which `next` shows as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
@@ -136,7 +136,7 @@ Then, in order:
 10. **Idle.**
     Nothing started, nothing running, nothing ready: the engine records nothing and waits.
     It never invents work.
-    When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the board's state carries that.
+    When what is left waits on the owner, `next` says so.
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 The engine starts at most one agent per batch or review at a time, and never more than `wip` workers.
@@ -246,7 +246,7 @@ That is not the work failing, and it is not an attempt.
   The hold lifts when an agent started after the last such end runs for a minute or ends any other way, or when the record shows work after it (a report, a verdict, a run by an agent); the engine then goes on by itself.
 - While agents cannot run, `next` and `owner` say so in one line: `agents cannot run for lack of credit or a usage limit since 2026-12-04 19:53 UTC+01:00 (A12 on B60: "You've hit your weekly limit · resets 2am (Europe/Warsaw)"); the next try is due at 2026-12-04 20:23 UTC+01:00` (`A13 tries now` while the try runs, `a try is due now` once it is due).
   A time written in words is the local time of the machine that wrote it, with its zone named (`UTC`, or `UTC+01:00`), so a container on UTC is not read as local time.
-  `board --json` carries it in `board.holds` (11.4) and as `board.credit` (`since`, `next`, `said`, `agent`, `short`, `line`, and `unzoned`, the line with `{since}` and `{next}` in place of its two times), the engine's `why` is that line, and a reader of the state writes both times in its own zone.
+
 - A session that leads by hand raises its helpers itself, and the record does not see them end.
   When one ends without its last line, the session passes on what its platform printed: `minions ended <B|V|L> --said "<what it printed>"`.
   When that matches the limit of a runner or of a preset, the tool records a `limit` end on that batch or review and answers with the same line, then `it counts as no attempt on B3: raise no new agent until the next try is due, then hand B3 out again`.
@@ -257,7 +257,7 @@ That is not the work failing, and it is not an attempt.
 A hold is something outside the work that stops it or cuts it off, or a stop the engine cannot move by itself.
 There are eight: no credit (11.3), a reached daily budget (step 2), a runner that cannot start, a remote that cannot be reached, a refused push (11.1, step 4), a pull request its last visit left as it found it, a batch that used its tries, and a gap in the engine's rounds.
 None of them is an attempt, and the engine asks the owner about none of them: each is a named wait.
-`next` and `owner` print one line for each hold that stands, `board --json` lists them in `board.holds` (each with `kind` `credit`, `budget`, `runner`, `remote`, `push`, `pr`, `tries` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times).
+`next` and `owner` print one line for each hold that stands, and `owner --json` lists those lines in `holds`.
 A hold that `stops` work is also the engine's `why`.
 
 **A runner that cannot start.**

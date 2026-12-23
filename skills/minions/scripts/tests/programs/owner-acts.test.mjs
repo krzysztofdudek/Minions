@@ -6,7 +6,7 @@ import { withEnv, script, git, makeRepo, commitFile, jsonWhenWhole, SCRIPT, wtOf
 
 const ADD = ['add', 'menu', '--result', 'record', '--c', '[run] green', '--area', 'ui', '--words', 'The menu shows.'];
 // his words as the board lists them, with the way each came in
-const spoken = (e, words) => e.json(['board']).words.filter((w) => w.words === words).map((w) => w.via).sort();
+const spoken = (e, words) => e.state().words.filter((x) => x.words === words).map((x) => x.via).sort();
 const column = (e, no) => e.json(['show', no]).column;
 // this machine's name in the record, as an answer's own entry carries it
 function writerOf(e) {
@@ -64,14 +64,14 @@ test('an agent still files in its own name, and plays the owner on a board it ma
   const writer = writerOf(e);
   const seen = e.ok(['add', 'seen on the way', '--result', 'record', '--plain', 'A reader would lose a page.', '--c', 'fixed'], { cwd: wt }).match(/^(\d+) /m)[1];
   assert.equal(e.json(['show', seen]).by, 'w1');
-  const before = e.json(['board']).n;
+  const before = e.state().n;
   const own = path.join(e.base, 'proof');
   fs.mkdirSync(own);
   const env = { MINIONS_AGENT: `${writer}-A1`, MINIONS_BY: 'w1', MINIONS_ROOT: e.dir };
   e.ok(['init', 'a proof', '--words', 'go', '--root', own], { cwd: wt, env });
   e.ok([...ADD, '--root', own], { cwd: wt, env });
   assert.match(e.ok(['list', 'cards', '--root', own], { cwd: wt, env }), /menu/);
-  assert.equal(e.json(['board']).n, before, 'the real board is untouched');
+  assert.equal(e.state().n, before, 'the real board is untouched');
 }));
 
 test('the checkout of a lead or a worker in another program\'s session is known once it reads its brief; a person who reads the same brief stays the console', withEnv({}, (e) => {
@@ -164,6 +164,6 @@ test('the owner\'s pick on a question about his tick ticks the card or the tag, 
   ask(flagsFor('--tag rel'));
   e.ok(['answer', 'Q3', '--pick', '1', '--words', 'ship it']);
   assert.deepEqual(spoken(e, 'ship it').length, 1);
-  assert.ok(e.json(['board']).answered.find((w) => w.words === 'ship it').became.some((x) => /tick/.test(x)));
+  assert.ok(e.json(['filed', '--all']).sentences.some((w) => w.words === 'ship it' && /tick/.test(JSON.stringify(w))));
   assert.doesNotMatch(e.ok(['next']), /waits for the owner's tick/);
 }));

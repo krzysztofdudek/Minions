@@ -212,9 +212,8 @@ function deliveredByName(e) {
   assert.equal(e.json(['show', '2']).column, 'delivered');
 }
 
-const wallRow = (e, no) => Object.values(e.json(['board']).wall.places).flatMap((p) => p.reqs ?? []).find((q) => q.no === no);
 
-test('a delivered requirement whose named test a later run on the target lists as failed or not at all reads in force, not met in show, list, the tree, the board\'s data and the wall alike', withEnv({}, (e) => {
+test('a delivered requirement whose named test a later run on the target lists as failed or not at all reads in force, not met in show, list and requirements alike', withEnv({}, (e) => {
   deliveredByName(e);
   const reads = (outcome, word) => {
     const no = testRuns(e).at(-1).no;
@@ -225,11 +224,6 @@ test('a delivered requirement whose named test a later run on the target lists a
     assert.match(e.ok(['show', '2']), new RegExp(`^requirement: agreed · ${text} · `, 'm'));
     assert.match(e.ok(['list']), new RegExp(`^2 · invoices show the tax .* · agreed: ${text} · `, 'm'));
     assert.match(e.ok(['requirements']), new RegExp(`^ {2}2 · invoices show the tax · requirement, ${text}$`, 'm'));
-    const row = wallRow(e, 2);
-    assert.equal(row.delivered, false);
-    assert.equal(row.proof, 'notMet');
-    assert.deepEqual(row.notMet, shown.delivery.notMet);
-    assert.deepEqual(e.json(['board']).wall.cards['2'].notMet, shown.delivery.notMet, "the requirement's sheet on the page reads the same");
   };
   results(e, ['tax failed']);
   e.run(['run', 'fast']);
@@ -249,9 +243,6 @@ test('a requirement in force and not met reads delivered again everywhere once a
   const back = e.json(['show', '2']);
   assert.equal(back.column, 'delivered', 'a later run that lists it as passed delivers it again, with no command by hand');
   assert.equal(back.delivery.notMet, null);
-  assert.equal(wallRow(e, 2).notMet, null);
-  assert.equal(wallRow(e, 2).delivered, true);
-  assert.equal(e.json(['board']).wall.cards['2'].notMet, null);
   assert.match(e.ok(['show', '2']), /^requirement: delivered · its own criteria proven on the target on /m);
   assert.match(e.ok(['requirements']), /^ {2}2 · invoices show the tax · requirement, delivered on /m);
 }));

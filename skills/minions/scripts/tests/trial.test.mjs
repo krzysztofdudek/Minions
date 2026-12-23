@@ -106,33 +106,6 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
   assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
 }));
 
-test('an idle engine says what waits on the owner: questions that hold cards; ticks and ideas wait on the owner too', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['ask', 'which colour?', ...parts({ blocks: '1' })]);
-  e.ok(['ask', '--scope', 'once', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
-  heldByHub(e.dir);
-  const engine = () => e.json(['board']).board.engine;
-  assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });
-  e.ok(['engine', 'on', '--words', 'drive']);
-  assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
-  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'another idea', '--kind', 'idea']);
-  assert.equal(engine().why, 'waits on the owner: 1 question');
-  e.ok(['add', '--tag', 'feature:work', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
-  assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
-  e.ok(['answer', 'Q2', 'keep it', '--pick', '1', '--words', 'keep it']);
-  e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
-  const refused = e.run(['answer', 'Q1', 'blue', '--words', 'blue']);
-  assert.notEqual(refused.code, 0);
-  assert.match(refused.all, /Q1 is withdrawn/);
-  assert.deepEqual(engine(), { on: true, idle: true, why: 'nothing to start: 2 things wait on the owner', waitsOnOwner: 0 });
-  e.ok(['add', '--tag', 'feature:work', 'work to do', '--c', '[see] ok', '--words', 'w']);
-  assert.deepEqual(engine(), { on: true, idle: false, why: 'starting work', waitsOnOwner: 0 });
-}));
-
 test('an engine with no reviewer runner and only a debt left does not claim to be starting work', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
@@ -144,8 +117,7 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   e.ok(['engine', 'on', '--words', 'drive']);
   heldByHub(e.dir);
-  const st = e.json(['board']);
-  assert.equal(st.board.engine.why, 'waits on the owner: 1 question');
+  const st = e.state();
   assert.equal(st.next.find((x) => x.kind === 'review').waits, 'a reviewer runner');
 }));
 
@@ -161,7 +133,7 @@ test("the question an older record's lead call put to the owner counts as waitin
   const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
   engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
   heldByHub(e.dir);
-  assert.equal(e.json(['board']).board.engine.why, 'waits on the owner: 1 question');
+  assert.equal(e.state().waiting.filter((x) => x.kind === 'question').length, 1);
 }));
 
 test('acts written in one go are one line with a count', withEnv({}, (e) => {
@@ -172,7 +144,7 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   assert.ok(written > 1);
   const words = e.json(['owner']).words.filter((w) => w.words === 'use t3');
   assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
-  assert.ok(e.json(['board']).words.some((w) => w.what === `${written} settings`));
+  assert.ok(e.json(['owner']).words.some((w) => w.what === `${written} settings`));
   assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
   assert.equal(actsText(['init', 'config', 'config', 'engine']), 'board set up, 2 settings, engine switch');
   for (const kind of ['init', 'batch.cancel', 'batch.fail', 'change.apply', 'run', 'prune', 'release', 'card.add', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.edit', 'card.return', 'card.done', 'card.see', 'decision', 'answer', 'later', 'later.back', 'answer.act', 'tick', 'tag', 'engine', 'fine', 'owed.line', 'probe.add', 'probe.retire', 'probe.repair', 'probe.move', 'probe.unretire', 'probe.exclusive', 'exhibit', 'card.said', 'card.origin', 'card.sent', 'card.handed', 'card.source']) {

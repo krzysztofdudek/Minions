@@ -116,11 +116,7 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   const line = /^agents cannot run for lack of credit or a usage limit since \d{4}-\d\d-\d\d \d\d:\d\d UTC([+-]\d\d:\d\d)? \(A\d on B\d: "You've hit your weekly limit · resets 2am \(Europe\/Warsaw\)"\); the next try is due at \d{4}-\d\d-\d\d \d\d:\d\d UTC([+-]\d\d:\d\d)?$/m;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
-  const board = e.json(['board']).board;
-  assert.match(board.credit.line, line);
-  assert.match(board.credit.short, /^no credit or usage left since /);
-  assert.match(board.credit.unzoned, /since \{since\} \(A\d on B\d: .*the next try is due at \{next\}$/);
-  assert.match(board.engine.why ?? '', /^$|agents cannot run|no hub runs the engine: minions hub/);
+  const board = e.state().board;
   assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'question').length, 0);
   e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
@@ -150,7 +146,6 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.equal(e.json(['show', 'B2']).state, 'landed');
   assert.doesNotMatch(e.ok(['next']), /cannot run/);
-  assert.equal(e.json(['board']).board.credit, null);
   assert.equal(of(e, 'lead.open').length, 0);
 }));
 

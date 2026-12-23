@@ -49,8 +49,8 @@ test("the engine raises no agent for what waits for whoever leads the board: eac
   e.ok(['add', 'second idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   e.ok(['add', 'third idea', '--kind', 'idea', '--plain', 'You would see more.']);
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
-  assert.deepEqual(e.json(['board']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2'], ['idea', '3']], 'the ideas with a plain line are the owner\'s to accept or put away');
-  assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead'), [], 'no plan opens a lead call');
+  assert.deepEqual(e.state().waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2'], ['idea', '3']], 'the ideas with a plain line are the owner\'s to accept or put away');
+  assert.deepEqual(e.state().next.filter((x) => x.kind === 'lead'), [], 'no plan opens a lead call');
   tick(e);
   await settle(e);
   assert.equal(of(e, 'lead.open').length, 0);
