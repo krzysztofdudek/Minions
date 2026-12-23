@@ -17,7 +17,7 @@ import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
-import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, plural, Refusal, UsageError, nowIso, processCache } from './util.mjs';
+import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, Refusal, UsageError, nowIso, processCache } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
