@@ -30,7 +30,7 @@ test('the owner\'s list holds one item per change; stale requirements are one li
   e.ok(['edit', '2', '--replace-c', '[see] an invoice shows the tax in every currency', '--with', String(every), '--onto', 'C1']);
   e.ok(['edit', '3', '--replace-c', '[see] a receipt prints darker', '--with', String(darker)]);
 
-  const first = e.json(['owner']);
+  const first = e.owner();
   assert.deepEqual(first.waiting.map((it) => it.name), ['C1', 'C2', 'C3'], 'one item per change, and nothing else waits on him');
   const [c1, c2, c3] = changeItems(first);
   assert.deepEqual(c2.meets, [{ change: 'C1', requirement: 2, cannot: false }]);
@@ -45,7 +45,7 @@ test('the owner\'s list holds one item per change; stale requirements are one li
 
   e.ok(['change', 'agree', 'C3', '--words', 'tak']);
   e.ok(['edit', '4', '--plain', 'The shop opens every day.', '--words', 'codziennie']);
-  const after = e.json(['owner']);
+  const after = e.owner();
   assert.deepEqual(after.waiting.map((it) => it.name), ['C1', 'C2'], 'a stale requirement and an agreed change nobody builds are no items of their own');
   assert.deepEqual(after.stale, { requirements: [5], cards: [handle], line: '1 requirement stale, agreed under an earlier text above it, and 1 card behind it waits until it is agreed again, rewritten or pruned (5)' });
   assert.deepEqual(after.unbuilt.changes, ['C3']);
@@ -58,7 +58,7 @@ test('the owner\'s list holds one item per change; stale requirements are one li
   const latch = cut(e, windows, '--words', 'w');
   const glass = cut(e, windows, '--words', 'w');
   e.ok(['edit', '4', '--plain', 'The shop opens every day of the year.', '--words', 'cały rok']);
-  const many = e.json(['owner']).stale;
+  const many = e.owner().stale;
   assert.deepEqual([many.requirements, many.cards], [[5, windows], [handle, latch, glass]]);
   assert.match(many.line, /^2 requirements stale, agreed under an earlier text above them, and 3 cards behind them wait/);
 
@@ -66,7 +66,7 @@ test('the owner\'s list holds one item per change; stale requirements are one li
   e.ok(['edit', '2', '--replace-c', '[see] an invoice shows the tax in every currency, rounded', '--with', String(rounded), '--onto', 'C2']);
   e.ok(['change', 'drop', 'C1', '--why', 'euro is not enough', '--words', 'nie']);
   e.ok(['edit', '2', '--replace-c', '[see] an invoice shows the tax in each currency', '--in', 'C2']);
-  const again = e.json(['owner']);
+  const again = e.owner();
   assert.deepEqual(again.waiting.map((it) => it.name), ['C2', 'C4'], 'two changes that cannot both hold are still one item each: no question of their own');
   const c4 = changeItems(again).find((it) => it.name === 'C4');
   assert.deepEqual(c4.meets, [{ change: 'C2', requirement: 2, cannot: true }]);

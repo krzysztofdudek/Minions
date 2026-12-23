@@ -144,7 +144,7 @@ test('a tag holds the cards of the tags under it: its progress, its closing ques
   assert.match(e.run(['gate', '--tag', 'release:2.2.0']).out, new RegExp(`^open: ${feature} ready · ${template} ready$`, 'm'));
 
   assert.match(e.ok(['later', String(paper), '--until', 'release:2.2.0', '--words', 'after the release']), /put off until/);
-  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), [String(paper)]);
+  assert.deepEqual(e.owner().later.map((x) => x.label), [String(paper)]);
 
   assert.match(e.ok(['tag', 'feature:x', '--park', '--words', 'not now']), /^tag feature:x parked: 2 cards put away$/m);
   assert.deepEqual([feature, template].map((n) => e.thing(n).column), ['parked', 'parked']);
@@ -153,11 +153,11 @@ test('a tag holds the cards of the tags under it: its progress, its closing ques
 
   e.ok(['done', String(feature), '--note', 'n']);
   e.ok(['see', String(feature), '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
-  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), [String(paper)], 'the template under the feature is not done yet');
+  assert.deepEqual(e.owner().later.map((x) => x.label), [String(paper)], 'the template under the feature is not done yet');
   assert.doesNotMatch(e.ok(['owner']), /release:2\.2\.0 waits for the owner's tick/);
   e.ok(['done', String(template), '--note', 'n']);
   e.ok(['see', String(template), '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
-  assert.deepEqual(e.json(['owner']).later, []);
+  assert.deepEqual(e.owner().later, []);
   assert.match(e.ok(['owner']), /release:2\.2\.0 waits for the owner's tick on "it ships"/);
 }));
 

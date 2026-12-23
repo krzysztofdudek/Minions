@@ -105,7 +105,7 @@ test('with deliver pr a held pull request is not offered to the owner to merge, 
   e.ok(['pr', 'B1', 'https://forge.example/pull/1'], { cwd: batch.worktree });
   e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: 'jira:A-1' })]);
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes'], { cwd: batch.worktree });
-  assert.equal(e.json(['owner']).waiting.filter((w) => w.kind === 'merge').length, 0);
+  assert.equal(e.owner().waiting.filter((w) => w.kind === 'merge').length, 0);
   assert.doesNotMatch(e.ok(['owner']), /B1 can be merged/);
   e.ok(['set', 'merge.by', 'worker', '--words', 'the worker merges']);
   const visit = e.ok(['visit', 'B1'], { cwd: batch.worktree });

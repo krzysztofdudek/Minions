@@ -38,19 +38,16 @@ function whyResult({ c, named, tests, untested }) {
 }
 
 // Everything a criterion that is not met lacks, told by itself alone: each open defect, and what its results lack. Each is a gap of its own, so words over
-// one let out nothing that comes after them.
-function whysUnproven(item) {
-  if (!item.defects) return [whyResult(item)];
-  return [...item.defects.map((d) => `defect ${d.no} is open on it`), ...(item.lacksResult ? [whyResult(item)] : [])];
-}
+// one let out nothing that comes after them. The gap names a defect by its id: its number changes when a shared board gives it one, and it is only printed.
+const lacksOf = (item) => [...(item.defects ?? []).map((d) => ({ defect: d })), ...(!item.defects || item.lacksResult ? [{ why: whyResult(item) }] : [])];
 
-export const whyUnproven = (item) => whysUnproven(item).join(', and ');
+export const whyUnproven = (item) => lacksOf(item).map((x) => x.why ?? `defect ${x.defect.no} is open on it`).join(', and ');
 
 const testsOn = (named, probes = []) => ({ check: named?.check ?? null, tests: named?.every ? 'every' : named?.tests ?? [], probes: probes.map((p) => p.id) });
 
 const proofGaps = (b, req, item) => {
   const gap = { kind: 'proof', req: req.id, text: item.c.text, ...testsOn(req.named?.[item.index], b.testsOf(req, item.index)) };
-  return whysUnproven(item).map((why) => ({ ...gap, why }));
+  return lacksOf(item).map((x) => ({ ...gap, ...(x.defect ? { defect: x.defect.id } : { why: x.why }) }));
 };
 
 function unnamedGap(b, ch, { req, part, c }) {

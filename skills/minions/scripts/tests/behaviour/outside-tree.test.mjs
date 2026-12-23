@@ -142,7 +142,7 @@ test('a message of the owner that asks for something is kept as a source of its 
     for (const yes of ['Tak', 'Kontynuuj.', 'go on', '1']) assert.match(e.ok(['source', 'words', '--file', '-'], { input: `${yes}\n` }), /is a bare yes, a pick or a go on: it is context and makes no entry; nothing is recorded/);
   });
   assert.equal(wrote, false, 'a bare yes records nothing');
-  const waits = () => e.json(['owner']).waiting.map((x) => x.name);
+  const waits = () => e.owner().waiting.map((x) => x.name);
   const waited = waits();
   const kept = e.ok(['source', 'words', '--file', '-', '--day', '2026-12-10'], { input: 'Credit notes cancel an invoice.\nNever push to main.\nNo paper invoices.\nThanks for today.\n' });
   assert.match(kept, /^words:2026-12-10\.1: the owner's message of 2026-12-10 is kept, 4 lines; each line ends as a change or a requirement .*; nothing about deciding them is asked of him$/m);
@@ -193,7 +193,7 @@ test('an entry closes by a test named on a criterion, by a requirement the owner
   assert.equal(e.json(['list', 'prunings']).prunings.length, 1, 'a second entry of the same branch joins the proposed cut');
   const o = e.json(['outside']);
   assert.deepEqual(entry(o, 'code:src/print.mjs').cut, { pruning: 'X1', proposed: true }, 'proposed, it stays open');
-  const items = e.json(['owner']).waiting.filter((x) => x.name === 'X1');
+  const items = e.owner().waiting.filter((x) => x.name === 'X1');
   assert.equal(items.length, 1, 'one item for the branch');
   assert.match(items[0].title, /2 files that no promise of the product holds/);
   const owner = e.ok(['owner']);

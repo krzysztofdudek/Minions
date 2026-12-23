@@ -3,7 +3,7 @@
 // said of them is kept whoever names them, and a criterion reads it there, so tests named elsewhere for a time are heard all the same. What a criterion holds
 // itself is which results count for it: the act that takes work off the target, or takes a card back, says there and then that only a result given after it, on
 // a commit that holds what the criterion waits for, counts again.
-import { criterionOf } from './breaks.mjs';
+import { quotedAt } from './breaks.mjs';
 import { allPassed, outcomesByName, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome, namedOutcomes, coversNames } from './outcomes.mjs';
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
@@ -277,12 +277,9 @@ function takeOnTarget(b, r) {
 
 // the criterion a card says it breaks, where it stands now
 export function breaksAt(b, card) {
-  const { ref, criterion, quote } = card.breaks ?? {};
-  const req = b.cards.get(ref);
-  if (!req || (!criterion && req.kind !== 'requirement')) return [];
-  const at = req.criteria.findIndex((c) => c.text === quote);
-  // a review's finding quotes the criterion and gives no number
-  const index = at < 0 ? (criterionOf(req, card.breaks) ?? 0) - 1 : at;
+  const req = b.cards.get(card.breaks?.ref);
+  if (!req || (!card.breaks.criterion && req.kind !== 'requirement')) return [];
+  const index = quotedAt(req, card.breaks);
   return req.criteria[index] ? [{ req, index }] : [];
 }
 

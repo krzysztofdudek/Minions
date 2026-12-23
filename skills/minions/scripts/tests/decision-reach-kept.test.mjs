@@ -25,7 +25,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.doesNotMatch(e.ok(['next']), /decided without asking|on the owner/);
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
-  assert.deepEqual(e.json(['owner']).decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
+  assert.deepEqual(e.owner().decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
   assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\]: dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
   assert.deepEqual(e.state().decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf, codeOf, handedIn } from '../board.mjs';
 
 // the command exits 1 while app.txt says nothing of a mend
 const SHOWS = `node -e "process.exit(require('fs').readFileSync('app.txt','utf8').includes('mended')?0:1)"`;
@@ -101,4 +101,26 @@ test('a defect he let out and mended leaves the rest of the gap standing', withE
 
   e.ok(['drop', card, '--why', 'not a fault', '--words', 'drop it']);
   assert.ok(!holds(e), gate(e));
+}));
+
+test('a defect that only quotes its criterion follows it to its new place and holds none once it is gone', withEnv({}, (e) => {
+  e.board('a shop', e.passing());
+  const leaf = String(e.leaf('the menu', ['[run] it turns', '[run] it opens', '[run] it closes']));
+  e.run(['run', 'fast']);
+  const line = () => e.ok(['show', leaf]).match(/^met on the target.*/m)[0];
+  const other = e.card('the other thing', '[run] it holds');
+  const wt = wtOf(e.ok(['dispatch', String(other)]));
+  commitFile(wt, 'other.txt', 'x\n', 'the other thing');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: handedIn([other]) });
+  const code = codeOf(e.ok(['review', '--debt']));
+  const finding = { title: 'the menu sticks', plain: 'Anyone sees it.', why: 'a fault', blocks: true, about: other, breaks: { requirement: leaf, quote: 'it opens' }, probe: 'node -e "process.exit(1)"' };
+  e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [finding], covered: 'all' }) });
+  const found = e.json(['list', 'cards']).cards.find((c) => c.kind === 'defect');
+  e.ok(['accept', String(found.no), '--words', 'mend it']);
+  assert.match(line(), /1 met · 2 not met · 3 met/);
+
+  e.ok(['edit', leaf, '--replace-c', '[run] it opens', '--replace-c', '[run] it closes', '--words', 'w']);
+  assert.match(line(), /1 not met · 2 met/);
+  e.ok(['edit', leaf, '--replace-c', '[run] it closes', '--words', 'w']);
+  assert.match(line(), /1 of 1/);
 }));
