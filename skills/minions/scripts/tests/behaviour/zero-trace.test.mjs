@@ -239,3 +239,19 @@ test('a requirement\'s places in code come from the commits the record names for
   ctx.root = e.dir;
   assert.deepEqual(placesOf(ctx, ctx.board().cards.get(e.state().record.find((x) => x.do === 'card.add' && x.no === invoices).id)), { files: ['src/tax.mjs'], cards: [tax] });
 }));
+
+test('a landing leaves every commit a remote already holds as it is', withEnv({}, (e) => {
+  setup(e);
+  const greet = e.card('greet the visitor', '[run] it greets', ['--area', 'a', '--words', 'w']);
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'init', '-q', '--bare', origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  const held = commitFile(e.dir, 'hello.txt', 'hello\n', `${greet}: greet the visitor`);
+  git(e.dir, 'push', '-q', 'origin', 'main');
+  const wt = wtOf(e.ok(['dispatch', String(greet)]));
+  commitFile(wt, 'bye.txt', 'bye\n', 'Say goodbye');
+  assert.match(report(e, wt, { cards: { [greet]: 'done' }, landing_message: 'Say goodbye' }), /^B1 landed at/m);
+  assert.equal(git(e.dir, 'rev-parse', 'origin/main'), held);
+  assert.equal(git(e.dir, 'rev-parse', 'main^1'), held);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%s', held), `${greet}: greet the visitor`);
+}));
