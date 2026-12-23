@@ -130,3 +130,13 @@ test('a command that makes a board of its own writes into that board and not int
   assert.equal(cards(), before + 1);
   assert.ok(e.json(['list', 'cards', '--root', made]).cards.some((c) => c.title === 'seen'));
 }));
+
+test('a defect edited to name another criterion says it breaks that one and no longer the first', withEnv({}, (e) => {
+  e.board('a shop');
+  const leaf = e.leaf('the menu', ['[see] it opens', '[see] it closes']);
+  const card = e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the menu stays shut', '--words', 'mend it']).match(/^(\d+) /m)[1];
+  e.ok(['edit', card, '--under', `${leaf}.2`]);
+  const shown = e.ok(['show', card]);
+  assert.match(shown, new RegExp(`^breaks criterion 2 of requirement ${leaf}: "it closes"`, 'm'));
+  assert.doesNotMatch(shown, /breaks criterion 1\b/);
+}));

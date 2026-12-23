@@ -7,7 +7,7 @@ import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
-import { pidAlive, cut, plural, personAt } from './util.mjs';
+import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
@@ -22,6 +22,16 @@ import { leadThread, untaken } from './watch.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
+
+export function debtReviewCall(b, repo, area = null) {
+  return `review --debt${area ? ` --area ${quote(area)}` : ''}${b.otherRepo(repo) ? ` --repo ${quote(repo)}` : ''}`;
+}
+
+// the call that brings a reviewer to a review again: every place that suggests one reads it here
+export function reviewCall(b, r) {
+  if (r.kind !== 'batch') return debtReviewCall(b, r.repo, r.area);
+  return `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}`;
+}
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -401,7 +411,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo));
     const other = b.otherRepo(repo);
-    const cmd = ctx.cmd(`review --debt${other ? ` --repo ${other}` : ''}`);
+    const cmd = ctx.cmd(debtReviewCall(b, repo));
     if (open) continue;
     const overdueLooks = b.looksOverdue(d);
     if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && debtStill(b, repo)))) {

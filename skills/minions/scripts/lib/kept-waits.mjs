@@ -1,0 +1,87 @@
+import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
+import { openItems } from './owed.mjs';
+import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
+
+// What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
+// that asked. The act that begins the waiting writes it, so a lead who takes the board over later does not become the one who asked. An answer adds what the person was
+// shown, with its print, because the thing itself may read otherwise a moment later.
+
+// each thing that waits, put off or not, by the id of what the block lies on: a pull request lies on the first card of its batch
+function waiting(b) {
+  const items = new Map();
+  const add = (kind, it) => {
+    const id = bearerOf(b, it);
+    if (id && !items.has(id)) items.set(id, { kind, since: sinceOf(b, it) });
+  };
+  for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) add('merge', { kind: 'merge', ref: x.id, since: b.lastLook(x).at });
+  for (const { card } of shownLooks(b)) add('look', { kind: 'look', ref: card.id, since: card.landed.at });
+  for (const c of ownerIdeas(b)) add(c.kind === 'requirement' ? 'requirement' : 'idea', { kind: 'idea', ref: c.id, since: c.at });
+  for (const off of [false, true]) {
+    for (const { card } of ownTasks(b, off)) add('task', { kind: 'task', ref: card.id, since: card.at });
+    for (const ch of ownerChanges(b, off)) add('change', { kind: 'change', ref: ch.id, since: ch.at });
+  }
+  for (const p of b.pendingPrunings()) add('pruning', { kind: 'change', ref: p.id, since: p.at });
+  for (const d of openItems(b).filter((x) => !x.agreed)) add('text', { kind: 'text', ref: d.id, since: d.at });
+  for (const q of b.questions.values()) add('question', questionItem(q));
+  return items;
+}
+
+// what comes back unchanged is a new request, so it says anew since when it waits and who asked
+function keepWaits(b, asks) {
+  const items = waiting(b);
+  for (const id of [...b.waits.keys()]) if (!items.has(id)) b.waits.delete(id);
+  for (const [id, { kind, since }] of items) {
+    const had = b.waits.get(id);
+    if (had?.kind !== kind || had.since !== since) b.waits.set(id, { kind, since, asks });
+  }
+}
+
+// an act that gives a question its answer, by the questions it may give one to
+const ANSWERS = {
+  answer: (b, e) => {
+    const q = b.questions.get(e.question);
+    const lead = q?.lead ? b.leads.get(q.lead) : null;
+    return [q, lead?.situation === 'stuck' ? b.questions.get(lead.ref) : null];
+  },
+  fine: (b, e) => b.flagDoubts(e.ref).map((d) => d.question),
+};
+
+function keepShown(b, e) {
+  for (const q of ANSWERS[e.do](b, e).filter((x) => x && !x.answer && b.waits.has(x.id))) {
+    const { shown, print } = waitOf(b, b.loop, questionItem(q), null);
+    Object.assign(b.waits.get(q.id), { shown, print });
+  }
+}
+
+// what a review doubted stays settled by the answer of a question that has gone: this machine keeps the answer with the doubt
+function keepOutcomes(b) {
+  for (const x of b.entries.values()) {
+    const q = x.outcome?.question && !x.outcome.gone ? b.questions.get(x.outcome.question) : null;
+    if (q?.answer && !q.answer.points) x.outcome = { ...x.outcome, gone: { kind_: q.kind_, no: q.no, text: q.text, answer: { text: q.answer.text, by: q.answer.by, words: q.answer.words, n: q.answer.n, at: q.answer.at, rewritten: q.answer.rewritten } } };
+  }
+}
+
+// a rule that an answer made says who gave it and to which wording
+function keepSaid(b) {
+  for (const d of b.decisions.values()) {
+    const a = d.answers && !d.said ? b.questions.get(d.answers)?.answer : null;
+    if (a) d.said = { person: a.said?.person ?? null, print: b.waits.get(d.answers)?.print ?? null };
+  }
+}
+
+// the board taken further by these acts, with what waits on it as it stands after them; asks: the title of the thread that leads the board at this moment, or null
+export function goOnWaiting(b, events, asks) {
+  let from = 0;
+  for (const [i, e] of events.entries()) {
+    if (!ANSWERS[e.do]) continue;
+    b.more(events.slice(from, i));
+    keepWaits(b, asks);
+    keepShown(b, e);
+    from = i;
+  }
+  b.more(events.slice(from));
+  keepWaits(b, asks);
+  keepSaid(b);
+  keepOutcomes(b);
+  return b.reused();
+}

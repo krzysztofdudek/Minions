@@ -11,11 +11,19 @@
 //
 // A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
 // thing without it, the second writes it into a file of this machine.
+import { BESIDE, BESIDE_A_CARD, LATER, LATER_MERGE, LATER_OF_NOTHING, WAITS } from './beside.mjs';
 import { GREEN_RUN, LAST_RUN, STANDING } from './criteria.mjs';
+import { NAMES } from './labels.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
+import { QUESTIONS } from './questions.mjs';
 import { GATES, GATES_BROKEN_BY, GREEN_RUNS, LAST_RUNS, NAMED_RESULTS, OTHER_RESULTS } from './results.mjs';
-import { FIELD, LIST, NUMBERED, byRepository, named, numbered, ownFields } from './shapes.mjs';
+import { RULES } from './rules.mjs';
+import { SETTINGS } from './settings.mjs';
+import { FIELD, LIST, byRepository, field, named, numbered, ownFields } from './shapes.mjs';
+import { TAGS } from './tags.mjs';
+import { OWED, TEXTS } from './texts.mjs';
+import { COUNTER, START } from './whole.mjs';
 
 const SHARED = 'shared';
 const OWN = 'own';
@@ -29,40 +37,43 @@ const OF_A_KNOWN_RED = ['run'];
 export const KINDS = Object.freeze([
   kind('runs', 'log', THINGS.runs, OWN),
   kind('reviews', 'work', THINGS.reviews, OWN),
-  kind('cards', 'cards', numbered({ standing: STANDING }), SHARED),
+  kind('cards', 'cards', numbered({ standing: STANDING }, [], BESIDE_A_CARD), SHARED),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
   kind('batches', 'work', THINGS.batches, OWN),
   kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN }, OF_A_PROBE), SHARED),
   kind('probes', 'work/probes.json', ownFields(OF_A_PROBE), OWN),
-  kind('decisions', 'rules', NUMBERED, SHARED),
-  kind('questions', 'questions', NUMBERED, SHARED),
-  kind('duties', 'duties', NUMBERED, SHARED),
-  kind('changes', 'changes', NUMBERED, SHARED),
-  kind('prunings', 'prunings', NUMBERED, SHARED),
+  kind('decisions', 'rules', RULES, SHARED),
+  kind('questions', 'questions', QUESTIONS, SHARED),
+  kind('duties', 'duties', OWED, SHARED),
+  kind('duties', 'cards', TEXTS, SHARED),
+  kind('changes', 'changes', numbered({ rules: NAMES }, [], BESIDE), SHARED),
+  kind('prunings', 'prunings', numbered({}, [], BESIDE), SHARED),
+  kind('waits', 'cards', WAITS('cards'), SHARED),
+  kind('waits', 'changes', WAITS('changes'), SHARED),
+  kind('waits', 'prunings', WAITS('prunings'), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
   kind('leads', 'work', THINGS.leads, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
   kind('sifts', 'log/sifts', LIST, OWN),
 
-  kind('n', 'board.json', FIELD, SHARED),
-  kind('at', 'board.json', FIELD, SHARED),
-  kind('init', 'board.json', FIELD, SHARED),
+  kind('init', 'board.json', START, SHARED),
   kind('goal', 'board.json', FIELD, SHARED),
+  kind('n', 'board.json', field('acts'), SHARED),
+  kind('at', 'board.json', FIELD, SHARED),
   kind('closed', 'board.json', FIELD, SHARED),
   kind('paused', 'board.json', FIELD, SHARED),
-  kind('trace', 'board.json', FIELD, SHARED),
   kind('doorStart', 'board.json', FIELD, SHARED),
-  kind('cfgRaw', 'settings.json', FIELD, SHARED),
-  kind('cfgHistory', 'settings.json', FIELD, SHARED),
+  kind('nos.card', 'board.json', COUNTER('cards', 'card'), SHARED),
+  kind('nos.probe', 'board.json', COUNTER('probes', 'probe'), SHARED),
+  kind('nos.decision', 'board.json', COUNTER('decisions', 'rule'), SHARED),
+  kind('nos.question', 'board.json', COUNTER('questions', 'question'), SHARED),
+  kind('nos.duty', 'board.json', COUNTER('duties', 'text'), SHARED),
+  kind('nos.pruning', 'board.json', COUNTER('prunings', 'pruning'), SHARED),
+  kind('nos.change', 'board.json', COUNTER('changes', 'change'), SHARED),
+  kind('cfgRaw', 'settings.json', SETTINGS(false), SHARED),
+  kind('cfgRaw', 'settings.json', SETTINGS(true), OWN),
   kind('engine', 'work/engine.json', FIELD, OWN),
 
-  kind('nos.card', 'numbers.json', FIELD, SHARED),
-  kind('nos.probe', 'numbers.json', FIELD, SHARED),
-  kind('nos.decision', 'numbers.json', FIELD, SHARED),
-  kind('nos.question', 'numbers.json', FIELD, SHARED),
-  kind('nos.duty', 'numbers.json', FIELD, SHARED),
-  kind('nos.pruning', 'numbers.json', FIELD, SHARED),
-  kind('nos.change', 'numbers.json', FIELD, SHARED),
   kind('dups', 'numbers.json', FIELD, SHARED),
   kind('numbers', 'numbers.json', FIELD, SHARED),
   kind('nos.batch', 'work/numbers.json', GIVEN('batches'), OWN),
@@ -78,13 +89,16 @@ export const KINDS = Object.freeze([
   kind('actsBy', 'work/counts.json', FIELD, OWN),
   kind('dutyAt', 'duties.json', FIELD, SHARED),
 
-  kind('laters', 'waits.json', FIELD, SHARED),
-  kind('owedLines', 'waits.json', FIELD, SHARED),
+  kind('laters', 'later.json', LATER_OF_NOTHING, SHARED),
+  kind('laters', 'cards', LATER('cards'), SHARED),
+  kind('laters', 'cards', LATER_MERGE, SHARED),
+  kind('laters', 'changes', LATER('changes'), SHARED),
+  kind('laters', 'prunings', LATER('prunings'), SHARED),
+  kind('owedLines', 'owed.json', FIELD, SHARED),
   kind('refStates', 'refs.json', FIELD, SHARED),
   kind('repointed', 'refs.json', FIELD, SHARED),
   kind('sources', 'sources', named((ref) => [ref], ([ref]) => ref), SHARED),
-  kind('series', 'tags.json', FIELD, SHARED),
-  kind('loopedParents', 'tags.json', FIELD, SHARED),
+  kind('series', 'tags', TAGS, SHARED),
   kind('travelling', 'changes.json', FIELD, SHARED),
   kind('bringing', 'changes.json', FIELD, SHARED),
   kind('outsideOpen', 'outside.json', FIELD, SHARED),
@@ -146,6 +160,9 @@ export const NOT_WRITTEN = Object.freeze({
   byId: 'the past entries by their name',
   past: 'what answers for the past entries',
   config: 'worked out again from the settings',
+  cfgHistory: 'the past settings, which only tell apart what an older version wrote',
+  trace: 'that a board once switched its tree on, which nobody asks for any more',
+  loopedParents: 'which of the past entries gave a tag no parent',
   siftIdx: 'worked out again from the sifts',
   runIdx: 'worked out again from the runs',
   endedRuns: 'worked out again from the runs',

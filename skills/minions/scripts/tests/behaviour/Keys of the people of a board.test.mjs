@@ -33,7 +33,7 @@ function counted(page, person = 'Alice') {
 
 test('a first key counts on a computer once its twenty digits were compared there, and wrong digits change nothing', withEnv({}, (e) => {
   const page = local(e);
-  assert.deepEqual(page.list(), { exit: 0, form: 1, commit: null, people: [] });
+  assert.deepEqual(page.list(), { exit: 0, form: 1, commit: null, people: [], fetched: true, why: null, fetched_at: null });
   const key = passkey();
   const entry = entryOf(key);
   const added = page.add('Alice', entry);

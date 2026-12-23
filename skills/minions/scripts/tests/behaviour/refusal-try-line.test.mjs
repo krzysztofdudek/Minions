@@ -22,3 +22,17 @@ test('a refused option gives its cause first and the corrected command on one tr
     ]);
   }), false);
 }));
+
+test('a refused option keeps the value it was given under a placeholder, and a flag after it is never taken as its value', withEnv({}, (e) => {
+  e.board('goal');
+  const tried = (args) => {
+    const refused = e.run(args);
+    assert.equal(refused.code, 2, refused.all);
+    return refused.err.split('\n')[1];
+  };
+  assert.equal(e.wrote(() => {
+    assert.equal(tried(['add', 'page', '--criterias', '[see] it reads well', '--words', 'make the page']), 'try: minions add page --<option> "[see] it reads well" --words "make the page"');
+    assert.equal(tried(['add', 'page', '--criterias=[see] it reads well', '--words', 'make the page']), 'try: minions add page "--<option>=[see] it reads well" --words "make the page"');
+    assert.equal(tried(['add', 'page', '--loudly', '--c', '[see] it reads well', '--words', 'make the page']), 'try: minions add page --c "[see] it reads well" --words "make the page"');
+  }), false);
+}));

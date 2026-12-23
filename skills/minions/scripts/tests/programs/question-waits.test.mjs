@@ -110,7 +110,7 @@ test('a batch of two cards where one waits on an answer keeps the other card\'s 
   assert.equal(batches(e).length, 1);
 }));
 
-test('a defect its worker could not reproduce still leaves its batch for Ready, to wait for a probe', withEnv({}, (e) => {
+test('a defect its worker could not reproduce still leaves its batch for Ready with no question', withEnv({}, (e) => {
   board(e);
   const spec = e.leaf('the menu jumps', '[see] the menu stays');
   const jump = Number(e.ok(['add', '--kind', 'defect', '--under', `${spec}.1`, '--probe', `node -e "process.exit(require('fs').existsSync('fixed.txt')?0:1)"`, '--area', 'ui', '--words', 'w']).match(/^(\d+) /m)[1]);
@@ -118,22 +118,23 @@ test('a defect its worker could not reproduce still leaves its batch for Ready, 
   const wt = wtOf(e.ok(['dispatch', `${jump}`, `${footer}`]));
   commitFile(wt, 'footer.txt', 'footer\n', `${footer}: footer`);
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [jump]: { state: 'stuck', note: 'the steps of the card show no fault', reproduced: false }, [footer]: 'done' } }) });
-  assert.match(out, new RegExp(`card ${jump} back in Ready, held by a question to the lead`));
+  assert.match(out, new RegExp(`card ${jump} back in Ready, not reproduced, and nothing is asked`));
   assert.doesNotMatch(out, /waits for the answer/);
+  assert.doesNotMatch(e.ok(['list', 'questions']), /^Q\d+ /m);
   assert.notEqual(e.thing(jump).column, 'doing');
 }));
 
-test('a defect its worker could not reproduce, alone in a batch with committed work, keeps the batch waiting with that work', withEnv({}, (e) => {
+test('a defect its worker could not reproduce, alone in a batch with committed work, lands that work and waits in Ready with no question', withEnv({}, (e) => {
   board(e);
   const spec = e.leaf('the menu jumps', '[see] the menu stays');
   const jump = Number(e.ok(['add', '--kind', 'defect', '--under', `${spec}.1`, '--probe', `node -e "process.exit(require('fs').existsSync('fixed.txt')?0:1)"`, '--area', 'ui', '--words', 'w']).match(/^(\d+) /m)[1]);
   const wt = wtOf(e.ok(['dispatch', `${jump}`]));
   commitFile(wt, 'work.txt', 'the fix\n', `${jump}: the fix`);
-  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [jump]: { state: 'stuck', note: 'land this batch with card 1 still open?', reproduced: false } } }) });
-  assert.match(out, new RegExp(`card ${jump} waits in B1 on a question to the lead`));
-  assert.match(out, /B1 waits for the answer/);
-  assert.doesNotMatch(e.ok(['show', 'B1']), /^B1 cancelled/m);
-  assert.equal(e.thing(jump).column, 'doing');
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [jump]: { state: 'stuck', note: 'the steps show no fault', reproduced: false } } }) });
+  assert.match(out, /B1 landed at /);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'work.txt'), 'utf8'), 'the fix\n');
+  assert.notEqual(e.thing(jump).column, 'doing');
+  assert.doesNotMatch(e.ok(['list', 'questions']), /^Q\d+ /m);
 }));
 
 test("after the lead answers about a defect its worker could not reproduce, the next report that still cannot reproduce it lands the batch's work and sends the card to Ready, where the next batch works it by its criteria, with no new question", withEnv({}, (e) => {
@@ -143,7 +144,8 @@ test("after the lead answers about a defect its worker could not reproduce, the 
   const wt = wtOf(e.ok(['dispatch', `${jump}`]));
   commitFile(wt, 'work.txt', 'the fix\n', `${jump}: the fix`);
   const stuck = (note) => JSON.stringify({ cards: { [jump]: { state: 'stuck', note, reproduced: false } } });
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('land this batch with card 1 still open?') });
+  const asks = (note) => JSON.stringify({ cards: { [jump]: { state: 'stuck', note } } });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: asks('land this batch with card 1 still open?') });
   e.ok(['answer', 'Q1', 'Land this batch now, with card 1 still open']);
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landing as the lead ruled; the fault is still not reproduced') });
   assert.match(out, new RegExp(`^card ${jump} back in Ready, still unreproduced after the answer to Q1: the next batch works it by its criteria, and B1's committed work goes on without it$`, 'm'));
@@ -184,7 +186,8 @@ test('a card ruled to land with its batch is given to no new batch while that ba
   const wt = wtOf(e.ok(['dispatch', `${jump}`]));
   commitFile(wt, 'work.txt', 'the fix\n', `${jump}: the fix`);
   const stuck = (note) => JSON.stringify({ cards: { [jump]: { state: 'stuck', note, reproduced: false } } });
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('land this batch with card 1 back in Ready?') });
+  const asks = (note) => JSON.stringify({ cards: { [jump]: { state: 'stuck', note } } });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: asks('land this batch with card 1 back in Ready?') });
   e.ok(['answer', 'Q1', 'Land this batch now, with card 1 back in Ready']);
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landed as the lead ruled; the fault is still not reproduced') }), /landing check fast RED/);
   assert.equal(e.json(['show', 'B1']).state, 'back');
@@ -204,7 +207,8 @@ test('a card ruled to land whose batch then ends on a red landing check: once th
   const wt = wtOf(e.ok(['dispatch', `${jump}`]));
   commitFile(wt, 'work.txt', 'the fix\n', `${jump}: the fix`);
   const stuck = (note) => JSON.stringify({ cards: { [jump]: { state: 'stuck', note, reproduced: false } } });
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('land this batch with card 1 back in Ready?') });
+  const asks = (note) => JSON.stringify({ cards: { [jump]: { state: 'stuck', note } } });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: asks('land this batch with card 1 back in Ready?') });
   e.ok(['answer', 'Q1', 'Land this batch now, with card 1 back in Ready']);
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landed as the lead ruled; the fault is still not reproduced') }), /landing check fast RED/);
   assert.equal(e.json(['show', 'B1']).state, 'back');

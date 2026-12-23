@@ -127,8 +127,8 @@ test('an id in a sentence or the name of an agent in a field that is not listed 
   const { at } = acts[0];
   const after = (title) => firstUnwritten([...structuredClone(acts), { id: 'm.90', n: 90, at, by: 'lead', do: 'tag', tag: 'spring', title, criteria: [] }]);
   assert.equal(after('r2 said so'), null);
-  assert.equal(after('mended in m.5 at last'), 'after act 90, tag: tags.json holds m.5, the id of something only one machine has');
-  assert.equal(after('w1'), 'after act 90, tag: tags.json holds w1, the name of an agent of one machine, in a field that names.mjs does not list');
+  assert.equal(after('mended in m.5 at last'), 'after act 90, tag: tags/spring.json holds m.5, the id of something only one machine has');
+  assert.equal(after('w1'), 'after act 90, tag: tags/spring.json holds w1, the name of an agent of one machine, in a field that names.mjs does not list');
   const board = boardOf(acts);
   board.cards.get('m.4').why = 'mended in m.5 at last';
   assert.equal(onAnotherMachine(writeBoard(board)).cards.get('m.4').why, 'mended in m.5 at last');

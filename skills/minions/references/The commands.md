@@ -607,7 +607,7 @@ Anyone looks at the list. Adding a key, comparing its digits and ending it are f
 
 `minions people` · `minions people add --file <file>` · `minions people digits "<person>" "<the 20 digits>"` · `minions people end <key> --signed <file> | --words "…"`
 
-- Without more: each person with their keys, whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the check. It shows the list as this computer last fetched it.
+- Without more: it first brings the newest list, waiting 5 s at most and asking nobody for a password (with `--json`, `fetched_at` says when it was last brought), then shows each person with their keys, whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the check. When the list cannot be brought it shows the last one this computer knows and says so in a line (`fetched` false and `why` with `--json`). Where the history of the list is not all there, as in a clone cut short or after a move to another repository or folder, a key vouched for by one that has ended reads `unknown-key`, and `people` names the way out.
 - `--file <file>`, with `add`: the file holds `{ "person", "entry" }`, the entry as the page made it. One that carries `vouched` counts at once when a key of that person that counts here signed it. Any other is a first key and waits for its digits on each computer. A new address is the same entry added again.
 - `digits "<person>" "<the 20 digits>"`: the digits the person reads from their own page, never ones you worked out or took from the list. The key they fit counts on this computer from then on. `digits-differ`: nothing changes.
 - `--signed <file>`, with `end`: the end the person signed with a key that counts. The last key that counts does not end so (`last-key`).
@@ -1024,7 +1024,7 @@ The visit agent. Prints the brief of a short visit that looks after a batch's pu
 
 #### `review`
 
-Console. With the engine on, the engine opens reviews, debt reviews included, and raises their reviewers; the tool does not refuse a review opened by hand then, and the engine still raises its reviewer. Opens a review and prints the reviewer's prompt with its one-time code. The reviewer's name must differ from the worker's, and a worker does not open a review of its own work.
+Console. With the engine on, the engine opens reviews, debt reviews included, and raises their reviewers; the tool does not refuse a review opened by hand then. A debt review opened by hand with no code printed, because the engine starts its reviewer, gets one from the engine; one whose opener was given a code is that opener's, and the engine starts nobody on it and keeps the code, also when it was opened while the engine was off. Opens a review and prints the reviewer's prompt with its one-time code. The reviewer's name must differ from the worker's, and a worker does not open a review of its own work.
 
 ```
 minions review <B> [--reviewer <name>] [--model "<text>"]

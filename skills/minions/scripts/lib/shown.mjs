@@ -183,7 +183,7 @@ function shownOf(b, it) {
 }
 
 // when the thing began to wait: what comes back is a new request, so an answer to the old one does not fit it
-function sinceOf(b, it) {
+export function sinceOf(b, it) {
   const later = (...at) => at.filter(Boolean).reduce((x, y) => (y > x ? y : x));
   if (it.kind === 'merge') {
     const x = b.batches.get(it.ref);
@@ -208,6 +208,12 @@ function heldBy(b, it) {
   if (it.kind === 'task') return [...b.cards.values()].filter((x) => x.after.includes(it.ref)).sort(compareNos);
   return [];
 }
+
+// the title of the lead's thread that asked, kept with what waits; a board that keeps none tells who leads it now
+export const asksOf = (b, id, lead) => (b.waits.has(id) ? b.waits.get(id).asks : lead);
+
+// what the block of a thing that waits lies on: a pull request has none of its own, so it lies on the card with the lowest number in its batch
+export const bearerOf = (b, it) => (it.kind === 'merge' ? b.cardsOf(b.batches.get(it.ref).active).toSorted(compareNos)[0]?.id : it.ref);
 
 export const questionItem = (q) => ({ kind: 'question', item: `Q${q.no}`, ref: q.id, since: q.at });
 

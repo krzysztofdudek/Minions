@@ -11,7 +11,7 @@ import { heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, 
 import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
-import { waitOf } from './shown.mjs';
+import { asksOf, bearerOf, waitOf } from './shown.mjs';
 import { leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
@@ -203,7 +203,7 @@ function columnCounts(b) {
 // off: the ones he put off, in place of the ones on his list
 const onList = (b, key, off) => (off ? !!b.laterOf(key)?.put : !b.laterOf(key));
 
-function ownTasks(b, off = false) {
+export function ownTasks(b, off = false) {
   return b.cardsIn('owner').filter((c) => onList(b, `task:${c.id}`, off)).map((c) => ({
     card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort(compareNos),
   }));
@@ -1056,7 +1056,7 @@ export function cmdShow(ctx) {
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.unclear) out.push(unclearMark(ent.unclear));
-      if (ent.rewrites) out.push(`rewrites Q${b.questions.get(ent.rewrites)?.no}`);
+      if (ent.rewrites) out.push(`rewrites ${b.label(ent.rewrites)}`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
       if (ent.waits) partsLines(ctx, ent).forEach((l) => out.push(l));
       else {
@@ -1367,7 +1367,7 @@ function broughtByChange(b) {
   return out;
 }
 
-function ownerIdeas(b) {
+export function ownerIdeas(b) {
   const brought = broughtByChange(b);
   return b.cardsIn('ideas').filter((c) => {
     if (!c.plain || brought.has(c.id) || b.namesAgreed(c)) return false;
@@ -1439,7 +1439,7 @@ const SAYS = 'he answers an agent with: ';
 
 // a change above waits on him: only his words apply it
 // one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account, or whose account still leaves a candidate unanswered, waits on whoever drafted it
-function ownerChanges(b, off) {
+export function ownerChanges(b, off) {
   const brings = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch?.what === 'new' && !ch.dropped && !ch.inForce && !changeAgreed(b, ch));
   return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !b.overtaken(ch) && onList(b, `change:${ch.id}`, off) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
 }
@@ -1455,7 +1455,7 @@ function changeItemParts(b, ch) {
 }
 
 // the owner looks at what was shown himself, so a look that a review gave the card still waits for him
-function shownLooks(b) {
+export function shownLooks(b) {
   return [...b.cards.values()].filter((c) => c.landed?.result === 'show' && b.column(c) === 'done' && !b.ownerLooked(c)).flatMap((c) => {
     const x = b.batches.get(c.landed.batch);
     return x?.landed && !x.kept && !x.sweep ? [{ card: c, batch: x }] : [];
@@ -1611,11 +1611,12 @@ const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' 
 function ownerJson(ctx) {
   const b = ctx.board();
   const key = b.loop;
-  const asks = leadOf(ctx.root)?.title ?? null;
+  const lead = leadOf(ctx.root)?.title ?? null;
+  const asks = (it) => asksOf(b, bearerOf(b, it), lead);
   const put = (it) => b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
   return {
     form: 1, at: b.mode === 'shared' ? lastSeen(ctx) : nowIso(), board: { key, name: path.basename(ctx.root) },
-    waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks)), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks, put(it)))],
+    waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks(it))), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks(it), put(it)))],
   };
 }
 
