@@ -485,8 +485,8 @@ function wroteInFolder(ctx, batch, cards) {
 function refuseProductChange(ctx, batch, data) {
   const given = PRODUCT_KEYS.filter((k) => data[k] != null && Object.keys(data[k]).length);
   if (!given.length) return;
-  throw new Refusal(`B${batch.no} works a matter, and a matter changes no product: its report brings a change of the product (${given.map((k) => `"${k}"`).join(', ')}), which is not taken. A change that is needed is a proposal to the tree, which waits for the owner: put it under "found" or file it, and take ${given.length > 1 ? 'those keys' : 'that key'} out of the report; nothing is recorded`,
-    `do: ${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --plain "…" --c "[run] …"')}`);
+  throw new Refusal(`B${batch.no} works a matter, and a matter changes no product: its report brings a change of the product (${given.map((k) => `"${k}"`).join(', ')}), which is not taken. A change that is needed is a proposal to the tree, which waits for the owner: put it under "found", and take ${given.length > 1 ? 'those keys' : 'that key'} out of the report; nothing is recorded`,
+    `do: put under "found" of the report {"title": "<what the product will promise>", "plain": "…", "criteria": ["[run] …"]}, take ${given.map((k) => `"${k}"`).join(', ')} out, then ${ctx.retry()}`);
 }
 
 // "commits" of a report: for a card of the board, the commits that serve it
@@ -1014,7 +1014,7 @@ function reportBatch(ctx, batch, data) {
     }));
     const res = fileCards(ctx, inputs, { silent: true });
     lines.push(`filed ${res.map((r) => cardLine(ctx, r.card)).join(' · ')}`);
-    for (const r of res) if (isProposal(r.card)) lines.push(...proposalLines(ctx.board(), r.card));
+    for (const r of res) if (isProposal(r.card)) lines.push(...proposalLines(ctx.board(), r.card, { hang: ctx.cmd(`edit ${r.card.no} --from <requirement>`) }));
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
     sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: filed[i] })));
     if (repeated.length) {
