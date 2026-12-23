@@ -54,18 +54,18 @@ test('an own task handed back to the agents on a board that names no product is 
 }));
 
 test('init at the top of a repository names that repository as the product, and init in a plain folder or below the top names none', withEnv({}, (e) => {
-  assert.match(e.board('a shop'), /^product repo: the repository this board lies in, /m);
+  assert.match(e.board('a shop'), /^this board changes the product repo, the repository it lies in, /m);
   assert.match(e.ok(['config']), /^product = repo$/m);
   assert.match(e.ok(['repo']), /^repo at /m);
   const plain = path.join(e.base, 'notes');
   const below = path.join(makeRepo(path.join(e.base, 'my shop')), 'Topics');
   for (const cwd of [plain, below]) {
     fs.mkdirSync(cwd);
-    assert.doesNotMatch(e.board('g', [], { cwd }), /^product /m);
+    assert.doesNotMatch(e.board('g', [], { cwd }), /^this board changes the product /m);
     assert.match(e.ok(['config'], { cwd }), /^product = \(none\)$/m);
   }
   const top = { cwd: path.dirname(below) };
-  assert.match(e.board('g', [], top), /^product my-shop: /m);
+  assert.match(e.board('g', [], top), /^this board changes the product my-shop, /m);
 }));
 
 const gitState = (dir) => [git(dir, 'for-each-ref', '--format=%(refname)', 'refs/heads'), git(dir, 'worktree', 'list', '--porcelain'), git(dir, 'rev-parse', 'HEAD')];
