@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { withEnv, script, PROCESSES, until } from './helpers.mjs';
-import { writeJson } from '../lib/util.mjs';
-import { clockMs, testClock } from '../lib/clock.mjs';
+import { withEnv, script, PROCESSES, until } from '../board.mjs';
+import { writeJson } from '../../lib/util.mjs';
+import { clockMs } from '../../lib/clock.mjs';
 
-const TOOL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TOOL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const READS = [/\bDate\.now\s*\(/, /\bnew Date\s*\(\s*\)/, /(?<![\w.])Date\s*\(\s*\)/, /\bperformance\.now\s*\(/, /\bprocess\.hrtime\b/];
 
 test('clock: the tool reads the time only through its clock', () => {
@@ -18,16 +18,17 @@ test('clock: the tool reads the time only through its clock', () => {
 });
 
 test('clock: a test moves the time of the commands it runs in its own process, and no environment variable reaches it', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'left alone', '--c', 'works', '--area', 's', '--words', 'w']);
-  e.ok(['dispatch', '1', '--by', 'w1']);
-  assert.doesNotMatch(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand/);
+  e.board('the goal');
+  const left = e.card('left alone', '[see] works', ['--area', 's', '--words', 'w']);
+  e.ok(['dispatch', String(left), '--by', 'w1']);
+  const stale = new RegExp(`B1 \\(cards ${left}\\) gets no worker until you decide: it was handed out by hand`);
+  assert.doesNotMatch(e.ok(['next']), stale);
   const before = clockMs();
-  testClock.shift(31 * 60 * 1000);
+  e.clock.shift(31 * 60 * 1000);
   assert.ok(clockMs() - before >= 31 * 60 * 1000);
-  assert.match(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand/);
-  testClock.reset();
-  assert.doesNotMatch(e.ok(['next'], { env: { TZ: 'UTC', MINIONS_NOW: '2030-01-01T00:00:00Z', MINIONS_CLOCK: '+1d' } }), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand/);
+  assert.match(e.ok(['next']), stale);
+  e.clock.shift(-31 * 60 * 1000);
+  assert.doesNotMatch(e.ok(['next'], { env: { TZ: 'UTC', MINIONS_NOW: '2030-01-01T00:00:00Z', MINIONS_CLOCK: '+1d' } }), stale);
 }));
 
 test('clock: a JSON file another process reads while it is written again and again is always whole, and no part file is left', withEnv({ git: false }, async (e) => {
@@ -179,5 +180,5 @@ test('clock: every test that moves the clock and runs commands is skipped under 
     fs.writeFileSync(path.join(e.base, file), text);
   }
   assert.deepEqual(movesTheClockUnskipped(e.base), ['behaviour/a.test.mjs: takes testClock from lib/clock.mjs', "e.test.mjs: test('not skipped', () => {", 'programs/b.test.mjs: takes testClock from lib/clock.mjs']);
-  assert.deepEqual(movesTheClockUnskipped(path.dirname(fileURLToPath(import.meta.url))), []);
+  assert.deepEqual(movesTheClockUnskipped(path.join(path.dirname(fileURLToPath(import.meta.url)), '..')), []);
 }));
