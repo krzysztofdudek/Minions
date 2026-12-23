@@ -25,7 +25,7 @@ function canonicalOf(value) {
 const ASKED = {
   answer: ({ text, signed }, people, crypto) => checkAnswer({ text, signed, people }, crypto),
   key: ({ person, entry }, people, crypto) => checkKey({ person, entry, people }, crypto),
-  digits: ({ person, entry }, people, crypto) => digitsOf({ person, entry }, crypto),
+  digits: ({ person, entry }, people, crypto) => digitsOf({ person, entry, people }, crypto),
   canonical: ({ value }) => canonicalOf(value),
 };
 
@@ -40,10 +40,12 @@ const { people } = agreed.people;
 const ask = ({ text, signed }, among = people) => checkAnswer({ text, signed, people: among }, nodeCrypto);
 
 test('every agreed example of a signed answer, of a key another key vouches for and of the digits of a first key gets the word it expects', () => {
-  assert.equal(agreed.examples.length, 190);
+  assert.equal(agreed.examples.length, 201);
   for (const [side, crypto] of Object.entries({ real: nodeCrypto, simulated: memoryCrypto })) {
     for (const example of agreed.examples) {
-      const got = ASKED[example.what](example, (example.people ?? agreed.people).people, crypto);
+      // digits with no list of their own are asked over an empty one, as Front Desk asks them: the id of one stands in the common list by chance, with another key
+      const list = example.people ?? (example.what === 'digits' ? { people: [] } : agreed.people);
+      const got = ASKED[example.what](example, list.people, crypto);
       assert.deepEqual(got, wantedOf(example), `${example.name}, with the ${side} cryptography`);
     }
   }
@@ -102,9 +104,18 @@ test('a field that is empty or of another kind, and a key that is no whole DER, 
     '300c310506032b657f0303000102', '300c300504032b657f0303000102', '300c300506032b657f0403000102', '3080300506032b657f0303000102', '300d30810506032b657f0303000102']) {
     const broken = { ...entry, public: Buffer.from(der, 'hex').toString('base64url') };
     unreadable({}, `the public key ${der}`, [{ name: text.person, keys: [broken] }]);
-    assert.deepEqual(digitsOf({ person: text.person, entry: broken }, nodeCrypto), { word: 'unreadable' });
+    assert.deepEqual(digitsOf({ person: text.person, entry: broken, people: [] }, nodeCrypto), { word: 'unreadable' });
   }
-  assert.deepEqual(digitsOf({ person: text.person, entry: { ...entry, pages: [] } }, nodeCrypto), { word: 'unreadable' });
+  assert.deepEqual(digitsOf({ person: text.person, entry: { ...entry, pages: [] }, people: [] }, nodeCrypto), { word: 'unreadable' });
+  for (const person of ['', undefined, 'Alice \ud83d']) assert.deepEqual(digitsOf({ person, entry, people: [] }, nodeCrypto), { word: 'unreadable' }, `the name ${JSON.stringify(person)}`);
+
+  // a session that vouches is looked at whole before it is refused for being no finger
+  const vouched = named('a key that vouches for another');
+  const beside = Buffer.from(point.with(64, point[64] ^ 1)).toString('base64url');
+  const by = (session) => ({ ...vouched.entry, vouched: { ...vouched.entry.vouched, signed: { ...vouched.entry.vouched.signed, session } } });
+  const said = (session) => checkKey({ person: vouched.person, entry: by(session), people }, nodeCrypto);
+  assert.deepEqual(said(signed.session), { word: 'finger-needed' });
+  assert.deepEqual(said({ ...signed.session, public: beside }), { word: 'unreadable' });
 
   assert.equal(canonicalText({ bytes: 0 }), '{"bytes":0}');
   assert.throws(() => canonicalText({ says: undefined }), TypeError);

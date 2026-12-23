@@ -1,6 +1,7 @@
 // Whether a signature stands, and if not, the word that says why. The checks go in a set order and the first that fails gives the word, the same in every
-// program that checks. They know no clock, no network and no file, and not which keys count: people holds those that do, as [{ name, keys }] with each key
-// as it stands in people.json. crypto is the port of this area.
+// program that checks. They know no clock, no network and no file, and not which keys count. people is a list as in people.json, [{ name, keys }]. For an answer it
+// holds only the keys that count; for a new key and its digits the whole file, with the keys that have ended, or nobody sees that an id is taken, and whether the key
+// that vouches counts is then for the caller to ask. crypto is the port of this area.
 import { canonicalBytes } from './canonical.mjs';
 import { FORMS, formOf, fromBase64url, isAnswer, isEntry, isNewer, isObject, isSigned, secondsOf, toBase64url } from './forms.mjs';
 import { sessionKeyOf, wayOf } from './keys.mjs';
@@ -22,6 +23,13 @@ function objectIn(bytes) {
   }
 }
 
+// whether an entry has its form, with the point of a session that vouched, which only the cryptography can judge
+function isWhole(entry, crypto) {
+  if (!isEntry(entry)) return false;
+  const session = entry.vouched?.signed.session;
+  return !session || sessionKeyOf(fromBase64url(session.public), crypto) !== null;
+}
+
 // the finger of this person on this text, by the key with this id
 function finger({ text, person, id, proof, people }, crypto) {
   const named = people.filter(({ name }) => name === person);
@@ -29,7 +37,7 @@ function finger({ text, person, id, proof, people }, crypto) {
   if (named.length > 1 || people.flatMap(({ keys }) => keys).filter((one) => one?.id === id).length > 1) return no('unreadable');
   const entry = named[0]?.keys.find((one) => one?.id === id);
   if (!entry) return no('unknown-key');
-  if (!isEntry(entry)) return no('unreadable');
+  if (!isWhole(entry, crypto)) return no('unreadable');
   const key = fromBase64url(entry.public);
   const { way, word } = wayOf(key, crypto);
   if (word) return no(word);
@@ -70,17 +78,29 @@ export function checkAnswer({ text, signed, people }, crypto) {
 
 const samePages = (a, b) => a.length === b.length && a.every((page, i) => page === b[i]);
 
-// A new key of this person, as it stands in people.json. people holds the keys that counted before it. 'not-vouched' is a first key: it waits for its digits.
+// An id stands in one entry only. The one entry that may hold it already is this one written anew, as with a new address: the same person and public key, and
+// ended as it was if it had ended, or the key of a lost phone would come back.
+function isTaken({ person, entry, people }) {
+  const holders = people.flatMap(({ name, keys }) => keys.filter((one) => one?.id === entry.id).map((one) => ({ name, one })));
+  const isAnew = ({ name, one }) => name === person && one.public === entry.public && (one.until === null || one.until === entry.until);
+  return holders.length > 1 || !holders.every(isAnew);
+}
+
+// what is wrong with the entry of a new key before anybody vouches for it, or null
+export function faultOf({ person, entry, people }, crypto) {
+  if (!isWhole(entry, crypto)) return 'unreadable';
+  return wayOf(fromBase64url(entry.public), crypto).word ?? (isTaken({ person, entry, people }) ? 'id-taken' : null);
+}
+
+// A new key of this person, as it is to stand in people.json. 'not-vouched' is a first key: it waits for its digits.
 export function checkKey({ person, entry, people }, crypto) {
   if (isNewer(entry?.vouched?.form, FORMS.key)) return no('unknown-form');
-  if (!isEntry(entry)) return no('unreadable');
-  const key = fromBase64url(entry.public);
-  const { word } = wayOf(key, crypto);
-  if (word) return no(word);
+  const fault = faultOf({ person, entry, people }, crypto);
+  if (fault) return no(fault);
   if (!entry.vouched) return no('not-vouched');
 
   const { signed, ...text } = entry.vouched;
-  const fits = text.person === person && text.key === entry.id && text.public === hex(crypto.sha256(key))
+  const fits = text.person === person && text.key === entry.id && text.public === hex(crypto.sha256(fromBase64url(entry.public)))
     && text.site === entry.site && samePages(text.pages, entry.pages) && text.by === signed.key;
   if (!fits) return no('mismatch');
   if (text.by === entry.id) return no('unknown-key');

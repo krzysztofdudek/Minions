@@ -6607,6 +6607,759 @@
    "broken": "JSON knows -0, and it is not the 0 of the text",
    "expect": "unreadable",
    "value": -0
+  },
+  {
+   "name": "an id that stands under the same person with another public key",
+   "what": "key",
+   "made": "hand",
+   "broken": "the id is that of another key of Dan",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjSdhDX8sqcesq5wTGCNv0dXFU564mZV2td544z_iQ7lM_SkLd3SBjvy8fkgNRAXcEzCJJCcNVRfMvpJ-3MpjSg",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "5aa7d2fc96a9db72b152fdac072f65cadbf600ec1865ac5a9b768ef4ef77d398",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWWI1bHBOamNtWHBMa3NPNUtVZTY2RUp3NFdrekNKVnVyb0N1SEFEcGI1VSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQC4Sl0MPEPWMk1N0oWnc1CzgzES0uq6e4O_Bh6-MfcAtgIgcEAtYs5EnGFjBpFFpVORS65x8uJPL-7Hk0HZZHd7Xrk"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "an id that stands under another person",
+   "what": "key",
+   "made": "hand",
+   "broken": "the same key stands under Ben",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIF9gN3h2Lh7HJlnaCY4vEJ6t8K0lQMuHypAJELor3QooAiAj9h_ne31xV1aIg4cuYWVOixFjvRcOOvlV3RzjQdibHA"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "an ended key that comes back",
+   "what": "key",
+   "made": "hand",
+   "broken": "the entry with this id has ended, the new one has not",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIF4PSaf0Ep6SGoPeGzyWYfbPbAbwu5qsaHczVei7uMR8AiAh2ukTBk0p3NzTgH6pOkK0x9ZH0YLTdtTm-ll1HSl0-Q"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "an ended key that would end later",
+   "what": "key",
+   "made": "hand",
+   "broken": "until is another commit than in the entry that has ended",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da"
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "8f789b42188d33a2f74a869871cce40d26ae4210",
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIAhe_w02uY1biv65oAZ5m9qvFOrKl_JXV8G76NMXhX_qAiEAieG7zgHnBly1O_6Y0OkkU8J60mO1XCH236db-IkX1aE"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a first key with an id that is taken",
+   "what": "key",
+   "made": "hand",
+   "broken": "the id stands under Ben, and nobody vouched",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": []
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "xwZ4rW9ppokqS40PUsOC3Tuc3D9XTt14tbq8kc2BXig",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "xwZ4rW9ppokqS40PUsOC3Tuc3D9XTt14tbq8kc2BXig",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjSdhDX8sqcesq5wTGCNv0dXFU564mZV2td544z_iQ7lM_SkLd3SBjvy8fkgNRAXcEzCJJCcNVRfMvpJ-3MpjSg",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   }
+  },
+  {
+   "name": "an id that stands twice already",
+   "what": "key",
+   "made": "hand",
+   "broken": "once in the entry that is written anew, once under Ben",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     },
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQCiW8B_PYYBLT4Ikp-1WUa-_ju1oVCUNwUShvNuZ_g3iAIgTxvEdIKOkXbMybJ9_OFXY4E0F4sBUxlQZoWkB5Ec5uw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a refused algorithm under an id that is taken",
+   "what": "key",
+   "made": "hand",
+   "broken": "the public key is looked at before the id",
+   "expect": "refused-algorithm",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MCowBQYDK2VwAyEAXW5ajQb6fnLhnQEosck0KTI0_atWF3-f1vwPfUQ_Wl0",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "b4065419744558a4f916e6fa27b317e0b7e270a386a8b9433a49fd38d672dddb",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOXZXSkpQUnV3X1FleVVUMmhfVmVNS0pidGN1OXJacWxlQmN2ajNwelZRRSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICJeV3dIQ2cKZ8AZAdYr2JzjWw5hRzKF_k3pVz3oih-tAiEA70WHYJILOFtZhyvRcR5rb6QrnORFvUZrTNznXMmPyHQ"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "an entry written anew with a second address",
+   "what": "key",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com"
+        ],
+        "from": "2031-02-01T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICzTNHpPJ8CyvaqIqhN7955s4qS9CAmjiooz8tyexjaoAiEAo3Vo9Ze0rCSkhCYspy2KjaxvCdkAdWTquOJQTvAt5g8"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "an ended entry looked at again",
+   "what": "key",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       },
+       {
+        "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": "ca016654c21098b3347946e4254305effa7457da",
+        "vouched": {
+         "form": "minions key 1",
+         "person": "Dan Ellis",
+         "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+         "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+         "site": "example.com",
+         "pages": [
+          "https://desk.example.com",
+          "https://desk.example.com:8443"
+         ],
+         "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+         "at": "2031-03-10T09:12:41Z",
+         "signed": {
+          "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+          "proof": {
+           "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+           "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+           "signature": "MEUCID6NrWp98iy-XI8pkLa2HSjTcUa3gSd2d-pm-C-w7d8dAiEA1bkJGgyEmWe0ZXyOA1AF6MhGwOI3J25HSXECmd6LDn4"
+          },
+          "session": null
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": "ca016654c21098b3347946e4254305effa7457da",
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Dan Ellis",
+     "key": "ivxUkgC6mvf23-62lB9_b2pQkuydx7iJ2eiDsITHijA",
+     "public": "fc0d3006c3b2bbf92893d5a85122b0131537476cd3c760b3b815fcb7396e6976",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiT005T2dYelJVQUFfcTlHVWxjbzdwNmpmdVJ4cy1US0NFRG1zbUZ4QmJUSSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIHmHwjToWxOztjxfS7j_G19-lPdDW5b943CIBdS8dSBcAiAJPWQqRM1rtm83JMmi1TDBAFNssG25QLIckETfwuI4qQ"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a first key written anew with a second address",
+   "what": "key",
+   "made": "hand",
+   "broken": "nobody vouched, so it waits for 20 new digits",
+   "expect": "not-vouched",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dan Ellis",
+      "keys": [
+       {
+        "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "6BzVklDo3uwFUT5RRUB6u4aDk_jwXFRqTPW4FI88INY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENSo5uxD_kmyHavuVcdLPboY77-hgzFF29O3w_pr-DP9fFAtnI3tZadcKjrEsmdIIIjSTBA1lAL9zGya2URC7dw",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   }
+  },
+  {
+   "name": "digits: an id that is taken has none",
+   "what": "digits",
+   "made": "hand",
+   "broken": "the id stands under Ben",
+   "expect": "id-taken",
+   "person": "Dan Ellis",
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Ben Carter",
+      "keys": [
+       {
+        "id": "xwZ4rW9ppokqS40PUsOC3Tuc3D9XTt14tbq8kc2BXig",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo0JVcgAtxCAiTn51xqWKMN9IHOq7fVJwTbBDYTJtLhq050_w8hj8ZlQ7KonQ4qmOL_HL5izbX5RV2Nb6ii2WNQ",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   },
+   "entry": {
+    "id": "xwZ4rW9ppokqS40PUsOC3Tuc3D9XTt14tbq8kc2BXig",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjSdhDX8sqcesq5wTGCNv0dXFU564mZV2td544z_iQ7lM_SkLd3SBjvy8fkgNRAXcEzCJJCcNVRfMvpJ-3MpjSg",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   }
   }
  ]
 }

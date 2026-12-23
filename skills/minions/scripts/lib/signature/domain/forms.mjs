@@ -16,7 +16,7 @@ export function fromBase64url(text) {
 
 export const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const text = (value) => typeof value === 'string' && value !== '' && value.isWellFormed();
+export const text = (value) => typeof value === 'string' && value !== '' && value.isWellFormed();
 const whole = (least) => (value) => Number.isSafeInteger(value) && value >= least && !Object.is(value, -0);
 const orNull = (is) => (value) => value === null || is(value);
 const exactly = (wanted) => (value) => value === wanted;
