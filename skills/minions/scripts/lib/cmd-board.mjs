@@ -2442,7 +2442,7 @@ function probeAt(ctx, card, cmd, at) {
   try {
     r = registerProbe(ctx, card, cmd, { cwd: wt, at: commit });
   } finally {
-    removeWorktree(ctx, repoDir, wt, null);
+    removeWorktree(ctx, repoDir, wt);
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   if (r.unrun) throw new Refusal(`the probe shows nothing at ${at} (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, retry);

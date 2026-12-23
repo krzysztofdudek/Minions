@@ -73,6 +73,7 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
   ctx.keepsBoard = keep;
+  ctx.isEngine = true;
   ctx.beforeFold = () => globalThis.gc?.();
   return ctx;
 }
@@ -982,6 +983,11 @@ export function startedList(env) {
     else if (x && beats(file)) out.push({ file, ...x });
   }
   return out;
+}
+
+export function engineStartsText(ctx, b, what) {
+  if (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env)) return `the engine starts its ${what} on its next round`;
+  return `the engine is on, but no hub drives it now: its ${what} starts only once one does (${ctx.m} hub)`;
 }
 
 export function engineDriver(root) {

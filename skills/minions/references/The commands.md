@@ -1044,7 +1044,7 @@ minions review --debt [--area <a>] [--repo <name>]
 - `--why "<what may be wrong with it>"`: with `--finding`, what the reviewer is to look at. Not needed when the worker's last report says it under `disputes`.
 - `--reviewer <name>`: the reviewer's name. Default `r<no>`.
 - `--model "<text>"`: the model to record for the reviewer.
-- `--debt`: reviews the debt: the batches that landed since the last debt review and still need one, and cards outside them that wait for a look. It can open for the cards alone.
+- `--debt`: reviews the debt: the batches that landed since the last debt review and still need one, and cards outside them that wait for a look. It can open for the cards alone. With the engine on and a reviewer runner set, the engine starts the reviewer and no prompt is printed; while no hub drives the engine, the command says so and names `hub`.
 - `--area <a>`, `--repo <name>`: with `--debt`, narrow it to one area or one repository.
 
 A review that did not approve spends a round. The rounds are counted since the batch's last takeover. A review beyond `rounds` is refused: hand the batch to another worker with `minions takeover` or ask the owner. A review of new commits after an approval, or after what showed each finding has passed, spends none, whatever it says. A merge of the target with no conflict resolved by hand is no new commit: the batch needs no review for it.
@@ -1321,7 +1321,7 @@ Then, as after `init --shared`: commit `.minions` in that repository once, allow
 
 #### `tidy`
 
-Console. Removes the checkouts and branches of finished batches. Run it when `doctor` or `health checkouts` shows leftovers; the engine tidies by itself while it runs.
+Console. Removes the checkouts and branches of finished batches; commits of a branch that stand nowhere else are kept under a ref of the record, which it names. Run it when `doctor` or `health checkouts` shows leftovers; the engine tidies by itself while it runs.
 
 `minions tidy [--dry | --check]`
 
