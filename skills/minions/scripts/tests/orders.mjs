@@ -42,8 +42,8 @@ export function kept(e) {
       if (!last) return events;
       ids.set(takes.batch, last.batch);
     }
-    const said = JSON.stringify(lines).replace(/"([^"\\]+)"/g, (whole, id) => (ids.has(id) ? JSON.stringify(ids.get(id)) : whole));
-    return [...events, ...JSON.parse(said).map((x) => ({ ...x, n: ++n }))];
+    const said = JSON.parse(JSON.stringify(lines), (_, x) => ids.get(x) ?? x);
+    return [...events, ...said.map((x) => ({ ...x, n: ++n }))];
   };
 
   // his words are recorded only while something they can let out holds, as the command does

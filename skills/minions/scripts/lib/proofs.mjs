@@ -8,6 +8,7 @@ import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
 import { hold, keepHeld } from './shipping.mjs';
+import { keepUnproven } from './gaps.mjs';
 import { changeParts, namesCriterion, newCriteria } from './state.mjs';
 
 // the newest results of a check or of a command kept for a criterion they are named on later, whole runs and runs of chosen tests each
@@ -116,12 +117,13 @@ function counts(b, slot, r, { named = false, since = slot.n } = {}) {
 
 // What the runs on the target said of tests named together: a run that speaks for all of them and lists every one as passed proves them; until one does, the last
 // such run says which failed, which it does not list and which it skipped. A later run that lists one failed or not at all takes the proof away until a run lists
-// them all as passed again; kept is the green that run broke, and broken the run that broke it. Gives whether they turned.
+// them all as passed again; kept is the green that run broke, and broken the run that broke it. Gives whether they turned, or fail now and did not before.
 function takeNamed(b, x, r, byName) {
   if (r.cmd !== (r.asked ? x.only : x.cmd) || !speaksFor(r, x)) return false;
   const against = (x.green ?? x.broken ?? x.last)?.run;
   if (against && behind(b, r, against)) return false;
   const was = x.green;
+  const failed = !!x.broken;
   // most runs say again what the one before them said
   if (was && !x.every && allPassed(r, x.tests, byName)) {
     x.last = { run: r, outcomes: was.outcomes };
@@ -141,7 +143,7 @@ function takeNamed(b, x, r, byName) {
     x.first = null;
     x.broken = x.last;
   }
-  return !was !== !x.green;
+  return !was !== !x.green || failed !== !!x.broken;
 }
 
 const listed = new WeakMap();
@@ -517,22 +519,6 @@ export function provenAhead(b, ch, { req, part, c }) {
   return !!green && !waitsFor(b, slot) && counts(b, slot, green.run, { since: x.named.n });
 }
 
-// Whether a criterion of a change on its way that is not proven now was proven at some moment after n, by the tests named on it then: another run has broken
-// that green since, or other tests were named in place of those it proved. A green that never counted for it proved nothing, whenever it was.
-export function metAheadAfter(b, ch, { req, c }, n) {
-  const x = ch.ahead.find((y) => y.on === req.id && sameWords(y.c, c));
-  if (!x) return false;
-  const { kept } = valuesOf(b, req, x.named);
-  return x.provenAt > n || (kept?.run.n > n && counts(b, slotOf(b, req, c), kept.run, { since: x.named.n }));
-}
-
-// the tests a criterion of a change on its way has from now on; provenAt: the moment the ones before them last stood proven
-export function nameAhead(b, ch, req, c, named, n) {
-  const x = ch.ahead.find((y) => y.on === req.id && sameWords(y.c, c));
-  const provenAt = x && provenAhead(b, ch, { req, part: { what: 'edit' }, c }) ? n : x?.provenAt ?? 0;
-  ch.ahead = [...ch.ahead.filter((y) => y !== x), { on: req.id, c, named, provenAt }];
-}
-
 const actOf = (b, e) => ({ n: e.n, at: e.at, do: e.do, by: e.by, ...Object.fromEntries(['card', 'cards', 'batch', 'run', 'review', 'change'].filter((k) => e[k] != null).map((k) => [k, e[k]])), ...(e.do === 'run' ? { run: e.id } : {}) });
 
 function turnMarks(b, req, e) {
@@ -560,6 +546,7 @@ function turnMarks(b, req, e) {
     }
     Object.assign(slot, { met: x.met, ok: x.ok });
   }
+  if (b.letOut.size) keepUnproven(b, req, own, slots.map((slot) => slot.met));
 }
 
 // a returned card that is dropped holds its criteria no longer, and a proof given after that counts; opened again, it holds them again

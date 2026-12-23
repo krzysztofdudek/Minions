@@ -1104,8 +1104,8 @@ It also holds the release for these, each until it is settled or his words relea
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. They cover exactly the gaps that stood open when he said them, each for as long as it stays open without a break. What holds the release again, whatever a card reads as since:
-  - another gap, and one that closed after his words and opened again: a criterion met in between or whose text changed (also when it was changed back), an open card dropped and brought back, a commit no card brought;
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. The board keeps the list of the gaps he was shown, each as he saw it: a card's work with the landing that brought it, a card still open, a criterion with its text, its tests and what it lacks. The gate holds on every gap that is not on the list exactly so, and a gap leaves the list for good once it closes. What holds the release again, whatever a card reads as since:
+  - another gap, also of a criterion he let out: its text or the tests named on it changed (also when they were changed back), its result fails and did not before, or it was met in between; an open card dropped and brought back; a commit no card brought;
   - any landing or revert of a card of the same requirement, also when that card is gone since;
   - a later word of his against the same work: a card or the requirement returned, a landed card dropped with his words, a rule of his whose scope names the requirement or one of its cards. A rule with a wider scope ends nothing, and neither does a card the lead tidies away;
   - the next release of the repository the work is in. A release of another one ends nothing.

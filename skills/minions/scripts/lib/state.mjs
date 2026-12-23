@@ -14,7 +14,8 @@ import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, nameAhead } from './proofs.mjs';
+import { keepWords, takeWords } from './gaps.mjs';
+import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -211,7 +212,9 @@ export class Board {
     this.outsideHeld = new Map();
     this.outsideTaken = null;
     this.outsideBranches = new Map();
-    this.releasedOver = [];
+    // the gaps his words let out, by the change or the requirement they are of, and the commits, each as he was shown it (gaps.mjs)
+    this.letOut = new Map();
+    this.commitsLetOut = new Map();
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -275,6 +278,7 @@ export class Board {
     if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);
     settleProofs(this, e);
     keepCuts(this, e);
+    if (this.letOut.size || this.commitsLetOut.size) keepWords(this, e, TURNS.has(e.do) || PROVES.has(e.do));
   }
 
   create(kind, e, obj) {
@@ -3928,10 +3932,8 @@ const HANDLERS = {
   'card.mark'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (!c) continue;
-      marked(c, e.state, e);
       // who put it away first stays, until the owner says it with his words
-      if ((c.mark && c.mark === e.state && (e.by !== 'owner' || c.markBy === 'owner'))) continue;
+      if (!c || (c.mark && c.mark === e.state && (e.by !== 'owner' || c.markBy === 'owner'))) continue;
       c.mark = e.state === 'open' ? null : e.state;
       c.twinOf = null;
       if (c.mark) c.carried = null;
@@ -3971,7 +3973,6 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (!c) continue;
-      if (!workIn(c)) c.finishedN = e.n;
       c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       c.carried = null;
     }
@@ -4002,7 +4003,6 @@ const HANDLERS = {
     c.resetN = e.n;
     c.backN = e.n;
     c.rank = b.minRank() - 1;
-    marked(c, 'open', e);
     c.mark = null;
   },
   prune(b, e) {
@@ -4056,7 +4056,6 @@ const HANDLERS = {
     p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, standing: !!e.standing, by: e.by, n: e.n, at: e.at });
     const c = e.card ? b.cards.get(e.card) : null;
     if (c && !c.mark) {
-      marked(c, 'dropped', e);
       c.mark = 'dropped';
       c.markWhy = `under X${p.no}: ${p.what}`;
       c.markBy = e.by;
@@ -4069,11 +4068,8 @@ const HANDLERS = {
   'door.start'(b, e) {
     b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null, outsideOld: b.outsideTaken ? olderOutside(b) : null };
   },
-  // the owner's words release over what the gate showed them: each change or requirement with the cards of it then in the product and the criteria
-  // then not proven, and the commits no card brought
-  'gate.over'(b, e) {
-    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), gaps: [...(x.gaps ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
-  },
+  // the owner's words release over what the gate showed them
+  'gate.over': takeWords,
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
   },
@@ -4267,7 +4263,7 @@ const HANDLERS = {
     if (e.change) {
       const p = ch && partOn(ch, c);
       const crit = p?.what === 'edit' && tests ? leaves(partBase(c, p) ?? textOf(c), p.set).criteria[e.criterion] : null;
-      if (crit) nameAhead(b, ch, c, crit, tests, e.n);
+      if (crit) ch.ahead = [...ch.ahead.filter((x) => x.on !== c.id || !sameWords(x.c, crit)), { on: c.id, c: crit, named: tests }];
       return;
     }
     const at = b.leafAt(c, e.criterion);
@@ -4963,17 +4959,11 @@ function closeDuty(b, e, state, note) {
   d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
 }
 
-// every mark a card got, in order: its mark is only the last one
-function marked(card, state, e) {
-  (card.marks ??= []).push({ state, by: e.by, words: e.words ?? null, n: e.n });
-}
-
 // a matter closes in the write that leaves every item of it out; with each one turned down nothing went out, and it closes as any other matter
 function closeByItems(b, d, e) {
   const c = d?.card ? b.cards.get(d.card) : null;
   const items = c ? b.itemsOf(c) : [];
   if (!items.length || items.some((x) => x.state !== 'done')) return;
-  if (!workIn(c)) c.finishedN = e.n;
   c.done = { by: e.by, note: `out: ${items.map((x) => b.label(x)).join(' ')}`, n: e.n, at: e.at, out: true };
   c.carried = null;
 }

@@ -292,7 +292,7 @@ test('an open card he let out holds the release again once it was dropped and br
   assert.match(reasonsOf(e.run(['gate']).all), /1 change partly landed/);
 }));
 
-for (const [names, expected] of [[['unknown'], 'over'], [['the total', 'unknown'], 'held']]) {
+for (const [names, expected] of [[['unknown'], 'held'], [['the total', 'unknown'], 'held']]) {
   test(`a criterion he let out with no test, ${names.length > 1 ? 'met by one test and then given another that no run lists' : 'given a test that no run lists'}: the gate reads its requirement as ${expected}`, withEnv({}, (e) => {
     const flags = e.passing();
     e.board('a shop', flags);

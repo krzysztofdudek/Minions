@@ -9,7 +9,7 @@ import { boardNumbers } from './description.mjs';
 import { cut } from './util.mjs';
 import { git } from './git.mjs';
 import { compareNos } from './ids.mjs';
-import { inProduct, openCards, releasedOver } from './gaps.mjs';
+import { inProduct, openCards, releasedOver, whyUnproven } from './gaps.mjs';
 
 // What a release would ship half built, unproven or unasked for, read from the record at the gate and at the release. A change is either one that
 // travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
@@ -179,7 +179,7 @@ export function partlyLanded(b, inScope = () => true) {
     const landed = [...x.live, ...x.gone].filter((c) => there.has(c.id)).sort(compareNos);
     return { ...x, landed, live: [...new Set([...x.live, ...landed])].sort(compareNos) };
   };
-  const after = (x) => !!b.doorStart && x.landed.some((c) => there.get(c.id) > b.doorStart.n);
+  const after = (x) => !!b.doorStart && x.landed.some((c) => there.get(c.id).n > b.doorStart.n);
   return changes(b).map(standing).filter((x) => x.inForce == null && x.landed.length && after(x) && inScopeOf(inScope)(x));
 }
 
@@ -216,12 +216,7 @@ export function requirementStanding(b, rows) {
 function lacks(b, r, state, i, cards) {
   const naming = cards.filter((c) => !workIn(c) && c.mark !== 'dropped' && namesCriterion(c, r, r.criteria[i]));
   if (naming.length) return `waits for card ${naming.map((c) => (b.column(c) === 'parked' ? `${c.no}, put away` : c.no)).join(' ')}`;
-  const c = r.criteria[i];
-  if (c.by === 'see') return 'lacks the proof: a look by someone else';
-  if (c.by === 'owner') return 'lacks the proof: your tick';
-  const item = state.own.items[i];
-  if (state.notMet?.some((x) => x.index === i)) return 'lacks the proof: its result fails on the target';
-  return item?.untested ? 'lacks the proof: no result is named on it' : 'lacks the proof: no green result on the target';
+  return `lacks the proof: ${whyUnproven(state.own.items[i])}`;
 }
 
 // each requirement with work in the product and a criterion that is not proven, with what each such criterion lacks

@@ -12,13 +12,13 @@ const DRAWN = 400;
 // The rule, said plainly, for a requirement with two criteria and two cards: the first card brings both and has landed before the first act, the second brings
 // the first criterion again and is open.
 // While work of either is in the product, what may hold the release is that work, each criterion that is not met, and a card still open with nothing in. His words
-// let out what holds when he says them. They end for all of it when work of either card lands or is taken back, when he speaks against it or returns the
-// requirement, and when its repository is released; for a criterion also when it is met and when its text changes, and for an open card when it is dropped.
+// let out what holds when he says them, a criterion as he is shown it then: with a result that fails, or with none. They end for all of it when work of either card lands or is taken back, when he speaks against it or returns the
+// requirement, and when its repository is released; for a criterion also when it is met, when its text changes and when it fails and did not before, or the other way round, and for an open card when it is dropped.
 // A criterion is met by a proof given after its text and after whatever took back what met it: his return of a card that brings it or of the requirement, a
 // revert of such a card's work, and, for a card he returned, its new landing and each time it is dropped or brought back. While that card is out nothing meets it.
 class Rule {
   constructor({ by }) {
-    this.now = 0;
+    this.now = 1;
     // a tick is given to the whole text, so any change of it asks for a new one
     this.ticked = by === 'see';
     const card = (brings, landings) => ({ brings, landings, text: 'A', finished: landings.length > 0, mark: null, by: null });
@@ -26,9 +26,11 @@ class Rule {
     this.text = 'A';
     this.worded = [0, 0];
     this.proof = [null, null];
+    // the named test fails from the start
+    this.red = by === 'run' ? 1 : 0;
     this.back = { A: 0, B: 0, two: 0 };
     this.returned = { A: new Set(), B: new Set(), two: new Set() };
-    this.letOut = new Set();
+    this.letOut = new Map();
   }
 
   get all() { return Object.values(this.cards); }
@@ -36,6 +38,9 @@ class Rule {
     const at = i ? 'two' : this.text;
     if ([...this.returned[at]].some((c) => !c.finished && c.mark !== 'dropped')) return false;
     return this.proof[i] > Math.max(this.worded[i], this.back[at]);
+  }
+  shown(gap) {
+    return gap === 'criterion 1' && this.red > Math.max(this.worded[0], this.back[this.text]) ? 'fails' : '';
   }
   get holding() {
     const unmet = [0, 1].filter((i) => !this.met(i)).map((i) => `criterion ${i + 1}`);
@@ -46,7 +51,7 @@ class Rule {
   }
   get says() {
     const { holding } = this;
-    return !holding.length ? 'none' : holding.every((x) => this.letOut.has(x)) ? 'over' : 'held';
+    return !holding.length ? 'none' : holding.every((x) => this.letOut.get(x) === this.shown(x)) ? 'over' : 'held';
   }
 
   takeBack(c, texts, returned = false) {
@@ -78,7 +83,7 @@ class Rule {
       'dropped by the lead': () => !c.mark && (() => this.mark(c, 'dropped', 'the lead')),
       'put away': () => c.mark !== 'deferred' && (() => this.mark(c, 'deferred', 'him')),
       'brought back': () => c.mark && (() => this.mark(c, null, 'him')),
-      words: () => () => { if (this.says === 'held') for (const x of this.holding) this.letOut.add(x); },
+      words: () => () => { if (this.says === 'held') for (const x of this.holding) this.letOut.set(x, this.shown(x)); },
       'the requirement returned': () => this.met(0) && this.met(1) && (() => { this.back[this.text] = this.now; this.back.two = this.now; this.letOut.clear(); }),
       'a rule of his that names a card': () => () => this.letOut.clear(),
       'a rule of his for the board': () => () => {},
@@ -86,8 +91,8 @@ class Rule {
       'the text changed back': () => () => this.reads('A'),
       'its repository released': () => () => this.letOut.clear(),
       'another repository released': () => () => {},
-      'the first criterion proven': () => () => { this.proof[0] = this.now; },
-      'the first criterion red': () => () => { this.proof[0] = null; },
+      'the first criterion proven': () => () => { this.proof[0] = this.now; this.red = 0; },
+      'the first criterion red': () => () => { this.proof[0] = null; this.red = this.now; },
       'the second criterion proven': () => () => { this.proof[1] = this.now; },
     }[what ?? name]();
     if (!says) return null;
@@ -95,7 +100,7 @@ class Rule {
     says();
     // a card builds the text as it reads until its work is in
     for (const x of this.all) if (!x.finished && x.mark !== 'dropped') x.text = this.text;
-    for (const i of [0, 1]) if (this.met(i)) this.letOut.delete(`criterion ${i + 1}`);
+    for (const i of [0, 1]) if (this.met(i) || this.letOut.get(`criterion ${i + 1}`) !== this.shown(`criterion ${i + 1}`)) this.letOut.delete(`criterion ${i + 1}`);
     return this;
   }
   reads(text) {
@@ -261,3 +266,115 @@ for (const [kind, ...order] of [
     assert.equal(says(e, req), expected);
   }));
 }
+
+// A change on its way: one of its cards has landed, two are open, and no card names the criterion it adds with a test on it. The same for its gaps: his words let
+// that criterion out with the test named on it then, until it is proven or another test is named; it is proven by a pass given after its test was named.
+function changeOnItsWay(e) {
+  e.board('a shop', e.passing());
+  const req = String(e.leaf('invoices add up', '[run] the total adds up'));
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', ...words]);
+  e.ok(['engine', 'on', ...words]);
+  e.ok(['engine', 'off', ...words]);
+  const cards = [1, 2, 3].map(() => e.ok(['add', '--under', `${req}.1`, '--again', ...words]).match(/^(\d+) /m)[1]);
+  const says = (word) => script(e, 'passed tests.mjs', `process.stdout.write('passed invoices add up: the total adds up\\n${word} the rate\\n${word} the rate of today\\n');\n`);
+  let files = 0;
+  const work = () => commitFile(e.dir, `work ${++files}.txt`, 'work\n', `work ${files}`);
+  const land = (card) => {
+    says('passed');
+    const start = git(e.dir, 'rev-parse', 'HEAD');
+    work();
+    e.ok(['land', '--here', card, '--since', start]);
+  };
+  const run = (word) => () => {
+    says(word);
+    work();
+    e.run(['run', 'fast']);
+  };
+  const name = (what) => () => e.ok(['probe', req, '--test', what, '--criterion', '2', '--in', 'C1']);
+  e.ok(['edit', req, '--add-c', '[run] an invoice shows the rate', '--add-c', '[see] the sum prints', ...cards.flatMap((c) => ['--with', c]), ...words]);
+  e.ok(['edit', cards[2], '--under', `${req}.3`]);
+  land(cards[0]);
+  name('the rate')();
+  return {
+    words: () => e.run(['gate', '--over', ...words]),
+    'the criterion proven': run('passed'),
+    'the criterion red': run('failed'),
+    'another test named': name('the rate of today'),
+    'the first test named again': name('the rate'),
+    'another card landed': () => land(cards[1]),
+  };
+}
+
+function ruledChange(order) {
+  const s = { named: 'the rate', proven: false, rest: false, test: null, landed: false };
+  const says = () => (s.rest && (s.proven || s.test === s.named) ? 'over' : 'held');
+  for (const act of order) {
+    if (act === 'words' && says() === 'held') Object.assign(s, { rest: true, test: s.proven ? null : s.named });
+    if (act === 'the criterion proven') Object.assign(s, { proven: true, test: null });
+    if (act === 'the criterion red') s.proven = false;
+    if (act.includes('test named')) {
+      const named = act.startsWith('another') ? 'the rate of today' : 'the rate';
+      Object.assign(s, { named, proven: false, test: s.test === named ? named : null });
+    }
+    if (act === 'another card landed') {
+      if (s.landed) return null;
+      // the check of the landing runs the test too, and passes it
+      Object.assign(s, { landed: true, proven: true, rest: false, test: null });
+    }
+  }
+  return says();
+}
+
+test('in every order of two and of three acts, and in longer ones drawn at random, his words cover the gaps of a change on its way as the rule says', withEnv({}, (e) => {
+  const acts = changeOnItsWay(e);
+  const made = kept(e);
+  const names = Object.keys(acts);
+  for (const name of names) made.act(name, acts[name], { speaks: name === 'words' });
+  const wrong = [];
+  const ask = (at, order) => {
+    const got = answer(at.board);
+    const says = ruledChange(order);
+    if (got !== says) wrong.push(`${order.join(', ')}: ${got}, and the rule says ${says}`);
+  };
+  const further = (at, order, left) => {
+    for (const name of names) {
+      const longer = [...order, name];
+      if (!ruledChange(longer)) continue;
+      const then = made.next(at, name);
+      ask(then, longer);
+      if (left > 1) further(then, longer, left - 1);
+    }
+  };
+  further(made.start(), [], 3);
+  const roll = dice(11);
+  for (let i = 0; i < DRAWN; i++) {
+    let at = made.start();
+    const order = [];
+    for (let tries = 4 + roll(8); tries > 0; tries--) {
+      const name = names[roll(names.length)];
+      if (!ruledChange([...order, name])) continue;
+      order.push(name);
+      at = made.next(at, name);
+    }
+    ask(at, order);
+  }
+  wrong.sort((x, y) => x.length - y.length);
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} orders`);
+}));
+
+test('once a criterion of a change on its way that no card names was proven after his words and lost again, the gate holds until it is proven or he speaks again, also when another test is named on it after the loss', withEnv({}, (e) => {
+  const acts = changeOnItsWay(e);
+  const holds = (...over) => /^not ready: .*partly landed/m.test(e.run(['gate', ...over]).all);
+  assert.ok(!holds('--over', ...words));
+  acts['the criterion proven']();
+  acts['the criterion red']();
+  assert.ok(holds());
+  acts['another test named']();
+  assert.ok(holds());
+  acts['the first test named again']();
+  assert.ok(holds());
+  acts['the criterion proven']();
+  assert.ok(!holds());
+  acts['the criterion red']();
+  assert.ok(!holds('--over', ...words));
+}));

@@ -1,11 +1,11 @@
 import { sameWords } from './rebase.mjs';
-import { isMatter } from './door.mjs';
-import { metAheadAfter } from './proofs.mjs';
-import { changeParts, endingText } from './state.mjs';
+import { changeWaits, endingText } from './state.mjs';
 
-// What of the product a release would ship with a gap, and whether the owner's words let that gap out. The gate, its counts and the entries it prints all ask here.
+// What of the product a release would ship with a gap, and whether the owner's words let that gap out. With his words the board keeps the list of the gaps he
+// was shown, each as he saw it. The gate holds on every gap that does not stand on the list exactly so: another text, other tests, another reason or another
+// landing make it another gap. A gap leaves the list in the write that closes it, so one that opens again is a new one, and nobody works out when it opened.
 
-// The one answer to what of a requirement or a change is in the product: where the work of each card stands on the target, and the moment it last got there.
+// The one answer to what of a requirement or a change is in the product: where the work of each card stands on the target, and the landing that last brought it.
 // Every way a card leaves "landed":
 // - the owner returns it, or it is put away, deferred, dropped or pruned: the card changes, its commits stay;
 // - it is dispatched and lands again: the earlier commits stay under the new ones;
@@ -15,14 +15,14 @@ export function inProduct(b) {
   return b.m('inProduct', () => {
     const out = new Map();
     const reverted = new Map();
-    const put = (map, id, n) => map.set(id, Math.max(n, map.get(id) ?? 0));
+    const put = (id, n, batch) => { if (!(out.get(id)?.n > n)) out.set(id, { n, batch }); };
     for (const x of b.batches.values()) {
-      if (x.reverted) for (const id of x.active) put(reverted, id, x.reverted.n);
-      else if (x.landed && !b.broughtNothing(x)) for (const id of x.active) put(out, id, x.landed.n);
+      if (x.reverted) for (const id of x.active) reverted.set(id, Math.max(x.reverted.n, reverted.get(id) ?? 0));
+      else if (x.landed && !b.broughtNothing(x)) for (const id of x.active) put(id, x.landed.n, x.id);
     }
     for (const c of b.cards.values()) {
       const word = c.landed ?? (c.mark === 'dropped' ? null : c.done);
-      if (word && word.n > (reverted.get(c.id) ?? 0)) put(out, c.id, word.n);
+      if (word && word.n > (reverted.get(c.id) ?? 0)) put(c.id, word.n, word.batch ?? null);
     }
     return out;
   });
@@ -30,114 +30,124 @@ export function inProduct(b) {
 
 export const openCards = (b, x) => (x.live ?? []).filter((c) => !inProduct(b).has(c.id) && c.mark !== 'dropped');
 
-const his = (x) => x.by === 'owner' || x.words != null;
+// why a criterion that is not met lacks its proof, told by itself alone
+export function whyUnproven({ c, named, tests, untested }) {
+  if (c.by === 'see') return 'a look by someone else';
+  if (c.by === 'owner') return 'your tick';
+  if (named?.broken || (tests ?? []).some((p) => p.last && p.last.exit !== 0)) return 'its result fails on the target';
+  return untested ? 'no result is named on it' : 'no green result on the target';
+}
 
-// The gaps of an entry the gate holds on, each by a name of its own: a card's work in the product, a card of it still open, a criterion not proven, and a
-// criterion of a change that no card names. again: whether the gap closed after moment n, so that the one there now is another one.
+const testsOn = (named, probes = []) => ({ check: named?.check ?? null, tests: named?.every ? 'every' : named?.tests ?? [], probes: probes.map((p) => p.id) });
+
+const proofGap = (b, req, item) => ({ kind: 'proof', req: req.id, text: item.c.text, ...testsOn(req.named?.[item.index], b.testsOf(req, item.index)), why: whyUnproven(item) });
+
+function unnamedGap(b, ch, { req, part, c }) {
+  const named = part.what === 'new' ? req.named?.[req.criteria.findIndex((y) => sameWords(y, c))] : ch.ahead.find((y) => y.on === req.id && sameWords(y.c, c))?.named;
+  return { kind: 'unnamed', req: req.id, text: c.text, ...testsOn(named) };
+}
+
+// The gaps of an entry the gate holds on, each as he is shown it: a card's work in the product, a card of it still open, a criterion not proven, and a
+// criterion of a change that no card names.
 function gapsOf(b, x) {
-  const at = (req, c) => req.criteria.findIndex((y) => sameWords(y, c));
-  const metAgain = (req, index) => (n) => index < 0 || b.metAfter(req, index, n) || b.saidSince(req, index) > n;
+  const there = inProduct(b);
   return [
-    ...x.landed.map((c) => ({ name: `work ${c.id}`, again: () => false })),
-    ...openCards(b, x).map((c) => ({ name: `card ${c.id}`, again: (n) => (c.marks ?? []).some((m) => m.state === 'dropped' && m.n > n) })),
-    ...(x.unproven ?? []).map((u) => ({ name: `proof ${x.req.id} ${u.text}`, again: metAgain(x.req, u.index) })),
-    ...(x.unnamed ?? []).map((u) => ({ name: `unnamed ${u.req.id} ${u.c.text}`, again: u.part.what === 'new' ? metAgain(u.req, at(u.req, u.c)) : (n) => metAheadAfter(b, x.ch, u, n) })),
+    ...x.landed.map((c) => ({ kind: 'work', card: c.id, batch: there.get(c.id).batch })),
+    ...openCards(b, x).map((c) => ({ kind: 'card', card: c.id })),
+    ...(x.unproven ?? []).map((u) => proofGap(b, x.req, b.ownProof(x.req).items[u.index])),
+    ...(x.unnamed ?? []).map((u) => unnamedGap(b, x.ch, u)),
   ];
 }
 
-// every card whose work an entry was ever about, whatever became of it since: one reverted, dropped or moved elsewhere too
-function cardsEver(b, x) {
-  const brought = x.ch ? [] : (broughtTo(b).get(x.req.id) ?? []);
-  const cards = [...x.landed, ...(x.live ?? []), ...b.cardsOf([...(x.ch ? x.ch.cards : []), ...brought]), ...(x.ch ? [] : b.ledTo(x.req))];
-  return [...new Set(cards)].filter((c) => c.kind !== 'requirement' && !isMatter(c));
-}
-
-const broughtTo = (b) => b.m('broughtTo', () => {
-  const out = new Map();
-  for (const x of b.batches.values()) for (const [id, { list }] of x.brought ?? []) for (const { req } of list) out.set(req, [...(out.get(req) ?? []), id]);
-  return out;
-});
-
-const batchesOf = (b) => b.m('batchesOf', () => {
-  const out = new Map();
-  for (const x of b.batches.values()) if (x.landed || x.reverted) for (const id of x.active) out.set(id, [...(out.get(id) ?? []), x]);
-  return out;
-});
-
-// the moments of what was done with the work of a card, and of what he said against it
-function actsOnCard(b, card) {
-  const batches = batchesOf(b).get(card.id) ?? [];
-  // dropping a card says something against work only when that work was in; one the lead tidies away says nothing for him
-  const wasIn = (n) => batches.some((x) => x.landed?.n < n && !(x.reverted?.n < n)) || card.finishedN < n;
-  return [
-    ...card.returns.map((r) => r.n),
-    ...batches.flatMap((x) => [x.landed?.n, x.reverted?.n]),
-    card.finishedN,
-    ...(card.marks ?? []).filter((m) => m.state === 'dropped' && his(m) && wasIn(m.n)).map((m) => m.n),
-  ];
-}
-
-// every moment a change on its way came into force or was taken back out
-const cameIn = (ch) => [...ch.outs.flatMap((o) => [o.n, o.out.n]), ch.inForce?.n];
-
-function actsOnRequirement(b, x) {
-  const { req } = x;
-  return [
-    ...req.returns.map((r) => r.n),
-    ...(req.marks ?? []).map((m) => m.n),
-    req.demoted?.n,
-    ...[...b.prunings.values()].flatMap((p) => (p.cuts?.get(req.id) ?? []).map((y) => y.n)),
-    ...[...b.changes.values()].filter((ch) => ch.travels && ch !== x.ch && changeParts(ch).some((p) => p.on === req.id && p.what !== 'rule')).flatMap(cameIn),
-  ];
-}
-
-// his rules that name the requirement or a card of it. A rule with a wider ground speaks of more than this work, and one that only ends another sets nothing.
-function rulesOn(b, ids) {
-  const names = (d) => (d.scope ?? []).some((f) => f.startsWith('card:') && f.slice(5).split(',').some((id) => ids.has(id)));
-  const endsOnly = (d) => b.decisions.has(d.overturns) && d.text === endingText(b.decisions.get(d.overturns));
-  return [...b.decisions.values()].filter((d) => his(d) && names(d) && !endsOnly(d)).flatMap((d) => (b.changes.has(d.change) ? cameIn(b.changes.get(d.change)) : [d.n]));
-}
-
-// The last moment something ended his words over the whole of an entry: its work landed or was taken back, he spoke against it, its requirement was returned,
-// put away or changed, or a repository its work is in was released. Read from what happened, whatever a card or a requirement reads as now.
-function endedAt(b, x) {
-  const cards = cardsEver(b, x);
-  const ids = new Set([x.req?.id, ...cards.map((c) => c.id)]);
-  const releases = [...b.releases.values()].filter((r) => x.landed.some((c) => b.sameRepo(c.repo, r.repo)));
-  const rewrites = x.ch ? [...x.ch.rewrites.map((r) => r.n), x.ch.settle?.n] : [];
-  const acts = [...cards.flatMap((c) => actsOnCard(b, c)), ...(x.req ? actsOnRequirement(b, x) : []), ...rewrites, ...rulesOn(b, ids), ...releases.map((r) => r.n)];
-  return acts.reduce((last, n) => Math.max(last, n ?? 0), 0);
-}
-
-// The words of his that let an entry out, or null: they cover it only when they cover every gap of it. They cover a gap that stood open when he said them for as
-// long as it stays open without a break, until something ends them. The gate, its counts and the entries it prints read this answer and work out none of their own.
-export function releasedOver(b, x) {
-  const said = b.releasedOver.flatMap((o) => o.changes.filter((y) => y.key === x.key).map(({ gaps }) => ({ o, gaps })));
-  if (!said.length) return null;
-  const ended = endedAt(b, x);
-  let last = null;
-  for (const gap of gapsOf(b, x)) {
-    const words = said.findLast(({ gaps }) => gaps.includes(gap.name))?.o;
-    if (!words || words.n < ended || gap.again(words.n)) return null;
-    if (!last || words.n > last.n) last = words;
-  }
-  return last;
-}
+const asSeen = (gap) => JSON.stringify(gap);
 
 // what his words over these entries let out, as the record keeps it: a requirement half landed and not proven is one item under one key
 export function wordsOver(b, entries) {
   const items = new Map();
-  for (const x of entries) {
-    const item = items.get(x.key) ?? { key: x.key, gaps: [] };
-    item.gaps = [...new Set([...item.gaps, ...gapsOf(b, x).map((gap) => gap.name)])];
-    items.set(x.key, item);
-  }
-  return [...items.values()];
+  for (const x of entries) items.set(x.key, [...(items.get(x.key) ?? []), ...gapsOf(b, x)]);
+  return [...items].map(([key, gaps]) => ({ key, gaps: [...new Map(gaps.map((gap) => [asSeen(gap), gap])).values()] }));
 }
 
-// the commits no card brought are those of the record's own repository, so a release of that one ends his words over them
+export function takeWords(b, { changes = [], commits = [], ...e }) {
+  const words = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+  for (const { key, gaps = [] } of changes) {
+    const list = b.letOut.get(key) ?? b.letOut.set(key, new Map()).get(key);
+    for (const gap of gaps) list.set(asSeen(gap), { gap, words });
+  }
+  for (const commit of commits) b.commitsLetOut.set(commit, words);
+}
+
+// The words of his that let an entry out, or null: every gap of it has to stand on the list as he saw it. The gate, its counts and the entries it prints read this
+// answer and work out none of their own.
+export function releasedOver(b, x) {
+  const list = b.letOut.get(x.key);
+  const said = list ? gapsOf(b, x).map((gap) => list.get(asSeen(gap))?.words ?? null) : [null];
+  return said.includes(null) ? null : said.reduce((last, words) => (words.n > last.n ? words : last));
+}
+
 export function commitsReleasedOver(b, commits) {
-  if (!commits.length) return null;
-  const released = Math.max(0, ...[...b.releases.values()].filter((r) => b.sameRepo(r.repo, null)).map((r) => r.n));
-  return b.releasedOver.findLast((o) => o.n > released && commits.every((h) => o.commits.includes(h))) ?? null;
+  const said = commits.map((h) => b.commitsLetOut.get(h) ?? null);
+  return !said.length || said.includes(null) ? null : said.reduce((last, words) => (words.n > last.n ? words : last));
+}
+
+const his = (x) => x.by === 'owner' || x.words != null;
+
+// whether a rule of his that names one of these begins to hold with this write. A rule with a wider ground speaks of more than this work, and one that only ends
+// another sets nothing.
+function rulesOn(b, e, ids) {
+  const now = e.do === 'decision' && !e.change ? [b.decisions.get(e.id)] : [...b.changes.values()].filter((ch) => ch.inForce?.n === e.n).flatMap((ch) => ch.was.rules.map((x) => b.decisions.get(x.decision)));
+  const names = (d) => (d.scope ?? []).some((f) => f.startsWith('card:') && f.slice(5).split(',').some((id) => ids(id)));
+  return now.some((d) => d && his(d) && names(d) && !(b.decisions.has(d.overturns) && d.text === endingText(b.decisions.get(d.overturns))));
+}
+
+// Whether this write ends his words over a whole entry: work of a card of it lands or is taken back, he speaks against it, its requirement is returned, put away or
+// taken out of scope, or a repository its work is in is released.
+function ends(b, e, { req, ch, list }) {
+  const works = [...list.values()].flatMap(({ gap }) => (gap.kind === 'work' ? [b.cards.get(gap.card)] : []));
+  const batch = b.batches.get(e.batch);
+  const itsCard = (id) => (ch ? ch.cards.includes(id) : !!b.cards.get(id)?.from_cards.includes(req.id) || !!batch?.brought?.get(id)?.list.some((y) => y.req === req.id));
+  const named = [e.card, ...(Array.isArray(e.cards) ? e.cards : [])];
+  if (ch?.inForce || ch?.dropped) return true;
+  if ([...b.prunings.values()].some((p) => p.cuts?.get(req.id)?.at(-1)?.n === e.n)) return true;
+  if (rulesOn(b, e, (id) => id === req.id || itsCard(id))) return true;
+  switch (e.do) {
+    case 'batch.land':
+    case 'batch.revert': return !!batch?.cards.some(itsCard);
+    case 'card.done': return named.some((id) => itsCard(id) && !b.cards.get(id).landed);
+    case 'card.return': return named.includes(req.id) || named.some(itsCard);
+    case 'card.demote': return named.includes(req.id);
+    // a card the lead tidies away says nothing for him
+    case 'card.mark': return named.includes(req.id) || (e.state === 'dropped' && his(e) && works.some((c) => named.includes(c.id)));
+    case 'release': return works.some((c) => b.sameRepo(c.repo, e.repo));
+    default: return false;
+  }
+}
+
+const keepOnly = (list, stands) => { for (const [seen, { gap }] of list) if (!stands(gap, seen)) list.delete(seen); };
+
+// Takes off the list what this write closed. moved: a write that can turn a change on its way.
+export function keepWords(b, e, moved) {
+  if (e.do === 'release' && b.sameRepo(e.repo, null)) b.commitsLetOut.clear();
+  for (const [key, list] of b.letOut) {
+    const ch = key.startsWith('C:') ? b.changes.get(key.slice(2)) : null;
+    const req = b.cards.get(ch ? ch.on : key.slice(2));
+    if (ends(b, e, { req, ch, list })) {
+      b.letOut.delete(key);
+      continue;
+    }
+    const unnamed = ch && (moved || e.do === 'config') ? new Set(changeWaits(b, ch).lacking.map((x) => asSeen(unnamedGap(b, ch, x)))) : null;
+    keepOnly(list, (gap, seen) => {
+      if (gap.kind === 'unnamed') return !unnamed || unnamed.has(seen);
+      const card = gap.kind === 'card' ? b.cards.get(gap.card) : null;
+      return !card || (card.mark !== 'dropped' && (ch ? ch.cards : card.from_cards).includes(ch ? card.id : req.id));
+    });
+  }
+}
+
+// the same for the criteria of a requirement that may read otherwise after this write; met: which of them are met
+export function keepUnproven(b, req, own, met) {
+  const list = b.letOut.get(`R:${req.id}`);
+  if (!list) return;
+  const now = new Set(own.items.filter((x) => !met[x.index]).map((x) => asSeen(proofGap(b, req, x))));
+  keepOnly(list, (gap, seen) => gap.kind !== 'proof' || now.has(seen));
 }
