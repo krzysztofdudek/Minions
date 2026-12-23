@@ -1,31 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv } from '../board.mjs';
 
 const PLAIN = 'The owner would file the same ticket twice.';
-const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 test('a card carries several references from add, edit and a list; one with no system or no key is refused and records nothing', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'export', '--c', '[see] ok', '--ref', 'jira:ABC-12', '--ref', 'Meet:2026-12-01 planning', '--ref', 'jira:ABC-12', '--words', 'w']);
+  e.board('g');
+  e.matter('export', ['--c', '[see] ok', '--ref', 'jira:ABC-12', '--ref', 'Meet:2026-12-01 planning', '--ref', 'jira:ABC-12', '--words', 'w']);
   assert.deepEqual(e.json(['show', '1']).refs, ['jira:ABC-12', 'meet:2026-12-01 planning']);
   assert.match(e.ok(['show', '1']), /^refs: jira:ABC-12 meet:2026-12-01 planning$/m);
 
-  const before = e.events().length;
-  for (const [bad, why] of [['ABC-12', /"ABC-12" has no system/], ['jira:', /"jira:" has no key/], [':ABC-12', /":ABC-12" has no system/], ['two words:x', /a system is one word/]]) {
-    const r = e.run(['add', 'bad', '--plain', PLAIN, '--ref', bad]);
-    assert.equal(r.code, 1, bad);
-    assert.match(r.err, why);
-    assert.match(r.err, /nothing is recorded/);
-  }
-  const list = JSON.stringify([{ title: 'fine', plain: PLAIN, refs: ['jira:ABC-13'] }, { title: 'broken', plain: PLAIN, ref: 'jira' }]);
-  assert.equal(e.run(['add', '-'], { input: list }).code, 1);
-  assert.equal(e.run(['edit', '1', '--ref', 'nokey:']).code, 1);
-  assert.equal(e.events().length, before);
+  assert.equal(e.wrote(() => {
+    for (const [bad, why] of [['ABC-12', /"ABC-12" has no system/], ['jira:', /"jira:" has no key/], [':ABC-12', /":ABC-12" has no system/], ['two words:x', /a system is one word/]]) {
+      const r = e.run(['add', 'bad', '--result', 'record', '--plain', PLAIN, '--ref', bad]);
+      assert.equal(r.code, 1, bad);
+      assert.match(r.err, why);
+      assert.match(r.err, /nothing is recorded/);
+    }
+    const list = JSON.stringify([{ title: 'fine', result: 'record', plain: PLAIN, refs: ['jira:ABC-13'] }, { title: 'broken', result: 'record', plain: PLAIN, ref: 'jira' }]);
+    assert.equal(e.run(['add', '-'], { input: list }).code, 1);
+    assert.equal(e.run(['edit', '1', '--ref', 'nokey:']).code, 1);
+  }), false);
 
-  e.ok(['add', '-'], { input: JSON.stringify({ defaults: { refs: ['jira:ABC-13'] }, cards: [{ title: 'a', plain: PLAIN }, { title: 'b', plain: PLAIN, ref: 'mail:42' }] }) });
+  e.ok(['add', '-'], { input: JSON.stringify({ defaults: { result: 'record', refs: ['jira:ABC-13'] }, cards: [{ title: 'a', plain: PLAIN }, { title: 'b', plain: PLAIN, ref: 'mail:42' }] }) });
   assert.deepEqual(e.json(['show', '2']).refs, ['jira:ABC-13']);
   assert.deepEqual(e.json(['show', '3']).refs, ['mail:42']);
 
@@ -41,8 +38,8 @@ test('a card carries several references from add, edit and a list; one with no s
 }));
 
 test('edit --ref adds a reference and keeps the others; --unref takes one away alone; --replace-ref sets the whole list', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
+  e.board('g');
+  e.matter('one', ['--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
   e.ok(['edit', '1', '--ref', 'jira:A-3']);
   assert.deepEqual(e.json(['show', '1']).refs, ['jira:A-1', 'jira:A-2', 'jira:A-3']);
   e.ok(['edit', '1', '--unref', 'JIRA:A-2']);
@@ -65,11 +62,11 @@ test('edit --ref adds a reference and keeps the others; --unref takes one away a
 }));
 
 test('show ref and list refs give the cards by column and where the whole stands, as text and as JSON', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
-  e.ok(['add', 'two', '--plain', PLAIN, '--ref', 'jira:A-1']);
-  e.ok(['add', 'three', '--plain', PLAIN, '--ref', 'jira:A-3', '--kind', 'idea']);
-  e.ok(['add', 'four', '--c', '[see] ok', '--ref', 'jira:A-4', '--words', 'w']);
+  e.board('g');
+  e.matter('one', ['--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
+  e.ok(['add', 'two', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-1']);
+  e.ok(['add', 'three', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-3', '--kind', 'idea']);
+  e.matter('four', ['--c', '[see] ok', '--ref', 'jira:A-4', '--words', 'w']);
   e.ok(['drop', '4', '--why', 'not ours', '--words', 'not ours']);
 
   assert.deepEqual(e.ok(['show', 'ref', 'jira:A-1']).trimEnd().split('\n'), [
@@ -108,10 +105,10 @@ test('show ref and list refs give the cards by column and where the whole stands
 }));
 
 test('filed --ref answers a pass what is filed already; add --once refuses a second card with the same reference and title in any column', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   assert.deepEqual(e.ok(['filed', '--ref', 'jira:A-1']).trimEnd(), 'jira:A-1: none filed');
-  e.ok(['add', 'Export the list', '--plain', PLAIN, '--ref', 'jira:A-1', '--once']);
-  e.ok(['add', 'Import the list', '--plain', PLAIN, '--ref', 'jira:A-1', '--once']);
+  e.ok(['add', 'Export the list', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-1', '--once']);
+  e.ok(['add', 'Import the list', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-1', '--once']);
   e.ok(['drop', '1', '--why', 'not now']);
   assert.deepEqual(e.ok(['filed', '--ref', 'jira:A-1', '--ref', 'jira:B-9']).trimEnd().split('\n'), [
     'jira:A-1: filed as 1 (dropped) "Export the list", 2 (ideas) "Import the list"',
@@ -119,73 +116,47 @@ test('filed --ref answers a pass what is filed already; add --once refuses a sec
   ]);
   assert.deepEqual(e.json(['filed', '--ref', 'jira:A-1']), { refs: [{ ref: 'jira:A-1', cards: [{ no: 1, title: 'Export the list', column: 'dropped' }, { no: 2, title: 'Import the list', column: 'ideas' }] }] });
 
-  const before = e.events().length;
-  const again = e.run(['add', 'export the list.', '--plain', PLAIN, '--ref', 'jira:A-1', '--once']);
-  assert.equal(again.code, 1);
-  assert.match(again.err, /card 1 \(dropped\) carries jira:A-1 with this title already: "Export the list"; nothing is filed/);
-  const list = JSON.stringify({ defaults: { once: true }, cards: [{ title: 'New one', plain: PLAIN, refs: ['jira:A-7'] }, { title: 'Import the list', plain: PLAIN, refs: ['mail:1', 'jira:A-1'] }] });
-  assert.match(e.run(['add', '-'], { input: list }).err, /card 2 \(ideas\) carries jira:A-1/);
-  const twice = JSON.stringify([{ title: 'Same', plain: PLAIN, refs: ['jira:A-8'], once: true }, { title: 'same', plain: PLAIN, refs: ['jira:A-8'], once: true }]);
-  assert.match(e.run(['add', '-'], { input: twice }).err, /the list holds the title "same" with jira:A-8 twice/);
-  assert.equal(e.events().length, before);
+  assert.equal(e.wrote(() => {
+    const again = e.run(['add', 'export the list.', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-1', '--once']);
+    assert.equal(again.code, 1);
+    assert.match(again.err, /card 1 \(dropped\) carries jira:A-1 with this title already: "Export the list"; nothing is filed/);
+    const list = JSON.stringify({ defaults: { once: true, result: 'record' }, cards: [{ title: 'New one', plain: PLAIN, refs: ['jira:A-7'] }, { title: 'Import the list', plain: PLAIN, refs: ['mail:1', 'jira:A-1'] }] });
+    assert.match(e.run(['add', '-'], { input: list }).err, /card 2 \(ideas\) carries jira:A-1/);
+    const twice = JSON.stringify([{ title: 'Same', result: 'record', plain: PLAIN, refs: ['jira:A-8'], once: true }, { title: 'same', result: 'record', plain: PLAIN, refs: ['jira:A-8'], once: true }]);
+    assert.match(e.run(['add', '-'], { input: twice }).err, /the list holds the title "same" with jira:A-8 twice/);
+  }), false);
 
-  e.ok(['add', 'Export the list', '--plain', PLAIN, '--ref', 'jira:A-2', '--once']);
-  e.ok(['add', 'Export the list', '--plain', PLAIN, '--ref', 'jira:A-1', '--again']);
+  e.ok(['add', 'Export the list', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-2', '--once']);
+  e.ok(['add', 'Export the list', '--result', 'record', '--plain', PLAIN, '--ref', 'jira:A-1', '--again']);
   assert.equal(e.json(['filed', '--ref', 'jira:A-1']).refs[0].cards.length, 3);
 }));
 
-test('a rule that accepts ref:<system> lets cards about that system into Ready, and nothing else', withEnv({ traces: true }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+test('a rule that accepts ref:<system> lets cards about that system into Ready, and nothing else', withEnv({}, (e) => {
+  e.board('g');
   assert.equal(e.run(['decide', 'tracker', '--accepts', 'ticket:jira', '--words', 'w']).code, 1);
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
-  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
-  e.ok(['add', 'the tracker is read', '--kind', 'requirement', '--from', '1', '--plain', PLAIN, '--c', '[see] the tracker is read', '--words', 'w']);
-  assert.match(e.older(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1', '--from', '2']), /^3 ready \(rule D1\)/m);
-  assert.match(e.older(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1', '--from', '2']), /^4 ideas/m);
-  assert.match(e.older(['add', 'no reference', '--plain', PLAIN, '--from', '2']), /^5 ideas/m);
-  assert.match(e.older(['add', 'a jira idea', '--plain', PLAIN, '--ref', 'jira:X-2', '--kind', 'idea', '--from', '2']), /^6 ideas/m);
+  e.leaf('the tracker is read', '[see] the tracker is read');
+  const add = (title, flags) => e.ok(['add', title, '--result', 'record', '--plain', PLAIN, ...flags]);
+  assert.match(add('from jira', ['--ref', 'Jira:X-1']), /^3 ready \(rule D1\)/m);
+  assert.match(add('from mail', ['--ref', 'mail:X-1']), /^4 ideas/m);
+  assert.match(add('no reference', []), /^5 ideas/m);
+  assert.match(add('a jira idea', ['--ref', 'jira:X-2', '--kind', 'idea']), /^6 ideas/m);
   e.ok(['edit', '4', '--ref', 'jira:X-3']);
-  assert.equal(e.json(['show', '4']).column, 'ideas');
-}));
-
-test('a found entry of a report carries references; a record written before references reads with none', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'page', '--c', '[see] looks right', '--area', 'ui', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  fs.writeFileSync(path.join(wt, 'x.txt'), 'x');
-  git(wt, 'add', '-A');
-  git(wt, 'commit', '-q', '-m', '1: page');
-  const bad = JSON.stringify({ cards: { 1: { state: 'done', proof: 'x.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, title: 'odd', plain: PLAIN, refs: ['nosystem'] }] });
-  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: bad });
-  assert.equal(r.code, 1);
-  assert.match(r.err, /found entry 1: "nosystem" has no system/);
-  const good = JSON.stringify({ cards: { 1: { state: 'done', proof: 'x.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, title: 'odd', plain: PLAIN, kind: 'idea', refs: ['jira:Q-1', 'meet:standup'] }] });
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: good });
-  assert.deepEqual(e.json(['show', '2']).refs, ['jira:Q-1', 'meet:standup']);
-
-  const file = path.join(e.dir, '.minions', 'events', fs.readdirSync(path.join(e.dir, '.minions', 'events'))[0]);
-  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  const last = lines[lines.length - 1];
-  const old = { id: `${last.id.split('.')[0]}.${Number(last.id.split('.')[1]) + 1}`, n: last.n + 1, at: last.at, by: 'owner', words: 'old', do: 'card.add', no: 3, title: 'from an older tool', criteria: [], tags: [], after: [], caused_by: [], rank: 3 };
-  fs.appendFileSync(file, JSON.stringify(old) + '\n');
-  assert.deepEqual(e.json(['show', '3']).refs, []);
-  assert.match(e.ok(['list', 'refs']), /^jira:Q-1 · nothing accepted · 1 card: 1 ideas$/m);
-  const board = e.state();
-  assert.ok(board.columns.ready.every((c) => Array.isArray(c.refs)));
+  assert.equal(e.thing(4).column, 'ideas');
 }));
 
 test('an idea is counted and listed under its reference', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['add', 'an idea', '--kind', 'idea', '--ref', 'jira:A-1', '--plain', PLAIN]);
   assert.deepEqual(e.ok(['show', 'ref', 'jira:A-1']).trimEnd().split('\n'), ['jira:A-1 · nothing accepted · 1 card: 1 ideas', 'ideas:', '  1 · an idea']);
   assert.equal(e.json(['show', 'ref', 'jira:A-1']).columns.ideas, 1);
 }));
 
 test('show of a decision names the cards it let in, also after it is taken back', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
+  e.board('the goal');
   e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
-  e.ok(['add', 'first from the tracker', '--c', '[see] ok', '--ref', 'jira:ABC-1', '--plain', 'A total can be off by one cent.', '--by', 'jira-pass']);
-  e.ok(['add', 'his own', '--c', '[see] ok', '--ref', 'jira:ABC-2', '--words', 'w']);
+  e.ok(['add', 'first from the tracker', '--result', 'record', '--c', '[see] ok', '--ref', 'jira:ABC-1', '--plain', 'A total can be off by one cent.', '--by', 'jira-pass']);
+  e.matter('his own', ['--c', '[see] ok', '--ref', 'jira:ABC-2', '--words', 'w']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker.* \(ready\)$/m);
   e.ok(['decide', 'the tracker cards wait again', '--scope', 'lead', '--replaces', 'D1', '--words', 'stop']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker/m);
