@@ -151,6 +151,8 @@ export function landThrough(e, { by, breaks, fate, where }) {
     }
     if (/needs a review/.test(e.run(['land', 'B1']).all)) verdict(x);
     if (e.thing('B1').state === 'landed') return x;
+    // what the merge fails is main's fault here, on a finding the batch owes: it waits until main is mended
+    if (e.thing('B1').state === 'back') main(PASSES);
   }
   return x;
 }

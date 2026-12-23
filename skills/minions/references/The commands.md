@@ -632,15 +632,16 @@ His words (`--words "<his exact words>"`). Puts off an item that waits on him (a
 
 #### `finding`
 
-Console, with no words of his. Ends a confirmed finding that is itself wrong, or wanted no more, so that it holds no work any longer: on every batch it stands on and on its card. The command that showed it is retired when it was filed for this finding alone. The end stays on the finding with who and why (`show V<n>`). A finding that has ended already is refused. When you are not sure, open a review of it instead: `review <B> --finding <V>.<n>`.
+Console. Ends a confirmed finding that is itself wrong, or wanted no more, so that it holds no work any longer: on every batch it stands on and on its card. The command that showed it is retired when it was filed for this finding alone. The end stays on the finding with who and why (`show V<n>`). A finding that has ended already is refused. When you are not sure, open a review of it instead: `review <B> --finding <V>.<n>`.
 
 ```
-minions finding <V>.<n> --end --note "<why>"
+minions finding <V>.<n> --end --note "<why>" [--words "<his exact words>"]
 ```
 
 - `<V>.<n>`: the review and the place of the finding in its verdict, as the answer that sent the batch back names it (`V12.1`).
 - `--end`: ends it.
-- `--note "<why>"`: one line, kept on the finding.
+- `--note "<why>"`: one line, kept on the finding, and said in the answer of the landing, in `show` of the batch and the card, and on the list he reads at the release.
+- `--words "<his exact words>"`: needed when the finding says the work breaks his own words: a boundary or a rule of his, or a criterion he agreed. Without them it is refused there.
 
 #### `drift`
 
