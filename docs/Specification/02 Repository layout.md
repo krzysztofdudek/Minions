@@ -8,6 +8,7 @@ skills/minions/references/*.md            the skill's parts, which the core name
 skills/minions/scripts/minions.mjs        CLI entry
 skills/minions/scripts/lib/*.mjs          modules
 skills/minions/scripts/lib/<area>/        an area whose borders with the outside are ports (13)
+  door.mjs                                the one file of the area that a module of the tool may use
   domain/*.mjs                            what the area knows and decides, with nothing from outside
   ports/<port>.mjs                        what the area needs from one thing outside it, as the list of its operations
   use-cases/*.mjs                         what the area does with its ports, which it is handed

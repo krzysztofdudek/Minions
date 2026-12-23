@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SCRIPT, withEnv } from '../board.mjs';
 import { sameBoard } from '../sync-kit.mjs';
-import { POSIX, asked, callOf, gitOf, hook, oneAnswer, quoted, rulesOf, say, shared, inProcess, told, unhook } from '../Say kit.mjs';
+import { POSIX, asked, beforeTaken, callOf, hook, nothingBefore, oneAnswer, quoted, rulesOf, say, shared, inProcess, told, unhook } from '../Say kit.mjs';
 
-const tool = (m, args) => `(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; cd ${quoted([m.dir])} && ${quoted([process.execPath, SCRIPT, ...args])} >/dev/null 2>&1)`;
+const tool = (m, args) => `(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; cd ${quoted([m.dir])} && ${quoted([process.execPath, SCRIPT, ...args])} >/dev/null 2>&1)`;
 // the first push of a clone waits until the other clone has run these commands to their end
-const firstRuns = (e, dir, m, ...calls) => {
+const firstRuns = (e, origin, dir, m, ...calls) => {
   const mark = path.join(e.base, `raced ${path.basename(path.dirname(dir))}`);
-  hook(gitOf(dir), 'pre-push', `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n${calls.map((args) => tool(m, args)).join('\n')}\nexit 0`);
+  beforeTaken(origin, dir, `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n${calls.map((args) => tool(m, args)).join('\n')}\nexit 0`);
   return () => assert.ok(fs.existsSync(mark), 'the other clone was first');
 };
 
 test('of two answers given at once from two clones the first at the remote stands, with one rule and the act of its option alone, and the other clones are told who answered', withEnv({ git: false }, async (e) => {
-  const { one, two, three, clones, q } = shared(e, ['one', 'two', 'three']);
-  const raced = firstRuns(e, clones.one, two, callOf(q, 2, { person: 'Jan Kos' }));
+  const { one, two, three, clones, origin, q } = shared(e, ['one', 'two', 'three']);
+  const raced = firstRuns(e, origin, clones.one, two, callOf(q, 2, { person: 'Jan Kos' }));
   const late = say(one, q, 1);
   raced();
   assert.deepEqual([late.code, late.said.person, late.said.pick], ['answered', 'Jan Kos', 2]);
@@ -32,8 +32,8 @@ test('of two answers given at once from two clones the first at the remote stand
 }));
 
 test('an answer given while another clone withdraws the question is told that it is gone, and leaves no rule and no act', withEnv({ git: false }, (e) => {
-  const { one, two, clones, q } = shared(e);
-  const raced = firstRuns(e, clones.one, two, ['withdraw', q.item, '--why', 'nobody asks any more', '--words', 'never mind'], ['sync']);
+  const { one, two, clones, origin, q } = shared(e);
+  const raced = firstRuns(e, origin, clones.one, two, ['withdraw', q.item, '--why', 'nobody asks any more', '--words', 'never mind'], ['sync']);
   const r = say(one, q, 1);
   raced();
   assert.deepEqual([r.code, r.said, r.instead], ['gone', null, null]);
@@ -72,12 +72,12 @@ test('a say killed before its push leaves nothing, one killed after it leaves th
   const { one, two, clones, origin, q } = shared(e);
   const pid = path.join(e.base, 'pid');
   const kill = `kill -9 $(cat ${quoted([pid])})`;
-  hook(gitOf(clones.one), 'pre-push', `${kill}\nexit 1`);
+  beforeTaken(origin, clones.one, `${kill}\nexit 1`);
   assert.equal((await inProcess(e, one, callOf(q, 1), { pid })).signal, 'SIGKILL');
   assert.deepEqual(rulesOf(one, q), []);
   assert.equal(one.json(['owner']).waits.length, 1);
 
-  unhook(gitOf(clones.one), 'pre-push');
+  nothingBefore(origin, clones.one);
   hook(origin, 'post-receive', kill);
   assert.equal((await inProcess(e, one, callOf(q, 1), { pid })).signal, 'SIGKILL');
   unhook(origin, 'post-receive');

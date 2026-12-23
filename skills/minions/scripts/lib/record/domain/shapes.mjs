@@ -4,6 +4,8 @@
 //                                   piece is a line, and its key is not written
 //   read(kind, files, reader, put) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
 //                                   put(value) takes a value that is found only when the whole board stands
+//   at(kind, files, [key, …])    -> what JSON gives for the thing of this key, from the texts of the files of the board, and the keys that are left; for a field
+//                                   the field itself. A shape whose kinds are never shared has none
 //   folder                       -> whether the kind has a folder of files, and not one file that it may share with others
 //
 // Every shape here is generic: it writes whatever the board holds.
@@ -17,6 +19,7 @@ export const FIELD = {
     if (!fields || !Object.hasOwn(fields, part)) throw new Error(`the board cannot be read: ${file} holds no ${part}`);
     return value(fields[part], put);
   },
+  at: ({ part, file }, files, keys) => [JSON.parse(files.get(file))[part], keys],
   folder: false,
 };
 
@@ -53,6 +56,14 @@ export const NUMBERED = {
     });
   },
   read: (kind, files, { value }) => new Map([...files.values()].map((thing) => value(thing)).sort(before).map((thing) => [thing.id, thing])),
+  at({ file }, files, [id, ...keys]) {
+    const spelled = JSON.stringify(id);
+    for (const [name, text] of files) {
+      const thing = name.startsWith(`${file}/`) && text.includes(spelled) ? JSON.parse(text) : null;
+      if (thing?.id === id) return [thing, keys];
+    }
+    return [undefined, keys];
+  },
   folder: true,
 };
 
@@ -75,5 +86,6 @@ export const LIST = {
     byHundred(files).forEach((item, i) => { list[i] = value(item, (found) => { list[i] = found; }); });
     return list;
   },
+  at: (kind, files, [i, ...keys]) => [JSON.parse(files.get(hundredOf(kind, i)).split('\n')[i % HUNDRED]), keys],
   folder: true,
 };

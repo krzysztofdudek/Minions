@@ -49,11 +49,12 @@ test('a board made without the variable has no store of what stands', withEnv(as
   assert.ok(!fs.existsSync(recordOf(e.dir)));
 }));
 
-test('a trial board is not synced, with a sentence that says why', withEnv(onTrial, (e) => {
+test('a trial board that nobody shared is not synced, with a sentence that says how it is shared', withEnv(onTrial, (e) => {
   e.board('ship it');
   const r = e.run(['sync']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /nothing carries such a record to another machine yet; nothing is synced/);
+  assert.match(r.all, /the record is local: only a shared record travels through git/);
+  assert.match(r.all, /share --words "<the owner's exact words>"/);
 }));
 
 test('a release of the repository a card works in ends the words over its gaps on a trial board as on any other', async (t) => {

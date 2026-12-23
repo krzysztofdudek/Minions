@@ -90,9 +90,10 @@ export function memoryRecord(old, name = 'tip') {
         const before = new Set(lineOf(after));
         return lineOf(to).filter((tip) => !before.has(tip)).flatMap((tip) => writes.get(tip).lines.map((line) => ({ ...structuredClone(line), tip })));
       },
-      versions(path, most = Infinity) {
+      versions(path, most = Infinity, to = newest) {
         readable();
-        const changed = lineOf(newest).reverse().filter((tip) => filesAt(tip).get(path) !== filesAt(writes.get(tip).from).get(path));
+        if (!holds(to)) return null;
+        const changed = lineOf(to).reverse().filter((tip) => filesAt(tip).get(path) !== filesAt(writes.get(tip).from).get(path));
         const textAt = (tip) => (spoiled.has(`${tip} ${path}`) ? { damaged: true } : { text: filesAt(tip).get(path) ?? null });
         return changed.slice(0, most).map((tip) => ({ tip, ...textAt(tip), lines: structuredClone(writes.get(tip).lines) }));
       },
