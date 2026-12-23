@@ -1110,8 +1110,8 @@ It also holds the release for these, each until it is settled or his words relea
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
 - `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. They cover exactly the gaps that stood open when he said them (the criteria not proven, the cards open, the work landed, the commits no card brought), each for as long as it stays open without a break. What holds the release again:
   - another gap, and one that was closed after his words and opened again: a criterion met in between, one whose text changed (also when it was changed back), a card dropped and brought back, a card that landed again or was reverted;
-  - a later word of his against the same work: a card or the requirement returned, a landed card dropped with his words, a rule of his whose scope names the requirement or one of its cards. A rule with a wider scope ends nothing;
-  - the next release.
+  - a later word of his against the same work: a card or the requirement returned, a landed card dropped with his words (whatever mark the card gets later), a rule of his whose scope names the requirement or one of its cards. A rule with a wider scope ends nothing;
+  - the next release of the repository its work is in. A release of another repository ends nothing.
 
 #### `release`
 

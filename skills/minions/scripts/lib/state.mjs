@@ -1098,55 +1098,98 @@ export class Board {
     return Math.max(r.n, Math.min(...moves.map((x) => x.n)));
   }
 
-  // Whether a criterion that is not met now was met at some moment after n, whatever took that proof away since, or came to read as it does after n. A gap
-  // that stood at n and gives no here has stood without a break. Asked of the proofs themselves: the record keeps no moment a gap opened.
-  metSince(req, index, n) {
-    const c = req.criteria[index];
-    if (!c || this.saidSince(req, index) > n || (req.backN ?? 0) > n || (req.taken ?? []).some((x) => x.n > n && sameWords(x.c, c))) return true;
-    const since = this.proofSince(req, index, this.saidSince(req, index));
-    // while a card he returned waits to land again, nothing meets it
-    if (since.held) return false;
-    if (c.by === 'see') return this.looksSince(req, index, n);
-    if (c.by === 'owner') return Math.max(req.tickN?.[index] ?? 0, req.tickN?.all ?? 0) > n;
-    const counts = (r) => r.n > since.n && since.moves.every((m) => this.heldBy(m, r));
-    const probes = req.probes.map((id) => this.probes.get(id)).filter((p) => p && p.card === req.id && p.criterion === index);
-    const was = (req.namedWas ?? []).filter((x) => sameWords(x.c, c));
-    const now = this.namedTests(req, index);
-    const namings = [...was, { named: now, until: Infinity }].map((x, i) => ({ named: x.named, from: was[i - 1]?.until ?? 0, until: x.until }));
-    const provable = (named) => named || probes.length;
-    if (suiteProves(req) && namings.some((x) => !provable(x.named) && this.runsOfCheck(c.check || this.landCheckName()).some((r) => !r.probe && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && r.expect !== 'fail' && this.onTarget(r) && (r.repo ?? null) === (req.repo ?? null) && counts(r) && this.spokeAt(r) > n && this.spokeAt(r) < x.until))) return true;
-    return namings.some((x) => x.until > n && this.provenWithin(req, { named: x.named, probes, counts, countsNamed: this.countsAtLanding(req, index, since, counts) }, Math.max(x.from, n), x.until));
+  // the moment a card was dropped, when it was dropped at that time; at: as the record stood then
+  droppedAt(card, at = Infinity) {
+    const last = (card.marks ?? []).findLast((m) => m.n <= at);
+    if (!last) return card.mark === 'dropped' ? card.markN ?? 0 : 0;
+    return last.state === 'dropped' ? last.n : 0;
   }
 
-  // whether the tests of a criterion were all green together at a moment after from and before until: asked at each moment that could have turned them green
-  provenWithin(req, { named, probes, counts, countsNamed }, from, until) {
-    const runs = named ? this.runsOfCheck(named.check).filter((r) => countsNamed(r) && this.outcomeRun(r, named.check) && speaksFor(r, named) && this.onTarget(r)) : [];
+  // The moments after from at which a criterion was met, whatever took that proof away since. Read from the proofs themselves, as they stood at each moment
+  // that could have met it. Between two acts on the work of its cards or on its text; those acts are moments of their own.
+  metMoments(req, index, from) {
+    const c = req.criteria[index];
+    if (!c) return [];
+    const moments = c.by === 'see' ? this.looksMet(req, index, from) : c.by === 'owner' ? this.ticksMet(req, index, from) : this.runsMet(req, index, from);
+    return [...new Set(moments)].filter((t) => t > from);
+  }
+
+  sinceAt(req, index, at) {
+    return this.proofSince(req, index, this.saidSince(req, index), at);
+  }
+
+  ticksMet(req, index, from) {
+    return [req.tickN?.[index], req.tickN?.all].filter((n) => n > from && !this.sinceAt(req, index, n).held);
+  }
+
+  runsMet(req, index, from) {
+    const probes = req.probes.map((id) => this.probes.get(id)).filter((p) => p && p.card === req.id && p.criterion === index);
+    const was = (req.namedWas ?? []).filter((x) => sameWords(x.c, req.criteria[index]));
+    const namings = [...was, { named: this.namedTests(req, index), until: Infinity }].map((x, i) => ({ named: x.named, from: was[i - 1]?.until ?? 0, until: x.until }));
+    const whole = suiteProves(req) ? this.runsOfCheck(req.criteria[index].check || this.landCheckName()).filter((r) => !r.probe && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && r.expect !== 'fail' && this.onTarget(r) && (r.repo ?? null) === (req.repo ?? null)) : [];
+    return namings.filter((x) => x.until > from).flatMap((x) => {
+      const within = [Math.max(x.from, from), x.until];
+      const met = this.provenWithin(req, { named: x.named, probes, since: (t) => this.sinceAt(req, index, t), index }, ...within);
+      if (x.named || probes.length) return met;
+      return whole.map((r) => ({ r, t: this.spokeAt(r) })).filter(({ r, t }) => t >= within[0] && t < x.until && this.countsFrom(this.sinceAt(req, index, t))(r)).map(({ t }) => t);
+    });
+  }
+
+  // which runs count for a criterion whose proof must come after since
+  countsFrom(since) {
+    return (r) => !since.held && r.n > since.n && since.moves.every((m) => this.heldBy(m, r));
+  }
+
+  // the moments after from and before until at which the tests of a criterion were all green together, asked at each moment that could have turned them green
+  provenWithin(req, { named, probes, since, index = null }, from, until) {
+    const runs = named ? this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && speaksFor(r, named) && this.onTarget(r)) : [];
     const own = probes.flatMap((p) => this.runsOfProbe(p.id)).filter((r) => r.state === 'done' && this.onTarget(r));
-    const turns = [from, ...runs.filter((r) => namedVerdict(outcomesFor(r, named)) === 'green').map((r) => this.spokeAt(r)), ...own.filter((r) => r.exit === 0).map((r) => this.spokeAt(r)), ...probes.flatMap((p) => [p.n, p.retired?.n ?? 0])];
-    return [...new Set(turns)].filter((t) => t >= from && t < until).some((t) => {
-      const live = probes.filter((p) => p.n <= t && !(p.retired && p.retired.n <= t));
+    const turns = [from, ...runs.filter((r) => namedVerdict(outcomesFor(r, named)) === 'green').map((r) => this.spokeAt(r)), ...own.filter((r) => r.exit === 0).map((r) => this.spokeAt(r)), ...probes.flatMap((p) => [p.n, p.retired?.n ?? 0, ...(p.away ?? []).flatMap((x) => [x.from, x.to])])];
+    return [...new Set(turns)].filter((t) => t >= from && t < until).filter((t) => {
+      const live = probes.filter((p) => p.n <= t && !(p.retired && p.retired.n <= t) && !(p.away ?? []).some((x) => x.from <= t && t < x.to));
       if (!named && !live.length) return false;
+      const after = since(t);
+      if (after.held) return false;
+      const counts = this.countsFrom(after);
       const by = (f) => (r) => f(r) && this.spokeAt(r) <= t;
-      if (named && !this.namedProof(req, named, by(countsNamed), runs).ok) return false;
+      if (named && !this.namedProof(req, named, by(index == null ? counts : this.countsAtLanding(req, index, after, counts)), runs).ok) return false;
       return !live.length || (this.testsProof(req, live, by(counts)).ok && !live.some((p) => this.probeRed(req, p, by(() => true))));
     });
   }
 
-  // the same question for a criterion a change on its way rewords, which the tests named on it meet before it is in force
-  aheadMetSince(ch, { req, c }, n) {
-    if ((ch.rewrites ?? []).some((x) => x.n > n && x.on === req.id) || (ch.settle?.n ?? 0) > n) return true;
+  // the same question for a criterion a change on its way rewords, which the tests named on it meet before it is in force, and whose text its change may rewrite
+  aheadMetMoments(ch, { req, c }, from) {
+    const reworded = [...(ch.rewrites ?? []).filter((x) => x.on === req.id).map((x) => x.n), ch.settle?.n ?? 0].filter((n) => n > from);
     const named = ch.ahead.find((x) => x.on === req.id && sameWords(x.c, c))?.named;
-    const counts = (r) => r.n > named.n;
-    return !!named && this.provenWithin(req, { named, probes: [], counts, countsNamed: counts }, Math.max(named.n, n), Infinity);
+    if (!named) return reworded;
+    return [...reworded, ...this.provenWithin(req, { named, probes: [], since: () => ({ n: named.n, moves: [], held: null }) }, Math.max(named.n, from), Infinity)];
   }
 
-  // looks given after n at a requirement or at a card that names the criterion, by somebody who had built none of it by then
-  looksSince(req, index, n) {
+  // The moments a look met a criterion: when it was given, and when a card brought back made it count again, or a builder's look counts since his card is gone.
+  looksMet(req, index, from) {
     const cards = this.ledTo(req).filter((x) => x.kind !== 'requirement');
-    const built = (by, at) => cards.some((c) => c.done?.by === by && c.done.n <= at) || cards.some((c) => [...this.batches.values()].some((x) => x.cards.includes(c.id) && ((x.workers[0] === by && x.n <= at) || x.takeovers.some((t) => t.worker === by && t.n <= at))));
-    const naming = cards.filter((c) => (c.whence ?? []).some((x, i) => x?.ref === req.id && sameWords(c.criteria[i], req.criteria[index])));
-    const looks = [...req.sees, ...naming.flatMap((c) => [...c.sees, ...this.reviewsCovering(c).filter((x) => !x.blocked).map(({ review }) => ({ by: review.reviewer, n: review.verdict.n }))])];
-    return looks.some((x) => x.n > n && !built(x.by, x.n));
+    const batches = [...this.batches.values()].filter((x) => cards.some((c) => x.cards.includes(c.id)));
+    const workers = (card, t) => {
+      const last = batches.findLast((x) => x.cards.includes(card.id) && x.n <= t);
+      return last ? [last.workers[0], ...last.takeovers.filter((k) => k.n <= t).map((k) => k.worker)] : [];
+    };
+    const built = (by, t) => cards.some((c) => !this.droppedAt(c, t) && ((c.done?.by === by && c.done.n <= t) || workers(c, t).includes(by)));
+    const naming = cards.filter((c) => workIn(c) && (c.whence ?? []).some((x, i) => x?.ref === req.id && sameWords(c.criteria[i], req.criteria[index])));
+    const looks = [
+      ...req.sees.map((x) => ({ by: x.by, n: x.n, card: null })),
+      ...naming.flatMap((card) => [...card.sees.filter((x) => x.n > card.resetN), ...this.reviewsCovering(card).filter((x) => !x.blocked).map(({ review }) => ({ by: review.reviewer, n: review.verdict.n }))].map((x) => ({ by: x.by, n: Math.max(x.n, (card.landed ?? card.done).n), card }))),
+    ];
+    const turns = [...looks.map((x) => x.n), ...cards.flatMap((c) => (c.marks ?? []).map((m) => m.n))].filter((t) => t > from);
+    return turns.filter((t) => {
+      const after = this.sinceAt(req, index, t);
+      if (after.held) return false;
+      return looks.some((x) => x.n <= t && x.n > Math.max(after.n, after.mended) && !(x.card && this.droppedAt(x.card, t)) && !built(x.by, t));
+    });
+  }
+
+  // whether a change adds to a requirement, rewords it or takes it out
+  changesText(ch, req) {
+    return changeParts(ch).some((p) => p.on === req.id && p.what !== 'rule');
   }
 
   // Work a look was given at that has left the target since. A card finished with no commit of its own stands on work others brought, and the record does not
@@ -1263,7 +1306,7 @@ export class Board {
   // the landing that mended a card the owner returned, which a look or a tick waits for; moves, the moves of the
   // target the code of a run must hold; held, the card the owner returned, while it has not landed again. Work that brought the code to the criterion and
   // was reverted asks for code that holds the revert; a card he returned, for code that holds its new landing, or, dropped since, for a proof after that.
-  proofSince(req, index, said) {
+  proofSince(req, index, said, at = Infinity) {
     const out = { n: 0, back: req.backN ?? 0, mended: 0, moves: [], held: null };
     const change = req.said?.[index]?.change ? this.changes.get(req.said[index].change) : null;
     if (change?.inForce?.do === 'batch.land') out.moves.push(landingMove(this, change.inForce.batch, change.inForce.n));
@@ -1273,8 +1316,9 @@ export class Board {
       if (x.move) out.moves.push(x.move);
       const card = x.returned ? this.cards.get(x.card) : null;
       if (!card) continue;
-      if (card.mark === 'dropped') {
-        out.back = Math.max(out.back, card.markN ?? 0);
+      const dropped = this.droppedAt(card, at);
+      if (dropped) {
+        out.back = Math.max(out.back, dropped);
         continue;
       }
       if (!workIn(card)) {
@@ -3076,6 +3120,11 @@ function targetMoved(b, e) {
   for (const commit of [e.commit, e.checked]) if (commit && !b.targetMoves.has(commit)) b.targetMoves.set(commit, e.n);
 }
 
+// every mark a card got, in order: its mark is only the last one
+function marked(card, state, e) {
+  (card.marks ??= []).push({ state, by: e.by, words: e.words ?? null, n: e.n });
+}
+
 // Work of a finished card is taken back: what proved the criteria it brought the code to proved other code, and an earlier text it built goes with it.
 // The criteria a change brought turn back with that change, and the text it replaced keeps its proof.
 function takeBack(b, card, e, { returned = false, move = null } = {}) {
@@ -3919,7 +3968,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (!c) continue;
-      if (c.mark === 'dropped' && e.state !== 'dropped') c.reopenedN = e.n;
+      marked(c, e.state, e);
       c.mark = e.state === 'open' ? null : e.state;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
@@ -3958,6 +4007,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (!c) continue;
+      if (!workIn(c)) c.finishedN = e.n;
       c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       c.carried = null;
     }
@@ -3999,6 +4049,7 @@ const HANDLERS = {
     c.resetN = e.n;
     c.backN = e.n;
     c.rank = b.minRank() - 1;
+    marked(c, 'open', e);
     c.mark = null;
   },
   prune(b, e) {
@@ -4052,6 +4103,7 @@ const HANDLERS = {
     p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, standing: !!e.standing, by: e.by, n: e.n, at: e.at });
     const c = e.card ? b.cards.get(e.card) : null;
     if (c && !c.mark) {
+      marked(c, 'dropped', e);
       c.mark = 'dropped';
       c.markWhy = `under X${p.no}: ${p.what}`;
       c.markAt = e.at;
@@ -4291,6 +4343,7 @@ const HANDLERS = {
   'probe.unretire'(b, e) {
     const p = b.probes.get(e.probe);
     if (!p) return;
+    (p.away ??= []).push({ from: p.retired?.n ?? e.n, to: e.n });
     p.retired = null;
     // the owner's word, a reviewer's clearance and the answers to doubts cover the replacement they were given for: undoing that replacement ends them
     b.fine.delete(p.id);
@@ -4980,6 +5033,7 @@ function closeByItems(b, d, e) {
   const c = d?.card ? b.cards.get(d.card) : null;
   const items = c ? b.itemsOf(c) : [];
   if (!items.length || items.some((x) => x.state !== 'done')) return;
+  if (!workIn(c)) c.finishedN = e.n;
   c.done = { by: e.by, note: `out: ${items.map((x) => b.label(x)).join(' ')}`, n: e.n, at: e.at, out: true };
   c.carried = null;
 }

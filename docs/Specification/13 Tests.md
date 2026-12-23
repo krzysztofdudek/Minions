@@ -62,7 +62,7 @@ The first port is the record's store, `lib/record/ports/store.mjs`, and no comma
 - `lib/record/use-cases/act.mjs` is one act on it: it reads the newest state, asks what the act changes there, makes that write and moves the tip. When another write came first it starts again from the newest state; when another write holds the tip it tries the same move again. After two minutes it gives up, says so and has written nothing.
 - The contract also holds what the simulated side hides: how often a read, an act and the past of a file may start git. On the real side a test makes the files of the record older instead of moving the clock, and a write is cut off at each step by a process that kills itself (`tests/Record process.mjs`), inside git too.
 
-A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves.
+A test in a folder takes its boards from `tests/board.mjs`: such a board is what `init` makes, every card on it is filed through the commands, and nothing is taken out of its record. The head of that file says what it offers and how a test file moves. A rule about the order of acts is tested with `tests/orders.mjs`: each act is done once by its command, and what it wrote is laid in every order of two and of three acts, and in longer orders drawn with a fixed seed, against a plain statement of the rule in the test; a handful of orders are done by the commands themselves.
 `lawcheck-law.test.mjs` plants a fault for each rule of the law, and fails when a rule has none.
 
 Scenarios the suite must hold, each as its own test.

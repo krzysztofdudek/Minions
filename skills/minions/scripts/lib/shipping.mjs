@@ -160,9 +160,20 @@ export function unprovenWork(b, rows) {
 }
 
 // his words over a change partly landed. It is one entry with the requirement it is on, so they let it out only when they cover the gaps of both
-export function changeReleasedOver(b, x) {
+export function changeReleasedOver(b, x, opts = {}) {
   const own = x.req?.accepted && !b.requirementState(x.req).holds ? unprovenWork(b, [rowOf(b, x.req, inProduct(b))]) : [];
-  return own.every((u) => releasedOver(b, u)) ? releasedOver(b, x) : null;
+  return own.every((u) => releasedOver(b, u, opts)) ? releasedOver(b, x, opts) : null;
+}
+
+// the work of a release that holds it until it is settled or his words release over it: the requirements built and not proven, and the changes half landed
+export function heldEntries(b, inScope = () => true) {
+  const rows = releaseRequirements(b, inScope);
+  const unproven = unprovenWork(b, rows);
+  // a requirement agreed with its cards whose cards have all landed lacks only its proof, and is told as not proven alone
+  const named = new Set(unproven.map((x) => x.req.id));
+  const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !named.has(x.req.id));
+  const over = (x) => changeReleasedOver(b, x);
+  return { rows, unproven, changes: { holding: partly.filter((x) => !over(x)), over: partly.filter(over) } };
 }
 
 const cardText = (c) => `${c.no} (${cut(c.title, 50)})`;
@@ -216,8 +227,8 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
   const all = changes(b).filter(here);
   // defects alone repaired what the product did already
   const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || x.live.some((c) => c.kind !== 'defect'))).sort((x, y) => x.inForce - y.inForce);
-  const spoken = partlyLanded(b).filter((x) => here(x) && spokenOver(b, x));
-  const over = spoken.filter((x) => changeReleasedOver(b, x));
+  const spoken = partlyLanded(b).filter((x) => here(x) && spokenOver(b, x, { version }));
+  const over = spoken.filter((x) => changeReleasedOver(b, x, { version }));
   const held = spoken.filter((x) => !over.includes(x));
   // a requirement about the form of the code gives the note no line, and a release names it among those it left out
   const unmarked = (list) => list.filter((x) => !x.req?.form);

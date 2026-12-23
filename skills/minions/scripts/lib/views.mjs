@@ -4,8 +4,8 @@ import { readText } from './util.mjs';
 import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
-import { commitsReleasedOver, gapNames, releasedOver } from './gaps.mjs';
-import { changeReleasedOver, partlyLanded, partlyLine, landedUnbackedWork, splitOutside, olderTrend, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
+import { commitsReleasedOver, releasedOver, wordsOver } from './gaps.mjs';
+import { changeReleasedOver, heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
@@ -1920,18 +1920,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
 
 // what holds the release until it is settled or the owner's words release over it
 function heldByWork(ctx, b, inScope) {
-  const rows = releaseRequirements(b, inScope);
-  const unproven = unprovenWork(b, rows);
-  // a requirement agreed with its cards whose cards have all landed lacks only its proof, and is told as not proven alone
-  const named = new Set(unproven.map((x) => x.req.id));
-  const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !named.has(x.req.id));
-  const over = (x) => changeReleasedOver(b, x);
-  return {
-    rows,
-    unproven,
-    changes: { holding: partly.filter((x) => !over(x)), over: partly.filter(over) },
-    loose: notIntegrated(ctx),
-  };
+  return { ...heldEntries(b, inScope), loose: notIntegrated(ctx) };
 }
 
 function behindRemote(ctx, tip) {
@@ -1966,14 +1955,7 @@ function releaseOver(ctx, tag) {
   const unproven = held.unproven.filter((x) => !releasedOver(b, x));
   const commits = held.loose.count && !commitsReleasedOver(b, held.loose.commits) ? held.loose.commits : [];
   if (!changes.length && !unproven.length && !commits.length) throw new Refusal('nothing that words can release over holds the release; nothing is recorded', ctx.cmd(`gate${tag ? ` --tag ${tag}` : ''}`));
-  // a requirement agreed with its cards is both a change and a requirement, under one key
-  const items = new Map();
-  for (const x of [...changes, ...unproven]) {
-    const item = items.get(x.key) ?? { key: x.key, gaps: [] };
-    item.gaps = [...new Set([...item.gaps, ...gapNames(b, x)])];
-    items.set(x.key, item);
-  }
-  ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: [...items.values()], commits: commits.length ? commits : undefined }]);
+  ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: wordsOver(b, [...changes, ...unproven]), commits: commits.length ? commits : undefined }]);
   const said = [
     ...changes.map((x) => partlyLine(b, x)),
     ...unproven.map((x) => `requirement ${x.req.no} (${cut(x.req.title, 60)}), ${plural(x.unproven.length, 'criterion', 'criteria')} not proven`),
