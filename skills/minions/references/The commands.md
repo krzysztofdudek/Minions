@@ -1305,7 +1305,7 @@ Then, as after `init --shared`: commit `.minions` in that repository once, allow
 
 #### `tidy`
 
-Console. Removes the checkouts and branches of finished batches. Run it when `doctor` or `health checkouts` shows leftovers; the engine tidies by itself while it runs.
+Console. Removes the checkouts and branches of finished batches; commits of a branch that stand nowhere else are kept under a ref of the record, which it names. Run it when `doctor` or `health checkouts` shows leftovers; the engine tidies by itself while it runs.
 
 `minions tidy [--dry | --check]`
 

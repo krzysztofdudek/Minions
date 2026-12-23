@@ -99,7 +99,7 @@ function judge(e, row, pass) {
   if (pass === 'tidy' && row[pass].branch === 'gone') assert.match(said, /removed (?:the worktree and )?the branch /, at);
   else if (row[pass].branch !== 'gone') assert.doesNotMatch(said, /removed (?:the worktree and )?the branch /, at);
   if (pass === 'tidy' && row[pass].folder === 'gone') assert.match(said, /removed the worktree/, at);
-  if (row.state === 'taken' && row[pass].branch === 'stays') assert.match(said, /the branch \S+ stays: |kept the branch /, at);
+  if (row.state === 'taken' && row[pass].branch === 'stays') assert.match(said, /the branch \S+ stays: |kept (?:the worktree and )?the branch /, at);
   if (row.commits === 'lone' && row.state !== 'taken' && (row[pass].branch === 'gone' || (row.left === 'record' && row[pass].folder === 'gone'))) assert.match(said, /kept under refs\/keep\/[0-9a-f]{16}/, at);
 }
 
