@@ -49,7 +49,7 @@ test('engine: a defect the tool files into work carries its title as its line fo
   commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
   commitFile(wt, 'menu.txt', 'menu\n', '1: menu');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  const filed = e.json(['list', 'cards', '--all']).cards.find((c) => c.kind === 'defect');
+  const filed = e.json(['list', 'cards']).cards.find((c) => c.kind === 'defect');
   const defect = e.thing(filed.no);
   assert.deepEqual([defect.kind, defect.column, defect.plain], ['defect', 'ready', defect.title]);
   assert.deepEqual(leadCalls(e), [], 'no lead call is opened');

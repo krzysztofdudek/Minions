@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, makeRepo, git, commitFile } from '../board.mjs';
 
 // what a board holds as its own commands tell it
-const held = (e, dir) => [e.json(['list', 'cards', '--all'], { cwd: dir }), e.json(['requirements'], { cwd: dir })];
+const held = (e, dir) => [e.json(['list', 'cards'], { cwd: dir }), e.json(['requirements'], { cwd: dir })];
 
 function other(e, name) {
   const dir = path.join(e.base, name);

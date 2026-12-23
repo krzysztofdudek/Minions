@@ -390,6 +390,7 @@ A criterion is one line with a marker that says who or what proves it:
 | `[owner]` | the owner | a `tick` |
 
 A line with no marker reads as `[run]` when a landing check is configured and as `[see]` otherwise, and the tool says so (`read as:`).
+A criterion that says nothing is refused with nothing recorded, and the refusal names it by its place in the list given: an empty line, a marker with no words after it, or a line whose whole text is `undefined` or `null`, in any case. It is so wherever a criterion comes in: `add`, a list, `edit` and `drop --narrow`, a change on its way, a requirement's file, a found entry of a report and a finding of a verdict. One `--replace-c ""` given alone to `edit` is no criterion: it takes every criterion off.
 
 `[owner]` is only for what needs the owner's eyes or his judgement.
 What a check, a command or someone's look can observe is a `[run]` or a `[see]` criterion.

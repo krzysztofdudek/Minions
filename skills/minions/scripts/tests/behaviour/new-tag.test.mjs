@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv } from '../board.mjs';
 
-const filed = (e) => e.json(['list', 'cards', '--all']).cards;
+const filed = (e) => e.json(['list', 'cards']).cards;
 const added = (e) => filed(e).length;
 const MATTER = ['--result', 'record'];
 

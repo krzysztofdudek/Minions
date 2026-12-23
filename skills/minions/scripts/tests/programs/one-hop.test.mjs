@@ -188,7 +188,7 @@ test('one hop with the engine: a debt review finds two proven defects, the owner
     quiet = wrote ? 0 : quiet + 1;
   }
   assert.equal(quiet, 2, 'the engine did not settle');
-  assert.equal(e.json(['list', 'reviews', '--all']).reviews.length, 1);
+  assert.equal(e.json(['list', 'reviews']).reviews.length, 1);
   assert.deepEqual(agents().map((a) => a.role).filter((r) => r === 'reviewer'), ['reviewer']);
   const [first, next] = e.json(['list', 'cards']).cards.filter((c) => /gap/.test(c.title)).map((c) => c.no);
   assert.deepEqual([col(e, first), col(e, next)], ['done', 'done']);

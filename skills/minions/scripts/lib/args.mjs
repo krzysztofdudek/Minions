@@ -33,23 +33,29 @@ export function parseArgs(argv, booleans = new Set()) {
     }
     pos.push(a);
   }
-  return new Args(pos, flags, argv);
+  return new Args(pos, flags, argv, new Set([...GLOBAL_BOOL, ...booleans]));
 }
 
 export class Args {
-  constructor(pos, flags, raw) {
+  constructor(pos, flags, raw, booleans = GLOBAL_BOOL) {
+    this.booleans = booleans;
+    // every option the call was asked about: a test tells by it that a command reads what it takes
+    this.asked = new Set();
     this.pos = pos;
     this.flags = flags;
     this.raw = raw;
   }
   has(name) {
+    this.asked.add(name);
     return name in this.flags;
   }
   get(name) {
+    this.asked.add(name);
     const v = this.flags[name];
     return v ? v[v.length - 1] : undefined;
   }
   all(name) {
+    this.asked.add(name);
     return this.flags[name] ?? [];
   }
   bool(name) {

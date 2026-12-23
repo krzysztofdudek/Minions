@@ -13,7 +13,7 @@ import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
-import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
+import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
@@ -1199,6 +1199,13 @@ export function addCards(ctx, shape = () => {}) {
     const listed = a.has('file') || a.pos[0] === '-';
     throw new Refusal(`a requirement is filed by the session that leads the board or by the owner: this call comes from ${filer}, an agent of this board, which files what the product should promise as a finding; nothing is recorded`, listed ? `do: leave "kind": "requirement" out of the list, then ${ctx.retry()}` : ctx.retry('', { drop: ['kind'] }));
   }
+  // a list is refused before its first card is filed
+  inputs.forEach((inp, i) => {
+    const empty = emptyCriterion(inp.criteria);
+    if (!empty) return;
+    if (list) throw new Refusal(`card ${i + 1} of the list: ${empty}; nothing is recorded`, `do: give that card its criterion as a sentence, then ${ctx.retry()}`);
+    parseCriteria(ctx, inp.criteria, false);
+  });
   shape(ctx, inputs, { list });
   // a requirement brought with a change on its way is agreed by the yes on the change, so its words only file it
   if (a.has('words') && !a.has('file') && a.pos[0] !== '-' && !a.has('with') && !a.has('in')) inputs[0].acceptNow = true;
@@ -1481,7 +1488,8 @@ function editCard(ctx, card) {
       `do: give the whole list under --replace-c, repeating the flag for each criterion: ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)}`);
   }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
-  if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
+  // one empty --replace-c and nothing else is no criterion but the call that takes every criterion off
+  if (a.has('replace-c')) set.criteria = a.all('replace-c').length === 1 && a.get('replace-c') === '' ? [] : parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
   if (a.has('add-c')) {
     const base = set.criteria ?? card.criteria;
     const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !base.some((old) => sameCriterion(old, c)));
@@ -1989,6 +1997,7 @@ export function cmdAccept(ctx) {
   const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
+  if (!intake) refuseDropped(ctx, ['note'], "the lead's intake of an idea about work the owner commissioned");
   // the act records what it judged, so the board reads the record from here on
   ctx.ahead = null;
   ctx.append([
@@ -2256,6 +2265,7 @@ export function cmdProbe(ctx) {
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
   if (card.kind === 'requirement') throw commandNoProof(ctx, card);
+  refuseDropped(ctx, ['in', 'criterion'], 'naming tests');
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
@@ -2341,6 +2351,7 @@ function probeNamed(ctx, card) {
   const before = earlierOf(b, card, index);
   const same = every ? before.every.filter((x) => x === check).map((x) => `every item ${x} lists`) : before.tests.filter((t) => names.includes(t)).map((t) => `"${t}"`);
   if (same.length) needsWhy(ctx, same.join(', '), card, index);
+  else refuseDropped(ctx, ['why'], 'replacing the tests of a criterion, or retiring a probe');
   ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names, ...(every ? { every: true } : {}), ...(same.length ? { why: a.get('why') } : {}) }]);
   if (every) {
     const now = ctx.board().cards.get(card.id);
@@ -2387,6 +2398,7 @@ function probeAhead(ctx, req, names, usage) {
   const { check, chk } = checkNamed(ctx, criteria[index], at, usage, names);
   const same = namedBeforeChange(b, req, criteria, index).tests.filter((t) => names.includes(t));
   if (same.length) needsWhy(ctx, quotedNames(same), req, index);
+  else refuseDropped(ctx, ['why'], 'replacing the tests of a criterion, or retiring a probe');
   ctx.append([{ do: 'criterion.tests', card: req.id, criterion: index, change: ch.id, check, tests: names, ...(same.length ? { why: a.get('why') } : {}) }]);
   ctx.out(`${at}, is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}`);
   const where = namedPlace(ctx, req);
@@ -3090,7 +3102,10 @@ export function cmdAnswer(ctx) {
   if (!qText) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
-  if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
+  if (q.answer && pickRaw != null && !rest.length) {
+    refuseDropped(ctx, ['who', 'scope', 'same-as', 'about', 'decided', 'means'], 'the answer of a question still open');
+    return settlePick(ctx, q, pickRaw);
+  }
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope … --words "<the owner's exact words>"`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
