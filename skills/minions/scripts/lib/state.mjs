@@ -4528,7 +4528,7 @@ const HANDLERS = {
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], marks: [], fails: [], backs: 0, lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
-      built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
+      built: e.built ? { decisions: [...e.built.decisions ?? []], defaults: [...e.built.defaults ?? []] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
     });
     batch.prior = e.prior ?? null;

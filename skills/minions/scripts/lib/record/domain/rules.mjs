@@ -8,13 +8,14 @@ import { idOf, idsOf, labelOf, labelsOf, scopeMeant, scopeSaid } from './labels.
 import { told } from './shapes.mjs';
 import { asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
-const USUAL = { accepts: null, boundary: false, meets: null, imported: null, inForceN: undefined };
+const USUAL = { accepts: null, boundary: false, meets: null, imported: null, inForceN: undefined, quotes: undefined };
 const NAMED = ['about', 'overturns', 'change', 'pending'];
 const ELSEWHERE = ['text', 'scope', 'replaces', 'until', 'answers', 'over', 'ended', 'said', ...NAMED];
 
 const PLAIN_END = /^(date|tag):/;
-const endSaid = (board, until) => (until && !PLAIN_END.test(until) ? scopeSaid(board, `card:${until}`) : until);
-const endMeant = (board, until) => (until && !PLAIN_END.test(until) ? scopeMeant(board, until).slice('card:'.length) : until);
+const isCard = (until) => typeof until === 'string' && until !== '' && !PLAIN_END.test(until);
+const endSaid = (board, until) => (isCard(until) ? scopeSaid(board, `card:${until}`) : until);
+const endMeant = (board, until) => (isCard(until) ? scopeMeant(board, until).slice('card:'.length) : until);
 
 function tell(rule, board, unknown) {
   const { words, at, ...head } = headOf(rule);

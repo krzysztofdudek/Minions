@@ -9,7 +9,7 @@ export const TAGS = {
     return Object.entries(plain({ ...one, ticks: [...one.ticks] })).filter(([key]) => key !== 'tag').map(([key, value]) => [`${file}/${nameOf(tag)}.json`, key, spell(value, [...place, tag, key])]);
   }),
   read: ({ file }, files, { value }) => new Map([...files].map(([name, held]) => {
-    const { ticks, ...rest } = value(held);
-    return { tag: nameIn(name.slice(file.length + 1).replace(/\.json$/, '')), ...rest, ticks: new Set(ticks) };
+    const one = { tag: nameIn(name.slice(file.length + 1).replace(/\.json$/, '')), ...value(held) };
+    return Object.assign(one, { ticks: new Set(one.ticks) });
   }).sort((a, b) => a.n - b.n).map((one) => [one.tag, one])),
 };

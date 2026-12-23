@@ -108,7 +108,7 @@ function tell(q, board, unknown) {
 function hear(held, board) {
   const { waits, holds = {}, goes_on: goesOn = {}, joined = [] } = held;
   const shown = waits.shown ? shownMeant(waits.shown, board) : null;
-  const asked = mergedOf(waits.asked, shown);
+  const asked = mergedOf(waits.asked, waits.shown);
   const options = asked.options ?? [];
   const recommended = options.findIndex((o) => o.recommended !== undefined);
   const wrote = ASKED.filter((key) => asked[key] !== undefined && (!shown || waits.asked?.parts?.includes(key)));

@@ -40,7 +40,7 @@ function bare(x) {
 }
 // the settings of the board stand before those of the machine; among each their order says which check is the first
 const byHome = (raw) => new Map(Object.entries(raw).filter(([key]) => !GONE_SETTINGS.includes(key)).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
-const TOLD = { decisions: bare, questions: bare, duties: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
+const TOLD = { decisions: bare, questions: bare, duties: bare, dups: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
 
 const asKept = { ...WORKED_OUT, ...BY_NAME, ...TOLD };
 

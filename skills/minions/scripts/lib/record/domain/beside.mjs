@@ -5,7 +5,7 @@
 //                 from the thing itself. One entry has one such block at most
 //   later         until when a person put it off; later_merge: the same of the pull request of the batch in which the card has the lowest number
 //   texts         on a matter: each text that goes out from it (texts.mjs)
-import { cardOfBatch, laterMeant, laterText } from './put-offs.mjs';
+import { MERGE, cardOfMerge, laterMeant, laterText, mergeMeant } from './put-offs.mjs';
 import { filesOf, plain } from './shapes.mjs';
 
 export const BESIDE_A_CARD = ['waits', 'later', 'later_merge', 'texts'];
@@ -34,18 +34,17 @@ export const LATER = (part) => besideThe(
   (id, held, board) => laterMeant(board, `${PREFIX[part]}:${id}`, held),
 );
 
-const MERGE = 'merge:';
 export const LATER_MERGE = besideThe(
   'cards', 'later_merge',
-  (laters, board) => [...laters].filter(([key]) => key.startsWith(MERGE)).map(([key, one]) => [cardOfBatch(board, key.slice(MERGE.length)), { of: key.slice(MERGE.length), ...laterText(board, one) }]),
-  (id, { of, ...held }, board) => laterMeant(board, `${MERGE}${of}`, held),
+  (laters, board) => [...laters].filter(([key]) => key.startsWith(MERGE)).map(([key, one]) => [cardOfMerge(board, key), { of: key.slice(MERGE.length), ...laterText(board, one) }]),
+  (id, { of, ...held }, board) => mergeMeant(board, `${MERGE}${of}`, id, held),
 );
 
 // what was put off of a thing that the board does not have
 const HOLDER = { q: 'questions', task: 'cards', change: 'changes', pruning: 'prunings' };
 const isHeld = (board, key) => {
   const [prefix, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-  return prefix === 'merge' ? cardOfBatch(board, id) !== null : board[HOLDER[prefix]]?.has(id) ?? false;
+  return prefix === 'merge' ? cardOfMerge(board, key) !== null : board[HOLDER[prefix]]?.has(id) ?? false;
 };
 export const LATER_OF_NOTHING = {
   write({ file }, laters, { spell }, { board }) {
