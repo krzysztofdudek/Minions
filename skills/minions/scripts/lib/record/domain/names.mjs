@@ -17,7 +17,7 @@ const TOOL_NAMED = /^[wr]\d+(-\d+)?$/;
 // AGENT_AT   who did something
 // THING_AT   the id of a thing, alone or in a text the tool put together, as merge:<id>
 // TERMS      a text with who did something in one part of it: the rule by:w12 of what a decision accepts, and whom a question was read for
-const AGENT_AT = new Set(['by', 'markBy', 'worker', 'reviewer', 'carrier']);
+const AGENT_AT = new Set(['by', 'markBy', 'parkedBy', 'worker', 'reviewer', 'carrier']);
 const THING_AT = new Set(['id', 'batch', 'run', 'review', 'agent', 'lead', 'from', 'ref', 'about', 'finding', 'items', 'laters']);
 const TERMS = { accepts: /(?<=(?:^|\s)by:)\S+(?=\s|$)/g, read: /(?<=^asker:).+$/g };
 export const NAMED_AT = Object.freeze([...AGENT_AT, ...THING_AT, ...Object.keys(TERMS)]);

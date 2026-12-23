@@ -107,14 +107,14 @@ test('a name is an agent of this machine only where the tool writes who did some
   const [worker, reviewer] = ['w7000001', 'r7000001'];
   const [w, r] = ['worker of 2026-12-20T10:00:00Z, act 5', 'reviewer of 2026-12-20T10:00:00Z, act 16'];
   const last = [...board.decisions.values()].at(-1);
-  Object.assign(page, { seen: [{ by: reviewer }, { by: 'Iga' }], carried: { carrier: worker, worker, reviewer } });
+  Object.assign(page, { seen: [{ by: reviewer }, { by: 'Iga' }], carried: { carrier: worker, worker, reviewer }, markBy: reviewer, parkedBy: worker });
   Object.assign(last, { accepts: `tag:${worker} by:${worker} bug` });
   const files = writeBoard(board);
   assert.deepEqual(differences(readFiles(files), board).found, []);
   const there = onAnotherMachine(files);
   assert.deepEqual(writeBoard(there).shared, files.shared);
   const away = there.cards.get('m.3');
-  assert.deepEqual([away.seen, away.carried], [[{ by: r }, { by: 'Iga' }], { carrier: w, worker: w, reviewer: r }]);
+  assert.deepEqual([away.seen, away.carried, away.markBy, away.parkedBy], [[{ by: r }, { by: 'Iga' }], { carrier: w, worker: w, reviewer: r }, r, w]);
   assert.equal([...there.decisions.values()].at(-1).accepts, `tag:${worker} by:${w} bug`);
 
   const typed = { tags: [reviewer], why: `${worker} built it`, file: `films/${worker}/page.mp4`, title: worker, version: reviewer, scope: [`tag:${worker}`, worker], marksOf: new Map([[worker, 1]]), told: { [reviewer]: worker }, look: `look:${reviewer}:2`, choices: [{ text: worker, short: reviewer }] };
