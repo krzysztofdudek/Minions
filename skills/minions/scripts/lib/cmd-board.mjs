@@ -422,6 +422,7 @@ function normalizeInputCard(raw, defaults) {
     window: c.window ?? null,
     under: c.under ?? null,
     test: c.test ?? null,
+    seen: c.seen ?? null,
     about: c.about ?? null,
   };
 }
@@ -1192,7 +1193,7 @@ export function addCards(ctx, shape = () => {}) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'), about: a.all('about'),
+      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'), seen: a.get('seen'), about: a.all('about'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   const filer = inputs.some((inp) => inp.kind === 'requirement' && !(inp.remark && doorOn(ctx.board()))) ? ctx.agentHere() : null;
@@ -3022,11 +3023,16 @@ function tryAct(ctx, q, pick) {
   const b = ctx.board();
   const doing = actDoing(b, act);
   const named = act.do === 'accept' ? act.cards.filter((id) => !b.cards.get(id)?.accepted).length : null;
+  const before = ctx.draft?.length;
   try {
     const lines = runOptionAct(ctx, act, ctx.who.words);
     return { act, lines, done: named == null ? actText(b, act) : `${actText(b, act)}: ${named} of the ${act.cards.length} it named let in${named < act.cards.length ? `, ${act.cards.length - named} accepted already` : ''}`, doing };
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
+    if (ctx.draft) {
+      ctx.draft.length = before;
+      ctx.invalidate();
+    }
     return { act, refused: cut(e.message, 200), doing };
   }
 }
@@ -3173,7 +3179,7 @@ export function cmdAnswer(ctx) {
   const against = went.filter((w) => w.option !== pick);
   const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const written = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, ...(told ? { told } : {}), ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(told ? { told } : {}), ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);

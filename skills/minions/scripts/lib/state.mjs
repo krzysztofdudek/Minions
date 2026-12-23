@@ -1126,10 +1126,16 @@ export class Board {
   seeOk(card) {
     if (card.landed?.result === 'report') return this.reportSaid(card);
     const workers = this.workersOf(card);
-    const s = card.sees.find((x) => x.n > card.resetN && !workers.includes(x.by) && x.by !== card.done?.by);
+    const since = this.judgedSince(card);
+    const s = card.sees.find((x) => x.n > since && !workers.includes(x.by) && x.by !== card.done?.by);
     if (s) return { by: s.by, note: s.note, how: 'see' };
-    const r = this.reviewsCovering(card).find((x) => !x.blocked);
+    const r = this.reviewsCovering(card).find((x) => !x.blocked && (since === card.resetN || x.review.verdict.n > since));
     return r ? { by: r.review.reviewer, how: 'review', review: r.review } : null;
+  }
+
+  // what a person says of a card counts from here; a repair of a fault is judged only once it has landed
+  judgedSince(card) {
+    return card.kind === 'defect' && card.brings ? Math.max(card.resetN, card.landed?.n ?? card.done?.n ?? 0) : card.resetN;
   }
 
   // on a board with no code the report that finished a card is its look: what it said is the proof
@@ -1181,7 +1187,8 @@ export class Board {
           ok = !!s;
           detail = s;
         } else if (c.by === 'owner') {
-          ok = card.ticks.has(i) || card.ticks.has('all');
+          const since = this.judgedSince(card);
+          ok = (card.ticks.has(i) || card.ticks.has('all')) && (since === card.resetN || Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since);
         } else ok = false;
         items.push({ type: 'criterion', index: i, c, ok, detail });
       });
@@ -4826,7 +4833,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;

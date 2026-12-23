@@ -210,7 +210,7 @@ Anyone. Prints the usage of every command, or of one with what that command is f
 Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that does not trace its work. On a board that names no product every card with words of its own is a matter and stays one after a product is named; a requirement and a card with `--repo` are refused there with `minions set product <name>`. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
-minions add --under <requirement>.<n>… [--about "<item>"]… [--kind defect --test "<failing test>"|--probe "<command>"] [the flags below but the text]
+minions add --under <requirement>.<n>… [--about "<item>"]… [--kind defect --test "<failing test>"|--probe "<command>"|--seen "<what was seen>"] [the flags below but the text]
 minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again] [--words "…"]
 minions add --file <path>
 minions add -
@@ -220,7 +220,7 @@ minions add -
 - `--why "…"`: the reason, for agents.
 - `--under <requirement>.<n>`: a criterion of a requirement the card brings the code to; several as a list (`12.1,12.3`) or one flag for each. `--under 12` names the requirement alone, for a card that travels with a change that brings the criterion (`edit 12 --add-c "…" --with <card>`). With it the card takes no title, `--why`, `--plain`, `--c` or `--doc`, and on a board that traces its work no card that changes the product is filed without it. When no requirement says it yet, propose the requirement first.
 - `--about "<item>"`: with `--under` a criterion that one check measures over a whole scope (`probe --every`), an item of that scope the card brings the code to, by the name the check gives it; once for each. The card is done once those items pass, however the rest of the scope stands. Without it the card is about every item. `edit <card> --about` sets other items, and `--about none` takes them off.
-- `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. A test the last run does not list is taken, and the answer says that no run has shown it yet and names the likeliest results of that run: check the name. While such a defect is in work the criterion reads not met, also when its results pass, until what shows the defect passes on the target or the card is finished or put away. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
+- `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. A defect whose criteria are all `[see]` or `[owner]` ones takes `--seen "<what was seen>"` alone instead; such a criterion reads met again only by a look or his tick given after the repair landed, on the card of the defect. A test the last run does not list is taken, and the answer says that no run has shown it yet and names the likeliest results of that run: check the name. While such a defect is in work the criterion reads not met, also when its results pass, until what shows the defect passes on the target or the card is finished or put away. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards, each card standing under it; when it comes into force: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--in C<n>`: with `--kind requirement`, brings the new requirement into the change `C<n>` on its way, as one of its parts. It is agreed by the yes on that change, never by the words it was filed with. A change he agreed takes a part only with his words.
 - `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`; one that is empty, or whose whole text is `undefined` or `null`, is refused.
@@ -608,6 +608,17 @@ minions answer <Q> --pick <n>|none --words "…"
 - `--same-as <n>|none`: only when passing a question on, and required then when work went on under it: which option of `Q<m>` means the same as the choice that work went on with, or `none`. Read what the two questions ask, not the words of the options: "yes" to one can be "no" to the other. His pick of that option keeps the work; anything else he says sends it back. The answer prints the two side by side: check them.
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 
+#### `say`
+
+Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question, the rule it makes and what the option does, as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+
+`minions say <Q> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
+
+- `--print <print>`: the `print` the question had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
+- `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
+- `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
+
 #### `withdraw`
 
 His words. Withdraws an open question to the owner that he says nothing needs any more, with the reason: it leaves his list, the cards it held are free of it and a later answer is refused. Nothing is answered and no decision of his is recorded. The session that leads the board records it; no agent of the board does, and the engine does not either: a question about open work stays on his list even when its cards stand under an agreed requirement or an earlier decision of his is close to it.
@@ -936,7 +947,7 @@ Console. Hands a batch to a fresh worker, who continues in the same worktree. Us
 - `--model "<text>"`: the model to record for the new worker.
 - `--hand`: a helper this session raises carries the batch, and the tool prints its prompt, even with the engine on; the engine starts no worker on it.
 - `--carrier <thread id or label>`: with `--hand`, who carries it.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason. Required. `show <B>` prints it beside the new worker's name, every takeover in order.
 
 After `takeovers` takeovers (default 2) it is refused, also with `--hand`, and prints the question to ask him: drop the cards, or allow more tries, which is `minions set takeovers <n> --words "<his words>"` and then `takeover` again. Meanwhile `cancel` is the other way out.
 
@@ -947,7 +958,7 @@ Console. Closes a batch without landing it. Its cards go back to Ready and a run
 `minions cancel <B> --why "…"`
 
 - `<B>`: the batch.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason. Required. `show <B>` prints it, also after the batch is gone from the lists.
 
 #### `revert`
 
@@ -1082,7 +1093,7 @@ minions tick --select "<selector>" --words "…"
 
 #### `return`
 
-His words. He says "not this": the card goes back to Ready at the top, and his words become a decision scoped to that card. A requirement goes back only when it is delivered: it returns to agreed and its tick is taken back. It also lifts a hold made by `send`.
+His words. He says "not this": the card goes back to Ready at the top, and his words become a decision scoped to that card. Its work stays in the code; until it lands again every criterion it names reads not met. A requirement goes back only when it is delivered: it returns to agreed and its tick is taken back. It also lifts a hold made by `send`.
 
 `minions return <card> --words "…"`
 
