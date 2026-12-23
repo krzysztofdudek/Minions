@@ -15,7 +15,7 @@ import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { isCardWait } from './waits.mjs';
 import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
-import { consoleThings, missingMove, thingMove, THINGS } from './settle.mjs';
+import { consoleThings, missingMove, thingMove, askedAbout, THINGS } from './settle.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { leadThread } from './watch.mjs';
 import { clockMs } from './clock.mjs';
@@ -346,6 +346,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'reported' || (away && !(b.inPr(x) && !b.needsReview(x)))) continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
+      if (ctx.noCheckout(x.repo) && askedAbout(b, b.cardsOf(x.active))) continue;
       if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { engine: false });
       else if (open && reviewStalled(b, open)) continue;
       else if (reviewShut(b, x, open)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}; it waits for ${shutText(reviewShut(b, x, open), { whose: "its cards'" })}`, `${m} show B${x.no}`, { engine: false });
@@ -402,7 +403,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (open) continue;
     const overdueLooks = b.looksOverdue(d);
     if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && debtStill(b, repo)))) {
-      add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { engine: false });
+      if (!askedAbout(b, [...d.looks, ...d.batches.flatMap((x) => b.cardsOf(x.active))])) add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { engine: false });
       continue;
     }
     if (b.debtOver(d)) add(`review debt is over the threshold${other ? ` in ${other}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
@@ -417,7 +418,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const ruled = b.cardsIn('ideas').filter((c) => filedMatter(b, c) && matterRule(b, c)).sort(byRank);
   if (ruled.length) add(`a rule of the owner's selects ${plural(ruled.length, 'matter')} filed before it, and ${ruled.length > 1 ? 'they wait' : 'it waits'} to be taken in: ${ruled.slice(0, 6).map((c) => c.no).join(' ')}${ruled.length > 6 ? ' …' : ''}`, `${m} accept ${ruled.map((c) => c.no).join(' ')}`, { engine: false });
   const unsaid = b.cardsIn('ideas').filter((c) => !ruled.includes(c)).filter((c) => (c.finding ? !!c.remark && !isMatter(c) : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
-  const his = unsaid.filter((c) => c.kind === 'idea' || isProposal(c) || isMatter(c));
+  const his = unsaid.filter((c) => (c.kind === 'idea' && !b.namesAgreed(c)) || isProposal(c) || isMatter(c));
   const ideas = unsaid.filter((c) => !his.includes(c));
   if (ideas.length) add(`${plural(ideas.length, 'card')} in Ideas wait${ideas.length > 1 ? '' : 's'} for the word of the session that leads the board or the owner's: ${ideas.slice(0, 6).map((c) => c.no).join(' ')}${ideas.length > 6 ? ' …' : ''}`, `${m} accept ${ideas[0].no} --note "…"`, { engine: false });
   if (his.length) add(`${plural(his.length, 'idea')} in Ideas ${his.length > 1 ? 'have' : 'has'} no plain line, and only the owner's words take ${his.length > 1 ? 'them' : 'it'} in: give ${his.length > 1 ? 'each' : 'it'} one so that he can read ${his.length > 1 ? 'them' : 'it'}: ${his.slice(0, 6).map((c) => c.no).join(' ')}${his.length > 6 ? ' …' : ''}`, `${m} edit ${his[0].no} --plain "…"`, { engine: false });
