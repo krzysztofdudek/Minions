@@ -71,11 +71,6 @@ function check(ctx, b, all, old, here) {
       else if (!isRequirement(to)) errors.push(`${f.name}: brings ${no} is an open card, and a card brings the code to a requirement`);
       else if (n != null && (n < 1 || n > to.criteria.length)) errors.push(`${f.name}: brings ${no}.${n} is no criterion of the requirement: it has ${to.criteria.length ? `criteria 1 to ${to.criteria.length}` : 'none'}`);
     }
-    if (f.home) {
-      const to = known(f.home.no);
-      if (!to) errors.push(`${f.name}: home ${f.home.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
-      else if (!isRequirement(to)) errors.push(`${f.name}: home ${f.home.no} is an open card, and a card is placed only under a requirement`);
-    }
     if (f.breaks?.no != null && !known(f.breaks.no)) errors.push(`${f.name}: breaks ${f.breaks.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
     for (const k of ['after', 'related', 'cause']) {
       for (const n of f[k]) if (!known(n)) errors.push(`${f.name}: ${k} ${n} is in no file of the folder and was not moved here before: export the board it comes from again`);
@@ -189,7 +184,6 @@ export function cmdMove(ctx, dir, read, from) {
     });
   }
   for (const { f } of plan) if (f.breaks?.no != null) items.push((written) => ({ do: 'card.under', by: actor, card: idOf(written, f.no), on: idOf(written, f.breaks.no), criterion: f.breaks.criterion, quote: f.breaks.quote }));
-  for (const { f } of plan) if (f.home) items.push((written) => ({ do: 'card.home', by: actor, card: idOf(written, f.no), home: idOf(written, f.home.no), hand: f.home.hand, ...(f.home.p != null ? { p: f.home.p } : {}) }));
   for (const { f } of plan) for (const q of quoteGroups(f, land)) items.push((written) => ({ do: 'quote', by: actor, on: idOf(written, f.no), ...q }));
   for (const { f } of plan) for (const t of f.tests) items.push((written) => ({ do: 'criterion.tests', by: actor, card: idOf(written, f.no), criterion: t.criterion, check: t.check, tests: t.tests, every: t.every || undefined, why: t.why }));
   for (const { f } of plan) for (const p of f.probes) items.push((written) => ({ do: 'probe.add', no: NEXT, by: actor, card: idOf(written, f.no), cmd: p.cmd, files: p.files, criterion: p.criterion ?? undefined }));

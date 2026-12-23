@@ -146,48 +146,6 @@ function named(e, title, from, tests) {
   return no;
 }
 
-test('at the first start under the rule, a requirement agreed before with every named test green at the tip and no open card is in force, and the others are listed for the lead a branch at a time', withEnv({}, (e) => {
-  suiteBoard(e);
-  commitFile(e.dir, 'results.txt', 'tax passed\nrounding failed\nfooter passed\n', 'results');
-  owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
-  const top = lastNo(e);
-  owner(e, ['add', 'invoices', '--kind', 'requirement', '--from', String(top), '--plain', 'Invoices.']);
-  const invoices = lastNo(e);
-  const proven = named(e, 'invoices show the tax', invoices, ['tax']);
-  const red = named(e, 'invoices round each line', invoices, ['rounding']);
-  const untested = named(e, 'invoices carry a number', invoices, null);
-  owner(e, ['add', 'receipts', '--kind', 'requirement', '--from', String(top), '--plain', 'Receipts.']);
-  const receipts = lastNo(e);
-  const busy = named(e, 'receipts carry a footer', receipts, ['footer']);
-  const bold = Number(e.ok(['add', '--under', `${busy}.1`, ...words]).match(/^(\d+) /m)[1]);
-  e.run(['run', 'fast']);
-  assert.equal(e.thing(proven).first_day, null, 'nothing marks the rule before the first start');
-
-  const on = owner(e, ['engine', 'on']);
-  assert.match(on, /^the rule that work stands under an agreed requirement holds from now \(main at [0-9a-f]{7}\): cards in work finish as they are; 1 requirement agreed before it is in force, with every named test green at the tip and no open card; 3 others are listed for the lead, 2 branches, one at a time$/m);
-  const marked = e.ok(['requirements', '--first-day']);
-  owner(e, ['engine', 'off']);
-  assert.doesNotMatch(owner(e, ['engine', 'on']), /the rule that work stands under an agreed requirement holds from now/);
-  assert.equal(e.ok(['requirements', '--first-day']), marked, 'the first start is marked once');
-
-  assert.match(e.ok(['show', String(proven)]), /^first day: agreed before the rule took hold, and in force: every named test green at the tip, no open card$/m);
-  assert.match(e.ok(['show', String(red)]), /^first day: agreed before the rule took hold, and listed for the lead: the tests of criterion 1 are red at the tip \(R\d+\)$/m);
-  assert.match(e.ok(['show', String(untested)]), /^first day: .*listed for the lead: criterion 1 names no test$/m);
-  assert.match(e.ok(['show', String(busy)]), new RegExp(`^first day: .*listed for the lead: card ${lastNo(e)} cut from it is open$`, 'm'));
-
-  const list = e.ok(['requirements', '--first-day']);
-  assert.match(list, /^agreed before the rule took hold on \d{4}-\d\d-\d\d: 1 requirement in force, 3 others for the lead in 2 branches; the owner is asked nothing$/m);
-  assert.match(list, new RegExp(`^branch ${invoices} \\(invoices\\): 2 requirements$`, 'm'));
-  assert.match(list, new RegExp(`^${red} · invoices round each line · the tests of criterion 1 are red at the tip`, 'm'));
-  assert.match(list, new RegExp(`^then: ${receipts} \\(1\\)$`, 'm'));
-  assert.doesNotMatch(list, new RegExp(`^${busy} · `, 'm'), 'one branch at a time');
-  assert.doesNotMatch(e.ok(['next']), /agreed before the rule/, 'the list of the first day stays in requirements --first-day, out of next');
-  assert.deepEqual(e.json(['requirements', '--first-day', String(receipts)]).listed.map((x) => x.requirements.map((r) => r.card)), [[busy]]);
-
-  owner(e, ['add', 'invoices show the date', '--kind', 'requirement', '--from', String(invoices), '--plain', 'Dates.', '--c', '[run] dated']);
-  assert.equal(e.json(['show', String(lastNo(e))]).first_day, null, 'a requirement agreed after the rule took hold is not read for the first day');
-}));
-
 test('commits on the target that no card brought, and a pull request merged outside, read not integrated at the next landing and at the gate, and a backed card that adopts them mends it', withEnv({}, (e) => {
   e.board('a shop that sells');
   owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);

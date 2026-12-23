@@ -1,9 +1,9 @@
 import { namesOnly } from './bring.mjs';
+import { unprovable } from './tree.mjs';
 import { createHash } from 'node:crypto';
 import { partOn } from './state.mjs';
 import { siftOn, ask } from './sift.mjs';
 import { doorOn, exempt, redFix, unbacked, nearestRequirements } from './door.mjs';
-import { unprovable } from './homes.mjs';
 import { textOf, leaves } from './rebase.mjs';
 import { cut, plural } from './util.mjs';
 

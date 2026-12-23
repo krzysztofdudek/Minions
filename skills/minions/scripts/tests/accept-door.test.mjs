@@ -94,7 +94,7 @@ test('his start agrees a top requirement from the goal, under which the session 
   e.ok(['add', 'the till takes cash', '--kind', 'requirement', '--from', '2', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
   assert.equal(e.run(['accept', '4', '--note', 'written from what the product does']).code, 1, 'the session only proposes it');
   assert.match(owner(e, ['accept', '4']), /^accepted 4: agreed/m);
-  e.ok(['home', '3', '4']);
+  e.ok(['edit', '3', '--from', '4']);
   assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
   assert.equal(e.json(['trace']).state, 'on');
 }));
