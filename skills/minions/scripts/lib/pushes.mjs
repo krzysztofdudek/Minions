@@ -587,7 +587,7 @@ export function followCiThrough(ctx, repo) {
   return lines;
 }
 
-// with the engine off, next reads the CI too, so the session that leads the board sees a new answer at once, also where no hub or server runs
+// with the engine off, next reads the CI too, so the session that leads the board sees a new answer at once, also where no hub runs
 export function followCiByHand(ctx) {
   const b = ctx.board();
   if (b.engine.on) return [];

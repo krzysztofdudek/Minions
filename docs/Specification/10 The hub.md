@@ -1,54 +1,29 @@
-## 10. The server and the hub
+## 10. The hub
 
-### 10.1 Server
+### 10.1 What the hub answers
 
-`serve [--port <n>] [--host <h>] [--drive]` starts one process for this record: the HTTP server, and the engine when `--drive` is given or the `engine` event says on.
-Default host `127.0.0.1`, default port the first free one from 4517.
-It writes `local/server.json`, prints the URL, and runs until stopped.
-`serve --stop` stops it and records the engine as off (`stopped the server at <url>; the engine is off`), also when no server runs, so a later plain `serve`, which a console runs to serve the board, starts no agent; only `serve --drive` or `engine on` with the owner's words turns it on again.
-`serve --status` prints the URL or `not running`.
-A second `serve` for the same record prints the running one's URL and exits.
-With `--drive` it first turns the engine on, under the same conditions as for the first, and says so after the URL (`; the engine is on now`, or `; the engine was on already`): the running server's engine picks it up.
-
-Nothing runs in the background unless someone starts `serve`.
+Nothing runs in the background unless someone starts `hub`, the one program of the machine (10.1.1).
+It serves no page and no state of a board: who wants to see a board asks the tool (7).
 
 | Route | Answer |
 |---|---|
-| `GET /state` | the JSON of 10.2, with what changed counted from the start of today; `GET /state?since=<time>` counts it from that moment instead (4.1), and records nothing |
-| `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
-| `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
-| `GET /log/<A>?as=messages&after=<line>` | an agent's output as messages, from the line after `after`: `{ "next": <last line read>, "items": [ { "line", "kind", "title", "text", "raw", "service" } ] }` (11.2) |
-| `GET /log/<A>?as=text` | the same messages as plain text a person reads, without the service rows: each message's kind and title on one line, its text under it |
-| `GET /exhibit/<card>/<file>` | an exhibit file; the JSON gives its address relative to the server, `exhibit/<card>/<file>` |
-| `POST /act` | the engine's switch, `{ "do": "engine", "on": true or false }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }`; any other act answers 404 |
+| `GET /ping` | `{ "id", "hub": true, "pid" }`: that this hub runs, by the id `hub.json` holds |
 
-Every other address answers 404, `/`, `/icon.svg` and `/fonts/…` among them: the tool serves no page.
+Every other request answers 404.
 
-`POST /act` takes one act of the console, the engine's switch: `engine` is recorded `by: "lead"`, with no words, or with words sent beside it as the owner's: `by: "owner"`, `via: "board"`, `words` the text (4.1). It answers any other `do`, and any other `POST`, with 404, under the hub too. The hub has one act more, his yes or no to a text that goes out (10.1.1).
-
-The server acts for the owner, so it guards what reaches it:
-
-- It binds to the loopback address unless told otherwise, and answers only requests whose `Host` header names the loopback (`127.0.0.1`, `localhost`, `[::1]`) or a name given with `--allow-host <name>` (for a share under another name).
-  Others get 403.
-  This also stops a foreign site that points its own name at the loopback address.
-- The server makes a token at start and gives it out through no route.
-  `POST /act` needs the token in the header `X-Minions-Token`, a JSON content type, and, when the request sends an `Origin`, an origin whose host is the request's `Host`.
-  The server sends no CORS headers.
-- An exhibit is served with `Content-Security-Policy: sandbox allow-scripts` and `X-Content-Type-Options: nosniff`: a page an agent attached runs apart from the board and cannot act on it.
-- The `add` action takes no probe.
-  Probes are registered from the command line.
-- Every answer but an exhibit carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so no other site can put an answer in a frame.
-  An exhibit carries `frame-ancestors 'self'` beside its sandbox.
-- A name or address given with `--host` is allowed as a `Host` too, so the address `serve` prints always answers.
-- `serve --stop` ends the server and the engine it started, on every system, and returns only when both are gone, so the record's folder can be removed right after.
-- `serve --status` and `serve --stop` do not trust a recorded process number alone: `server.json` also holds a random id that `GET /ping` returns, and they ask it first, at the address `serve` printed.
-  A server that does not answer is not called gone while its process lives: `--status` prints `no answer from <url>; its process <pid> still runs`, and `--stop` fails, keeps `server.json` and says what to do (it still records the engine as off).
-  When another server answers at that address, the recorded one is gone.
-  `hub --status` and `hub --stop` do the same with `hub.json`.
+- The hub binds to the loopback address unless `--host` says otherwise, and answers only requests whose `Host` header names the loopback (`127.0.0.1`, `localhost`, `[::1]`), the address given with `--host`, or a name given with `--allow-host <name>`.
+  Others get 403, which also stops a foreign site that points its own name at the loopback address.
+  The hub sends no CORS headers.
+- `hub --status` and `hub --stop` do not trust a recorded process number alone: `hub.json` also holds a random id that `GET /ping` returns, and they ask it first, at the address `hub` printed.
+  A hub that does not answer is not called gone while its process lives: `--status` prints `no answer from <url>; its process <pid> still runs`, and `--stop` fails, keeps `hub.json` and says what to do.
+- `hub --stop` returns only when the hub, the process that runs each restarted hub, and every engine and pass the hub started are gone, on every system, so a board's folder can be removed right after.
+  It ends no engine: each ends by itself after the step it is in (Driving, below), and after two seconds the stop says which it waits for (`the hub is stopped; waiting for the step its engine is in to end: <board> (pid <n>)`).
+  It knows them by a file each has in `hub-started/` beside the settings (`pid`, `root`), which the hub writes when it starts one and into which that process beats while it lives. So the stop waits for each that still runs, whatever became of its board meanwhile: the pattern taken off the hub, the folder moved, the engine switched off, the hub restarted on new code, or an earlier hub ended outright.
+  A process that only reuses the number of one that is gone beats into no such file, and is neither waited for nor ended.
 
 ### 10.1.1 One hub for every board of the machine
 
-`hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]` starts one process that serves every board it finds, with the same code as `serve`, and drives every one of them whose record says the engine is on, and carries every shared record it holds with `sync` (7.11).
+`hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]` starts one process that finds the boards of the machine, drives every one of them whose record says the engine is on, and carries every shared record it holds with `sync` (7.11).
 It finds boards under folder patterns kept in the user's own settings, `settings.json` in `$MINIONS_HOME`, else `$XDG_CONFIG_HOME/minions` or `~/.config/minions` (`%APPDATA%\minions` on Windows), under `hub.find`.
 `hub find add <pattern>`, `hub find remove <pattern>` and `hub find list` change and show them; `list` gives the number of boards each finds.
 A pattern names folders: `~` is the home folder, `*` and `?` match within one folder name, `**` any depth up to eight (never into `.git`, `node_modules` or a hidden folder).
@@ -57,29 +32,28 @@ The hub looks again every 5 seconds, so a record made after it started appears.
 It listens on one fixed port: `--port`, else `hub.port` in the settings, else 4516; when that port is taken it refuses, and names the hub there when it is one (`another hub runs on port 4516: <url> (pid <n>)`).
 It writes `hub.json` beside the settings (`pid`, `port`, `url`, `started`, `id`), prints the URL, and runs until stopped.
 It keeps no state of its own: the settings and the records are all it reads, so it fits a user service (the guide gives the lines for Linux and macOS; the tool installs none).
-`hub --status` prints the URL, the number of boards it holds and drives, the machine's line of what the work stands on, one line per board (`- <name>: <who drives it> · stands on <line>`) and the stale work with its moves, or `not running`; `hub --stop` ends it and every engine it started, and records nothing: each board's engine stays on in its record, and the next `hub` goes on from there.
+`hub --status` prints the URL, the number of boards it holds and drives, the machine's line of what the work stands on, one line per board (`- <name>: <who drives it> · stands on <line>`) and the stale work with its moves, or `not running`; `hub --stop` ends it and every engine it started (10.1), and records nothing: each board's engine stays on in its record, and the next `hub` goes on from there.
 A second `hub` with the same settings prints the running one's URL.
 `hub agents <n>` sets `hub.agents` in the settings: at most that many agents run at once on the machine, over every board whose engine reads those settings; `hub agents none` removes it, and `hub agents` alone prints the limit, the agents running and the boards waiting.
 
 `hub suites <n>` sets `hub.suites` in the settings: at most that many runs of configured checks (full suites) run at once on the machine, over every board that reads those settings; the default is 1, and `hub suites none` removes the limit. A run beyond it waits in a queue kept beside the settings and says once that it waits, naming what runs now; a landing's check, a gate's and a release's go ahead of the others, then the queue keeps the order of arrival. A run that waits has not started its time limit. A run the check's own command starts (a test board's check inside a suite) never waits for it. Probes do not take a place.
-The places are those of the resource `suites`, which every machine has without naming it. Its line works as that of a `use`, beat included, and is kept in `suites.json` beside the settings; `use suites -- <command>` stands in the same line. A full run started under a `use` of another resource takes its place among the suites; inside a full run a `use` of a resource not held yet is refused. `hub resource suites --keeper <address>` hands the line to a keeper, whose own `hub suites` sets the places; `--what` and `--drop` are refused for it. `hub suites` prints the limit, what runs and what waits, and names the machine of each run when runs of more than one machine, or of another one, stand in the line.
+The places are those of the resource `suites`, which every machine has without naming it. Its line works as that of a `use`, beat included, and is kept in `suites.json` beside the settings; a command that waits in a line reads the table at each look and takes its lock only to write its place, a beat that is due or the resource, and a look that finds the lock busy saw nothing, so the command goes on waiting; `use suites -- <command>` stands in the same line. A full run started under a `use` of another resource takes its place among the suites; inside a full run a `use` of a resource not held yet is refused. `hub resource suites --keeper <address>` hands the line to a keeper, whose own `hub suites` sets the places; `--what` and `--drop` are refused for it. `hub suites` prints the limit, what runs and what waits, and names the machine of each run when runs of more than one machine, or of another one, stand in the line.
 Every engine takes a seat in `agents.json` beside the settings, under a lock, before it dispatches or starts an agent; a seat stays taken while the agent's process lives.
 An engine that finds no seat starts nothing more in that round and joins the line; it leaves the line at the end of a round in which it was not refused.
 A free seat goes to the waiting board that holds the fewest seats, then to the one given a seat longest ago, then to the one that has waited longest.
-While a board waits, its next moves wait for `a seat on this machine (<running> of <n> agents at once)`, its line of what the work stands on says so, its health has the indicator `seats` (`agents at once on this machine`), and the hub's first line and `hub --status` show the seats taken and the boards waiting.
+While a board waits, its next moves wait for `a seat on this machine (<running> of <n> agents at once)`, its line of what the work stands on says so, its health has the indicator `seats` (`agents at once on this machine`), and `hub --status` shows the seats taken and the boards waiting.
 
 `hub resource <name> --what "<what loads it>"` names a resource the machine shares, such as a GPU, and records it in the same settings under `hub.resources`; `hub resource <name> --drop` removes it, and `hub resource` alone lists each one with its sentence. Every board on the machine reaches a named resource with no `reach` of its own: a card filed with `--needs <name>` is dispatched on any of them, and is refused on a machine that neither names nor reaches the resource.
 
 `hub key --new` makes the machine's key and keeps it in the settings as `hub.key`, in a file only the user reads; `hub key -` reads one from standard input, `hub key --drop` removes it, and `hub key` alone says only whether one is set. The key is never printed and never taken as an argument. `MINIONS_HUB_KEY` holds over the file.
 `hub --door <host>` opens the door for other machines on an address of its own, on the port `--door-port` (default 4517), and records its address in `hub.json` as `door`. The door answers only requests under `/peer/<version>/`; this hub speaks `v1`, and a request of another version is refused with the versions it speaks. Every request there carries the key in `x-minions-key`: with no key set the hub refuses all of them, and a request with no key or another is refused without a part of the key. No board or act of the hub answers on the door, and the hub's own address answers no request of the door.
 `GET /peer/v1/hello` answers the machine's name, the tool's version and the resources the hub keeps: those it names and hands on to no keeper. `GET /peer/v1/resources` lists them with what uses each and what waits.
-`POST /peer/v1/resources/<name>/take` carries an entry (`id`, `machine`, and the `board`, `batch`, `folder` and `cmd` to show, `holds` when it holds already, `first` when it goes ahead) and puts it into the same `resources.json` the machine's own `use` writes, so both stand in one line; it is found again by its id and its machine, and each take is its beat. It answers `granted`, `waiting` with the number ahead and what uses the resource, or `lost` for an entry that says it holds and is no longer in the table, which takes no place. `POST /peer/v1/resources/<name>/free` ends the entry. A resource the machine does not name is refused as `unknown` (`suites` never is), one it hands on to a keeper of its own as `kept-elsewhere`. An entry whose takes stopped is dropped once its beat stood still for six beats, counted by the hub's own clock and only over time the hub ran: a jump of its clock gives every entry a fresh lease.
-The hub's state carries `resources`: for each resource of the machine what uses it and what waits, each with its machine, and one line that says it.
+`POST /peer/v1/resources/<name>/take` carries an entry (`id`, `machine`, and the `board`, `batch`, `folder` and `cmd` to show, `holds` when it holds already, `first` when it goes ahead) and puts it into the same `resources.json` the machine's own `use` writes, so both stand in one line; it is found again by its id and its machine, and each take is its beat. It answers `granted`, `waiting` with the number ahead and what uses the resource, or `lost` for an entry that says it holds and is no longer in the table, which takes no place; while the lock of the table is busy an entry that waits is told `waiting` and one that holds is told `granted`. `POST /peer/v1/resources/<name>/free` ends the entry. A resource the machine does not name is refused as `unknown` (`suites` never is), one it hands on to a keeper of its own as `kept-elsewhere`. An entry whose takes stopped is dropped once its beat stood still for six beats, counted by the hub's own clock and only over time the hub ran: a jump of its clock gives every entry a fresh lease.
 `hub resource <name> --keeper <address>` records in the resource's settings the door of the hub of another machine that keeps its queue (`keeper`), and `--keeper none` takes it away; `--unreachable wait` records `unreachable: wait`, and `--unreachable run`, the default, takes it away. A `use` of a kept resource stands in the keeper's line through the door: it sends `take` every fifth of a beat while it waits and every beat while its command runs, with `holds` once it holds, and `free` at the end; a call with no answer within half a beat counts as unanswered. While it waits or holds there, its own machine keeps an entry for it in its own `resources.json`, marked with the keeper, which takes no place in that machine's line. A keeper with no answer at the first call, or a refusal (`key`, `no-key`, `unknown`, `kept-elsewhere`, or an answer that is not the door's), is told in one line that names the cause; then `run` puts the command in the machine's own line, and `wait` asks again until the keeper lets it in, saying the line again when the cause changes and every 60 beats. A keeper that answered and then goes silent while the command waits gets three beats before the setting applies. While the command runs, a keeper that does not answer changes nothing, and one that answers `lost` is told once and sent no `free`.
 `hub resource` alone, for a kept resource, asks the keeper's `hello` and says whether it answers or why not, and lists this machine's own entries that hold or wait there.
 
 **Driving.**
-At every look (every 5 seconds) the hub starts, for each board whose last `engine` event says on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <board's address in the hub>`), the same engine `serve` starts (11), so a board whose tick is slow never delays another.
+At every look (every 5 seconds) the hub starts, for each board whose last `engine` event says on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <the hub's address>`, 11), so a board whose tick is slow never delays another.
 Each line an engine prints goes to the hub's output after the board's folder name.
 When a board's engine is turned off, its record is no longer found, or it is driven on another machine, the hub stops that board's engine.
 While an agent or a run that this record started is still open, a board turned off or moved keeps its engine, or gets one, until their ends are recorded; such an engine starts no work.
@@ -89,60 +63,36 @@ A pass that left a push or a CI run to wait for exits 3, and the next one comes 
 One pass runs on a board at a time (`local/carry.lock`), and a paused hub starts none.
 
 **One driver per board.**
-An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub` or `serve`, `url`, `parent`, `machine`, `started`).
+An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub`, `url`, `parent`, `machine`, `started`).
 The hub starts no engine for a board whose lock a live process holds.
-`serve` on a board whose engine another live process holds prints `<the hub at <address> | a server at <address>> (pid <n>) drives this board; nothing more is started` and starts nothing; with `--drive` it still turns the engine on first.
 An engine that cannot take the lock because a live process holds it prints who holds it and ends.
-An engine whose hub or server is gone (its input ended, or the parent's process is dead), or that gets SIGTERM, ends after the step it is in (11.1) and lets go of the lock; until then it is named `the engine of a stopped hub (pid <n>)`, and a new hub starts its own engine once the lock is free.
+An engine whose hub is gone (its input ended, or the parent's process is dead), or that gets SIGTERM, ends after the step it is in (11.1) and lets go of the lock; until then it is named `the engine of a stopped hub (pid <n>)`, and a new hub starts its own engine once the lock is free.
 A hub whose code changed, or whose plugin has a newer installed copy, first pauses its engines: each ends the step and the landing it is in, begins no other round or landing, and keeps its lock; the hub starts no engine meanwhile, restarts once nothing runs, and the new hub's engines go on with the agents at work and the batches that wait.
-It waits for a round only when the engine that holds the lock makes it and that engine's hub or server lives; a landing it always waits for.
+It waits for a round only when the engine that holds the lock makes it and that engine's hub lives; a landing it always waits for.
 A lock that names no live holder (one being taken, or left by a process stopped while it took it) is waited for, up to 15 s, and then taken.
 
 **The machine that drives a shared board.**
-`engine on` and `serve --drive` record the machine's name in the `engine` event (`machine`): `machine` in the settings, else the host name.
+`engine on` records the machine's name in the `engine` event (`machine`): `machine` in the settings, else the host name.
 On a board started with `--shared`, an engine on a machine of another name makes no move, not even the reconciling of agents and runs, and prints `the engine of this shared board runs on <machine>: this machine does not drive it; the owner's words move it here (engine on --words "…")`; the engine's `why` is `it runs on <machine>` and `lead` is `the engine on <machine>`.
 An engine on a shared board whose record names no machine writes its own name there.
 Such a claim by the engine counts only while the board is on and names no machine, so it never outranks the owner's own move, whatever order the records meet in.
 `engine on` with the owner's words on that machine moves it (`engine on: moved here from <machine>`).
 
 **What the work stands on.**
-Each board in `/state` carries `stands`: `on` (`owner`, `gates`, `credit`, `outside`, `away` or `nothing`), `line`, `counts` (things on the owner, pull requests waited for, credit, questions outside, repositories with no checkout here), `agents` at work and `stale` (each stale batch and stalled review with `label`, `text` and its `move`).
+For each board `hub --status --json` gives `stands`: `on` (`owner`, `gates`, `credit`, `outside`, `away` or `nothing`), `line`, `counts` (things on the owner, pull requests waited for, credit, questions outside, repositories with no checkout here), `agents` at work and `stale` (each stale batch and stalled review with `label`, `text` and its `move`).
 With the engine off the board stands on the owner.
 With it on: credit when agents cannot run for credit or a daily budget, nothing while agents work or work is starting, else the first of the owner, the gates, people outside and a place this machine cannot reach that holds anything; the others that hold something follow after `· also`.
 The owner's count is what his queue holds (7.3); a board that stands on nothing while things wait for whoever leads it says so (`nothing on the owner: 2 things wait for whoever leads the board`, with the engine off `nothing on the owner: the engine is off; 2 things wait for whoever leads the board`), so a board never says it waits on him for what an agent has to write first.
-`machine` in `/state` gives the same for the machine (`name`, `on`, `line`, `head`, `counts`, `agents`, `driven`, `stale`): `<name> stands on <line> · holds <k> of <n> boards`, where only boards whose engine is on decide what it stands on.
+`machine` there gives the same for the machine (`name`, `on`, `line`, `head`, `counts`, `agents`, `driven`, `stale`): `<name> stands on <line> · holds <k> of <n> boards`, where only boards whose engine is on decide what it stands on.
 `head` of `machine` is, a short form without the machine's name (`8 agents at work · 39 things wait on you`, then credit, boards with the engine off or undriven, and a place that cannot be reached, each only when it holds).
 
-| Route | Answer |
-|---|---|
-| `GET /state` | `{ "at", "patterns", "machine", "boards": [ { "key", "name", "root", "url", "goal", "columns": { "<column>": <count> }, "batches", "lead": { "who", "line", "at" }, "waiting", "stops", "engine": { "on", "machine", "elsewhere", "driver": { "via", "url", "pid", "here", "text" }, "process" }, "stands", "tags", "turn", "error" } ], "later": [put off…], "release": [what goes out…], "items": [item…], "answered": [ { "words", "via", "at", "became": [line…] } ] }` (`later` is listed board by board in the order of `boards`, and within a board as `owner` lists it: questions, then pull requests, then his own tasks, each in the order the board holds them; the second at which each was put off never orders it, so two things put off in the same second always stand the same way); `?scan` looks for boards first and starts or stops their engines before it answers; `process` is the pid of the engine process this hub runs for the board, or `null` |
-| `POST /act` | the owner's yes or no to an item that goes out (6.8), `{ "do": "agree" or "turn-down", "board": "<key>", "item": "O3", "read": "<mark>", "why": "<his reason, for a no>" }`; the answer is `{ "ok": true, "said" }`, or with 422 `{ "ok": false, "said": "<refusal>", "changed" }`, where `changed` says that the item reads otherwise than the mark he sent; any other act answers 404 |
-| `GET /events` | a `change` event whenever a board appears, goes, or its record, runs, agents or server change |
-| `* /b/<key>/…` | the routes of 10.1 for that board, answered by the board server's own code |
-
+A board whose record cannot be read is named with the reason (`- <name>: cannot be read: <reason>`), and the others are not affected.
+What stops a board counts among what waits on the owner in `head`: an engine that is off with work left while no session leads, and credit that is used up.
 A board's `key` is its folder name with a short hash of its path.
-`lead` says who leads the board now, by the same answer as the board's own state (10.2): the engine (on another machine for a shared board driven there), else the sessions that hold work or open reviews, else nobody, which with the engine on says that nothing drives it.
-A board whose record cannot be read carries `error` with the reason and holds no items; the others are not affected.
-
-An item is one thing that waits on the owner, with its board.
-`items` holds, for every board, the entries of `waiting` (10.2: questions with their five parts, and pull requests that wait only on his merge) and his own tasks (`kind` `task`, with `holds` the number of cards that wait for it and `waits` their numbers), each with `board`, `boardName`, `titles` (the titles of the cards it names, by number), `roles` (the role of whoever wrote it) and `open` (`#/b/<key>/turn/<id>`).
-Nothing else is an item: no idea or agreed requirement unless a question was written about it, nothing that waits for whoever leads a board (7.3) and nothing put off.
-`items` is ordered by `holds`, highest first, then by `since`.
-The hub counts a board's stops in `stops`: an engine that is off with work left, and credit that is used up.
-Its `waiting` is the items plus those stops.
-`turn` holds what the stops are made of: `engine` (`on`, `why`), `engineAt`, `wip`, `holds`, `lead`, `ready` and `doing`.
-
-`later` holds what he put off and `answered` what agents recorded in his name today on every board, newest first.
-`release` holds the items of every matter that is not dropped (6.8), without those turned down, the oldest first, each with `board`, `boardName`, the matter's `card` and `title`, and the fields of `duties --json`.
-His yes or no on an item (`POST /act`) is his words: `by: "owner"`, `via: "board"`, and `words` `Agree` or `Turn down`, or the reason sent with a no. Both name the text by the mark it had when it was read; when the item reads otherwise by then, the hub refuses and records nothing.
-The list holds the boards of this machine only, so the items of a client's board stay on the client's machine.
-The guards of 10.1 hold for the hub and for every board in it: the `Host` check, the token, the JSON and origin checks of `POST /act`, the exhibit sandbox.
-
-`serve` on a board that a running hub holds prints `the hub holds this board: <address>` and starts nothing, unless `--drive` is given or the board's engine is on.
 
 ### 10.2 State JSON
 
-`board --json` and `GET /state` return one object:
+`board --json` returns one object:
 
 ```
 { "n": <highest n>, "at": "<time>",
@@ -211,9 +161,6 @@ A tag's `criteria` counts its own criteria and `hold` those ticked.
 `tree` is the tree of tags with the counts of each tag and the state of each card in words.
 A tag's counts take its whole branch, each card once however many of its tags stand in it: `all` the cards not dropped, `done` and `left`, `owner` the cards left that wait on the owner, `back` the batches whose work came back, `work` the agents at work on its cards.
 A card's `text` is its state in words: `in work · 12 min`, `in review · 3 min`, `the lead decides · 2 min` (with `agent`, its label), `came back · attempt 2 of 3`, what waits on the owner (`your answer to Q31`, `your tick`, `idea · yours to accept`, `your task`, `your merge of B12`), `in pull request #40 · checks running`, `next · waits for <what the engine waits for>`, `ready · waits for card 12`, or the word of its column; `holds` counts the cards that wait on it, when two or more do; `wait` says why a card that was taken in does not move: `owner` (it waits on the owner), `card` (on another card), `slot` (on a free slot), `outside` (on the answer of someone outside), and is absent on an idea nobody took in and on a card that moves.
-The state of a card (`GET /state?card=<no>`) carries `rules`: the rules in force that reach it as worker, reviewer or lead, as `boundaries` and `rules` in the order a brief prints them, each with `label`, `text`, `by`, `words`, `via`, `from` (`On this card`, `From <the nearest tag>`, `From area <area>`, `Everywhere`), `where`, `kinds` and which rule it holds over; for a done card `built` is true and they are the rules of the last brief that built it, each that has ended since with `ended`.
-`GET /state?requirements=<branch>` answers for a branch of the requirements, where the branch is empty for the whole tree, `tag:<tag>` or a requirement's number: `tree` (each tag that holds a requirement or a pruning, and each requirement under the nearest requirements it came from, else under its tags, each with `key`, its `stage` or the tag's `state`, and `marks`: `you`, what waits on the owner in it, as in `waiting`; `defects`, the open accepted defects in it; `pruned`, the prunings in force in it; `requirements`, how many stand under it), `own` (the cards that came from no requirement), `totals`, and `branch`: for a chosen branch its `waits`, `prunings` (those in force in it, each with `knocks` and the last findings closed under it) and `above` (those reaching it from higher up), `defects` (each with what it breaks), `requirements` (each with its `stage` and `source`: `by`, `words`, `day`, `refs`, the review or batch whose finding filed it, what it breaks, beyond or argues with, who agreed it, what it came from) `impact` (the requirements a pruning there would withdraw, the open cards in work and waiting it would stop, the checks of its cards that would retire) and, for a requirement the decision model answered about (4.2), `sifted` (as on a card); with no branch, what waits on the owner about a requirement, every pruning in force and every defect inside a requirement. An unknown branch answers 404.
-The state of a tag (`GET /state?tag=<tag>`) carries its `parent`, its `ancestors` nearest first, and `reach`: `here` (the rules that hang on it), `above` (the rules that reach it from its ancestors or from everywhere) and `below` (how many hang on its branches, on its cards and on the areas of its cards).
 
 `plan.changes` is what changed in the shape of the plan since the moment of 4.1.
 `since` is that moment; `start` is true when the board started after it, and then the baseline is an empty board.
@@ -248,10 +195,9 @@ Ticks, ideas, batches held for conflict markers, cards with no one reference, ca
 A batch is held by the session that handed it out on the same condition under which the engine leaves it alone (11.1, step 5).
 While it is, it is listed in `handed`, its `doing` entry names the `session` (`null` otherwise), `next` prints `running: B1 · cards … · worker … · led by the session <name>, which handed it out` and `next --json` carries `handed`.
 The session's name is who dispatched; for a dispatch in the owner's words, who relayed them.
-`lead` says who leads: `engine` when it is on and a server or the hub runs it, or a shared board is driven on another machine; else `session` when sessions hold batches, or reviews they opened within `stale` and without a verdict; else `nobody`.
+`lead` says who leads: `engine` when it is on and the hub runs it, or a shared board is driven on another machine; else `session` when sessions hold batches, or reviews they opened within `stale` and without a verdict; else `nobody`.
 While a session leads with the engine off, what is coming next waits for `the session to hand it out` (a dispatch) or `the session`, unless it waits for something nearer, and never for the engine; an entry for a held batch carries `hand: true` and keeps its own reason.
 
-- `board --json` stays equal to `/state`. The state also carries `reviews` (the open ones, each with `stalled`, the text of 9 or `null`), `away` (for each repository with no checkout here: `repo`, the numbers of its `cards` in Ready, `since` the oldest was filed; a change of what `repo add` recorded counts like a change of the record), `next` (what the engine would start and what each waits for; it names no review opened by hand; a review that has used its `attempts` appears as its reviewer waiting for `the lead's decision: <how its reviewer ended>`, and a batch out of `attempts` or `rounds` as its worker waiting for `the lead's decision: <why>` (11.5), and a worker over `wip` waits for a free slot), `finished` (agents ended today with their outcome, and what sessions finished today without an agent record: a batch they handed out, once reported or cancelled, and a review they opened, once it has its verdict; each says `by`, `engine` or `session`), `landings` (the last ten, each with `by`), `rules` (every decision in force: text, scope, the owner's words, `via`, when, and from the tree of rules `hang` (`boundary`, `card`, `tag`, `area` or `all`), the `tags`, `areas`, `cards` and `kinds` it hangs on, `where`, `over` (the rules it holds over), `givesTo` (each rule held over it, with where that one hangs), `reached` (the numbers of the open cards it reaches now and the labels of the agents at work on them), `ended` (why, for a rule of cards that are all done, dropped or put away) and `change` since the owner's last `seen` (`new`, `replaced` or `ended`)) and `rulesEnded` (the rules that ended with their card or branch, and the ones replaced or ended since that `seen`, in the same shape).
-  `GET /state?tag=<tag>` returns a tag's register rows, `GET /state?health=<indicator>` an indicator's detail, `GET /state?impact=<what>` what `impact --json` gives (404 with the refusal), and `GET /state?card=<no>` one card with its criteria and evidence, its document, its links to cards of other boards (`far`: `rel` `from`, `to` or `related`, `name`, `no`, and in the hub `url`, `title`, `column`), probes, exhibits, history and batch.
+- The state also carries `reviews` (the open ones, each with `stalled`, the text of 9 or `null`), `away` (for each repository with no checkout here: `repo`, the numbers of its `cards` in Ready, `since` the oldest was filed; a change of what `repo add` recorded counts like a change of the record), `next` (what the engine would start and what each waits for; it names no review opened by hand; a review that has used its `attempts` appears as its reviewer waiting for `the lead's decision: <how its reviewer ended>`, and a batch out of `attempts` or `rounds` as its worker waiting for `the lead's decision: <why>` (11.5), and a worker over `wip` waits for a free slot), `finished` (agents ended today with their outcome, and what sessions finished today without an agent record: a batch they handed out, once reported or cancelled, and a review they opened, once it has its verdict; each says `by`, `engine` or `session`), `landings` (the last ten, each with `by`), `rules` (every decision in force: text, scope, the owner's words, `via`, when, and from the tree of rules `hang` (`boundary`, `card`, `tag`, `area` or `all`), the `tags`, `areas`, `cards` and `kinds` it hangs on, `where`, `over` (the rules it holds over), `givesTo` (each rule held over it, with where that one hangs), `reached` (the numbers of the open cards it reaches now and the labels of the agents at work on them), `ended` (why, for a rule of cards that are all done, dropped or put away) and `change` since the owner's last `seen` (`new`, `replaced` or `ended`)) and `rulesEnded` (the rules that ended with their card or branch, and the ones replaced or ended since that `seen`, in the same shape).
 - Everything that waits on the owner except what stopped all work can be put off: the owner tells an agent `<name>: later`, and the agent records the `later` act.
   A rule is recorded, replaced, ended or overturned by an agent, in the owner's words.

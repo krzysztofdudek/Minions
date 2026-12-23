@@ -54,11 +54,7 @@ test('a ready card carried by a thread shows in work by its carrier with its pro
   assert.ok(owner.includes(`in work outside a batch:\n- 1 cut the requirement tree from the tickets · carried by thread 7f3a, progress in ${progress}`), owner);
   assert.deepEqual(e.json(['owner']).carried.map((x) => [x.no, x.carrier, x.progress]), [[1, 'thread 7f3a', progress]]);
 
-  const hub = boardSummary(e.dir);
-  assert.equal(hub.columns.doing, 1);
-  assert.equal(hub.columns.ready, 0);
-  assert.deepEqual(hub.turn.carried.map((x) => [x.no, x.carrier, x.progress]), [[1, 'thread 7f3a', progress]]);
-  assert.equal(hub.stops, 0, 'a carried card asks nobody to turn the engine on');
+  assert.equal(boardSummary(e.dir).stops, 0, 'a carried card asks nobody to turn the engine on');
   assert.deepEqual(e.json(['board']).columns.carried.map((c) => [c.no, c.carried.carrier]), [[1, 'thread 7f3a']]);
 
   assert.match(e.run(['dispatch', '1']).err, /card 1 is carried outside a batch by thread 7f3a.*no batch takes it while it is carried/);
@@ -69,7 +65,6 @@ test('a ready card carried by a thread shows in work by its carrier with its pro
   assert.equal(closed.carried, undefined);
   assert.doesNotMatch(e.ok(['next']), /in work outside a batch|carried outside one/);
   assert.doesNotMatch(e.ok(['owner']), /in work outside a batch/);
-  assert.deepEqual(boardSummary(e.dir).turn.carried, []);
 }));
 
 test('a carrier is taken off with a reason, and only a card in Ready is carried', withEnv({ git: false }, (e) => {

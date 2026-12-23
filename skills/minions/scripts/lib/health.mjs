@@ -1,3 +1,4 @@
+import { cardsHeld, runsOnDefault } from './about.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, revParse, commitInfo, firstParents, anyBetween, worktreeList, dirtyFiles } from './git.mjs';
@@ -248,7 +249,7 @@ export function probeCost(b) {
 }
 
 export function defaultsInForce(b) {
-  return b.questionsOpen().filter((q) => q.default && q.to !== 'outside');
+  return [...b.questions.values()].filter((q) => q.to !== 'outside' && runsOnDefault(b, q) && !b.withdrawnOf(q));
 }
 
 // T3 names the checkouts it makes t3-<id>-<id>, and a thread leaves its checkout behind when it is done.
@@ -262,7 +263,7 @@ export function t3Checkouts(ctx) {
   return worktreeList(dir).slice(1).filter((w) => T3_CHECKOUT.test(path.basename(w.path)) && !named.has(w.path) && fs.existsSync(w.path));
 }
 
-export function wordsHealth(ctx) {
+function wordsHealth(ctx) {
   const b = ctx.board();
   const acts = b.ownerActsSince(b.since.n);
   const byVia = {};
@@ -553,7 +554,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'protection') {
     items = protectionItems(ctx);
   } else if (key === 'defaults') {
-    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.heldCards(q).map((c) => c.no) }));
+    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: cardsHeld(b, q).map((c) => c.no) }));
   } else if (key === 'debt') {
     const d = b.debt(null);
     items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));

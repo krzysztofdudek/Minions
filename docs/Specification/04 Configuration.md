@@ -84,7 +84,7 @@ Configuration is the fold of `config` events over these defaults.
 
 ### 4.1 What only the owner changes
 
-An act of the owner is a command with `--words "<his exact words>"`, or words sent with an act through the board (10.1).
+An act of the owner is a command with `--words "<his exact words>"`.
 The words must hold at least one letter or digit.
 His words sign what he answered, whenever he said them: the same words sign an act a day later as well, and no flag gives the moment he said them.
 What keeps an old quote of his from signing much is the short table of his acts below: every other act is the console's, and needs no words.
@@ -115,9 +115,7 @@ A reviewer, only while the owner has `review.clears` on: it clears a change list
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
 Nothing records what the owner has seen.
-What changed is counted from a moment that no agent can move, and counting it records nothing:
-- the command line (`plan --changes`, `filed --all`, the owner's words in `health`, `board --json`) counts from the start of today on the machine's clock;
-- the server counts from the start of today, or from the moment a reader of its state gives (`/state?since=<time>`, 10.1).
+What changed is counted from a moment that no agent can move, the start of today on the machine's clock (`plan --changes`, `filed --all`, the owner's words in `health`, `board --json`), and counting it records nothing.
 
 The board as it stood then is the record's events folded up to the last event before the moment; for a board started after it, that is an empty board, and every card is new.
 What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
@@ -137,10 +135,10 @@ What the agent may do it does in its own name: a lead's acts are signed `lead`.
 
 An agent that needs one of these asks: `minions ask "<question>" --blocks <cards>`.
 Work that does not depend on the answer goes on.
-It may also give an option of the question the act itself (`--act`, 7.2): asking records nothing of the act, and the act is recorded only when the owner picks that option, by him, via the board when he picks it through the board, with the option's text or the words he typed as his words.
+It may also give an option of the question the act itself (`--act`, 7.2): asking records nothing of the act, and the act is recorded only when the owner picks that option, by him, with the words he said as his words.
 
 Nothing here proves who is typing: agents and the owner are the same user of the machine.
-A program of that user can read the server's memory and the reviewer's code and can post to the board's own route.
+A program of that user can read the reviewer's code and can run any command of the tool.
 What the tool guarantees is narrower and checkable: nothing of the owner's is recorded without words, or from an agent it knows by the marks above, every act says how it arrived, and the board lists everything recorded in his name since his last visit, so an invented quote is seen.
 The name `owner` is refused as the name of a worker or a reviewer.
 

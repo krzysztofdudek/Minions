@@ -142,11 +142,15 @@ test('a question may name things to look at: an exhibit of a card or a web addre
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
   e.ok(['exhibit', '1', shot, '--caption', 'the page now']);
-  e.ok(['ask', '--scope', 'once', ...FULL, '--nothing-waits', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
+  e.ok(['ask', '--scope', 'once', ...FULL, '--blocks', '1', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
   assert.deepEqual(e.events().find((x) => x.do === 'question').look, ['1/shot.png', 'https://example.com/logo']);
   assert.deepEqual(e.json(['show', 'Q1']).parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
   assert.deepEqual(e.json(['board']).waiting[0].parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
-  assert.match(e.ok(['show', 'Q1']), /^to look at: exhibit 1\/shot\.png · https:\/\/example\.com\/logo$/m);
+  const [, at] = e.ok(['show', 'Q1']).match(/^to look at: exhibit 1\/shot\.png, at (.+) · https:\/\/example\.com\/logo$/m);
+  assert.equal(fs.readFileSync(at, 'utf8'), 'png', 'the question says where the picture lies on this machine');
+  assert.ok(e.ok(['owner']).includes(at));
+  fs.rmSync(at);
+  assert.match(e.ok(['show', 'Q1']), /^to look at: exhibit 1\/shot\.png, not on this machine · /m);
   const before = e.events().length;
   for (const [look, what] of [['1/none.png', /card 1 has no exhibit none\.png: it has 1\/shot\.png/], ['ftp://example.com/x', /--look takes an exhibit of a card/]]) {
     const r = e.run(['ask', ...FULL, '--nothing-waits', '--look', look]);

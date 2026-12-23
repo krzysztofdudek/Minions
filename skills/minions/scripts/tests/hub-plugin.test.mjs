@@ -112,7 +112,7 @@ test('hub: a hub started from an installed plugin restarts on the newer copy whe
     await until('the new hub prints its address', () => urls()[1]);
     assert.equal(urls()[1], url, 'the new hub listens on the same address');
     assert.match(said, /the plugin is now 0\.2\.1: the hub restarts on it/);
-    assert.equal((await fetch(new URL('/state', url))).status, 200);
+    assert.equal((await fetch(new URL('/ping', url))).status, 200);
     const cmd = commandOf(after);
     if (cmd) assert.ok(cmd.includes(next.script), cmd);
   } finally {
@@ -155,7 +155,7 @@ test('hub: a plugin update onto a copy that does not load is reported, and the h
     });
     await until('the new hub prints its address', () => urls()[1]);
     assert.equal(urls()[1], url, 'the new hub listens on the same address');
-    assert.equal((await fetch(new URL('/state', url))).status, 200);
+    assert.equal((await fetch(new URL('/ping', url))).status, 200);
     const cmd = commandOf(after);
     if (cmd) assert.ok(cmd.includes(next.script), cmd);
   } finally {

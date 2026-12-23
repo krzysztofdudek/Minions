@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, PATIENCE, parts, inlineScript } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE, parts, inlineScript, heldByHub } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
@@ -29,11 +29,6 @@ function land(e, no, batch) {
 
 const SAFE = { card: 1, quote: 'it is safe' };
 const OK = { card: 1, quote: 'ok' };
-
-const fakeServer = (e) => {
-  fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
-};
 
 test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe carries it and waits there too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -118,7 +113,7 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--words', 'w']);
   e.ok(['ask', 'which colour?', ...parts({ blocks: '1' })]);
   e.ok(['ask', '--scope', 'once', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
-  fakeServer(e);
+  heldByHub(e.dir);
   const engine = () => e.json(['board']).board.engine;
   assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -148,7 +143,7 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
   land(e, 1, 'B1');
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   e.ok(['engine', 'on', '--words', 'drive']);
-  fakeServer(e);
+  heldByHub(e.dir);
   const st = e.json(['board']);
   assert.equal(st.board.engine.why, 'waits on the owner: 1 question');
   assert.equal(st.next.find((x) => x.kind === 'review').waits, 'a reviewer runner');
@@ -165,7 +160,7 @@ test("the question an older record's lead call put to the owner counts as waitin
   const lead = e.events().find((x) => x.do === 'lead.open');
   const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
   engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
-  fakeServer(e);
+  heldByHub(e.dir);
   assert.equal(e.json(['board']).board.engine.why, 'waits on the owner: 1 question');
 }));
 

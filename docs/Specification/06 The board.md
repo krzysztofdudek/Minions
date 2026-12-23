@@ -586,7 +586,7 @@ The tool never contacts the system (1.1): it records the reference, answers what
   With several, `--out` of `add` or `edit` (the key `out` of a card in a list) names one of them; naming any other is refused, and a choice that is no longer among the card's references counts for nothing.
   Once any card that is not dropped carries a reference, the cards in `ready` and `doing` whose result is merged and that would go out under none, or under one of two or more with none chosen, are one item for the owner in `owner`, `next`, the session start and `board --json`.
   The item stops no work.
-- A question holds references as it holds cards: `ask --blocks <system>:<key>` holds every card that carries the reference, those that come to carry it later included, until it is answered.
+- A question holds references as it holds cards: `ask --blocks <system>:<key>` holds every card that carries the reference or was cut from a requirement that carries it, those that come to later included, until it is answered.
 - A held card is neither started nor merged; a result that is only shown or recorded is not a merge.
   A batch with a card that an open question holds does not land: `land` and the automatic landing refuse and name the question, and with `deliver pr` the tool makes no check for a pull request.
   A batch that stands on a held one (7.7.1, item 8) is held with it.
@@ -617,7 +617,7 @@ The owner's table says when such a change is owed and in what words; the board r
   `duty done <n> --note "<what was done outside>"` and `duty skip <n> --why "…"` close one; anybody may, with no words, since the one who has access does it.
   The tool closes a duty by itself only to replace or withdraw it, as above, and never contacts the system.
   An open duty stays open when its line is taken off.
-- An open duty of the table never waits on the owner: `next`, `owner`, the session start and `board --json` show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).
+- An open duty of the table never waits on the owner: `next`, `owner`, the session start and `board --json` show the duties apart from what waits on him (7.3, 10.2, 12).
 
 **What goes out from a matter.** A matter (6.1) from which something goes out, such as a message, a comment or a post, holds one item for each thing. An item is a duty too, with a number of the same kind (`O3`), and the tool sends none of them.
 
@@ -629,7 +629,6 @@ The owner's table says when such a change is owed and in what words; the board r
 - `duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]` changes an item that is not out. Any change takes his yes back. An edit that changes nothing records nothing.
 - `duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]` records an agreed item as out, by whoever sent it, or by an agent the owner told that he sent it himself. Without `--at` it went out now. An item that waits for his yes is refused.
 - `duty skip <n> --why "…" [--read <mark>]` turns an item down or gives it up, and it is no item of the matter any more. Once he agreed it, that takes his words. With `--read` it is refused when the item reads otherwise than the mark says.
-- The hub gives the items of every board of the machine in one list, `release`, and takes his yes or no to each (10.1.1).
 - An act on an item that another process changed since it was read is refused.
 - A matter with items closes by itself in the write that leaves all of them out, one or more, whatever its criteria and its batch still wait for. That is the write that records the last one as out, or that turns down the last one left beside those out.
   It never closes before: its report and its criteria leave it in `checking`, and `done` and the tick that closes the owner's own task are refused while an item is still to go out.

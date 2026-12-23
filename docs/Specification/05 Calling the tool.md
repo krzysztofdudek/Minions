@@ -46,7 +46,7 @@ minions <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--wo
   An engine writes its copy (its path and code) into its lock when it takes it, and every write to the record notes the copy that made it in `local/tool.json`.
   While an engine runs on this machine, a command that writes to the record, run from a copy whose code differs from the engine's, is refused and records nothing; its `try:` line is the same command with the engine's tool.
   With no engine running, such a command from a copy whose code differs from the copy that last wrote to the record is recorded and prints one warning on stderr naming both copies.
-  The read commands (those that print and change nothing of their own: `show`, `next`, `brief`, `health`, `owner` and the rest) are never refused or warned for the copy they run from, nor are the engine and a server themselves.
+  The read commands (those that print and change nothing of their own: `show`, `next`, `brief`, `health`, `owner` and the rest) are never refused or warned for the copy they run from, nor is the engine itself.
 - **Small things.**
   Counts are worded in the singular and the plural (`1 card`, `2 cards`).
   A part that would read `0 of 0` is left out.

@@ -1,14 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, probeScript, makeRepo } from './helpers.mjs';
-import fs from 'node:fs';
-import path from 'node:path';
-import { act, listenFree } from '../lib/server.mjs';
-import { makeHub } from '../lib/hub.mjs';
+import { withEnv, probeScript } from './helpers.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
-function ask(e, extra, { options = ['take them => they go to work', 'leave them => they wait'], waits = ['--blocks', 'jira:INV-1'] } = {}) {
+function ask(e, extra, { options = ['take them => they go to work', 'leave them => they wait'], waits = extra.some((x) => /^\d (accept|drop|return|tick|put away) /.test(x)) ? [] : ['--nothing-waits'] } = {}) {
   return e.run(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'Two ideas about invoices wait for you.',
     ...options.flatMap((o) => ['--option', o]), '--recommend', '1', '--because', 'customers asked for it', ...waits, ...extra], AGENT);
 }
@@ -60,12 +56,10 @@ test('an agent only proposes the act: asking records nothing of it, and the owne
   assert.match(e.ok(['show', 'Q1']), /picking it accepts “The invoice page” and “The invoice mail”/);
 }));
 
-test('the page records no pick: the owner\'s pick said to an agent records the answer and the act by him, with the words he gave', withEnv({ git: false }, async (e) => {
+test("the owner's pick said to an agent records the answer and the act by him, with the words he gave", withEnv({ git: false }, async (e) => {
   board(e);
   ask(e, ['--act', '1 accept 1']);
-  assert.equal((await act(e.dir, { do: 'answer', q: 'Q1', text: 'take them', words: 'take them', pick: 1 })).ok, false, 'the page answers nothing');
-  assert.deepEqual(acts(e, 'answer'), []);
-  assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · option 1 accepts “The invoice page”: 1 of the 1 it named let in$/m);
+  assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · cards 1 free · option 1 accepts “The invoice page”: 1 of the 1 it named let in$/m);
   const [answer] = acts(e, 'answer');
   const [accept] = acts(e, 'card.accept');
   assert.deepEqual([answer.pick, answer.by, answer.words], [1, 'owner', 'take them']);
@@ -80,7 +74,7 @@ test('answer --pick on the command line does the same act; an option with no act
   board(e);
   ask(e, ['--act', '1 accept 1 2']);
   const out = e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes, both']);
-  assert.match(out, /^Q1 answered with option 1: “take them” · recorded as D1 · option 1 accepts “The invoice page” and “The invoice mail”: 2 of the 2 it named let in$/m);
+  assert.match(out, /^Q1 answered with option 1: “take them” · recorded as D1 · cards 1 2 free · option 1 accepts “The invoice page” and “The invoice mail”: 2 of the 2 it named let in$/m);
   assert.match(out, /^accepted 1 2: ready/m);
   assert.equal(acts(e, 'answer')[0].text, 'take them');
   ask(e, ['--act', '1 drop 1']);
@@ -101,13 +95,13 @@ test('an act refused at the pick still records the answer, says plainly what was
   ask(e, ['--act', '1 put away 1']);
   e.ok(['accept', '1', '--words', 'yes']);
   e.ok(['defer', '1', '--why', 'later', '--words', 'later']);
-  assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · not done: putting away “The invoice page”, because “The invoice page” is put away already$/m);
+  assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · cards 1 free · not done: putting away “The invoice page”, because “The invoice page” is put away already$/m);
   assert.deepEqual(acts(e, 'answer.act').map((x) => [x.pick, x.refused]), [[1, '“The invoice page” is put away already']]);
   assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
-  ask(e, ['--act', '1 accept 2']);
+  ask(e, ['--act', '1 accept 2', '--blocks', '1']);
   e.ok(['drop', '2', '--why', 'not needed']);
   const out = e.ok(['answer', 'Q2', '--pick', '1', '--words', 'take it']);
-  assert.match(out, /^Q2 answered with option 1: “take them” · recorded as D2 · not done: accepting “The invoice mail”, because .+$/m);
+  assert.match(out, /^Q2 answered with option 1: “take them” · recorded as D2 · cards 1 free · not done: accepting “The invoice mail”, because .+$/m);
   assert.match(out, /^the answer stands; what it asked for is left for the console/m);
   assert.match(e.ok(['next']), /Q2 was answered with option 1, and accepting “The invoice mail” was not done: .*→ minions answer Q2 --pick 1\|none --words "take it"/);
   e.ok(['answer', 'Q2', '--pick', 'none', '--words', 'take it']);
@@ -159,44 +153,16 @@ test('an answer in words whose option asks for an act that already holds is sett
   assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
 }));
 
-test('the page keeps no default: picking the option the work goes on with through an agent does its act; weighty acts are flagged', withEnv({ git: false }, async (e) => {
+test('picking the option the work goes on with through an agent does its act; weighty acts are flagged', withEnv({ git: false }, async (e) => {
   board(e);
   e.ok(['set', 'runner.worker.cmd', 'true {prompt}', '--words', 'w']);
   ask(e, ['--act', '2 accept 1'], { waits: ['--meanwhile', '2', '--allowed-by', 'go on with what you recommend'] });
-  assert.equal((await act(e.dir, { do: 'keep', q: 'Q1' })).ok, false, 'the page keeps nothing');
   assert.match(e.ok(['answer', 'Q1', 'keep it', '--pick', '2', '--words', 'keep it']), /option 2 accepts “The invoice page”/);
   e.ok(['add', 'invoice list', '--plain', 'The invoice list.', '--c', '[see] it lists them', '--tag', 'invoices', '--words', 'a tag for invoices']);
   assert.equal(ask(e, ['--act', '1 engine on', '--act', '2 put away tag:invoices']).code, 0);
   assert.equal(ask(e, ['--act', '1 accept 2']).code, 0);
   const parts = e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.parts.options.map((o) => o.act?.weighty ?? null));
   assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
-}));
-
-test('hub: an option shows its act as text, and nothing sent to the hub does it', withEnv({}, async (e) => {
-  const dir = path.join(e.base, 'boards', 'alpha');
-  const at = { cwd: dir };
-  makeRepo(dir);
-  e.ok(['init', 'g', '--words', 'go'], at);
-  e.ok(['add', 'invoice page', '--plain', 'The invoice page.', '--c', '[see] it has a colour'], { ...at, ...AGENT });
-  e.ok(['ask', '--scope', 'once', 'Should the invoice work come in now?', '--context', 'One idea about invoices waits for you.', '--option', 'take it => it goes to work', '--option', 'leave it => it waits',
-    '--recommend', '1', '--because', 'customers asked for it', '--blocks', 'jira:INV-1', '--act', '1 accept 1'], { ...at, ...AGENT });
-  e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
-  const hub = makeHub({ env: e.env(), syncEvery: 0 });
-  const url = `http://127.0.0.1:${await listenFree(hub.server, '127.0.0.1', 0)}/`;
-  try {
-    const d = await (await fetch(new URL('state', url))).json();
-    const q = d.items.find((i) => i.kind === 'question');
-    assert.match(q.parts.options[0].act.text, /invoice page/);
-    const before = fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join('');
-    for (const path_ of ['act', `b/${d.boards[0].key}/act`]) {
-      const r = await fetch(new URL(path_, url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': hub.token, origin: new URL(url).origin }, body: JSON.stringify({ do: 'answer', board: d.boards[0].key, question: 'Q1', pick: 1 }) });
-      assert.notEqual(r.status, 200, path_);
-    }
-    assert.equal(fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join(''), before);
-  } finally {
-    hub.server.closeAllConnections();
-    await new Promise((r) => hub.server.close(r));
-  }
 }));
 
 test('an option that holds a card until another is done records that wait at his pick: the card stays out of every dispatch until the other card is done or dropped, and no question about it is left open', withEnv({ git: false }, (e) => {
@@ -228,10 +194,10 @@ test('an option names the cards it acts on by their own lines, never by their nu
   const owner = e.ok(['owner']);
   assert.match(owner, /picking it accepts “The invoice page” and “The invoice mail”/);
   assert.match(owner, /picking it drops a card with no description yet/);
-  assert.doesNotMatch(owner, /\bcards? [0-9]/);
+  assert.doesNotMatch(owner.split('\n').filter((l) => /^ +option \d/.test(l)).join('\n'), /\bcards? [0-9]/);
   const parts = e.json(['owner']).waiting.find((w) => w.kind === 'question').parts;
   assert.deepEqual(parts.options.map((o) => o.act.text), ['accepts “The invoice page” and “The invoice mail”', 'drops a card with no description yet']);
-  assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · option 1 accepts “The invoice page” and “The invoice mail”: 2 of the 2 it named let in$/m);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · cards 1 2 3 free · option 1 accepts “The invoice page” and “The invoice mail”: 2 of the 2 it named let in$/m);
 }));
 
 test('an option names a check by the card it guards, a change by the cards it changes and a decision by its text, never by a label', withEnv({ git: false }, (e) => {

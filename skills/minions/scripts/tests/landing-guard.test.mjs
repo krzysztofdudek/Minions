@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, tmpDir } from './helpers.mjs';
+import { withEnv, script, git, commitFile, tmpDir, heldByHub } from './helpers.mjs';
 import { keepRef } from '../lib/git.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
@@ -538,7 +538,7 @@ test('a batch reported while the target is red by itself is landed by the engine
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  heldByHub(e.dir);
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
   const out = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
   assert.match(out, /^B2 reported: the engine lands it with the other batches that are ready\. Your part is done\.$/m);

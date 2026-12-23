@@ -1,3 +1,4 @@
+import { isAbout } from './about.mjs';
 import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
 import { ruleless, rulelessLines } from './news.mjs';
@@ -345,13 +346,14 @@ function leftLines(b, batch) {
 }
 
 function answeredLines(b, batch, f) {
+  const cards = b.cardsOf(batch.active);
   const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
-  const qs = [...b.questions.values()].filter((q) => q.n >= first && q.blocks.some((id) => batch.active.includes(id))).sort((x, y) => x.n - y.n);
-  const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${q.answer.text}"` : 'Not answered yet.'}`);
-  for (const c of b.cardsOf(batch.active)) {
-    if (c.kind === 'defect' && qs.some((q) => q.answer && q.blocks.includes(c.id))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
+  const qs = [...b.questions.values()].filter((q) => q.n >= first && cards.some((c) => isAbout(b, q, c))).sort((x, y) => x.n - y.n);
+  const lines = qs.map((q) => `- card ${cards.filter((c) => isAbout(b, q, c)).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${q.answer.text}"` : 'Not answered yet.'}`);
+  for (const c of cards) {
+    if (c.kind === 'defect' && qs.some((q) => q.answer && isAbout(b, q, c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }
-  lines.push(...landedWaitLines(b, batch, b.cardsOf(batch.active).filter((c) => qs.some((q) => q.blocks.includes(c.id)))));
+  lines.push(...landedWaitLines(b, batch, cards.filter((c) => qs.some((q) => isAbout(b, q, c)))));
   if (committedBeyondTarget(b, batch)) lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
   return lines;
 }
@@ -410,13 +412,13 @@ function waitingItems(b, batch, cards) {
 
 const CODE_LINES_CHARS = 1784;
 
-function codeLines(ctx, b, cards, reads) {
+function codeLines(ctx, b, cards) {
   const reqs = [...new Map(cards.flatMap((c) => b.requirementsOf(c)).map((r) => [r.id, r])).values()].sort((x, y) => x.no - y.no);
   const dl = deadlineOf(LINES_WAIT_MS);
   const budget = { left: CODE_LINES_CHARS };
   const out = [];
   for (const r of reqs) {
-    const lines = briefCodeLines(ctx, r, dl, reads);
+    const lines = briefCodeLines(ctx, r, dl);
     const size = lines.reduce((n, l) => n + l.length + 1, 0);
     if (size <= budget.left) {
       budget.left -= size;
@@ -426,7 +428,7 @@ function codeLines(ctx, b, cards, reads) {
   return out;
 }
 
-export function workerBrief(ctx, batch, { reads = true } = {}) {
+export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
@@ -438,7 +440,6 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product. A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
   else if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
-  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
   if (batch.result === 'show') out.push(`Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`);
   else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
@@ -511,7 +512,7 @@ export function workerBrief(ctx, batch, { reads = true } = {}) {
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Rules as your change will make them', comingRules(b, cards));
   section(out, 'Texts of the requirements your change changes', changeTexts(b, cards));
-  section(out, 'Where the code of your requirements is today', codeLines(ctx, b, cards, reads));
+  section(out, 'Where the code of your requirements is today', codeLines(ctx, b, cards));
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
@@ -866,7 +867,7 @@ function ownerAsk(ctx, waits = '--blocks <cards or references>|--nothing-waits',
 }
 
 export function brief(ctx, ent, opts = {}) {
-  if (ent.kind_ === 'batch') return workerBrief(ctx, ent, opts);
+  if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
   if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);
   throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches and reviews`, ctx.cmd('list batches'));
 }

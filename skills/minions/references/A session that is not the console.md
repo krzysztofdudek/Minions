@@ -38,7 +38,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **A rule is the owner's words.** Write one in for him with `minions decide "<text>" --scope card:<cards> --words "<his exact words>"` (or `area:<a>`, `tag:<t>`); [The commands](<The commands.md>) under `decide` gives scopes, `once` and which rule wins. Without his words it is refused, and nothing is recorded. With `--replaces D<n>` and without the owner's words it is a proposal, `C<n>`, that waits for his yes, and the rule holds as it reads meanwhile. Ending a rule (`overturn`) without his words is refused to you. A choice of yours that changes what he sees or gets is a question to him with `--blocks <card>`, so the card waits for his answer; only a sentence of his that lets such work go on allows `--meanwhile <your choice>` with `--allowed-by "<that sentence>"`, which holds nothing.
 
-**Ask.** The lead, about a matter the board or the code settles and that is not his: `minions ask "<question>" --to lead [--default "<what happens meanwhile>"] [--blocks <cards>]`. Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--blocks <cards>`, or `--nothing-waits` when it is about no card, written the way you write `--plain`.
+**Ask.** The lead, about a matter the board or the code settles and that is not his: `minions ask "<question>" --to lead [--default "<what happens meanwhile>"] [--blocks <cards>]`. Someone outside: `minions ask "<question>" --to outside --who "<who>" --blocks <cards>` (or `--default "<what happens meanwhile>"` when it holds no card), and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--blocks <cards>`, or `--nothing-waits` when it is about no card, written the way you write `--plain`.
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
@@ -48,7 +48,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Also yours:** looking at a card's result when you worked none of it (`see`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; and dropping a change you filed (`change drop`). Agreeing a requirement or a change to one is his alone.
 
-**Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`): leave them to the console.
+**Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `hub`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`): leave them to the console.
 
 ### Letting your cards into work
 

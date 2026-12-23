@@ -1,14 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track, explainFailure } from './helpers.mjs';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, explainFailure } from './helpers.mjs';
 import { keepRef } from '../lib/git.mjs';
-import { pidAlive } from '../lib/util.mjs';
 
 
 function okCheck(e) {
@@ -281,79 +278,7 @@ test('the first debt review starts at the commit of init', withEnv({}, (e) => {
   assert.equal(e.events().find((x) => x.do === 'review.open').from, start);
 }));
 
-function startServer(e, extra = []) {
-  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
-  return new Promise((resolve, reject) => {
-    let out = '';
-    child.stdout.on('data', (d) => {
-      out += d;
-      const m = out.match(/^(http:\/\/\S+)\n/m);
-      if (m) resolve({ child, url: m[1] });
-    });
-    child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
-  });
-}
-
-test('serve --stop returns when the server and its engine are both gone', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const { child } = await startServer(e);
-  const rec = JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), 'utf8'));
-  assert.ok(rec.engine && pidAlive(rec.engine));
-  const closed = new Promise((r) => child.once('close', r));
-  assert.match(e.ok(['serve', '--stop']), /stopped the server/);
-  assert.ok(!pidAlive(rec.engine), 'the engine still runs');
-  await closed;
-  fs.rmSync(e.dir, { recursive: true });
-}));
-
-test('serve --host with an address of this machine answers on the URL it prints', withEnv({ git: false }, async (e, t) => {
-  const address = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
-  if (!address) return t.skip('this machine has no address outside the loopback');
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const { child, url } = await startServer(e, ['--host', address]);
-  try {
-    assert.equal(new URL(url).hostname, address);
-    const res = await fetch(new URL('state', url));
-    assert.equal(res.status, 200);
-    assert.equal(e.ok(['serve', '--status']).trim(), url);
-  } finally {
-    await stopServer(e, child);
-  }
-}));
-
-test('serve --stop and --status keep the record of a server that does not answer while its process lives', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const mute = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  const gone = new Promise((r) => mute.once('exit', r));
-  const closedPort = await new Promise((r) => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => r(port));
-    });
-  });
-  const url = `http://127.0.0.1:${closedPort}/`;
-  const file = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.writeFileSync(file, JSON.stringify({ pid: mute.pid, engine: null, port: closedPort, url, started: new Date().toISOString(), id: 'mute-server' }));
-  try {
-    assert.equal(e.ok(['serve', '--status']).trim(), `no answer from ${url}; its process ${mute.pid} still runs`);
-    const stop = e.run(['serve', '--stop']);
-    assert.notEqual(stop.code, 0);
-    assert.match(stop.all, /was not stopped: it does not answer/);
-    assert.ok(fs.existsSync(file), 'the record is gone');
-    assert.ok(pidAlive(mute.pid), 'the process was killed');
-  } finally {
-    mute.kill('SIGKILL');
-  }
-  await gone;
-  assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
-  assert.ok(!fs.existsSync(file));
-}));
-
-test('the helper that stops a server fails when it had to kill it', withEnv({ git: false }, async (e) => {
+test('the helper that stops a hub fails when it had to kill it', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const stays = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
@@ -361,42 +286,5 @@ test('the helper that stops a server fails when it had to kill it', withEnv({ gi
     await assert.rejects(stopServer(e, stays, 200), /had to kill it/);
   } finally {
     stays.kill('SIGKILL');
-  }
-}));
-
-test('serve --stop keeps the record of a living server while another server answers at its address', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const mine = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  const http = await import('node:http');
-  const stranger = http.createServer((req, res) => res.end(JSON.stringify({ id: 'another-server' })));
-  const port = await new Promise((r) => stranger.listen(0, '127.0.0.1', () => r(stranger.address().port)));
-  const url = `http://127.0.0.1:${port}/`;
-  const file = path.join(e.dir, '.minions', 'local', 'server.json');
-  fs.writeFileSync(file, JSON.stringify({ pid: mine.pid, engine: null, port, url, started: new Date().toISOString(), id: 'recorded-server' }));
-  // the tool asks the stranger above for its id, so the tool must run while this process keeps answering: never with spawnSync
-  const tool = (args) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], { cwd: e.dir, env: e.env() });
-    let out = '';
-    let all = '';
-    child.stdout.on('data', (d) => { out += d; all += d; });
-    child.stderr.on('data', (d) => { all += d; });
-    const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
-    child.once('error', (err) => { clearTimeout(late); reject(err); });
-    child.once('close', (code) => { clearTimeout(late); resolve({ code, out, all }); });
-  });
-  try {
-    const status = await tool(['serve', '--status']);
-    assert.equal(status.code, 0, status.all);
-    assert.equal(status.out.trim(), `no answer from ${url}; its process ${mine.pid} still runs`);
-    const stop = await tool(['serve', '--stop']);
-    assert.notEqual(stop.code, 0);
-    assert.match(stop.all, /was not stopped/);
-    assert.ok(fs.existsSync(file), 'the record is gone');
-    assert.ok(pidAlive(mine.pid), 'the process was killed');
-  } finally {
-    mine.kill('SIGKILL');
-    stranger.closeAllConnections?.();
-    await new Promise((r) => stranger.close(r));
   }
 }));

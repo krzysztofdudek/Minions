@@ -1,4 +1,4 @@
-// what the owner can say to an agent for each thing that waits on him: the page, the hub, owner and the session start show the same names
+// what the owner can say to an agent for each thing that waits on him: owner and the session start show the same names
 const one = (said, means) => ({ said, means });
 
 export function questionSay(name, options) {
