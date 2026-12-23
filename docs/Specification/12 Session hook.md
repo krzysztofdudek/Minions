@@ -16,7 +16,7 @@ The process goes on after the start ends, so the next start finds the page made.
 Each group of rules is the newest first.
 When any rule reaches the console, a line over them says how many do, those on tags and areas included, and names `rules lead`, which prints them all whole.
 Each open tag that has rules in force gets one line under `rules on open tags:`, with how many rules name it and the command that prints them. A tag in a closed branch gets none.
-When the context is too long, the moves are left out first, from the last up, then the lines of work in progress, from the last up. The move that names a lead thread, the boundaries, the rules and the tag lines are never left out: when they alone pass the limit, a line says that nothing else is left to drop. A cut context says how many moves and lines of work it left out, and its closing line names `next`, which prints the page whole.
+When the context is too long, the moves are left out first, from the last up, then the lines of work in progress, from the last up. The boundaries, the rules and the tag lines are never left out: when they alone pass the limit, a line says that nothing else is left to drop. A cut context says how many moves and lines of work it left out, and its closing line names `next`, which prints the page whole.
 
 ```
 The tool: <the tool's own name, as in section 5>. (where it is not `minions`: `minions` in the lines below stands for it.) Minions board at <root>. This is the state from the record, not a summary: act on it.
@@ -43,7 +43,7 @@ Among the lines on how the loop runs, which `next` prints under its first lines 
 With the engine off after it was on or switched off: `the engine is off since <yyyy-mm-dd hh:mm> UTC, switched off by <the owner, the session that leads the board or the caller's name>: <why>`, with `no reason was given` for an entry that holds none. An engine nobody ever switched has no such line.
 Only `engine off` switches an engine off: `stop`, `hub --stop` and a setting leave it on.
 Then one line for each row `agents.<role>.<difficulty>` whose value differs from the row the `t3-workflow` preset writes for that difficulty, `not the default: <key> = <value>`; a row that names no provider is compared as `claudeAgent`. A row that is not set has no line.
-With no lead thread on this machine the first move says that the watch's events reach no session, and the cut to 6000 characters never leaves that move out.
+With no lead thread on this machine the first move says that the watch's events reach no session, and on a board whose engine was switched off the cut to 6000 characters never leaves that move out.
 
 The first line names the tool by its full command once, when the short name is not on the PATH; every line after it says the short name. The start has no kinds table and no health line: `next` prints the health line, and `help kinds` prints the table. Its moves are the ones `next` prints (7.3), grouped the same way.
 
