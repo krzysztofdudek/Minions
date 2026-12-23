@@ -52,7 +52,7 @@ function defect(ctx, f, at, { refuse, repo }) {
   if (f.kind != null && f.kind !== 'defect') refuse(`${at} names a criterion the code breaks, so its kind is defect, got ${JSON.stringify(f.kind)}`);
   // a number in JSON loses a trailing zero: criterion 12.10 would arrive as 12.1
   if (![f.under ?? []].flat().every((x) => typeof x === 'string')) refuse(`${at}: "under" is one string, "<requirement>.<n>", or a list of them`);
-  if (given(f.probe)) refuse(`${at} gives "probe": the command that shows a defect goes in "cmd"`);
+  if (given(f.probe) && given(f.cmd)) refuse(`${at} gives "cmd" and "probe": the command that shows a defect goes in "cmd" alone`);
   if (!given(f.under)) refuse(`${at} names what shows it broken and no criterion: give it "under": "<requirement>.<n>"`);
   const brings = leavesNamed(ctx, f.under, { where: `${at}: `, fix: () => `do: fix "under" in the report, then ${ctx.retry()}`, onItsWay: () => `do: name in "under" a criterion in force, or propose what no requirement says yet, then ${ctx.retry()}` });
   for (const x of brings) {
@@ -63,7 +63,7 @@ function defect(ctx, f, at, { refuse, repo }) {
   }
   const { redTest, cmd, seen } = shownBy(ctx, f, brings, { repo, where: `${at}: `, refuse: (what) => refuse(`${at} ${what}`) });
   const reads = b.readsAs({ kind: 'defect', redTest }, brings);
-  return { kind: 'defect', title: reads.title, plain: reads.plain, criteria: [], brings, redTest, cmd, seen, probe: cmd, breaks: brokenAt(b, brings) };
+  return { kind: 'defect', title: reads.title, plain: reads.plain, criteria: [], brings, redTest, cmd, seen, probe: cmd ?? f.probe, breaks: brokenAt(b, brings) };
 }
 
 function proposed(f, at, refuse) {

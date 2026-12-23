@@ -28,7 +28,7 @@ test('a found entry that a command failing now or, on a criterion a person judge
     [{ under: '2.1' }, /names nothing that shows it broken: give it exactly one of "test"/],
     [{ under: '2.1', cmd: RED, seen: 'a total is off' }, /gives "cmd" and "seen": give it exactly one of/],
     [{ under: '3.1', seen: 'no receipt came' }, /gives "seen" on a criterion no person judges/],
-    [{ under: '2.1', probe: RED }, /the command that shows a defect goes in "cmd"/],
+    [{ under: '2.1', probe: RED }, /names nothing that shows it broken/],
     [{ under: '2.1', cmd: 'node -e "process.exit(0)"' }, /found entry 1: its command passes/],
     [{ under: '2.1', cmd: 'node no-such.mjs' }, /found entry 1: its command runs no-such\.mjs, which cannot be found/],
   ]) {
