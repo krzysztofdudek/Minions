@@ -12,7 +12,7 @@ const PROVEN = /^(checks|ci|debt|flags|known|probes|releases|sources|target\.jso
 const OF_A_CRITERION = /^"(standing|named)": /;
 
 // what the shared files say of what is proven, each line with its file: whole files, and of a card what it holds of its criteria
-const provenLines = ({ shared }) => [...shared].flatMap(([name, text]) => text.split('\n').filter((line) => PROVEN.test(name) || (name.startsWith('cards/') && OF_A_CRITERION.test(line))).map((line) => ({ name, line })));
+const provenLines = ({ shared }) => [...shared].flatMap(([name, text]) => text.split('\n').filter((line) => PROVEN.test(name) || (/^(cards|requirements)\//.test(name) && OF_A_CRITERION.test(line))).map((line) => ({ name, line })));
 
 // the lines that name a run, a review or a batch of the board, by its id or by its number, or an agent by the name made of such a number
 function namingOwn(board) {
@@ -26,7 +26,7 @@ function namingOwn(board) {
 // the board of a machine that got the shared files and has none of its own yet
 const elsewhere = (board) => readFiles({ shared: writeBoard(board).shared, own: writeBoard(boardOf([])).own });
 
-const readings = (board) => board.proofs.requirements.filter((req) => req.standing)
+const readings = (board) => board.proofs.requirements.filter((req) => req.standing && req.mark !== 'dropped')
   .map((req) => [req.no, metOf(board, req).map((x) => ({ met: x.met, at: x.metAt, lost: x.lostAt, since: x.since && [x.since.at, x.since.commit], items: x.items }))])
   .sort(([a], [b]) => a - b);
 
@@ -265,3 +265,16 @@ test('a criterion a person judges is given back by what he says of the repaired 
   assert.deepEqual(met, [[false, false], [true, false], [true, true], [true, true]]);
   assert.deepEqual(goneOnFrom([...landed, ...more], afterEach([...landed, ...more])), []);
 }));
+
+test('a look that the review of one machine gave still meets its criterion on another machine after an act on the card, until the work is taken back', () => {
+  const acts = lookedAtInReview();
+  const board = boardOf(acts);
+  const there = elsewhere(board);
+  const met = () => [board, there].map((one) => metOf(one, one.cards.get('m.3')).map((x) => x.met));
+  assert.deepEqual(met(), [[true], [true]]);
+  const say = (no, act) => [board, there].forEach((one) => one.more([{ id: `more.${no}`, n: acts.length + no, at: acts.at(-1).at, by: 'owner', words: 'yes', ...act }]));
+  say(1, { do: 'card.edit', card: 'm.4', set: { area: 'pages' } });
+  assert.deepEqual(met(), [[true], [true]]);
+  say(2, { do: 'card.return', card: 'm.4', why: 'the page is cut off' });
+  assert.deepEqual(met(), [[false], [false]]);
+});

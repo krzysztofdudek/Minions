@@ -168,7 +168,7 @@ test('what waits for his look stays written with the title of whoever asked, whi
   two.ok('sync');
   assert.deepEqual(waits(), asked);
   two.ok('see', '1', '--note', 'good', ...WORDS);
-  assert.equal(waits(), undefined);
+  assert.equal(keptBy(two).files['cards/0/1.json'], undefined, 'the card has ended with his look, and the wait goes with its file');
 }));
 
 test('a pull request that waits for his merge stays written with the title of whoever asked, whichever machine acts next', withEnv(ON_TRIAL, (e) => {
