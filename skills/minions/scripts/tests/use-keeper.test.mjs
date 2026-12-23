@@ -143,16 +143,16 @@ test('use of a kept resource on one machine waits while a command of another mac
     share(one, k.address, k.key);
     share(two, k.address, k.key);
     const first = use(e, one, ['gpu', '--', ...heavy(e, 'first')]);
-    await until('the first command runs', () => order(e).includes('start first'));
+    await until('the first command runs', () => order(e).includes('start first'), undefined, first.child);
     const second = use(e, two, ['gpu', '--', ...heavy(e, 'second', 3)]);
-    await until('the second use says what it waits for', () => /waiting for gpu/.test(second.err()));
+    await until('the second use says what it waits for', () => /waiting for gpu/.test(second.err()), undefined, second.child);
     assert.match(second.err(), /^minions: waiting for gpu at its keeper http:\/\/127\.0\.0\.1:\d+; used now by .* on vm-one \(".*first\.mjs"\) since \d\d:\d\d$/m);
     assert.equal(table(two).gpu.waiting[0].keeper, k.address, 'the waiting machine notes the wait in its own table');
     await new Promise((d) => setTimeout(d, 1500));
     assert.deepEqual(order(e), ['start first'], 'the second command does not start while the first holds the resource at the keeper');
     go(e, 'first');
     assert.equal((await first.done).code, 0);
-    await until('the second command runs', () => order(e).includes('start second'));
+    await until('the second command runs', () => order(e).includes('start second'), undefined, second.child);
     go(e, 'second');
     const r = await second.done;
     assert.equal(r.code, 3, r.err);
@@ -175,23 +175,23 @@ test('with a keeper that does not answer, run says so once and runs the command 
   assert.equal(r.err, `minions: the keeper of gpu at ${address} does not answer: this machine's own queue holds it\n`);
 
   const holder = use(e, vm, ['gpu', '--', ...heavy(e, 'local')]);
-  await until('the command runs in the machine\'s own queue', () => order(e).includes('start local'));
+  await until('the command runs in the machine\'s own queue', () => order(e).includes('start local'), undefined, holder.child);
   const waiter = use(e, vm, ['gpu', '--', process.execPath, '-e', '0']);
-  await until('a second command waits in the machine\'s own queue', () => /waiting for gpu; used now by/.test(waiter.err()));
+  await until('a second command waits in the machine\'s own queue', () => /waiting for gpu; used now by/.test(waiter.err()), undefined, waiter.child);
   go(e, 'local');
   assert.equal((await holder.done).code, 0);
   assert.equal((await waiter.done).code, 0);
 
   vm.ok(['hub', 'resource', 'gpu', '--unreachable', 'wait']);
   const patient = use(e, vm, ['gpu', '--', ...heavy(e, 'patient', 6)]);
-  await until('the use says it waits for the keeper', () => patient.err().includes(`minions: waiting for the keeper of gpu at ${address} to answer`));
+  await until('the use says it waits for the keeper', () => patient.err().includes(`minions: waiting for the keeper of gpu at ${address} to answer`), undefined, patient.child);
   await new Promise((d) => setTimeout(d, 1200));
   assert.deepEqual(order(e).filter((x) => x.includes('patient')), [], 'nothing runs while the keeper is silent');
   assert.equal(patient.err().split('\n').filter((l) => l.includes('waiting for the keeper')).length, 1, 'it says so once');
   const k = await host(e, { port });
   try {
     share(vm, address, k.key, ['--unreachable', 'wait']);
-    await until('the command runs once the keeper answers', () => order(e).includes('start patient'));
+    await until('the command runs once the keeper answers', () => order(e).includes('start patient'), undefined, patient.child);
     assert.equal(table(k).gpu.using[0].machine, 'vm-one', 'it holds the resource at the keeper');
     go(e, 'patient');
     assert.equal((await patient.done).code, 6);
@@ -218,11 +218,11 @@ test('a refused key and a resource the keeper does not name are each told in one
 
     vm.ok(['hub', 'resource', 'tpu', '--unreachable', 'wait']);
     const waits = use(e, vm, ['tpu', '--', ...heavy(e, 'tpu')]);
-    await until('the use says why it waits', () => waits.err().includes(`minions: the keeper of tpu at ${k.address} names no resource tpu: this command waits until the keeper lets it in`));
+    await until('the use says why it waits', () => waits.err().includes(`minions: the keeper of tpu at ${k.address} names no resource tpu: this command waits until the keeper lets it in`), undefined, waits.child);
     await new Promise((d) => setTimeout(d, 1000));
     assert.deepEqual(order(e), [], 'with wait the command does not run');
     k.ok(['hub', 'resource', 'tpu', '--what', 'loading a model on the other card']);
-    await until('it runs once the keeper names the resource', () => order(e).includes('start tpu'));
+    await until('it runs once the keeper names the resource', () => order(e).includes('start tpu'), undefined, waits.child);
     go(e, 'tpu');
     assert.equal((await waits.done).code, 0);
   } finally {
@@ -237,10 +237,10 @@ test('a keeper that stops answering while the command runs changes nothing for i
   try {
     share(vm, quiet.address, 'the-key');
     const run = use(e, vm, ['gpu', '--', ...heavy(e, 'quiet', 5)]);
-    await until('the command runs', () => order(e).includes('start quiet'));
+    await until('the command runs', () => order(e).includes('start quiet'), undefined, run.child);
     silent = true;
     const asked = quiet.seen.length;
-    await until('a beat goes to the silent keeper', () => quiet.seen.length > asked, 10000);
+    await until('a beat goes to the silent keeper', () => quiet.seen.length > asked, 10000, run.child);
     await new Promise((d) => setTimeout(d, 2500));
     go(e, 'quiet');
     const r = await run.done;
@@ -255,7 +255,7 @@ test('a keeper that stops answering while the command runs changes nothing for i
   try {
     share(vm, lost.address, null);
     const run = use(e, vm, ['gpu', '--', ...heavy(e, 'lost', 9)]);
-    await until('the use is told it lost its place', () => /gave its place to the next command/.test(run.err()), 15000);
+    await until('the use is told it lost its place', () => /gave its place to the next command/.test(run.err()), 15000, run.child);
     await new Promise((d) => setTimeout(d, 2500));
     assert.ok(!order(e).includes('end lost'), 'the command goes on');
     go(e, 'lost');
@@ -277,9 +277,9 @@ test('hub resource on a machine that names a keeper names it, says whether it an
     share(two, k.address, k.key);
     assert.match(await cli(e, one, ['hub', 'resource']), new RegExp(`^ {2}kept by ${k.address.replace(/[.]/g, '\\.')}: it answers; when it does not answer, a command takes its place in this machine's own queue\\n {2}no command of vm-one waits or holds there$`, 'm'));
     const holder = use(e, one, ['gpu', '--', ...heavy(e, 'held')]);
-    await until('the command runs', () => order(e).includes('start held'));
+    await until('the command runs', () => order(e).includes('start held'), undefined, holder.child);
     const waiter = use(e, two, ['gpu', '--', process.execPath, '-e', '0']);
-    await until('the second machine waits', () => /waiting for gpu at its keeper/.test(waiter.err()));
+    await until('the second machine waits', () => /waiting for gpu at its keeper/.test(waiter.err()), undefined, waiter.child);
     assert.match(await cli(e, one, ['hub', 'resource']), /^ {2}holds there: .* on vm-one \(".*held\.mjs"\) since \d\d:\d\d$/m);
     const listed = await cli(e, two, ['hub', 'resource']);
     assert.match(listed, /^ {2}waits there: .* on vm-two \(".* -e 0"\) since \d\d:\d\d, used by .* on vm-one /m);

@@ -11,6 +11,7 @@ git in the tests, and in every process they start, reads a configuration of the 
 The tool reads the time only through `lib/clock.mjs`: a test moves that clock in memory for the commands it runs in its own process, no setting, variable or flag reaches it, and a test refuses any other read of the clock in the tool.
 The tool writes its JSON files whole, to a part file that it then renames, so a reader never sees one half written.
 A stand-in agent or check whose running is asserted waits for the test's go, and a time limit in a test never has to cover the start of real work: where a stand-in must be stopped by a limit, the limit grows until the stand-in runs when it strikes.
+A wait for something a program of the test's own has to do ends as soon as that program has ended without it, and says what the program printed.
 `scripts/soak.sh [--runs 50] [--at-once 3] [--cores 4]` runs the whole suite that many times, several at once on few cores, on a copy of the checkout; a run that fails a test or leaves anything in its temporary folder is red.
 Agents are played by small node scripts used as runners; no test calls a model.
 A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `hub`, `hook` and the engine loop start as processes.
@@ -23,6 +24,7 @@ On Linux it also ends every process started with that folder's environment, such
 It knows the engines, hubs and agents of its own run by the variable `SUITE_RUN`, which every process of the run inherits: one that another run started, earlier or at the same time in the same container, does not turn it red.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 CI proves that on Linux with Node 22 at every push to `next` and every pull request, and on all three systems with Node 20 and 22 on a push to `main` and on a run started by hand.
+Each Linux job in the dev container counts the starts of git, Node and docker and the processor time of each test file, and `scripts/Test costs.mjs` holds them: a job is red above the limit of starts of a program, which only falls, and above 30 processor seconds in one test file that the script does not name with a reason. Where every command is a process, only git and docker are held.
 A run by hand is started on a commit whose push run has ended, and whoever starts it reads it and files a defect for what is red.
 `scripts/fetch-junit.mjs` reads the run a push started; on `main` it refuses a run that lacks the tests of one of the systems.
 The release gate of this repository needs a green run of all three systems at the target's tip, which `scripts/fetch-junit.mjs --all-systems` reads: the newest ended one started by hand or by the push to `main`.
@@ -35,11 +37,12 @@ A test file lies in the folder of its kind (2), and the repository's law (`.lawc
 | `tests/programs/` | tests that need a second process | `tests-ask-the-tool` |
 | `tests/contracts/<area>/` | what the tool asks of one thing outside it, one suite for the real and the simulated side | `tests-never-wait`, `port-has-two-sides`, `invented-only` |
 | `tests/sim/<area>/` | the simulated sides; they use no flat module of the tool and no test helper | `nothing-from-outside`, `timers-in-one-place`, `invented-only` |
-| `tests/*.test.mjs` | files not moved yet | none of these |
+| `tests/*.test.mjs` | files not moved yet | `tests-never-wait` |
+| `tests/*.mjs` | what several test files share | `tests-never-wait` |
 
 - `tests-ask-the-tool`: a test asks the tool what happened. It does not read or write the event files, take `store.mjs` or `state.mjs`, or use a helper that does so. Another `.jsonl` file is no file of the record.
 - `tests-start-no-program`: a test starts no second process, engine or hub, and runs none of its commands as a process. git, and the small programs that play agents and checks, are started by the tool and the helpers, and stay real.
-- `tests-never-wait`: a test does not pause for a time. It waits for an event, moves the clock, or lets a stand-in wait for its go.
+- `tests-never-wait`: a test does not pause for a time. It waits for an event, moves the clock, or lets a stand-in wait for its go. The old files and helpers that waited when the rule reached them stand on a list in the rule, which may only shrink.
 - `invented-only`: a contract and a simulated side name no address, mail address or phone number that could be real, only this machine and what is reserved for examples.
 - `known-place` refuses a file under `tests/` that none of these folders takes.
 

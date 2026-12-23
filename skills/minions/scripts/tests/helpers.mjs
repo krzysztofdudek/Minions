@@ -109,13 +109,18 @@ export function startsProcess(args) {
   return PROCESSES || KEEPS_RUNNING.has(name) || (name === 'impact' && args.includes('--lines'));
 }
 
-export async function until(what, cond, ms = PATIENCE) {
+// `of` is the program the wait is for, started through track(): once it has ended and the condition still does not hold, it never will
+export async function until(what, cond, ms = PATIENCE, of = null, every = 50) {
   const end = Date.now() + ms;
+  const said = () => (typeof what === 'function' ? what() : what);
   for (;;) {
+    // read before the condition, so what the program did last is seen by it
+    const ended = of?.ended;
     const v = await cond();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${typeof what === 'function' ? what() : what}`);
-    await new Promise((r) => setTimeout(r, 50));
+    if (ended) throw new Error(`${said()}: the program it waits for ended with ${ended.signal ?? `code ${ended.code}`}, after it printed:\n${of.printed() || 'nothing'}`);
+    if (Date.now() > end) throw new Error(`timed out: ${said()}`);
+    await new Promise((r) => setTimeout(r, every));
   }
 }
 
@@ -421,6 +426,11 @@ const alive = (child) => child.exitCode === null && child.signalCode === null;
 export function track(child) {
   liveChildren.add(child);
   child.once('exit', () => liveChildren.delete(child));
+  let printed = '';
+  for (const stream of [child.stdout, child.stderr]) stream?.on('data', (d) => { printed = (printed + d).slice(-4000); });
+  child.printed = () => printed;
+  // on close, not on exit: by then all it printed has arrived
+  child.once('close', (code, signal) => { child.ended = { code, signal }; });
   return child;
 }
 
