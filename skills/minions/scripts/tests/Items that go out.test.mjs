@@ -165,11 +165,11 @@ test('a dropped matter sends nothing out, and an item given to no matter by an o
   owner(e, ['add', 'tell the landlord', '--for', 'owner', '--plain', PLAIN]);
   e.ok(['duty', 'add', '1', 'the tap drips', ...TO]);
   const { read } = item(e, 1);
-  e.ok(['drop', '1', '--why', 'fixed']);
+  e.ok(['drop', '1', '--why', 'fixed', ...words]);
   assert.deepEqual(e.json(['duties']).duties, []);
   refused(e, ['duty', 'agree', 'O1', '--read', read, ...words], /card 1 is dropped: nothing goes out from it/);
   refused(e, ['duty', 'add', '1', 'again', ...TO], /card 1 is dropped/);
-  e.ok(['reopen', '1']);
+  e.ok(['reopen', '1', ...words]);
   assert.equal(e.json(['duties']).duties.length, 1);
   agree(e, 1);
   out(e, 1);

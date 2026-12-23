@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
-import { engineCtx } from '../lib/engine.mjs';
-import { Lander, LANE_REST_MS } from '../lib/lander.mjs';
-import { testClock } from '../lib/clock.mjs';
+import { withEnv } from '../board.mjs';
+import { engineCtx } from '../../lib/engine.mjs';
+import { Lander, LANE_REST_MS } from '../../lib/lander.mjs';
 
 function board(e) {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'a card', '--c', 'it works', '--words', 'w']);
+  e.board('the goal');
+  e.card('a card', '[see] it works', ['--words', 'w']);
 }
 
 test('engine: its own thread folds the board again only once the record has a new event, and starts each round on a fresh day', withEnv({}, (e) => {
@@ -19,10 +18,10 @@ test('engine: its own thread folds the board again only once the record has a ne
   first._since = first.sinceAt(Date.now() + 60000);
   assert.ok(first.since.n > 0, 'the board counts from a later moment');
   assert.equal(engineCtx(e.dir, process.env, { keep: true }).board().since.n, 0, 'a kept board counts what changed from the start of today again');
-  e.ok(['add', 'another card', '--c', 'it works too', '--words', 'w']);
+  const another = e.card('another card', '[see] it works too', ['--words', 'w']);
   const after = engineCtx(e.dir, process.env, { keep: true }).board();
   assert.notEqual(after, first, 'a new event folds the board again');
-  assert.ok([...after.cards.values()].some((c) => c.title === 'another card'));
+  assert.ok([...after.cards.values()].some((c) => c.no === another && c.title === 'another card (criterion 1)'));
 }));
 
 test('engine: a lane runs a pass only when what it reads changed since its last pass began and the board shows it work, when that pass asked for another, or after its rest', withEnv({}, async (e) => {
@@ -44,10 +43,9 @@ test('engine: a lane runs a pass only when what it reads changed since its last 
     assert.ok(lane.due('a', true), 'a pass asked for another');
     await pass('a');
     assert.equal(lane.due('a', true), false);
-    testClock.shift(LANE_REST_MS);
+    e.clock.shift(LANE_REST_MS);
     assert.ok(lane.due('a', true), 'after its rest a lane runs a pass for what only the clock moves');
   } finally {
-    testClock.reset();
     lane.close();
   }
 }));

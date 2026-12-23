@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT, wtOf } from './helpers.mjs';
-import { tick, of, settle } from './engine-kit.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, wtOf } from '../board.mjs';
+import { tick, settle } from '../engine-kit.mjs';
+import { card } from '../engine-tree-kit.mjs';
 
 // a live process holds the engine's lock, so a report leaves the landing to the engine
 function drive(e) {
@@ -14,7 +15,7 @@ function drive(e) {
 }
 
 function board(e, check = 'process.exit(0)\n') {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', check)}`]);
+  e.board('the goal', e.passing(script(e, 'check.mjs', check)));
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle worker']);
   e.ok(['set', 'wip', '5', '--words', 'w']);
@@ -22,19 +23,25 @@ function board(e, check = 'process.exit(0)\n') {
   commitFile(e.dir, 'shared.txt', 'start\n', 'the shared file');
 }
 
+// the number each batch's card was filed under, by the batch's number
+const filed = new WeakMap();
+const cardOf = (e, no) => filed.get(e)[no];
+
 function open(e, no, file, text) {
-  e.ok(['add', '--tag', 'feature:work', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  const made = card(e, `card ${no}`, '[run] green', ['--area', `a${no}`]);
+  filed.set(e, { ...filed.get(e), [no]: made });
+  const wt = wtOf(e.ok(['dispatch', String(made)]));
   commitFile(wt, file, text, `${no}: ${file}`);
   return wt;
 }
 
 const report = (e, no, wt) => e.run(['report', `B${no}`, '--done', 'all'], { cwd: wt }).all;
 const state = (e, no) => e.json(['show', `B${no}`]).state;
-const landed = (e) => {
-  const opened = of(e, 'batch.open').map((x) => x.id);
-  return of(e, 'batch.land').map((x) => opened.indexOf(x.batch) + 1);
-};
+const numbers = (e) => e.json(['list', 'batches']).batches.map((x) => Number(x.label.slice(1))).sort((a, b) => a - b);
+const batchOf = (e, no) => e.json(['show', `B${no}`]);
+const lands = (e) => numbers(e).map((no) => ({ no, ...batchOf(e, no).landed })).filter((x) => x.commit).sort((a, b) => a.n - b.n);
+const fails = (e) => numbers(e).flatMap((no) => batchOf(e, no).fails).sort((a, b) => a.n - b.n);
+const landed = (e) => lands(e).map((x) => x.no);
 
 function meet(wt, no, text) {
   git(wt, 'merge', '-q', '-s', 'ours', '-m', `${no}: merge main`, 'main');
@@ -66,10 +73,10 @@ test('a batch that came back for a conflict and reports again lands alone before
   await settle(e);
   assert.match(out, /B1 landed at [\s\S]*B3 back to its worker: B1 put it in conflict with main in shared\.txt[\s\S]*B4 B5 landed together at /);
   assert.deepEqual(landed(e), [2, 1, 4, 5]);
-  const [, first] = of(e, 'batch.land');
-  assert.equal(of(e, 'batch.fail').filter((f) => f.kind === 'conflict').length, 2);
+  const [, first] = lands(e);
+  assert.equal(fails(e).filter((f) => f.kind === 'conflict').length, 2);
   assert.equal(fs.readFileSync(path.join(e.dir, 'shared.txt'), 'utf8'), 'two\none\n');
-  git(e.dir, 'merge-base', '--is-ancestor', first.commit, of(e, 'batch.fail').at(-1).commit);
+  git(e.dir, 'merge-base', '--is-ancestor', first.commit, fails(e).at(-1).commit);
 }));
 
 test('a batch that waits for a review after its conflict keeps a newer one on the same file from landing; the others land, and the list of batches says who goes first', withEnv({}, async (e) => {
@@ -79,7 +86,7 @@ test('a batch that waits for a review after its conflict keeps a newer one on th
   const three = open(e, 3, 'shared.txt', 'two\nthree\n');
   const four = open(e, 4, 'four.txt', 'four\n');
   meet(one, 1, 'two\none\n');
-  e.ok(['edit', '1', '--class', 'critical', '--words', 'look at it']);
+  e.ok(['edit', String(cardOf(e, 1)), '--class', 'critical', '--words', 'look at it']);
   drive(e);
   [[3, three], [4, four], [1, one]].forEach(([no, wt]) => report(e, no, wt));
   const out = tick(e);
@@ -89,7 +96,7 @@ test('a batch that waits for a review after its conflict keeps a newer one on th
   assert.match(e.ok(['list', 'batches']), /^B3 reported, waits: B1 came back for a conflict in shared\.txt and lands first /m);
   assert.doesNotMatch(e.ok(['health', 'waits']), /B3 reported and not landed/);
 
-  e.ok(['ask', 'which line first?', '--blocks', '1', '--to', 'lead']);
+  e.ok(['ask', 'which line first?', '--blocks', String(cardOf(e, 1)), '--to', 'lead']);
   assert.match(tick(e), /B3 landed at /);
   await settle(e);
   assert.equal(state(e, 1), 'reported');
