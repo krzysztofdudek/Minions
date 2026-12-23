@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { script, SCRIPT, git, PATIENCE, track, inlineScript } from './helpers.mjs';
+import { spawn } from 'node:child_process';
+import { script, SCRIPT, PATIENCE, track, inlineScript } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -28,16 +27,6 @@ export const GO = `const go = path.join(process.env.MINIONS_ROOT, '..', 'go-' + 
 export const SLOW = `${HEAD}${GO}${WORKER.slice(HEAD.length)}`;
 export const go = (e, label) => fs.writeFileSync(path.join(e.base, `go-${label}`), '');
 export const DIES = `${HEAD}process.exit(1);\n`;
-export const STUCK = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
-fs.writeFileSync(fs.existsSync(once) ? 'answered.txt' : 'work.txt', 'x\\n');
-git('add', '-A');
-git('commit', '-q', '-m', 'work');
-if (label === 'B1' && !fs.existsSync(once)) {
-  fs.writeFileSync(once, '');
-  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
-  m('report', 'B1');
-} else m('report', label, '--done', 'all');
-`;
 const FIXED = inlineScript("import fs from 'node:fs';\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\n");
 export const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
 fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'the fix is missing', why: 'users hit it', blocks: true, probe: ${JSON.stringify(FIXED)}, about: 1 }], covered: 'all' }));
@@ -67,21 +56,6 @@ fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'),
 const v = run('verdict', label, '--code', code, '--root', root);
 fs.rmSync(away, { recursive: true, force: true });
 process.exit(v.status);
-`;
-export const STUCK_THEN_HELD = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
-if (label !== 'B1') {
-  const go = path.join(process.env.MINIONS_ROOT, '..', 'go-' + label);
-  const patience = Date.now() + ${PATIENCE};
-  while (!fs.existsSync(go) && Date.now() < patience) await new Promise((r) => setTimeout(r, 50));
-}
-fs.writeFileSync(fs.existsSync(once) ? 'answered.txt' : 'work-' + label + '.txt', 'x\\n');
-git('add', '-A');
-git('commit', '-q', '-m', 'work ' + label);
-if (label === 'B1' && !fs.existsSync(once)) {
-  fs.writeFileSync(once, '');
-  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
-  m('report', 'B1');
-} else m('report', label, '--done', 'all');
 `;
 export function runner(e, name, code) {
   return `${script(e, name, code)} {prompt}`;
@@ -116,10 +90,6 @@ export async function settle(e, ms = PATIENCE) {
     await new Promise((r) => setTimeout(r, 100));
   }
 }
-export const budgetOfOne = (e) => {
-  setup(e);
-  e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
-};
 export const openQuestions = (e) => e.json(['list', 'questions']).questions.filter((q) => !q.answered).map((q) => q.label);
 export const coming = (e) => e.state().next.map((x) => [x.kind, x.label, x.waits]);
 export const started = (e) => of(e, 'agent.start').map((a) => a.role);
@@ -142,15 +112,3 @@ export function hubUntilUrl(e) {
   });
 }
 export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;
-
-export async function stallReview(e) {
-  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);
-  e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--tag', 'feature:work', '--words', 'w']);
-  tick(e);
-  await settle(e);
-  assert.match(tick(e), /V1 opened on B1\n.*A2 reviewer r1 started on V1/);
-  await settle(e);
-  assert.match(tick(e), /A3 reviewer r1 started on V1/);
-  await settle(e);
-}

@@ -240,7 +240,7 @@ minions add -
 - `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
 - `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference). It is a matter (see `--result`).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
-- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` is work someone looks at, and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards) or what was written in the folder it was worked in, named in the proof. A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. It is worked in the board's folder with no copy of the product, and a change of the product it needs is filed as a proposal. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in. It may have no criterion: after its report you read what it handed in and close it (`minions done <card> --note "…"`).
+- `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` is work someone looks at, and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards) or what was written in the folder it was worked in, named in the proof. A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. It is worked in the board's folder with no copy of the product, and a change of the product it needs is filed as a proposal. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in. It may have no criterion: after its report you read what it handed in and close it (`minions done <card> --note "…"`); no agent's `done`, `add --done` or look closes it.
 - `--on <branch>`: with `record` only, the branch the record reads.
 - `--once`: refuses the card when another card in any column has the same title and shares a reference with it; a pass that files from outside uses it.
 - `--top`: files the card first in the whole order, which the engine works from the top.
@@ -253,7 +253,7 @@ minions add -
 
 #### `edit`
 
-Console, or a session beside the board. Changes a card. It takes the flags of `add` except `--top`, `--done`, `--note`, `--again`, `--once` and `--remark`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card these need the owner's words: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card not accepted (`--after`). An agent's change to an agreed requirement waits as a change above (`C<n>`).
+Console, or a session beside the board. Changes a card. It takes the flags of `add` except `--top`, `--done`, `--note`, `--again`, `--once` and `--remark`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card these need the owner's words: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card not accepted (`--after`). An agent's change to an agreed requirement waits as a change above (`C<n>`). `--kind requirement` without his words, on a card taken into work, makes it a requirement that waits for his yes, and needs its `--plain` line.
 
 `minions edit <card> [the add flags] [--priority <n>|none] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
 
@@ -479,7 +479,7 @@ minions trace out --words "…"
 ```
 
 - `trace`: the state (`on`, `none` on a board that names no product, `waits` or `out`), and whether the question is asked.
-- `trace start`: refused on a board that names no product. On a board written before `init` began tracing its work, files a top requirement from the goal, agreed by his words, and sets its branch to `decide`; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
+- `trace start`: refused on a board that names no product. On a board written before `init` began tracing its work, files a top requirement from the goal, agreed by his words; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
 - `trace out`: takes the board out for good; it goes on as before and does not ask again, also when a tree grows on it later.
 
 #### `repo`
@@ -527,7 +527,7 @@ minions decide "<text>" --scope <s>… --in C<n>
 - Several scopes of one kind (roles, areas, tags, cards) mean "or". Scopes of different kinds mean "and", and one and the same card of a brief must meet them all. `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`.
 - `--replaces <D>`: the new rule takes the place of decision `<D>`. Work built under the old one is kept. Without his words, whoever runs it only proposes: the change `C<n>` waits for his yes, and the old rule holds meanwhile.
 - `--over <D>`: the new rule holds over `<D>` where the two contradict each other. Briefs print it below the other. `<D>` must be in force, must be a rule and not a boundary, and must meet this one on a role and a card.
-- `--accepts "<selector>"`: lets the cards the selector covers into Ready. A rule recorded with his words also lets in the findings it selects as they are filed (`by:r* tag:release:0.6.0`: what reviewers find in the work of that release; `from:review`: every reviewer's remark, such as those on an aspect a rule of his with `--scope reviewer` asks reviewers to look at), counting the release and engine tags of the work each was found in; no rule of yours lets a finding in.
+- `--accepts "<selector>"`: lets the cards the selector covers into Ready. It never agrees a requirement: only his words on that requirement do. A rule recorded with his words also lets in the findings it selects as they are filed (`by:r* tag:release:0.6.0`: what reviewers find in the work of that release; `from:review`: every reviewer's remark, such as those on an aspect a rule of his with `--scope reviewer` asks reviewers to look at), counting the release and engine tags of the work each was found in; no rule of yours lets a finding in.
 - `--until <card, tag or date>`: the rule ends when that card is done, when that tag is closed, or at the start of that day (`YYYY-MM-DD`, later than today). A tag written like a date or a card is named `tag:<t>`.
 - `--boundary`: marks a "do not" that every brief and the session digest print first.
 - `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`, and without his words now. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
@@ -728,7 +728,7 @@ minions prune lift <X> [--why "…"] --words "…"
 
 #### `requirements`
 
-Anyone reads; the console imports. Prints the requirement tree, lists what is agreed and not delivered, or moves the requirements to and from files. A requirement is `proposed`, `agreed`, `stale` (Stale, in the core's model), `delivered` or `pruned`.
+Anyone reads; the console imports. Prints the requirement tree, lists what is agreed and not delivered, or moves the requirements to and from files. A requirement is `proposed`, `agreed`, `stale` (Stale, in the core's model), `delivered` or `pruned`. A matter is no requirement: the tree does not count it, and it stands outside.
 
 ```
 minions requirements [<card or tag>]

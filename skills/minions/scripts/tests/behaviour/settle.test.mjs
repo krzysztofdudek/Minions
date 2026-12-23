@@ -200,3 +200,25 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   e.ok(['done', String(third), '--words', 'w']);
   assert.equal(ticks().length, 1);
 }));
+
+test('a no to a matter\'s tick in a plain folder prints the command that files what is missing: run as printed, the card it files is linked to the matter and to the question', withEnv({ git: false }, (e) => {
+  setup(e);
+  const ticks = () => moves(e).filter((x) => x.settle === 'tick');
+  const screen = Number(e.ok(['add', 'the new screen', '--tag', 'feature:work', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']).match(/^(\d+) /m)[1]);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: String(screen) })]);
+  e.ok(['answer', 'Q1', NO, '--words', NO]);
+  const [file] = ticks();
+  assert.match(file.cmd, new RegExp(`^minions add "<what is missing>" --c "<what he can check>" --caused-by ${screen} --plain "[^"]+" --from Q1$`));
+  const words = file.cmd
+    .replace('<what is missing>', 'the list')
+    .replace('<what he can check>', 'the list shows its rows')
+    .replace(/--plain "[^"]+"/, '--plain "Without the list the screen is empty."')
+    .match(/"[^"]*"|\S+/g)
+    .map((t) => (t.startsWith('"') ? t.slice(1, -1) : t))
+    .slice(1);
+  const filed = Number(e.ok(words).match(/^(\d+) /m)[1]);
+  assert.deepEqual(ticks(), [], 'the tick waits for the card it filed');
+  const shown = e.ok(['show', String(filed)]);
+  assert.match(shown, new RegExp(`caused by: ${screen}\\n`), 'the card is linked to the matter it came from');
+  assert.match(shown, /from: Q1\n/, 'the card is linked to the question');
+}));

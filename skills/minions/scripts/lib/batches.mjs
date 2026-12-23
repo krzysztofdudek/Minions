@@ -46,7 +46,7 @@ import { SCRIPT } from './context.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed, criteriaNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
-import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount, oldSubjectCards } from './traces.mjs';
+import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
 import { askGit } from './history.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
@@ -83,7 +83,7 @@ export function runnerPrompt(role, lbl, root = '', key = null, agent = null) {
 
 const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
 
-export function runnerRoot(ctx) {
+function runnerRoot(ctx) {
   return ctx.root.split(path.sep).join('/');
 }
 
@@ -143,7 +143,7 @@ export function refuseOwnerName(ctx, name, role, tryLine) {
   if (name === 'owner') throw new Refusal(`owner is the owner's name: a ${role} needs another`, tryLine);
 }
 
-export function expandHome(p) {
+function expandHome(p) {
   if (p === '~') return os.homedir();
   if (/^~[\\/]/.test(p)) return path.join(os.homedir(), p.slice(2));
   return p;
@@ -1209,7 +1209,8 @@ function probesPlan(root, b, members, repo, { skipOwn }) {
 
 const groupsPlan = (b, members) => namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)));
 
-function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, onTip = null, tip = null, before = null } = {}) {
+function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTip = null, tip = null, before = null } = {}) {
+  const where = 'landing';
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
   const of = group ? { group: group.map((x) => x.id) } : { batch: batch.id };
@@ -1231,7 +1232,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     for (const r of reds) {
       const k = known.get(r.key);
       const f = fixing.get(r.key);
-      if (!k && (!f || r.red.run.tampered)) {
+      if (!k && !f) {
         fresh.push(r);
         continue;
       }
@@ -1246,15 +1247,14 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
       out.known.push(k);
     }
     if (!fresh.length) return null;
-    // a changed probe file is a protection matter, never a red of the target
-    const kept = fresh.find((r) => fixing.has(r.key) || r.red.run.tampered);
+    const kept = fresh.find((r) => fixing.has(r.key));
     if (!onTip || kept) return (kept ?? fresh[0]).red;
     const onTarget = onTip(fresh.map((r) => r.item));
     const back = [];
     fresh.forEach((r, i) => {
       const t = onTarget[i];
-      if (t && t.exit === 0 && !t.tampered) return back.push(r);
-      out.found.push({ key: r.key, check: r.item.check ?? null, probe: r.item.probe ?? null, run: t ?? null, merged: r.red.run });
+      if (t && t.exit === 0) return back.push(r);
+      out.found.push({ key: r.key, check: r.item.check, run: t ?? null, merged: r.red.run });
       const extra = t && r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
       if (extra.length) back.push({ ...r, red: { ...r.red, text: `${r.red.text}: ${target} is red too (R${t.no}), but it fails more here than on ${target}: ${failText(extra)}` } });
     });
@@ -1360,8 +1360,7 @@ function knownLines(b, v) {
   const target = b.branchOf(v.repo ?? null);
   const out = [...(v.said ?? []), ...(v.known?.length ? [`not charged, known red on ${target} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [])];
   for (const l of v.left ?? []) {
-    const p = l.k.probe ? b.probes.get(l.k.probe) : null;
-    out.push(`not charged for what still fails in ${p ? `P${p.no}` : l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
+    out.push(`not charged for what still fails in ${l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
   }
   return out;
 }
@@ -1409,9 +1408,9 @@ export function protectRules(config) {
   };
 }
 
-export const PRODUCT_DESCRIPTION = 'README.md';
+const PRODUCT_DESCRIPTION = 'README.md';
 
-export function productSentences(dir, from, to) {
+function productSentences(dir, from, to) {
   const diff = git(dir, ['diff', '--unified=0', from, to, '--', PRODUCT_DESCRIPTION], { allowFail: true }).out;
   return diff.split('\n')
     .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
@@ -1481,7 +1480,7 @@ function realMarker(lines, i) {
   return lines.slice(0, i).some((l) => OPEN_MARK.test(l)) && lines.slice(i + 1).some((l) => CLOSE_MARK.test(l));
 }
 
-export function conflictMarkers(dir, from, to) {
+function conflictMarkers(dir, from, to) {
   const r = git(dir, ['diff', '--check', from, to], { allowFail: true });
   const hits = r.out.split('\n').map((l) => l.match(/^(.+):(\d+): leftover conflict marker$/)).filter(Boolean);
   const files = new Map();
@@ -2126,7 +2125,7 @@ function targetRef(b, repo = null) {
   return `refs/heads/${b.branchOf(repo)}`;
 }
 
-export function moveTarget(ctx, repoDir, commit, from, repo = null) {
+function moveTarget(ctx, repoDir, commit, from, repo = null) {
   const b = ctx.board();
   const tc = checkoutOf(repoDir, b.branchOf(repo));
   if (!tc) {
@@ -2293,7 +2292,6 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   if (!co.ok) return items.map(() => null);
   try {
     return items.map((it) => {
-      if (it.probe) return runProbe(ctx, ctx.board().probes.get(it.probe), wt, { where: 'target', batch: batch.id });
       const chk = ctx.board().config.check(it.check);
       return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
     });
@@ -2304,7 +2302,6 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
 }
 
 // each check red on the target by itself gets one open defect: the one filed for it before while it is open, else a new one from the red run.
-// A probe's defect carries the probe's command and is registered in a folder at the tip: where the probe is red, not in the batch's checkout
 function recordKnown(ctx, batch, v, tip) {
   const lines = [];
   const repo = batch.repo ?? null;
@@ -2996,7 +2993,7 @@ function unheldCommits(b, batch, dir, commits, serves) {
   return [...out.values()];
 }
 
-export function leftText(b, l) {
+function leftText(b, l) {
   const what = l.outside ? 'is not in this batch' : l.to ? `went to ${b.label(l.to)}` : `came back to Ready as ${l.why}`;
   return `card ${l.card.no} ${what}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
 }
@@ -3086,7 +3083,7 @@ export function startOf(b, batch) {
   return on && b.isOpenBatch(on) && on.branch ? on.branch : targetOf(b, batch?.repo ?? null).name;
 }
 
-export function targetHint(ctx, repo) {
+function targetHint(ctx, repo) {
   const name = ctx.board().config.has(`target.${repo}`) ? repo : ctx.board().otherRepo(repo);
   return ctx.cmd(`set ${name ? `target.${name}` : 'target'} <branch> --words "<the owner's exact words>"`);
 }
@@ -3386,12 +3383,12 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
   return { ...res, lines: [...lines, ...res.lines] };
 }
 
-export function landedApart(ctx, lower) {
+function landedApart(ctx, lower) {
   const repoDir = ctx.repoDir(lower.repo ?? null, { quiet: true });
   return !!repoDir && !!lower.tip && !!lower.landed?.commit && !!revParse(repoDir, lower.tip) && !isAncestor(repoDir, lower.tip, lower.landed.commit);
 }
 
-export function rebaseLine(ctx, upper, lower) {
+function rebaseLine(ctx, upper, lower) {
   const t = targetOf(ctx.board(), upper.repo ?? null);
   const from = upper.onTip ?? lower.tip;
   return `git fetch ${t.remote}, then git rebase --onto ${t.name} ${from} ${upper.branch ?? '<its branch>'}, which keeps only its own commits, then git push --force-with-lease ${t.remote} ${upper.branch ?? '<its branch>'}`;
@@ -3546,7 +3543,7 @@ function rangesProtection(dir, ranges, maxSize, rules) {
   return { items: [...items], lines };
 }
 
-// a card of a board with no code is finished by its report where it was worked: nothing merges, nothing lands, nothing waits for a changelog line, and no lines go into the review debt
+// a card of a board with no code is finished by its report where it was worked: nothing merges, nothing lands, and no lines go into the review debt
 function finishOwn(ctx, batch, { auto }) {
   const v = verifyLanding(ctx, batch, batch.worktree ?? ctx.root);
   if (v.held) return { lines: [`B${batch.no} waits: ${v.held.text ?? `${v.held.name} not run, ${notRunWhy(v.held.run)} (R${v.held.run.no})`}; it runs again at the next report`], batch: ctx.board().batches.get(batch.id), back: false };
