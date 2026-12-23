@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { withEnv } from '../board.mjs';
-import { script, commitFile, git } from '../helpers.mjs';
+import { script, commitFile, git, wtOf } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -58,6 +59,27 @@ test('The check that lands the last card of a requirement counts as its proof wh
   commitFile(e.dir, 'results.txt', 'totals\ncents\n', 'cents');
   e.ok(['land', '--here', '3', '--since', start]);
   assert.equal(e.json(['show', 'C1']).state, 'in force');
+  assert.equal(column(e, 2), 'delivered', show(e, 2));
+}));
+
+test('A green check of a landing whose merge did not reach the target proves no criterion of the requirement, which is delivered once the work lands.', withEnv({}, (e) => {
+  board(e);
+  commitFile(e.dir, 'README.md', 'a shop\n', 'readme');
+  requirement(e, 'invoices add up', 1, '[run] every total adds up', '[run] a total shows cents');
+  e.ok(['probe', '2', '--test', 'totals', '--criterion', '1']);
+  e.ok(['probe', '2', '--test', 'cents', '--criterion', '2']);
+  e.ok(['run', 'fast']);
+  owner(e, ['add', '--under', '2.2']);
+  const wt = wtOf(e.ok(['dispatch', '3', '--by', 'lead']));
+  commitFile(wt, 'results.txt', 'totals\ncents\n', 'cents');
+  commitFile(wt, 'README.md', 'a shop with cents\n', 'readme too');
+  writeFileSync(`${e.dir}/README.md`, 'the owner types here\n');
+  const input = JSON.stringify({ cards: { 3: { state: 'done', proof: 'the cents test passes' } }, not_covered: 'nothing', landing_message: 'A total shows cents' });
+  assert.match(e.run(['report', 'B1', '-'], { cwd: wt, input }).all, /green, not landed/);
+  assert.match(show(e, 2), /^met on the target: 1 of 2 · 1 met · 2 not met$/m);
+  assert.notEqual(column(e, 2), 'delivered');
+  git(e.dir, 'checkout', '--', 'README.md');
+  e.ok(['land', 'B1']);
   assert.equal(column(e, 2), 'delivered', show(e, 2));
 }));
 
