@@ -1418,7 +1418,6 @@ function shownItem(ctx, { card: c, batch: x }) {
   return { told, kind: 'look', item: name, label: name, name, say, title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title}${branch ? ` · on the branch ${branch}` : ''}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
 }
 
-const waitsMemo = new WeakMap();
 
 // a thing whose sentences cannot be told yet is held back from the owner and listed for whoever leads the board to write up
 function tell(b, { items, withheld }, it) {
@@ -1448,7 +1447,7 @@ export function withheldWaits(ctx) {
 
 function ownerWaits(ctx) {
   const b = ctx.board();
-  const memo = waitsMemo.get(b);
+  const memo = b.memo.get('ownerWaits');
   if (memo && memo.m === ctx.m) return memo;
   const items = [];
   const withheld = [];
@@ -1493,7 +1492,7 @@ function ownerWaits(ctx) {
   }
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld };
-  waitsMemo.set(b, out);
+  b.memo.set('ownerWaits', out);
   return out;
 }
 
