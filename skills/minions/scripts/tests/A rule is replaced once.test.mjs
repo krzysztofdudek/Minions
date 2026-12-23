@@ -34,7 +34,7 @@ test('of two proposals that wait on one rule, the first yes holds and the second
     assert.match(e.ok(['show', c]), /^cannot be applied: D1 is no longer in force: D2 holds now/m);
   }
   assert.deepEqual(holding(e), ['D2']);
-  assert.ok(!e.json(['owner']).waiting.some((x) => x.kind === 'change'), 'he is not asked to change a rule that holds no longer');
+  assert.ok(!e.owner().waiting.some((x) => x.kind === 'change'), 'he is not asked to change a rule that holds no longer');
   assert.match(e.ok(['next']), /C2 cannot be applied, the rule it would change has ended since/);
   e.ok(['change', 'drop', 'C2', '--why', 'D1 has ended']);
 }));

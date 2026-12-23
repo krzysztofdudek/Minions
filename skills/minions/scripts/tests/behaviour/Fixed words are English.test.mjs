@@ -61,10 +61,11 @@ function everythingTheOwnerIsTold(e, say, name) {
 
   run(['see', String(matter), '--note', say.why, '--by', 'tester']);
 
-  const owner = e.json(['owner'], at);
+  const owner = e.owner(at);
   const printed = JSON.stringify({
     waiting: owner.waiting.map(({ kind, told, about, say: replies, line }) => ({ kind, told, about, replies, line })),
     list: run(['owner']),
+    shown: e.json(['owner'], at).waits.map(({ shown }) => [shown.context, shown.options.map((o) => [o.choice, o.leads, o.does])]),
   });
   const slots = Object.entries(say)
     .map(([key, text]) => [key, text.replace(/^\[see\] /, '').replace(/\.$/, '')])

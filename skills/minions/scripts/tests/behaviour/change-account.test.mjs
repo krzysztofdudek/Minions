@@ -63,7 +63,7 @@ test('a change is not agreed while a candidate stands unanswered, and a pick of 
   assert.match(agree.err, /C1 cannot be agreed while its account leaves \d+ candidates? unanswered: requirement 2, requirement 3/);
   assert.match(agree.err, /do: write its account, then ask him with it: minions change account C1 2 3/);
   assert.match(e.ok(['show', 'C1']), /^next: answer every candidate of its account: /m, 'show asks for the account, not for his yes');
-  assert.equal(e.json(['owner']).waiting.find((x) => x.name === 'C1'), undefined, 'the owner is not asked for a yes that its account refuses');
+  assert.equal(e.owner().waiting.find((x) => x.name === 'C1'), undefined, 'the owner is not asked for a yes that its account refuses');
   assert.equal(wrote, false, 'nothing is recorded');
 
   assert.match(e.run(['change', 'account', 'C1', '1', '--as', 'untouched', '--why', 'x']).err, /1 is no candidate of C1: its account answers what its lookups and the decision model name \(requirement 2, requirement 3/);
@@ -88,7 +88,7 @@ test('the parts of a change answer what they change, narrow or retire; words it 
   const filed = e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']);
   assert.match(filed, /^C1 is not agreed yet: its account leaves 3 candidates unanswered \(requirement 4, requirement 5, D1\); the owner's words it was filed with are kept, and they agree it in the write that answers the last one$/m);
   assert.match(e.ok(['show', 'C1']), /waits for its account: the owner's words it was filed with agree it once every candidate is answered/);
-  assert.equal(e.json(['owner']).waiting.find((x) => x.name === 'C1'), undefined, 'it waits on whoever drafted it, not on him');
+  assert.equal(e.owner().waiting.find((x) => x.name === 'C1'), undefined, 'it waits on whoever drafted it, not on him');
   assert.match(e.run(['change', 'agree', 'C1', '--words', 'tak']).err, /C1 is agreed by the owner's words it was filed with once its account answers every candidate: 3 still unanswered/);
 
   assert.match(e.ok(['change', 'account', 'C1', '4', '5', '--as', 'untouched', '--why', 'they read the days from the credit note itself']), /^1 candidate still unanswered: D1$/m);
@@ -136,7 +136,7 @@ test('the owner\'s list holds one item per change: what the product promises tod
   e.ok(['decide', 'refunds go back the way they came, within their days', '--scope', 'card:3', '--replaces', 'D1', '--in', 'C1']);
   e.ok(['change', 'account', 'C1', ...open(e, 'C1').map(String), '--as', 'untouched', '--why', 'the days are only shown']);
 
-  const waiting = e.json(['owner']).waiting;
+  const waiting = e.owner().waiting;
   const c1 = waiting.filter((x) => x.kind === 'change');
   assert.deepEqual(c1.map((x) => x.name), ['C1'], 'one item for the change');
   assert.equal(waiting.find((x) => x.name === '8'), undefined, 'the requirement it brings is in the same item, not an idea of its own');
@@ -160,7 +160,7 @@ test('a change that brings a new requirement is one item that takes his words, a
   assert.match(filed, /^C1 filed: requirement 8 is new/m);
   e.ok(['add', 'return labels', '--kind', 'requirement', '--from', '8', '--plain', 'A return comes with a label to print.', '--c', '[see] the label prints', '--in', 'C1']);
 
-  const items = e.json(['owner']).waiting;
+  const items = e.owner().waiting;
   assert.equal(items.find((x) => x.name === '8'), undefined, 'the new requirement is told in its change, not as an idea');
   assert.equal(items.find((x) => x.name === '9'), undefined);
   const it = items.find((x) => x.name === 'C1');

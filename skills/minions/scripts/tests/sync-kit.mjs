@@ -13,6 +13,7 @@ export function at(e, dir) {
     ok: (args) => e.ok(args, { cwd: dir, env: ENV }),
     json: (args) => e.json(args, { cwd: dir, env: ENV }),
     state: () => e.state({ cwd: dir, env: ENV }),
+    owner: () => e.owner({ cwd: dir, env: ENV }),
   };
 }
 
@@ -124,6 +125,7 @@ export function onMachine(e, m, machine) {
     ok: (args) => e.ok(args, { cwd: m.dir, env }),
     json: (args) => e.json(args, { cwd: m.dir, env }),
     state: () => e.state({ cwd: m.dir, env }),
+    owner: () => e.owner({ cwd: m.dir, env }),
   };
 }
 

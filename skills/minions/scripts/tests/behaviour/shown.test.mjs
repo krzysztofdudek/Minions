@@ -32,7 +32,7 @@ test('an open review of a batch shows in next, owner and the page state, with wh
   const line = new RegExp(`V1 of B1 · cards ${one} · reviewer r1`);
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
-  for (const got of [e.state(), e.json(['owner']), e.json(['next'])]) {
+  for (const got of [e.state(), e.owner(), e.json(['next'])]) {
     assert.deepEqual(got.reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'batch', ['B1'], [one]]]);
   }
 }));

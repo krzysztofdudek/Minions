@@ -19,12 +19,16 @@ function answers(say) {
   return say.map((x) => `If you say "${x.said.slice(x.said.indexOf(': ') + 2)}", ${end(x.means)}`);
 }
 
+// a sentence the owner's list prints and what he is shown elsewhere leaves out: it moves by itself, or stands there in a part of its own
+const aside = (text) => text && { aside: text };
+
 function told(cards, sentences, say, gist, texts = []) {
   const unwritten = cards.filter((c) => !c.plain);
   const unclear = texts.filter((t) => t && plainProblem(t));
-  if (unwritten.length || unclear.length) return { told: null, about: null, gist: null, unwritten, unclear };
-  const about = sentences.filter((x) => x?.trim()).map(end);
-  return { told: [...about, ...answers(say)], about, gist: gist ?? null, unwritten: [], unclear: [] };
+  if (unwritten.length || unclear.length) return { told: null, about: null, fixed: null, gist: null, unwritten, unclear };
+  const about = sentences.map((x) => x?.aside ?? x).filter((x) => x?.trim()).map(end);
+  const fixed = sentences.filter((x) => typeof x === 'string' && x.trim()).map(end);
+  return { told: [...about, ...answers(say)], about, fixed, gist: gist ?? null, unwritten: [], unclear: [] };
 }
 
 export function ideaTold(b, c, asks, say) {
@@ -45,7 +49,7 @@ export function unbackedIdeaTold(b, c, say) {
 
 const PARTS = { title: 'its name', criteria: 'what proves it', doc: 'its document', why: 'its reasons' };
 
-function reachOf(t) {
+function touched(t) {
   const r = t.requirements.length;
   const w = t.inWork.length;
   const req = plural(r, 'requirement');
@@ -96,13 +100,13 @@ function travelLines(x) {
   return [
     x.promises || x.rules ? `It also changes ${plural(x.promises, 'other promise')} and ${plural(x.rules, 'rule')} of yours` : null,
     ...x.holders.map((c) => line('It starts a new part of your requirements near the top, which only your words agree: {1}', c.plain)),
-    x.cards.length ? line('The work that builds it: {1}', plains(x.cards)) : null,
+    x.cards.length ? aside(line('The work that builds it: {1}', plains(x.cards))) : null,
     'It comes into force once all of that work has landed',
   ];
 }
 
 export function changeTold(b, ch, t, say) {
-  const reach = reachOf(t);
+  const reach = aside(touched(t));
   const x = changeReach(b, ch);
   if (ch.what === 'new') {
     const card = b.cards.get(ch.on);
@@ -145,7 +149,7 @@ export function changeTold(b, ch, t, say) {
 
 export function pruneTold(b, p, t, say, lift = false) {
   const card = p.on ? b.cards.get(p.on) : null;
-  const reach = reachOf(t);
+  const reach = aside(touched(t));
   const where = (frame) => (card ? line(`${frame} a requirement you agreed: {1}`, card.plain) : `${frame} the work you ordered`);
   const cuts = p.cuts?.length > 1 ? p.cuts : [{ what: p.what, why: p.why }];
   return told(card ? [card] : [], [
@@ -163,7 +167,7 @@ export function mergeTold(b, cards, url, say) {
     line('A pull request is ready for you to merge. It brings: {1}', plains(cards)),
     'Its checks passed, and nobody merges it but you',
     'Once you merge it, the board takes the work in',
-    `It is at ${url}`,
+    aside(`It is at ${url}`),
   ], say, cards[0]?.plain ?? null);
 }
 

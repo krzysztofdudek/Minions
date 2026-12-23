@@ -24,7 +24,7 @@ test('an idea about work he commissioned raises no lead call: it waits for the s
   assert.deepEqual(moves(e).filter((x) => x.settle), []);
   assert.deepEqual(moves(e).filter((x) => /in Ideas wait/.test(x.text)).map((x) => [x.text, x.cmd]), [['1 card in Ideas waits for the word of the session that leads the board or the owner\'s: 2', 'minions accept 2 --note "…"']]);
   assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, whose word or the owner's lets it in$/m);
-  assert.deepEqual(e.json(['owner']).waiting, []);
+  assert.deepEqual(e.owner().waiting, []);
   e.ok(['drop', '2', '--why', 'not worth doing']);
   assert.deepEqual(moves(e).filter((x) => /in Ideas wait/.test(x.text)), []);
 }));

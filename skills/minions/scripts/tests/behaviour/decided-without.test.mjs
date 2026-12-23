@@ -69,7 +69,7 @@ test('an agent settling a question read as the owner\'s gives him a three-part w
   assert.match(lead.all, /the decision model read this question to the lead, which the work goes on without an answer to, as the owner's \(outward: it goes out or cannot be taken back\)/);
   const filed = e.ok(['ask', '[hard] publish the price list now?', '--to', 'lead', '--default', 'publish it', '--about', 'Whether the price list goes on the website.', '--decided', 'It goes up now.', '--means', 'Customers see the new prices today.']);
   assert.match(filed, /^Q4 asked to the lead: holds nothing; meanwhile: publish it$/m);
-  assert.deepEqual(e.json(['owner']).decided_without.hard.find((x) => x.label === 'Q4').told, { about: 'Whether the price list goes on the website.', decided: 'It goes up now.', means: 'Customers see the new prices today.' });
+  assert.deepEqual(e.owner().decided_without.hard.find((x) => x.label === 'Q4').told, { about: 'Whether the price list goes on the website.', decided: 'It goes up now.', means: 'Customers see the new prices today.' });
 }));
 
 test('owner and the board\'s state give the matters decided without the owner for a period: the hard to undo first, then by reason, with the count of the other questions', withEnv({}, (e) => {
@@ -100,7 +100,7 @@ test('owner and the board\'s state give the matters decided without the owner fo
   ].join('\n')));
   assert.doesNotMatch(text, /- Q5/, 'a matter the owner answered himself is not decided without him');
 
-  const json = e.json(['owner']).decided_without;
+  const json = e.owner().decided_without;
   assert.equal(json.period, 'day');
   assert.equal(json.matters, 2);
   assert.deepEqual(json.hard.map((x) => [x.label, x.by, x.how, x.told.decided]), [['Q4', 'lead', 'runs on its default', 'It goes up now.']]);
@@ -112,7 +112,7 @@ test('owner and the board\'s state give the matters decided without the owner fo
   assert.equal(state.day.matters, 2);
   assert.deepEqual(state.week.reasons[0].matters.map((x) => x.label), ['Q1']);
 
-  const day = e.json(['owner']).decided_without.reasons[0].matters[0];
+  const day = e.owner().decided_without.reasons[0].matters[0];
   assert.equal(Math.abs(Date.now() + 2 * DAY - Date.parse(day.at)) < 3600000, true, 'within the day, the matter shows its newest decision');
   e.ok(['owner', '--period', 'week']);
   assert.match(e.run(['owner', '--period', 'month']).all, /--period is day, week or all, got month/);
@@ -124,9 +124,9 @@ test('a matter decided only before the period is left out of it, and stays in a 
   e.ok(['answer', 'Q1', 'yes', ...TOLD]);
   e.clock.shift(2 * DAY);
   assert.doesNotMatch(e.ok(['owner']), /decided without you/);
-  assert.equal(e.json(['owner']).decided_without.matters, 0);
+  assert.equal(e.owner().decided_without.matters, 0);
   assert.match(e.ok(['owner', '--period', 'week']), /^decided without you in the last 7 days: 1 matter that looks like yours, 0 hard to undo; 0 other questions an agent could decide$/m);
-  assert.equal(e.json(['owner', '--period', 'all']).decided_without.matters, 1);
+  assert.equal(e.owner({ period: 'all' }).decided_without.matters, 1);
 }));
 
 test('with no decision model, or one that gives no answer, questions to the lead are asked and answered as today', withEnv({}, (e) => {
