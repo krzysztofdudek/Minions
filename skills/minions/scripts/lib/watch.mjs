@@ -232,9 +232,14 @@ export const leadThreadOf = (root) => leadOf(root)?.thread ?? null;
 export const leadThread = (ctx) => leadThreadOf(ctx.root);
 
 // the session that starts a board leads it: its T3 thread is the board's lead thread on this machine, where the hub sends the watch's events
-// the title and the project are what T3 said of the thread: the lead is found by its title after the owner rotates it
-export function setLeadThread(ctx, thread, { title, project } = {}) {
-  writeJson(ctx.local(THREAD_FILE), { thread, title, project, at: nowIso() });
+// a rotation puts an end date into the title of the thread it replaces
+export const endedTitle = (title) => /\buntil \d{4}\.\d{2}\.\d{2}\b/i.test(title ?? '');
+
+// the title and the project are what T3 said of the thread: the lead is found by its title after the owner rotates it. `named` is the title the
+// lead was named by, kept beside the one learnt last; a title with an end date is neither
+export function setLeadThread(ctx, thread, { title, project, named } = {}) {
+  const own = title && !endedTitle(title) ? title : undefined;
+  writeJson(ctx.local(THREAD_FILE), { thread, title: own, named: named ?? own, project, at: nowIso() });
 }
 
 // the title is kept from the start, so a rotation before the first message is followed too

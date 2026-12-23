@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { script, withEnv } from '../board.mjs';
 import { world } from '../sync-kit.mjs';
-import { makeLeadSender, LEAD_SEND } from '../../lib/leadthread.mjs';
+import { makeLeadSender, findLeadThread, LEAD_SEND, CLOSED_ASK_MS } from '../../lib/leadthread.mjs';
 
 const POSIX = { skip: process.platform === 'win32' && 'the stand-in for t3 is a shell script' };
 const LEAD = 'thread-lead';
@@ -16,25 +16,28 @@ function fakeT3(e, threads = [{ threadId: LEAD, title: 'Shop • Lead' }]) {
   set(threads);
   const file = script(e, 't3.mjs', `import fs from 'node:fs';
 const [, verb, id] = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(at('calls'))}, verb + '\\n');
 const threads = JSON.parse(fs.readFileSync(${JSON.stringify(at('threads.json'))}, 'utf8'));
 if (verb === 'list') console.log(JSON.stringify(threads));
 else if (verb === 'show') {
   const thread = threads.find((t) => t.threadId === id);
   if (thread) console.log(JSON.stringify({ thread, messages: [] }));
   else { console.error('Thread ' + id + ' was not found'); process.exit(1); }
-} else fs.appendFileSync(${JSON.stringify(at('got'))}, JSON.stringify({ thread: id, text: fs.readFileSync(0, 'utf8') }) + '\\n');`);
+} else if (!threads.some((t) => t.threadId === id)) { console.error('Thread ' + id + ' was not found'); process.exit(1); }
+else fs.appendFileSync(${JSON.stringify(at('got'))}, JSON.stringify({ thread: id, text: fs.readFileSync(0, 'utf8') }) + '\\n');`);
   const dir = path.join(e.base, 'path-t3');
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 't3'), `#!/bin/sh\nexec ${file} "$@"\n`, { mode: 0o755 });
   const got = () => (fs.existsSync(at('got')) ? fs.readFileSync(at('got'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { set, got, env: e.env({ PATH: [dir, e.env().PATH].join(path.delimiter) }) };
+  const calls = () => (fs.existsSync(at('calls')) ? fs.readFileSync(at('calls'), 'utf8').split('\n').filter(Boolean) : []);
+  return { set, got, calls, env: e.env({ PATH: [dir, e.env().PATH].join(path.delimiter) }) };
 }
 
 const ASK = (text) => ['ask', '--scope', 'once', text, '--context', 'It is plain today.', '--option', 'gold => it matches the logo', '--option', 'bone => it prints well', '--recommend', '1', '--because', 'the logo has it', '--nothing-waits'];
 
-function hub(t3, root, said = []) {
+function hub(t3, root, { said = [], find = null } = {}) {
   let moved = 0;
-  const start = () => makeLeadSender({ env: t3.env, now: () => Date.now() + moved, say: (r, l) => said.push(l) });
+  const start = () => makeLeadSender({ env: t3.env, now: () => Date.now() + moved, say: (r, l) => said.push(l), find });
   let sender = start();
   return {
     said,
@@ -206,4 +209,82 @@ test('the message about an answer to a question with parts holds its short name,
   e.ok(['answer', 'Q1', '--pick', '1', '--words', 'the gold one']);
   await hub(t3, e.dir).pass();
   assert.match(t3.got()[0].text, /^Q1 "Colour of the invoice" answered by the owner at \S+: option 1 "gold", his words "the gold one" /m);
+}));
+
+test('a message that goes out between the two renames of a rotation waits, and the new thread gets it, also once the hub was started again', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  const old = { threadId: LEAD, title: 'Shop • Lead, until 2026.12.20' };
+  t3.set([old]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'gold']);
+  const h = hub(t3, e.dir);
+  await h.pass();
+  assert.deepEqual(t3.got(), [], 'a thread with an end date in its title is never the lead');
+
+  t3.set([{ ...old, settled: true }, { threadId: 'thread-new', title: 'Shop • Lead' }]);
+  h.restart();
+  await h.pass();
+  assert.deepEqual(t3.got().map((m) => m.thread), ['thread-new']);
+}));
+
+test('the title the lead was named by is looked for before the title learnt last', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  t3.set([{ threadId: LEAD, title: 'Shop • Lead, old' }]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  const h = hub(t3, e.dir);
+  await h.pass();
+  t3.set([{ threadId: LEAD, title: 'Shop • Lead, old', settled: true }, { threadId: 'thread-new', title: 'Shop • Lead' }]);
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'gold']);
+  h.later(LEAD_SEND.lookMs + 1000);
+  await h.pass();
+  assert.equal(t3.got()[1].thread, 'thread-new');
+}));
+
+test('a thread named or taken off while T3 is asked is not written over, and nothing goes to the old one', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  t3.set([{ threadId: LEAD, title: 'Van • Lead' }]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  const h = hub(t3, e.dir, {
+    find: async (env, root, lead) => {
+      const found = await findLeadThread(env, root, lead);
+      e.ok(['watch', 'thread', '--off']);
+      return found;
+    },
+  });
+  await h.pass();
+  assert.deepEqual(t3.got(), []);
+  assert.equal(e.json(['watch', 'thread']).thread, null);
+}));
+
+test('a kept thread with no title that is settled is asked about once while nothing waits, and at most every ten minutes while something does', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e, []);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  t3.set([{ threadId: LEAD, settled: true }]);
+  const before = t3.calls().length;
+  const h = hub(t3, e.dir);
+  const minutes = async (n) => {
+    for (let i = 0; i < n; i++) {
+      await h.pass();
+      h.later(60000);
+    }
+  };
+  await minutes(10);
+  assert.deepEqual(t3.calls().slice(before), ['show']);
+
+  t3.set([]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  const asked = () => t3.calls().slice(before).filter((v) => v === 'show').length;
+  await minutes(1);
+  assert.equal(asked(), 2);
+  await minutes(CLOSED_ASK_MS / 60000 - 1);
+  assert.equal(asked(), 2);
+  await minutes(2);
+  assert.equal(asked(), 3);
 }));
