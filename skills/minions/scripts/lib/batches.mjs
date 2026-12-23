@@ -11,7 +11,7 @@ import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy } from './mended.mjs';
-import { reachProblem, wayOf, findingLines } from './faultshown.mjs';
+import { reachProblem, wayOf, batchFindingTexts } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
@@ -417,8 +417,11 @@ export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, cod
 
 // what the message that raises a worker says of the findings it has to mend
 export function findingsNote(ctx, batch) {
-  const lines = findingLines(ctx, ctx.board(), batch);
-  return lines.length ? `\nMend ${lines.length > 1 ? 'these findings' : 'this finding'}:\n${lines.map((x) => `- ${x.label} ${x.text}`).join('\n')}` : '';
+  const all = batchFindingTexts(ctx, ctx.board(), batch);
+  const open = all.filter((x) => !x.end);
+  const lines = all.map((x) => (x.end ? `- ${x.text}` : `- ${x.label} ${x.text}`));
+  if (!lines.length) return '';
+  return `\n${open.length ? `Mend ${open.length > 1 ? 'these findings' : 'this finding'}` : 'No finding is left to mend'}:\n${lines.join('\n')}`;
 }
 
 function raisePrompt(ctx, batch) {

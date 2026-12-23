@@ -4,7 +4,8 @@ import path from 'node:path';
 import { git, head } from './git.mjs';
 import { Refusal, insidePath, samePath, short, cut, quote } from './util.mjs';
 import { namedOutcomes, coversNames } from './outcomes.mjs';
-import { notRunOf, notRunReason, substitute } from './runs.mjs';
+import { notRunOf, notRunReason, substitute, probeBox, probeContainer, commandInContainer } from './runs.mjs';
+import { endedLine } from './reviews.mjs';
 import { checkGroup } from './named.mjs';
 import { testBackers } from './backing.mjs';
 import { checkOfTest } from './bring.mjs';
@@ -340,23 +341,42 @@ export function resultNow(ctx, { name, check: asked = null, criteria = [], repo 
   return { check, run, why: `${what} ${went === 'passed' ? 'passes' : 'was skipped'} (R${run.no})` };
 }
 
-// every finding a batch has to mend, whole: whoever reads it needs no other place
-export const findingLines = (ctx, b, batch) => b.standingFindings(batch).map((x) => ({ ...x, label: b.findingLabel(x.key), text: findingLine(b, x.no, x.finding, [], (args) => ctx.cmd(args)).replace(/^V\d+ finding: /, '') }));
-
 // a finding about no card holds its command itself, as text; any other command stands on the card as its probe
 export const shownText = (x) => (x.test == null ? `the command \`${cut(x.cmd, 120)}\`` : x.test === x.check ? `the result of check ${x.check} itself` : `the result "${x.test}" of ${x.check}`);
 
-// {dir} stands for the checkout, and whoever mends a finding runs its command from there
-const runnable = (cmd) => substitute(cmd, { dir: '.' });
+const single = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 
-// a confirmed finding as a brief gives it to who mends it or judges it: what shows it stands whole, under Cards when it is the probe of a card the batch holds
-export function findingLine(b, no, f, active = null, cmd = null) {
+// a command as whoever mends a finding types it in their checkout: {dir} is that folder's whole path, since the command may leave it, and a project with a dev container runs it there
+function ready(ctx, dir, cmd) {
+  const box = probeBox(ctx.root, dir, { container: probeContainer(ctx) });
+  return box ? `devcontainer exec --workspace-folder ${quote(box.top)} sh -c ${single(commandInContainer(box, cmd))}` : substitute(cmd, { dir });
+}
+
+// the command that runs a named result: the test alone where its check can run chosen ones, the whole check elsewhere, and none where only the CI runs it
+function resultLine(ctx, b, shown) {
+  const failed = `T${shownText(shown).slice(1)}, which failed in ${b.label(shown.run)}, must pass.`;
+  const chk = b.config.check(shown.check);
+  if (!chk) return `${failed} The board has no check ${shown.check} any more.`;
+  if (chk.ci) return `${failed} Check ${shown.check} reads the CI, which runs it after a landing: no command here runs it.`;
+  const chosen = chk.only && shown.test !== shown.check ? ` --test ${quote(shown.test)}` : '';
+  return `${failed} Run it: \`${ctx.cmd(`run ${quote(shown.check)}${chosen}`)}\``;
+}
+
+// a confirmed finding with what shows it, the same wherever it is read by who mends it or judges it
+export function findingText(ctx, b, f, dir) {
   const p = f.probe ? b.probes.get(f.probe) : null;
-  const under = p && (!active || b.guardedCards(p).some((c) => active.includes(c.id)));
   const shows = [
-    p ? `Its probe ${b.label(f.probe)} must pass; its command ${under ? 'stands whole under Cards.' : `is \`${runnable(p.cmd)}\``}` : null,
-    f.shown?.test != null ? `T${shownText(f.shown).slice(1)}, which failed in ${b.label(f.shown.run)}, must pass.${cmd ? ` Run it: \`${cmd(`run ${quote(f.shown.check)}${f.shown.test === f.shown.check ? '' : ` --test ${quote(f.shown.test)}`}`)}\`` : ''}` : null,
-    f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${runnable(f.shown.cmd)}\`` : null,
+    p ? `Its probe ${b.label(f.probe)} must pass; its command is \`${ready(ctx, dir, p.cmd)}\`` : null,
+    f.shown?.test != null ? resultLine(ctx, b, f.shown) : null,
+    f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${ready(ctx, dir, f.shown.cmd)}\`` : null,
   ].filter(Boolean);
-  return [`V${no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}.`, ...shows].join(' ');
+  return [`${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}.`, ...shows].join(' ');
+}
+
+export const checkoutOfBatch = (ctx, batch) => batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true });
+
+// every finding of a batch with what became of it: one that stands is to be mended, one that has ended says how and asks for nothing
+export function batchFindingTexts(ctx, b, batch) {
+  const dir = checkoutOfBatch(ctx, batch);
+  return batch.tally.mends.map((x) => ({ ...x, label: b.findingLabel(x.key), text: x.end ? `finding ${endedLine(b, x)}` : findingText(ctx, b, x.finding, dir) }));
 }
