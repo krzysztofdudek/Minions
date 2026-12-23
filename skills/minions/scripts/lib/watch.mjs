@@ -7,7 +7,7 @@ import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { cardsAbout } from './about.mjs';
 import { threadInfo } from './t3flow.mjs';
-import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
+import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, personAt } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
 // Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
@@ -181,9 +181,10 @@ export function answerEvents(ctx) {
     const said = [
       picked != null ? `option ${a.pick} "${picked}"` : null,
       a.text !== picked ? `the answer "${a.text}"` : null,
-      a.words ? `his words "${a.words}"` : null,
+      // what another program gave as words is the option picked
+      a.words && !a.said ? `his words "${a.words}"` : null,
     ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
-    const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${a.who ?? 'the owner'} at ${a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
+    const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${personAt(a)?.name ?? a.who ?? 'the owner'} at ${personAt(a)?.at ?? a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
     return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
   });
 }

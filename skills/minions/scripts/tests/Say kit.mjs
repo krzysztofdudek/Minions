@@ -1,6 +1,9 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { world } from './sync-kit.mjs';
+import { spawn } from 'node:child_process';
+import { SCRIPT, track } from './board.mjs';
+import { sameBoard, world } from './sync-kit.mjs';
 
 export const PERSON = 'Anna Nowak';
 export const AT = '2026-01-02T10:31:07Z';
@@ -47,3 +50,30 @@ export function shared(e, names = ['one', 'two']) {
   for (const m of [one, ...rest, one]) m.ok(['sync']);
   return { ...w, ...Object.fromEntries(names.map((n) => [n, w[n].m])), clones: Object.fromEntries(names.map((n) => [n, w[n].dir])), q };
 }
+
+export const POSIX = { skip: process.platform === 'win32' && 'a hook of git on Windows does not know the process it runs for' };
+export const quoted = (args) => args.map((a) => `'${String(a).replaceAll("'", "'\\''")}'`).join(' ');
+export const hook = (dir, name, lines) => fs.writeFileSync(path.join(dir, 'hooks', name), `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
+export const unhook = (dir, name) => fs.rmSync(path.join(dir, 'hooks', name));
+export const gitOf = (dir) => path.join(dir, '.git');
+// `pid`: a file that gets the id of the process, for a hook that ends it; `room`: how many blocks of 512 bytes a file it writes may hold
+export const inProcess = (e, m, args, { pid, room } = {}) => new Promise((resolve) => {
+  const [program, ...rest] = [...(room ? ['sh', '-c', `trap '' XFSZ; ulimit -c 0; ulimit -f ${room}; exec "$@"`, 'sh'] : []), process.execPath, SCRIPT, ...args];
+  const child = track(spawn(program, rest, { cwd: m.dir, env: e.env({ MINIONS_WORKTREES: undefined }), stdio: ['ignore', 'pipe', 'pipe'] }));
+  if (pid) fs.writeFileSync(pid, String(child.pid));
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.on('close', (code, signal) => resolve({ code, signal, out, all: `${out}${child.printed()}` }));
+});
+
+// the clones agree on one answer, with its rule and what its option does
+export const oneAnswer = (ms, q, pick) => {
+  for (const m of ms) m.ok(['sync']);
+  sameBoard(...ms);
+  for (const m of ms) {
+    const rules = rulesOf(m, q);
+    assert.equal(rules.length, 1, JSON.stringify(rules));
+    assert.match(rules[0].text, pick === 1 ? /Leave them out$/ : /Keep them$/);
+    assert.equal(m.json(['show', String(q.slow)]).column === 'dropped', pick === 1);
+  }
+};

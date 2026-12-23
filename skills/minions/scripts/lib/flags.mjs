@@ -1,5 +1,5 @@
 import { MARKERS_ITEM, coveredBy, doubtJudged } from './state.mjs';
-import { cut, nowIso } from './util.mjs';
+import { cut, nowIso, personAt } from './util.mjs';
 
 export function landedItems(x) {
   return x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
@@ -94,7 +94,7 @@ export function settledText(b, s) {
   const x = s.answered?.entry;
   if (x?.outcome?.card) return `the lead filed card ${b.cards.get(x.outcome.card)?.no ?? '?'} to restore it (${entryLabel(b, x)}): ${cut(x.note ?? '', 120)}`;
   if (x?.outcome?.kept) return `the lead kept the change (${entryLabel(b, x)}): ${cut(x.note ?? '', 120)}`;
-  if (s.answered) return `the ${s.answered.question.answer.by === 'owner' ? 'owner' : 'lead'} answered ${b.label(s.answered.question)}: ${cut(s.answered.question.answer.text, 120)}`;
+  if (s.answered) return `${personAt(s.answered.question.answer)?.name ?? (s.answered.question.answer.by === 'owner' ? 'the owner' : 'the lead')} answered ${b.label(s.answered.question)}: ${cut(s.answered.question.answer.text, 120)}`;
   return '';
 }
 

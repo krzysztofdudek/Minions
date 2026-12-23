@@ -481,3 +481,6 @@ export function lineDiff(was, now) {
   }
   return out;
 }
+
+// the person the record names at an answer, and when they gave it: an answer that came through another program
+export const personAt = (a) => (a?.said?.person ? { name: a.said.person, at: a.said.at ?? a.at } : null);
