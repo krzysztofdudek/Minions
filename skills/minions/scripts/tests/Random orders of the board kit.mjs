@@ -6,6 +6,7 @@ import { readEvents } from '../lib/store.mjs';
 import { productText, leafEntries } from '../lib/shipping.mjs';
 import { cutAt, heldByRecord } from '../lib/cuts.mjs';
 import { metOf } from '../lib/proofs.mjs';
+import { isMatter } from '../lib/door.mjs';
 
 // Random orders of every kind of act that can reach a criterion or what a release reads. An act the tool refuses in its state is one that did not happen.
 const SUITE = `import fs from 'node:fs';
@@ -106,6 +107,35 @@ function actsOf(e, { owner, plain, any: act, pick }) {
   };
 }
 
+// Acts that reach no criterion and nothing a version lists, but leave something on the board: what goes out from a matter, a commit no card brought, and his words
+// over what holds a release. An order takes them only when it is asked to, so that the orders of the other seeds stay what they were picked for.
+function sideActs(e, { owner, any: act, pick }) {
+  let count = 0;
+  const item = (test) => pick([...asking(e).duties.values()].filter((d) => d.state === 'open' && test(d)));
+  const on = (d, how) => (d ? how(d, `O${d.no}`) : { code: 1 });
+  return {
+    item() {
+      const matter = pick([...asking(e).cards.values()].filter((c) => isMatter(c) && c.mark !== 'dropped'));
+      return matter ? act('duty', 'add', String(matter.no), `We open at ${++count}.`, '--place', 'the door', '--to', 'the guests') : act('add', `tell the guests ${++count}`, '--result', 'record', '--plain', 'They hear of it.', '--why', 'they asked');
+    },
+    itemsaid: () => on(item(() => true), (_, no) => act('duty', 'edit', no, `We open at ${++count}.`)),
+    itemagreed: () => on(item((d) => !d.agreed), (_, no) => owner('duty', 'agree', no, '--read', e.thing(no).read)),
+    itemout: () => on(item((d) => d.agreed), (_, no) => act('duty', 'done', no, '--where', 'on the door')),
+    itemskipped: () => on(item(() => true), (_, no) => owner('duty', 'skip', no, ...why)),
+    loose() {
+      commitFile(e.dir, `loose-${++count}.txt`, 'x\n', `loose ${count}`);
+      return { code: 0 };
+    },
+    // the gate may hold on something else too, and says so with its code after it wrote his words down
+    over() {
+      const before = readEvents(e.dir).length;
+      owner('gate', '--over');
+      return { code: readEvents(e.dir).length > before ? 0 : 1 };
+    },
+  };
+}
+const SIDE_OFTEN = ['item', 'item', 'itemagreed', 'loose', 'over', 'over', 'over', 'over'];
+
 function placesOf(b, pick, roll) {
   const nos = (test) => pick([...b.cards.values()].filter(test).map((c) => String(c.no)));
   const live = (c) => c.mark !== 'dropped';
@@ -127,15 +157,22 @@ function told(b) {
   return b;
 }
 
-// plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing
-export function play(e, roll, moves) {
+// plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing; side: the order takes the side acts too
+export function play(e, roll, moves, { side = false } = {}) {
   const act = (...args) => e.run(args);
   const owner = (...args) => e.run([...args, ...words]);
   const plain = (title, up, ...more) => owner('add', title, '--kind', 'requirement', ...(up ? ['--from', String(up)] : []), '--plain', `${title}.`, ...more);
   const pick = (list) => list[roll(list.length)];
   setUp(e, owner, plain);
-  const acts = actsOf(e, { owner, plain, any: act, pick });
-  const often = [...OFTEN, ...Object.keys(acts)];
+  if (side) {
+    // a commit no card brought holds a release only from the first start of the engine on
+    owner('set', 'runner.worker.cmd', 'node -e 0 {prompt}');
+    owner('engine', 'on');
+    owner('engine', 'off');
+  }
+  const more = side ? sideActs(e, { owner, any: act, pick }) : {};
+  const acts = { ...actsOf(e, { owner, plain, any: act, pick }), ...more };
+  const often = [...OFTEN, ...Object.keys(acts), ...(side ? SIDE_OFTEN : [])];
   const order = [];
   const twice = [];
   for (let tries = 0; order.length < moves && tries < moves * 5; tries++) {
@@ -170,7 +207,7 @@ export function stale(events) {
   return [...out];
 }
 
-const TWICE = new Set(['card.mark', 'card.accept', 'card.return', 'card.done', 'card.edit', 'card.see', 'batch.land', 'batch.revert', 'change.drop', 'change.agree', 'prune', 'prune.lift', 'tick', 'criterion.tests', 'release', 'run']);
+const TWICE = new Set(['card.mark', 'card.accept', 'card.return', 'card.done', 'card.edit', 'card.see', 'batch.land', 'batch.revert', 'change.drop', 'change.agree', 'prune', 'prune.lift', 'tick', 'criterion.tests', 'release', 'run', 'run.end', 'gate.over', 'duty.agree', 'duty.done', 'duty.skip', 'clone', 'numbers.take']);
 
 // the record with one entry written twice, as two clones that say the same leave it
 export function doubled(events, roll) {

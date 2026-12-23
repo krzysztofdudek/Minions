@@ -1,6 +1,10 @@
 // The kinds of things a board holds, one line for each: the part of the board, its file, the shape that writes and reads it (shapes.mjs), and where it lies.
 // SHARED goes to every machine of the board; OWN is this machine's alone, for its own work, and is never sent.
 //
+// Whoever adds a part to the board (the constructor of Board in state.mjs) gives it its line here, or one in NOT_WRITTEN with the reason. Until then no board
+// can be written, and tests/behaviour/Board on files.test.mjs is red: run it with the change. It proves a part only when an act of its orders fills it, so an
+// act that no order there makes is added to them too (tests/Random orders of the board kit.mjs, tests/Board on files kit.mjs).
+//
 // A part that two kinds hold is written by the first of them here, and the other names it (spelling.mjs). So a kind whose things are named by others, and stay
 // where they are, stands before those others: the runs and the reviews first of all.
 import { FIELD, LINES, LIST, NUMBERED } from './shapes.mjs';
@@ -47,11 +51,19 @@ export const KINDS = Object.freeze([
   kind('nos.pruning', 'numbers.json', FIELD, SHARED),
   kind('nos.change', 'numbers.json', FIELD, SHARED),
   kind('dups', 'numbers.json', FIELD, SHARED),
+  kind('numbers', 'numbers.json', FIELD, SHARED),
   kind('nos.batch', 'work/numbers.json', FIELD, OWN),
   kind('nos.review', 'work/numbers.json', FIELD, OWN),
   kind('nos.run', 'work/numbers.json', FIELD, OWN),
   kind('nos.agent', 'work/numbers.json', FIELD, OWN),
   kind('nos.lead', 'work/numbers.json', FIELD, OWN),
+
+  kind('writers', 'clones.json', FIELD, SHARED),
+  kind('machinesOf', 'clones.json', FIELD, SHARED),
+  kind('landedBy', 'work/batches.json', FIELD, OWN),
+  // it names the agents that wrote, and every act changes it
+  kind('actsBy', 'log/counts.json', FIELD, OWN),
+  kind('dutyAt', 'duties.json', FIELD, SHARED),
 
   kind('laters', 'waits.json', FIELD, SHARED),
   kind('owedLines', 'waits.json', FIELD, SHARED),
@@ -75,6 +87,8 @@ export const KINDS = Object.freeze([
   kind('entries', 'flags.json', FIELD, SHARED),
   kind('releases', 'releases.json', FIELD, SHARED),
   kind('releasedOver', 'releases.json', FIELD, SHARED),
+  kind('letOut', 'releases.json', FIELD, SHARED),
+  kind('commitsLetOut', 'releases.json', FIELD, SHARED),
 
   kind('proofs.landCheck', 'proofs.json', FIELD, SHARED),
   kind('proofs.counted', 'proofs.json', FIELD, SHARED),
@@ -120,6 +134,7 @@ export const NOT_WRITTEN = Object.freeze({
   config: 'worked out again from the settings',
   siftIdx: 'worked out again from the sifts',
   runIdx: 'worked out again from the runs',
+  endedRuns: 'worked out again from the runs',
   folding: 'a board that is written has been folded whole',
   memo: 'answers kept for a moment',
   _since: 'answers kept for a moment',
@@ -134,7 +149,10 @@ export const NOT_WRITTEN = Object.freeze({
 // what a board that was read works out again from the parts that were written
 export function workOut(board) {
   Object.assign(board.config, { raw: board.cfgRaw, history: board.cfgHistory });
-  for (const run of board.runs.values()) board.indexRun(run);
+  for (const run of board.runs.values()) {
+    board.indexRun(run);
+    if (run.endN !== undefined) board.endedRuns.add(run.id);
+  }
   for (const sift of board.sifts) {
     if (!board.siftIdx.has(sift.on)) board.siftIdx.set(sift.on, []);
     board.siftIdx.get(sift.on).push(sift);
