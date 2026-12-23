@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn } from './spawns.mjs';
 import { locateRoot, isRecord } from './root.mjs';
 import { digest, consoleRules, openTagRules, movesText, movesEntryLines } from './views.mjs';
+import { tagProgressText } from './tags.mjs';
 import { groupMoves } from './moves.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync, localDir } from './store.mjs';
@@ -78,7 +79,7 @@ function sessionBody(ctx, limit) {
     `Goal: ${b.goal ?? ''}`,
   ];
   const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
-  if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
+  if (series.length) lines.push(`Tags: ${series.map((s) => tagProgressText(b, s)).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);
   const tags = openTagRules(b).map(({ tag, count }) => `- tag ${tag}: ${count === 1 ? '1 rule' : `${count} rules`} (${ctx.m} rules tag:${tag})`);
