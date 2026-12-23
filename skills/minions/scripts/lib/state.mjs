@@ -150,7 +150,7 @@ function makeWhole(b, thing) {
 
 // a text that went out from a matter which has ended is with the whole of that matter, and the line of the matter has its number
 function textOfEnded(b, no) {
-  const card = b.past ? [...b.cards.values()].find((one) => one.texts?.includes(label('duty', no))) : null;
+  const card = b.past ? [...b.cards.values()].find((one) => one.textNames?.includes(label('duty', no))) : null;
   return card ? b.wholeOf(card).items.map((id) => b.duties.get(id)).find((text) => text.no === no) : null;
 }
 function bringBack(b, e) {
