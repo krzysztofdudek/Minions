@@ -180,59 +180,53 @@ export function findingArg(ctx, label, batch = null) {
   if (!key) throw new Refusal(`${label ? `${label} names` : 'the command names'} no confirmed finding; nothing is recorded`, batch ? ctx.cmd(`show B${batch.no}`) : ctx.cmd('list reviews'));
   const ended = b.endedFindings.get(key);
   if (ended) throw new Refusal(`${b.findingLabel(key)} has ended: ${endText(b, ended)}; nothing is recorded`, ctx.cmd(`show V${b.reviews.get(key.slice(0, key.lastIndexOf(':'))).no}`));
-  const mend = batch?.tally.mends.find((x) => x.key === key && !x.judged && !x.ended) ?? null;
+  const mend = batch && (b.standingFindings(batch).find((x) => x.key === key) ?? null);
   if (batch && !mend) throw new Refusal(`${b.findingLabel(key)} is no finding of B${batch.no}; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
   return { key, mend };
 }
 
 // who ended a finding and why, as show gives it
 export function endText(b, x) {
-  const when = x.at ? ` (${x.at})` : '';
-  if (x.how === 'landed' || x.how === 'gone') return `${x.how === 'gone' ? 'gone with its work' : 'mended'} by ${x.by} in ${b.label(x.batch)}: ${x.why}${when}`;
-  if (x.how === 'lead') return `ended by ${x.by}${x.words ? `, on his words "${cut(x.words, 200)}"` : ''}: ${x.why}${when}`;
-  if (x.how === 'dropped' || x.how === 'card') return `ended with card ${b.cards.get(x.card)?.no}, ${x.how === 'card' ? 'finished' : 'dropped'} by ${x.by}: ${x.why}${when}`;
-  if (x.says === 'approved' || x.says === 'not given again') return `mended by the word of ${x.by} in ${b.label(x.review)}: ${x.why}${when}`;
-  return `${x.says}: ${x.by} judged it in ${b.label(x.review)}: ${x.why}${when}`;
+  const said = {
+    landed: () => `mended by ${x.by} in ${b.label(x.batch)}`,
+    lead: () => `ended by ${x.by}${x.words ? `, on his words "${cut(x.words, 200)}"` : ''}`,
+    dropped: () => `ended with card ${b.cards.get(x.card)?.no}, dropped by ${x.by}`,
+    list: () => `is card ${b.cards.get(x.card)?.no} on the list of findings`,
+    review: () => (['wrong', 'mended'].includes(x.says) ? `${x.says}: ${x.by} judged it in ${b.label(x.review)}` : `mended by the word of ${x.by} in ${b.label(x.review)}`),
+  };
+  return `${said[x.how]()}: ${x.why} (${x.at})`;
 }
 
 export const endedLine = (b, { key, end, finding }) => `${b.findingLabel(key)} "${cut(finding.title, 80)}" ${endText(b, end)}`;
 
-// Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, else it only leaves the card.
+const findingOf = (b, key) => b.reviews.get(key.slice(0, key.lastIndexOf(':'))).verdict.findings[Number(key.slice(key.lastIndexOf(':') + 1))];
+
+// Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, else it only leaves the card, and the proof of the card itself stays.
 export function endFindingEvents(ctx, key, how) {
   const b = ctx.board();
-  const label = b.findingLabel(key);
-  const at = key.lastIndexOf(':');
-  const f = b.reviews.get(key.slice(0, at)).verdict.findings[Number(key.slice(at + 1))];
+  const f = findingOf(b, key);
   const p = b.standingProbe(f.probe);
-  const out = [{ do: 'finding.end', finding: key, ...how }];
-  if (p && p.card === f.about && !(p.attached ?? []).length) out.push({ do: 'probe.retire', probe: p.id, why: cut(`the finding ${label} it showed has ended: ${how.why}`, 600) });
-  else if (p && f.about && p.card !== f.about) out.push({ do: 'probe.detach', probe: p.id, cards: [f.about], why: `the finding ${label} it showed has ended` });
-  return out;
+  const why = cut(`the finding ${b.findingLabel(key)} it showed has ended: ${how.why}`, 600);
+  const filed = p && p.card === f.about && b.probes.get(f.probe).review === key.slice(0, key.lastIndexOf(':')) && !p.attached.length;
+  return [{ do: 'finding.end', finding: key, ...how }, ...(filed ? [{ do: 'probe.retire', probe: p.id, why }] : p && p.card !== f.about ? [{ do: 'probe.detach', probe: p.id, cards: [f.about], why }] : [])];
 }
 
-// The defect that holds a fault the target has by itself: the finding's own card, the card filed for it before, an open one shown the same way, or a new finding on the list. A card this
-// batch hands in is no home, since it is finished by the same landing; a command that stood on such a card moves to the home with the finding.
-export function faultCard(ctx, mend, run, target, batch) {
+// A finding goes to the list the owner reads, with what shows it, and holds the release there. It goes once: listed, it is ended everywhere, so nothing files it again.
+export function listFinding(ctx, key, why, run = null) {
   const b = ctx.board();
-  const f = mend.finding;
-  const open = (c) => !!c && !batch.active.includes(c.id) && !c.landed && !c.done && !['done', 'dropped'].includes(b.column(c));
-  const own = f.about ? b.cards.get(f.about) : null;
-  const before = b.cards.get(b.faultCards.get(mend.key));
-  const cmd = f.shown?.cmd ?? b.probes.get(f.probe)?.cmd ?? null;
-  const same = (c) => (cmd != null && c.id !== own?.id && c.probes.some((id) => b.probes.get(id)?.cmd === cmd && !b.probes.get(id).retired)) || (f.shown?.test != null && c.redTest?.test === f.shown.test);
-  const has = [own, before].find(open) ?? [...b.cards.values()].find((c) => c.kind === 'defect' && open(c) && same(c));
-  if (has) return { card: has, filed: false };
-  const review = b.reviews.get(mend.key.slice(0, mend.key.lastIndexOf(':')));
+  const f = findingOf(b, key);
+  const review = b.reviews.get(key.slice(0, key.lastIndexOf(':')));
   const who = { by: review.reviewer };
-  const res = fileCards(ctx, [{
-    title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null, `it fails on ${target} by itself (R${run.no})`].filter(Boolean).join(' · '), plain: f.plain, criteria: [], fallback: cmd == null, probe: null, class: null, difficulty: f.difficulty ?? null, kind: 'defect',
+  const p = b.standingProbe(f.probe);
+  const cmd = f.shown?.cmd ?? p?.cmd ?? null;
+  const own = f.about ? b.cards.get(f.about) : null;
+  const [{ card }] = fileCards(ctx, [{
+    title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null, f.shown?.test != null ? `${shownText(f.shown)} shows it` : null, why].filter(Boolean).join(' · '), plain: f.plain, criteria: [], fallback: cmd == null, probe: null, class: null, difficulty: f.difficulty ?? null, kind: 'defect',
     area: own?.area ?? null, tags: b.findingTagsOf(['blocker']), after: [], caused_by: own ? [String(own.no)] : [], from: `V${review.no}`, related: [], repo: review.repo ?? null, top: true, done: false, by: review.reviewer, breaks: f.breaks, finding: true,
   }], { silent: true });
-  if (cmd == null) return { card: ctx.board().cards.get(res[0].card.id), filed: true };
-  const stood = b.standingProbe(f.probe);
-  if (stood && own && batch.active.includes(own.id) && stood.card === own.id) ctx.append([{ do: 'probe.retire', probe: stood.id, why: `the fault it shows is not card ${own.no}'s: ${target} has it by itself, and card ${res[0].card.no} holds it now` }], who);
-  const probe = guardProbe(ctx, review, { cmd, run: run.id }, res[0].card.id, who);
-  return { card: ctx.board().cards.get(res[0].card.id), filed: true, probe: f.probe ? probe : undefined };
+  ctx.append(endFindingEvents(ctx, key, { how: 'list', card: card.id, why }), who);
+  if (cmd != null) guardProbe(ctx, review, { cmd, run: run?.id ?? f.shown?.cmdRun ?? p.run }, card.id, who);
+  return `"${cut(f.title, 60)}" (${b.findingLabel(key)}) is card ${card.no} on the list of findings: ${why}`;
 }
 
 const SAYS = ['wrong', 'mended', 'stands'];

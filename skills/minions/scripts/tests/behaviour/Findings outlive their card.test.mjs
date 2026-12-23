@@ -76,9 +76,13 @@ for (const [by, shared, fate, name] of [
       assert.match(handIn(x, [x.second]), /^B1 reported: ready to land/m);
     } else {
       takeOff(x);
-      const said = handIn(x, [x.second]);
-      assert.match(said, /^"the page is open" \(V1\.1\) is not this batch's: the branch holds nothing of its work, and nothing new to who judged it: it stays with card \d+, and the batch that takes the card next starts with it$/m);
-      assert.match(said, /^B1 reported: ready to land/m);
+      if (by === 'command') assert.match(handIn(x, [x.second]), /^"the page is open" \(V1, about card \d+, which is not handed in\) is mended: P1 passes/m);
+      else {
+        assert.match(handIn(x, [x.second]), /^B1 back to you: .*did not run: R\d+ does not list it, so nothing shows that "the page is open"/m);
+        e.ok(['finding', 'V1.1', '--end', '--note', 'its page is not on the branch', '--words', 'let it go']);
+        handIn(x, [x.second]);
+      }
+      assert.equal(state(x), 'reported');
     }
     assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
     assert.equal(reviews(e), by === 'text' ? 2 : 1);
@@ -107,7 +111,7 @@ test('a commit taken off the branch by an amended one is still the finding\'s: t
   assert.match(handIn(x, [x.second]), /^B1 back to you: the result "the page is safe" of suite still fails/m);
   git(x.wt, 'reset', '-q', '--hard', 'main');
   commitFile(x.wt, 'blue.txt', 'blue\n', 'the colour alone');
-  assert.match(handIn(x, [x.second]), /is not this batch's: the branch holds nothing of its work, and nothing new to who judged it/);
+  assert.match(handIn(x, [x.second]), /^B1 back to you: .*does not list it, so nothing shows that "the page is open"/m);
 }));
 
 test('a report cannot talk a finding off the branch: neither by naming its commit for another card, nor by a commit that only says it takes that one back', withEnv({}, (e) => {

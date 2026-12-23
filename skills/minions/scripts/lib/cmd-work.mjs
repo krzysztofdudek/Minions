@@ -437,7 +437,7 @@ export function cmdFinding(ctx) {
     const what = his.decision ? `the owner's words in ${b.label(his.decision)}` : `${his.criterion ? `criterion ${his.criterion} of ` : ''}${his.card.kind === 'requirement' ? 'requirement' : 'card'} ${his.card.no}, which the owner agreed`;
     throw new Refusal(`${b.findingLabel(key)} says the work breaks ${what}: it ends only with his words, or by a review of the finding; nothing is recorded`, `do: ask him, then ${ctx.retry('--words "<his exact words>"', { drop: ['words'] })}, or open a review of it: ${ctx.cmd(`review <B> --finding ${b.findingLabel(key)} --why "…"`)}`);
   }
-  const on = b.openBatches().filter((x) => x.tally.mends.some((y) => y.key === key && !y.judged && !y.ended));
+  const on = b.openBatches().filter((x) => b.standingFindings(x).some((y) => y.key === key));
   ctx.append(endFindingEvents(ctx, key, { how: 'lead', why: note, words: words ?? undefined }));
   const name = b.findingLabel(key);
   if (ctx.json) return { finding: name, ended: true, note, batches: on.map((x) => `B${x.no}`) };

@@ -173,7 +173,6 @@ export class Board {
     this.endedDoubts = new Set();
     this.cardFindings = new Map();
     this.endedFindings = new Map();
-    this.faultCards = new Map();
     this.entries = new Map();
     this.laters = new Map();
     this.releases = new Map();
@@ -757,9 +756,9 @@ export class Board {
     return !!f.shown || !!this.standingProbe(f.probe);
   }
 
-  // the confirmed findings a batch still has to mend: no review has judged one mended or wrong, the lead has not ended it, and the last look at it did not take it off this batch
+  // the confirmed findings a batch still has to mend
   standingFindings(b) {
-    return b.tally.mends.filter((x) => !x.judged && !x.ended && !x.off);
+    return b.tally.mends.filter((x) => !x.end);
   }
 
   // "V2.1", the first finding of a verdict, as a report, a command and show name it
@@ -787,22 +786,15 @@ export class Board {
     return held?.accepted?.by === 'owner' ? { card: held, criterion: at ? at.index + 1 : k } : null;
   }
 
-  // Where a confirmed finding stands: `batch` it still has to be mended on, an open `card` that takes it along, the `list` the owner reads at the release, or `ended`, with who and why
+  // Where a confirmed finding stands: `ended`, with who and why, on an open `batch`, on the `list` the owner reads, or, after its batch was cancelled, with its open `card`
   findingState(key, finding) {
+    const batches = [...this.batches.values()].filter((x) => this.isOpenBatch(x) && this.standingFindings(x).some((y) => y.key === key));
+    if (batches.length) return { state: 'batch', batches };
     const end = this.endedFindings.get(key);
-    if (end) return { state: 'ended', end };
-    const on = [...this.batches.values()].filter((x) => this.isOpenBatch(x)).flatMap((x) => x.tally.mends.filter((y) => y.key === key && !y.judged).map((y) => ({ batch: x, mend: y })));
-    if (on.some((x) => !x.mend.off)) return { state: 'batch', on };
-    const open = (c) => !!c && !['done', 'dropped'].includes(this.column(c));
-    const home = this.cards.get(this.faultCards.get(key)) ?? null;
-    const about = this.cards.get(finding.about) ?? null;
-    const card = [home, about].find(open);
-    if (card) return { state: card.finding && this.column(card) === 'ideas' ? 'list' : 'card', card, on };
-    // the card that held it was finished or put away, by whom and why the card itself says
-    const last = home ?? about;
-    if (last?.mark === 'dropped') return { state: 'ended', end: { how: 'dropped', by: last.markBy, card: last.id, why: last.markWhy ?? last.markWords ?? 'the card was dropped', n: last.markN, at: last.markAt } };
-    if (last && home) return { state: 'ended', end: { how: 'card', by: last.done?.by ?? this.batches.get(last.landed?.batch)?.worker ?? null, card: last.id, why: 'the card that held it is done', at: (last.landed ?? last.done)?.at ?? null } };
-    return { state: 'batch', on };
+    if (end && end.how !== 'list') return { state: 'ended', end };
+    const card = this.cards.get(end ? end.card : finding.about);
+    if (card?.mark === 'dropped') return { state: 'ended', end: { how: 'dropped', by: card.markBy, card: card.id, why: card.markWhy ?? card.markWords, at: card.markAt } };
+    return { state: end ? 'list' : 'card', card, end };
   }
 
   // the findings of a batch or about a card that a review of the finding or whoever leads the board ended, each to be said wherever that work is read
@@ -818,9 +810,10 @@ export class Board {
     return out;
   }
 
-  endedByLead() {
+  // what he reads beside the list, until the next release: a finding the lead ended without his words, and one about his words that a review called wrong
+  endedUnasked() {
     const last = Math.max(0, ...[...this.releases.values()].map((x) => x.n));
-    return this.endedOf(({ end }) => end.how === 'lead' && !end.words && end.n > last);
+    return this.endedOf(({ end, finding }) => !end.words && end.n > last && (end.how === 'lead' || (end.says === 'wrong' && this.ownersWords(finding))));
   }
 
   // the review of one finding, which judges whether the finding itself holds
@@ -828,14 +821,17 @@ export class Board {
     return this.batchReviews(b).find((r) => r.finding === key && !r.verdict) ?? null;
   }
 
-  // the findings that alone sent a batch back and that its worker says are wrong, until a review or the lead answers: no worker starts on it meanwhile
+  // the last review of a finding on a batch that said it stands
+  upheld(b, key) {
+    return this.batchReviews(b).findLast((r) => r.finding === key && r.verdict?.says === 'stands') ?? null;
+  }
+
+  // the findings that alone sent a batch back while its worker says each is wrong, until a review of it or the lead answers: no worker starts on the batch meanwhile
   disputes(b) {
-    const back = b.state === 'back' ? b.lastBack?.unmended : null;
     const said = b.reports.at(-1);
-    if (!Array.isArray(back) || !back.length || !said) return [];
-    const open = back.map((key) => ({ key, mend: this.standingFindings(b).find((x) => x.key === key), said: said.disputes.find((d) => d.key === key) }));
-    if (open.some((x) => x.mend && (!x.said || x.mend.upheld?.n > said.n))) return [];
-    return open.filter((x) => x.mend).map((x) => ({ key: x.key, finding: x.mend.finding, why: x.said.why }));
+    const back = b.state === 'back' && said ? this.standingFindings(b).filter((x) => b.lastBack?.unmended?.includes(x.key)) : [];
+    const open = back.map((x) => ({ ...x, why: said.disputes.find((d) => d.key === x.key)?.why }));
+    return open.every((x) => x.why && !(this.upheld(b, x.key)?.verdict.n > said.n)) ? open : [];
   }
 
   describedFindings(b) {
@@ -4393,10 +4389,6 @@ const HANDLERS = {
         c.stuck = null;
       }
     }
-  },
-  'finding.off'(b, e) {
-    const batch = b.batches.get(e.batch);
-    if (batch) touch(batch, e);
   },
   'batch.unshown'(b, e) {
     const batch = b.batches.get(e.batch);

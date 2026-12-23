@@ -507,7 +507,7 @@ export function workerBrief(ctx, batch) {
   }
   const told = batch.lastBack?.kind === 'changes' && batch.state !== 'reported' ? batch.lastBack.review : null;
   const stands = b.standingFindings(batch).filter((x) => x.key.slice(0, x.key.lastIndexOf(':')) !== told);
-  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out while what shows it fails on your tip and not on the target without it; leaving its card out ends none. When one is itself wrong, say why in the report: "disputes": [{"finding": "V<n>.<n>", "why": "…"}].', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}${x.upheld ? ` ${b.label(x.upheld.review)} judged the finding and it stands: ${x.upheld.why}` : ''}`)] : []);
+  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out while what shows it fails, or, with nothing that shows it, until a review speaks of it; leaving its card out ends none. When one is itself wrong, say why in the report: "disputes": [{"finding": "V<n>.<n>", "why": "…"}].', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}${b.upheld(batch, x.key) ? ` ${b.label(b.upheld(batch, x.key))} judged the finding and it stands: ${b.upheld(batch, x.key).verdict.because}` : ''}`)] : []);
   const held = batch.active.length ? twinLines(b, [batch]) : [];
   section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
@@ -770,7 +770,7 @@ function findingBrief(ctx, review, { code, fromEnv }) {
   section(out, 'Rules in force for you', dec.rules);
   out.push('', '## How you judge',
     '1. Read what the finding says, what shows it and what the cards were agreed to promise. Run what shows it, by itself, when that settles something.',
-    '2. It is "wrong" when what shows it is badly written, looks for what is not there under that name any more, or asks for what nobody agreed. It is "mended" when the fault it speaks of is gone, whatever its test says. Else it "stands", also when it is hard to mend.',
+    '2. It is "wrong" when what shows it is badly written, looks for what is not there under that name any more, or asks for what nobody agreed. It is "mended" when the fault it speaks of is gone, whatever its test says. Else it "stands", also when it is hard to mend. A true finding stands also when you think that it does not matter: only the owner lets such a one go.',
     '3. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:', inboxFile(ctx, lbl), '',
     '{"says": "wrong" or "mended" or "stands", "because": "<what you saw, in one or two sentences>"}', '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`, '',
@@ -849,14 +849,14 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.`;
   const how = ['', '## How you review'];
   if (delta) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. One you do not give again is taken as mended. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. One only described that you do not give again is taken as mended. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
   } else {
     const passed = review.passed ? (review.passed.review === prev?.id ? prev : b.reviews.get(review.passed.review)) : prev?.verdict.verdict === 'approve' ? prev : null;
     const at = review.passed?.tip ?? passed?.to;
     if (passed && review.passed?.swaps) how.push(`V${passed.no} ${review.passed.probes ? 'asked for changes' : 'approved this batch'} at ${short(at)}, and no reviewer has approved the probe replacement as it stands now. Judge it, and the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a result or a command that showed it, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
-    if (open.length) how.push('The open findings came here with their cards from an earlier batch: judge whether each is resolved. Give one that is not again, as a finding that blocks; one you do not give again is taken as mended.');
+    if (open.length) how.push('The open findings came here with their cards from an earlier batch: give one that is not resolved again, as a finding that blocks. One only described that you do not give again is taken as mended.');
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.`,

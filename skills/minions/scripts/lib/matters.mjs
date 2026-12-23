@@ -42,11 +42,16 @@ function stuckMatters(ctx, b) {
   return out;
 }
 
+// the first finding that alone keeps a batch out while its worker says it is wrong, and that nobody judges yet
+const unanswered = (b, x) => b.disputes(x).find((d) => !b.findingReview(x, d.key));
+
 // why a batch waits for a decision no worker of the engine's makes
 export function escalationWhy(ctx, b, x) {
   if (liveAgent(b, x.id) || ctx.awayBatch(x) || b.orphanOf(x) || ctx.noCheckout(x.repo) || ctx.lacks(b.cardsOf(x.active)).length) return null;
   const rounds = `it has used its ${plural(b.config.get('rounds'), 'review round')}`;
   if (x.state === 'reported') return b.needsReview(x) && !b.openReview(x) && roundsUsed(b, x) ? rounds : null;
+  const wrong = unanswered(b, x);
+  if (wrong) return `its worker says that the finding ${b.findingLabel(wrong.key)} "${cut(wrong.finding.title, 80)}", which sent it back, is wrong: "${cut(wrong.why, 200)}"`;
   if (handHeld(b, x) || b.answerWait(x) || b.cardWait(x) || (x.state === 'back' && b.markersWaiting(x))) return null;
   if (handHolder(b, x) && staleByHand(b, x)) return `it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event; look whether its carrier still works on it before you take it over`;
   if (x.state === 'back' && roundsUsed(b, x)) return rounds;
@@ -59,13 +64,6 @@ export function escalationWhy(ctx, b, x) {
 function escalatedMatters(ctx, b) {
   const out = [];
   for (const x of b.openBatches()) {
-    const disputed = b.disputes(x);
-    for (const d of disputed) {
-      if (b.findingReview(x, d.key)) continue;
-      const label = b.findingLabel(d.key);
-      out.push({ kind: 'escalated', key: `disputed:${x.id}:${d.key}:${x.reports.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} came back for ${label} "${cut(d.finding.title, 80)}", and its worker says the finding is wrong: "${cut(d.why, 200)}"; no worker starts on it until a review of the finding or you answer`, cmd: `${ctx.cmd(`review B${x.no} --finding ${label}`)}${OR}${ctx.cmd(`finding ${label} --end --note "…"`)}` });
-    }
-    if (disputed.length) continue;
     const why = escalationWhy(ctx, b, x);
     if (!why) continue;
     const cards = b.cardsOf(x.active);
@@ -74,8 +72,10 @@ function escalatedMatters(ctx, b) {
       continue;
     }
     const used = x.takeovers.length >= b.config.get('takeovers');
-    const cmd = used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
-    out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
+    const wrong = unanswered(b, x);
+    const label = wrong && b.findingLabel(wrong.key);
+    const cmd = wrong ? `${ctx.cmd(`review B${x.no} --finding ${label}`)}${OR}${ctx.cmd(`finding ${label} --end --note "…"`)}` : used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
+    out.push({ kind: 'escalated', key: `escalated:${x.id}:${wrong ? `${label}:${x.reports.length}` : x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
   }
   return out;
 }

@@ -101,17 +101,25 @@ export function handIn({ e, label, wt }, cards, commits) {
 // both the finding's page as given and, for the second card, a commit that has nothing to do with it
 export const page = (x, how) => commitFile(x.wt, 'page.txt', `${how}\n${x.shared ? 'blue\n' : ''}once more\n`, `the page is ${how}`);
 
-// Every order of what may become of a confirmed finding: how it is shown and what it breaks, what becomes of its card, and where it fails
+// Every order of what may become of a confirmed finding: how it is shown and what it breaks, what becomes of its card and its batch, and where it fails
 const FATES = {
   'handed in': () => {},
   'left out': () => {},
   dropped: (x) => {
     handIn(x, [x.second]);
-    x.e.ok(['drop', String(x.card), '--why', 'not wanted', '--words', 'drop it']);
+    putAway(x.e, x.card);
   },
   'taken by another batch': (x) => {
     handIn(x, [x.second]);
     x.e.ok(['dispatch', String(x.card), '--force']);
+  },
+  // its batch is cancelled, the next one takes the card with a plain one, writes the same fault anew for both, and leaves the card out
+  'taken along and left out': (x) => {
+    x.e.ok(['cancel', 'B1', '--why', 'begun again']);
+    const other = x.e.card('the page is big', '[see] it is big', ['--class', 'routine', '--area', 'page']);
+    const wt = wtOf(x.e.ok(['dispatch', String(x.card), String(other)]));
+    commitFile(wt, 'page.txt', 'open\nbig\n', 'the page, safe and big');
+    Object.assign(x, { label: 'B2', wt, second: other });
   },
 };
 const FAILING = ['on the branch', 'on the target', 'on both'];
@@ -121,38 +129,74 @@ export function orders(fates) {
   return fates.flatMap((fate) => WAYS.flatMap(([by, breaks]) => FAILING.filter((where) => by !== 'text' || where === 'on the branch').map((where) => ({ by, breaks, fate, where }))));
 }
 
-// brings the batch to its landing however the tool sends it back on the way: the page is mended, then main is, and a review speaks where one is asked for
-export function landThrough(e, { by, breaks, fate, where }) {
+const listed = (e) => e.json(['list', 'findings']).findings.map((c) => c.no);
+const putAway = (e, card) => e.ok(['drop', String(card), '--why', 'not wanted', '--words', 'drop it']);
+export const sent = (e, { by, breaks, ...how }) => pair(e, { shared: true, by, breaks: breaks === 'test' ? { test: TEST } : null, ...how });
+
+// The one sentence for every order: a confirmed finding is ended with who and why, or stands on an open batch or on the list the owner reads.
+export function hasHome(e, order) {
+  const said = JSON.stringify(order);
+  const { confirmed } = e.thing('V1');
+  assert.equal(confirmed.length, 1, said);
+  const [x] = confirmed;
+  if (x.state === 'ended') assert.ok(x.by && x.why, `${said}: ended by ${x.by}, because ${x.why}`);
+  else if (x.state === 'list') assert.deepEqual(listed(e), [x.card], said);
+  else {
+    assert.equal(x.state, 'batch', said);
+    assert.ok(x.batches.length && x.batches.every((b) => ['open', 'back', 'reported'].includes(e.thing(b).state)), `${said}: ${x.batches}`);
+  }
+  return x;
+}
+
+// Brings the batch to its landing however the tool sends it back on the way: the page is mended, then main is, and a review speaks where one is asked for.
+// The owner drops what a command shows from the list as soon as it is there, and what a result shows only at the end.
+export function landThrough(e, order) {
+  const { by, fate, where } = order;
   commitFile(e.dir, 'tests.txt', `${TEST}\n`, 'the test');
-  const x = pair(e, { shared: true, by, breaks: breaks === 'test' ? { test: TEST } : null });
-  const main = (how) => commitFile(e.dir, 'main.txt', `${how}\n`, `main is ${how}`);
+  const x = sent(e, order);
+  const says = (how) => commitFile(e.dir, 'main.txt', `${how}\n`, `main is ${how}`);
   const mergeMain = () => git(x.wt, 'merge', '-q', '--no-edit', 'main');
   if (where === 'on both') {
-    main(FAILS);
+    says(FAILS);
     mergeMain();
   }
   FATES[fate](x);
   const cards = fate === 'handed in' ? [x.card, x.second] : [x.second];
   if (where === 'on the target') page(x, PASSES);
   const ways = [() => page(x, PASSES), () => {
-    main(PASSES);
+    says(PASSES);
     mergeMain();
   }];
   let opened = false;
-  for (let i = 0; i < 6; i++) {
-    if (e.thing('B1').state === 'back') handIn(x, cards);
-    if (e.thing('B1').state === 'back') {
+  for (let i = 0; i < 6 && state(x) !== 'landed'; i++) {
+    if (state(x) !== 'reported') handIn(x, cards);
+    if (by === 'command') for (const no of listed(e)) x.declined = putAway(e, no);
+    if (state(x) !== 'reported') {
       ways.shift()?.();
       continue;
     }
     if (where === 'on the target' && !opened) {
-      main(FAILS);
+      says(FAILS);
       opened = true;
     }
-    if (/needs a review/.test(e.run(['land', 'B1']).all)) verdict(x);
-    if (e.thing('B1').state === 'landed') return x;
+    if (/needs a review/.test(e.run(['land', x.label]).all)) verdict(x);
     // what the merge fails is main's fault here, on a finding the batch owes: it waits until main is mended
-    if (e.thing('B1').state === 'back') main(PASSES);
+    if (state(x) === 'back') says(PASSES);
   }
+  assert.equal(state(x), 'landed', JSON.stringify(order));
   return x;
+}
+
+// the sentence holds after the landing, once the card is put away too, and once the owner has dropped the finding from the list; what he dropped never comes back
+export function staysHome(e, x, order) {
+  const at = hasHome(e, order);
+  if (x.declined) assert.deepEqual(listed(e), [], `${JSON.stringify(order)}: what he dropped came back`);
+  const on = e.thing(x.card);
+  if (on.column === 'doing') e.ok(['cancel', 'B2', '--why', 'not wanted']);
+  if (!['done', 'dropped', 'landed'].includes(on.column)) putAway(e, x.card);
+  const then = hasHome(e, order);
+  if (at.state !== 'batch') assert.equal(then.state, at.state, `${JSON.stringify(order)}: it went away with its card`);
+  if (then.state !== 'list') return;
+  putAway(e, then.card);
+  assert.equal(hasHome(e, order).state, 'ended');
 }

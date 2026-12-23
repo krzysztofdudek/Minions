@@ -566,20 +566,14 @@ export function requirementLines(ctx, c) {
 }
 
 // where a confirmed finding stands, as findingState reads it
-function findingLines(b, key, f) {
-  if (!f.confirmed || f.card) return [];
-  const label = b.findingLabel(key);
+function findingHome(b, key, f) {
   const x = b.findingState(key, f);
-  if (x.state === 'ended') return [`  ${label} ${endText(b, x.end)}`];
-  const on = (x.on ?? []).map(({ batch, mend: y }) => (y.off ? `  ${label} is not ${b.label(batch)}'s: ${y.off.why}` : `  ${label} stands on ${b.label(batch)}${y.upheld ? `; ${b.label(y.upheld.review)} judged it and it stands: ${y.upheld.why}` : ''}`));
-  if (x.state === 'list') return [...on, `  ${label} stands on the list of findings as card ${x.card.no}`];
-  return x.state === 'card' ? [...on, `  ${label} stands with card ${x.card.no}`] : on;
+  const on = x.batches?.map((y) => b.label(y));
+  const text = x.end ? endText(b, x.end) : `stands ${on ? `on ${on.join(' and ')}` : `with card ${x.card?.no}`}`;
+  return { line: `  ${b.findingLabel(key)} ${text}`, json: { finding: b.findingLabel(key), title: f.title, state: x.state, card: x.card?.no, by: x.end?.by, why: x.end?.why, batches: on } };
 }
 
-function findingJson(b, key, f) {
-  const x = b.findingState(key, f);
-  return { finding: b.findingLabel(key), title: f.title, state: x.state, card: x.card?.no ?? undefined, by: x.end?.by ?? undefined, why: x.end?.why ?? undefined, batches: x.state === 'batch' ? x.on.map((y) => b.label(y.batch)) : undefined };
-}
+const confirmedOf = (b, v) => (v.verdict?.findings ?? []).flatMap((f, i) => (f.confirmed && !f.card ? [{ f, ...findingHome(b, `${v.id}:${i}`, f) }] : []));
 
 const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
 
@@ -966,7 +960,7 @@ export function cmdShow(ctx) {
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
       if (ent.finding) out.push(`of finding ${b.findingLabel(ent.finding)}, because: ${ent.why}`, ...(ent.verdict ? [`${ent.verdict.says}: ${ent.verdict.because}`] : []));
-      (ent.verdict?.findings ?? []).forEach((f, i) => out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run ?? f.shown.cmdRun)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`, ...findingLines(b, `${ent.id}:${i}`, f)));
+      (ent.verdict?.findings ?? []).forEach((f) => out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run ?? f.shown.cmdRun)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`, ...confirmedOf(b, ent).filter((x) => x.f === f).map((x) => x.line)));
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
@@ -981,7 +975,7 @@ export function cmdShow(ctx) {
         if (log.file) out.push('log:', readText(log.file).replace(/\n$/, ''));
         else out.push(logLine(log));
       }
-      json = { ...json, kind: ent.kind, verdict: ent.verdict, confirmed: (ent.verdict?.findings ?? []).map((f, i) => [f, i]).filter(([f]) => f.confirmed && !f.card).map(([f, i]) => findingJson(b, `${ent.id}:${i}`, f)), drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
+      json = { ...json, kind: ent.kind, verdict: ent.verdict, confirmed: confirmedOf(b, ent).map((x) => x.json), drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
       break;
     }
     case 'decision':
@@ -1266,8 +1260,7 @@ export function cmdList(ctx) {
   } else {
     throw new Refusal(`list takes cards, findings, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
   }
-  // what the lead ended without his words since the last release: he reads it beside what waits for him
-  const ended = what === 'findings' ? b.endedByLead() : [];
+  const ended = what === 'findings' ? b.endedUnasked() : [];
   if (ctx.json) return { [what]: rows.map((r) => r.json), ...(what === 'findings' ? { ended: ended.map((x) => ({ finding: b.findingLabel(x.key), title: x.finding.title, plain: x.finding.plain, by: x.end.by, why: x.end.why, at: x.end.at })) } : {}) };
   if (!rows.length) ctx.out(`no ${what}`);
   rows.forEach((r) => ctx.out(r.line));

@@ -89,7 +89,6 @@ export function enginePlan(ctx, { gated = true } = {}) {
     else if (b.answerWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the answer to Q${b.answerWait(x).question.no}`);
     else if (b.cardWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `card ${b.cardWait(x).on.no} to be done`);
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
-    else if (b.disputes(x).length) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on ${b.disputes(x).map((d) => b.findingLabel(d.key)).join(' and ')}, from whoever leads the board`);
     else if (escalationWhy(ctx, b, x)) escalation(x, cards);
     else if (waitsNews(b, x, ctx)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, NEWS_WAIT, { news: true });
     else if (toldNews(ctx, x)) add('worker', `B${x.no}`, `worker ${x.worker} goes on with B${x.no} in its own thread`, cards, down ?? window ?? (workerSlots-- > 0 ? null : 'a free slot'), { told: true });

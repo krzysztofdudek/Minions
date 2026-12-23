@@ -51,23 +51,19 @@ for (const [way, by, name] of [
   }));
 }
 
-test('a finding only described ends when the branch leaves the files of its work alone, and its card takes it along', withEnv({}, (e) => {
+test('a finding only described waits for a review also when the branch holds nothing of its work any more', withEnv({}, (e) => {
   board(e);
   const x = pair(e, { shared: false, by: 'text' });
   git(x.wt, 'revert', '--no-edit', faultyOf(x));
-  // what main brought since is nothing new of the branch
-  commitFile(e.dir, 'news.txt', 'news\n', 'main brings news');
-  git(x.wt, 'merge', '-q', '--no-edit', 'main');
-  const said = handIn(x, [x.second]);
-  assert.match(said, new RegExp(`^"the page is open" \\(V1\\.1\\) is not this batch's: the branch holds nothing of its work, and nothing new to who judged it: it stays with card ${x.card}, and the batch that takes the card next starts with it$`, 'm'));
-  assert.match(said, /^B1 reported: ready to land/m);
+  assert.match(handIn(x, [x.second]), /^B1 reported: waits for a review/m);
+  assert.notEqual(e.run(['land', 'B1']).code, 0);
+  assert.match(verdict(x).said, /^V2 approve: B1/m);
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
-  assert.match(e.ok(['show', String(x.card)]), /^stands from V1, /m);
 }));
 
 for (const [by, name] of [
-  ['result', 'a finding shown by a result that fails on main without the branch too is not the batch\'s once its card is out: the answer says so, and its card keeps it'],
-  ['command', 'a finding shown by a command that fails on main without the branch too is not the batch\'s once its card is out: the answer says so, and its card keeps it'],
+  ['result', 'a finding shown by a result that fails on main without the branch too goes to the list of findings, and never stays with the card that is out'],
+  ['command', 'a finding shown by a command that fails on main without the branch too goes to the list of findings, and never stays with the card that is out'],
 ]) {
   test(name, withEnv({}, (e) => {
     board(e);
@@ -75,12 +71,13 @@ for (const [by, name] of [
     commitFile(e.dir, 'main.txt', 'open\n', 'main opens the page by itself');
     git(x.wt, 'merge', '-q', '--no-edit', 'main');
     const said = handIn(x, [x.second]);
-    assert.match(said, new RegExp(`^"the page is open" \\(V1\\.1\\) is not this batch's: it fails on main without this branch too \\(R\\d+\\): it stays with card ${x.card}, and the batch that takes the card next starts with it$`, 'm'));
+    const [{ no }] = e.json(['list', 'findings']).findings;
+    assert.match(said, new RegExp(`^"the page is open" \\(V1\\.1\\) is card ${no} on the list of findings: it fails on main without the batch too \\(R\\d+\\)$`, 'm'));
     assert.match(said, /^B1 reported: ready to land/m);
-    assert.match(e.ok(['show', 'V1']), /V1\.1 is not B1's: it fails on main without this branch too/);
     assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
-    assert.match(e.ok(['show', String(x.card)]), /^stands from V1, /m);
-    assert.equal(e.json(['list', 'findings']).findings.length, 0);
+    assert.match(e.ok(['show', 'V1']), new RegExp(`V1\\.1 is card ${no} on the list of findings: it fails on main`));
+    assert.doesNotMatch(e.ok(['show', String(x.card)]), /stands from V1|P1/);
+    assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [no]);
   }));
 }
 
@@ -97,7 +94,7 @@ for (const [by, shows, name] of [
     git(x.wt, 'merge', '-q', '--no-edit', 'main');
     const said = handIn(x, [x.second]);
     const [{ no }] = e.json(['list', 'findings']).findings;
-    assert.match(said, new RegExp(`is not this batch's: it fails on main without this branch too \\(R\\d+\\): filed as card ${no}, on the list of findings$`, 'm'));
+    assert.match(said, new RegExp(`is card ${no} on the list of findings: it fails on main without the batch too \\(R\\d+\\)$`, 'm'));
     assert.match(e.ok(['show', String(no)]), shows);
     assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
     assert.equal(e.json(['list', 'findings']).findings.length, 1);
@@ -142,16 +139,19 @@ for (const [says, name] of [
     assert.match(said, /when a finding is itself wrong, say why under "disputes" in the next report \(\{"finding": "V1\.1", "why": "…"\}\): a review of it \(minions review B1 --finding V1\.1\) or whoever leads the board \(minions finding V1\.1 --end --note "…"\) ends it/);
     assert.match(e.run(['review', 'B1', '--finding', 'V1.1']).err, /needs to know what may be wrong with it/);
     assert.match(dispute(x, 'the test has another name now'), /its worker says that it is wrong: a review of it/);
-    assert.match(e.ok(['next']), /B1 came back for V1\.1 "the page is open", and its worker says the finding is wrong: "the test has another name now"/);
+    assert.match(e.ok(['next']), /its worker says that the finding V1\.1 "the page is open", which sent it back, is wrong: "the test has another name now"/);
     const { brief, run } = judge(e, x, [], { says, because: 'the page is closed under its new name' });
     assert.match(brief, /^# Reviewer brief · review V2 of finding V1\.1 on batch B1$/m);
     assert.match(brief, /^## What may be wrong with it\nthe test has another name now$/m);
     assert.match(brief, /V1 finding: the page is open: anyone reads it\. The result "the page is safe" of suite, which failed in R\d+, must pass\./);
+    assert.match(brief, /A true finding stands also when you think that it does not matter: only the owner lets such a one go\./);
     assert.match(run.out, new RegExp(`^V2 judged V1\\.1 ${says}: it holds B1 no more, and its worker reports again$`, 'm'));
     assert.match(e.ok(['show', 'V1']), new RegExp(`V1\\.1 ${says}: r2 judged it in V2: the page is closed under its new name \\(`));
     assert.match(report(x), /^B1 reported: ready to land/m);
     assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
-    assert.equal(e.thing(x.card).column === 'doing', false);
+    // it breaks what the owner agreed: called wrong, he reads who did that and why, beside the list and in the release
+    const told = /V1\.1 "the page is open" wrong: r2 judged it in V2: the page is closed under its new name/;
+    for (const out of [e.ok(['list', 'findings']), e.ok(['release', '1.0.0'])]) assert[says === 'wrong' ? 'match' : 'doesNotMatch'](out, told);
   }));
 }
 
@@ -162,7 +162,7 @@ test('a review of a finding that finds it right leaves it standing with what it 
   assert.match(judge(e, x, [], { says: 'maybe', because: 'x' }).run.err, /"says" is wrong, mended or stands, got "maybe"; nothing is recorded/);
   const { run } = judge(e, x, [], { says: 'stands', because: 'the page opens under any name' });
   assert.match(run.out, /^V2 judged V1\.1 stands: B1 has it to mend$/m);
-  assert.doesNotMatch(e.ok(['next']), /its worker says the finding is wrong/);
+  assert.doesNotMatch(e.ok(['next']), /its worker says that the finding/);
   assert.match(e.ok(['brief', 'B1'], { cwd: x.wt }), /V2 judged the finding and it stands: the page opens under any name/);
   assert.match(mend(x, FAILS), /^B1 back to you: .*still fails/m);
   assert.equal(state(x), 'back');
@@ -230,10 +230,10 @@ for (const [by, name] of [
     git(x.wt, 'merge', '-q', '--no-edit', 'main');
     const said = mend(x, FAILS);
     const [{ no }] = e.json(['list', 'findings']).findings;
-    assert.match(said, new RegExp(`is not this batch's: it fails on main without this branch too \\(R\\d+\\): filed as card ${no}, on the list of findings$`, 'm'));
+    assert.match(said, new RegExp(`is card ${no} on the list of findings: it fails on main without the batch too \\(R\\d+\\)$`, 'm'));
     assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
     assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [no]);
-    assert.match(e.ok(['show', 'V1']), new RegExp(`V1\\.1 stands on the list of findings as card ${no}`));
+    assert.match(e.ok(['show', 'V1']), new RegExp(`V1\\.1 is card ${no} on the list of findings: `));
     assert.match(e.ok(['show', String(no)]), by === 'command' ? /probe P2/ : /the page is open/);
     assert.match(e.run(['gate']).all, new RegExp(`held in ideas: ${no} \\(blocker of V1\\)`));
   }));

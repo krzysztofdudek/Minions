@@ -104,7 +104,7 @@ export function workerTries(b, batch) {
 // a batch no worker is started on again until the lead decides about it; one handed out by hand that went stale is the lead's to give to the engine
 export function escalates(b, batch) {
   if (!batch || !b.openBatches().some((x) => x.id === batch.id)) return false;
-  return roundsUsed(b, batch) || (batch.state !== 'reported' && (workerTries(b, batch) >= b.config.get('attempts') || staleByHand(b, batch)));
+  return roundsUsed(b, batch) || b.disputes(batch).length > 0 || (batch.state !== 'reported' && (workerTries(b, batch) >= b.config.get('attempts') || staleByHand(b, batch)));
 }
 
 export function staleByHand(b, batch) {

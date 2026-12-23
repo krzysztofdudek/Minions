@@ -220,7 +220,7 @@ export function cmdRelease(ctx) {
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => b.sameRepo(c.repo, repo));
-  const ended = b.endedByLead();
+  const ended = b.endedUnasked();
   const described = releaseDescription(b, { repo, top });
   const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), ended: ended.map((x) => b.findingLabel(x.key)), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {

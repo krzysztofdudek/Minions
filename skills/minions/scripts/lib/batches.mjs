@@ -10,8 +10,8 @@ import { containersHolding, removeDevContainers, removeDevImages } from './conta
 import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText } from './probes.mjs';
-import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, settleLooks, untouchedFindings, heldProbe, notRunWhy } from './mended.mjs';
-import { faultCard, endedLine } from './reviews.mjs';
+import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy } from './mended.mjs';
+import { listFinding, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
@@ -795,34 +795,15 @@ function looksAt(ctx, repo, commit, looks) {
   }
 }
 
-// what is still this batch's after the looks at its own work; a failure of a finding it does not owe is looked at on the target without it
-function settleFindings(ctx, repo, went, { commit, untouched }) {
-  const suspects = went.filter((x) => x.state === 'failed' && x.of.some((y) => !y.owed));
-  return settleLooks(went, { untouched, target: suspects.length ? looksAt(ctx, repo, commit, suspects) : new Map() });
-}
-
-// Findings that are not a batch's any more are recorded on it with why, and the answer says where each stays. A fault the target has by itself is filed on the list of findings when no card has it.
-function letOff(ctx, off) {
-  const lines = [];
-  for (const id of new Set(off.map((x) => x.batch))) {
-    const mine = off.filter((x) => x.batch === id);
-    const batch = ctx.board().batches.get(id);
-    const target = ctx.board().branchOf(batch.repo ?? null);
-    const entries = mine.map((x) => {
-      const mend = batch.tally.mends.find((y) => y.key === x.key);
-      if (x.how === 'files') return { x, mend, why: 'the branch holds nothing of its work, and nothing new to who judged it' };
-      const { card, filed, probe } = faultCard(ctx, mend, x.run, target, batch);
-      return { x, mend, card, filed, probe, why: `it fails on ${target} without this branch too (R${x.run.no})` };
-    });
-    ctx.append([{ do: 'finding.off', batch: id, findings: entries.map(({ x, why, card, probe }) => ({ key: x.key, how: x.how, why, run: x.run?.id, card: card?.id, probe })) }]);
-    const b = ctx.board();
-    for (const { mend, card, filed, why } of entries) {
-      const home = card ?? (mend.finding.about ? b.cards.get(mend.finding.about) : null);
-      const stays = filed ? `: filed as card ${home.no}, on the list of findings` : home ? `: it stays with card ${home.no}${b.findingsOn(home.id).some((y) => y.key === mend.key) ? ', and the batch that takes the card next starts with it' : ''}` : '';
-      lines.push(`"${cut(mend.finding.title, 60)}" (${b.findingLabel(mend.key)}) is not this batch's: ${why}${stays}`);
-    }
-  }
-  return lines;
+// What fails on the target without the batch too holds it no more, and goes to the list of findings at once; what is left is the batch's to mend
+function letOff(ctx, repo, went, commit) {
+  const target = looksAt(ctx, repo, commit, went.filter((x) => x.state === 'failed' && x.of.some((y) => !y.owed)));
+  const there = (x) => target.get(x.id)?.state === 'failed';
+  const kept = new Set(went.filter((x) => x.state !== 'passed' && !there(x)).flatMap((x) => x.of.map((y) => y.key)));
+  const off = (x, y) => there(x) && !y.owed && !kept.has(y.key);
+  const listed = new Map(went.flatMap((x) => x.of.filter((y) => off(x, y)).map((y) => [y.key, target.get(x.id).run])));
+  const lines = [...listed].map(([key, run]) => listFinding(ctx, key, `it fails on ${ctx.board().branchOf(repo ?? null)} without the batch too (R${run.no})`, run));
+  return { lines, left: went.map((x) => ({ ...x, of: x.of.filter((y) => !listed.has(y.key)) })).filter((x) => x.of.length) };
 }
 
 // the way out for a finding that is itself wrong, said each time one sends work back
@@ -841,7 +822,7 @@ function disputeEntries(ctx, batch, raw) {
   const b = ctx.board();
   return raw.map((d, i) => {
     const key = b.findingKey(d?.finding);
-    const open = batch.tally.mends.filter((x) => !x.judged && !x.ended);
+    const open = b.standingFindings(batch);
     if (!key || !open.some((x) => x.key === key)) throw reportRefusal(ctx, `dispute ${i + 1} names ${JSON.stringify(d?.finding ?? null)}, which is no finding that stands on B${batch.no}${open.length ? `: ${open.map((x) => b.findingLabel(x.key)).join(' ')} ${open.length > 1 ? 'do' : 'does'}` : ''}`);
     if (typeof d.why !== 'string' || !hasWords(d.why)) throw reportRefusal(ctx, `dispute ${i + 1} says nothing of what is wrong with ${b.findingLabel(key)}: give it "why"`);
     return { key, why: d.why.trim() };
@@ -1085,17 +1066,13 @@ function reportBatch(ctx, batch, data) {
   const looks = findingLooks(b, batch).filter((x) => !x.probe || !elsewhere(x.probe));
   const wholeRuns = (check) => (ctx.board().config.check(check).only ? [] : ctx.board().runsOfCheck(check).filter((r) => r.commit === tip && ctx.board().outcomeRun(r, check)));
   const went = looksNow(ctx, looks, { cwd: wt, where: 'batch', batch: batch.id, repo: batch.repo ?? null, whole: wholeRuns });
-  const from = inGit ? withoutBatch(b, batch, wt, tip) : null;
-  const handed = batch.active.filter((id) => cards[id]?.state === 'done');
-  const untouched = untouchedFindings(batch, wt, { range: from ? `${from}...${tip}` : null, tip, target: b.target ? targetOf(b, batch.repo ?? null) : null, handed, said, judgedAt: (key) => ctx.board().reviews.get(key.slice(0, key.lastIndexOf(':')))?.to });
-  const { left, off } = settleFindings(ctx, batch.repo, went, { commit: from, untouched });
+  const { left, lines: off } = letOff(ctx, batch.repo, went, inGit ? withoutBatch(b, batch, wt, tip) : null);
+  lines.push(...off);
   const { bad, blind } = sortLooks(left);
   if (bad.length) {
     const keys = keysOf(bad);
     return sentBack({ ...backKind(bad), run: bad[0].run.id, unmended: keys }, `${bad.map((x) => unmendedText(x)).join('; ')}; ${wayOut(ctx, batch, keys)}`, bad.filter((x) => !x.check).map((x) => x.run.tail));
   }
-  const silent = b.describedFindings(batch).filter((x) => untouched.has(x.key)).map((x) => ({ key: x.key, batch: batch.id, how: 'files' }));
-  if (off.length || silent.length) lines.push(...letOff(ctx, [...off, ...silent]));
   b = ctx.board();
   batch = b.batches.get(batch.id);
   for (const p of new Set(b.cardsOf(batch.active).flatMap((c) => c.probes).map((pid) => b.probes.get(pid)))) {
@@ -1291,14 +1268,14 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const { looks, mine, twins } = probesPlan(ctx.root, ctx.board(), members, repo, { skipOwn });
   // what showed the findings that stand is looked at first and whole, so the answer names each that keeps the work out
   const went = looksNow(ctx, looks, { cwd: dir, where, ...of, repo, whole: (check) => out.checks.filter((r) => r.check === check) });
-  const { left, off } = settleFindings(ctx, repo, went, { commit: before });
+  const { left, lines: off } = letOff(ctx, repo, went, before);
+  out.said.push(...off);
   const { bad, blind } = sortLooks(left);
   if (bad.length) {
     const keys = keysOf(bad);
     out.red = { ...backKind(bad, ' after the merge'), unmended: keys, text: `${bad.map((x) => unmendedText(x, ' after the merge')).join('; ')}; ${wayOut(ctx, members.find((x) => x.id === bad[0].of[0].batch), keys)}` };
     return out;
   }
-  if (off.length) out.said.push(...letOff(ctx, off));
   if (blind.length) {
     out.held = { name: blind[0].check ?? 'a command', run: blind[0].run, text: blind.map((x) => unmendedText(x)).join('; ') };
     return out;
@@ -3862,10 +3839,18 @@ function machineOfWriter(root, writer) {
   return names.at(-1)?.machine ?? 'another machine';
 }
 
+// a finding of a batch that was cancelled is still held where another open batch has it, or where its card is still to be done and takes it along
+function isHeld(b, { key, finding }) {
+  const { state, card } = b.findingState(key, finding);
+  return state === 'batch' || (state === 'card' && !!card && !b.isDone(card));
+}
+
 export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
+  const stood = b.standingFindings(batch);
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  const listed = stood.filter((x) => !isHeld(ctx.board(), x)).map((x) => listFinding(ctx, x.key, `B${batch.no} was cancelled, and no card holds it`));
   const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
   releaseBatchEnvironment(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
@@ -3873,7 +3858,7 @@ export function cancel(ctx, batch, why) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     if (repoDir) dropKeptRef(repoDir, b.loop, `B${batch.no}`);
   }
-  const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+  const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...listed];
   for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);
   for (const a of working) lines.push(`${b.label(a)} is not stopped: it worked on B${batch.no}, which is cancelled; its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread: stop its thread in T3; ${b.label(a)} ends when the thread does`);
   for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
