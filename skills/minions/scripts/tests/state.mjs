@@ -48,6 +48,14 @@ export function boardState({ cwd, env }) {
   return lazy({
     n: () => b.n,
     record: () => b.events,
+    said: () => b.events.flatMap((e) => {
+      if (e.do === 'batch.report') return [`${b.label(e.batch)} reported by ${/^w\d+$/.test(e.by) ? 'worker ' : ''}${e.by}`];
+      if (e.do === 'batch.stand') return [`${b.label(e.agent)} stood down on ${b.label(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`];
+      if (e.do === 'lead.open') return [`L${e.no} ${e.situation}`];
+      if (e.do !== 'batch.land') return [];
+      const how = { show: 'shown', record: 'recorded', report: 'finished by its report' }[e.result] ?? `landed at ${String(e.commit).slice(0, 7)}`;
+      return [`${b.label(e.batch)} ${how}`];
+    }),
     at: () => nowIso(),
     board: () => ({
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), target: b.target,

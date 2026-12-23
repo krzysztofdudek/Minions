@@ -3,24 +3,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, SCRIPT, stopServer, until, track } from './helpers.mjs';
-import { readJson, OWNERLESS_MS, pidAlive } from '../lib/util.mjs';
-import { engineLoop, engineDriver, BEAT_MS, BEAT_LOST_MS } from '../lib/engine.mjs';
-import { S, setup, of, settle, started, hubUntilUrl } from './engine-kit.mjs';
+import { withEnv, SCRIPT, stopServer, until, track } from '../board.mjs';
+import { readJson, OWNERLESS_MS, pidAlive } from '../../lib/util.mjs';
+import { engineLoop, engineDriver, BEAT_MS, BEAT_LOST_MS } from '../../lib/engine.mjs';
+import { S, settle, hubUntilUrl } from '../engine-kit.mjs';
+import { setup, card, agents, batches } from '../engine-tree-kit.mjs';
 
 test('engine: under a hub an engine that is off starts no agent, and one the console turns on starts its work', withEnv({}, async (e) => {
   setup(e);
   e.ok(['engine', 'off']);
-  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const c1 = card(e, 'make it', '[run] it works', ['--area', 'a']);
   const child = await hubUntilUrl(e);
   try {
     // longer than the hub takes between two looks at its boards
     await new Promise((r) => setTimeout(r, 6000));
     assert.equal(engineDriver(e.dir), null);
-    assert.deepEqual(of(e, 'batch.open'), []);
+    assert.deepEqual(batches(e), []);
     e.ok(['engine', 'on', '--words', 'drive it again']);
-    await until(() => `an agent starts: ${e.ok(['next'])}\nthe hub said:\n${child.said}`, () => of(e, 'agent.start').length);
-    assert.equal(of(e, 'agent.start')[0].role, 'worker');
+    await until(() => `an agent starts: ${e.ok(['next'])}\nthe hub said:\n${child.said}`, () => agents(e).length);
+    assert.equal(agents(e)[0].role, 'worker');
     await settle(e);
   } finally {
     await stopServer(e, child);
