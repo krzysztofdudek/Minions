@@ -1,6 +1,5 @@
 import { offText } from './live.mjs';
 import fs from 'node:fs';
-import { unprovable } from './tree.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
 import { isPresent } from './trial.mjs';
@@ -17,7 +16,7 @@ import { localText, sendsItself } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
-import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
+import { worktreePattern, worktreePath, removeWorktree, targetOf, refuseBlocked } from './batches.mjs';
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -44,8 +43,7 @@ import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { bareMatter, changesProduct, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo, productLine } from './door.mjs';
-import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
+import { bareMatter, changesProduct, unbacked, unbackedText, mendLines, unagreedChanges, reasons, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo, productLine } from './door.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
 import { parseWindow } from './windows.mjs';
@@ -151,7 +149,9 @@ export function setConfig(ctx, key, raw, extra = {}) {
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
   const old = b.config.get(key);
-  const signed = keyAct(key) === 'owner';
+  // a board that holds an agreed requirement keeps the rule that work stands under one, and only his words take its product away or give it another
+  const unlocks = key === 'product' && old != null && p.value !== old && [...b.cards.values()].some((c) => !c.mark && agreedRequirement(c));
+  const signed = keyAct(key) === 'owner' || unlocks;
   if (signed) ctx.requireOwner('setting', `setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
   ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
@@ -825,13 +825,11 @@ function breaksBacking(b, breaks) {
   return c ? [String(c.no)] : [];
 }
 
-// A card filed on a board that changes a product is taken in at filing only when something backs it: an agreed requirement it stands under, or for a defect what it breaks or the card that caused it; any other waits in Ideas,
-// whatever words it came with. His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
-function heldAtFiling(b, ev, { probed }) {
+// A card filed on a board that changes a product is taken in at filing only when the requirements it names are in force; any other waits in Ideas, whatever words it came
+// with. His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass.
+function heldAtFiling(b, ev) {
   if (!changesProduct(b) || ev.kind === 'requirement') return null;
-  const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], caused_by: ev.caused_by ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
-  if (exempt(card) || redFix(b, card)) return null;
-  return unbacked(b, card);
+  return unbacked(b, { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], brings: ev.brings ?? null, breaks: ev.breaks ?? null, argues: ev.argues ?? null, redFiled: ev.red_filed === true });
 }
 
 // a finding or a matter a rule of the owner's own words selects goes into work by itself, with the release and engine tags of the work it was found in,
@@ -927,11 +925,12 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     }
-    const held = heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    const held = heldAtFiling(ctx.board(), ev);
     // his words on the command line accept what they file, so what accept would refuse is refused here; an idea waits in Ideas whatever the words
     if (held && inp.acceptNow && ev.kind !== 'idea' && held.kind !== 'unagreed') {
+      const named = reasons(ctx.board(), held);
       const what = held.kind === 'argues' ? 'a defect that says a text is wrong is a proposed change to that text, not work' : `a ${ev.kind ?? 'task'} with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps`;
-      throw new Refusal(`${what}; nothing is recorded`, `do: ${brings ? `name a criterion of an agreed requirement (${ctx.retry('--under <requirement>.<n>', { drop: ['under'] })})` : `file it under the requirement it builds or keeps (${ctx.retry('--from <requirement>')})`}, or file it without his words and bring the requirement it needs with it (${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with <card>')}), which his one yes agrees with the card`);
+      throw new Refusal(`${what}; nothing is recorded${named.length ? ` (${named.join('; ')})` : ''}`, `do: ${brings ? `name a criterion of an agreed requirement (${ctx.retry('--under <requirement>.<n>', { drop: ['under'] })})` : `file it under the requirement it builds or keeps (${ctx.retry('--from <requirement>')})`}, or file it without his words and bring the requirement it needs with it (${ctx.cmd('add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with <card>')}), which his one yes agrees with the card`);
     }
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
@@ -1627,19 +1626,7 @@ function editCard(ctx, card) {
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
   if (reading) tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
-  readAgainAfterEdit(ctx, card).forEach((l) => ctx.out(l));
   notes.forEach((n) => ctx.out(n));
-}
-
-// an edit of a card the decision model read against its requirement asks it again at once, so the one who edits sees whether the card fits now
-function readAgainAfterEdit(ctx, card) {
-  const b = ctx.board();
-  const now = b.cards.get(card.id);
-  if (!now || now.landed || now.done || b.inOpenBatch(now) || !b.siftsOn(now.id).some((e) => e.task === 'within') || !needsReading(b, now)) return [];
-  const hold = checkWithin(ctx, now);
-  const nb = ctx.board();
-  if (!hold) return [`read again by the decision model: card ${now.no} stays within ${withinReqsText(nb, now)} now, so the door lets it pass`];
-  return [`read again by the decision model: ${withinText(nb, now, hold)}`, ...withinMend(ctx, now, hold)];
 }
 
 const TEXT_PARTS = ['title', 'plain', 'criteria', 'doc'];
@@ -1827,83 +1814,32 @@ function dayLine(ctx, leadIntake) {
   return { line: ctx.args.get('line') };
 }
 
-// --under <requirement>.<n>: the criterion of a text in force a defect breaks, which puts it under that requirement
-function underArg(ctx, cards) {
-  const a = ctx.args;
-  if (!a.has('under')) return null;
-  const raw = String(a.get('under') ?? '').trim();
-  const m = /^(\d+)\.(\d+)$/.exec(raw);
-  if (!m) throw new UsageError('--under names the criterion a defect breaks: <requirement>.<n>, such as 12.3', ctx.retry('--under <requirement>.<n>', { drop: ['under'] }));
-  if (cards.length !== 1) throw new UsageError('--under puts one defect under the criterion it breaks: accept one card with it', ctx.retry('', { drop: ['under'] }));
-  const card = cards[0];
-  if (isMatter(card)) throw new Refusal(`card ${card.no} is a matter, work that does not change the product: it names no requirement; nothing is recorded`, ctx.cmd(`show ${card.no}`));
-  if (card.brings) throw new Refusal(`card ${card.no} names the criteria it brings the code to itself: an edit names others; nothing is recorded`, ctx.cmd(`edit ${card.no} --under ${raw}`));
-  if (card.kind !== 'defect') throw new Refusal(`card ${card.no} is ${card.kind === 'idea' ? 'an idea' : `a ${card.kind}`}, and --under names the criterion a defect breaks: a task or an idea stands under the requirement it builds or keeps; nothing is recorded`, ctx.cmd(`edit ${card.no} --from ${m[1]}`));
-  const b = ctx.board();
-  const req = b.find('card', Number(m[1]));
-  if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}: --under names a requirement and one of its criteria; nothing is recorded`, ctx.cmd('requirements'));
-  const why = unprovable(b, req);
-  if (why) throw new Refusal(`requirement ${req.no} ${why}: a defect breaks only a criterion of an agreed requirement of the tree with criteria of its own; nothing is recorded`, ctx.cmd(`show ${req.no}`));
-  const coming = b.onItsWay(req).find((w) => w.part.what === 'new');
-  if (coming) throw new Refusal(`requirement ${req.no} is on its way with C${coming.ch.no}: it holds no text in force until the last of its cards lands, so nothing breaks it yet; a defect in what that change builds goes under it with the work that builds it; nothing is recorded`, ctx.cmd(`show C${coming.ch.no}`));
-  const n = Number(m[2]);
-  if (n < 1 || n > req.criteria.length) throw new Refusal(`requirement ${req.no} has criteria 1 to ${req.criteria.length}, got ${n}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
-  return { card, req, n, quote: req.criteria[n - 1].text };
-}
-
-function underEvents(under) {
-  if (!under) return [];
-  const { card, req, n, quote } = under;
-  return [
-    ...(card.from_cards.includes(req.id) ? [] : [{ do: 'card.edit', card: card.id, set: { from_cards: [...new Set([...card.from_cards, req.id])] }, home: true }]),
-    { do: 'card.under', card: card.id, on: req.id, criterion: n, quote },
-  ];
-}
-
-function underLine(b, under) {
-  return `${under.card.no} stands under criterion ${under.n} of requirement ${under.req.no} (${cut(under.req.title, 60)}), which it breaks: "${cut(under.quote, 120)}"`;
-}
-
-// the card as it stands once --under has put it under the criterion it breaks
-function asUnder(card, under) {
-  if (!under || under.card.id !== card.id) return card;
-  return { ...card, from_cards: [...new Set([...card.from_cards, under.req.id])], breaks: { ref: under.req.id, criterion: under.n, quote: under.quote } };
-}
-
-// the cards the door lets in, and those it holds with why: a board that changes no product holds none. A card with a requirement behind it is
-// read by the decision model, when it is on, against that requirement: one it reads as promising beyond or against it is held too
-function sortAtDoor(ctx, cards, { under = null, words = false } = {}) {
+// the cards the door lets in, and those it holds with why: a board that changes no product holds none
+function sortAtDoor(ctx, cards, { words = false } = {}) {
   const b = ctx.board();
   if (!changesProduct(b)) return { ok: cards, held: [] };
   const ok = [];
   const held = [];
   for (const c of cards) {
-    const card = asUnder(c, under);
-    const why = c.kind === 'requirement' ? null : unbacked(b, card, { words, commission: true }) ?? checkWithin(ctx, card);
+    const why = unbacked(b, c, { words });
     if (why) held.push({ card: c, why });
     else ok.push(c);
   }
   return { ok, held };
 }
 
-const READ_HOLDS = new Set(['beyond', 'unread']);
-const heldText = (b, x) => (READ_HOLDS.has(x.why.kind) ? withinText(b, x.card, x.why) : unbackedText(b, x.card, x.why));
-const heldMend = (ctx, x) => (READ_HOLDS.has(x.why.kind) ? withinMend(ctx, x.card, x.why) : mendLines(ctx, x.card, x.why));
-
 function doorRefusal(ctx, held) {
   const b = ctx.board();
-  const lines = held.map((x) => heldText(b, x));
-  return new Refusal(`${lines.join('; ')}; ${held.some((x) => x.why.asked) ? "only the decision model's reading is recorded" : 'nothing is recorded'}`, `do: ${heldMend(ctx, held[0]).join('\n')}`);
+  return new Refusal(`${held.map((x) => unbackedText(b, x.card, x.why)).join('; ')}; nothing is recorded`, `do: ${mendLines(ctx, held[0].card, held[0].why).join('\n')}`);
 }
 
 function heldLines(ctx, held) {
   const b = ctx.board();
-  const read = held.every((x) => READ_HOLDS.has(x.why.kind));
-  const none = !held.some((x) => READ_HOLDS.has(x.why.kind));
-  const out = [`not accepted${none ? `, with no agreed requirement behind ${held.length > 1 ? 'them' : 'it'}` : read ? `, as the decision model reads ${held.length > 1 ? 'them' : 'it'} against ${held.length > 1 ? 'their requirements' : 'its requirement'}` : ''}: ${held.map((x) => x.card.no).join(' ')}`];
-  for (const x of held) out.push(`- ${heldText(b, x)}`);
-  out.push(...heldMend(ctx, held[0]));
-  return out;
+  return [
+    `not accepted, with no agreed requirement behind ${held.length > 1 ? 'them' : 'it'}: ${held.map((x) => x.card.no).join(' ')}`,
+    ...held.map((x) => `- ${unbackedText(b, x.card, x.why)}`),
+    ...mendLines(ctx, held[0].card, held[0].why),
+  ];
 }
 
 // the owner's one yes on a card agrees what it travels with: the new requirement it brings, or the change it builds
@@ -1956,15 +1892,6 @@ export function cmdAccept(ctx) {
   const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => b.cardsIn('ideas') });
   const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
   refuseOpenNew(ctx, cards);
-  // a defect taken in already is put under the criterion it breaks as home puts a task under a requirement: a link, which takes nobody's yes
-  if (cards.length === 1 && cards[0].accepted && ctx.args.has('under')) {
-    const under = underArg(ctx, cards);
-    if (under.card.breaks?.ref === under.req.id && under.card.breaks.criterion === under.n) throw new Refusal(`card ${under.card.no} stands under criterion ${under.n} of requirement ${under.req.no} already; nothing is recorded`, ctx.cmd(`show ${under.card.no}`));
-    ctx.append(underEvents(under));
-    ctx.out(underLine(ctx.board(), under));
-    ctx.out(`it was accepted already: it stands under the criterion it breaks now, so ${HELD} holds it no longer`);
-    return;
-  }
   refuseUnworded(ctx, cards);
   // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
   const ruled = new Map(ctx.isOwner ? [] : cards.filter((c) => isMatter(c) && !c.accepted).map((c) => [c.id, matterRule(b, c)]).filter(([, rule]) => rule));
@@ -1987,10 +1914,13 @@ export function cmdAccept(ctx) {
   const fresh = cards.filter((c) => !c.accepted);
   const agreed = fresh.filter((c) => c.kind === 'requirement');
   // a requirement this act agrees counts as agreed while the act's other cards are judged: one yes takes both in
-  if (agreed.length && agreed.length < fresh.length) ctx.judgeAfter([{ do: 'card.accept', cards: agreed.map((c) => c.id), tests: OWN_TESTS }]);
-  const under = underArg(ctx, cards);
-  const { ok, held } = sortAtDoor(ctx, fresh, { under, words: ctx.isOwner });
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
+  const judged = [
+    ...(agreed.length && agreed.length < fresh.length ? [{ do: 'card.accept', cards: agreed.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...(again.length && fresh.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+  ];
+  if (judged.length) ctx.judgeAfter(judged);
+  const { ok, held } = sortAtDoor(ctx, fresh, { words: ctx.isOwner });
   if (held.length && !ok.length && !again.length) throw doorRefusal(ctx, held);
   const brought = ctx.isOwner ? broughtWith(ctx, ok) : { reqs: [], changes: [] };
   refuseOpenNew(ctx, brought.reqs);
@@ -2009,7 +1939,6 @@ export function cmdAccept(ctx) {
   // the act records what it judged, so the board reads the record from here on
   ctx.ahead = null;
   ctx.append([
-    ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
     ...workTags,
@@ -2023,7 +1952,6 @@ export function cmdAccept(ctx) {
     if (tasks.length) ctx.out(`${nb.cardsOf(tasks).map((c) => c.no).join(' ')} ${tasks.length > 1 ? 'were ideas and are tasks' : 'was an idea and is a task'} now: an idea is never work`);
     for (const r of brought.reqs) ctx.out(`requirement ${r.no} agreed with the same words, with the card${ok.filter((c) => c.from_cards.includes(r.id)).length > 1 ? 's' : ''} that build${ok.filter((c) => c.from_cards.includes(r.id)).length > 1 ? '' : 's'} it`);
     for (const ch of brought.changes) ctx.out(`C${ch.no} agreed with the same words: ${travelState(nb, nb.changes.get(ch.id))}`);
-    if (under && todo.includes(under.card)) ctx.out(underLine(nb, under));
     now.forEach((c) => testAsks(ctx, c).forEach((l) => ctx.out(l)));
     joined.forEach((l) => ctx.out(l));
     now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
@@ -3221,6 +3149,8 @@ export function cmdCarry(ctx) {
   if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
   const col = b.column(c);
   if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+  // carry puts product work into work like a hand-out, so it asks the door too
+  if (!c.carried) refuseBlocked(ctx, c, b.dispatchBlockers(c).filter((x) => ['unbacked', 'requirement', 'stale', 'pruned', 'readagain'].includes(x.kind)));
   const carrier = String(a.get('carrier') ?? '').trim();
   if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
   const raw = a.get('progress');

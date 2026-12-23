@@ -40,17 +40,14 @@ test('agreeing a requirement pins its document; an agent\'s change to it with ca
 
   e.ok(['add', 'invoices show the currency', '--kind', 'requirement', '--from', '1', '--c', '[see] shown', '--doc', '-', '--words', 'agreed'], { input: '# Currency\nPLN.\n' });
   assert.match(e.ok(['edit', '5', '--doc', '-'], { input: '# Currency\nEUR.\n' }), /^5 edited: doc · 5 agreed \(owner\) · changed since agreed · /m, 'nothing hangs under it: the change holds as changed since agreed');
-  e.ok(['add', '--under', '5.1', '--words', 'w']);
+  const refused = e.run(['add', '--under', '5.1', '--words', 'w']);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.err, /requirement 5 changed since it was agreed/);
+  e.ok(['add', '--under', '5.1']);
   show = e.ok(['show', '5']);
   assert.match(show, /^requirement: agreed · changed since agreed · 1 card came from it: 0 done, 0 with a proof the tool saw$/m);
   assert.match(show, /^changed since agreed: its cards not started wait until the owner agrees it again \(minions accept 5 --words "…"\)\n {2}- PLN\.\n {2}\+ EUR\.$/m);
-  assert.match(e.ok(['show', '6']), /^blocked by: requirement 5, changed since agreed$/m);
-  const d = e.run(['dispatch', '6', '--here']);
-  assert.equal(d.code, 1, d.all);
-  assert.match(d.err, /card 6 is blocked by requirement 5, changed since agreed/);
-  assert.match(e.ok(['next']), /requirement 5 changed since agreed: its cards not started wait until the owner agrees it again +→ minions show 5/);
-  const state = e.state().requirements.find((r) => r.no === 5);
-  assert.deepEqual([state.changed, state.cut.map((c) => c.no)], [true, [6]]);
+  assert.match(e.run(['accept', '6', '--words', 'w']).err, /requirement 5 changed since it was agreed/);
   const agentAccepts = e.run(['accept', '5', '--by', 'lead']);
   assert.equal(agentAccepts.code, 1, agentAccepts.all);
   assert.match(e.ok(['accept', '5', '--words', 'euro']), /^agreed again 5: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free/m);
