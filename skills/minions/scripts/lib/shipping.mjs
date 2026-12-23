@@ -5,8 +5,9 @@ import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
 import { boardNumbers } from './description.mjs';
-import { cut, plural } from './util.mjs';
+import { cut } from './util.mjs';
 import { git } from './git.mjs';
+import { compareNos } from './ids.mjs';
 
 // What a release would ship half built, unproven or unasked for, read from the record at the gate and at the release. A change is either one that
 // travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
@@ -15,10 +16,8 @@ import { git } from './git.mjs';
 
 const workIn = (c) => !!(c.landed || c.done);
 const workN = (c) => c.landed?.n ?? c.done?.n ?? 0;
-const byNo = (x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x.no - y.no : String(x.no).localeCompare(String(y.no)));
-
 // the last release of a repository, other than the version written again
-export function lastRelease(b, repo = null, version = null) {
+function lastRelease(b, repo = null, version = null) {
   let last = null;
   for (const r of b.releases.values()) if (b.sameRepo(r.repo, repo) && r.version !== version && (!last || r.n > last.n)) last = r;
   return last;
@@ -103,7 +102,7 @@ export function lastVersion(b, events, { repo = null, version = null, dir = null
 function buildingCards(b, r, inChanges) {
   if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length || b.holdsOthers(r) || !canBack(b, r)) return [];
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return [];
-  return b.requirementState(r).cut.filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(byNo);
+  return b.requirementState(r).cut.filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(compareNos);
 }
 
 // How far the text of a requirement came into the product, by the rule a change comes into force by: n, the moment each of its criteria was named by a landed
@@ -173,8 +172,8 @@ export function partlyLanded(b, inScope = () => true) {
   const there = inProduct(b);
   const standing = (x) => {
     const cards = x.ch ? b.cardsOf(x.ch.cards) : x.live;
-    const landed = cards.filter((c) => there.has(c.id)).sort(byNo);
-    return { ...x, landed, live: [...new Set([...x.live, ...landed])].sort(byNo) };
+    const landed = cards.filter((c) => there.has(c.id)).sort(compareNos);
+    return { ...x, landed, live: [...new Set([...x.live, ...landed])].sort(compareNos) };
   };
   const after = (x) => !!b.doorStart && x.landed.some((c) => there.get(c.id) > b.doorStart.n);
   return changes(b).map(standing).filter((x) => x.inForce == null && x.landed.length && after(x) && inScopeOf(inScope)(x));
@@ -195,7 +194,7 @@ function* wordsSinceRelease(b) {
 // - it is dispatched and lands again: the earlier commits stay under the new ones;
 // - its batch is reverted: the commits leave the target, the only way that takes work out.
 // So a batch that landed and was not reverted keeps the work of its cards in the product, whatever became of them since.
-export function inProduct(b) {
+function inProduct(b) {
   const out = new Map();
   const put = (id, n) => out.set(id, Math.max(n, out.get(id) ?? 0));
   for (const x of b.batches.values()) if (x.landed && !x.reverted && !b.broughtNothing(x)) for (const id of x.active) put(id, x.landed.n);
@@ -230,14 +229,14 @@ export function releaseRequirements(b, inScope = () => true) {
   const add = (r) => {
     if (out.has(r.id)) return;
     const cards = cardsUnder(b, r, there);
-    out.set(r.id, { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(byNo) });
+    out.set(r.id, { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(compareNos) });
   };
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     if (!inScope(r) && !cardsUnder(b, r, there).some(inScope)) continue;
     if (!b.requirementState(r).holds) add(r);
     else for (const under of b.leavesUnder(r)) add(under);
   }
-  return [...out.values()].sort((x, y) => byNo(x.req, y.req));
+  return [...out.values()].sort((x, y) => compareNos(x.req, y.req));
 }
 
 export function requirementStanding(b, rows) {
@@ -288,7 +287,7 @@ export function partlyLine(b, x) {
 export function landedUnbackedWork(b, inScope = () => true) {
   if (!b.doorStart || !doorOn(b)) return [];
   const partly = new Set(partlyLanded(b, inScope).flatMap((x) => x.live.map((c) => c.id)));
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && !partly.has(c.id) && unbacked(b, c, { light: true })).sort(byNo);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && !partly.has(c.id) && unbacked(b, c, { light: true })).sort(compareNos);
 }
 
 // the entries of the two lists split by the ratchet: those a landing opened after the rule took hold hold the release, the older ones refuse nothing
@@ -312,53 +311,11 @@ export function olderTrend(b, count) {
   return parts.join(' · ');
 }
 
-const sameText = (was, r) => !!was && was.agreed?.text === r.agreed?.text && was.criteria.length === r.criteria.length && was.criteria.every((c, i) => c.text === r.criteria[i].text);
-
-// The note: the changes that came into force since the last release, each with the cards that brought it, and the parts of a change partly
-// landed that his words released over.
-export function releaseNote(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
-  const since = last?.n ?? 0;
-  const all = changes(b).filter((x) => b.sameRepo(x.req?.repo, repo));
-  // defects alone repaired what the product did already
-  const past = since ? boardAt(b, events, since) : null;
-  const pastInForce = past && inForceTest(past);
-  // delivered at the last version and reading the same since: whatever came after repaired it
-  const repaired = (r) => !!past && sameText(past.cards.get(r.id), r) && productText(past, past.cards.get(r.id), pastInForce) != null;
-  const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || (x.live.some((c) => c.kind !== 'defect') && !repaired(x.req)))).sort((x, y) => x.inForce - y.inForce);
-  const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
-  // a requirement about the form of the code gives the note no line, and a release names it among those it left out
-  const unmarked = (list) => list.filter((x) => !x.req?.form);
-  return {
-    since: last?.version ?? null,
-    changes: unmarked(inForce).map((x) => ({ x, cards: x.live.filter(workIn) })),
-    partly: unmarked(over).map((x) => ({ x, cards: x.landed })),
-    left: [...inForce, ...over].filter((x) => x.req?.form).map((x) => x.req),
-  };
-}
-
 export function unprovenLines(b, x) {
   return [
     `requirement ${x.req.no} (${cut(x.req.title, 60)}) · in the product: ${x.landed.map(cardText).join(', ')}`,
     ...x.unproven.map((u) => `  criterion ${u.index + 1} "${cut(u.text, 60)}" · ${u.lacks}`),
   ];
-}
-
-export function noteLines(b, note) {
-  const out = [];
-  const label = (x) => changeTitle(b, x);
-  const cards = (list) => list.map((card) => `    ${card.no} · ${cut(card.title, 70)}`);
-  out.push(`came into force since ${note.since ?? 'the start'}: ${note.changes.length ? plural(note.changes.length, 'change') : 'nothing'}`);
-  for (const y of note.changes) out.push(`  ${label(y.x)}${y.x.req?.plain ? `: ${y.x.req.plain}` : ''}`, ...cards(y.cards));
-  if (note.partly.length) {
-    out.push(`partly landed, released over by the owner's words: ${plural(note.partly.length, 'change')}; the earlier text stays in force, and only these parts are in the product`);
-    for (const y of note.partly) out.push(`  ${label(y.x)} · ${y.x.landed.length} of ${y.x.live.length} landed`, ...cards(y.cards));
-  }
-  return out;
-}
-
-export function noteJson(b, note) {
-  const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.x.landed.length, of: y.x.live.length, cards: y.cards.map((card) => card.no) });
-  return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change) };
 }
 
 // A version's section of the changelog is made from the leaves of the requirement tree, never from cards.
@@ -404,8 +361,8 @@ export function productText(b, r, inForce = (x) => textInForce(b, x)) {
 
 // a title that names a card or a label of the board is written without it; a bare number at its end may count something, so it goes only when a card
 // with that number serves the leaf
-export function leafLine(b, r) {
-  let text = r.title;
+function leafLine(b, r, title) {
+  let text = title;
   for (const said of boardNumbers(text, b)) text = text.replace(said, '');
   const words = text.split(/\s+/).filter(Boolean);
   const serves = (c) => !!c && (c.id === r.id || leavesOf(b, c).includes(r));
@@ -418,11 +375,9 @@ export function leafEntries(b, events, opts = {}) {
   return allLeafEntries(b, events, opts).filter((x) => !x.leaf.form);
 }
 
-// the leaves about the form of the code that the section or the note would have given a line: the release names them as left out
+// the leaves about the form of the code that the section would have given a line: the release names them as left out
 export function formLeftOut(b, events, opts = {}) {
-  const sections = allLeafEntries(b, events, opts).filter((x) => x.leaf.form).map((x) => x.leaf);
-  const notes = releaseNote(b, events, opts).left;
-  return [...new Map([...sections, ...notes].map((r) => [r.id, r])).values()].sort(byNo);
+  return allLeafEntries(b, events, opts).filter((x) => x.leaf.form).map((x) => x.leaf).sort(compareNos);
 }
 
 function allLeafEntries(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
@@ -434,11 +389,22 @@ function allLeafEntries(b, events, { version = null, repo = null, last = lastRel
   const pastInForce = past && inForceTest(past);
   const pastServed = past && servedBy(past);
   const had = (r) => (past ? productText(past, past.cards.get(r.id), pastInForce) : null);
-  const groupOf = (r, cards) => {
+  const landings = new Map();
+  // what a person who upgrades gets: the present text in force, else the one in force last, else, for work whose text was edited after it landed,
+  // the text it was built to
+  const gets = (r, cards) => {
+    const known = productText(b, r, inForce);
+    if (known != null || !r.accepted) return known;
+    const at = Math.max(...cards.map(workN));
+    if (!landings.has(at)) landings.set(at, boardAt(b, events, at));
+    const built = landings.get(at).cards.get(r.id)?.agreed?.text;
+    return built != null && built !== r.agreed?.text ? built : null;
+  };
+  const groupOf = (r, cards, now) => {
     const did = had(r);
     if (!r.firstVersion && (!past || (did == null && cards.some((c) => buildsFirst(b, r, c))))) return 'added';
     const was = did ?? past?.cards.get(r.id)?.agreed?.text ?? null;
-    const earlier = was != null ? was !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
+    const earlier = was != null ? was !== now : editsInForce(b, r).some((ch) => ch.inForce.n > since);
     if (earlier) return 'changed';
     return cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
   };
@@ -450,15 +416,17 @@ function allLeafEntries(b, events, { version = null, repo = null, last = lastRel
   const out = [];
   for (const r of b.cards.values()) {
     if (retired(b, r)) {
-      if (had(r) != null && leftHere(r)) out.push({ group: 'removed', leaf: r, cards: [] });
+      if (had(r) != null && leftHere(r)) out.push({ group: 'removed', leaf: r, cards: [], title: r.title });
       continue;
     }
     if (!isLeaf(b, r)) continue;
-    const cards = served(r).filter((c) => c.mark !== 'dropped' && workIn(c) && workN(c) > since && here(c)).sort(byNo);
-    const group = cards.length && inForce(r) ? groupOf(r, cards) : null;
-    if (group) out.push({ group, leaf: r, cards });
+    const cards = served(r).filter((c) => c.mark !== 'dropped' && workIn(c) && workN(c) > since && here(c)).sort(compareNos);
+    const now = cards.length ? gets(r, cards) : null;
+    const group = now != null ? groupOf(r, cards, now) : null;
+    // the title stands first in a text; a requirement with no criterion may have no text recorded
+    if (group) out.push({ group, leaf: r, cards, title: /^title: (.*)$/m.exec(now)?.[1] ?? r.title });
   }
-  return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
+  return out.sort((x, y) => compareNos(x.leaf, y.leaf)).map(({ title, ...x }) => ({ ...x, line: leafLine(b, x.leaf, title) }));
 }
 
 // the version each requirement first worked in: the first release of the repository that built it, or its own, with the product doing its text
@@ -481,7 +449,7 @@ export function firstWorked(b, events) {
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && b.sameRepo(c.repo, repo)).sort(byNo);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && b.sameRepo(c.repo, repo)).sort(compareNos);
 }
 
 export function entryText(x) {

@@ -219,19 +219,20 @@ export class Config {
   constructor(raw, history = []) {
     this.raw = raw;
     this.history = history;
-    this.changed();
+    this.known = { settings: -1, values: new Map(), checks: new Map() };
   }
-  // whoever writes into raw calls this: what a setting or a check is stays worked out until then
-  changed() {
-    this.values = new Map();
-    this.byName = new Map();
+  // A view of a long board asks for the same few settings hundreds of thousands of times, and matching a name against every pattern each time
+  // was half of its cost. Each setting written adds to the history, so what was worked out holds until the history grows.
+  kept() {
+    if (this.known.settings !== this.history.length) this.known = { settings: this.history.length, values: new Map(), checks: new Map() };
+    return this.known;
   }
   get(key) {
-    let v = this.values.get(key);
-    if (v === undefined) this.values.set(key, v = this.read(key));
-    return v;
+    const { values } = this.kept();
+    if (!values.has(key)) values.set(key, this.valueOf(key));
+    return values.get(key);
   }
-  read(key) {
+  valueOf(key) {
     if (key === 'land.check') return this.landCheck();
     if (/^checks\.[^.]+\.when$/.test(key)) return this.gateWhen(key.slice(7, -5));
     if (key in this.raw) return this.raw[key].value;
@@ -251,13 +252,13 @@ export class Config {
     return [...names].map((name) => this.check(name));
   }
   check(name) {
-    let chk = this.byName.get(name);
-    if (chk === undefined) this.byName.set(name, chk = this.readCheck(name));
-    return chk;
+    const { checks } = this.kept();
+    if (!checks.has(name)) checks.set(name, Object.freeze(this.checkOf(name)));
+    return checks.get(name);
   }
-  readCheck(name) {
+  checkOf(name) {
     if (!this.has(`checks.${name}.cmd`)) return null;
-    return Object.freeze({
+    return {
       name,
       cmd: this.get(`checks.${name}.cmd`),
       heavy: !!this.get(`checks.${name}.heavy`),
@@ -267,7 +268,7 @@ export class Config {
       timeout: this.get(`checks.${name}.timeout`) ?? 1800,
       outcomes: this.get(`checks.${name}.outcomes`) ?? null,
       only: this.get(`checks.${name}.only`) ?? null,
-    });
+    };
   }
   // a board set up before each gate had its own setting: land.check named the check before a landing, the first check when unset, and every other check was left to the release
   oldLandCheck() {

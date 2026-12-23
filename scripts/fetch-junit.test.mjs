@@ -105,7 +105,6 @@ test('the release check never reads a run started by hand', onPosix, () => {
 });
 
 const ONE_TEST = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
-const LINUX_JOBS = ALL_JOBS.filter((j) => j.name.startsWith('test (ubuntu-latest, dev container'));
 const pushToNext = { databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'success' };
 const byHand = { databaseId: 43, headBranch: 'next', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' };
 const allSystems = (ctx) => fetch({ ...ctx, env: { ...ctx.env, MINIONS_CI_BRANCH: 'next' } }, ['--all-systems', COMMIT, 'junit.xml']);

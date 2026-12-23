@@ -14,10 +14,13 @@ const TEST_NAMES = Array.from({ length: 400 }, (_, i) => `a test of the suite nu
 // counted against this fixed work of the kind a command spends its time on, which takes REFERENCE_SECS of them on a machine at rest.
 const REFERENCE = "const s = JSON.stringify(Array.from({ length: 20000 }, (_, i) => ({ id: i, text: 'x'.repeat(100) }))); for (let i = 0; i < 20; i++) JSON.parse(s);";
 const REFERENCE_SECS = 0.15;
+// the clock says only that a command hangs: a busy machine alone has made one take 17 seconds
+const CLOCK_MS = 120000;
 const METER = "data:text/javascript,process.on('exit',()=>{const u=process.cpuUsage();process.stderr.write('\\nprocessor '+(u.user+u.system)/1e6)})";
 
 function processor(args, cwd) {
-  const r = spawnSync(process.execPath, ['--import', METER, ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+  const r = spawnSync(process.execPath, ['--import', METER, ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28, timeout: CLOCK_MS });
+  assert.equal(r.error, undefined, `${args.at(-1)} within ${CLOCK_MS / 1000} s on the clock`);
   return { r, secs: Number(r.stderr.match(/processor ([\d.]+)$/)[1]) };
 }
 
@@ -94,15 +97,15 @@ test('on a generated board of 8,000 things and 25,000 acts each command that onl
   assert.deepEqual(slow, []);
 
   const worked = [];
-  const own = Config.prototype.readCheck;
-  Config.prototype.readCheck = function (name) {
+  const own = Config.prototype.checkOf;
+  Config.prototype.checkOf = function (name) {
     worked.push(name);
     return own.call(this, name);
   };
   try {
     e.ok(['show', `${board.card}`]);
   } finally {
-    Config.prototype.readCheck = own;
+    Config.prototype.checkOf = own;
   }
   // at most once for each check after each setting, over runs that ask thousands of times
   assert.ok(worked.length > 0 && worked.length <= 4 * 10, `what a check is was worked out ${worked.length} times for one command`);
