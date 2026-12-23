@@ -66,7 +66,8 @@ test('an item of a matter holds its exact text, the place, whom it goes to and o
   assert.equal(e.json(['duties', '--all']).duties[0].stage, 'out');
 
   e.ok(['duty', 'add', '5', 'hello', ...TO]);
-  refused(e, ['edit', '5', '--for', 'agents', ...words], /card 5 holds what goes out \(O2\), and only a matter/);
+  e.ok(['edit', '5', '--for', 'agents', ...words]);
+  assert.match(e.ok(['show', '5']), /^goes out: O2 of card 5/m);
   refused(e, ['edit', '4', '--result', 'merge', ...words], /card 4 holds what goes out \(O1\), and only a matter/);
 }));
 
