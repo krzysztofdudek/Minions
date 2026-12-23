@@ -2927,6 +2927,15 @@ function toolSawIt(b, card) {
 const oneHopDefect = (b, card, e) => card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card);
 
 // the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
+// two clones whose engines cut at the same moment each write a card: the one the record orders second goes
+function dropTwin(b, card, e) {
+  const named = (c) => (c.brings ?? []).flatMap((x) => x.points.filter((p) => p.n != null).map((p) => `${x.ref}.${p.n}`));
+  const mine = new Set(named(card));
+  const first = [...b.cards.values()].find((c) => c !== card && c.cut && c.mark !== 'dropped' && !c.done && !c.landed && named(c).some((n) => mine.has(n)));
+  if (!first) return;
+  Object.assign(card, { mark: 'dropped', markWhy: `card ${first.no} names the same criteria`, markAt: e.at, markN: e.n });
+}
+
 function findingLetIn(b, card, e) {
   if (!e.let_in || card.kind === 'idea' || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
   if (b.config.get('intake') === 'closed') return null;
@@ -2937,7 +2946,10 @@ function findingLetIn(b, card, e) {
 
 // a defect the session that leads the board filed under a criterion of a requirement the owner agreed: his agreement of the requirement is the authority
 function underAgreed(b, card, e) {
-  if (!e.under || card.kind !== 'defect' || !Number.isInteger(card.breaks?.criterion)) return false;
+  if (!e.under) return false;
+  // a card the engine cut names agreed criteria and nothing else
+  if (e.cut) return (card.brings ?? []).every((x) => agreedRequirement(b.cards.get(x.ref)));
+  if (card.kind !== 'defect' || !Number.isInteger(card.breaks?.criterion)) return false;
   const req = b.cards.get(card.breaks.ref);
   return !!req && agreedRequirement(req) && !req.mark && !!req.criteria[card.breaks.criterion - 1];
 }
@@ -3876,7 +3888,9 @@ const HANDLERS = {
       b.bringing.add(card.id);
       followLeaves(b, card);
     }
+    card.cut = e.cut === true;
     accept(b, card, e);
+    if (card.cut) dropTwin(b, card, e);
   },
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);

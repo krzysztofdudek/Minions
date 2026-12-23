@@ -133,12 +133,12 @@ In a session, your agent hands out the work and you are there. To walk away, tel
 Three settings decide what happens while you are away. Each one needs your own words:
 
 - **How T3 Code starts the agents.** `t3-workflow` starts each agent as a step of a T3 workflow, off your thread list. I ran it with live agents. An agent may edit files and run any shell command in its thread, and the tool does not fence it into its working copy.
-- **Which cards it may take.** The engine works only cards under the tags you name. With no tag named, it starts nothing, except the fix for a test that went red on your branch.
+- **Which cards it may take.** The engine works only cards under the tags you name. With no tag named, it starts nothing, except the fix for a test that went red on your branch. Where the code does not meet a requirement you agreed under one of those tags, it files the card itself.
 - **How much it may spend.** A daily limit of agents, tokens or dollars. Without one, it goes on until the cards you agreed to are done.
 
 The **engine** is the part that then runs the board: it hands out batches, starts agents, lands work and calls reviews. It needs a process that outlives your agent's session. On Linux your agent starts it as a service of your user. Elsewhere it gives you one line to run in a terminal you keep open. The hub can drive every board too.
 
-The engine never invents work. When nothing you agreed to is left, it waits.
+The engine never invents work. Where the code does not meet a requirement you agreed under the engine's tags, it files the card that brings it there; when nothing you agreed to is left, it waits.
 
 ## What it costs
 

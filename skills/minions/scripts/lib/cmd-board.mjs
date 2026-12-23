@@ -873,6 +873,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
       ...(inp.finding ? { finding: true } : {}),
+      ...(inp.cut ? { cut: true } : {}),
       ...(matter ? { matter: true } : {}),
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
