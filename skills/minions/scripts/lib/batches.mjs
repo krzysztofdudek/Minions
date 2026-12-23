@@ -976,7 +976,7 @@ function reportBatch(ctx, batch, data) {
   const stuckIds = stuckEvents.map((q) => q.card);
   const kept = stuckIds.filter((id) => cards[id].reproduced !== false);
   // with no card done and none waiting, an unreproduced card going back to Ready would end the batch and drop its commits
-  const keepsWork = inGit && !!tip && !empty && tip !== batch.base;
+  const keepsWork = inGit && !!tip && !empty && tip !== batch.base && !onlyCaughtUp(ctx, batch, wt, tip);
   // a card that waits for another card goes back to Ready with no question; its committed work stays with the batch, as the work of a card ruled to land does
   const parked = batch.active.filter((id) => cards[id]?.state === 'waiting');
   const carried = keepsWork ? [...ruledOut, ...parked] : [];
@@ -1991,10 +1991,22 @@ function noOwnCommit(ctx, batch, dir, tip, swaps, said = null) {
   return commits.every((c) => !servesBatch(b, batch, c, said) && others.has(c.hash));
 }
 
+// a branch that merged the target and holds nothing the target does not: merges alone are no work of the batch's own
+function onlyCaughtUp(ctx, batch, dir, tip) {
+  const ref = targetOf(ctx.board(), batch.repo ?? null).ref;
+  if (!revParse(dir, ref) || isAncestor(dir, tip, ref)) return false;
+  const shared = git(dir, ['merge-base', ref, tip], { allowFail: true });
+  return shared.ok && git(dir, ['diff', '--quiet', shared.out.trim(), tip, ...outsideRecord(ctx, dir)], { allowFail: true }).ok;
+}
+
+function outsideRecord(ctx, dir) {
+  const pre = commonDir(ctx.root) && samePath(commonDir(ctx.root), commonDir(dir)) ? git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true }) : null;
+  return pre?.ok ? ['--', ':(top)', `:(top,exclude,literal)${pre.out}.minions`] : [];
+}
+
 // the commits of a range that change a file outside the record, or null when git cannot tell
 function changesIn(ctx, dir, from, to) {
-  const pre = commonDir(ctx.root) && samePath(commonDir(ctx.root), commonDir(dir)) ? git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true }) : null;
-  const paths = pre?.ok ? ['--', ':(top)', `:(top,exclude,literal)${pre.out}.minions`] : [];
+  const paths = outsideRecord(ctx, dir);
   const r = git(dir, ['log', '--full-history', '--format=%H%x00%s', `${from}..${to}`, ...paths], { allowFail: true });
   if (!r.ok) return null;
   return r.out.split('\n').filter(Boolean).map((l) => {

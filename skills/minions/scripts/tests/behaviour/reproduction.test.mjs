@@ -134,3 +134,15 @@ test('a batch whose probe fails for another reason before any work is told it sh
   git(e.dir, 'commit', '-q', '-m', 'the helper goes');
   assert.match(e.ok(['dispatch', card]), new RegExp(`^P1 fails before any work for another reason than its fault, so it shows nothing of card ${card}: it exits 2, not 1`, 'm'));
 }));
+
+test('a defect its worker could not reproduce, whose branch holds only a merge of the target, returns to Ready with no question', withEnv({}, (e) => {
+  setup(e);
+  const card = defect(e, 'the search box jumps');
+  const wt = wtOf(e.ok(['dispatch', card]));
+  commitFile(e.dir, 'elsewhere.txt', 'x\n', 'other work');
+  git(wt, 'merge', '-q', '--no-ff', 'main', '-m', 'catch up with main');
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'stuck', note: 'the steps of the card show no fault', reproduced: false } } }) });
+  assert.doesNotMatch(out, /waits in B1 on a question/);
+  assert.equal(e.json(['show', card]).column, 'ready');
+  assert.doesNotMatch(e.ok(['list', 'questions']), /^Q\d+ .*open/m);
+}));
