@@ -784,11 +784,11 @@ Console, or a session beside the board. Asks the decision model, when the owner 
 
 ```
 minions sift <requirement>
-minions sift <card> | C<n> | <system>:<key>
+minions sift C<n> | <system>:<key>
 ```
 
-- `sift <requirement>`: reads each file of the requirement's places in code against its criteria. For each criterion it says where it may be broken, or in how many of the files read it is held.
-- `sift <card>`: asks again whether the card's quote covers it and whether it falls under a pruning in force.
+- `sift <requirement>`: reads each file of the requirement's places in code against its criteria, whoever proposed it. For each criterion it says where it may be broken, or in how many of the files read it is held. The whole command runs within `sift.timeout`; when that runs out the answer says it read only in part, how many files it read and how many it did not for lack of time.
+- A card that is no requirement is refused: the refusal names the requirements the card brings the code to and the command that reads the first.
 - `sift C<n>`: asks again, for each of the likeliest criteria and rules of the owner the change may meet, whether it says the same, contradicts, narrows or is unrelated.
 - `sift <system>:<key>`: asks under which requirement each line of the source that is not decomposed yet belongs.
 
