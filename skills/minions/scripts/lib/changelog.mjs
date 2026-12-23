@@ -5,7 +5,7 @@ import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
-import { releaseNote, noteLines, noteJson, leafEntries, formLeftOut, shippedCards, entryText, lastVersion } from './shipping.mjs';
+import { releaseNote, noteLines, noteJson, leafEntries, formLeftOut, shippedCards, entryText, lastVersion, isVersion } from './shipping.mjs';
 import { readEvents } from './store.mjs';
 import { endedRuleLines } from './views.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
@@ -24,7 +24,6 @@ export const GROUPS = [
   { key: 'security', title: 'Security' },
 ];
 
-const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const noCardLine = `no card carries a line for ${CHANGELOG}: the release writes each line from a requirement that the version's work added, changed, fixed or retired`;
@@ -188,7 +187,7 @@ export function cmdRelease(ctx) {
   const a = ctx.args;
   const b = ctx.board();
   const version = String(a.pos[0] ?? '').replace(/^v/, '');
-  if (!VERSION.test(version)) throw new UsageError('release needs the version, such as 0.3.0', ctx.cmd('release <version> [--date <yyyy-mm-dd>]'));
+  if (!isVersion(version)) throw new UsageError('release needs the version, such as 0.3.0', ctx.cmd('release <version> [--date <yyyy-mm-dd>]'));
   const date = a.has('date') ? String(a.get('date')) : today();
   if (!DAY.test(date)) throw new UsageError('--date is yyyy-mm-dd', ctx.retry('--date <yyyy-mm-dd>', { drop: ['date'] }));
   const repo = a.get('repo') || null;

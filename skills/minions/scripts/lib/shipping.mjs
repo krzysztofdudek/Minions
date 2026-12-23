@@ -24,15 +24,45 @@ export function lastRelease(b, repo = null, version = null) {
   return last;
 }
 
-const VERSION_TAG = /^v?(\d+)\.(\d+)\.(\d+)$/;
+const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
-function olderVersion(a, c) {
-  const x = VERSION_TAG.exec(a);
-  const y = VERSION_TAG.exec(c);
-  if (!x || !y) return false;
-  for (let i = 1; i < 4; i++) if (+x[i] !== +y[i]) return +x[i] < +y[i];
-  return false;
+export const isVersion = (text) => VERSION.test(text);
+
+const runs = (part) => part.match(/\d+|\D+/g) ?? [];
+const order = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+
+// by semantic versioning, except that digits inside an identifier count as a number too, so rc10 comes after rc9
+function compareIdentifiers(a, c) {
+  const x = runs(a);
+  const y = runs(c);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const n = /^\d/.test(x[i]);
+    const m = /^\d/.test(y[i]);
+    const by = n && m ? order(BigInt(x[i]), BigInt(y[i])) : n !== m ? (n ? -1 : 1) : order(x[i], y[i]);
+    if (by) return by;
+  }
+  return order(x.length, y.length);
 }
+
+function compareVersions(a, c) {
+  const x = VERSION.exec(a);
+  const y = VERSION.exec(c);
+  for (let i = 1; i < 4; i++) {
+    const by = order(BigInt(x[i]), BigInt(y[i]));
+    if (by) return by;
+  }
+  // a pre-release comes before its own release
+  if (!x[4] || !y[4]) return order(!x[4], !y[4]);
+  const p = x[4].split('.');
+  const q = y[4].split('.');
+  for (let i = 0; i < Math.min(p.length, q.length); i++) {
+    const by = compareIdentifiers(p[i], q[i]);
+    if (by) return by;
+  }
+  return order(p.length, q.length);
+}
+
+const olderVersion = (a, c) => compareVersions(a, c) < 0;
 
 // The moment of the record a version tag stands for: the work its commit holds is before it, the first landing it does not hold is after it, and
 // between the two the time of the tag decides.
@@ -49,14 +79,20 @@ function tagMoment(b, events, dir, repo, tag) {
   return Math.max(inTag, Math.min(inTime, outside - 1));
 }
 
-// The last version of a release: the newer of the last release in the record and the highest version tag of the repository below the one being written
+// The last version of a release: the newest version below the one being written, among the releases in the record and the version tags of the repository
 export function lastVersion(b, events, { repo = null, version = null, dir = null } = {}) {
-  const recorded = lastRelease(b, repo, version);
+  const below = (v) => !version || olderVersion(v, version);
+  let recorded = null;
+  for (const r of b.releases.values()) {
+    if ((r.repo ?? null) !== (repo ?? null) || !below(r.version)) continue;
+    if (!recorded || !olderVersion(r.version, recorded.version)) recorded = r;
+  }
   const listed = dir ? git(dir, ['for-each-ref', '--format=%(refname:short) %(creatordate:unix)', 'refs/tags'], { allowFail: true }) : null;
   let tag = null;
   for (const line of listed?.ok ? listed.out.split('\n') : []) {
     const [name, seconds] = line.split(' ');
-    if (!VERSION_TAG.test(name) || (version && !olderVersion(name, version))) continue;
+    // a tag of a pre-release does not count
+    if (!isVersion(name) || name.includes('-') || !below(name)) continue;
     if (!tag || olderVersion(tag.name, name)) tag = { name, until: (Number(seconds) + 1) * 1000 };
   }
   if (!tag || (recorded && !olderVersion(recorded.version, tag.name))) return recorded ? { version: recorded.version, n: recorded.n } : null;

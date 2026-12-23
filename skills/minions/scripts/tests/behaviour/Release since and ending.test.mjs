@@ -87,3 +87,36 @@ test('Showing a requirement marked as being about the form of the code says that
   e.ok(['form', String(leaf), '--off', ...words]);
   assert.doesNotMatch(e.ok(['show', String(leaf)]), said);
 }));
+
+test('a release starts from the newest version below the one written, a pre-release coming before its own release', withEnv({}, (e) => {
+  board(e);
+  const tags = { none: null, plain: 'v0.4.0', 'pre-release': 'v0.5.0-rc.1', newer: 'v0.5.0' };
+  const starts = [
+    // recorded          no tag       v0.4.0   v0.5.0-rc.1  v0.5.0
+    ['none', [], [null, '0.4.0', null, '0.5.0']],
+    ['pre-release', ['0.4.0-rc.1'], ['0.4.0-rc.1', '0.4.0', '0.4.0-rc.1', '0.5.0']],
+    // the pre-release stays recorded under it
+    ['plain', ['0.4.0'], ['0.4.0', '0.4.0', '0.4.0', '0.5.0']],
+  ];
+  const since = (version) => section(e, version).note.since;
+  const under = (tag, ask) => {
+    if (tag) git(e.dir, 'tag', tag);
+    const said = ask();
+    if (tag) git(e.dir, 'tag', '-d', tag);
+    return said;
+  };
+  for (const [name, recorded, expected] of starts) {
+    for (const version of recorded) e.ok(['release', version, '--date', '2026-12-18', '--write', ...words]);
+    for (const written of ['0.6.0', '0.6.0-rc.1']) {
+      const said = Object.values(tags).map((tag) => under(tag, () => since(written)));
+      assert.deepEqual(said, expected, `writing ${written}, ${name} recorded`);
+    }
+  }
+
+  assert.equal(under('v0.5.0', () => since('0.5.0-rc.1')), '0.4.0', 'the release of the version written is newer than it');
+  for (const version of ['0.4.0-rc.10', '0.4.0-rc.9', '0.4.0-alpha.1']) e.ok(['release', version, '--date', '2026-12-18', '--write', ...words]);
+  assert.equal(since('0.4.0'), '0.4.0-rc.10', 'the version written does not count, so the newest below it does');
+  assert.equal(since('0.4.0-rc.11'), '0.4.0-rc.10');
+  assert.equal(since('0.4.0-rc.10'), '0.4.0-rc.9');
+  assert.equal(since('0.4.0-rc.1'), '0.4.0-alpha.1');
+}));
