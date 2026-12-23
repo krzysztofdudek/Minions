@@ -176,7 +176,6 @@ export class Board {
     this.laters = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
-    this.phrases = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
@@ -5037,11 +5036,6 @@ const HANDLERS = {
     closeEntry(x, e, e.outcome ?? null);
     const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
     if (q && x.kind === 'drift') q.review ??= x.review;
-  },
-  // a sentence of the tool, written once in the language of the owner's words
-  phrase(b, e) {
-    if (typeof e.key !== 'string' || !e.key || typeof e.text !== 'string' || !e.text.trim()) return;
-    b.phrases.set(e.key, { key: e.key, text: e.text, by: e.by, n: e.n, at: e.at });
   },
   'owed.line'(b, e) {
     if (e.by !== 'owner' || !e.system || !e.moment) return;
