@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { withEnv } from '../board.mjs';
+import { withEnv, makeRepo } from '../board.mjs';
 import { FIXED } from '../../lib/config.mjs';
 import fs from 'node:fs';
 
@@ -98,6 +98,17 @@ const WAYS = {
     refused(e, ['answer', 'Q1', 'yes', '--pick', '1']);
     return { waits: [no] };
   },
+  'moving a tree from another board': (e) => {
+    const old = path.join(e.base, 'old');
+    makeRepo(old);
+    e.board('the old shop', [], { cwd: old });
+    e.leaf('parcels are tracked', SUM, [], { cwd: old });
+    const dir = path.join(e.base, 'tree');
+    e.ok(['requirements', 'export', dir], { cwd: old });
+    assert.match(refused(e, ['requirements', 'import', dir]), /needs his exact words/);
+    assert.doesNotMatch(e.ok(['requirements']), /parcels are tracked/);
+    return {};
+  },
   'importing files with a changed text and a new requirement': (e) => {
     const { req } = built(e);
     const dir = path.join(e.base, 'files');
@@ -117,6 +128,49 @@ for (const [way, tried] of Object.entries(WAYS)) {
     if (reads) assert.deepEqual(textOf(e, reads[0]), reads[1]);
   }));
 }
+
+// a change filed with his words whose account is still open, and a new requirement that joined it with them: his yes on the whole is held
+const held = (e) => {
+  const top = e.leaf('refunds', '[see] `refund.currency` sets the currency');
+  const req = e.leaf('invoices', SUM);
+  const card = Number(e.ok(['add', '--under', `${req}.1`, ...words]).match(/^(\d+) /m)[1]);
+  e.ok(['edit', String(req), '--add-c', '[see] `refund.currency` is on the invoice', '--with', String(card), ...words]);
+  const added = Number(e.ok(['add', 'receipts', '--kind', 'requirement', '--plain', 'Receipts come.', '--c', '[see] receipts come', '--in', 'C1', ...words]).match(/^(\d+) /m)[1]);
+  assert.equal(isAgreed(e, added), false);
+  return { top, req, card, added };
+};
+const answer = (e, no) => e.ok(['change', 'account', 'C1', String(no), '--as', 'untouched', '--why', 'it stays as it is']);
+
+const EDITS = {
+  'its criteria': ({ added }) => ['edit', String(added), '--replace-c', '[see] everything is free'],
+  'its title': ({ added }) => ['edit', String(added), '--title', 'everything is free'],
+  'its line for him': ({ added }) => ['edit', String(added), '--plain', 'Everything is free.'],
+  'its document': ({ added }, e) => {
+    fs.writeFileSync(path.join(e.dir, 'free.md'), 'Everything is free.\n');
+    return ['edit', String(added), '--doc', 'free.md'];
+  },
+  'its parent': ({ added, top }) => ['edit', String(added), '--from', String(top)],
+};
+
+for (const [what, edit] of Object.entries(EDITS)) {
+  test(`his held yes is let go by an edit of what it covers, without his words: ${what}`, withEnv({}, (e) => {
+    e.board('a shop that sells');
+    const at = held(e);
+    assert.match(e.ok(edit(at, e)), /C1: .* that yes is let go and it waits for a new one/);
+    e.run(['change', 'account', 'C1', String(at.top), '--as', 'untouched', '--why', 'it stays as it is']);
+    assert.equal(isAgreed(e, at.added), false);
+    assert.equal(e.json(['show', 'C1']).state, 'proposed');
+    assert.match(e.ok(['next']), /C1 waits: .*it is the owner's/);
+  }));
+}
+
+test('an answer to the account of a change changes no text, and his held yes then agrees it', withEnv({}, (e) => {
+  e.board('a shop that sells');
+  const { top, added } = held(e);
+  assert.match(answer(e, top), /C1 agreed by the owner's words it was filed with/);
+  assert.equal(isAgreed(e, added), true);
+  assert.equal(e.json(['show', 'C1']).state, 'on its way');
+}));
 
 test('no setting lets an agent agree a requirement, and there is none that sets a branch to decide', withEnv({}, (e) => {
   e.board('a shop that sells');

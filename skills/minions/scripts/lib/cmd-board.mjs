@@ -820,7 +820,7 @@ function heldAtFiling(b, ev, { probed }) {
 // a finding or a matter a rule of the owner's own words selects goes into work by itself, with the release and engine tags of the work it was found in,
 // which a finding that waits never carries
 function letFindingIn(ctx, ev, inp) {
-  if (['idea', 'requirement'].includes(ev.kind) || ev.beyond || ev.argues) return;
+  if (ev.kind === 'idea' || ev.beyond || ev.argues) return;
   const b = ctx.board();
   const have = b.seriesTags();
   const work = (inp.workTags ?? []).filter((t) => have.includes(t) && !b.tagInClosedBranch(t));
@@ -1627,7 +1627,7 @@ function editCard(ctx, card) {
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
   const { title } = card;
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(proposes ? { proposes } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, title, card.id) : null;
   if (probeLine) ctx.out(probeLine);

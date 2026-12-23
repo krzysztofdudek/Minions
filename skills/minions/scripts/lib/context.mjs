@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
 import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
-import { fold, MOVES_LEAVES } from './state.mjs';
+import { fold, changeAgreed, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
@@ -236,11 +236,25 @@ export class Ctx {
   append(items, who, { check } = {}) {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
+    const held = this.heldChanges();
     const evs = this.write((events) => (check?.(events), list), who);
     if (evs.length) this.wrote = true;
     else this.invalidate();
     this.sendBack(read, evs);
+    if (evs.length && held.length) this.tellLetGo(held);
     return evs;
+  }
+
+  heldChanges() {
+    const b = this._board;
+    return b ? [...b.travelling].filter((id) => b.changes.get(id)?.held) : [];
+  }
+
+  tellLetGo(held) {
+    const b = this.board();
+    for (const ch of held.map((id) => b.changes.get(id))) {
+      if (ch && !ch.held && !ch.dropped && !changeAgreed(b, ch)) this.out(`C${ch.no}: what the owner's yes was held for reads otherwise now, so that yes is let go and it waits for a new one`);
+    }
   }
 
   // The owner's words allow whatever he says. Any other act is judged by what it does to the board, under the record's lock and before it is written: the board the
