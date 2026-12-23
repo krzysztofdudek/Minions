@@ -67,13 +67,6 @@ export function lookSay(name) {
   ];
 }
 
-export function traceSay(name) {
-  return [
-    one(`${name}: start`, 'the board starts its list of promises from its goal, and new work enters only under a promise you agreed'),
-    one(`${name}: out`, 'the board goes on as it does now, and does not ask again'),
-  ];
-}
-
 export function laterSay(name) {
   return one(`${name}: now`, 'it comes back now');
 }

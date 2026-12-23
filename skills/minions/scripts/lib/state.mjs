@@ -2991,7 +2991,7 @@ function acceptAtAdd(b, card, e) {
   if (card.finding || (e.matter && e.by !== 'owner')) return findingLetIn(b, card, e);
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
-  // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
+  // filed with no agreed requirement behind it on a board that changes a product: it waits in Ideas, whatever words or rules it came with
   if (e.unbacked) return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
   if (card.for === 'owner') return null;

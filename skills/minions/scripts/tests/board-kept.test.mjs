@@ -10,8 +10,8 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>" --words "<the owner's exact words>"\)/);
   assert.match(out, /^the record is local: .* it stays local, because it sits in /m);
-  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:') && !l.startsWith('this board traces its work from now')).length, 7);
-  assert.match(out, /^product repo: the repository this board lies in, /m);
+  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:') && !l.startsWith('this board changes the product')).length, 6);
+  assert.match(out, /^this board changes the product repo, the repository it lies in, /m);
   assert.match(out, /^no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own \(minions watch thread here\)$/m);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const bulk = path.join(e.base, 'cards.json');

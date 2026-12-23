@@ -206,7 +206,7 @@ Anyone. Prints the usage of every command, or of one with what that command is f
 
 #### `add`
 
-Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that does not trace its work. On a board that names no product every card with words of its own is a matter and stays one after a product is named; a requirement and a card with `--repo` are refused there with `minions set product <name>`. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
+Console, or a session beside the board. Files a card, or a list of cards. A card that changes the product names the criteria of a requirement it brings the code to and holds no text: it reads as they do. A requirement and a matter have a title, a plain line for the owner and, usually, criteria; so does every card on a board that changes no product. On a board that names no product every card with words of its own is a matter and stays one after a product is named; a requirement and a card with `--repo` are refused there with `minions set product <name>`. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
 minions add --under <requirement>.<n>… [--about "<item>"]… [--kind defect --test "<failing test>"|--probe "<command>"|--seen "<what was seen>"] [the flags below but the text]
@@ -217,7 +217,7 @@ minions add -
 
 - `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks filed with his words need none.
 - `--why "…"`: the reason, for agents.
-- `--under <requirement>.<n>`: a criterion of a requirement the card brings the code to; several as a list (`12.1,12.3`) or one flag for each. `--under 12` names the requirement alone, for a card that travels with a change that brings the criterion (`edit 12 --add-c "…" --with <card>`). With it the card takes no title, `--why`, `--plain`, `--c` or `--doc`, and on a board that traces its work no card that changes the product is filed without it. When no requirement says it yet, propose the requirement first.
+- `--under <requirement>.<n>`: a criterion of a requirement the card brings the code to; several as a list (`12.1,12.3`) or one flag for each. `--under 12` names the requirement alone, for a card that travels with a change that brings the criterion (`edit 12 --add-c "…" --with <card>`). With it the card takes no title, `--why`, `--plain`, `--c` or `--doc`, and on a board that changes a product no card that changes the product is filed without it. When no requirement says it yet, propose the requirement first.
 - `--about "<item>"`: with `--under` a criterion that one check measures over a whole scope (`probe --every`), an item of that scope the card brings the code to, by the name the check gives it; once for each. The card is done once those items pass, however the rest of the scope stands. Without it the card is about every item. `edit <card> --about` sets other items, and `--about none` takes them off.
 - `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. A defect whose criteria are all `[see]` or `[owner]` ones takes `--seen "<what was seen>"` alone instead; such a criterion reads met again only by a look or his tick given after the repair landed, on the card of the defect. A test the last run does not list is taken, and the answer says that no run has shown it yet and names the likeliest results of that run: check the name. While such a defect is in work the criterion reads not met, also when its results pass, until what shows the defect passes on the target or the card is finished or put away. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards, each card standing under it; when it comes into force: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
@@ -258,7 +258,7 @@ Console, or a session beside the board. Changes a card. It takes the flags of `a
 
 `minions edit <card> [the add flags] [--priority <n>|none] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
 
-On a board that traces its work, a card that changes the product takes no `--title`, `--why`, `--plain`, criteria or `--doc`: name other criteria with `--under`, or change the requirement.
+On a board that changes a product, a card that changes the product takes no `--title`, `--why`, `--plain`, criteria or `--doc`: name other criteria with `--under`, or change the requirement.
 
 - `--c`: sets the criteria of a card that has none. On a card that has some it is refused and names the two flags below.
 - `--add-c "<criterion>"`: adds one criterion to the list.
@@ -292,7 +292,7 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 
 **A matter waits for him.** `accept` without his words of his own task or of a card with `--result show` or `record` is refused, unless a rule of his words selects it.
 
-**No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, his words included, records nothing, and prints what the decision model (`sift`, below) offers; once a requirement or change is filed with it, his one yes takes both in. With the decision model on, a card with a requirement behind it is read against that requirement first: one read as promising beyond or against it at `sift.beyond` or more is refused with each such part named and the two ways to mend it, and one the model gives no answer on waits with why; only that reading is recorded. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
+**No work without an agreed requirement behind it.** On a board that changes a product, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, his words included, records nothing, and prints what the decision model (`sift`, below) offers; once a requirement or change is filed with it, his one yes takes both in. With the decision model on, a card with a requirement behind it is read against that requirement first: one read as promising beyond or against it at `sift.beyond` or more is refused with each such part named and the two ways to mend it, and one the model gives no answer on waits with why; only that reading is recorded. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
 <a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). One rule says it for every command, by what the thing is:
 
@@ -468,20 +468,6 @@ His words. Changes the board's goal, the sentence every brief and the session st
 `minions goal "<goal>" --words "…"`
 
 - `"<goal>"`: the new goal.
-
-#### `trace`
-
-His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board with a product traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` says the work cannot be traced. Nothing is held until he answers.
-
-```
-minions trace
-minions trace start --words "…"
-minions trace out --words "…"
-```
-
-- `trace`: the state (`on`, `none` on a board that names no product, `waits` or `out`), and whether the question is asked.
-- `trace start`: refused on a board that names no product. On a board written before `init` began tracing its work, files a top requirement from the goal, agreed by his words; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
-- `trace out`: takes the board out for good; it goes on as before and does not ask again, also when a tree grows on it later.
 
 #### `repo`
 
@@ -821,7 +807,7 @@ Console. Opens a batch of ready cards and prints the prompt that raises its work
 
 `minions dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--carrier <thread id or label>] [--force]`
 
-- `<cards>`: the cards of the batch. All must be ready, shaped (with at least one criterion or probe), not blocked and of one repository. Blocked means waiting: on an `--after` card not done, on an open question that holds it (`--blocks`), on a requirement it came from that changed or is stale, on a pruning that covers it, on the release (a probe reads `CHANGELOG.md`), on an agreed requirement behind it on a board that traces its work (`no agreed requirement behind it`, whoever accepted it), or, with the decision model on, on that model's reading of it as promising beyond or against its requirement. A card in Ready that has no reading for its texts as they stand is read at dispatch, one call; the engine's hand-out reads it the same way and passes over a card it holds. A card outside the engine's tags is dispatched all the same, and the answer says so.
+- `<cards>`: the cards of the batch. All must be ready, shaped (with at least one criterion or probe), not blocked and of one repository. Blocked means waiting: on an `--after` card not done, on an open question that holds it (`--blocks`), on a requirement it came from that changed or is stale, on a pruning that covers it, on the release (a probe reads `CHANGELOG.md`), on an agreed requirement behind it on a board that changes a product (`no agreed requirement behind it`, whoever accepted it), or, with the decision model on, on that model's reading of it as promising beyond or against its requirement. A card in Ready that has no reading for its texts as they stand is read at dispatch, one call; the engine's hand-out reads it the same way and passes over a card it holds. A card outside the engine's tags is dispatched all the same, and the answer says so.
 - `--worker <name>`: the worker's name. Default `w<no>`.
 - `--model "<text>"`: the model to record for the worker. Without it the output says which table line gives it, or that the choice is yours.
 - `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD. The prompt raises a separate agent, as without it: the console carries no card itself.
@@ -1194,7 +1180,7 @@ Console, with no words. Turns the engine on or off; the hub drives a board whose
 
 `minions engine on`   or   `minions engine off --why "<one line>"`
 
-- `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start records the moment the rule holds from (The first start, in [Keeping the requirements](<Keeping the requirements.md>)).
+- `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that changes a product, the first start records the moment the rule holds from (The first start, in [Keeping the requirements](<Keeping the requirements.md>)).
 - `off`: turns it off. It takes one line of why, `--why`; with his words, `--words` serve as the line. Without either, or with a `--why` of more than one line, it is refused and the engine stays as it was. `next` and the session start then say since when, who and why. On an engine already off it says so and changes neither.
 
 #### `hub`
@@ -1342,7 +1328,7 @@ His words. Makes a board in the current folder, which may be a repository, a fol
 
 `minions init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
 
-- `"<goal>"`: the board's goal. At the top of a repository `init` names that repository as the board's product, and his words here also start the board's tracing its work to what the product promises (`trace`): no question is asked, and cards with no agreed requirement behind them wait in Ideas. Anywhere else the board names no product and holds matters until you name one (`repo add`, then `set product`).
+- `"<goal>"`: the board's goal. At the top of a repository `init` names that repository as the board's product. Such a board works only from its requirement tree: cards with no agreed requirement behind them wait in Ideas, and no command lifts this. `init` and `next` say in one line whether the board changes a product, and while none of its requirements is agreed, the command that files the first. Anywhere else the board names no product and holds matters until you name one (`repo add`, then `set product`).
 - `--shared`: a shared record that clones carry with `sync`. It is the default in a folder below the top of a git repository that has a remote, and `init` says so. At the top of a repository the default is local: a board there works on that repository, a board never becomes shared inside a code repository, and `init` says that a shared board lies in the Workspace topic of its product; `--shared` there is refused when the repository has a remote, and nothing is written.
 - `--local`: a local record, kept out of git on this machine alone. It is the default in a folder of a repository with no remote, or of none. A local board can be shared later with `share`.
 - `--target <branch>`: the branch work lands on. Default the branch checked out in the repository, else `main`.

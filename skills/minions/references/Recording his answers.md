@@ -38,6 +38,6 @@ Some things wait for you before he can be told; `minions next` and, under `to be
 
 ## Not yet
 
-A matter you tell him you will come back to is filed the moment you say so, as a proposed requirement (`minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, without his words; on a board that does not trace its work, as an idea: `--kind idea`) when it is a thought, or as a question (`minions ask`) when it needs his answer. A promise to come back that is not on the board is lost with your summary.
+A matter you tell him you will come back to is filed the moment you say so, as a proposed requirement (`minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<his sentence>"`, without his words; on a board that changes no product, as an idea: `--kind idea`) when it is a thought, or as a question (`minions ask`) when it needs his answer. A promise to come back that is not on the board is lost with your summary.
 
 A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything else that waits on him, run `minions later <item> --words "<his words>"`, with `--until` when he names when (`later` in [The commands](<The commands.md>)).

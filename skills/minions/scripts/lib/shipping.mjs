@@ -1,6 +1,6 @@
 import { changeCards, changeParts, changedSinceAgreed, changeWaits, isProposal, namesCriterion, newCriteria, partOn } from './state.mjs';
 import { sameWords } from './rebase.mjs';
-import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
+import { changesProduct, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
 import { cutAt, cutMoments } from './cuts.mjs';
@@ -261,7 +261,7 @@ export function partlyLine(b, x) {
 // landed work with nothing behind it: a card that landed after the rule took hold, not released yet, with no agreed requirement that can back it;
 // a card under a change partly landed is named with that change, not here
 export function landedUnbackedWork(b, inScope = () => true) {
-  if (!b.doorStart || !doorOn(b)) return [];
+  if (!b.doorStart || !changesProduct(b)) return [];
   const partly = new Set(partlyLanded(b, inScope).flatMap((x) => x.live.map((c) => c.id)));
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && !partly.has(c.id) && unbacked(b, c, { light: true })).sort(compareNos);
 }

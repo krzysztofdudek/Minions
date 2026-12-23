@@ -104,7 +104,7 @@ One table holds his acts, and these always need his words:
 - moving another board's requirements and cards onto this one, and the table of what is owed outside (6.8);
 - agreeing what goes out from a matter, for exactly its text, and taking back an item he agreed (6.8);
 - his tick, sending back what he did not tick, and removing or changing an `[owner]` criterion of an accepted card;
-- his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them), and the board's first question on tracing its work (`trace`).
+- his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them).
 
 Every other act that once took his words is the console's: the session that leads the board does it without them, and the record says `by: lead`.
 That covers turning the engine on, accepting any other card, dropping an accepted card that names criteria, reopening one his words did not put away or drop (who may do which of these is in 7, `mark`), starting a new tag and every change to a tag, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
@@ -181,7 +181,7 @@ The third reading like this for the same card files the question all the same, m
 With no decision model, or with one that answers none of these four kinds of question, `ask` does what it does without this reading. Moving the `differ` cut to 0.4 or 0.6 moved the questions waiting on him in the trial by at most one; moving the `undo` cut did more, so both stay at 0.5.
 
 A card is a cut of the requirement it hangs under: it promises a person using the product nothing that requirement does not, and nothing against it (the owner, 2026-12-15).
-On a board that traces its work (6.2.1), the door reads every task, idea or defect with an agreed requirement behind it, except the owner's own task, a card whose result is shown or recorded, and a fix for a check red on the target.
+On a board that changes a product (6.2.1), the door reads every task, idea or defect with an agreed requirement behind it, except the owner's own task, a card whose result is shown or recorded, and a fix for a check red on the target.
 The state holds what a card may promise, how the work is built adding nothing (a file, a test, a method, a command or a check named on the card), each requirement behind it with its title, line for the owner and criteria (as the change it travels with leaves them, when it travels with one), and the card's title.
 One call asks one question for each part of the card, its line for the owner (`plain`) and each criterion (`c<n>`): `inside` (everything it promises is said by the criteria, or it only says how the work is built or checked), `beyond` (it promises behaviour a person meets that no criterion says), `against` (a criterion contradicts it).
 A part is read beyond its requirement when `beyond` and `against` together reach `sift.beyond` (0.7 by default), or the picked answer does when the model gives no probabilities for the others.

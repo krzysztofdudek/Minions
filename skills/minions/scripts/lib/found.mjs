@@ -1,9 +1,9 @@
-import { exempt, holdsMatters, namesRequirements } from './door.mjs';
+import { exempt, holdsMatters, changesProduct } from './door.mjs';
 import { given, leavesNamed, notAgreed, brokenAt, shownBy } from './bring.mjs';
 import { SHOWS_HOW } from './breaks.mjs';
 import { hasWords, quote } from './util.mjs';
 
-// What a worker finds outside its cards takes one of two forms on a board that traces its work: a defect that names the criterion the code breaks and what shows it, or a proposed requirement. A board with no tree has no requirement to name, so an entry there keeps its own words.
+// What a worker finds outside its cards takes one of two forms on a board that changes a product: a defect that names the criterion the code breaks and what shows it, or a proposed requirement. A board with no tree has no requirement to name, so an entry there keeps its own words.
 
 const FORMS = `an entry either names what the code breaks ("under": "<requirement>.<n>", with ${SHOWS_HOW}) or proposes what no requirement says ("title", "plain" and "criteria", with "requirement": <the one it concerns>)`;
 
@@ -38,7 +38,7 @@ function fileItsOwn(ctx, f) {
 export function foundForm(ctx, f, at, { refuse, repo }) {
   const b = ctx.board();
   if (holdsMatters(b) && (shows(f) || f.kind === 'requirement')) refuse(`${at} is about a requirement, a promise of a product, and this board names no product: say it in words of its own ("title", "plain" and "criteria"), and it is filed as a matter`);
-  if (!namesRequirements(b) || f.adds_to != null) return null;
+  if (!changesProduct(b) || f.adds_to != null) return null;
   if (exempt(f)) refuse(`${at} gives ${held(f, MATTER).join(', ')}: work that does not change the product is no found entry: file it on its own, with ${fileItsOwn(ctx, f)}`);
   return shows(f) ? defect(ctx, f, at, { refuse, repo }) : proposed(f, at, refuse);
 }

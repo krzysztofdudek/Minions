@@ -46,7 +46,7 @@ import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { SCRIPT } from './context.mjs';
 import { siftFindings } from './sift.mjs';
-import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed, criteriaNamed } from './door.mjs';
+import { holdsMatters, changesProduct, unbackedText, mendLines, isMatter, matterNames, requirementsNamed, criteriaNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
@@ -674,7 +674,7 @@ function foundEntries(ctx, found, batch, wt) {
   };
   if (found == null) return [];
   if (!Array.isArray(found)) refuse('found is a list of entries');
-  const forms = namesRequirements(ctx.board());
+  const forms = changesProduct(ctx.board());
   return found.map((raw, i) => {
     const at = `found entry ${i + 1}`;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) refuse(`${at} is not an object`);

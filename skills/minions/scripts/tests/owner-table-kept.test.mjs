@@ -42,7 +42,6 @@ const OWNER = [
   [['answer', 'Q1', 'red'], 'answer'],
   [['later', 'Q1'], 'answer'],
   [['decide', 'never push on a Friday', '--scope', 'all', '--boundary'], 'rule'],
-  [['trace', 'out'], 'trace'],
   [['owed', 'jira', 'enter:doing', 'Move {key}'], 'owed'],
   [['close'], 'close'],
 ];

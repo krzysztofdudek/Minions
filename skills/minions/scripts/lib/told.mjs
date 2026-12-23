@@ -171,16 +171,6 @@ export function mergeTold(b, cards, url, say) {
   ], say, cards[0]?.plain ?? null);
 }
 
-// the first item of a board with no requirement tree: whether its work is traced to what the product promises
-export function traceTold(b, say) {
-  return told([], [
-    'The work on this board cannot be traced to what the product promises: the board has no list of promises yet',
-    line('If you start one, it begins from the goal you gave the board: {1}', b.goal ?? ''),
-    'Agents then write under it what the product already does, and new work enters only under a promise you agreed',
-    'If this board builds no product, you can take it out instead, and it goes on as it does now',
-  ], say, b.goal ?? null);
-}
-
 export function lookTold(b, c, links, say, kept) {
   return told([c], [line('A finished result waits for you to look at it: {1}', c.plain), kept ? 'It is kept apart until you have looked' : null, links.length ? `To look at it: ${links.join(' ')}` : null], say, c.plain);
 }
