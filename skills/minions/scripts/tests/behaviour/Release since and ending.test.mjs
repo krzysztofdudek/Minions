@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, git, commitFile, wtOf } from '../board.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git, commitFile, wtOf, probeScript } from '../board.mjs';
 
 const words = ['--words', 'tak'];
 const LOG = `# Changelog
@@ -43,6 +45,23 @@ test('The last version of a release is the newest of the releases in the record 
   assert.equal(next.upgrade.from, '0.2.0');
   assert.doesNotMatch(next.section, /CSV/);
   assert.deepEqual(section(e, '0.2.0').leaves.map((x) => x.no), [early, late], 'the version being written is no last version of its own');
+}));
+
+test('What a release names as come into force since the last version holds no leaf that was delivered at that version and has only been repaired since.', withEnv({}, (e) => {
+  board(e, e.passing());
+  const leaf = e.leaf('The list exports as CSV', '[run] the file has a header');
+  const card = e.ok(['add', '--under', `${leaf}.1`, ...words]).match(/^(\d+) /m)[1];
+  const defect = e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--again', '--probe', probeScript(e, 'broken.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('mend.txt') ? 0 : 1);\n"), ...words]).match(/^(\d+) /m)[1];
+  land(e, card, 'B1', 'export.txt');
+  e.ok(['release', '0.2.0', '--date', '2026-12-18', '--write', ...words]);
+  fs.writeFileSync(path.join(e.dir, 'scratch.txt'), '');
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-m', 'release 0.2.0');
+  land(e, defect, 'B2', 'mend.txt');
+  assert.equal(e.thing(defect).column, 'done');
+
+  const next = section(e, '0.3.0');
+  assert.deepEqual(next.leaves.filter((x) => x.group !== 'fixed'), []);
 }));
 
 test('Making a release prints each rule that ends with its tag, before the owner\'s yes and again when the section is written.', withEnv({}, (e) => {
