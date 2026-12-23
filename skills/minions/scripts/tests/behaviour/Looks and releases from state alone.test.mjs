@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, git, commitFile, wtOf, codeOf } from '../board.mjs';
-import { owner, board, leaf, card, land, met, see, prove, release } from '../Criteria kit.mjs';
+import { owner, board, leaf, card, commit, land, met, see, prove, release } from '../Criteria kit.mjs';
+import { asking } from '../Random orders kit.mjs';
 
 // a batch sent back for one finding that a text alone describes, and a review of that finding which calls it wrong
 for (const [about, whose] of [[true, 'the card'], [false, 'no card']]) {
@@ -99,4 +100,73 @@ test('a requirement whose last open card moves elsewhere is in the product from 
   assert.deepEqual(release(e, '0.1.0'), [`added ${exports}`]);
   land(e, card(e, `${exports}.1`), 'more.txt');
   assert.deepEqual(release(e, '0.2.0'), []);
+}));
+
+// what the next version would list, with no version written
+const lists = (e, version) => e.json(['release', version]).leaves.map((x) => `${x.group} ${x.no}`);
+
+// a version known only from its tag, half a minute after the last entry and before the next one
+function tagged(e, version) {
+  const at = new Date(Date.parse(asking(e).at) + 30000).toISOString();
+  process.env.GIT_COMMITTER_DATE = at;
+  try {
+    git(e.dir, 'tag', '-a', `v${version}`, '-m', version);
+  } finally {
+    delete process.env.GIT_COMMITTER_DATE;
+  }
+  e.clock.shift(60000);
+}
+
+const works = { written: (e, version) => release(e, version), tagged: (e, version) => { const out = lists(e, version); tagged(e, version); return out; } };
+
+for (const [how, version] of Object.entries(works)) {
+  test(`a requirement cut out until a card is done is new in one version once that card is done, also when it is proven at a commit after its landing, and removed in one once it is taken back (versions ${how})`, withEnv({}, (e) => {
+    board(e);
+    const exports = leaf(e, 'the list exports', '[see] a file comes out');
+    const opens = leaf(e, 'the list opens', '[run:slow] it opens');
+    e.ok(['probe', String(opens), '--test', 'open', '--criterion', '1']);
+    const [first, second] = [card(e, `${exports}.1`), card(e, `${opens}.1`)];
+    land(e, first, 'export.txt');
+    owner(e, 'prune', String(exports), 'the export waits for the opening', '--branch', '--why', 'later', '--until', String(second));
+    land(e, second, 'open.txt');
+    commit(e, 'other.txt');
+    prove(e);
+    land(e, card(e, `${exports}.1`), 'export-2.txt');
+    assert.deepEqual(version(e, '0.1.0'), [`added ${exports}`, `added ${opens}`]);
+    land(e, card(e, `${exports}.1`), 'export-3.txt');
+    assert.deepEqual(version(e, '0.2.0'), []);
+    owner(e, 'return', String(second));
+    assert.deepEqual(version(e, '0.3.0'), [`removed ${exports}`]);
+    assert.deepEqual(version(e, '0.4.0'), []);
+  }));
+
+  test(`a requirement cut out by a change that comes into force is removed in the next version and in none after it (versions ${how})`, withEnv({}, (e) => {
+    board(e);
+    const [exports, opens] = ['exports', 'opens'].map((x) => leaf(e, `the list ${x}`, `[see] it ${x}`));
+    for (const no of [exports, opens]) land(e, card(e, `${no}.1`), `work-${no}.txt`);
+    assert.deepEqual(version(e, '0.1.0'), [`added ${exports}`, `added ${opens}`]);
+    const says = card(e, `${opens}.1`);
+    owner(e, 'edit', String(opens), '--add-c', '[see] it says so', '--with', String(says));
+    e.ok(['edit', String(says), '--under', `${opens}.2`]);
+    owner(e, 'prune', String(exports), 'no export any more', '--branch', '--why', 'gone', '--in', 'C1');
+    land(e, says, 'says.txt');
+    assert.deepEqual(version(e, '0.2.0'), [`removed ${exports}`, `changed ${opens}`]);
+    land(e, card(e, `${opens}.1`), 'more.txt');
+    assert.deepEqual(version(e, '0.3.0'), []);
+  }));
+}
+
+test('what is cut out until a day was cut out at a version before that day, and is new in the first one after it', withEnv({}, (e) => {
+  board(e);
+  const exports = leaf(e, 'the list exports', '[see] it exports');
+  land(e, card(e, `${exports}.1`), 'export.txt');
+  assert.deepEqual(release(e, '0.1.0'), [`added ${exports}`]);
+  const day = new Date(Date.parse(asking(e).at) + 3 * 86400000).toISOString().slice(0, 10);
+  owner(e, 'prune', String(exports), 'not before that day', '--branch', '--why', 'later', '--until', day);
+  assert.deepEqual(release(e, '0.2.0'), [`removed ${exports}`]);
+  e.clock.shift(5 * 86400000);
+  land(e, card(e, `${exports}.1`), 'export-2.txt');
+  const [line] = release(e, '0.3.0');
+  assert.match(line, new RegExp(` ${exports}$`), 'it is back in the product');
+  assert.deepEqual(release(e, '0.4.0'), []);
 }));
