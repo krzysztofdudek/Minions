@@ -8,11 +8,11 @@ import { brokenAt } from './bring.mjs';
 // a recorded test meets a named one by its whole name, or by the part after the suite or class a report writes before it ("board > pin"), as namedOutcomes reads it
 export const meets = (recorded, name) => recorded === name || recorded.endsWith(` > ${name}`);
 
-// what can back work: a card still agreed, not put away, pruned or stale; a proposal or a dropped card backs nothing
-export function canBack(b, c) {
+// what can back work: a card still agreed, not put away, pruned or stale; a proposal or a dropped card backs nothing. cuts: false leaves the prunings out
+export function canBack(b, c, { cuts = true } = {}) {
   if (!c || c.mark === 'dropped' || c.mark === 'deferred' || !c.accepted) return false;
   if (c.kind !== 'requirement') return !['dropped', 'parked'].includes(b.column(c));
-  return !b.seriesParked(c) && !b.prunedBy(c).length && !b.stale(c);
+  return !b.seriesParked(c) && !(cuts && b.prunedBy(c).length) && !b.stale(c);
 }
 
 // every criterion that names the test, of a requirement or a card of the repository that can back work; check, when given, keeps the tests of that check

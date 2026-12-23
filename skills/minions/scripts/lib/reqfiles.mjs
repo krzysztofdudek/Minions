@@ -278,7 +278,7 @@ export function cmdExport(ctx) {
   }
   for (const [name, c] of names) {
     const file = path.join(dir, name);
-    const text = fileText(b, c, firstWorked(c));
+    const text = fileText(b, c, firstWorked(b, c));
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
       same++;
       continue;
@@ -662,7 +662,7 @@ export function cmdImport(ctx) {
     return;
   }
   const done = [];
-  const textOf = (board, card) => fileText(board, card, firstWorked(card));
+  const textOf = (board, card) => fileText(board, card, firstWorked(board, card));
   const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, textOf(b, p.card)]));
   const ran = new Set();
   // a rename goes first, and a file read after it is read against the board again: the files that name the requirement by its title follow it

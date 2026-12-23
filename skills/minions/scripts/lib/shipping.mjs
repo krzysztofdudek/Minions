@@ -3,6 +3,7 @@ import { sameWords } from './rebase.mjs';
 import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
+import { cutAt, cutMoments } from './cuts.mjs';
 import { partText } from './changes.mjs';
 import { boardNumbers } from './description.mjs';
 import { cut } from './util.mjs';
@@ -70,7 +71,7 @@ function tagMoment(b, dir, repo, tag) {
   const landed = [...b.cards.values()].filter((c) => c.landed?.commit && b.sameRepo(c.repo, repo)).map((c) => c.landed);
   const inTag = Math.max(0, ...landed.filter((x) => held.has(x.commit)).map((x) => x.n));
   const outside = Math.min(Infinity, ...landed.filter((x) => !held.has(x.commit)).map((x) => x.n));
-  const moments = [...[...b.cards.values()].flatMap((c) => [c.landed ?? c.done, ...(c.held ?? []).map((x) => ({ n: x.from, at: x.at }))]), ...[...b.changes.values()].map((ch) => ch.inForce)];
+  const moments = [...cutMoments(b), ...[...b.cards.values()].flatMap((c) => [c.landed ?? c.done, ...(c.held ?? []).map((x) => ({ n: x.from, at: x.at }))]), ...[...b.changes.values()].map((ch) => ch.inForce)];
   const inTime = Math.max(0, ...moments.filter((x) => x && Date.parse(x.at) < tag.until).map((x) => x.n));
   return Math.max(inTag, Math.min(inTime, outside - 1));
 }
@@ -91,13 +92,13 @@ export function lastVersion(b, { repo = null, version = null, dir = null } = {})
     if (!isVersion(name) || name.includes('-') || !below(name)) continue;
     if (!tag || olderVersion(tag.name, name)) tag = { name, until: (Number(seconds) + 1) * 1000 };
   }
-  if (!tag || (recorded && !olderVersion(recorded.version, tag.name))) return recorded ? { version: recorded.version, n: recorded.n } : null;
-  return { version: tag.name.replace(/^v/, ''), n: tagMoment(b, dir, repo, tag) };
+  if (!tag || (recorded && !olderVersion(recorded.version, tag.name))) return recorded ? { version: recorded.version, n: recorded.n, at: recorded.at } : null;
+  return { version: tag.name.replace(/^v/, ''), n: tagMoment(b, dir, repo, tag), at: new Date(tag.until - 1000).toISOString() };
 }
 
 // the cards a requirement agreed with its cards is built by, when no change that travels with cards brings it; a card of such a change builds that change
-function buildingCards(b, r, inChanges) {
-  if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length || b.holdsOthers(r) || !canBack(b, r)) return [];
+function buildingCards(b, r, inChanges, { cuts = true } = {}) {
+  if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length || b.holdsOthers(r) || !canBack(b, r, { cuts })) return [];
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return [];
   return b.cutOf(r).filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(compareNos);
 }
@@ -127,19 +128,20 @@ const travellingCards = (b) => new Set([...b.changes.values()].filter((ch) => ch
 
 // A requirement's own text is in force once the product does what it says: agreed as it reads, not pruned or stale, not a new requirement still on its way,
 // and either without a criterion, proven at some moment since its text reads so, or each criterion of it named by a landed card or met on the target.
-export function textInForce(b, r, inChanges = travellingCards(b)) {
+// cuts: false asks the same with no regard to the prunings.
+export function textInForce(b, r, inChanges = travellingCards(b), { cuts = true } = {}) {
   if (r.kind !== 'requirement' || !r.accepted || r.mark || changedSinceAgreed(r)) return false;
-  if (b.prunedBy(r).length || b.stale(r)) return false;
+  if ((cuts && b.prunedBy(r).length) || b.stale(r)) return false;
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return false;
   // with no criterion it promises nothing to prove, so his yes is all its text waits for
   if (!r.criteria.length || b.provenOnce(r)) return true;
-  return entryOf(b, r, buildingCards(b, r, inChanges)).n != null;
+  return entryOf(b, r, buildingCards(b, r, inChanges, { cuts })).n != null;
 }
 
-export function inForceTest(b) {
+export function inForceTest(b, how) {
   const inChanges = travellingCards(b);
   const seen = new Map();
-  return (r) => (seen.has(r.id) ? seen.get(r.id) : seen.set(r.id, textInForce(b, r, inChanges)).get(r.id));
+  return (r) => (seen.has(r.id) ? seen.get(r.id) : seen.set(r.id, textInForce(b, r, inChanges, how)).get(r.id));
 }
 
 // every change and how far its cards are: the cards it lives by, those in the product, and the moment it came into force when it has
@@ -318,8 +320,14 @@ export function unprovenLines(b, x) {
 const isLeaf = (b, r) => r.kind === 'requirement' && !b.holdsOthers(r);
 const retired = (b, r) => r.mark === 'dropped' || b.prunedBy(r).length > 0;
 
-// what a requirement held at a moment of the record: the text the product did then, and the text agreed then
+// what a requirement held at a moment of the record: the text the product did then, with no regard to the prunings, and the text agreed then
 const heldAt = (r, n) => r.held?.findLast((x) => x.from <= n) ?? null;
+
+// the same at a version, when what was cut out then was not in the product
+function heldIn(b, r, last) {
+  const x = heldAt(r, last.n);
+  return x?.did != null && cutAt(b, r, { n: last.n, at: last.at ?? b.at }) ? { ...x, did: null } : x;
+}
 
 const editsInForce = (b, r) => b.travellingOn(r).filter((ch) => ch.inForce && partOn(ch, r).what === 'edit');
 
@@ -346,8 +354,13 @@ function buildsFirst(b, r, card) {
 
 // The text of a leaf the product does, null when the leaf is not in it: the agreed one once it is in force, and until then the last one that was. An open
 // defect or a later edit takes nothing out of the product.
-export function productText(b, r, inForce = (x) => textInForce(b, x)) {
-  if (!r?.accepted || !isLeaf(b, r) || retired(b, r)) return null;
+export function productText(b, r, inForce) {
+  return r && !retired(b, r) ? uncutText(b, r, inForce ?? ((x) => textInForce(b, x))) : null;
+}
+
+// the same with no regard to the prunings: what a landing brought stays in the code a pruning cuts out
+export function uncutText(b, r, inForce = (x) => textInForce(b, x, undefined, { cuts: false })) {
+  if (!r.accepted || r.mark === 'dropped' || !isLeaf(b, r)) return null;
   return inForce(r) ? r.agreed?.text ?? '' : r.did ?? null;
 }
 
@@ -377,7 +390,7 @@ function allLeafEntries(b, { version = null, repo = null, last = lastRelease(b, 
   const here = (c) => b.sameRepo(c.repo, repo);
   const inForce = inForceTest(b);
   const served = servedBy(b);
-  const then = (r) => (last ? heldAt(r, since) : null);
+  const then = (r) => (last ? heldIn(b, r, last) : null);
   // what a person who upgrades gets: the present text in force, else the one in force last, else, for work whose text was edited after it landed,
   // the text it was built to
   const gets = (r, cards) => {
@@ -425,8 +438,8 @@ function reposOf(b, r) {
   return [...new Set((built.length ? built : [r]).map((c) => namedRepo(b, c)))];
 }
 
-// What the product does under each of these requirements since this write: the text it does, the text agreed, and the repositories it is in. A write that
-// changed none of it adds nothing. apart: the board has work in another repository than the product's.
+// What the product does under each of these requirements since this write: the text it does, the text agreed, and the repositories it is in. A pruning cuts
+// out what it cuts by itself (cuts.mjs). A write that changed none of it adds nothing. apart: the board has work in another repository than the product's.
 export function hold(r, { n: from, at }, did, repos) {
   const now = { from, at, did, agreed: r.agreed?.text ?? null, repos };
   const was = r.held?.at(-1);
@@ -434,24 +447,22 @@ export function hold(r, { n: from, at }, did, repos) {
 }
 
 export function keepHeld(b, reqs, e, apart) {
-  const inForce = inForceTest(b);
+  const inForce = inForceTest(b, { cuts: false });
   for (const r of reqs) {
-    const did = productText(b, r, inForce);
+    const did = uncutText(b, r, inForce);
     hold(r, e, did, did == null ? [] : apart ? reposOf(b, r) : [null]);
   }
 }
 
-// the version a release is the first of for the requirements the product does in its repository; a version may be written again
-export function keepWorked(b, { version, repo = null }) {
-  for (const r of b.proofs.requirements) {
-    const now = r.held?.at(-1);
-    if (r.worked?.version === version && b.sameRepo(r.worked.repo, repo)) r.worked = null;
-    if (!r.worked && now?.did != null && now.repos.some((x) => b.sameRepo(x, repo))) r.worked = { version, repo };
-  }
+// The version a requirement first worked in: the first release of its repository that held it. One moved from another board keeps the version it had there.
+export function firstWorked(b, r) {
+  if (r.firstVersion || !r.held) return r.firstVersion ?? null;
+  const first = [...b.releases.values()].sort((x, y) => x.n - y.n).find((v) => {
+    const x = heldIn(b, r, v);
+    return x?.did != null && x.repos.some((repo) => b.sameRepo(repo, v.repo));
+  });
+  return first?.version ?? null;
 }
-
-// the version a requirement first worked in; one moved from another board keeps the version it had there
-export const firstWorked = (r) => r.firstVersion ?? r.worked?.version;
 
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {

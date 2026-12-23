@@ -7,7 +7,7 @@ import { allPassed, outcomesByName, outcomesFor, speaksFor, namedVerdict, breaks
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
-import { hold, keepHeld, keepWorked } from './shipping.mjs';
+import { hold, keepHeld } from './shipping.mjs';
 import { changeParts, newCriteria } from './state.mjs';
 
 // the newest results of a check or of a command kept for a criterion they are named on later, whole runs and runs of chosen tests each
@@ -549,6 +549,7 @@ function renamed(b, e) {
   const to = (c) => map[c] ?? c;
   const move = (m) => (m && b.sameRepo(m.repo, e.repo) ? { ...m, commit: to(m.commit), checked: to(m.checked) } : m);
   for (const [was, now] of Object.entries(map)) if (b.targetMoves.has(was)) b.targetMoves.set(now, b.targetMoves.get(was));
+  for (const [was, now] of Object.entries(map)) if (b.commits?.has(was)) b.commits.set(now, b.commits.get(was));
   for (const known of [b.proofs.tips, b.proofs.reverts]) {
     const key = b.repoKey(e.repo);
     if (known.has(key)) known.set(key, to(known.get(key)));
@@ -612,9 +613,9 @@ function relabelled(b, e) {
 }
 
 // the writes of cards after which a criterion they name may read otherwise
-const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict']);
+const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
 // those after which the product may do another thing under a requirement, also when no criterion turned
-const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
+const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'prune.knock']);
 
 function cardsOf(b, e) {
   const ids = [e.card, ...(Array.isArray(e.cards) ? e.cards : []), ...(Array.isArray(e.renames) ? e.renames : []).map((r) => r.card), b.probes.get(e.probe)?.card];
@@ -657,7 +658,7 @@ function reachedBy(b, ch) {
 const kinds = new Map();
 function kindOf(name) {
   if (!kinds.has(name)) {
-    const far = /^(prune|source|quote)/.test(name);
+    const far = /^(source|quote)/.test(name);
     const is = (...names) => names.includes(name);
     kinds.set(name, { far, always: far || is('tag', 'release') || name.startsWith('change'), does: DOES.has(name) || is('tag') || name.startsWith('change'), alone: is('card.add', 'card.edit', 'card.accept', 'card.mark', 'card.done', 'batch.land'), takes: is('card.add', 'card.accept'), brings: is('batch.land', 'card.done') });
   }
@@ -776,5 +777,4 @@ export function settleProofs(b, e) {
   for (const x of reqs) if (!x.accepted) hold(x, e, null, []);
   const agreed = reqs.filter((x) => x.accepted);
   if (agreed.length) b.settled(() => keepHeld(b, agreed, e, apart));
-  if (e.do === 'release') keepWorked(b, e);
 }

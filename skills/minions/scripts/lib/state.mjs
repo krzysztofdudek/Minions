@@ -12,7 +12,8 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
-import { productText } from './shipping.mjs';
+import { uncutText } from './shipping.mjs';
+import { keepCuts } from './cuts.mjs';
 import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
@@ -219,6 +220,7 @@ export class Board {
     this.linked = null;
     this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
     this.travelling = new Set();
+    this.commits = null;
     this.bringing = new Set();
     this.outsideOpen = new Map();
     this.outsideRepo = new Map();
@@ -287,6 +289,7 @@ export class Board {
     if (turned && this.bringing.size) followAll(this, e);
     if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);
     settleProofs(this, e);
+    keepCuts(this, e);
   }
 
   create(kind, e, obj) {
@@ -3014,7 +3017,7 @@ const actText = (c) => agreedText({ title: '', criteria: c.criteria, doc: c.doc 
 // before the text of a requirement changes: the product goes on doing the text that is in it, until the new one comes in
 function keepsDoing(b, req) {
   if (!req.agreed || changedSinceAgreed(req)) return;
-  const did = b.provenOnce(req) ? req.agreed.text : !req.criteria.length || hasLanded(b, req) ? b.settled(() => productText(b, req)) : null;
+  const did = b.provenOnce(req) ? req.agreed.text : !req.criteria.length || hasLanded(b, req) ? b.settled(() => uncutText(b, req)) : null;
   if (did == null) return;
   req.did = did;
   req.didN = b.n;
