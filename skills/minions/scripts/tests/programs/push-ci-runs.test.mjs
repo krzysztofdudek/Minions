@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { withEnv, git } from '../board.mjs';
 import { setup, settle } from '../engine-kit.mjs';
 import { card } from '../engine-tree-kit.mjs';
