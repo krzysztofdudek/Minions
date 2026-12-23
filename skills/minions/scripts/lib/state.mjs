@@ -335,7 +335,7 @@ export class Board {
   // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
   // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
   apply(e) {
-    if (GIVES.test(e.do)) e = fixed(Object.isFrozen(e) ? e : ownCopy(e));
+    if (GIVES.test(e.do)) e = fixed(ownCopy(e));
     else if (Object.isFrozen(e) && !SHARED.has(e.do)) e = ownCopy(e);
     this.events.push(e);
     this.byId.set(e.id, e);
