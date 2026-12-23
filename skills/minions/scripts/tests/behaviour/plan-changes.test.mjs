@@ -2,14 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, yesterday } from './helpers.mjs';
+import { withEnv } from '../board.mjs';
+
+const DAY = 86400000;
 
 const changes = (e) => e.json(['today']);
 const of = (e, no) => changes(e).cards.find((c) => c.no === no);
 
 test('a board started today has its start as the baseline, and every card filed since is new', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'Print the invoice', '--c', '[see] it prints', '--words', 'w']);
+  e.board('g');
+  e.matter('Print the invoice', ['--c', '[see] it prints']);
   const ch = changes(e);
   assert.equal(ch.start, true);
   const today = new Date();
@@ -20,18 +22,18 @@ test('a board started today has its start as the baseline, and every card filed 
 }));
 
 test('the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'Print the invoice', '--c', '[see] it prints', '--tag', 'release:0.1', '--words', 'w']);
-  e.ok(['add', 'Mail the invoice', '--c', '[see] it arrives', '--tag', 'release:0.1', '--words', 'w']);
-  e.ok(['add', 'Store the invoice', '--c', '[see] it is kept', '--words', 'w']);
-  e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
-  e.ok(['add', 'Old idea', '--kind', 'idea', '--plain', 'Nobody needs it.']);
-  e.ok(['add', 'Sign the invoice', '--c', '[see] it is signed', '--words', 'w']);
-  e.ok(['add', 'Worked on', '--c', '[see] ok', '--words', 'w']);
-  yesterday(e);
+  e.board('g');
+  e.matter('Print the invoice', ['--c', '[see] it prints', '--tag', 'release:0.1']);
+  e.matter('Mail the invoice', ['--c', '[see] it arrives', '--tag', 'release:0.1']);
+  e.matter('Store the invoice', ['--c', '[see] it is kept']);
+  e.ok(['add', 'A dark theme', '--kind', 'idea', '--result', 'record', '--plain', 'The page glares at night.']);
+  e.ok(['add', 'Old idea', '--kind', 'idea', '--result', 'record', '--plain', 'Nobody needs it.']);
+  e.matter('Sign the invoice', ['--c', '[see] it is signed']);
+  e.matter('Worked on', ['--c', '[see] ok']);
+  e.clock.shift(DAY);
   assert.deepEqual(changes(e).cards, [], 'what was recorded before the start of today is not marked');
   assert.equal(changes(e).start, false);
-  e.ok(['add', 'Archive the invoice', '--c', '[see] it is archived', '--words', 'archive it']);
+  e.matter('Archive the invoice', ['--c', '[see] it is archived', '--words', 'archive it']);
   e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
   e.ok(['move', '3', '--top']);
   e.ok(['edit', '2', '--tag', 'release:0.2', '--words', 'into 0.2']);
@@ -59,17 +61,17 @@ test('the plan marks each card new, reworded, moved, state changed or dropped si
   assert.equal(of(e, 7), undefined, 'a card that goes into work is not marked');
   assert.deepEqual(ch.counts, { new: 1, reworded: 1, moved: 2, state: 2, dropped: 1 });
   assert.deepEqual(ch.cards.map((c) => c.no), [6, 5, 4, 2, 3, 1, 8], 'the newest change first');
-  yesterday(e);
+  e.clock.shift(DAY);
   assert.deepEqual(changes(e).cards, [], 'a new day clears the marks');
 }));
 
 test('a card brought back or done is marked only for what changes the plan', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'Print', '--c', '[owner] it prints', '--words', 'w']);
-  e.ok(['add', 'An idea', '--kind', 'idea', '--plain', 'Maybe.']);
-  e.ok(['add', 'Away', '--c', '[see] ok', '--words', 'w']);
+  e.board('g');
+  e.matter('Print', ['--c', '[owner] it prints']);
+  e.ok(['add', 'An idea', '--kind', 'idea', '--result', 'record', '--plain', 'Maybe.']);
+  e.matter('Away', ['--c', '[see] ok']);
   e.ok(['defer', '3', '--why', 'later', '--words', 'later']);
-  yesterday(e);
+  e.clock.shift(DAY);
   e.ok(['done', '1', '--note', 'printed']);
   e.ok(['reopen', '3', '--why', 'back', '--words', 'back']);
   assert.equal(of(e, 1), undefined, 'a card done is not marked');
@@ -78,18 +80,18 @@ test('a card brought back or done is marked only for what changes the plan', wit
 }));
 
 test('acts in his name since the start of today that are not the plan are counted apart', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  yesterday(e);
+  e.board('g');
+  e.clock.shift(DAY);
   e.ok(['decide', 'Write in English', '--scope', 'lead', '--words', 'in English']);
   e.ok(['set', 'attempts', '5', '--words', 'five tries']);
-  e.ok(['add', 'Print', '--c', '[see] ok', '--words', 'w']);
+  e.matter('Print', ['--c', '[see] ok']);
   assert.deepEqual(changes(e).others, { rules: 1, settings: 1 });
 }));
 
 test('the document a worker hands in with its report is no change of the plan, and an edit after its work is', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'analyse the flow', '--result', 'record', '--c', '[see] read', '--words', 'w']);
-  yesterday(e);
+  e.board('g');
+  e.matter('analyse the flow', ['--c', '[see] read']);
+  e.clock.shift(DAY);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'the document', doc: '# The flow\nThree steps.' } } }) });
   assert.equal(of(e, 1), undefined, 'the handed-in document does not mark the card');
