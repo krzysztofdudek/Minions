@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, SCRIPT } from './helpers.mjs';
-import { engineLoop } from '../lib/engine.mjs';
-import { engineTool } from '../lib/batches.mjs';
-import { toolCommand } from '../lib/copies.mjs';
-import { Refusal } from '../lib/util.mjs';
+import { withEnv, SCRIPT } from '../board.mjs';
+import { engineLoop } from '../../lib/engine.mjs';
+import { engineTool } from '../../lib/batches.mjs';
+import { toolCommand } from '../../lib/copies.mjs';
+import { Refusal } from '../../lib/util.mjs';
 
 const SCRIPTS = path.dirname(SCRIPT);
 
@@ -38,19 +38,19 @@ async function withEngine(e, fn) {
 }
 
 test('while an engine runs, a write from a copy of minions whose code differs is refused with the engine\'s tool, also at the same version; a copy of the same code and every read pass', withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  e.board('the goal');
+  const one = e.matter('one', ['--c', 'works', '--words', 'w']);
+  e.ok(['dispatch', String(one)]);
   const other = copyTool(e, 'other build', { change: true });
   const same = copyTool(e, 'same build');
   await withEngine(e, async () => {
     assert.equal(runFrom(e, other, ['--version']).out, runFrom(e, SCRIPT, ['--version']).out);
-    const before = e.events().length;
-    const r = runFrom(e, other, ['add', 'two', '--c', 'works', '--words', 'w']);
+    let r;
+    const wrote = e.wrote(() => { r = runFrom(e, other, ['add', 'two', '--result', 'record', '--c', 'works', '--words', 'w']); });
     assert.equal(r.code, 1);
-    assert.equal(e.events().length, before);
-    assert.equal(r.err, `minions: an engine runs this board from another copy of minions (${shown(SCRIPT)}), whose code differs from this one (${shown(other)}): nothing is recorded\ntry: ${toolCommand(SCRIPT)} add two --c works --words w\n`);
-    const fromSame = runFrom(e, same, ['add', 'three', '--c', 'works', '--words', 'w']);
+    assert.equal(wrote, false);
+    assert.equal(r.err, `minions: an engine runs this board from another copy of minions (${shown(SCRIPT)}), whose code differs from this one (${shown(other)}): nothing is recorded\ntry: ${toolCommand(SCRIPT)} add two --result record --c works --words w\n`);
+    const fromSame = runFrom(e, same, ['add', 'three', '--result', 'record', '--c', 'works', '--words', 'w']);
     assert.equal(fromSame.code, 0, fromSame.err);
     assert.equal(fromSame.err, '');
     for (const args of READS(e)) {
@@ -66,36 +66,35 @@ test('while an engine runs, a write from a copy of minions whose code differs is
 }));
 
 test('while an engine runs, a release preview without --write passes from a copy whose code differs; release --write is refused like any write', withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  e.board('the goal');
+  const one = e.matter('one', ['--c', 'works', '--words', 'w']);
+  e.ok(['dispatch', String(one)]);
   const other = copyTool(e, 'other build', { change: true });
   await withEngine(e, async () => {
-    const before = e.events().length;
-    const preview = runFrom(e, other, ['release', '0.4.0', '--json']);
+    let preview;
+    assert.equal(e.wrote(() => { preview = runFrom(e, other, ['release', '0.4.0', '--json']); }), false);
     assert.doesNotMatch(preview.err, /copy of minions/, preview.err);
-    assert.equal(e.events().length, before);
-    const write = runFrom(e, other, ['release', '0.4.0', '--write', '--words', 'w']);
+    let write;
+    assert.equal(e.wrote(() => { write = runFrom(e, other, ['release', '0.4.0', '--write', '--words', 'w']); }), false);
     assert.match(write.err, /an engine runs this board from another copy of minions/);
-    assert.equal(e.events().length, before);
   });
 }));
 
 test('with no engine running, a write from a copy whose code differs from the last writer\'s is recorded with one warning naming both copies; reads say nothing', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  e.board('the goal');
+  const one = e.matter('one', ['--c', 'works', '--words', 'w']);
+  e.ok(['dispatch', String(one)]);
   const other = copyTool(e, 'other build', { change: true });
   for (const args of READS(e)) {
     const read = runFrom(e, other, args);
     assert.equal(read.code, 0, `${args.join(' ')}: ${read.err}`);
     assert.doesNotMatch(read.err, /copy of minions|warning/, args.join(' '));
   }
-  const r = runFrom(e, other, ['add', 'two', '--c', 'works', '--words', 'w']);
+  const r = runFrom(e, other, ['add', 'two', '--result', 'record', '--c', 'works', '--words', 'w']);
   assert.equal(r.code, 0, r.err);
   assert.equal(r.err, `minions: warning: this copy of minions (${shown(other)}) runs other code than the copy that last wrote to this record (${shown(SCRIPT)})\n`);
   assert.ok(e.json(['list', 'cards']).cards.some((c) => c.title === 'two'));
-  assert.equal(runFrom(e, other, ['add', 'three', '--c', 'works', '--words', 'w']).err, '');
+  assert.equal(runFrom(e, other, ['add', 'three', '--result', 'record', '--c', 'works', '--words', 'w']).err, '');
 }));
 
 test('a prompt names a tool whose path holds a space in single quotes, which a shell runs as it stands; a path with a single quote is refused', { skip: process.platform === 'win32' }, withEnv({}, (e) => {
