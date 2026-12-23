@@ -345,14 +345,14 @@ const openOn = (b, req, index) => [...b.proofs.defects.keys()].map((id) => b.car
 
 const heldBy = (b, card) => (inWork(card) ? [...new Set(brokenBy(b, card).filter(({ req }) => stands(req)).map((x) => x.req.id))] : []);
 
-// Every defect that is not finished, with the requirements whose criteria it holds now: none while it waits or is put away, while no text says its criterion, or
-// once the requirement was dropped.
+// Every defect that names a criterion and is not finished, with the requirements whose criteria it holds now: none while it waits or is put away, while no text
+// says its criterion, or once the requirement was dropped. A board may hold thousands that name none, and each act that can move a criterion asks all of these.
 function keepDefect(b, card) {
   const { defects, touched } = b.proofs;
   const was = defects.get(card.id) ?? [];
   const now = heldBy(b, card);
   for (const id of [...was, ...now]) touched.add(id);
-  if (unfinished(card)) defects.set(card.id, now);
+  if (unfinished(card) && (card.breaks || card.brings)) defects.set(card.id, now);
   else defects.delete(card.id);
 }
 
@@ -924,9 +924,12 @@ export function keepProofs(b, e, from) {
 // it again from the act that puts it back.
 export function movedProofs(b, e, turned) {
   const { defects } = b.proofs;
-  // a task's own write moves no criterion, unless it turns a change
-  if (!defects.size || (!turned && e.do.startsWith('card.') && cardsOf(b, e).every((card) => card.kind === 'task'))) return;
-  for (const [id, was] of [...defects]) {
+  if (!defects.size) return;
+  // of the cards only a requirement's own write moves a criterion of others, unless the write turns a change
+  const written = turned || e.set?.kind || !e.do.startsWith('card.') ? null : cardsOf(b, e);
+  const all = !written || written.some((card) => card.kind === 'requirement');
+  for (const id of all ? [...defects.keys()] : written.map((card) => card.id).filter((x) => defects.has(x))) {
+    const was = defects.get(id);
     const card = b.cards.get(id);
     const now = heldBy(b, card);
     if (now.length !== was.length || now.some((x) => !was.includes(x))) keepDefect(b, card);

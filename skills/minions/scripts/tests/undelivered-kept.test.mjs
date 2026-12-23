@@ -5,11 +5,10 @@ import path from 'node:path';
 import { withEnv, commitFile, probeScript, codeOf } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
-// each board here is taken out of tracing, so a card with no agreed requirement behind it is accepted as before
+// each board here names no product, so a card with no agreed requirement behind it is accepted as before
 
 test('the reviewer\'s brief holds exactly the requirements and criteria of the batch\'s cards, the prunings in reach and what the tool already guards, where the probe of a done card guards nothing', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e "process.exit(0)"']);
-  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['set', 'engine.tags', 'release:2.2.0', '--words', 'on']);

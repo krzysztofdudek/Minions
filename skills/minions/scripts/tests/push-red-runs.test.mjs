@@ -15,6 +15,7 @@ test('push: a red CI run names the cards that landed since the last green run as
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   firstRed(e, gh.env, (c) => gh.setFor(c, 'failure'));
   await landCard(e, 'make it', gh.env);
+  e.ok(['set', 'product', 'repo']);
   gh.set('failure');
   const red = e.ok(['_engine', '--once'], { env: gh.env });
   assert.match(red, /is red: filed card 2: CI fails on next/);

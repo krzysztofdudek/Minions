@@ -7,6 +7,7 @@ const words = ['--words', 'tak'];
 // two top branches: 1 holds 2 and 3, 4 holds 5
 function tree(e) {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Money adds up.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[owner] every invoice adds up', ...words]);
   e.ok(['add', 'receipts come out', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt comes out.', '--c', '[run] a receipt prints', ...words]);

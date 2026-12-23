@@ -54,18 +54,18 @@ test('an own task handed back to the agents on a board that names no product is 
 }));
 
 test('init at the top of a repository names that repository as the product, and init in a plain folder or below the top names none', withEnv({}, (e) => {
-  assert.match(e.board('a shop'), /^product repo: the repository this board lies in, /m);
+  assert.match(e.board('a shop'), /^this board changes the product repo, the repository it lies in, /m);
   assert.match(e.ok(['config']), /^product = repo$/m);
   assert.match(e.ok(['repo']), /^repo at /m);
   const plain = path.join(e.base, 'notes');
   const below = path.join(makeRepo(path.join(e.base, 'my shop')), 'Topics');
   for (const cwd of [plain, below]) {
     fs.mkdirSync(cwd);
-    assert.doesNotMatch(e.board('g', [], { cwd }), /^product /m);
+    assert.doesNotMatch(e.board('g', [], { cwd }), /^this board changes the product /m);
     assert.match(e.ok(['config'], { cwd }), /^product = \(none\)$/m);
   }
   const top = { cwd: path.dirname(below) };
-  assert.match(e.board('g', [], top), /^product my-shop: /m);
+  assert.match(e.board('g', [], top), /^this board changes the product my-shop, /m);
 }));
 
 const gitState = (dir) => [git(dir, 'for-each-ref', '--format=%(refname)', 'refs/heads'), git(dir, 'worktree', 'list', '--porcelain'), git(dir, 'rev-parse', 'HEAD')];
@@ -150,16 +150,13 @@ test('a board at the top of a repository goes on working its cards there when th
   assert.equal(e.thing(till).column, 'done');
 }));
 
-const takenOut = (e, opts = {}) => {
-  e.board('a plan', ['--local'], opts);
-  e.ok(['trace', 'out', '--words', 'this board builds no product'], opts);
-};
+const plan = (e, opts = {}) => e.board('a plan', ['--local'], opts);
 
-test('on a board that names no product and was taken out of tracing, a card found in a report and one found in a verdict are matters, get no branch and stay matters once a product is named, and the worker is asked for no requirement', withEnv({ git: false }, (e) => {
+test('on a board that names no product, a card found in a report and one found in a verdict are matters, get no branch and stay matters once a product is named, and the worker is asked for no requirement', withEnv({ git: false }, (e) => {
   const work = makeRepo(path.join(e.base, 'work'));
   const at = { cwd: path.join(work, 'Topics', 'Plan') };
   fs.mkdirSync(at.cwd, { recursive: true });
-  takenOut(e, at);
+  plan(e, at);
   const matter = e.matter('ask the bank', ['--class', 'critical', '--c', '[see] ok'], at);
   const place = { cwd: wtOf(e.ok(['dispatch', String(matter)], at)) };
   assert.doesNotMatch(e.ok(['brief', 'B1'], place), /requirement/);
@@ -194,15 +191,9 @@ test('a report on a board that names no product is refused when an entry it foun
   }
 }));
 
-test('trace start on a board that names no product is refused with the command that names it and records nothing, also after trace out', withEnv({ git: false }, (e) => {
-  const start = ['trace', 'start', '--words', 'w'];
-  const names = /this board names no product repository.*nothing is recorded\ndo: name the product, .* set product <repository name>, then .* trace start/;
+test('a requirement on a board that names no product is refused with the command that names it and records nothing', withEnv({ git: false }, (e) => {
   e.board();
-  refused(e, start, names);
-  const out = path.join(e.base, 'out');
-  fs.mkdirSync(out);
-  takenOut(e, { cwd: out });
-  refused(e, start, names, { cwd: out });
+  refused(e, ['add', 'it opens', '--kind', 'requirement', '--plain', PLAIN, '--words', 'w'], /this board names no product repository.*nothing is recorded\ndo: name the product, .* set product <repository name>/);
 }));
 
 test('a matter worked in a folder too big to compare is reported by the file its proof names there, and a proof that names none is refused', withEnv({ git: false }, (e) => {

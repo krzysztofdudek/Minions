@@ -10,7 +10,7 @@ import { proposalSay } from './foryou.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { doorOn, workedUnbacked, isMatter, MATTER_PLACE } from './door.mjs';
+import { changesProduct, workedUnbacked, isMatter, MATTER_PLACE } from './door.mjs';
 import { cutForm } from './bring.mjs';
 import { notMetText, itemsText } from './outcomes.mjs';
 
@@ -369,7 +369,7 @@ export function cmdRequirements(ctx) {
     }
   }
   const agreed = raw ? null : agreedCounts(b);
-  const unbacked = raw || !doorOn(b) ? null : workedUnbacked(b);
+  const unbacked = raw || !changesProduct(b) ? null : workedUnbacked(b);
   const waiting = waitingByBranch(b, underArg(ctx, b).under);
   if (ctx.json) return { tree: roots, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}), waiting: waitingJson(waiting) };
   const lines = [];

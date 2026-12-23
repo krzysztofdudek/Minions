@@ -33,9 +33,9 @@ test('the console asks the owner one thing at a time, with something to look at'
     'Before you propose, say what exists already and from which branch you read it.',
     'A proposal beyond what he asked is filed as an idea',
     'and not argued in the conversation.',
-    'Small points that can be undone you decide.',
-    'None of them becomes a rule',
-    'and list them to him; do not ask.',
+    'Decide within his rules.',
+    'Where neither settles it, or two settle it differently, ask him',
+    'hold only what waits on the answer.',
   ]) assert.ok(part.includes(sentence), sentence);
 });
 

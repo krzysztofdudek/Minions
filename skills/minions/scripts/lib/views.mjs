@@ -62,8 +62,8 @@ import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWa
 import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText } from './changes.mjs';
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, doorOn, unbacked, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
+import { productLine, NO_PRODUCT, changesProduct, unbacked, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
@@ -71,7 +71,7 @@ import { shownText, batchFindingTexts } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, hardFirst, unclearMark, strangerStatsText } from './sift.mjs';
 import { withinLines, readAtGate, gateLines } from './within.mjs';
-import { ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
+import { ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold } from './told.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -404,17 +404,15 @@ export function digest(ctx, { withRules = true } = {}) {
   // A record an earlier version started reads as it did: its target stays, and no line says a repository is missing.
   const current = b.init?.standing === true;
   const own = current && worksInOwnFolder(ctx);
-  const engineLines = [`${cfg.get('mode')} · intake ${cfg.get('intake')}${own ? '' : ` · target ${b.target ?? 'none'}`} · ${own ? 'check' : 'landing check'} ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`];
+  const sharedNone = current && !own && b.mode === 'shared' && !cfg.get('product');
+  const engineLines = [sharedNone ? `${NO_PRODUCT}; its record is shared, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}` : productLine(ctx), `${cfg.get('mode')} · intake ${cfg.get('intake')}${own ? '' : ` · target ${b.target ?? 'none'}`} · ${own ? 'check' : 'landing check'} ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`];
   if (!b.engine.on && b.engine.at) engineLines.push(`the engine is ${offText(b.engine)}`);
   engineLines.push(...ownTableLines(b));
   if (own) engineLines.push(`this board names no code repository: its cards are worked in place, in ${ctx.repoDir(null, { quiet: true }) ?? ctx.root}, and finished by their reports`);
-  else if (current && b.mode === 'shared' && !cfg.get('product')) engineLines.push(`this board's record is shared and names no product repository, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}`);
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   const cards = [`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`];
   for (const c of carriedCards(b)) cards.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
-  const traced = traceLine(ctx);
-  const trace = traced ? [traced] : [];
   const engineTags = [];
   const engineTagLine = b.engineTagsLine();
   if (engineTagLine) engineTags.push(engineTagLine);
@@ -479,7 +477,7 @@ export function digest(ctx, { withRules = true } = {}) {
   }
   const movesLines = movesText(ctx, moves);
   const lines = [
-    ...head, ...engineLines, ...cards, ...trace, ...engineTags, ...tagsLine, ...workLines, ...ownerLines, ...holds, ...stopLines, ...healthLine, '', ...engineOnLines, ...movesLines,
+    ...head, ...engineLines, ...cards, ...engineTags, ...tagsLine, ...workLines, ...ownerLines, ...holds, ...stopLines, ...healthLine, '', ...engineOnLines, ...movesLines,
   ];
   if (withRules) {
     const { boundaries, rules } = consoleRules(b);
@@ -487,7 +485,7 @@ export function digest(ctx, { withRules = true } = {}) {
   }
   const parts = {
     loop: [...engineLines, ...engineTags, ...stopLines, ...engineOnLines],
-    owner: [...trace, ...ownerLines, ...holds],
+    owner: [...ownerLines, ...holds],
     work: [...cards, ...workLines],
     moves: movesLines,
   };
@@ -1478,16 +1476,6 @@ export function ownerItems(ctx) {
   return ownerWaits(ctx).items;
 }
 
-// The first question of a board with no requirement tree, once it holds work: whether its work is traced to what the product promises. It holds nothing,
-// since nothing is refused until he answers, so it stands apart from what waits on him.
-export function traceItem(ctx) {
-  const b = ctx.board();
-  if (!traceAsked(b)) return null;
-  const say = traceSay('trace');
-  const t = traceTold(b, say);
-  return { name: 'trace', say, told: t.told, line: 'the work on this board cannot be traced: it has no requirement tree; start one from the goal, or take the board out', cmd: `${ctx.m} trace start --words "…"`, out: `${ctx.m} trace out --words "…"` };
-}
-
 function withheldWaits(ctx) {
   return ownerWaits(ctx).withheld;
 }
@@ -1535,7 +1523,7 @@ function ownerWaits(ctx, off = false) {
     tell(b, acc, { ...it, told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) });
   }
   for (const c of off ? [] : ownerIdeas(b)) {
-    const refused = doorOn(b) && !!unbacked(b, c, { words: true });
+    const refused = changesProduct(b) && !!unbacked(b, c, { words: true });
     const say = ideaSay(`${c.no}`, isProposal(c), !refused);
     tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, takeable: !refused, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
@@ -1639,7 +1627,6 @@ export function cmdOwner(ctx) {
   const owed = owedLines(ctx, { max: 20, agreedOnly: true });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
-  const trace = traceItem(ctx);
   const stale = staleOwner(b);
   const unbuilt = unbuiltOwner(b);
   ctx.out(`waiting on you${items.length ? '' : ': nothing'}`);
@@ -1648,11 +1635,6 @@ export function cmdOwner(ctx) {
     ctx.out(`${i + 1}. ${head}`);
     rest.forEach((l) => ctx.out(`   ${l}`));
   });
-  if (trace) {
-    ctx.out(`the board's first question, which holds nothing until you answer: ${trace.line}   → ${trace.cmd}, or take it out: ${trace.out}`);
-    for (const l of trace.told ?? []) ctx.out(`   ${l}`);
-    ctx.out(`   ${SAYS}${sayLine(trace.say)}`);
-  }
   const read = [...held];
   if (stale) read.push(`${stale.line}   → ${ctx.m} show <requirement>`);
   if (unbuilt) read.push(`${unbuilt.line}   → ${ctx.m} show C<n>`);
