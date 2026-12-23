@@ -7,7 +7,7 @@ import { PATIENCE, SCRIPT, withEnv } from '../board.mjs';
 
 const TRIAL = 'MINIONS_TEST_PRESENT';
 // the tool as a person starts it: nobody hands it the module that keeps the new form
-const alone = (e, args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: e.dir, env: { ...e.env({ [TRIAL]: undefined }), [TRIAL]: '1' }, encoding: 'utf8', timeout: PATIENCE });
+const alone = (e, args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: e.dir, env: { ...e.env(), NODE_OPTIONS: undefined, [TRIAL]: '1' }, encoding: 'utf8', timeout: PATIENCE });
 
 test('the tool a person runs makes no board of the new form, whatever its environment says', withEnv({}, (e) => {
   const r = alone(e, ['init', 'ship it', '--words', 'go']);

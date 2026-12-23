@@ -3,7 +3,6 @@
 // It is empty when the new form can take the place of the old one.
 export const AREAS = {
   cards: 'cards, tags and what the plan says of them',
-  proof: 'what is proven, released and checked',
   machine: 'one machine\'s own and what passes between clones: sync, the hub, the engine, memory',
   form: 'the old form itself, which goes with it',
 };
@@ -14,7 +13,6 @@ export const REASONS = {
   files: 'it writes or reads the event files, damages them or counts what lies in them',
   older: 'it reads a record of event files as an older tool left it: nothing turns one into the new form yet',
   copy: 'it runs another copy of the tool, which nobody hands the module that keeps the new form',
-  environment: 'it compares the whole environment of a program, and the keeper is handed over in it',
   memory: 'it measures memory, or counts boards held in it by their entries',
 };
 
@@ -58,12 +56,10 @@ export const LIST = {
       'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
     },
   },
-  proof: {
-    'programs/probe-uncaught.test.mjs': {
-      'the program a probe runs gets the environment the probe was started with': 'environment',
-    },
-  },
   machine: {
+    'behaviour/owner-json.test.mjs': {
+      'a board keeps its key when it is shared, and owner --json says when this computer last saw the shared record, also after a sync that failed': 'sync',
+    },
     'behaviour/tag-parents.test.mjs': {
       'two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so': 'sync',
     },
@@ -89,10 +85,6 @@ export const LIST = {
       'while its checks and probes run, a landing holds neither the board nor its read of the record': 'memory',
       'while the failing test a defect card names runs, a landing holds neither the board nor its read of the record': 'memory',
       'while the result that showed a finding runs, a landing holds neither the board nor its read of the record': 'memory',
-    },
-    'packaging.test.mjs': {
-      'packaging: each hook command, run as written, prints nothing without a record and its envelope with one': 'copy',
-      'packaging: the Antigravity session start injects the board from the session\'s folder and an empty object elsewhere': 'copy',
     },
     'programs/Every option of every command is read or refused.test.mjs': {
       'every option of every command is read by the call that takes it, or the call is refused': 'sync',
@@ -123,6 +115,9 @@ export const LIST = {
     },
     'programs/log-elsewhere.test.mjs': {
       'on another machine show of the card names the machine that holds the log and the day it goes': 'sync',
+    },
+    'programs/owner-answer-to-lead.test.mjs': {
+      'an answer that came by a sync from another computer is told to the lead once': 'sync',
     },
     'programs/summary.test.mjs': {
       'summary: a sync the hub runs in the background leaves the page to the console': 'sync',
@@ -239,7 +234,7 @@ export const LIST = {
     },
     'rules-kept.test.mjs': {
       'a damaged line of the shared copy counts once, also when this clone holds the same one': 'files',
-      'a damaged line shows in health, next, owner --json and the page data, and a whole record shows none': 'files',
+      'a damaged line shows in health, next and the owner\'s list, and a whole record shows none': 'files',
       'doctor names a damaged line of an event file, and the fold goes on without it': 'files',
     },
     'session-start-long-record.test.mjs': {

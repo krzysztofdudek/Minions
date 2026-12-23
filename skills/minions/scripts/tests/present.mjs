@@ -127,6 +127,7 @@ export function standAfter(root, events) {
 }
 
 handKeeper({
+  url: import.meta.url,
   make: (root) => newRecord(recordDir(root)),
   tip: tipOf,
   read: readPresent,
