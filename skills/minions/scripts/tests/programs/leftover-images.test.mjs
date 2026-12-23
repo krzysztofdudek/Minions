@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { withEnv, script, wtOf, stubDocker, imageOf, git } from '../board.mjs';
+import { withEnv, script, wtOf, stubDocker, imageOf, git, askTheRealDocker } from '../board.mjs';
 import { containerStandIns } from '../container-stand-ins.mjs';
 import { notedDevBoxes } from '../../lib/containers.mjs';
 import { enterBox } from '../../lib/shared-box.mjs';
@@ -19,6 +19,8 @@ async function bringUp(e, root, dirs) {
     process.env.PATH = was;
   }
 }
+
+askTheRealDocker();
 
 test('leftovers: the dev image of a checkout whose folder is gone goes with its container, and the image of a checkout still there stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
   e.board('g', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
