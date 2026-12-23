@@ -45,7 +45,7 @@ Then, in order:
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
-   It opens no lead call and raises no agent to decide one thing: what only the lead decides goes to the lead (11.5). An open lead call of an older record stays as it was, and is read as history (3.4).
+   It opens no lead call and raises no agent to decide one thing: what only the lead decides goes to the lead (11.5).
    2a.
    **Merged pull requests.**
    With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).

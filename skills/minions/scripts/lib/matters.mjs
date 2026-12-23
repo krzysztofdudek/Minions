@@ -7,7 +7,6 @@ import { driftEntries } from './drift.mjs';
 import { entryLabel } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { askCommand, splitOption } from './asked.mjs';
-import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
 import { unfiledReds, unfiledText, nameCheckCmd, resultText } from './backing.mjs';
 import { cut, plural, short } from './util.mjs';
 
@@ -35,10 +34,7 @@ function stuckMatters(ctx, b) {
     const card = b.cards.get(q.card ?? q.blocks[0]) ?? null;
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const who = batch ? `worker ${batch.worker} of B${batch.no}${card ? ` stopped on card ${card.no}` : ''}` : card ? `card ${card.no}` : 'an agent';
-    // a question the decision model read as the owner's is answered in his place only with its write-up for him
-    const reading = questionReading(b, q);
-    const told = writeUpOwed(b, q) ? ` ${TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ')}` : '';
-    out.push({ kind: 'stuck', key: `stuck:${q.id}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"${reading ? `; the decision model read it as a question to the owner would be read: ${reading.text}` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, { text: '<your answer>' })}${told}`) });
+    out.push({ kind: 'stuck', key: `stuck:${q.id}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"`, cmd: ctx.cmd(answerArgs(b, q, { text: '<your answer>' })) });
   }
   return out;
 }

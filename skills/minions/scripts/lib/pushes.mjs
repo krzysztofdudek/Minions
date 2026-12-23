@@ -506,16 +506,6 @@ export function ciHoldOf(ctx, repo, landing) {
   return `the push of ${b.branchOf(repo)} at ${short(tip)} to ${where}, which carries its landing, waits for the CI run of ${short(last.commit)}`;
 }
 
-// a CI run over the commit that holds a landing, in progress or done (green or red), is the run that brings the card's full run: a lead call on that wait closes with its decision
-export function ciRunBrings(ctx, repo, landing) {
-  const b = ctx.board();
-  const branch = pushBranch(b, repo);
-  const last = branch && landing ? b.pushes.get(b.repoKey(repo)) : null;
-  if (!last || last.state !== 'pushed' || last.branch !== branch) return false;
-  const seen = ciOf(b, repo, branch, last.commit);
-  return !!seen && ['going', 'green', 'red'].includes(seen.state) && b.contains(repo, landing, last.commit);
-}
-
 // while a card waits for the full run that a commit carries, a run started again for that commit is seen; a concluded run is not asked about otherwise
 function fullRunWaitsOn(b, repo, commit) {
   return [...b.cards.values()].some((c) => b.sameRepo(c.repo, repo) && c.mark !== 'dropped' && !!c.landed?.commit && (c.criteria ?? []).some((x) => x.by === 'run' && x.check === 'full') && !b.isDone(c) && b.contains(repo, c.landed.commit, commit));

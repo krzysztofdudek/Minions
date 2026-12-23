@@ -7,10 +7,10 @@ import { setup, card } from './engine-tree-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { logPath } from '../lib/logs.mjs';
 
-export const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
+const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
 
 // a stand-in for T3's command line: its workflow subcommands and thread show answer as T3 0.1.13 does, and an agent step does the work of a Minions agent in a worktree of its own
-export const FAKE = (state) => `import fs from 'node:fs';
+const FAKE = (state) => `import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

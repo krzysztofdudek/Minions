@@ -59,8 +59,6 @@ function libCtx(e) {
   return ctx;
 }
 
-const cardOf = (b, no) => [...b.cards.values()].find((c) => String(c.no) === String(no));
-
 // runs every command a text prints, as the one it is printed to, and gives back those refused because of who calls
 function refusedForWho(e, text, as) {
   const cmds = printedCommands(text);

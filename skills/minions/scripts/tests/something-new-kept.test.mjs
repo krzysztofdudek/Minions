@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { withEnv, script } from './helpers.mjs';
 import { setup, tick, of, settle, coming, started } from './engine-kit.mjs';
 import { NEWS_WAIT } from '../lib/news.mjs';

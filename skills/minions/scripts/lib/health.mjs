@@ -27,7 +27,7 @@ export function targetTip(ctx, repo = ctx.board().product) {
   return revParse(dir, `refs/heads/${b.branchOf(repo)}`);
 }
 
-export function targetLag(ctx) {
+function targetLag(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const target = b.branchOf(b.product);
@@ -38,7 +38,7 @@ export function targetLag(ctx) {
   return n ? `${target} is ${plural(n, 'commit')} behind ${name}` : null;
 }
 
-export function sideWork(ctx, { since = null } = {}) {
+function sideWork(ctx, { since = null } = {}) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const from = since ?? b.init?.commit;
@@ -174,7 +174,7 @@ function recordRel(ctx) {
   return rel;
 }
 
-export function protectionChanges(b) {
+function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
     if (b.markersWaiting(x) && b.isOpenBatch(x)) items.push({ text: `B${x.no}: conflict markers in ${x.lastBack.detail}, sent back; fine B${x.no} lets them land`, batch: x.id });
@@ -184,7 +184,7 @@ export function protectionChanges(b) {
   return items;
 }
 
-export function protectionLooked(b) {
+function protectionLooked(b) {
   const out = [];
   const add = (ref, items = null) => {
     const s = flagSettled(b, ref, items);
@@ -197,7 +197,7 @@ export function protectionLooked(b) {
   return out;
 }
 
-export function letIn(b) {
+function letIn(b) {
   const per = {};
   for (const c of b.cards.values()) {
     if (!c.batch || !c.accepted) continue;
@@ -209,7 +209,7 @@ export function letIn(b) {
 
 const RED_LANDINGS = ['red', 'tests', 'probe', 'guard', 'conflict'];
 
-export function landingFail(b, f) {
+function landingFail(b, f) {
   if (f.kind !== 'probe') return true;
   const r = f.run ? b.runs.get(f.run) : null;
   return !!r && (r.where === 'target' || r.where === 'landing');
@@ -231,7 +231,7 @@ export function conflictFiles(b, nowMs = clockMs()) {
 }
 
 // open batches that a landing conflict sent back twice or more, the most often first
-export function conflictLoops(b) {
+function conflictLoops(b) {
   return b.openBatches().map((x) => ({ batch: x, ...conflicted(x) })).filter((x) => x.times > 1).sort((p, q) => q.times - p.times || p.batch.n - q.batch.n);
 }
 
@@ -247,14 +247,14 @@ export function probeCost(b) {
   return per.length ? Math.round(median(per)) : null;
 }
 
-export function defaultsInForce(b) {
+function defaultsInForce(b) {
   return [...b.questions.values()].filter((q) => q.to !== 'outside' && runsOnDefault(b, q) && !b.withdrawnOf(q));
 }
 
 // T3 names the checkouts it makes t3-<id>-<id>, and a thread leaves its checkout behind when it is done.
 const T3_CHECKOUT = /^t3-[0-9a-f]+-[0-9a-f]+$/;
 
-export function t3Checkouts(ctx) {
+function t3Checkouts(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   if (!dir) return [];
@@ -274,7 +274,7 @@ function wordsHealth(ctx) {
 // and a blocker of a batch review that got a probe. A standing knock is a proposal that a pruning closed, counted where it was filed.
 const namedBy = (x) => (x.beyond ? 'beyond' : x.argues != null ? 'argues' : x.breaks != null ? 'breaks' : null);
 
-export function findingRecords(b) {
+function findingRecords(b) {
   const out = [];
   for (const c of b.cards.values()) {
     const kind = namedBy(c);

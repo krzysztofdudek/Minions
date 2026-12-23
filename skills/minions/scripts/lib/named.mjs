@@ -50,7 +50,7 @@ export function groupVerdicts(ctx, g, run) {
   });
 }
 
-export function failedNames(v) {
+function failedNames(v) {
   return (v.outcomes ?? []).filter((y) => y.outcome === 'failed').map((y) => y.name);
 }
 

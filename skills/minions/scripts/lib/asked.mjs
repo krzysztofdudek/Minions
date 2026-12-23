@@ -8,8 +8,6 @@ import { actJson, actText } from './optacts.mjs';
 
 export const PARTS_HOW = 'a question to the owner has five parts: the question, ending with one question mark; --context, what he needs to know to answer it; two to four --option "<choice> => <what it leads to>"; --recommend <n> with --because, the option you advise and why; and what happens meanwhile: --blocks <cards or references> or --tag <tag> (those cards wait), --nothing-waits (the question is about no card), or --meanwhile <n> with --allowed-by "<the owner\'s sentence that lets such work go on>" (the work goes on with that option, and no card waits)';
 
-export const PARTS_TEXT = 'five parts: the question, ending with one question mark; its context, what he needs to know to answer; two to four options, each with what it leads to; the option you recommend and why; and what happens meanwhile: the cards it is about wait, it is about no card and nothing waits, or his own sentence lets the work go on with one option';
-
 export function splitOption(raw) {
   if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null, ...(raw.act && typeof raw.act === 'object' ? { act: raw.act } : {}), ...(Array.isArray(raw.preview) ? { preview: raw.preview } : {}) };
   const s = String(raw ?? '');
@@ -18,7 +16,7 @@ export function splitOption(raw) {
   return { choice: s.slice(0, i).trim(), leads: s.slice(i + 2).trim() || null };
 }
 
-export function waitsOf(p) {
+function waitsOf(p) {
   const given = [p.meanwhile != null ? 'option' : null, p.meanwhile == null && (p.held || p.tag || p.named) ? 'held' : null, p.nothing ? 'nothing' : null].filter(Boolean);
   return given;
 }
@@ -89,7 +87,7 @@ function wholeParts(p, asksWaits, say, lacks) {
   else if (p.meanwhile != null && !names(Number(p.meanwhile))) say('what happens meanwhile', `--meanwhile is ${p.meanwhile}: name an option from 1 to ${options.length}`);
 }
 
-export function partsComplete(q) {
+function partsComplete(q) {
   return !!(q.context && q.options.length >= 2 && q.options.length <= 4 && q.leads.every(Boolean) && q.recommend && q.because && q.waits);
 }
 
@@ -119,7 +117,7 @@ function waitsJson(b, q) {
   return { kind, refs: [...refs], cards: cardsHeld(b, q).map((c) => c.no), ...(tags.size ? { tag: [...tags][0] } : {}) };
 }
 
-export function waitsText(b, q) {
+function waitsText(b, q) {
   const kind = meanwhileOf(b, q);
   if (kind === 'option') return wentOnWith(b, q).map((w) => `meanwhile the work goes on with ${w.option && q.options.length ? `option ${w.option}` : 'a choice this question does not offer'}: ${w.text}${w.allowed ? ` · the owner's sentence that lets it: "${w.allowed}"` : ''}`).join('; ');
   if (kind === 'held') {

@@ -10,7 +10,7 @@ const UNFILLED_MS = 120000;
 const WAIT_MS = 10 * 60000;
 const GIVEN_MS = 24 * 3600000;
 
-export const seatsFile = (env) => path.join(userDir(env), 'agents.json');
+const seatsFile = (env) => path.join(userDir(env), 'agents.json');
 const lockDir = (env) => path.join(userDir(env), 'agents.lock');
 
 export function machineCap(env) {

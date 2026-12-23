@@ -23,7 +23,7 @@ export const OWNER_ACTS = Object.freeze({
 });
 
 // what any caller sets, an agent too: they only pace the work, or say which repository the product is
-export const FREE_KEYS = new Set(['wip', 'batch.max', 'attempts', 'rounds', 'stale', 'engine.gap', 'remote.pause', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
+const FREE_KEYS = new Set(['wip', 'batch.max', 'attempts', 'rounds', 'stale', 'engine.gap', 'remote.pause', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
 
 export function keyAct(key) {
   return FREE_KEYS.has(key) ? 'free' : 'owner';

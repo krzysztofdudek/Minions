@@ -56,7 +56,7 @@ export function judge(files, outcomes, list = LIST) {
 }
 
 // how many tests fail as the list says, by area and reason
-export function counted(files, list = LIST) {
+function counted(files, list = LIST) {
   const counts = new Map();
   for (const { area, reason } of files.flatMap((file) => listedOf(list, file))) counts.set(`${area}, ${reason}`, (counts.get(`${area}, ${reason}`) ?? 0) + 1);
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([what, count]) => `listed as failing (${what}): ${count}`);

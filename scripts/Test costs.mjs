@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 // Starts one test file may make, with everything it starts. A count depends on the test alone: not on the computer, not on how the set is cut into jobs,
 // not on how many test files there are.
-export const COMMON = { git: 2_500, node: 200, docker: 20 };
+const COMMON = { git: 2_500, node: 200, docker: 20 };
 // The files that make more, each with its own numbers. A file is named without its folder, so it keeps its place here when it moves. The numbers may
 // only fall. Set on 23 December 2026 from a run of the whole set.
-export const COSTLY = {
+const COSTLY = {
   'CI command.test.mjs': { node: 300 },
   'Findings outlive their card.test.mjs': { git: 6800, node: 450 },
   'git.test.mjs': { git: 2500 },

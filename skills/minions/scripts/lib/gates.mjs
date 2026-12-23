@@ -12,7 +12,7 @@ import { delivery, resultKey } from './lasts.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 
-export function gateText(g) {
+function gateText(g) {
   return `check ${g.name} (${whenText(g.when)})`;
 }
 
@@ -263,7 +263,7 @@ function gateAt(ctx, repo, repoDir, g) {
   return [...out, ...lines];
 }
 
-export function runDueGates(ctx, repo) {
+function runDueGates(ctx, repo) {
   const out = [];
   for (const g of dueGates(ctx.board(), repo)) out.push(...runGate(ctx, repo, g));
   return out;
@@ -273,7 +273,7 @@ export function runDueGates(ctx, repo) {
 const CI_BRANCH = 'MINIONS_CI_BRANCH';
 
 // the checks that checks.<name>.ci marks as reading the CI result of the push branch: each runs once after every green or red result of it, whatever its when says
-export function ciChecks(b) {
+function ciChecks(b) {
   return b.config.checks().filter((c) => c.ci).map((c) => c.name);
 }
 
