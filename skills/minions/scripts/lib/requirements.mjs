@@ -1,21 +1,16 @@
-import path from 'node:path';
-import fs from 'node:fs';
 import { NEXT } from './store.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
-import { criterionText } from './input.mjs';
 import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText, inChange, addPart } from './changes.mjs';
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
-import { git } from './git.mjs';
-import { standingCommits, keptCommits } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { firstDay, doorOn, workedUnbacked, isMatter } from './door.mjs';
+import { doorOn, workedUnbacked, isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
 import { notMetText, itemsText } from './outcomes.mjs';
 
@@ -123,7 +118,6 @@ function dropProposal(ctx, rest) {
   if (p.dropped) throw new Refusal(`X${p.no} is dropped already, by ${p.dropped.by} on ${localDay(p.dropped.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
-  ctx.requireConsole(`dropping X${p.no}, proposed by ${p.by},`);
   ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
@@ -327,8 +321,6 @@ export function cmdRequirements(ctx) {
   if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   if (ctx.args.bool('unreasoned')) return unreasonedList(ctx);
-  if (ctx.args.bool('first-day')) return firstDayList(ctx);
-  if (ctx.args.bool('demote')) return demote(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -349,26 +341,19 @@ export function cmdRequirements(ctx) {
   const holds = (tag) => [...b.tagSubtree(tag)].some((t) => directly(t).length || prunesOn(`tag:${t}`).length);
   const tagNode = (tag) => ({ tag, prunings: prunesOn(`tag:${tag}`).map((p) => pruningJson(b, p)), children: [...b.tagChildren(tag).filter(holds).map(tagNode), ...directly(tag).map(cardNode)] });
   let roots;
-  let own = null;
   if (!raw) {
     const tops = sortTags(b.seriesTags().filter((t) => !b.tagParent(t) && holds(t)));
     roots = [...tops.map(tagNode), ...reqs.filter((r) => !b.requirementParent(r)).map(cardNode)];
-    own = [...b.cards.values()].filter((c) => live(c) && c.kind !== 'requirement' && b.boundaryOf(c).own).length;
   } else {
     const p = parseLabel(raw);
     if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
       const c = ctx.resolve(raw, ['card']);
-      const bound = b.boundaryOf(c);
-      if (bound.own) {
-        const json = { card: c.no, own: true, stage: b.requirementStage(c), pruned: b.prunedBy(c).map((x) => `X${x.no}`), criteria: c.criteria.map((x) => criterionText(x)) };
-        if (ctx.json) return json;
-        ctx.out(`card ${c.no} came from no requirement: it is its own requirement (${stageText(b, c)}), and its criteria are its boundary${c.criteria.length ? ':' : '; it has none yet'}`);
-        c.criteria.forEach((x, i) => ctx.out(`  ${i + 1}. ${criterionText(x)}`));
-        return;
-      }
       if (c.kind !== 'requirement') {
-        if (ctx.json) return { card: c.no, own: false, under: bound.requirements.map((r) => r.no) };
-        ctx.out(`card ${c.no} hangs under ${bound.requirements.map((r) => `requirement ${r.no} (${cut(r.title, 60)})`).join(', ')}: ${ctx.m} requirements ${bound.requirements[0].no}`);
+        const bound = b.boundaryOf(c);
+        const under = bound.own ? [] : bound.requirements.map((r) => r.no);
+        if (ctx.json) return { card: c.no, under };
+        ctx.out(bound.own ? `card ${c.no} names no requirement: ${ctx.m} requirements prints the tree`
+          : `card ${c.no} hangs under ${bound.requirements.map((r) => `requirement ${r.no} (${cut(r.title, 60)})`).join(', ')}: ${ctx.m} requirements ${under[0]}`);
         return;
       }
       roots = [cardNode(c)];
@@ -381,7 +366,7 @@ export function cmdRequirements(ctx) {
   const agreed = raw ? null : agreedCounts(b);
   const unbacked = raw || !doorOn(b) ? null : workedUnbacked(b);
   const waiting = waitingByBranch(b, underArg(ctx, b).under);
-  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}), waiting: waitingJson(waiting) };
+  if (ctx.json) return { tree: roots, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}), waiting: waitingJson(waiting) };
   const lines = [];
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
@@ -392,7 +377,6 @@ export function cmdRequirements(ctx) {
   };
   roots.forEach((n) => walk(n, 0));
   if (!lines.length) lines.push('no requirements and no prunings on the board');
-  if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
   if (unbacked) lines.push(`worked with no requirement behind them: ${plural(unbacked.length, 'card')}${unbacked.length ? ` (${cut(unbacked.map((c) => c.no).join(' '), 200)})` : ''}`);
   lines.push(...waitingLines(ctx, waiting));
@@ -418,7 +402,7 @@ function branchHead(b, r) {
 // every proposed requirement, grouped by its branch, so the owner agrees a branch's requirements in one answer
 export function waitingByBranch(b, under = () => true) {
   const groups = new Map();
-  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && b.requirementStage(c) === 'proposed' && b.column(c) === 'ideas' && under(c));
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && b.requirementStage(c) === 'proposed' && b.column(c) === 'ideas' && !(c.finding && !c.remark) && under(c));
   for (const r of reqs.sort((x, y) => Number(x.no) - Number(y.no))) {
     const head = branchHead(b, r);
     if (!groups.has(head.id)) groups.set(head.id, { branch: head, requirements: [] });
@@ -443,32 +427,6 @@ export function waitingLines(ctx, groups) {
     out.push(`  branch ${g.branch.no} (${cut(g.branch.title, 60)}): ${nos}     → ${ctx.cmd(`accept ${nos} --words "<his exact words>"`)}`);
   }
   return out;
-}
-
-// Takes back every agreement of a requirement that carried no owner's words: each stays where it hangs, with its children, tests and cards, as proposed.
-function demote(ctx) {
-  const b = ctx.board();
-  const { under, where } = underArg(ctx, b);
-  ctx.requireConsole('turning requirements agreed without the owner\'s words back to proposed');
-  const turned = [...b.cards.values()]
-    .filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && c.accepted && !ownersYes(c) && ['agreed', 'delivered', 'stale'].includes(b.requirementStage(c)) && under(c))
-    .sort((x, y) => Number(x.no) - Number(y.no));
-  if (!turned.length) {
-    if (ctx.json) return { turned: [], waiting: waitingJson(waitingByBranch(b, under)) };
-    ctx.out(`every agreed requirement${where} carries the owner's words; nothing is recorded`);
-    return;
-  }
-  const was = new Map(turned.map((r) => [r.id, { stage: b.requirementStage(r), by: r.accepted.by, rule: r.accepted.rule }]));
-  ctx.append([{ do: 'card.demote', cards: turned.map((r) => r.id) }]);
-  const nb = ctx.board();
-  const waiting = waitingByBranch(nb, under);
-  if (ctx.json) return { turned: turned.map((r) => ({ card: r.no, title: r.title, was: was.get(r.id).stage, agreed_by: was.get(r.id).by })), waiting: waitingJson(waiting) };
-  ctx.out(`turned to proposed${where}: ${plural(turned.length, 'requirement')} agreed without the owner's words; each keeps its place, children, tests and cards`);
-  for (const r of turned) {
-    const w = was.get(r.id);
-    ctx.out(`${r.no} · ${cut(r.title, 80)} · was ${w.stage}, agreed by ${w.by}${w.rule === 'session' ? ' (the session)' : ''} · under ${hangsText(nb, nb.cards.get(r.id))}`);
-  }
-  waitingLines(ctx, waiting).forEach((l) => ctx.out(l));
 }
 
 // an agreement the owner's own words gave: his accept, or his yes on the change that brought it
@@ -512,179 +470,7 @@ function testsWords(d) {
   return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
 }
 
-// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves; only for a landing that kept no commits does it belong to each card whose number starts its subject or one of its "; " parts. When git cannot read a commit, `unread` says why.
-export function placesOf(ctx, r, { subjects = true } = {}) {
-  const b = ctx.board();
-  const p = placesWith(b, deliverersOf(b).get(r.id) ?? [], logsOf(ctx, new Map(), null, subjects));
-  return { files: p.files, cards: p.cards, ...(p.unread ? { unread: p.unread, unreadCards: p.unreadCards } : {}) };
-}
-
-// every file of a repository that a requirement has among its places, with the requirements that have it; `unread` on the map says why some could not be read
-export function placesByFile(ctx, repo = null, at = null, { subjects = true } = {}) {
-  const b = ctx.board();
-  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), null, subjects);
-  const out = new Map();
-  out.unread = null;
-  for (const [id, delivered] of deliverersOf(b)) {
-    const r = b.cards.get(id);
-    if (!r || r.kind !== 'requirement' || !r.accepted || r.mark) continue;
-    const own = delivered.filter((c) => (c.repo ?? null) === (repo ?? null));
-    if (!own.length) continue;
-    const places = placesWith(b, own, logs);
-    out.unread ??= places.unread;
-    for (const f of places.files) {
-      if (!out.has(f)) out.set(f, new Set());
-      out.get(f).add(id);
-    }
-  }
-  return out;
-}
-
-// the places of any cards: their files, or why git could not read them
-export function cardPlaces(ctx, { subjects = true } = {}) {
-  const logs = logsOf(ctx, new Map(), null, subjects);
-  return (cards) => placesWith(ctx.board(), cards, logs);
-}
-
-function deliverersOf(b) {
-  const out = new Map();
-  for (const c of b.cards.values()) {
-    if (c.kind === 'requirement' || isMatter(c) || c.mark === 'dropped' || !b.isDone(c)) continue;
-    for (const id of b.lineage(c)) {
-      if (id === c.id) continue;
-      if (!out.has(id)) out.set(id, []);
-      out.get(id).push(c);
-    }
-  }
-  return out;
-}
-
-function logsOf(ctx, at = new Map(), landing = null, subjects = true) {
-  const b = ctx.board();
-  const kept = new Map();
-  return (repo) => {
-    const key = repo ?? null;
-    if (!kept.has(key)) {
-      const dir = ctx.repoDir(key, { quiet: true });
-      kept.set(key, filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing, subjects));
-    }
-    return kept.get(key);
-  };
-}
-
-function placesWith(b, delivered, logs) {
-  const files = new Set();
-  const cards = [];
-  const unreadCards = [];
-  let unread = null;
-  for (const repo of new Set(delivered.map((c) => c.repo ?? null))) {
-    const { byNo, lost } = logs(repo);
-    for (const c of delivered) {
-      if ((c.repo ?? null) !== repo) continue;
-      const why = lost(Number(c.no));
-      if (why) {
-        unread ??= why;
-        unreadCards.push(c.no);
-      }
-      if (!byNo.has(Number(c.no))) continue;
-      cards.push(c.no);
-      for (const f of byNo.get(Number(c.no))) files.add(f);
-    }
-  }
-  const byNumber = (x, y) => x - y;
-  return { files: [...files].sort(), cards: cards.sort(byNumber), unread, unreadCards: unreadCards.sort(byNumber) };
-}
-
-// the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for the cards of a landing that kept none, those whose subject starts with their number
-function filesByCard(b, repo, dir, branch, landing, subjects = true) {
-  const shas = new Map();
-  const bySubject = new Set();
-  for (const x of b.batches.values()) {
-    if ((x.repo ?? null) !== (repo ?? null)) continue;
-    if (x.id !== landing?.id && (!x.landed?.commit || x.reverted)) continue;
-    if (!keptCommits(x)) b.cardsOf(x.cards).forEach((c) => bySubject.add(Number(c.no)));
-    for (const [sha, ids] of standingCommits(x)) {
-      for (const id of ids) {
-        const c = b.cards.get(id);
-        if (!c) continue;
-        if (!shas.has(Number(c.no))) shas.set(Number(c.no), new Set());
-        shas.get(Number(c.no)).add(sha);
-      }
-    }
-  }
-  const cut = shas.size || bySubject.size ? shallowCommits(dir) : new Set();
-  const numbered = subjects && bySubject.size ? filesByNumber(dir, repo, branch, cut) : null;
-  const byNo = new Map([...(numbered?.byNo ?? [])].filter(([no]) => bySubject.has(no)));
-  const { files, why } = filesOfCommits(dir, repo, [...new Set([...shas.values()].flatMap((x) => [...x]))], cut);
-  for (const [no, set] of shas) {
-    const read = [...set].filter((sha) => files.has(sha));
-    if (read.length) byNo.set(no, new Set([...(byNo.get(no) ?? []), ...read.flatMap((sha) => files.get(sha))]));
-  }
-  const lost = (no) => {
-    if ([...(shas.get(no) ?? [])].some((sha) => !files.has(sha))) return why;
-    if (!numbered || !bySubject.has(no)) return null;
-    return numbered.why ?? (numbered.cut.has(no) ? shallowText(numbered.cut.get(no)) : null);
-  };
-  return { byNo, lost };
-}
-
-const noCheckout = (repo) => `there is no checkout of ${repo ?? 'the repository'} on this machine`;
-const shallowText = (sha) => `the clone is shallow and does not hold the parent of ${sha}`;
-const saidBy = (r) => (r.err || r.out).split('\n')[0];
-
-// git shows a commit at the edge of a shallow clone as one that adds the whole tree
-function shallowCommits(dir) {
-  const r = dir ? git(dir, ['rev-parse', '--is-shallow-repository', '--git-path', 'shallow'], { allowFail: true }) : null;
-  const [shallow, file] = r?.ok ? r.out.trim().split('\n') : [];
-  return new Set(shallow === 'true' ? fs.readFileSync(path.resolve(dir, file), 'utf8').split('\n').filter(Boolean) : []);
-}
-
-// the files each commit changes, for those git can read, and why it could not read the rest
-function filesOfCommits(dir, repo, all, cut) {
-  const files = new Map();
-  if (!dir) return { files, why: noCheckout(repo) };
-  let why = null;
-  const log = (some, flags) => git(dir, ['log', '--no-walk=unsorted', ...flags, '--format=%x1e%H', '--name-only', ...some, '--'], { allowFail: true });
-  for (let i = 0; i < all.length; i += 400) {
-    const some = all.slice(i, i + 400);
-    let r = log(some, []);
-    if (!r.ok) {
-      why ??= saidBy(r);
-      r = log(some, ['--ignore-missing']);
-    }
-    if (!r.ok) continue;
-    for (const rec of r.out.split('\x1e').slice(1)) {
-      const [sha, ...names] = rec.split('\n');
-      if (cut.has(sha.trim())) why ??= shallowText(sha.trim());
-      else files.set(sha.trim(), names.filter(Boolean));
-    }
-  }
-  return { files, why };
-}
-
-function filesByNumber(dir, repo, branch, cut) {
-  const out = { byNo: new Map(), cut: new Map(), why: null };
-  if (!dir) return { ...out, why: noCheckout(repo) };
-  const r = git(dir, ['log', '--no-merges', '-E', '--grep=(^|; )[0-9]+:', '--format=%x1e%H%x00%s', '--name-only', branch, '--'], { allowFail: true });
-  if (!r.ok) return { ...out, why: saidBy(r) };
-  for (const rec of r.out.split('\x1e').slice(1)) {
-    const [head, ...names] = rec.split('\n');
-    const [sha, subject] = head.split('\0');
-    for (const [, digits] of subject.matchAll(/(?:^|; )(\d+):/g)) {
-      const no = Number(digits);
-      if (cut.has(sha)) {
-        out.cut.set(no, sha);
-        continue;
-      }
-      const set = out.byNo.get(no) ?? new Set();
-      for (const f of names) if (f) set.add(f);
-      out.byNo.set(no, set);
-    }
-  }
-  return out;
-}
-
-// What is agreed and not delivered: the requirements the session proposes cards for. A card that is its own requirement is work already, so it is not listed.
+// What is agreed and not delivered: the requirements the session proposes cards for. A card is work already, so none is listed.
 function underArg(ctx, b) {
   const raw = ctx.args.pos[0];
   let under = () => true;
@@ -730,26 +516,6 @@ function undelivered(ctx) {
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
   ctx.out(`the session proposes the cards for what is missing (${ctx.m} ${cutForm(b)} …), and a card starts on the owner's word`);
-}
-
-// The requirements agreed before the rule that work stands under a requirement took hold: those the tool saw proven are in force, the others wait for the lead,
-// who goes through them a branch at a time; the branch named, or the first one, is shown whole.
-function firstDayList(ctx) {
-  const b = ctx.board();
-  const day = firstDay(b);
-  if (!day) throw new Refusal('the rule that work stands under a requirement has not started on this board: it starts with the engine\'s first round under it', ctx.cmd('engine on --words "…"'));
-  const { under, where } = underArg(ctx, b);
-  const branches = day.listed.map((x) => ({ ...x, rows: x.rows.filter((y) => under(y.r)) })).filter((x) => x.rows.length);
-  const row = (y) => ({ card: y.r.no, title: y.r.title, why: y.why });
-  if (ctx.json) return { since: { at: day.start.at, commit: day.start.commit }, in_force: day.inForce.filter((y) => under(y.r)).map((y) => y.r.no), listed: branches.map((x) => ({ branch: x.branch?.no ?? null, title: x.branch?.title ?? null, requirements: x.rows.map(row) })) };
-  const count = branches.reduce((n, x) => n + x.rows.length, 0);
-  ctx.out(`agreed before the rule took hold on ${String(day.start.at).slice(0, 10)}${where}: ${plural(day.inForce.filter((y) => under(y.r)).length, 'requirement')} in force, ${plural(count, 'other')} for the lead${branches.length ? ` in ${plural(branches.length, 'branch', 'branches')}` : ''}; the owner is asked nothing`);
-  if (!branches.length) return;
-  const [first, ...rest] = branches;
-  ctx.out(`${first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 60)})` : 'outside the tree'}: ${plural(first.rows.length, 'requirement')}`);
-  for (const y of first.rows) ctx.out(`${y.r.no} · ${cut(y.r.title, 80)} · ${y.why.join('; ')}`);
-  if (rest.length) ctx.out(`then: ${rest.slice(0, 12).map((x) => `${x.branch ? x.branch.no : 'outside the tree'} (${x.rows.length})`).join(' · ')}${rest.length > 12 ? ' …' : ''}`);
-  ctx.out(`for each, the product does it (name its tests: ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>), or the work is cut (${ctx.m} ${cutForm(b)} …)`);
 }
 
 // Agreed with nothing behind the yes in the record: no source line, no sentence of his and no question he answered. The lead writes each reason from the record of

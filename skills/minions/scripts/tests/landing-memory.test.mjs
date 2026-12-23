@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import v8 from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { commitFile, withEnv } from './board.mjs';
+import { board, sentBack, mend, PASSES } from './Mended findings kit.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { land } from '../lib/batches.mjs';
 import { forgetEvents } from '../lib/store.mjs';
@@ -96,6 +97,31 @@ test('while its checks and probes run, a landing holds neither the board nor its
   });
   assert.ok(r.landed, r.lines.join('\n'));
   assert.ok(waits >= 2, `the landing check and the probes each waited (${waits} waits)`);
+}));
+
+function landsWaiting(e) {
+  let r;
+  const waits = landingWaits(e, (ctx) => {
+    r = land(ctx, [...ctx.board().batches.values()].find((x) => x.no === 1), { auto: false });
+  });
+  assert.ok(r.landed, r.lines.join('\n'));
+  assert.ok(waits >= 2, `the landing check and what shows the defect each waited (${waits} waits)`);
+}
+
+test('while the result that showed a finding runs, a landing holds neither the board nor its read of the record', withEnv({}, (e) => {
+  board(e);
+  mend(sentBack(e, 'result'), PASSES);
+  landsWaiting(e);
+}));
+
+test('while the failing test a defect card names runs, a landing holds neither the board nor its read of the record', withEnv({}, (e) => {
+  board(e);
+  const leaf = e.leaf('pages are safe', "[see] nobody sees another one's page");
+  const card = e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the page is safe', '--words', 'mend it']).match(/^(\d+) /m)[1];
+  const wt = wtOf(e.ok(['dispatch', card]));
+  commitFile(wt, 'page.txt', 'closed\n', 'close the page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  landsWaiting(e);
 }));
 
 test('the landing lane holds no board while it lands batches together', withEnv({}, (e) => {

@@ -108,7 +108,7 @@ test('two clones that wrote one file differently stop the sync loudly with the f
   assert.match(two.m.ok(['next']), new RegExp(`^record unsynced since ${since}: ${why} +→ .*sync$`, 'm'));
   assert.match(two.m.ok(['owner']), new RegExp(`^the record stands unsynced since ${since}: ${why}`, 'm'));
   assert.equal(two.m.json(['owner']).unsynced.since, since);
-  const { unsynced } = two.m.json(['board']).board;
+  const { unsynced } = two.m.state().board;
   assert.deepEqual(unsynced, { since, why, file, at: unsynced.at });
   assert.match(two.m.run(['sync']).all, /sync stopped/);
   assert.equal(state().since, since);
@@ -263,7 +263,7 @@ test('init --shared at the top of a code repository with a remote is refused and
   git(before, 'commit', '-q', '-m', 'the board');
   const stopped = b.run(['sync']);
   assert.notEqual(stopped.code, 0);
-  assert.match(stopped.all, /the record is not synced: it sits in .*, the repository the board's cards land in when they name none, and a repository the board works on never carries its record/);
+  assert.match(stopped.all, /the record is not synced: it sits in .*, the repository before the board works on, and a repository the board works on never carries its record/);
   assert.equal(git(beforeOrigin, 'for-each-ref', '--format=%(refname)'), '');
 }));
 

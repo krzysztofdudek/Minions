@@ -1,0 +1,159 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv } from '../board.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { cardWaits } from '../../lib/waits.mjs';
+
+const context = (e) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
+const dispatches = (e) => e.json(['next']).moves.map((m) => m.cmd).join('\n');
+
+function libCtx(e) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  return ctx;
+}
+
+test('the engine tags take tags with the owner\'s words, in their canonical form, and none clears them', withEnv({}, (e) => {
+  e.board('g');
+  const refused = e.run(['set', 'engine.tags', 'release:0.4.0']);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.all, /owner/);
+  e.ok(['set', 'engine.tags', 'Release:0.4.0,area:engine', 'release:0.4.0', '--words', 'the release and the engine area']);
+  assert.deepEqual(e.json(['config'])['engine.tags'], ['release:0.4.0', 'area:engine']);
+  assert.match(e.run(['set', 'engine.tags', 'a:', '--words', 'w']).all, /engine\.tags/);
+  e.ok(['set', 'engine.tags', 'none', '--words', 'no list']);
+  assert.equal(e.json(['config'])['engine.tags'], null);
+}));
+
+test('with no list, the engine takes no Ready card: a card with a tag is shown as waiting outside the list, and next says so in one line while the engine is on', withEnv({}, (e) => {
+  e.board('g');
+  const no = e.card('any card', '[see] ok', ['--tag', 'release:0.5.0']);
+  assert.match(e.ok(['show', String(no)]), /^waits outside the engine's tags \(none\): the engine takes nothing until a tag is listed$/m);
+  assert.doesNotMatch(dispatches(e), new RegExp(`dispatch ${no}\\b`));
+  assert.doesNotMatch(e.ok(['next']), /^engine tags: none/m, 'the engine is off, so next says nothing about the empty list');
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'a stand-in']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const next = e.ok(['next']);
+  assert.match(next, /^engine tags: none · the engine and the lead take nothing until a tag is listed: minions set engine\.tags "<tag>" --words "<the owner's exact words>"$/m);
+  assert.match(next, /ready \(1 outside the engine's tags\)/);
+  assert.match(context(e), /^engine tags: none · /m);
+  assert.doesNotMatch(dispatches(e), new RegExp(`dispatch ${no}\\b`));
+}));
+
+test('tagging a card while no list is set says the engine will not take it, with the command that lists the tag', withEnv({}, (e) => {
+  e.board('g');
+  const no = e.card('a card');
+  assert.match(e.ok(['edit', String(no), '--tag', 'release:0.5.0', '--words', 'w']), /^the engine will not take card \d+: none of its tags \(release:0\.5\.0\) is on the engine's list \(none\)\. To put release:0\.5\.0 on the list: minions set engine\.tags release:0\.5\.0 --words "<the owner's exact words>"$/m);
+}));
+
+test('a Ready card with no tag is outside the engine tags: accept names the command that tags it, and next counts it', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const no = e.ok(['add', '--plain', 'The owner would lose time.', 'an untagged card', '--result', 'record', '--c', '[see] ok', '--area', 'a']).match(/^(\d+) /m)[1];
+  assert.match(e.ok(['accept', no, '--words', 'take it']), new RegExp(`^the engine will not take card ${no}: it has no tag, and the engine takes only cards with a tag on its list \\(release:0\\.4\\.0\\)\\. To tag it: minions edit ${no} --tag release:0\\.4\\.0 --words "<the owner's exact words>"$`, 'm'));
+  assert.match(e.ok(['next']), /ready \(1 outside the engine's tags\)/);
+}));
+
+test('dispatch by hand of a card outside the engine tags says in one line that it overrides them', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const outside = e.card('after the release', '[see] ok', ['--tag', 'release:0.5.0']);
+  assert.match(e.ok(['dispatch', String(outside), '--here']), /^this overrides the engine's tags \(release:0\.4\.0\): card \d+ is outside them, and the engine would not take it$/m);
+}));
+
+test('next says when a tag on the engine tags is closed or put away, and when one under it is', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0 feature:x release:0.6.0', '--words', 'the release and its feature are on']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:0.4.0', '--words', 'the feature is in the release']);
+  e.ok(['tag', 'release:0.4.0', '--close', '--words', 'it shipped']);
+  e.ok(['tag', 'release:0.6.0', '--park', '--words', 'not this month']);
+  const next = e.ok(['next']);
+  assert.match(next, /^engine tags: release:0\.4\.0 is closed, so the engine takes none of its cards$/m);
+  assert.match(next, /^engine tags: feature:x is under release:0\.4\.0, which is closed, so the engine takes none of its cards$/m);
+  assert.match(next, /^engine tags: release:0\.6\.0 is put away, so the engine takes none of its cards$/m);
+}));
+
+test('list tags and show <tag> mark the tags on the engine tags', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  e.ok(['tag', 'release:0.4.0', '--title', 'The release 0.4.0', '--words', 'the release']);
+  e.ok(['tag', 'release:0.5.0', '--title', 'The release 0.5.0', '--words', 'the next release']);
+  const listed = e.ok(['list', 'tags']);
+  assert.match(listed, /^  release:0\.4\.0 .*in the engine's tags$/m);
+  assert.doesNotMatch(listed, /^  release:0\.5\.0 .*in the engine's tags$/m);
+  const rows = e.json(['list', 'tags']).tags;
+  assert.equal(rows.find((t) => t.tag === 'release:0.4.0').engineTag, true);
+  assert.equal(rows.find((t) => t.tag === 'release:0.5.0').engineTag, false);
+  assert.match(e.ok(['show', 'release:0.4.0']), /^release:0\.4\.0 \(The release 0\.4\.0\) 0\/0 · open · in the engine's tags$/m);
+  assert.equal(e.json(['show', 'release:0.5.0']).engineTag, false);
+}));
+
+test('a Ready card outside the engine tags waits there: next, show and the session context name the list, and the engine does not take it', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const inside = e.card('in the release', '[see] ok', ['--tag', 'release:0.4.0']);
+  const outside = e.card('after the release', '[see] ok', ['--tag', 'release:0.5.0']);
+  const next = e.ok(['next']);
+  assert.match(next, /^engine tags: release:0\.4\.0 · the engine and the lead take Ready cards with one of these tags/m);
+  assert.match(next, /ready \(1 outside the engine's tags\)/);
+  assert.match(e.ok(['show', String(outside)]), /^waits outside the engine's tags \(release:0\.4\.0\): the engine takes Ready cards with one of them/m);
+  assert.doesNotMatch(e.ok(['show', String(outside)]), /held by:/);
+  assert.doesNotMatch(e.ok(['show', String(inside)]), /outside the engine's tags/);
+  assert.match(dispatches(e), new RegExp(`dispatch ${inside}\\b`));
+  assert.doesNotMatch(dispatches(e), new RegExp(`dispatch [0-9 ]*\\b${outside}\\b`));
+  const text = context(e);
+  assert.match(text, /^engine tags: release:0\.4\.0 · /m);
+  assert.match(text, /ready \(1 outside the engine's tags\)/);
+}));
+
+test('a Ready card outside the engine tags is not a wait with nobody on it', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const outside = e.card('after the release', '[see] ok', ['--tag', 'release:0.5.0']);
+  const ctx = libCtx(e);
+  const card = [...ctx.board().cards.values()].find((c) => c.no === outside);
+  assert.equal(ctx.board().outsideEngine(card), true);
+  assert.equal(cardWaits(ctx).some((w) => w.cards.includes(card.id)), false);
+}));
+
+test('a tag on the engine tags reaches the tags under it, as a rule does', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:0.4.0', '--words', 'the feature is in the release']);
+  const no = e.card('under the release', '[see] ok', ['--tag', 'feature:x']);
+  assert.doesNotMatch(e.ok(['show', String(no)]), /outside the engine's tags/);
+  assert.match(dispatches(e), new RegExp(`dispatch ${no}\\b`));
+}));
+
+test('tagging a card with a tag the engine tags leave out says so, with the command that puts that tag on the list', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const no = e.card('a card');
+  const tagged = e.ok(['edit', String(no), '--tag', 'release:0.5.0', '--words', 'w']);
+  assert.match(tagged, /^the engine will not take card \d+: none of its tags \(release:0\.5\.0\) is on the engine's list \(release:0\.4\.0\)\. To put release:0\.5\.0 on the list: minions set engine\.tags "release:0\.4\.0 release:0\.5\.0" --words "<the owner's exact words>"$/m);
+  assert.doesNotMatch(e.ok(['edit', String(no), '--tag', 'release:0.4.0', '--words', 'w']), /will not take/);
+}));
+
+test('a Ready card outside the engine tags that holds a card inside them is named by next, with the edit that puts it under them', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const holder = e.card('the blocker', '[see] ok', ['--tag', 'blocker']);
+  const held = e.card('in the release', '[see] ok', ['--tag', 'release:0.4.0', '--after', String(holder)]);
+  const named = e.json(['next']).moves.find((m) => m.text === `card ${holder} holds card ${held} under the engine's tags, while it is outside them: the engine takes neither`);
+  assert.ok(named, 'next names the holder');
+  assert.match(named.cmd, new RegExp(`edit ${holder} --tag blocker --tag release:0\\.4\\.0`));
+  assert.doesNotMatch(dispatches(e), new RegExp(`dispatch ${holder}\\b`));
+  e.ok(['edit', String(holder), '--tag', 'blocker', '--tag', 'release:0.4.0', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['next']), new RegExp(`card ${holder} holds`));
+  assert.match(dispatches(e), new RegExp(`dispatch ${holder}\\b`));
+}));
+
+test('the board page reads the engine tags and marks a Ready card outside them', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const outside = e.card('after the release', '[see] ok', ['--tag', 'release:0.5.0']);
+  const board = e.state();
+  assert.deepEqual(board.board.engineTags, ['release:0.4.0']);
+  assert.equal(board.columns.ready.find((c) => c.no === outside).outside, true);
+}));

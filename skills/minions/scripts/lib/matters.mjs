@@ -42,11 +42,16 @@ function stuckMatters(ctx, b) {
   return out;
 }
 
+// the first finding that alone keeps a batch out while its worker says it is wrong, and that nobody judges yet
+const unanswered = (b, x) => b.disputes(x).find((d) => !b.findingReview(x, d.key));
+
 // why a batch waits for a decision no worker of the engine's makes
 export function escalationWhy(ctx, b, x) {
   if (liveAgent(b, x.id) || ctx.awayBatch(x) || b.orphanOf(x) || ctx.noCheckout(x.repo) || ctx.lacks(b.cardsOf(x.active)).length) return null;
   const rounds = `it has used its ${plural(b.config.get('rounds'), 'review round')}`;
   if (x.state === 'reported') return b.needsReview(x) && !b.openReview(x) && roundsUsed(b, x) ? rounds : null;
+  const wrong = unanswered(b, x);
+  if (wrong) return `its worker says that the finding ${b.findingLabel(wrong.key)} "${cut(wrong.finding.title, 80)}", which sent it back, is wrong: "${cut(wrong.why, 200)}"`;
   if (handHeld(b, x) || b.answerWait(x) || b.cardWait(x) || (x.state === 'back' && b.markersWaiting(x))) return null;
   if (handHolder(b, x) && staleByHand(b, x)) return `it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event; look whether its carrier still works on it before you take it over`;
   if (x.state === 'back' && roundsUsed(b, x)) return rounds;
@@ -67,8 +72,10 @@ function escalatedMatters(ctx, b) {
       continue;
     }
     const used = x.takeovers.length >= b.config.get('takeovers');
-    const cmd = used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
-    out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
+    const wrong = unanswered(b, x);
+    const label = wrong && b.findingLabel(wrong.key);
+    const cmd = wrong ? `${ctx.cmd(`review B${x.no} --finding ${label}`)}${OR}${ctx.cmd(`finding ${label} --end --note "…"`)}` : used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
+    out.push({ kind: 'escalated', key: `escalated:${x.id}:${wrong ? `${label}:${x.reports.length}` : x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
   }
   return out;
 }
@@ -77,7 +84,7 @@ function stalledMatters(ctx, b) {
   const out = [];
   for (const r of b.openReviews()) {
     if (!reviewStalled(b, r) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
-    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${b.otherRepo(r.repo) ? ` --repo ${r.repo}` : ''}`;
     const runs = [...b.agents.values()].filter((a) => a.ref === r.id && a.role === 'reviewer' && isAttempt(a)).length;
     out.push({ kind: 'stalled', key: `stalled:${r.id}:${runs}`, ref: r.id, cards: b.reviewCards(r), line: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}; the engine starts it no more, and nothing lands meanwhile`, cmd: `${ctx.cmd(again)}   (a fresh reviewer by hand)${r.kind === 'batch' ? `${OR}${ctx.cmd(`cancel ${b.label(r.batch)} --why "…"`)}` : ''}` });
   }
@@ -121,7 +128,7 @@ function entryMatters(ctx, b) {
       const open = cards.filter((c) => !['done', 'delivered', 'dropped'].includes(b.column(c))).map((c) => c.no).join(',');
       const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, held: open || null, named: !!nos, nothing: !nos };
       const settle = (how) => ctx.cmd(`drift ${b.label(r)} ${x.entry} ${how} --note "<why, one line>"`);
-      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts, ['--scope', nos ? `card:${nos}` : 'once'])}, then ${settle('--asked <Q>')}` });
+      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--criterion <requirement>.<n>|--card <n>')}${OR}when he has said it stays: ${settle('--words "<his exact words>"')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts, ['--scope', nos ? `card:${nos}` : 'once'])}, then ${settle('--asked <Q>')}` });
       continue;
     }
     const j = r.verdict?.flags?.[x.entry - 1];

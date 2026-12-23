@@ -15,7 +15,7 @@ function branch(e) {
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'w']);
 }
 
-test('show, the progress line, tag:<t> as a card list, gate --tag and --park of a release take the cards of its child tags, each card once', withEnv({ git: false }, (e) => {
+test('show, the progress line, tag:<t> as a card list, gate --tag and --park of a release take the cards of its child tags, each card once', withEnv({}, (e) => {
   e.board('g');
   const feature = e.card('the feature', '[see] ok', ['--tag', 'release:2.2.0', '--tag', 'feature:x']);
   const template = e.card('the template', '[see] ok', ['--tag', 'feature:x', '--tag', 'ecom-template:1.0.0']);
@@ -41,7 +41,7 @@ test('show, the progress line, tag:<t> as a card list, gate --tag and --park of 
   assert.match(missing.err, /no card carries the tag feature:z or a tag under it/);
 }));
 
-test('closing a release with an open card two levels down is refused and names the card and its tag; once it is done the release closes', withEnv({ git: false }, (e) => {
+test('closing a release with an open card two levels down is refused and names the card and its tag; once it is done the release closes', withEnv({}, (e) => {
   e.board('g');
   const note = e.card('the release note', '[see] ok', ['--tag', 'release:2.2.0']);
   const page = e.card('a page of the template', '[see] ok', ['--tag', 'ecom-template:1.0.0']);
@@ -64,7 +64,7 @@ test('closing a release with an open card two levels down is refused and names t
   assert.equal(e.json(['show', 'tag:release:2.2.0']).state, 'closed');
 }));
 
-test('a rule that lasts until a tag in a closed branch is refused and names the closed tag; nothing is recorded', withEnv({ git: false }, (e) => {
+test('a rule that lasts until a tag in a closed branch is refused and names the closed tag; nothing is recorded', withEnv({}, (e) => {
   e.board('g');
   const page = e.card('the page', '[see] ok', ['--tag', 'feature:x']);
   branch(e);
@@ -77,7 +77,7 @@ test('a rule that lasts until a tag in a closed branch is refused and names the 
   assert.equal(e.json(['list', 'decisions']).decisions.length, 0);
 }));
 
-test('a titled tag under a closed release reads as closed, and its progress line and owner tick go with the release', withEnv({ git: false }, (e) => {
+test('a titled tag under a closed release reads as closed, and its progress line and owner tick go with the release', withEnv({}, (e) => {
   e.board('g');
   const page = e.card('the feature page', '[see] ok', ['--tag', 'feature:x']);
   e.ok(['tag', 'release:2.2.0', '--title', 'R', '--words', 'w']);

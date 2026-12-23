@@ -31,8 +31,9 @@ const refused = (e, args, what) => {
   return r.err;
 };
 
-const matterOnBoard = (e) => {
+const matterOnBoard = (e, named = true) => {
     tree(e);
+    if (!named) e.ok(['set', 'product', 'none']);
     owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Only you have the number.', '--c', '[owner] the price is agreed']);
     owner(e, ['add', 'a note of prices', ...NOTE]);
     const his = card(e, 5);
@@ -48,7 +49,6 @@ const matterOnBoard = (e) => {
     refused(e, ['add', 'a wrong footer', '--kind', 'defect', '--under', '3.1', ...NOTE], OUTSIDE);
     fs.writeFileSync(path.join(e.base, 'list.json'), JSON.stringify([{ title: 'first', plain: PLAIN, result: 'record' }, { title: 'second', plain: PLAIN, result: 'record', from: [3] }]));
     refused(e, ['add', '--file', path.join(e.base, 'list.json')], /card 2 of the list is a matter.* names requirement 3/);
-    refused(e, ['home', '6', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--from', '3'], OUTSIDE);
     refused(e, ['edit', '6', '--related', '3'], OUTSIDE);
     refused(e, ['edit', '3', '--add-c', '[see] it prints in colour', '--with', '6'], /card 6 is a matter, work that does not change the product: a change of a requirement travels only with cards that build it/);
@@ -57,8 +57,8 @@ const matterOnBoard = (e) => {
     assert.equal(card(e, 6).title, 'a note of all prices', 'its words are its own to change');
 };
 
-test('on a board with a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({ git: true }, matterOnBoard));
-test('on a board without a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({ git: false }, matterOnBoard));
+test('on a board with a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({}, (e) => matterOnBoard(e)));
+test('on a board without a product repository a matter for the owner or for an agent is filed with its own title, description and criteria, and one that names a requirement is refused', withEnv({}, (e) => matterOnBoard(e, false)));
 
 test('a matter appears neither in the requirement tree, whatever it came from, nor in a release note', withEnv({}, (e) => {
   tree(e);
@@ -75,7 +75,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   for (const no of [5, 6]) {
     assert.match(e.ok(['show', String(no)]), /^place in the tree: none, it is a matter: work that does not change the product stands outside the tree$/m);
     assert.equal(card(e, no).home, null);
-    assert.match(e.ok(['home', String(no)]), new RegExp(`^card ${no}: none, it is a matter`, 'm'));
   }
   assert.doesNotMatch(e.ok(['requirements']), /a note of prices|call the supplier/);
   const dir = path.join(e.base, 'tree files');
@@ -84,10 +83,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   const files = fs.readdirSync(dir, { recursive: true }).join('\n');
   assert.match(files, /receipts print \(criterion 1\)/);
   assert.doesNotMatch(files, /a note of prices|call the supplier/);
-  const { none, tops, subs } = e.json(['board']).branches;
-  assert.equal(none.cards, 2);
-  assert.equal(tops[0].cards, 4);
-  assert.equal(subs.reduce((n, x) => n + x.cards, 0), 3);
 
   const wt = wtOf(e.ok(['dispatch', '5']));
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'the note', doc: '# Prices' } } }) });

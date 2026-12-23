@@ -40,7 +40,7 @@ export const lookMs = (env) => Math.min(500, beatMs(env) / 2);
 // a named resource has one place; the suites have as many as the machine sets, and with no limit, as many as come
 export const placesOf = (env, name) => (name === SUITES ? (suitesCap(env) ?? Infinity) : 1);
 
-export function readTable(env) {
+function readTable(env) {
   const t = readJson(resourcesFile(env), null);
   const out = {};
   const list = (x) => (Array.isArray(x) ? x.filter((e) => e && typeof e.id === 'string') : []);
@@ -377,7 +377,7 @@ const STEP_SECS = 0.1;
 // process is listed until it is gone, since a zombie's environment reads empty
 const REAP = `tagged() { for f in /proc/[0-9]*/environ; do tr '\\000' '\\n' < "$f" 2>/dev/null | grep -qxF "${RUN_MARK}=$1" || continue; p=\${f#/proc/}; echo "\${p%/environ}"; done; }; t=$(tagged "$1"); [ -z "$t" ] || kill $t 2>/dev/null; i=0; while [ -n "$(tagged "$1")" ] && [ "$i" -lt "$2" ]; do sleep ${STEP_SECS}; i=$((i+1)); done; i=0; while :; do t=$(tagged "$1"); [ -n "$t" ] && [ "$i" -lt 50 ] || break; kill -9 $t 2>/dev/null; sleep ${STEP_SECS}; i=$((i+1)); done`;
 
-export function reaperArgv(entry, mark, graceMs = STOP_GRACE_MS) {
+function reaperArgv(entry, mark, graceMs = STOP_GRACE_MS) {
   return [...entry.reaper, 'sh', '-c', REAP, 'reap', mark, String(Math.ceil(graceMs / 1000 / STEP_SECS))];
 }
 
@@ -553,9 +553,4 @@ export async function useMain(rest, { cwd, env }) {
   if (atKeeper) await atKeeper.end();
   unlisten();
   return code;
-}
-
-// reached only through cli, which hands use its arguments as they came
-export function cmdUse() {
-  throw new Error('use reads its own arguments');
 }

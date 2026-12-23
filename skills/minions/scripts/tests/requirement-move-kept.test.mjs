@@ -82,14 +82,14 @@ test('a requirement tree with its open cards, exported from one board and import
   assert.equal(record(neu), quiet, 'moving the same files again files nothing a second time');
 }));
 
-test('a card filed from finished work, a card put under a requirement by hand and one placed by the decision model move with the tree and keep their place', withEnv({}, (e) => {
+test('a card filed from finished work, and a card put under a requirement by hand move with the tree and keep their place', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[see] the total is the sum', '--words', 'agreed']);
   e.older(['add', 'build the total', '--from', '2', '--plain', 'The total is built.', '--words', 'w', '--done']);
   e.older(['add', 'totals round twice', '--kind', 'defect', '--from', '3', '--plain', 'Totals round twice.']);
   e.older(['add', 'show the total in bold', '--plain', 'The total stands out.']);
-  e.ok(['home', '5', '2']);
+  e.ok(['edit', '5', '--from', '2']);
   e.older(['add', 'a card of its own', '--plain', 'Under no requirement.']);
   const dir = path.join(e.dir, 'tree');
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 2 requirements to .* and 2 open cards under them to Open cards in it: 4 written/m);
@@ -98,21 +98,11 @@ test('a card filed from finished work, a card put under a requirement by hand an
   assert.match(head('4 totals round twice.md'), /^parent: 2$/m, 'the defect hangs under the requirement its finished work came from');
   assert.match(head('5 show the total in bold.md'), /^parent: 2$/m, 'a card put under a requirement by hand came from it');
   assert.doesNotMatch(head('5 show the total in bold.md'), /^home:/m);
-  const sifted = path.join(dir, 'Open cards', '5 show the total in bold.md');
-  fs.writeFileSync(sifted, head('5 show the total in bold.md').replace('parent: 2', 'home: 2 sifted 0.8'));
 
   const neu = other(e, 'new');
   const out = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
   assert.match(out, /^numbers, there → here: 1 → 1, 2 → 2, 4 → 4, 5 → 5$/m);
   const text = (no) => e.ok(['show', String(no)], { cwd: neu });
   assert.match(text(4), /^place in the tree: requirement 2 \(the total adds the lines\), .* · it came from it, linked by \S+ · builds a change on its way$/m);
-  assert.match(text(5), /^place in the tree: no requirement behind it · the decision model reads it under requirement 2 \(the total adds the lines\), .* \(0\.80\)$/m);
-
-  fs.writeFileSync(sifted, head('5 show the total in bold.md').replace('home: 2 sifted 0.8', 'home: 4'));
-  const bad = other(e, 'bad');
-  const quiet = record(bad);
-  const refused = e.run(['requirements', 'import', dir, '--words', 'move it'], { cwd: bad });
-  assert.notEqual(refused.code, 0, refused.all);
-  assert.match(refused.out, /^Open cards\/5 show the total in bold\.md: home: 4 reads "<requirement> by hand"/m);
-  assert.equal(record(bad), quiet, 'a refused move adds nothing');
+  assert.match(text(5), /^place in the tree: requirement 2 \(the total adds the lines\), .* · it came from it, linked by \S+ · builds a change on its way$/m);
 }));

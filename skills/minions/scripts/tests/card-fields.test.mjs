@@ -62,7 +62,8 @@ test('editing a card changes what it names and each other field, and refuses tex
   refused('7');
   // a matter keeps words of its own, and takes none once it becomes work on the product
   e.ok(['edit', '4', '--title', 'ask the bank today', '--why', 'because', '--doc', doc, ...words]);
-  refused('4', ['--for', 'agents']);
-  e.ok(['edit', '4', '--for', 'agents', ...words]);
-  refused('4');
+  e.ok(['edit', '4', '--for', 'agents', '--title', 'ask the bank tomorrow', ...words]);
+  assert.match(e.ok(['show', '4']), /^result: record/m);
+  e.ok(['edit', '4', '--title', 'ask the bank again', ...words]);
+  refused('4', ['--result', 'merge']);
 }));

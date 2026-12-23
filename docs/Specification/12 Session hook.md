@@ -14,6 +14,7 @@ Otherwise the start has `minions _start-page` make the page and keep it, one pro
 A page not ready by then: the start prints the last page kept, with a last line that says when it was kept and how many events came after it (or that another version of the tool made it), and that `next` prints the board as it stands; with no page kept, one line that says the page is being made and that `next` prints the board.
 The process goes on after the start ends, so the next start finds the page made. At most 16 pages are kept, the oldest removed first.
 Each group of rules is the newest first.
+When any rule reaches the console, a line over them says how many do, those on tags and areas included, and names `rules lead`, which prints them all whole.
 Each open tag that has rules in force gets one line under `rules on open tags:`, with how many rules name it and the command that prints them. A tag in a closed branch gets none.
 When the context is too long, the moves are left out first, from the last up, then the lines of work in progress, from the last up. The boundaries, the rules and the tag lines are never left out: when they alone pass the limit, a line says that nothing else is left to drop. A cut context says how many moves and lines of work it left out, and its closing line names `next`, which prints the page whole.
 
@@ -24,6 +25,7 @@ Goal: <goal, whole>
 Tags: <tag> <done>/<total> · …
 <the digest of `next` on how the loop runs: its mode and engine line, the engine's tags, its stop and record lines, the line on the engine's moves>
 Stopping the board's agents: <…>. (the console only)
+Rules that reach you: <n>. All of them, whole: <tool> rules lead
 Boundaries:
 - D1 (owner: "<words>"): <text>
 rules for you:

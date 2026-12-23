@@ -105,7 +105,7 @@ function redHere(ctx, batch, t, b) {
   try {
     red = twinRun(ctx, batch, t, twt, { where: 'other', expect: 'fail' });
   } finally {
-    removeWorktree(ctx, t.repoDir, twt, null);
+    removeWorktree(ctx, t.repoDir, twt);
   }
   if (red.exit === 0) throw new Refusal(`${at} passes at ${short(t.at)} too (R${red.no}): it shows nothing there; nothing is recorded`, `do: give under "at" a commit before the fix P${t.probe.no} guards, where the twin fails, then ${ctx.retry()}`);
   if (!showsFault(red)) throw new Refusal(`${at} shows nothing at ${short(t.at)} (R${red.no}): ${unrunText(red)}; nothing is recorded`, `do: make the twin exit 1 at a commit before the fix P${t.probe.no} guards and another code when it cannot look, then ${ctx.retry()}`);

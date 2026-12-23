@@ -246,7 +246,7 @@ function eventFiles(root) {
 }
 
 function readAll(root, files) {
-  const held = { files: new Map(), seen: new Set(), events: [] };
+  const held = { files: new Map(), seen: new Set(), events: [], reordered: 0 };
   const texts = new Map();
   for (const file of files) readInto(held, file, null, texts);
   held.events.sort(compareEvents);
@@ -257,7 +257,6 @@ function readInto(held, file, known, texts) {
   const st = fs.statSync(file);
   if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
   const from = known ? known.done : 0;
-  const before = held.events.length;
   const got = readLines(file, from, (line) => {
     if (!line.trim()) return;
     const e = parseEvent(line);
@@ -267,7 +266,6 @@ function readInto(held, file, known, texts) {
     }
   });
   held.files.set(file, { ino: st.ino, size: got.size, mtimeMs: st.mtimeMs, done: got.done, edge: edgeOf(file, got.done) });
-  return held.events.length - before;
 }
 
 // null when a file the process read was removed, replaced or changed other than by appending (a change that did not make it
@@ -286,10 +284,16 @@ function caughtUp(held, files) {
     if (!st || st.ino !== known.ino || st.size <= known.size || !sameEdge(file, known)) return null;
     grown.push([file, known]);
   }
-  let added = 0;
+  const before = held.events.length;
   const texts = new Map();
-  for (const [file, known] of grown) added += readInto(held, file, known, texts);
-  if (added) held.events.sort(compareEvents);
+  for (const [file, known] of grown) readInto(held, file, known, texts);
+  const added = held.events.splice(before).sort(compareEvents);
+  const early = added.length > 0 && before > 0 && compareEvents(held.events[before - 1], added[0]) > 0;
+  for (const e of added) held.events.push(e);
+  if (early) {
+    held.events.sort(compareEvents);
+    held.reordered++;
+  }
   return held;
 }
 
@@ -298,15 +302,29 @@ export function forgetEvents(root) {
   parsed.delete(root);
 }
 
-export function readEvents(root) {
+function catchUp(root, held) {
   const files = eventFiles(root);
-  let held = parsed.get(root);
-  if (held) held = caughtUp(held, files);
-  if (!held) {
-    held = readAll(root, files);
-    parsed.set(root, held);
-  }
+  return (held && caughtUp(held, files)) ?? readAll(root, files);
+}
+
+export function readEvents(root) {
+  const held = catchUp(root, parsed.get(root));
+  parsed.set(root, held);
   return held.events.slice();
+}
+
+// The record as one long-lived reader holds it, for several askers that each stand at a place of their own: what came after an asker's place, and the place it
+// stands at now. `whole`: everything, because it had no place yet, the record was rewritten, or an event came that belongs before its place, as another
+// clone's may.
+export function followRecord(root) {
+  let held = null;
+  return {
+    after(place = null) {
+      held = catchUp(root, held);
+      const whole = place?.held !== held || place.reordered !== held.reordered;
+      return { whole, events: held.events.slice(whole ? 0 : place.count), place: { held, reordered: held.reordered, count: held.events.length } };
+    },
+  };
 }
 
 function endsOpen(file) {
@@ -403,7 +421,7 @@ export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
 }
 
-export function appendWith(root, who, build, env = process.env, { dry = false } = {}) {
+export function appendWith(root, who, build, env = process.env, { dry = false, judge } = {}) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
   return withRecordLock(root, () => {
@@ -463,6 +481,7 @@ export function appendWith(root, who, build, env = process.env, { dry = false } 
       written.push(ev);
     }
     if (dry) return written;
+    judge?.(events, written);
     ensureDir(path.dirname(file));
     if (written.length) {
       fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');

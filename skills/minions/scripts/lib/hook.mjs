@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn } from './spawns.mjs';
 import { locateRoot, isRecord } from './root.mjs';
 import { digest, consoleRules, openTagRules, movesText, movesEntryLines } from './views.mjs';
+import { tagProgressText } from './tags.mjs';
 import { groupMoves } from './moves.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync, localDir } from './store.mjs';
@@ -33,7 +34,7 @@ const CLOSING = 'Use the minions skill for how to work the board. Never work a c
 const NOTHING_LEFT = `Nothing else is left to drop: the lines that stay pass ${LIMIT} characters.`;
 const amount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-export const OUTSIDE_PART = 'A session that is not the console';
+const OUTSIDE_PART = 'A session that is not the console';
 
 const BRIEF_ONLY = 'If you were raised with a worker or reviewer brief, follow only that brief.';
 
@@ -42,7 +43,7 @@ function callerName(ctx) {
   return named || ctx.batchHere()?.worker;
 }
 
-export function isConsole(ctx) {
+function isConsole(ctx) {
   const name = callerName(ctx);
   return !name || ['lead', 'console', 'owner'].includes(name);
 }
@@ -78,15 +79,17 @@ function sessionBody(ctx, limit) {
     `Goal: ${b.goal ?? ''}`,
   ];
   const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
-  if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
+  if (series.length) lines.push(`Tags: ${series.map((s) => tagProgressText(b, s)).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);
   const tags = openTagRules(b).map(({ tag, count }) => `- tag ${tag}: ${count === 1 ? '1 rule' : `${count} rules`} (${ctx.m} rules tag:${tag})`);
   const section = (title, list) => (list.length ? [title, ...list] : []);
+  const held = Object.values(b.rulesOfRole('lead')).flat().length;
   const page = (moves, work, before, closing) => [
     ...lines,
     ...d.parts.loop,
     ...(isConsole(ctx) ? [`Stopping the board's agents: ${stopIntents()}.`] : []),
+    ...(held ? [`Rules that reach you: ${held}. All of them, whole: ${ctx.m} rules lead`] : []),
     ...section('Boundaries:', boundaries),
     ...section('rules for you:', rules),
     ...section('rules on open tags:', tags),
@@ -235,8 +238,7 @@ function clearSummary(root, cwd, env, source) {
 export function pageAfterSummary(ctx) {
   const mark = summaryMark(ctx.root);
   if (!fs.existsSync(mark) || ctx.env[BACKGROUND]) return;
-  // plan's --by names a grouping, not a caller
-  const by = ctx.command === 'plan' ? null : ctx.args.get('by');
+  const by = ctx.args.get('by');
   const hctx = hookCtx(ctx.root, ctx.cwd, ctx.env);
   if ((by && !['lead', 'console', 'owner'].includes(by)) || !isConsole(hctx)) return;
   process.stdout.write(`${toolLine(hctx)} ${pageBody(hctx)}\n\n`);

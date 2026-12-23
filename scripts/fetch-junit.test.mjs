@@ -60,8 +60,8 @@ test('a release run whose jobs of a system were skipped or are missing is refuse
 
 test('a push to next and a pull request are tested on Linux with Node 22 only; a run by hand and the release run test all three systems with Node 20 and 22', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r/g, '');
-  assert.match(workflow, /\n  push:\n    branches: \[next, main\]\n  pull_request:\n  workflow_dispatch:\n/);
-  for (const [event, ref] of [['push', 'refs/heads/next'], ['pull_request', 'refs/pull/1/merge']]) {
+  assert.match(workflow, /\n  push:\n    branches: \[next, main, 'candidate\/\*\*'\]\n  pull_request:\n  workflow_dispatch:\n/);
+  for (const [event, ref] of [['push', 'refs/heads/next'], ['push', 'refs/heads/candidate/B1'], ['pull_request', 'refs/pull/1/merge']]) {
     for (const { name, runner } of startedJobs(workflow, event, ref)) {
       assert.equal(runner, 'ubuntu-latest', name);
       // Lawcheck needs Node 24, so the job of the repository's law is the one exception
@@ -79,7 +79,7 @@ test('a push to next and a pull request are tested on Linux with Node 22 only; a
 function startedJobs(workflow, event, ref) {
   const valueOf = (expression) => {
     const js = expression.replaceAll('github.event_name', JSON.stringify(event)).replaceAll('github.ref', JSON.stringify(ref)).replaceAll('==', '===').replaceAll('!=', '!==');
-    return new Function('fromJSON', `return (${js});`)(JSON.parse);
+    return new Function('fromJSON', 'startsWith', `return (${js});`)(JSON.parse, (text, start) => text.startsWith(start));
   };
   return workflow.split('\njobs:\n')[1].split(/\n(?=  [\w-]+:\n)/).slice(1).flatMap((job) => {
     const condition = /^    if: (.+)$/m.exec(job)?.[1];
@@ -105,7 +105,6 @@ test('the release check never reads a run started by hand', onPosix, () => {
 });
 
 const ONE_TEST = { 'junit-x': { 'junit.xml': '<testsuites><testsuite name="s"><testcase name="one"/></testsuite></testsuites>' } };
-const LINUX_JOBS = ALL_JOBS.filter((j) => j.name.startsWith('test (ubuntu-latest, dev container'));
 const pushToNext = { databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'success' };
 const byHand = { databaseId: 43, headBranch: 'next', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' };
 const allSystems = (ctx) => fetch({ ...ctx, env: { ...ctx.env, MINIONS_CI_BRANCH: 'next' } }, ['--all-systems', COMMIT, 'junit.xml']);

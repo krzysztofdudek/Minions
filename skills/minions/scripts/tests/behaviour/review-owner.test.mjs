@@ -32,7 +32,7 @@ test('empty or blank --words are not the owner\'s words', withEnv({ git: false }
   assert.equal(e.thing(idea).column, 'ideas');
 }));
 
-test('a defect caused by a card that waits in ideas is not work the owner asked for: it waits too', withEnv({ git: false }, (e) => {
+test('a defect caused by a card that waits in ideas is not work the owner asked for: it waits too', withEnv({}, (e) => {
   e.board();
   const liked = filed(e, ['--result', 'record', '--plain', 'The owner would lose time.', 'something the agent would like']);
   assert.equal(e.thing(liked).column, 'ideas');
@@ -41,7 +41,7 @@ test('a defect caused by a card that waits in ideas is not work the owner asked 
   assert.equal(e.thing(defect).column, 'ideas');
 }));
 
-test('a defect "from" a run the agent made of its own command is not work the owner asked for', withEnv({ git: false }, (e) => {
+test('a defect "from" a run the agent made of its own command is not work the owner asked for', withEnv({}, (e) => {
   e.board();
   e.run(['run', 'anything', '--cmd', 'node -e "process.exit(1)"']);
   const leaf = e.leaf('the feature', '[see] built');
@@ -105,7 +105,7 @@ test('land --here does not land a card the owner holds with a question', withEnv
   assert.deepEqual(e.json(['list', 'batches']).batches.filter((x) => x.state === 'landed'), []);
 }));
 
-test('an agent cannot bring a card the owner dropped back into Ready', withEnv({ git: false }, (e) => {
+test('an agent cannot bring a card the owner dropped back into Ready', withEnv({}, (e) => {
   e.board();
   const card = e.card('dark mode', '[see] dark', ['--words', 'add dark mode']);
   e.ok(['drop', String(card), '--why', 'not now', '--words', 'drop dark mode, not now']);

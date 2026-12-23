@@ -1,19 +1,18 @@
-import { treeIndex } from './tree.mjs';
-import { unprovable } from './homes.mjs';
-import { changeAgreed, redOnTarget, byRank, isProposal, OWN_TESTS, partOn } from './state.mjs';
+import path from 'node:path';
+import { treeIndex, unprovable } from './tree.mjs';
+import { changeAgreed, redOnTarget, byRank, OWN_TESTS, partOn } from './state.mjs';
 import { revParse } from './git.mjs';
-import { namedText } from './outcomes.mjs';
 import { NEXT } from './store.mjs';
-import { offersOf } from './sift.mjs';
-import { cut, plural, Refusal, UsageError } from './util.mjs';
+import { cut, readJson, Refusal, UsageError } from './util.mjs';
 
 // No task or idea enters work without an agreed requirement behind it. The door is read from the record each time, never stamped on a card.
 
 const EXEMPT_RESULTS = new Set(['show', 'record']);
 
-// on: a board with a tree, or one whose owner started tracing; waits: a board with no tree until he answers its first item; out: one he took out
-export function traceState(b) {
+// on: a board with a tree, or one whose owner started tracing; none: one that names no product and holds no requirement, so there is nothing to trace; waits: a board with no tree until he answers its first item; out: one he took out
+function traceState(b) {
   if (b.trace?.state === 'out') return { state: 'out', words: b.trace.words, at: b.trace.at, by: b.trace.by };
+  if (!b.product && !treeIndex(b).tops.length) return { state: 'none' };
   if (b.trace?.state === 'start') return { state: 'on', from: 'owner', words: b.trace.words, at: b.trace.at, req: b.trace.req };
   if (treeIndex(b).tops.length) return { state: 'on', from: 'tree' };
   return { state: 'waits' };
@@ -26,6 +25,84 @@ export const exempt = (card) => card.for === 'owner' || EXEMPT_RESULTS.has(card.
 
 // A matter: work that does not change the product, for the owner or for an agent. It has words of its own, names no requirement and stands outside the tree and the release note.
 export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
+
+// a task handed back to the agents is a matter: nothing of it lands in the product
+export const resultAfter = (was, next) => (was.for === 'owner' && next.for !== 'owner' && next.result !== 'show' ? 'record' : next.result);
+
+// A board changes a product when its product setting names one; nothing else decides it, the state of its tracing neither.
+export const holdsMatters = (b) => !b.product;
+
+// a matter someone filed, and not one a run, a report or a verdict found, which waits on the list of findings
+export function filedMatter(b, c) {
+  if (c.by === 'owner' || c.kind === 'requirement') return false;
+  if (c.handedBack) return true;
+  if (['review', 'batch', 'run'].includes(b.entity(c.from)?.kind_)) return false;
+  return holdsMatters(b) ? !c.brings : isMatter(c);
+}
+
+// the criteria a card names, of a call being filed or of a card on the board
+export const criteriaNamed = (brings) => (brings ?? []).flatMap((x) => (x.points ? x.points.map((p) => p.n).filter((n) => n != null) : x.criteria).map((n) => `${x.ref}.${n}`));
+
+export const criterionNo = (b, key) => {
+  const dot = key.lastIndexOf('.');
+  return `${b.cards.get(key.slice(0, dot)).no}${key.slice(dot)}`;
+};
+
+// asked by the record when a card is filed and once more when it is taken in, and kept on it: no later edit of the card changes whose it is
+export function thingOf(b, card) {
+  if (card.accepted) {
+    if (card.kind === 'requirement') return 'requirement';
+    if (card.for === 'owner') return 'task';
+    const named = card.brings || Number.isInteger(card.breaks?.criterion);
+    const ordered = card.accepted.by === 'owner' || card.accepted.rule === 'decision';
+    return isMatter(card) || (ordered && !named) ? 'matter' : 'card';
+  }
+  if (card.by === 'owner') return 'word';
+  if (card.for === 'owner') return 'task';
+  if (card.finding) return 'finding';
+  if (card.kind === 'requirement') return 'proposal';
+  return isMatter(card) || (holdsMatters(b) && !card.brings) ? 'waiting matter' : 'unaccepted';
+}
+
+// what is found or filed is about a requirement only where the board has a product to promise and a tree to say it in
+export const namesRequirements = (b) => !holdsMatters(b) && doorOn(b);
+export const NO_PRODUCT = 'this board names no product repository, so it holds matters, work that changes no product';
+
+// the move that names the product: the repository given, else the one the board lies in, else the only one recorded on this machine
+export function nameProduct(ctx, name = null) {
+  const known = Object.keys(readJson(ctx.local('repos.json'), {}));
+  const around = ctx.repoAround();
+  return ctx.cmd(`set product ${name || (around ? repoNameOf(around) : known.length === 1 ? known[0] : '<repository name>')}`);
+}
+
+export function repoNameOf(dir) {
+  const name = path.basename(dir).replace(/[^A-Za-z0-9_.-]+/g, '-');
+  return name === 'remote' ? 'remote-repo' : name;
+}
+
+// On a board that names no product a card with words of its own is filed as a matter, marked so that it stays one after a product is named.
+export function filesMatters(ctx, inputs, { list = false } = {}) {
+  if (!holdsMatters(ctx.board())) return;
+  inputs.forEach((inp, i) => {
+    const where = list ? `card ${i + 1} of the list: ` : '';
+    const refuse = (what) => { throw new Refusal(`${where}${NO_PRODUCT}, and ${what}; nothing is recorded`, `do: name the product, ${nameProduct(ctx, inp.repo)}, then ${ctx.retry()}`); };
+    if (inp.kind === 'requirement') refuse('a requirement is a promise of a product');
+    if (inp.repo) refuse(`this card names the repository ${inp.repo}`);
+    if (inp.result === 'merge') refuse('--result merge lands work in one');
+    if ([inp.under ?? []].flat().length && !exempt(inp)) refuse('this card names the criteria of a requirement, a promise of a product');
+    if (!exempt(inp)) inp.result = 'record';
+  });
+}
+
+export function keepsMatter(ctx, card, set) {
+  if (!holdsMatters(ctx.board()) || !isMatter(card)) return;
+  const refuse = (what) => { throw new Refusal(`${NO_PRODUCT}, and ${what}; nothing is recorded`, `do: name the product, ${nameProduct(ctx, set.repo)}, then ${ctx.retry()}`); };
+  if (set.repo) refuse(`this edit gives card ${card.no} the repository ${set.repo}`);
+  if (set.kind === 'requirement') refuse(`this edit makes card ${card.no} a requirement`);
+  if (isMatter({ ...card, ...set })) return;
+  if ('result' in set) refuse(`this edit makes card ${card.no} work that lands in one`);
+  set.result = 'record';
+}
 
 // the requirements among the cards a matter would name
 export const requirementsNamed = (b, ids) => b.cardsOf([...new Set(ids)]).filter((c) => c.kind === 'requirement');
@@ -144,21 +221,12 @@ function firstProvable(b) {
   return [...treeIndex(b).at.keys()].map((id) => b.cards.get(id)).sort((x, y) => Number(x.no) - Number(y.no)).find((r) => !unprovable(b, r)) ?? null;
 }
 
-function readPlace(b, card) {
-  const h = b.cards.get(card.id)?.home;
-  if (!h || h.hand) return null;
-  return h.req ? { req: b.cards.get(h.req)?.no ?? null } : { none: true };
-}
-
-// the decision model's offers, then the ways to mend: for a defect its three doors, for a task or an idea the three ways to put a requirement behind it
-export function mendLines(ctx, card, why, { offered = true } = {}) {
+// the ways to mend: for a defect its three doors, for a task or an idea the three ways to put a requirement behind it
+export function mendLines(ctx, card, why) {
   const b = ctx.board();
   const n = card.no;
-  const offers = offersOf(b, card);
-  const read = readPlace(b, card);
-  const near = read?.none ? '<requirement>' : offers?.[0]?.requirement ?? read?.req ?? why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
+  const near = why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
   const out = [];
-  if (offered && offers?.length) out.push(`offered by the decision model (not proof): ${offers.map((x) => `criterion ${x.criterion} of requirement ${x.requirement}${x.title ? ` (${cut(x.title, 50)})` : ''}`).join(', ')}`);
   if (why.kind === 'unagreed') {
     const ch = why.changes[0];
     out.push(`the owner's yes agrees the card and ${ch.what === 'new' ? `requirement ${b.cards.get(ch.on)?.no}, which it brings,` : `C${ch.no}`} at once: ${ctx.cmd(`accept ${n} --words "<his exact words>"`)}`);
@@ -179,7 +247,7 @@ export function mendLines(ctx, card, why, { offered = true } = {}) {
     return out;
   }
   out.push('three ways to mend it:');
-  out.push(`  1. put it under a requirement that already promises it: ${ctx.cmd(`home ${n} ${near}`)}`);
+  out.push(`  1. put it under a requirement that already promises it: ${ctx.cmd(`edit ${n} --from ${near}`)}`);
   out.push(`  2. bring the change to a requirement with it, which the same yes of the owner agrees: ${ctx.cmd(`edit ${near} --add-c "<criterion>" --with ${n}`)}`);
   out.push(`  3. bring a new requirement with it, which the same yes agrees: ${ctx.cmd(`add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with ${n}`)}`);
   return out;
@@ -196,19 +264,9 @@ export function traceLine(ctx) {
     const top = t.req ? b.cards.get(t.req) : null;
     const under = top ? ` under requirement ${top.no}` : '';
     const agree = top ? ctx.cmd('accept <requirement> --note "…"') : `his words accept it: ${ctx.cmd('accept <requirement> --words "<his exact words>"')}`;
-    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
+    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('edit <card> --from <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
   }
   return null;
-}
-
-// what the state says of a board the rule does not hold on yet, or of one taken out
-export function traceJson(b) {
-  const t = traceState(b);
-  const asked = traceAsked(b);
-  const text = t.state === 'out' ? `You took this board out on ${String(t.at).slice(0, 10)}: its work is not traced to what the product promises.`
-    : t.state === 'waits' ? `This board has no requirement tree, so its work cannot be traced to what the product promises. ${asked ? 'It asks you whether to start one from its goal or to take the board out; until you answer, nothing is held for it.' : 'It asks you once it holds work.'}`
-    : t.from === 'owner' && !treeIndex(b).tops.length ? `You started tracing this board's work on ${String(t.at).slice(0, 10)}: its tree grows as agents write what the product already does.` : null;
-  return { state: t.state, from: t.from ?? null, at: t.at ?? null, asked, text };
 }
 
 // a board with no tree is asked once, when it holds work the rule would hold: an open card with nothing behind it
@@ -224,7 +282,7 @@ export function cmdTrace(ctx) {
   const verb = ctx.args.pos[0];
   const t = traceState(b);
   if (!verb) {
-    const line = traceLine(ctx) ?? (t.from === 'tree' ? 'this board traces its work: it has a requirement tree, and no task or idea enters Ready without an agreed requirement behind it' : `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}`);
+    const line = t.state === 'none' ? `${NO_PRODUCT}: nothing is traced here; to change a product, name its repository: ${nameProduct(ctx)}` : traceLine(ctx) ?? (t.from === 'tree' ? 'this board traces its work: it has a requirement tree, and no task or idea enters Ready without an agreed requirement behind it' : `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}`);
     if (ctx.json) return { state: t.state, from: t.from ?? null, at: t.at ?? null, words: t.words ?? null, asked: traceAsked(b) };
     ctx.out(line);
     return;
@@ -234,9 +292,10 @@ export function cmdTrace(ctx) {
   if (verb === 'out') {
     if (t.state === 'out') throw new Refusal(`this board is out already, since ${String(t.at).slice(0, 10)}; nothing is recorded`, ctx.cmd('trace'));
     ctx.append([{ do: 'trace', state: 'out' }]);
-    ctx.out('this board is out: its work is not traced to requirements, nothing is held for it, and it does not ask again; to trace it later: ' + ctx.cmd('trace start --words "…"'));
+    ctx.out('this board is out: its work is not traced to requirements, nothing is held for it, and it does not ask again; to trace it later: ' + (holdsMatters(b) ? `${nameProduct(ctx)}, then ` : '') + ctx.cmd('trace start --words "…"'));
     return;
   }
+  if (holdsMatters(b)) throw new Refusal(`${NO_PRODUCT}, and a requirement is a promise of a product; nothing is recorded`, `do: name the product, ${nameProduct(ctx)}, then ${ctx.retry()}`);
   if (t.state === 'on') throw new Refusal(`this board traces its work already${t.from === 'tree' ? ': it has a requirement tree' : `, since ${String(t.at).slice(0, 10)}`}; nothing is recorded`, ctx.cmd('trace'));
   if (!b.goal) throw new Refusal('this board has no goal to start its tree from; nothing is recorded', ctx.cmd('goal "<goal>" --words "…"'));
   const added = ctx.append([
@@ -254,70 +313,9 @@ export function cmdTrace(ctx) {
 export function markDoorStart(ctx) {
   const b = ctx.board();
   if (b.doorStart || !doorOn(b)) return null;
-  const dir = ctx.repoDir(null, { quiet: true });
-  const branch = b.branchOf(null);
+  const dir = ctx.repoDir(b.product, { quiet: true });
+  const branch = b.branchOf(b.product);
   const commit = dir && branch ? revParse(dir, `refs/heads/${branch}`) : null;
   ctx.append([{ do: 'door.start', commit: commit ?? undefined }]);
-  const nb = ctx.board();
-  const day = firstDay(nb);
-  return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are; ${firstDaySummary(day)}`;
-}
-
-// A requirement agreed before the rule is in force when the tool sees its proof as show reads it: every named test green on the target after the
-// moment its proof counts from, and no card cut from it open. Any other is listed for the lead, with why.
-export function firstDayOf(b, r) {
-  const why = [];
-  const runs = r.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
-  if (!runs.length) why.push('no [run] criterion, so the tool sees no proof of it');
-  const { own } = b.requirementStateOf(r);
-  for (const { i } of runs) {
-    const named = b.namedTests(r, i);
-    if (!named) {
-      why.push(`criterion ${i + 1} names no test`);
-      continue;
-    }
-    const item = own.items[i];
-    if (item.ok) continue;
-    if (item.named.verdict === 'red' && item.named.run) why.push(`the tests of criterion ${i + 1} are red at the tip (R${item.named.run.no})`);
-    else why.push(namedText(item.named));
-  }
-  const open = b.ledTo(r).filter((c) => c.kind !== 'requirement' && c.accepted && c.mark !== 'dropped' && !isProposal(c) && !b.isDone(c) && b.column(c) !== 'parked');
-  if (open.length) why.push(`${open.length === 1 ? 'card' : 'cards'} ${open.map((c) => c.no).join(' ')} cut from it ${open.length === 1 ? 'is' : 'are'} open`);
-  return { inForce: !why.length, why };
-}
-
-// the requirements agreed before the rule took hold, each in force or listed for the lead, grouped by the branch right under the top
-export function firstDay(b) {
-  const start = b.doorStart;
-  if (!start) return null;
-  const idx = treeIndex(b);
-  const rows = [];
-  for (const r of b.cards.values()) {
-    if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length) continue;
-    if ((r.agreed?.n ?? r.accepted.n ?? 0) > start.n || b.prunedBy(r).length || b.column(r) === 'parked') continue;
-    const at = idx.at.get(r.id);
-    rows.push({ r, branch: at ? at.sub ?? at.top : null, ...firstDayOf(b, r) });
-  }
-  const branches = new Map();
-  for (const x of rows.filter((y) => !y.inForce)) {
-    const key = x.branch ?? '';
-    if (!branches.has(key)) branches.set(key, []);
-    branches.get(key).push(x);
-  }
-  const order = [...branches.entries()].map(([key, list]) => ({ branch: key ? b.cards.get(key) : null, rows: list.sort((x, y) => byRank(x.r, y.r)) }))
-    .sort((x, y) => (x.branch ? Number(x.branch.no) : Infinity) - (y.branch ? Number(y.branch.no) : Infinity));
-  return { start, inForce: rows.filter((x) => x.inForce), listed: order, count: rows.filter((x) => !x.inForce).length };
-}
-
-export function firstDaySummary(day) {
-  if (!day) return 'the rule has not started on this board';
-  return `${plural(day.inForce.length, 'requirement')} agreed before ${day.inForce.length === 1 ? 'it is' : 'it are'} in force, with every named test green at the tip and no open card; ${plural(day.count, 'other')} ${day.count === 1 ? 'is' : 'are'} listed for the lead${day.listed.length ? `, ${plural(day.listed.length, 'branch', 'branches')}, one at a time` : ''}`;
-}
-
-export function firstDayText(b, r) {
-  if (!b.doorStart || r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length) return null;
-  if ((r.agreed?.n ?? r.accepted.n ?? 0) > b.doorStart.n) return null;
-  const x = firstDayOf(b, r);
-  return x.inForce ? 'agreed before the rule took hold, and in force: every named test green at the tip, no open card'
-    : `agreed before the rule took hold, and listed for the lead: ${x.why.join('; ')}`;
+  return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are`;
 }

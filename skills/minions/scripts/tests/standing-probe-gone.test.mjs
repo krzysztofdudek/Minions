@@ -64,13 +64,13 @@ test('help lists no standing probe command, the settings are gone, and an old re
     assert.equal(set.code, 1, key);
     assert.match(set.all, /is not a setting any more/, key);
   }
-  for (const args of [['next'], ['owner'], ['board'], ['health'], ['list', 'probes'], ['show', '1'], ['show', 'P1'], ['gate'], ['config']]) {
+  for (const args of [['next'], ['owner'], ['health'], ['list', 'probes'], ['show', '1'], ['show', 'P1'], ['gate'], ['config']]) {
     const r = e.run(args);
     assert.equal(r.err.includes('TypeError') || r.err.includes('ReferenceError'), false, `${args.join(' ')}: ${r.err}`);
     assert.ok(r.code === 0 || args[0] === 'gate', `${args.join(' ')} exited ${r.code}: ${r.err}`);
     assert.doesNotMatch(r.out, STANDING, args.join(' '));
   }
-  assert.match(e.ok(['list', 'probes']), /^P1 card 1 · runs alone · /m);
+  assert.match(e.ok(['list', 'probes']), /^P1 card 1 · last /m);
   assert.equal('standing' in e.json(['list', 'probes']).probes[0], false);
   assert.match(e.ok(['health']), /^probes: none run at a landing yet/m);
 }));

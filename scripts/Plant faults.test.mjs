@@ -133,14 +133,14 @@ const READY_HEAD = "import { test } from 'node:test';\nimport assert from 'node:
 const SAYS_YES = "test('says yes', () => { assert.equal(ready(1), 'yes'); });\n";
 const EMPTY = "test('empty', () => {});\n";
 
-function ready(t, was, now = was) {
+function ready(t, was, now = was, ...more) {
   const { dir, write } = repository(t);
   write('lib.mjs', READY);
   write('tests/ready.test.mjs', `${READY_HEAD}${was}`);
   assert.equal(spawnSync('git', ['-C', dir, 'add', '-A']).status, 0);
   assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'ready']).status, 0);
   write('tests/ready.test.mjs', `${READY_HEAD}${now}`);
-  return plant(dir, 'tests/ready.test.mjs', '--lanes', '2');
+  return plant(dir, 'tests/ready.test.mjs', '--lanes', '2', ...more);
 }
 
 test('a test that did not run because the file did not load or ended early is not turned red by the fault', (t) => {
@@ -155,7 +155,7 @@ test('a test that did not run because the file did not load or ended early is no
 
 test('the tests behind one that waits for what a fault broke still run and are compared', (t) => {
   const waits = "test('waits', async () => { while (ready(1) !== 'yes') await new Promise((r) => setTimeout(r, 50)); });\n";
-  const run = ready(t, `${waits}${SAYS_YES}${EMPTY}`, `${waits}test('says yes', () => { ready(1); assert.ok(true); });\n${EMPTY}`);
+  const run = ready(t, `${waits}${SAYS_YES}${EMPTY}`, `${waits}test('says yes', () => { ready(1); assert.ok(true); });\n${EMPTY}`, '--least-limit', '3');
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.match(run.stdout, /^lost: "says yes" stays green in the new version: lib\.mjs:2, === turned into !==$/m);
   assert.match(run.stdout, /^no fault turned red: "empty"$/m);
@@ -164,7 +164,7 @@ test('the tests behind one that waits for what a fault broke still run and are c
 
 test('a run that is cut keeps what ran before and compares nothing for the rest', (t) => {
   const loops = "test('loops', async () => { await new Promise((r) => setTimeout(r, 500)); while (ready(1) !== 'yes'); });\n";
-  const run = ready(t, `${SAYS_YES}${loops}${EMPTY}`);
+  const run = ready(t, `${SAYS_YES}${loops}${EMPTY}`, undefined, '--least-limit', '3');
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /faults planted, 1 caught by the old version$/m);
   assert.match(run.stdout, /^compared nothing under lib\.mjs:2, === turned into !==: "loops", "empty"$/m);

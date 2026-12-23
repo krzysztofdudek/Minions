@@ -8,19 +8,18 @@ import { brokenAt } from './bring.mjs';
 // a recorded test meets a named one by its whole name, or by the part after the suite or class a report writes before it ("board > pin"), as namedOutcomes reads it
 export const meets = (recorded, name) => recorded === name || recorded.endsWith(` > ${name}`);
 
-// what can back work: a card still agreed, not put away, pruned or stale; a proposal or a dropped card backs nothing
-export function canBack(b, c) {
+// what can back work: a card still agreed, not put away, pruned or stale; a proposal or a dropped card backs nothing. cuts: false leaves the prunings out
+export function canBack(b, c, { cuts = true } = {}) {
   if (!c || c.mark === 'dropped' || c.mark === 'deferred' || !c.accepted) return false;
-  if (['dropped', 'parked'].includes(b.column(c))) return false;
-  if (c.kind !== 'requirement') return true;
-  return !b.prunedBy(c).length && b.requirementStage(c) !== 'stale';
+  if (c.kind !== 'requirement') return !['dropped', 'parked'].includes(b.column(c));
+  return !b.seriesParked(c) && !(cuts && b.prunedBy(c).length) && !b.stale(c);
 }
 
 // every criterion that names the test, of a requirement or a card of the repository that can back work; check, when given, keeps the tests of that check
 export function testBackers(b, test, { repo = null, check = null } = {}) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (!c.named || (c.repo ?? null) !== (repo ?? null) || !canBack(b, c)) continue;
+    if (!c.named || !b.sameRepo(c.repo, repo) || !canBack(b, c)) continue;
     for (const [k, n] of Object.entries(c.named)) {
       if (check && n.check !== check) continue;
       if (n.tests.some((name) => meets(test, name))) out.push({ card: c, index: Number(k) });
@@ -55,7 +54,7 @@ export function redTests(b, run, { repo = null } = {}) {
   const listed = (r, name) => r.tests.some((t) => meets(t.name, name));
   const gone = new Set();
   for (const c of b.cards.values()) {
-    if (!c.named || (c.repo ?? null) !== (repo ?? null) || !canBack(b, c)) continue;
+    if (!c.named || !b.sameRepo(c.repo, repo) || !canBack(b, c)) continue;
     for (const n of Object.values(c.named)) {
       if (n.check !== run.check) continue;
       for (const name of n.tests) if (!listed(run, name) && listed(before, name)) gone.add(name);
@@ -67,7 +66,7 @@ export function redTests(b, run, { repo = null } = {}) {
 function lastWholeRun(b, run, repo) {
   let last = null;
   for (const r of b.runsOfCheck(run.check)) {
-    if (r.n >= run.n || r.asked || !r.tests?.length || !b.outcomeRun(r, run.check) || (r.repo ?? null) !== (repo ?? null) || !b.onTarget(r)) continue;
+    if (r.n >= run.n || r.asked || !r.tests?.length || !b.outcomeRun(r, run.check) || !b.sameRepo(r.repo, repo) || !b.onTarget(r)) continue;
     if (!last || r.n > last.n) last = r;
   }
   return last;
@@ -76,7 +75,7 @@ function lastWholeRun(b, run, repo) {
 // the open card filed for a red or gone test: one per test while it is open, as a check red on the target keeps one defect. A card in Checking
 // (landed, something still missing) or put away is open too: only a card that is done or dropped lets the test have a card again
 export function openTestCard(b, name, repo) {
-  const open = [...b.cards.values()].filter((c) => c.redTest && sameTest(c.redTest.test, name) && (c.repo ?? null) === (repo ?? null) && !['done', 'dropped'].includes(b.column(c)));
+  const open = [...b.cards.values()].filter((c) => c.redTest && sameTest(c.redTest.test, name) && b.sameRepo(c.repo, repo) && !['done', 'dropped'].includes(b.column(c)));
   return open.find((c) => !waitsAsFinding(b, c)) ?? open[0] ?? null;
 }
 
@@ -147,7 +146,7 @@ export function testCardSpecs(b, tests, { repo = null, check = null, target, sou
 
 // the criteria one check measures over every item of a scope: a red item of it is work they already ask for, so the check's one card stands under them
 export function measuredBy(b, check, repo = null) {
-  return [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.named && (c.repo ?? null) === (repo ?? null) && canBack(b, c))
+  return [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.named && b.sameRepo(c.repo, repo) && canBack(b, c))
     .flatMap((c) => Object.entries(c.named).filter(([, n]) => n.every && n.check === check).map(([k]) => ({ card: c, index: Number(k) })));
 }
 

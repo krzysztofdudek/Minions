@@ -1,5 +1,8 @@
 import os from 'node:os';
-import { git, holdsCommit, revParse, deadlineOf, underDeadline } from './git.mjs';
+import { deadlineOf, underDeadline } from './git.mjs';
+import { ancestryOf, unreadText } from './history.mjs';
+import { targetHistory } from './places.mjs';
+import { targetOf } from './batches.mjs';
 import { spawn } from './spawns.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, plural, cut, short } from './util.mjs';
@@ -11,6 +14,7 @@ import { nearestRequirements } from './door.mjs';
 
 const BEFORE = 'before';
 const OUTSIDE = 'outside';
+const UNREAD = 'unread';
 const RANGE = /^(.+):(\d+)(?:-(\d+))?$/;
 // a line that stands in more files than this says nothing about where it was moved from
 const COMMON = 8;
@@ -18,21 +22,10 @@ const MOVED_SCORE = 20;
 const ALIKE = 0.6;
 export const LINES_WAIT_MS = 20000;
 
-// the parents of every commit the target holds
-function historyOf(dir, tip) {
-  const out = new Map();
-  for (const l of git(dir, ['rev-list', '--parents', tip]).out.split('\n').filter(Boolean)) {
-    const [sha, ...parents] = l.split(' ');
-    out.set(sha, parents);
-  }
-  return out;
-}
-
-// what brought each commit of the target: the first landing that holds it, the time before the board, or neither
-function bringersOf(b, repo, dir, tip, parents) {
-  // asked of the tip first, the whole history is read in one call; asked of each landing, in a call for each
-  holdsCommit(dir, '0'.repeat(tip.length), tip);
+// what brought each commit of the target: the first landing that holds it, the time before the board, neither, or what a shallow clone cannot tell
+function bringersOf(b, repo, parents, shallow) {
   const by = new Map();
+  const behind = ancestryOf(parents);
   const claim = (top, what) => {
     const next = [top];
     while (next.length) {
@@ -42,21 +35,22 @@ function bringersOf(b, repo, dir, tip, parents) {
       next.push(...parents.get(sha));
     }
   };
-  const own = [...b.batches.values()].filter((x) => (x.repo ?? null) === repo);
-  const first = own.filter((x) => parents.has(x.base)).sort((x, y) => x.n - y.n)[0]?.base;
-  const start = [repo ? null : b.init?.commit, first].find((x) => parents.has(x));
+  const own = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo));
+  const based = own.filter((x) => x.base && (shallow || parents.has(x.base))).sort((x, y) => x.n - y.n)[0]?.base;
+  const start = [b.sameRepo(repo, null) ? b.init?.commit : null, based].find((x) => parents.has(x));
   if (start) claim(start, BEFORE);
+  const none = start ? OUTSIDE : shallow ? UNREAD : BEFORE;
   for (const x of own.filter((y) => parents.has(y.landed?.commit) && !b.broughtNothing(y)).sort((p, q) => p.landed.n - q.landed.n)) {
     const { commit, from } = x.landed;
     const ps = parents.get(commit);
     const merged = ps.length > 1 && x.tip !== commit;
     // a batch whose work was on the target already lands at whatever commit stands there, which can be another's
-    const there = !x.here && !from && x.tip && x.tip !== commit && holdsCommit(dir, x.tip, merged ? ps[0] : commit, b.branchOf(repo));
+    const there = !x.here && !from && x.tip && x.tip !== commit && behind(x.tip, merged ? ps[0] : commit);
     const floor = from ?? (there ? x.base : merged ? ps[0] : x.green?.target ?? x.base);
-    if (floor) claim(floor, start ? OUTSIDE : BEFORE);
-    claim(there ? x.tip : commit, x);
+    if (floor) claim(floor, none);
+    claim(there ? x.tip : commit, shallow && !parents.has(floor) ? UNREAD : x);
   }
-  return { by, unowned: start ? OUTSIDE : BEFORE };
+  return { by, unowned: none };
 }
 
 // the hunks of a patch with no context lines, as the lines it takes out and puts in; the counts in a hunk's head say where it ends, since a line of it can look like a head
@@ -136,11 +130,6 @@ function pairsOf(items, removed, { exact = false } = {}) {
 
 const blameArgs = (rev, file, skip = []) => ['-c', 'blame.ignoreRevsFile=', 'blame', '-M', '-C', '--no-textconv', '--porcelain', ...skip.flatMap((s) => ['--ignore-rev', s]), rev, '--', file];
 
-function blame(dir, rev, file, skip) {
-  const r = git(dir, blameArgs(rev, file, skip), { allowFail: true, raw: true });
-  return r.ok ? blamed(r.out) : null;
-}
-
 // the same answer for many files, a few at a time; a file git gave no answer for is left out, and asked again when it is read
 async function blameMany(dir, rev, files) {
   const out = new Map();
@@ -182,18 +171,28 @@ class LineMap {
   constructor(ctx, repo) {
     this.b = ctx.board();
     this.repo = repo;
-    this.dir = ctx.repoDir(repo);
-    this.branch = this.b.branchOf(repo);
-    this.tip = revParse(this.dir, this.branch);
-    if (!this.tip) throw new Refusal(`the target branch ${this.branch} does not exist in ${this.dir}`, ctx.cmd('config'));
-    this.parents = historyOf(this.dir, this.tip);
-    const { by, unowned } = bringersOf(this.b, repo, this.dir, this.tip, this.parents);
+    this.unread = null;
+    this.branch = targetOf(this.b, repo).name;
+    this.history = targetHistory(ctx, repo);
+    this.dir = this.history.dir;
+    this.tip = this.told(this.history.tip()).sha ?? null;
+    this.parents = (this.tip && this.told(this.history.parents()).map) || new Map();
+    this.edge = (this.tip && this.told(this.history.edge()).set) || new Set();
+    const { by, unowned } = bringersOf(this.b, repo, this.parents, this.edge.size > 0);
     this.by = by;
     this.unowned = unowned;
     this.named = new Map();
     this.back = new Map();
     for (const x of this.b.batches.values()) {
-      if ((x.repo ?? null) !== repo || !x.landed?.commit) continue;
+      if (!this.b.sameRepo(x.repo, repo)) continue;
+      if (!x.landed?.commit) {
+        // work of a batch that never landed, merged past the board, whose card another batch landed
+        for (const [sha, ids] of servesOf(x)) {
+          const landed = [...ids].filter((id) => this.b.cards.get(id)?.landed);
+          if (landed.length && this.parents.has(sha) && !this.named.has(sha)) this.named.set(sha, { batch: x, ids: landed });
+        }
+        continue;
+      }
       if (x.reverted?.commit) this.back.set(x.reverted.commit, x);
       for (const [sha, ids] of servesOf(x)) if (!this.named.has(sha) || by.get(sha) === x) this.named.set(sha, { batch: x, ids: [...ids] });
     }
@@ -202,10 +201,27 @@ class LineMap {
     this.ready = new Map();
   }
 
+  // an answer of the reader; the first one that is unread makes the whole map so
+  told(r) {
+    if (r.why) this.unread ??= r.why;
+    return r;
+  }
+
+  ask(args, opts) {
+    return this.told(this.history.ask(args, opts)).out ?? null;
+  }
+
+  blame(rev, file, skip) {
+    const out = this.ask(blameArgs(rev, file, skip), { blank: true });
+    if (out === null) return null;
+    if (!out && this.ask(['cat-file', '-s', `${rev}:${file}`])?.trim() !== '0') this.told({ why: 'git blame printed nothing' });
+    return blamed(out);
+  }
+
   // the requirements a card served: those its landing recorded, else those it stands under now
   served(batch, card) {
     if (card.kind === 'requirement') return [card];
-    const kept = (batch.landed.served?.[card.id]?.requirements ?? []).map((x) => this.b.cards.get(x.requirement)).filter(Boolean);
+    const kept = (batch.landed?.served?.[card.id]?.requirements ?? []).map((x) => this.b.cards.get(x.requirement)).filter(Boolean);
     return kept.length ? kept : nearestRequirements(this.b, card);
   }
 
@@ -218,8 +234,9 @@ class LineMap {
     const none = (kind, batch = null) => ({ batch, cards: [], reqs: [], rewrite: false, why: kind });
     if (this.back.has(sha)) return none('back', this.back.get(sha));
     const named = this.named.get(sha);
-    const by = named?.batch ?? this.by.get(sha) ?? this.unowned;
-    if (by === BEFORE || by === OUTSIDE) return none(by);
+    // git gives every older line of a shallow clone to the commit it was cut at
+    const by = this.edge.has(sha) ? UNREAD : named?.batch ?? this.by.get(sha) ?? this.unowned;
+    if (typeof by === 'string') return none(by);
     const cards = (named?.ids ?? by.active ?? by.cards).map((id) => this.b.cards.get(id)).filter(Boolean);
     const each = cards.map((c) => this.served(by, c));
     const reqs = [...new Set(each.flat())].sort((x, y) => x.no - y.no);
@@ -237,14 +254,14 @@ class LineMap {
 
   traceNow(rev, file) {
     const rewrite = (sha) => this.about(sha).rewrite;
-    const plain = (rev === this.tip ? this.ready.get(file) : null) ?? blame(this.dir, rev, file);
+    const plain = (rev === this.tip ? this.ready.get(file) : null) ?? this.blame(rev, file);
     if (!plain) return null;
     let now = plain;
     for (const skip = new Set(); ;) {
       const more = [...new Set(now.map((x) => x.sha))].filter((s) => rewrite(s) && !skip.has(s));
       if (!more.length) break;
       more.forEach((s) => skip.add(s));
-      now = blame(this.dir, rev, file, [...skip]) ?? now;
+      now = this.blame(rev, file, [...skip]) ?? now;
     }
     const out = now.map((x, i) => ({ sha: x.sha, rewritten: rewrite(plain[i].sha) ? plain[i].sha : null }));
     const left = new Map();
@@ -264,9 +281,9 @@ class LineMap {
     const top = taken ? taken.landed.commit : sha;
     const base = (taken ? taken.landed.from : null) ?? this.parents.get(top)?.[0];
     if (!base) return;
-    const diff = git(this.dir, ['diff', ...PATCH, base, top], { allowFail: true, raw: true });
-    if (!diff.ok) return;
-    const { removed } = hunksOf(diff.out);
+    const diff = this.ask(['diff', ...PATCH, base, top], { blank: true });
+    if (!diff) return;
+    const { removed } = hunksOf(diff);
     pairsOf(items, removed, { exact: !!taken }).forEach((j, k) => {
       const was = j == null ? null : this.trace(base, removed[j].file)?.[removed[j].line - 1];
       if (!was) return;
@@ -279,26 +296,26 @@ class LineMap {
   filesOf(shas) {
     const out = new Set();
     for (let i = 0; i < shas.length; i += 400) {
-      const r = git(this.dir, ['log', '--no-walk=unsorted', '-c', '--no-renames', '--format=', '--name-only', ...shas.slice(i, i + 400), '--'], { allowFail: true });
-      if (r.ok) r.out.split('\n').filter(Boolean).forEach((f) => out.add(f));
+      const names = this.ask(['log', '--no-walk=unsorted', '-c', '--no-renames', '--format=%x1e', '--name-only', ...shas.slice(i, i + 400), '--']);
+      (names ?? '').split('\n').filter((l) => l && l !== '\x1e').forEach((f) => out.add(f));
     }
     return out;
   }
 
   // The files of the target that can hold a line of these commits: those they changed, those a line they put in stands in now, and those a rewrite of such a file changed with it.
   candidates(shas) {
-    const today = new Set(git(this.dir, ['ls-tree', '-r', '-z', '--name-only', this.tip], { raw: true }).out.split('\0').filter(Boolean));
+    const today = new Set(this.told(this.history.tree()).files);
     const files = new Set([...this.filesOf(shas)].filter((f) => today.has(f)));
     const texts = new Set();
     for (let i = 0; i < shas.length; i += 100) {
-      const r = git(this.dir, ['log', '--no-walk=unsorted', '--format=', '-p', ...PATCH, ...shas.slice(i, i + 100), '--'], { allowFail: true, raw: true });
-      if (r.ok) hunksOf(r.out).added.forEach((x) => wordsOf(x.text).length && texts.add(x.text.trim()));
+      const patches = this.ask(['log', '--no-walk=unsorted', '--format=%x1e', '-p', ...PATCH, ...shas.slice(i, i + 100), '--']);
+      hunksOf(patches ?? '').added.forEach((x) => wordsOf(x.text).length && texts.add(x.text.trim()));
     }
     const rest = [...today].filter((f) => !files.has(f));
     const holders = new Map();
     for (let i = 0; texts.size && i < rest.length; i += 200) {
-      const r = git(this.dir, ['--literal-pathspecs', 'grep', '-I', '-z', '--no-color', '--no-line-number', '-e', '', this.tip, '--', ...rest.slice(i, i + 200)], { allowFail: true, raw: true });
-      for (const l of r.ok ? r.out.split('\n') : []) {
+      const found = this.ask(['--literal-pathspecs', 'grep', '-I', '-z', '--no-color', '--no-line-number', '-e', '', this.tip, '--', ...rest.slice(i, i + 200)], { none: 1 });
+      for (const l of (found ?? '').split('\n')) {
         const at = l.indexOf('\0');
         const text = l.slice(at + 1).trim();
         if (at < 0 || !texts.has(text)) continue;
@@ -324,6 +341,7 @@ function whyText(map, sha) {
   const a = map.about(sha);
   if (a.why === BEFORE) return 'written before the board';
   if (a.why === OUTSIDE) return `brought by commit ${short(sha)}, which came with no landing of the board`;
+  if (a.why === UNREAD) return `the clone is shallow, so git cannot tell what brought it`;
   if (a.why === 'back') return `put back by commit ${short(sha)}, which took B${a.batch.no} back`;
   if (a.why === 'card') return `brought by ${cardsText(a.cards.map((c) => c.no))} (B${a.batch.no}), which named no requirement`;
   return null;
@@ -333,8 +351,12 @@ const cardsText = (nos) => `card${nos.length === 1 ? '' : 's'} ${nos.join(' ')}`
 
 function ofFile(ctx, file, repo, from, to) {
   const map = new LineMap(ctx, repo);
-  const where = `${map.branch} at ${short(map.tip)}`;
-  const lines = map.trace(map.tip, file);
+  if (!map.dir) ctx.repoDir(repo);
+  const where = `${map.branch} at ${short(map.tip ?? '')}`;
+  const held = map.tip ? map.told(map.history.tree()).files : null;
+  const lines = held?.includes(file) ? map.trace(map.tip, file) : null;
+  const what = { kind: 'file', file, ...(from != null ? { from, to: to ?? from } : {}) };
+  if (map.unread) return { what, target: map.branch, at: map.tip, unread: map.unread, lines: null, segments: [] };
   if (!lines) throw new Refusal(`there is no file ${file} on ${where}: the lines are those of the target today; nothing is recorded`, ctx.cmd('impact <requirement | file> --lines'));
   const last = to ?? from ?? lines.length;
   if (from != null && (from < 1 || last < from || last > lines.length)) throw new Refusal(`${file} has ${plural(lines.length, 'line')} on ${where}, and no lines ${from}-${last}; nothing is recorded`, ctx.cmd(`impact file:${file} --lines`));
@@ -354,7 +376,8 @@ function ofFile(ctx, file, repo, from, to) {
     if (prev && JSON.stringify({ ...prev, from: 0, to: 0 }) === JSON.stringify({ ...seg, from: 0, to: 0 })) prev.to = n;
     else segments.push(seg);
   }
-  return { what: { kind: 'file', file, ...(from != null ? { from, to: last } : {}) }, target: map.branch, at: map.tip, lines: lines.length, segments };
+  if (map.unread) return { what, target: map.branch, at: map.tip, unread: map.unread, lines: null, segments: [] };
+  return { what, target: map.branch, at: map.tip, lines: lines.length, segments };
 }
 
 function rangesOf(nos) {
@@ -370,15 +393,17 @@ function planOf(ctx, r, only) {
   const b = ctx.board();
   const under = (q) => q.id === r.id || b.lineage(q).has(r.id);
   const landed = [...b.batches.values()].filter((x) => x.landed?.commit && !x.reverted && (x.active ?? x.cards).some((id) => b.cards.get(id) && b.lineage(b.cards.get(id)).has(r.id) || (x.landed.served?.[id]?.requirements ?? []).some((q) => b.cards.get(q.requirement) && under(b.cards.get(q.requirement)))));
-  const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? null))];
+  const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? b.product))];
   const targets = [];
   const maps = [];
   for (const repo of repos) {
     const map = new LineMap(ctx, repo);
-    targets.push({ ...(repo ? { repo } : {}), target: map.branch, at: map.tip });
+    const other = b.otherRepo(repo);
+    targets.push({ ...(other ? { repo: other } : {}), target: map.branch, at: map.tip });
+    for (const x of landed) if (b.sameRepo(x.repo, repo) && map.tip) map.told({ why: map.history.below(x) });
     const serves = (sha) => map.about(sha).reqs.some(under);
     const shas = [...map.parents.keys()].filter(serves);
-    maps.push({ repo, map, serves, may: shas.length ? map.candidates(shas) : [] });
+    maps.push({ repo: other, map, serves, may: shas.length ? map.candidates(shas) : [] });
   }
   return { card: r, what: { kind: 'requirement', no: r.no, title: r.title }, targets, landed: landed.length, maps };
 }
@@ -406,11 +431,14 @@ function linesOfPlan(plan) {
   return files;
 }
 
+const unreadOf = (plan) => plan.maps.find(({ map }) => map.unread)?.map.unread ?? null;
+
 async function ofRequirement(ctx, r, only) {
   const plan = planOf(ctx, r, only);
   for (const { map, may } of plan.maps) if (may.length) map.ready = await blameMany(map.dir, map.tip, may);
   const files = linesOfPlan(plan).map(({ left, ...f }) => f);
-  return { what: plan.what, targets: plan.targets, landed: plan.landed, files };
+  const unread = unreadOf(plan);
+  return { what: plan.what, targets: plan.targets, landed: plan.landed, files, ...(unread ? { unread } : {}) };
 }
 
 function readNow(ctx, r, dl, only = null) {
@@ -419,17 +447,18 @@ function readNow(ctx, r, dl, only = null) {
   try {
     x = underDeadline(dl, () => {
       const plan = planOf(ctx, r, only);
-      return { plan, files: linesOfPlan(plan) };
+      const files = linesOfPlan(plan);
+      return { plan, files, unread: unreadOf(plan) };
     });
   } catch (e) {
-    if (!e.git && !(e instanceof Refusal)) throw e;
+    if (!(e instanceof Refusal)) throw e;
     dl.missed += 1;
   }
   return dl.missed === before ? x : null;
 }
 
 const CUT_FILES = 3;
-const whereOf = (plan) => plan.targets.map((t) => `${t.repo ? `${t.repo} ` : ''}${t.target} at ${short(t.at)}`).join(', ');
+const whereOf = ({ targets }) => targets.map((t) => `${t.repo ? `${t.repo} ` : ''}${t.target}${t.at ? ` at ${short(t.at)}` : ''}`).join(', ');
 const fileRow = (f, ranges) => `  ${f.repo ? `${f.repo}: ` : ''}${f.file}: ${rangesText(ranges, 6)}`;
 const countOf = (ranges) => ranges.reduce((n, [x, y]) => n + y - x + 1, 0);
 
@@ -439,6 +468,7 @@ export function briefCodeLines(ctx, r, dl) {
   const x = readNow(ctx, r, dl);
   if (!x) return [`${head}: the map gave no answer here: ${cmd}`];
   if (!x.plan.landed) return [`${head}: no line comes from it: no card under it has landed`];
+  if (x.unread) return [`${head}: its lines are ${unreadText(x.unread)}: ${cmd}`];
   const own = x.files.filter((f) => f.count);
   if (!own.length) return [`${head}: no line on ${whereOf(x.plan)} comes from it: none of what its cards brought is there today`];
   const rest = own.length - CUT_FILES;
@@ -453,6 +483,7 @@ export function leftCodeLines(ctx, r) {
   const cmd = ctx.cmd(`impact ${r.no} --lines`);
   const x = readNow(ctx, r, deadlineOf(LINES_WAIT_MS));
   if (!x) return [`the code it left: the map gave no answer here: ${cmd}`];
+  if (x.unread) return [`the code it left: ${unreadText(x.unread)}: ${cmd}`];
   const left = x.files.filter((f) => f.left.length);
   if (!left.length) return ['no line is left by it: none of the code that served only it is on the target today'];
   const rest = left.length - CUT_FILES;
@@ -493,28 +524,31 @@ const whoText = (xs, n = 12) => (xs.length > n ? `${xs.slice(0, n).join(' ')} an
 function noneOf(s) {
   if (s.reason === 'card') return ['no requirement, brought by a card that named none', s, s.cards.map((c) => `card ${c}`)];
   if (s.reason === OUTSIDE) return ['no requirement, brought by a commit that came with no landing of the board', s, [short(s.commit)]];
+  if (s.reason === UNREAD) return [`unread, ${s.why}`, s];
   return [`no requirement, ${s.why}`, s];
 }
 
 export function linesLines(x) {
   if (x.what.kind === 'requirement') {
     const out = [`requirement ${x.what.no} · ${cut(x.what.title, 80)}`];
-    const where = x.targets.map((t) => `${t.repo ? `${t.repo} ` : ''}${t.target} at ${short(t.at)}`).join(', ');
+    const where = whereOf(x);
     const own = x.files.filter((f) => f.count);
     const row = (f, rs) => `  ${f.repo ? `${f.repo}: ` : ''}${f.file}: ${rangesText(rs)}`;
-    if (own.length) out.push(`serves it on ${where}: ${plural(own.reduce((n, f) => n + f.count, 0), 'line')} in ${plural(own.length, 'file')}`, ...own.map((f) => row(f, f.lines)));
-    else out.push(x.landed ? `no line on ${where} comes from it: none of what its cards brought is there today` : 'no line comes from it: no card under it has landed');
+    if (x.unread) out.push(`its lines: ${unreadText(x.unread)}`);
+    if (own.length) out.push(`${x.unread ? 'git could read: ' : ''}serves it on ${where}: ${plural(own.reduce((n, f) => n + f.count, 0), 'line')} in ${plural(own.length, 'file')}`, ...own.map((f) => row(f, f.lines)));
+    else if (!x.unread) out.push(x.landed ? `no line on ${where} comes from it: none of what its cards brought is there today` : 'no line comes from it: no card under it has landed');
     const touched = x.files.filter((f) => f.rewritten.length);
     if (touched.length) out.push('rewritten for it, and serving other requirements:', ...touched.map((f) => row(f, f.rewritten)));
     return out;
   }
   const { file, from } = x.what;
+  if (x.unread) return [`file ${file} on ${x.target}: its lines are ${unreadText(x.unread)}`];
   const out = [`file ${file} on ${x.target} at ${short(x.at)}: ${plural(x.lines, 'line')}`];
   if (from != null) {
     for (const s of x.segments) {
-      const brought = s.batch && s.requirements.length ? ` · brought by ${cardsText(s.cards)} (${s.batch} at ${short(s.landing)}), commit ${short(s.commit)}` : '';
+      const brought = s.batch && s.requirements.length ? ` · brought by ${cardsText(s.cards)} (${s.batch}${s.landing ? ` at ${short(s.landing)}` : ', which never landed'}), commit ${short(s.commit)}` : '';
       const after = s.rewritten.length ? ` · rewritten since for ${s.rewritten.map(reqText).join(', ')}` : '';
-      out.push(`${s.from === s.to ? 'line' : 'lines'} ${rangeText([s.from, s.to])}: ${s.requirements.length ? s.requirements.map(reqText).join(', ') : `no requirement: ${s.why}`}${brought}${after}`);
+      out.push(`${s.from === s.to ? 'line' : 'lines'} ${rangeText([s.from, s.to])}: ${s.requirements.length ? s.requirements.map(reqText).join(', ') : `${s.reason === UNREAD ? 'unread' : 'no requirement'}: ${s.why}`}${brought}${after}`);
     }
     return out;
   }

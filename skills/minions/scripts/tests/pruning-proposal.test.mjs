@@ -115,22 +115,22 @@ test('the owner\'s words on a drop of a proposal read back in show and in its JS
   assert.equal(e.json(['show', 'X1']).dropped.words, 'nie, papier zostaje');
 }));
 
-test('the session that leads the board drops a proposal another agent filed without his words, and a caller that is not the session is refused with nothing recorded', withEnv({ git: false }, (e) => {
+test('a proposal another agent filed is withdrawn without his words by the one who filed it, and the session that leads the board is refused with nothing recorded', withEnv({ git: false }, (e) => {
   tree(e);
   e.ok(['prune', '2', 'paper invoices', '--why', 'the client sends them by e-mail'], { env: { MINIONS_BY: 'analyst-7' } });
   const before = e.events().length;
-  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all'], { env: { MINIONS_BY: 'analyst-7' } }).err, /dropping X1, proposed by analyst-7, is the console's: this call comes from analyst-7, not the session that leads the board; nothing is recorded/);
+  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all']).err, /dropping X1, proposed by analyst-7, is the owner's: it is a proposal that waits for him, so it takes his exact words, or analyst-7, who filed it; nothing is recorded/);
   assert.equal(e.events().length, before);
   assert.equal(e.json(['show', 'X1']).proposed, true);
-  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all'], { env: { MINIONS_BY: 'lead' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
-  assert.match(e.ok(['show', 'X1']), /^dropped by lead on \d{4}-\d{2}-\d{2}: the client sends them by e-mail after all$/m);
-  assert.deepEqual([e.json(['show', 'X1']).dropped.by, e.json(['show', 'X1']).dropped.words], ['lead', null]);
+  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
+  assert.match(e.ok(['show', 'X1']), /^dropped by analyst-7 on \d{4}-\d{2}-\d{2}: the client sends them by e-mail after all$/m);
+  assert.deepEqual([e.json(['show', 'X1']).dropped.by, e.json(['show', 'X1']).dropped.words], ['analyst-7', null]);
 }));
 
-test('a proposal is dropped by the session that leads the board without his words or by anyone with them, and its own proposer is refused without them', withEnv({ git: false }, (e) => {
+test('a proposal is dropped by another caller only with his words', withEnv({ git: false }, (e) => {
   tree(e);
   e.ok(['prune', '2', 'paper invoices', '--why', 'the client sends them by e-mail'], { env: { MINIONS_BY: 'analyst-7' } });
-  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'not needed after all'], { env: { MINIONS_BY: 'analyst-7' } }).err, /dropping X1, proposed by analyst-7, is the console's: this call comes from analyst-7, not the session that leads the board; nothing is recorded/);
+  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'not needed after all'], { env: { MINIONS_BY: 'analyst-8' } }).err, /dropping X1, proposed by analyst-7, is the owner's: it is a proposal that waits for him, so it takes his exact words, or analyst-7, who filed it; nothing is recorded/);
   assert.equal(e.json(['show', 'X1']).proposed, true);
   assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'not needed after all', '--words', 'nie, papier zostaje'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
   assert.match(e.ok(['show', 'X1']), /^dropped by owner \("nie, papier zostaje"\) on \d{4}-\d{2}-\d{2}: not needed after all$/m);

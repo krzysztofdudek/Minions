@@ -24,9 +24,9 @@ What changed between versions.
 
 const words = ['--words', 'tak'];
 const section = (e, version, ...more) => e.json(['release', version, ...more]).section;
-// what the record's list of acts says, newest first
-const acts = (e) => e.json(['board']).feed.map((x) => x.text);
-const releases = (e) => acts(e).filter((x) => x.includes('written into the changelog')).length;
+// the record's entries, newest first
+const acts = (e) => [...e.state().record].reverse();
+const releases = (e) => acts(e).filter((x) => x.do === 'release').length;
 
 function board(e) {
   e.board('g');
@@ -195,14 +195,15 @@ test("a title mended after the requirement was built gives its line as mended un
   assert.match(section(e, '0.4.0'), /- A total adds up to the cent\n/, 'what its criteria say is proven, whatever cards are cut for it');
 }));
 
-test("a requirement whose criteria change after it was built gives no line until the new text is built, and then stands in Changed", withEnv({}, (e) => {
+test("a requirement whose criteria change after it was built gives no line with the new words until the new text is built, and then stands in Changed", withEnv({}, (e) => {
   board(e);
   const top = add(e, 'the shop', '--kind', 'requirement');
   const total = built(e, top, 'A total adds up');
   release(e, '0.3.0');
   finish(e, defect(e, total));
   e.ok(['edit', String(total), '--title', 'A total adds up with tax', '--replace-c', '[see] the tax is in the total', ...words]);
-  assert.doesNotMatch(section(e, '0.4.0'), /A total adds up/);
+  assert.match(group(section(e, '0.4.0'), 'Fixed'), /- A total adds up\n/);
+  assert.doesNotMatch(section(e, '0.4.0'), /with tax/);
   release(e, '0.4.0');
   finish(e, work(e, total));
   proven(e, total);
@@ -379,7 +380,6 @@ test('a card whose probe reads CHANGELOG.md is not dispatched: it is shown as wa
   assert.match(refused.err, new RegExp(`^minions: card ${ideas} waits for the release: a probe reads CHANGELOG\\.md, and a batch may not edit that file`, 'm'));
   assert.match(e.ok(['show', String(ideas)]), /^blocked by: the release \(a probe reads CHANGELOG\.md\)$/m);
   assert.match(e.ok(['show', String(ideas)]), /^held by: the release$/m);
-  assert.match(e.ok(['board']), new RegExp(`^.*\\b${ideas}\\b.*\\(waits for the release\\)$`, 'm'));
   assert.doesNotMatch(e.ok(['next']), new RegExp(`dispatch ${ideas}\\b`));
   assert.equal(e.run(['show', 'L1']).code, 1);
   assert.equal(e.run(['show', 'B1']).code, 1);
@@ -419,11 +419,11 @@ test('a card whose checks read the release notes is declared done by a release w
   assert.match(written, new RegExp(`^P2 of card ${headers}: RED \\(R\\d+\\)$`, 'm'));
   assert.match(e.ok(['show', String(ideas)]), /^checking · /m);
   assert.match(e.ok(['show', String(headers)]), /^ready · /m);
-  assert.doesNotMatch(e.ok(['board']), new RegExp(`^.*\\b${ideas}\\b.*\\(waits for the release\\)$`, 'm'));
-  assert.match(e.ok(['board']), new RegExp(`^.*\\b${headers}\\b.*\\(waits for the release\\)$`, 'm'));
+  assert.doesNotMatch(e.ok(['show', String(ideas)]), /^held by: the release$/m);
+  assert.match(e.ok(['show', String(headers)]), /^held by: the release$/m);
   const since = acts(e);
-  const declared = since.findIndex((x) => x.includes('declared done by'));
-  assert.ok(since.slice(0, declared).some((x) => /^R\d+ .* green$/.test(x)), 'a check ran green after card 1 was declared done');
+  const declared = since.findIndex((x) => x.do === 'card.done');
+  assert.ok(since.slice(0, declared).some((x) => x.do === 'run' && x.state === 'done' && x.exit === 0), 'a check ran green after card 1 was declared done');
 }));
 
 test("release with --repo writes the version into that repository's CHANGELOG.md, with only the lines of the requirements that repository's cards brought", withEnv({}, (e) => {

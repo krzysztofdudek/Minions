@@ -1,20 +1,21 @@
 import fs from 'node:fs';
+import { endedLine, listStranded } from './reviews.mjs';
 import path from 'node:path';
-import { topLevel } from './git.mjs';
+import { commonDir, topLevel } from './git.mjs';
 import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
+import { compareNos } from './ids.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
-import { releaseNote, noteLines, noteJson, leafEntries, formLeftOut, shippedCards, entryText } from './shipping.mjs';
-import { lastRelease } from './gaps.mjs';
-import { readEvents } from './store.mjs';
+import { leafEntries, formLeftOut, shippedCards, entryText, lastVersion, isVersion } from './shipping.mjs';
+import { endedRuleLines } from './views.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 import { surfaceAtTag, surfaceItems } from './outside.mjs';
 
 export const CHANGELOG = 'CHANGELOG.md';
 
 // The order and the headings the owner's changelog rules give a version's section.
-export const GROUPS = [
+const GROUPS = [
   { key: 'upgrade', title: 'Before you upgrade' },
   { key: 'added', title: 'Added' },
   { key: 'changed', title: 'Changed' },
@@ -24,12 +25,11 @@ export const GROUPS = [
   { key: 'security', title: 'Security' },
 ];
 
-const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const noCardLine = `no card carries a line for ${CHANGELOG}: the release writes each line from a requirement that the version's work added, changed, fixed or retired`;
 
-export function today() {
+function today() {
   const d = clockNow();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -69,7 +69,7 @@ function splitGroups(body) {
   return { intro: trimBlank(intro), groups: groups.map((g) => ({ ...g, lines: trimBlank(g.lines) })) };
 }
 
-export function releaseSection(base, version, date, entries) {
+function releaseSection(base, version, date, entries) {
   const { intro, groups } = splitGroups(base ?? []);
   const byTitle = new Map(groups.map((g) => [g.title.toLowerCase(), g]));
   const out = [`## ${version} (${date})`, ''];
@@ -129,8 +129,7 @@ function upgradeLines(gone) {
 }
 
 // The surface items the last release printed, read from its tag, against the surface of this checkout
-function upgradeOf(b, { version, repo, dir }) {
-  const last = lastRelease(b, repo, version);
+function upgradeOf(b, { last, dir }) {
   if (!last) return { from: null, tag: null, measured: false, why: 'the first release: nothing came before it', lines: [] };
   const before = surfaceAtTag(b, dir, last.version);
   if (!before.measured) return { from: last.version, tag: before.tag ?? null, measured: false, why: before.why, lines: [] };
@@ -157,10 +156,10 @@ export function changelogUndo(batch, target) {
 
 function releaseWaits(b, repo) {
   return [...b.cards.values()]
-    .filter((c) => (c.repo ?? null) === (repo ?? null))
+    .filter((c) => b.sameRepo(c.repo, repo))
     .map((card) => ({ card, probes: b.waitsForRelease(card) }))
     .filter((w) => w.probes)
-    .sort((x, y) => (typeof x.card.no === 'number' && typeof y.card.no === 'number' ? x.card.no - y.card.no : String(x.card.no).localeCompare(String(y.card.no))));
+    .sort((x, y) => compareNos(x.card, y.card));
 }
 
 function findingLines(ctx, findings) {
@@ -185,35 +184,47 @@ function waitLines(ctx, waits) {
   ];
 }
 
+// a version is written in the checkout the call is made from when that is one of the repository's, as a batch's is, and in the repository's own folder from anywhere else
+function checkoutHere(ctx, repo) {
+  const here = topLevel(ctx.cwd);
+  const dir = ctx.repoDir(repo, { quiet: true });
+  return here && (!dir || commonDir(here) === commonDir(dir)) ? here : dir;
+}
+
 export function cmdRelease(ctx) {
   const a = ctx.args;
   const b = ctx.board();
   const version = String(a.pos[0] ?? '').replace(/^v/, '');
-  if (!VERSION.test(version)) throw new UsageError('release needs the version, such as 0.3.0', ctx.cmd('release <version> [--date <yyyy-mm-dd>]'));
+  if (!isVersion(version)) throw new UsageError('release needs the version, such as 0.3.0', ctx.cmd('release <version> [--date <yyyy-mm-dd>]'));
   const date = a.has('date') ? String(a.get('date')) : today();
   if (!DAY.test(date)) throw new UsageError('--date is yyyy-mm-dd', ctx.retry('--date <yyyy-mm-dd>', { drop: ['date'] }));
-  const repo = a.get('repo') || null;
+  const given = a.get('repo') || null;
+  const repo = given ?? b.product;
   const write = a.bool('write');
   if (write) ctx.requireOwner('release', `writing version ${version} into ${CHANGELOG}`);
   const batch = a.has('batch') ? ctx.resolve(a.get('batch'), ['batch']) : ctx.batchHere();
   if (a.has('batch') && (!b.isOpenBatch(batch) || !batch.worktree)) throw new Refusal(`B${batch.no} has no open checkout to write ${CHANGELOG} in; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
-  const top = a.has('batch') ? batch.worktree : repo ? ctx.repoDir(repo) : (topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true }));
+  const top = a.has('batch') ? batch.worktree : given ? ctx.repoDir(repo) : checkoutHere(ctx, repo);
   if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  const entries = leafEntries(b, readEvents(ctx.root), { version, repo });
-  const left = formLeftOut(b, readEvents(ctx.root), { version, repo });
-  const upgrade = upgradeOf(b, { version, repo, dir: top });
+  const last = lastVersion(b, { version, repo, dir: top });
+  const since = { version, repo, last };
+  const entries = leafEntries(b, since);
+  const left = formLeftOut(b, since);
+  const upgrade = upgradeOf(b, { last, dir: top });
+  const closes = `release:${version}`;
+  const ending = b.rulesEndingWith(closes);
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
-  const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
-  const note = releaseNote(b, { version, repo });
+  const findings = b.findingsWaiting().filter((c) => b.sameRepo(c.repo, repo));
+  const ended = b.endedUnasked();
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
+  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), ended: ended.map((x) => b.findingLabel(x.key)), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
-    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, { version, repo }).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }, { do: 'tag', tag: `release:${version}`, state: 'closed' }]);
+    ctx.append([{ do: 'release', version, date, cards: shippedCards(b, since).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }, { do: 'tag', tag: closes, state: 'closed' }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
   const passed = (x) => x.run.exit === 0 && !x.run.tampered;
@@ -221,21 +232,23 @@ export function cmdRelease(ctx) {
   const closing = write ? waits.filter((w) => b.liveProbes(w.card).length === w.probes.length && w.probes.every((p) => ran.some((x) => x.probe.id === p.id && passed(x)))) : [];
   if (closing.length) {
     ctx.append([{ do: 'card.done', cards: closing.map((w) => w.card.id), note: `the release wrote ${CHANGELOG} and its check passed on it` }]);
+    listStranded(ctx, closing.flatMap((w) => b.findingsOn(w.card.id)), 'its card was closed with no batch');
     for (const w of closing) for (const probe of w.probes) runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id });
   }
   if (ctx.json) return { ...json, description: descriptionJson(described), written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
-  for (const line of noteLines(b, note)) ctx.out(line);
   if (upgrade.from) ctx.out(upgrade.measured ? `before you upgrade: ${upgrade.lines.length ? `${plural(upgrade.lines.length, 'surface item')} gone or renamed` : 'no surface item gone or renamed'} since ${upgrade.from}` : `before you upgrade: not measured, ${upgrade.why}`);
   ctx.out(`${plural(entries.length, 'requirement')} give${entries.length === 1 ? 's' : ''} a line: ${entries.map((x) => x.leaf.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const x of entries) ctx.out(`  ${entryText(x)}`);
   if (left.length) ctx.out(`${plural(left.length, 'requirement')} about the form of the code ${left.length === 1 ? 'is' : 'are'} left out, with no line: ${left.map((r) => r.no).join(' ')}; only his words take the mark off: ${ctx.cmd('form <requirement> --off --words "…"')}`);
   for (const r of left) ctx.out(`  ${r.no} · ${cut(r.title, 70)}`);
+  for (const line of endedRuleLines(ctx, ctx.board(), ending)) ctx.out(line);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
   for (const line of findingLines(ctx, findings)) ctx.out(line);
+  for (const x of ended) ctx.out(`ended without his words, for him to read: ${endedLine(b, x)}`);
   for (const line of descriptionLines(ctx, described, { write })) ctx.out(line);
-  const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
+  const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${ctx.board().otherRepo(repo) ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
     for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : probeNotRun(x.run) ? 'not run' : 'RED'} (R${x.run.no})`);

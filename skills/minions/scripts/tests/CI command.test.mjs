@@ -97,11 +97,11 @@ test('GitHub CI: the ready script answers passed, red with the jobs and tests th
   const red = JSON.parse(ci('red').out);
   assert.equal(red.state, 'red');
   assert.deepEqual(red.failed, [{ name: 'CI', url: 'https://github.com/o/r/actions/runs/7', jobs: ['test (ubuntu)'], tests: ['hub restarts'], files: [] }]);
-  assert.deepEqual(JSON.parse(ci('going').out), { state: 'not answering', ended: false, said: 'the CI run of this commit is still going' });
+  assert.deepEqual(JSON.parse(ci('going').out), { state: 'not answering', ended: false, said: 'the CI run of this commit is still going', runs: [{ id: 7, name: 'CI', conclusion: '', url: 'https://github.com/o/r/actions/runs/7' }] });
   assert.deepEqual(JSON.parse(ci('unlisted').out), { state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
   assert.deepEqual(JSON.parse(ci('unlisted', '2020-01-01T00:00:00.000Z').out), { state: 'not answering', ended: true });
   const cancelled = JSON.parse(ci('cancelled').out);
-  assert.deepEqual([cancelled.state, cancelled.ended, cancelled.said], ['not answering', true, 'cancelled']);
+  assert.deepEqual([cancelled.state, cancelled.ended, cancelled.said], ['not answering', true, 'not run: lint, cancelled']);
   const down = ci('down');
   assert.equal(down.code, 1);
   assert.equal(down.err, 'gh run list ended with an error: HTTP 502: Bad Gateway');
@@ -121,7 +121,7 @@ test('GitHub CI: a push that a newer push took its place before GitHub started i
   const ci = (mode, commit = 'c0ffee1') => JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: mode, MINIONS_PUSH_COMMIT: commit, MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: '2020-01-01T00:00:00.000Z' }).out);
   const taken = { state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit' };
   assert.deepEqual(ci('superseded'), taken, 'a commit GitHub never listed');
-  assert.deepEqual(ci('replaced'), taken, 'a queued run of a commit that a newer run replaced');
+  assert.deepEqual(ci('replaced'), { ...taken, runs: [{ id: 7, name: 'CI', conclusion: '', url: 'https://github.com/o/r/actions/runs/7' }] }, 'a queued run of a commit that a newer run replaced');
   assert.equal(ci('red', 'd00d').state, 'red', 'the newer push is answered as before');
 }));
 
@@ -175,14 +175,14 @@ test('a board made in a repository whose remote is on GitHub gets the ready scri
   git(e.dir, 'remote', 'add', 'origin', 'git@github.com:o/r.git');
   const out = e.ok(['init', 'the goal', '--words', 'go']);
   assert.match(out, /ready scripts of this repository's host set: push\.ci, pr\.status/);
-  assert.deepEqual(of(e, 'config').map((x) => [x.key, x.value]), [['push.ci', 'node "{templates}/GitHub CI.mjs"'], ['pr.status', 'node "{templates}/GitHub pull request.mjs"']]);
+  assert.deepEqual(of(e, 'config').map((x) => [x.key, x.value]), [['product', 'repo'], ['push.ci', 'node "{templates}/GitHub CI.mjs"'], ['pr.status', 'node "{templates}/GitHub pull request.mjs"']]);
 }));
 
 test('a board made in a repository whose remote is on another host gets no ready script', withEnv({}, (e) => {
   git(e.dir, 'remote', 'add', 'origin', 'https://git.example.org/o/r.git');
   const out = e.ok(['init', 'the goal', '--words', 'go']);
   assert.doesNotMatch(out, /ready scripts/);
-  assert.deepEqual(of(e, 'config'), []);
+  assert.deepEqual(of(e, 'config').map((x) => x.key), ['product']);
 }));
 
 test('push.ci: a board with no CI command pushes after each landing, follows no CI and shows no warning about a missing one', withEnv({}, async (e) => {
@@ -260,7 +260,7 @@ test('push.ci: the board\'s own command answers the CI of each push: red files a
   answerFor(tip2, { state: 'passed' });
   assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${tip2.slice(0, 7)} on origin/next is green`));
 
-  answerFor('default', { state: 'not answering', ended: true, said: 'cancelled' });
+  answerFor('default', { state: 'not answering', ended: true, said: 'cancelled', runs: [{ id: 7, name: 'CI', conclusion: 'cancelled' }] });
   await landCard(e, 'make three');
   const tip3 = git(e.dir, 'rev-parse', 'HEAD');
   assert.equal(remote.at('next'), tip3, 'a run that ended without a result does not hold the next push');
@@ -273,7 +273,7 @@ test('push.ci: the board\'s own command answers the CI of each push: red files a
   assert.match(await landCard(e, 'make four'), /the CI cannot say whether the run of \w+ ended \(the CI service is down\)/);
 }));
 
-test('push.ci: a push that a newer push took its place is shown as ended without a result, holds nothing back and files no defect', withEnv({}, async (e) => {
+test('push.ci: a push that a newer push took its place is shown as one no CI run came for, with the reason, holds nothing back and files no defect', withEnv({}, async (e) => {
   setup(e);
   const remote = bareRemote(e);
   git(e.dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
@@ -283,7 +283,7 @@ test('push.ci: a push that a newer push took its place is shown as ended without
   e.fixed.GH_MODE = 'superseded';
   await landCard(e, 'make it');
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
-  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: a newer push took its place/);
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · no CI run came for that commit: a newer push took its place/);
   await landCard(e, 'make more');
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the next push does not wait for a run that never started');
   assert.deepEqual(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)), []);
@@ -310,7 +310,7 @@ test('push.ci: on a branch where GitHub never starts a run, the health line says
   const push = e.json(['health']).push;
   assert.equal(push.level, 'ok', 'nothing waits for it, so it is not a warning');
   assert.match(push.text, /pushed to origin\/next · no CI run came for that commit$/);
-  assert.ok(e.json(['board']).feed.some((f) => f.text === `CI of ${tip.slice(0, 7)} on next: no CI run came`));
+  assert.ok(e.events().some((x) => x.do === 'ci' && x.state === 'ended' && x.none && x.commit === tip));
   assert.doesNotMatch(e.ok(['_engine', '--once']), /CI of/, 'said once');
   assert.equal(mine().length, 1);
   await landCard(e, 'make more');
@@ -343,10 +343,10 @@ test('push.ci: while a run may still come the health line keeps saying CI not co
   assert.deepEqual(mine().map((c) => [c.state, c.none === true]), [['ended', true]]);
   assert.match(e.json(['health']).push.text, /pushed to origin\/next · no CI run came for that commit$/);
 
-  answerFor(tip, { state: 'not answering', ended: false, said: 'the CI run of this commit is still going' });
+  answerFor(tip, { state: 'not answering', ended: false, said: 'the CI run of this commit is still going', runs: [{ id: 7, name: 'CI', conclusion: '' }] });
   assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next runs: the CI run of this commit is still going`));
   assert.deepEqual(mine().map((c) => [c.state, c.first === true]), [['ended', false], ['going', true]]);
-  assert.ok(e.json(['board']).feed.some((f) => f.text === `CI of ${tip.slice(0, 7)} on next runs`));
+  assert.ok(e.events().some((x) => x.do === 'ci' && x.state === 'going' && x.first && x.commit === tip));
   const running = e.json(['health']).push;
   assert.equal(running.level, 'ok');
   assert.match(running.text, /pushed to origin\/next · CI not concluded yet$/, 'a run that follows reads as before until it ends');

@@ -1,4 +1,5 @@
 import { agentLogPath, agentText, logPath } from './logs.mjs';
+import { dropBranch, staysText } from './branches.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,16 +17,16 @@ import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
-import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, plural, Refusal, UsageError, nowIso, processCache } from './util.mjs';
+import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, Refusal, UsageError, nowIso, processCache } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo, runThreadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
-export const ROLES = ['worker', 'reviewer'];
+const ROLES = ['worker', 'reviewer'];
 
-export function splitTemplate(tmpl) {
+function splitTemplate(tmpl) {
   const out = [];
   let cur = '';
   let inQuote = false;
@@ -47,7 +48,7 @@ export function splitTemplate(tmpl) {
   return out;
 }
 
-const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title|agent|run)(?::([^{}]*))?\}/g;
+const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|repo|ref|title|agent|run)(?::([^{}]*))?\}/g;
 
 export function buildArgv(tmpl, vars) {
   const parts = splitTemplate(tmpl);
@@ -69,7 +70,7 @@ export function buildArgv(tmpl, vars) {
   return out;
 }
 
-export function agentEnv(root, name, base = process.env) {
+function agentEnv(root, name, base = process.env) {
   return withAgentEnv(withoutCode(base), { MINIONS_ROOT: root, MINIONS_BY: name }, BIN);
 }
 
@@ -107,7 +108,7 @@ export function launchSpec(argv, env, platform = process.platform) {
 
 const CMD_UNSAFE = /["%^&|<>!\r\n]/;
 
-export function cmdUnsafe(role, tmpl, vars, keys) {
+function cmdUnsafe(role, tmpl, vars, keys) {
   if (CMD_UNSAFE.test(String(tmpl).replace(/"/g, ''))) return `runner.${role}.cmd`;
   const used = new Set([...String(tmpl).matchAll(PLACEHOLDERS)].map((m) => m[1]));
   for (const k of used) if (vars[k] != null && CMD_UNSAFE.test(String(vars[k]))) return keys[k] ?? `{${k}}`;
@@ -125,7 +126,7 @@ export function agentVars(choice) {
 export const SWITCH = 'runner preset t3-workflow --words "<the owner\'s exact words>"';
 
 // the removed platform a runner command starts, by its program; null for T3 or a command the owner wrote himself
-export function removedPlatform(cmd) {
+function removedPlatform(cmd) {
   const program = path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '');
   return Object.keys(REMOVED).find((k) => REMOVED[k] === program) ?? null;
 }
@@ -134,7 +135,7 @@ function removedText(role, gone) {
   return `the ${role} runner starts ${REMOVED[gone]}, and Minions runs agents only through T3 Code: no agent is started`;
 }
 
-export function refuseRemoved(ctx, role, cmd) {
+function refuseRemoved(ctx, role, cmd) {
   const gone = removedPlatform(cmd);
   if (gone) throw new Refusal(removedText(role, gone), `do: ${ctx.m} ${SWITCH}`);
 }
@@ -175,7 +176,7 @@ export function threadEnd(reader, text) {
 // the run a runner printed for an agent that has not ended: an object with a run id whose last status for that run is not an end
 const RUN_ENDS = new Set(['completed', 'paused', 'cancelled', 'stopped', 'skipped', 'failed', 'lost', 'refused']);
 
-export function openRun(reader, text) {
+function openRun(reader, text) {
   const last = new Map();
   for (const m of readMessages(reader, text).items) {
     let o;
@@ -190,7 +191,7 @@ export function openRun(reader, text) {
 }
 
 // a runner whose agent lives on in another program after its command is killed names the command that stops it, with {run}
-export function stopRun(ctx, a) {
+function stopRun(ctx, a) {
   const runner = runnerOf(ctx.board(), a.role);
   if (!runner?.stop) return null;
   const text = agentText(ctx.root, a);
@@ -206,7 +207,7 @@ export function stopRun(ctx, a) {
 }
 
 // the last run a runner printed for an agent, whatever its log says of it: Minions' own cancel ends the run, never the thread the run started
-export function lastRun(reader, text) {
+function lastRun(reader, text) {
   let found = null;
   for (const m of readMessages(reader, text).items) {
     let o;
@@ -226,7 +227,7 @@ export function lingeringThreadOf(ctx, a) {
 }
 
 // the T3 thread of a workflow agent as T3 shows it now, found through the run its log names as open; null for another runner, or when T3 says nothing
-export function threadOfAgent(ctx, a) {
+function threadOfAgent(ctx, a) {
   const run = openRunOf(ctx, a);
   if (!run) return null;
   const env = { ...process.env, ...ctx.env };
@@ -439,11 +440,10 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
     const log = logPath(ctx.root, `A${no}.log`);
-    const usage = path.join(dir, `A${no}.usage.json`);
     const agent = `${writerId(ctx.root)}-A${no}`;
     const text = prompt.replaceAll(AGENT_TOKEN, `A${no}`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
+    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
     const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
     if (launch.viaCmd) {
@@ -482,7 +482,7 @@ function remoteGone(ctx, a) {
   const dir = ctx.repoDir(repo, { quiet: true });
   if (!dir) return false;
   freshTarget(ctx, dir, { repo });
-  return ctx.board().remotes.has(repo ?? '');
+  return ctx.board().remotes.has(ctx.board().repoKey(repo));
 }
 
 function excuse(ctx, a, endMs) {
@@ -526,11 +526,11 @@ function threadOfLog(env, runner, text) {
   return run ? threadIdOfRun(env, run) : null;
 }
 
-export const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
-export const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
+const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
 
-export const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
 // the T3 thread an agent works in, as its log names it; null for an agent of another runner, or when its log names none
 export function agentThread(ctx, a) {
@@ -583,9 +583,8 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   if (!thread || threadInfo(env, thread).state !== 'found') return null;
   stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
   const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
-  const { cmd, ...kept } = spec;
   const log = agentLogPath(ctx.root, a);
-  writeJson(specFile, { ...kept, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
+  writeJson(specFile, { ...spec, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
   fs.rmSync(spec.result, { force: true });
   fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
   const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
@@ -599,7 +598,7 @@ function backText(b, f) {
   return `a return of the kind ${f.kind}`;
 }
 
-export function toldMessage(b, batch, { answers, news, back }) {
+function toldMessage(b, batch, { answers, news, back }) {
   const parts = [];
   if (answers.length) parts.push(`The question you stopped on is answered: ${answers.map((q) => `Q${q.no} "${cut(q.text, 300)}" is answered: "${cut(q.answer.text, 1200)}".`).join(' ')}`);
   if (back) parts.push(`B${batch.no} came back to you: ${backText(b, back)}.`);
@@ -748,8 +747,9 @@ function dropVisitCheckout(ctx, a) {
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
   removeDevContainers(containers);
   removeDevImages([dir]);
-  if (branch) run(repoDir, ['branch', '-D', branch]);
-  return null;
+  forgetAnswers();
+  const dropped = dropBranch(repoDir, branch, { loop: b.loop, name: `A${a.no}-visit` });
+  return dropped.state === 'stays' ? staysText(dropped) : null;
 }
 
 export function cmdRunner(ctx) {
@@ -839,15 +839,14 @@ function runnerTest(ctx, role) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-runner-'));
   try {
     const log = path.join(tmp, 'agent.log');
-    const usage = path.join(tmp, 'usage.json');
     const result = path.join(tmp, 'result.json');
     const specFile = path.join(tmp, 'spec.json');
     const env = agentEnv(ctx.root, `${role}-test`, { ...process.env, ...ctx.env });
-    const choice = chooseAgent(b, role, [{ difficulty: 'ordinary', class: 'standard' }]);
+    const choice = chooseAgent(b, role, [{ difficulty: 'ordinary' }]);
     const repo = ctx.repoDir(null, { quiet: true }) ?? tmp;
     const prompt = 'Reply with the single word: ready';
     refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
-    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, ...agentVars(choice), log, usage, repo, ref: b.target ?? '', title: `${role} runner test`, agent: `${writerId(ctx.root)}-test-${randomBase36(6)}` });
+    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, ...agentVars(choice), log, repo, ref: b.target ?? '', title: `${role} runner test`, agent: `${writerId(ctx.root)}-test-${randomBase36(6)}` });
     const launch = launchSpec(argv, env);
     writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd: tmp, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: `${role}-test` }, bin: BIN, log, result, timeout: Math.min(runner.timeout, 600) }, { mode: 0o600 });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true, env: withoutCode({ ...process.env, ...ctx.env }) });
@@ -858,11 +857,8 @@ function runnerTest(ctx, role) {
     if (choice.from) ctx.out(`model: ${choiceText(choice)}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
     const messages = readMessages(runner.output, out).items;
-    const shown = messages.filter((m) => !m.service);
-    const left = messages.length - shown.length;
-    const printed = shown.slice(-20).flatMap(printMessage).join('\n');
+    const printed = messages.slice(-20).flatMap(printMessage).join('\n');
     ctx.out(printed.trim() ? cutTail(printed, 1500) : '(no output)');
-    if (left) ctx.out(`${plural(left, 'service row')} left out`);
     if (res.exit !== 0) ctx.exitCode = 1;
     return { exit: res.exit, output: out, messages, at: nowIso() };
   } finally {

@@ -129,7 +129,7 @@ function squeeze(lines) {
 // not in force is passed through, so what stands under it keeps its place; tags and the line for the owner are the board's and stay out.
 export function renderDescription(b, { repo = null } = {}) {
   const inForce = inForceTest(b);
-  const mine = (c) => c.kind === 'requirement' && (c.repo ?? null) === (repo ?? null);
+  const mine = (c) => c.kind === 'requirement' && b.sameRepo(c.repo, repo);
   const shown = (c) => mine(c) && inForce(c);
   const aboveShown = (c, seen = new Set([c.id])) => b.requirementsOf(c).some((p) => {
     if (seen.has(p.id)) return false;

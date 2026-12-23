@@ -2,15 +2,15 @@ import { writeLog } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
-import { folderSnapshot, changedFiles, matterBatch } from './ownfolder.mjs';
+import { revParse, git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
+import { folderChanges } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
 import { showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
 import { commandProblem, resultNow, shownText, SHOWN_FORM } from './faultshown.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
-import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
+import { spawnLines, workerPrompt, placeRoot, notLandedLines, worktreePath, removeWorktree, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
 import { leavesNamed, failingTest, brokenAt, notAgreed } from './bring.mjs';
 import { liveAgent } from './moves.mjs';
@@ -20,11 +20,12 @@ import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjud
 import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf, criterionOf, LEAF_HOW } from './breaks.mjs';
+import { engineStartsText } from './engine.mjs';
 import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
-import { isMatter, matterNames, requirementsNamed, doorOn } from './door.mjs';
+import { isMatter, matterNames, requirementsNamed, holdsMatters, namesRequirements } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 import { checkMissing } from './input.mjs';
@@ -82,23 +83,20 @@ function takenText(r) {
 }
 
 function againCmd(ctx, review) {
-  return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${review.repo ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
+  if (review.finding) return `review ${ctx.board().label(review.batch)} --finding ${ctx.board().findingLabel(review.finding)}`;
+  return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${ctx.board().otherRepo(review.repo) ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
 }
 
-function reissue(ctx, r, head, model, cards) {
+function reviewerPrompt(ctx, r, code, batches) {
+  return workerPrompt(ctx, 'reviewer', `V${r.no}`, r.worktree, code, placeRoot(ctx, batches, r.worktree));
+}
+
+function reissue(ctx, r, head, model, cards, batches) {
   const code = newCode();
   ctx.append([{ do: 'review.code', review: r.id, code: hashCode(code, r.id), taken: true }]);
   ensureDir(ctx.local('inbox'));
-  const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
+  const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, batches) });
   return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
-}
-
-// the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the review says so
-function folderChanges(ctx, batch) {
-  if (!batch.snapshot) return { unknown: true };
-  const now = folderSnapshot(matterBatch(batch) ? batch.worktree : ctx.root);
-  if (batch.snapshot.over || now.over) return { over: true };
-  return { changed: changedFiles(batch.snapshot.files, now.files) };
 }
 
 export function openReview(ctx, batch, { reviewer, model, engine = false } = {}) {
@@ -110,7 +108,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const rounds = b.config.get('rounds');
   const open = b.openReview(batch);
   if (open && !engine && handTakes(b, open)) {
-    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.cardsOf(batch.active));
+    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.cardsOf(batch.active), [batch]);
   }
   const live = open ? liveAgent(b, open.id) : null;
   if (live) throw new Refusal(`V${open.no} is open on B${batch.no} and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
@@ -139,9 +137,129 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const r = ctx.board().reviews.get(ev.id);
   const lines = spawnLines(ctx, {
     head: `V${r.no} open: batch B${batch.no}${r.round > 1 && r.round <= rounds ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
-    model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
+    model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, [batch]),
   });
   return Object.assign(lines, { review: r, code });
+}
+
+// A review of one finding, of its own accord and in any state of the batch: it judges whether the finding itself holds, so it can start while what shows it still fails.
+// It spends no round, and it says nothing of the rest of the work.
+export function openFindingReview(ctx, batch, label, { why, reviewer, model } = {}) {
+  const b = ctx.board();
+  refuseWorker(ctx, [batch]);
+  if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
+  if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: no finding stands on it`, ctx.cmd(`show B${batch.no}`));
+  const { key, mend } = findingArg(ctx, label, batch);
+  if (ctx.noCheckout(batch.repo)) throw new Refusal(`no checkout of ${batch.repo} here: B${batch.no} cannot be reviewed on this machine`, `do: tell the record where ${batch.repo} is checked out: ${ctx.cmd(`repo add ${batch.repo} <its folder>`)}`);
+  const said = batch.reports.at(-1)?.disputes.find((d) => d.key === key)?.why ?? null;
+  const reason = typeof why === 'string' && hasWords(why) ? why.trim() : said;
+  if (!reason) throw new Refusal(`a review of ${b.findingLabel(key)} needs to know what may be wrong with it: its worker said nothing under "disputes"; nothing is recorded`, ctx.retry('--why "<what may be wrong with the finding>"', { drop: ['why'] }));
+  const cards = b.cardsOf(mend.finding.about ? [mend.finding.about] : batch.active);
+  const open = b.findingReview(batch, key);
+  if (open) {
+    const live = liveAgent(b, open.id);
+    if (live) throw new Refusal(`V${open.no} judges ${b.findingLabel(key)} already and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
+    return reissue(ctx, open, `V${open.no} open: finding ${b.findingLabel(key)} of B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code`, model, cards, [batch]);
+  }
+  const code = newCode();
+  const [ev] = ctx.append([(written, nextNo) => {
+    const no = nextNo('review');
+    const name = reviewer ?? `r${no}`;
+    if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
+    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from: batch.base ?? undefined, to: batch.tip ?? undefined, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: Math.max(1, b.roundsSpent(batch)), finding: key, why: reason };
+  }, codeEvent(code)]);
+  ensureDir(ctx.local('inbox'));
+  const r = ctx.board().reviews.get(ev.id);
+  return Object.assign(spawnLines(ctx, { head: `V${r.no} open: finding ${b.findingLabel(key)} of B${batch.no} · reviewer ${r.reviewer} · ${r.worktree}`, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, [batch]) }), { review: r, code });
+}
+
+// the finding a command names, V<n>.<n>, while nothing has ended it; with a batch, one that is still that batch's to mend
+export function findingArg(ctx, label, batch = null) {
+  const b = ctx.board();
+  const key = b.findingKey(label);
+  if (!key) throw new Refusal(`${label ? `${label} names` : 'the command names'} no confirmed finding; nothing is recorded`, batch ? ctx.cmd(`show B${batch.no}`) : ctx.cmd('list reviews'));
+  const ended = b.endedFindings.get(key);
+  if (ended) throw new Refusal(`${b.findingLabel(key)} has ended: ${endText(b, ended)}; nothing is recorded`, ctx.cmd(`show V${b.reviews.get(key.slice(0, key.lastIndexOf(':'))).no}`));
+  const mend = batch && (b.standingFindings(batch).find((x) => x.key === key) ?? null);
+  if (batch && !mend) throw new Refusal(`${b.findingLabel(key)} is no finding of B${batch.no}; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
+  return { key, mend };
+}
+
+// who ended a finding and why, as show gives it
+export function endText(b, x) {
+  const said = {
+    landed: () => `mended by ${x.by} in ${b.label(x.batch)}`,
+    lead: () => `ended by ${x.by}${x.words ? `, on his words "${cut(x.words, 200)}"` : ''}`,
+    dropped: () => `ended with card ${b.cards.get(x.card)?.no}, dropped by ${x.by}`,
+    list: () => `is card ${b.cards.get(x.card)?.no} on the list of findings`,
+    review: () => (['wrong', 'mended'].includes(x.says) ? `${x.says}: ${x.by} judged it in ${b.label(x.review)}` : `mended by the word of ${x.by} in ${b.label(x.review)}`),
+  };
+  return `${said[x.how]()}: ${x.why} (${x.at})`;
+}
+
+export const endedLine = (b, { key, end, finding }) => `${b.findingLabel(key)} "${cut(finding.title, 80)}" ${endText(b, end)}`;
+
+const findingOf = (b, key) => b.reviews.get(key.slice(0, key.lastIndexOf(':'))).verdict.findings[Number(key.slice(key.lastIndexOf(':') + 1))];
+
+// Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, else it only leaves the card, and the proof of the card itself stays.
+export function endFindingEvents(ctx, key, how) {
+  const b = ctx.board();
+  const f = findingOf(b, key);
+  const p = b.standingProbe(f.probe);
+  const why = cut(`the finding ${b.findingLabel(key)} it showed has ended: ${how.why}`, 600);
+  const filed = p && p.card === f.about && b.probes.get(f.probe).review === key.slice(0, key.lastIndexOf(':')) && !p.attached.length;
+  return [{ do: 'finding.end', finding: key, ...how }, ...(filed ? [{ do: 'probe.retire', probe: p.id, why }] : p && p.card !== f.about ? [{ do: 'probe.detach', probe: p.id, cards: [f.about], why }] : [])];
+}
+
+// A finding goes to the list the owner reads, with what shows it, and holds the release there. It goes once: listed, it is ended everywhere, so nothing files it again.
+export function listFinding(ctx, key, why, run = null) {
+  const b = ctx.board();
+  const f = findingOf(b, key);
+  const review = b.reviews.get(key.slice(0, key.lastIndexOf(':')));
+  const who = { by: review.reviewer };
+  const p = b.standingProbe(f.probe);
+  const cmd = f.shown?.cmd ?? p?.cmd ?? null;
+  const own = f.about ? b.cards.get(f.about) : null;
+  const [{ card }] = fileCards(ctx, [{
+    title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null, f.shown?.test != null ? `${shownText(f.shown)} shows it` : null, why].filter(Boolean).join(' · '), plain: f.plain, criteria: [], fallback: cmd == null, probe: null, class: null, difficulty: f.difficulty ?? null, kind: 'defect',
+    area: own?.area ?? null, tags: b.findingTagsOf(['blocker']), after: [], caused_by: own ? [String(own.no)] : [], from: `V${review.no}`, related: [], repo: review.repo ?? null, top: true, done: false, by: review.reviewer, breaks: f.breaks, finding: true,
+  }], { silent: true });
+  ctx.append(endFindingEvents(ctx, key, { how: 'list', card: card.id, why }), who);
+  if (cmd != null) guardProbe(ctx, review, { cmd, run: run?.id ?? f.shown?.cmdRun ?? p.run }, card.id, who);
+  return `"${cut(f.title, 60)}" (${b.findingLabel(key)}) is card ${card.no} on the list of findings: ${why}`;
+}
+
+// Of these findings, those that no open batch has and no card still to be done hands on go to the list: asked when a batch is cancelled, when a verdict comes after that, and when a card is finished with no batch.
+export function listStranded(ctx, findings, why) {
+  const b = ctx.board();
+  const waits = (c) => !!c && !c.done && !c.landed && ['ideas', 'ready', 'parked'].includes(b.column(c));
+  return findings.filter(({ key, finding }) => !b.endedFindings.has(key) && b.findingState(key, finding).state !== 'batch' && !waits(b.cards.get(finding.about))).map((x) => listFinding(ctx, x.key, why));
+}
+
+const SAYS = ['wrong', 'mended', 'stands'];
+
+// the verdict of a review of one finding: {"says", "because"}, and nothing of the rest of the work
+function judgeFinding(ctx, review, data, code) {
+  const b = ctx.board();
+  if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.says}`, ctx.cmd(`show V${review.no}`));
+  checkCode(ctx, review, code);
+  const fix = `do: write it as the brief of V${review.no} gives it (${ctx.cmd(`brief V${review.no}`)}), then ${ctx.retry()}`;
+  const extra = data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data).filter((k) => !['says', 'because', 'covered', 'not_covered'].includes(k)) : null;
+  if (!extra) throw new Refusal('the verdict on a finding is one object, {"says": "wrong"|"mended"|"stands", "because": "…"}; nothing is recorded', fix);
+  if (extra.length) throw new Refusal(`the verdict on a finding has a field the tool does not know, "${extra[0]}"; it takes says, because, covered, not_covered; nothing is recorded`, fix);
+  if (!SAYS.includes(data.says)) throw new Refusal(`"says" is wrong, mended or stands, got ${JSON.stringify(data.says ?? null)}; nothing is recorded`, fix);
+  if (typeof data.because !== 'string' || !hasWords(data.because)) throw new Refusal('"because" says in words why; nothing is recorded', fix);
+  const because = data.because.trim();
+  const label = b.findingLabel(review.finding);
+  const over = b.endedFindings.has(review.finding);
+  ctx.append([
+    { do: 'review.verdict', review: review.id, verdict: 'judged', findings: [], says: data.says, because, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined },
+    ...(data.says === 'stands' || over ? [] : endFindingEvents(ctx, review.finding, { how: 'review', says: data.says, review: review.id, why: because })),
+  ], { by: review.reviewer });
+  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
+  const batch = ctx.board().batches.get(review.batch);
+  const next = data.says === 'stands' ? `B${batch.no} has it to mend` : `it holds B${batch.no} no more${batch.state === 'back' ? ', and its worker reports again' : ''}`;
+  return { lines: [`V${review.no} judged ${label} ${data.says}: ${over ? 'it had ended already' : next}`], verdict: 'judged' };
 }
 
 function batchFlags(ctx, batch, dir) {
@@ -174,23 +292,23 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (!engine) refuseWorker(ctx, [...d.batches, ...d.looks.map((c) => b.batchOf(c)).filter(Boolean)]);
   if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: its debt cannot be reviewed on this machine`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
-  const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
+  const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo) && (r.area ?? null) === (area ?? null));
   if (open && !engine) {
     const live = liveAgent(b, open.id);
     if (live) throw new Refusal(`V${open.no} is open on the debt and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
-    return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open));
+    return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open), d.batches);
   }
   const flags = reviewersClear(b) ? debtFlags(b, repo ?? null, area ?? null) : [];
   if (!engine) refuseWorker(ctx, flags.flatMap((f) => flagBatches(b, f)));
   if (!d.batches.length && !d.looks.length && !flags.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
-  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
+  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && b.sameRepo(r.repo, repo) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
-  const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first?.base ?? null;
+  const from = last?.to ?? (b.sameRepo(repo, null) && repoDir && b.init?.commit && revParse(repoDir, b.init.commit) ? b.init.commit : null) ?? first?.base ?? null;
   const t = repoDir && b.target ? freshTarget(ctx, repoDir, { repo: repo ?? null }) : null;
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const to = t?.tip ?? null;
-  const paths = (repo ?? null) === null && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
+  const paths = b.sameRepo(repo, null) && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
   const workers = new Set([...d.batches.flatMap((x) => x.workers), ...d.looks.flatMap((c) => b.buildersOf(c)), ...flagAuthors(b, flags)]);
   // with the engine on and a reviewer runner set, the engine starts this review's reviewer and makes its code; a code printed to the opener here would be refused once it does
   const byEngine = engine || (b.engine.on && !!runnerOf(b, 'reviewer'));
@@ -216,7 +334,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const r = ctx.board().reviews.get(ev.id);
   const cards = [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks];
   const head = `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards - d.looks.length, 'card')}, ${plural(d.lines, 'line')})${d.looks.length ? ` and ${plural(d.looks.length, 'card')} outside them that ${d.looks.length > 1 ? 'wait' : 'waits'} for a look` : ''} · reviewer ${r.reviewer} · ${r.worktree}`;
-  const lines = byEngine && !engine ? [head, 'the engine starts its reviewer on its next round: raise no agent for it yourself'] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
+  const lines = byEngine && !engine ? [head, `${engineStartsText(ctx, b, 'reviewer')}: raise no agent for it yourself`] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, d.batches) });
   if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${t.branch} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
@@ -290,7 +408,7 @@ function joinableProbe(b, repo, cmd) {
     const c = b.cards.get(id);
     return !!c && !['dropped', 'parked'].includes(b.column(c));
   });
-  const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && (b.cards.get(p.card)?.repo ?? null) === (repo ?? null) && open(p));
+  const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && b.sameRepo(b.cards.get(p.card)?.repo, repo) && open(p));
   return same.sort((x, y) => x.no - y.no)[0] ?? null;
 }
 
@@ -376,9 +494,37 @@ function leafOf(ctx, review, raw, named, at, fix) {
   return { brings, redTest: failingTest(ctx, raw.test, brings, { repo: review.repo ?? null, where: `${at}: ` }), breaks: brokenAt(b, brings) };
 }
 
+const landedMeanwhile = (ctx, review) => review.kind === 'batch' && ctx.board().batches.get(review.batch)?.state === 'landed';
+
+// A batch that landed or was cancelled while its review went on took its checkout along, so the judged commit is checked out once more for what shows a finding.
 export function verdict(ctx, review, data, code, text) {
+  if (review.finding) return judgeFinding(ctx, review, data, code);
+  const dir = reviewCheckout(ctx, review);
+  const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
+  const closed = review.kind === 'batch' && !ctx.board().isOpenBatch(ctx.board().batches.get(review.batch));
+  if (review.verdict || !closed || !review.to || !repoDir || fs.existsSync(dir)) return verdictIn(ctx, review, data, code, text, dir);
+  checkCode(ctx, review, code);
+  const wt = worktreePath(ctx, repoDir, `${ctx.board().loop}-V${review.no}-late`);
+  if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: look at what ${wt} holds and move it away, then ${ctx.retry()}`);
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  git(repoDir, ['worktree', 'add', '-q', '--detach', wt, review.to]);
+  try {
+    return verdictIn(ctx, review, data, code, text, realpath(wt));
+  } finally {
+    removeWorktree(ctx, repoDir, wt);
+  }
+}
+
+function blockersWait(b, blockerCards) {
+  const many = blockerCards.length > 1;
+  if (!blockerCards.some((c) => b.column(c) === 'ideas')) return 'first in Ready';
+  if (blockerCards.every((c) => c.finding)) return `${many ? 'wait' : 'waits'} on the list of findings the owner reads at the release`;
+  return `${many ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${many ? 'them' : 'it'}`;
+}
+
+function verdictIn(ctx, review, data, code, text, dir) {
   let b = ctx.board();
-  const tree = doorOn(b);
+  const tree = namesRequirements(b);
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
   checkCode(ctx, review, code);
   const by = review.reviewer;
@@ -389,15 +535,12 @@ export function verdict(ctx, review, data, code, text) {
   const unread = verdictProblem(data, text);
   if (unread) throw new Refusal(`${unread}; nothing is recorded`, `do: write it as the brief of V${review.no} gives it (${ctx.cmd(`brief V${review.no}`)}), then ${ctx.retry()}`);
   if (data.changelog != null) throw new Refusal(`"changelog" in the verdict: ${noCardLine}; nothing is recorded`, `do: take "changelog" out of the verdict, then ${ctx.retry()}`);
-  const dir = reviewCheckout(ctx, review);
   const lines = [];
   const findings = [];
   const addsTo = new Map();
   const breaks = new Map();
   const leaves = new Map();
   data.findings.forEach((raw, i) => {
-    const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
-    if (problem) throw plainRefusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"), which becomes a card unless it is confirmed,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
     if (raw.difficulty != null && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}; nothing is recorded`, ctx.retry());
     const at = `finding ${i + 1} ("${cut(String(raw.title), 50)}")`;
     const fix = `do: fix it in the verdict, then ${ctx.retry()}`;
@@ -420,6 +563,8 @@ export function verdict(ctx, review, data, code, text) {
       if (raw.kind != null && raw.kind !== 'defect') throw new Refusal(`${at} breaks a criterion of a requirement, so it is a defect: its kind is defect or left out; nothing is recorded`, fix);
       leaves.set(raw, leafOf(ctx, review, raw, named, at, `do: write it in one of the forms that block nothing (${LEAF_HOW}), then ${ctx.retry()}`));
     }
+    const problem = leaves.has(raw) ? null : raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
+    if (problem) throw plainRefusal(`${at}, which becomes a card unless it is confirmed,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
     if (raw.test != null && proposes(named)) throw new Refusal(`${at} proposes and gives "test": no result shows what nothing written promises yet, so leave it out; nothing is recorded`, fix);
     if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, named.breaks.test, at);
     if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
@@ -460,7 +605,7 @@ export function verdict(ctx, review, data, code, text) {
   for (const raw of data.findings) {
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
+    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: leaves.has(raw) ? b.readsAs({ kind: 'defect', redTest: leaves.get(raw).redTest }, leaves.get(raw).brings).plain : raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
     const result = f.blocks && !f.pruned ? resultGiven(raw, breaks.get(raw)) : null;
     const where = { where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, repo: review.repo ?? null };
     // a blocking finding whose proof shows nothing is refused, so none is turned into an approval in silence
@@ -493,6 +638,8 @@ export function verdict(ctx, review, data, code, text) {
       if (review.kind === 'batch' && (critical || swaps)) f.confirmed = true;
       else lines.push(`"${cut(f.title, 60)}": a blocking finding that no result and no command shows ${review.kind === 'batch' ? 'blocks only in a batch with a critical card' : 'cannot hold a debt review'}: it becomes a card`);
     }
+    // one that names no card is about the batch's work as a whole, not about its first card
+    if (f.confirmed && (raw.about == null || raw.about === '')) f.about = null;
     // a proposal is never work, whatever its probe shows: it blocks nothing (6.2)
     if (proposes(f)) {
       if (f.confirmed) lines.push(`"${cut(f.title, 60)}": ${f.beyond ? 'it breaks nothing written' : 'it argues with what is written'}, so it blocks nothing: it becomes a ${f.kind} that waits for a yes`);
@@ -500,11 +647,15 @@ export function verdict(ctx, review, data, code, text) {
     }
     findings.push(f);
   }
+  // work that is on the target already goes back to nobody: what is wrong with it is filed as after a review of the debt
+  const late = landedMeanwhile(ctx, review);
+  const filesBlockers = review.kind === 'debt' || late;
   for (const f of findings) {
-    if (f.shown && review.kind === 'debt') f.why = [f.why, `${shownText(f.shown)} fails (${ctx.board().label(f.shown.run)})`].filter(Boolean).join(' · ');
-    if (f.confirmed && review.kind === 'batch') {
-      f.about ??= f.first;
+    if (f.shown && filesBlockers) f.why = [f.why, `${shownText(f.shown)} fails (${ctx.board().label(f.shown.run)})`].filter(Boolean).join(' · ');
+    if (f.confirmed && !filesBlockers) {
+      // a finding about no card is the batch's: its command stands on the finding itself, on no card
       if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who);
+      else if (f.cmd) f.shown = { ...f.shown, cmd: f.cmd, cmdRun: f.run };
       continue;
     }
     const offered = proposes(f);
@@ -528,12 +679,12 @@ export function verdict(ctx, review, data, code, text) {
       continue;
     }
     const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));
-    const blocker = f.confirmed && review.kind === 'debt';
+    const blocker = f.confirmed && filesBlockers;
     const guarded = !offered && f.failed && !!f.cmd;
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.brings ? [] : f.done, fallback: !guarded && !f.brings, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result ?? (holdsMatters(b) ? 'record' : null), on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
       after: [], caused_by: offered || f.brings ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
       brings: f.brings ?? undefined, redTest: f.redTest ?? undefined,
@@ -542,17 +693,23 @@ export function verdict(ctx, review, data, code, text) {
     if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);
   }
   const confirmed = findings.filter((f) => f.confirmed);
-  const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
+  const word = review.kind === 'debt' || (late && confirmed.length) ? 'findings' : confirmed.length ? 'changes' : 'approve';
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned, shown }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(shown ? { shown } : {}), ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
   writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
-  lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && review.kind === 'batch') && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
+  lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && !filesBlockers) && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
   const entries = b.reviewEntries(review.id, 'drift').map((x) => entryLabel(b, x));
   const driftText = (entries.length ? ` · ${plural(entries.length, 'drift entry', 'drift entries')} to the lead (${entries.join(', ')})` : '') + flagsText(b, review.id, judgments);
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
+  const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
+  const blockersText = blockerCards.length ? ` · blocker${blockerCards.length > 1 ? 's' : ''} ${blockerCards.map((c) => c.no).join(' ')} ${blockersWait(b, blockerCards)}` : '';
+  if (late) {
+    lines.unshift(`V${review.no} ${word}: B${batch.no} landed before this verdict and stays landed, looked at now${filedText}${blockersText}${driftText}`);
+    return { lines, verdict: word };
+  }
   if (review.kind === 'debt') {
     const rr = b.reviews.get(review.id);
     let staysText = null;
@@ -569,15 +726,15 @@ export function verdict(ctx, review, data, code, text) {
         else staysText = `the checkout ${rr.worktree} stays: ${cut((removed.err || removed.out || '').split('\n')[0], 200)}`;
       }
     }
-    const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
-    const blockers = blockerCards.map((c) => c.no);
-    const waiting = blockerCards.some((c) => b.column(c) === 'ideas');
-    const where = !waiting ? 'first in Ready' : blockerCards.every((c) => c.finding) ? `${blockerCards.length > 1 ? 'wait' : 'waits'} on the list of findings the owner reads at the release` : `${blockerCards.length > 1 ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${blockerCards.length > 1 ? 'them' : 'it'}`;
-    lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${rr.looks.length ? ` · looked at ${plural(rr.looks.length, 'card')} outside them (${b.cardsOf(rr.looks).map((c) => c.no).join(' ')})` : ''}${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${driftText}`);
+    lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${rr.looks.length ? ` · looked at ${plural(rr.looks.length, 'card')} outside them (${b.cardsOf(rr.looks).map((c) => c.no).join(' ')})` : ''}${filedText}${blockersText}${driftText}`);
     if (staysText) lines.push(staysText);
     return { lines, verdict: word };
   }
   const nb = b.batches.get(batch.id);
+  if (word === 'changes' && !b.isOpenBatch(nb)) {
+    lines.unshift(`V${review.no} changes: B${batch.no} is ${nb.state}, so nothing goes back${filedText}${driftText}`, ...listStranded(ctx, stored.map((finding, i) => ({ key: `${review.id}:${i}`, finding })).filter((x) => x.finding.confirmed), `B${batch.no} was closed before the verdict, and no card holds it`));
+    return { lines, verdict: word };
+  }
   if (word === 'changes') {
     const ps = confirmed.map((f) => (f.probe ? b.label(f.probe) : f.shown ? shownText(f.shown) : 'only described'));
     lines.unshift(`V${review.no} changes: B${batch.no} back to ${nb.worker} · ${confirmed.length} confirmed finding${confirmed.length > 1 ? 's' : ''} (${ps.join(', ')})${filedText}${driftText}`);

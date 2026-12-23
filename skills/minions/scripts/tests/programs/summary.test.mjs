@@ -80,8 +80,17 @@ test('summary: a sync the hub runs in the background leaves the page to the cons
   assert.match(e.ok(['next'], at), PAGE);
 }));
 
-test('summary: a grouping named with --by is no caller, so that command prints the page', withEnv({}, (e) => {
+test('The page a session starts with marks a tag the owner put away as put away, as the list of next moves does.', withEnv({}, (e) => {
+  e.board('the goal');
+  e.card('a page', '[see] ok', ['--tag', 'later']);
+  e.ok(['tag', 'later', '--title', 'Later', '--words', 'name it']);
+  e.ok(['tag', 'later', '--park', '--why', 'after the release', '--words', 'put it on the shelf']);
+  assert.match(e.ok(['next']), /^tags: later 0\/1 \(parked\)$/m);
+  assert.match(JSON.parse(start(e)).hookSpecificOutput.additionalContext, /^Tags: later 0\/1 \(parked\)$/m);
+}));
+
+test('summary: the command that prints what changed today is a command of the console, so it prints the page', withEnv({}, (e) => {
   e.board('the goal');
   summary(e);
-  assert.match(e.ok(['plan', '--by', 'area']), PAGE);
+  assert.match(e.ok(['today']), PAGE);
 }));

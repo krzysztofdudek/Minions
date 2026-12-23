@@ -10,6 +10,7 @@ const groups = (title) => `# Totals\nHolds ${link(title)}, and [${title}](<2 ${t
 // requirement 2 has a card under it; requirement 3 groups requirement 4 and names 2 by its title in its document, and so does card 6 in its why
 function tree(e) {
   e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--words', 'agreed']);
   e.ok(['add', 'the totals group', '--kind', 'requirement', '--from', '1', '--plain', 'Totals hold together.', '--doc', '-', '--words', 'agreed'], { input: groups('the total adds the lines') });

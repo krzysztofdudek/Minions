@@ -19,14 +19,6 @@ function firstCriterion(e) {
   e.ok(['change', 'agree', 'C1', '--words', 'tak']);
 }
 
-test('a card that travels with an agreed change giving its requirement its first criteria enters Ready on the owner\'s accept, and is no longer held', withEnv({}, (e) => {
-  tree(e);
-  firstCriterion(e);
-  assert.match(e.ok(['accept', '3', '--words', 'tak']), /^accepted 3: ready/m);
-  assert.equal(e.json(['show', '3']).column, 'ready');
-  assert.doesNotMatch(e.ok(['show', '3']), /blocked by/);
-}));
-
 // his words back any card, so the door is read as the lead's intake reads it
 const held = (e, no) => {
   const b = fold(e.events());

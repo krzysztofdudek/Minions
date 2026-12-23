@@ -1,6 +1,7 @@
 import { git, revParse } from './git.mjs';
 import { parseLabel } from './ids.mjs';
 import { landLock, recoverLanding } from './batches.mjs';
+import { History, behindOf, notTold } from './history.mjs';
 import { Refusal, slug, short, cut, plural } from './util.mjs';
 
 // The name of a branch the tool makes: the board's pattern for the repository, with the name of the work in it. A name a branch here or an open batch holds already gets a number after it.
@@ -26,7 +27,7 @@ export function workName(card, prefix = '') {
   return `${prefix}${slug(String(card?.title ?? '').replace(/\s*\(criterion\b.*$/is, ''), 40)}`;
 }
 
-// Which cards each commit serves, as the batch's record keeps it: each report says it again for the commits it names, and a squashed or rebased landing for the commits it made.
+// Which cards each commit serves, as the batch's record keeps it: each report says it again for the commits it names, and the landing for those it put on the target or found there.
 export function servesOf(batch, extra = null) {
   const out = new Map();
   const take = (m) => {
@@ -41,21 +42,98 @@ export function servesOf(batch, extra = null) {
   };
   for (const r of batch.reports ?? []) if (r.commits) take(r.commits);
   if (batch.landed?.commits) take(batch.landed.commits);
+  if (batch.landed?.stood) take(batch.landed.stood);
   if (extra) take(extra);
   return out;
 }
 
-// The commits of a batch the target is meant to hold: those the landing made, else those of the last report that names any. Earlier ones are replaced.
-export function standingCommits(batch) {
-  const named = [batch.landed?.commits, ...[...(batch.reports ?? [])].reverse().map((r) => r.commits)].find((m) => m && Object.values(m).some((list) => list.length));
-  const out = new Map();
-  for (const [id, list] of Object.entries(named ?? {})) {
-    for (const sha of list) {
-      if (!out.has(sha)) out.set(sha, new Set());
-      out.get(sha).add(id);
+// Which commits of its cards a batch has on the target, each with the cards it serves (`on`), and for each card whose commits cannot all be told, why (`untold`).
+// A landing records it while it knows it (landedAccount), and a revert takes back only what the landing brought. For a batch with no such account, one that never
+// landed though its work was merged by hand among them, the commits its landing made or its last report named are there, and an earlier one where git finds it.
+export function standing(batch, h) {
+  const on = new Map();
+  const untold = new Map();
+  const put = (sha, id) => (on.get(sha) ?? on.set(sha, new Set()).get(sha)).add(id);
+  const putAll = (m) => {
+    for (const [id, list] of Object.entries(m ?? {})) for (const sha of list) put(sha, id);
+  };
+  const l = batch.landed;
+  if (l?.stood) {
+    putAll(l.stood);
+    if (!batch.reverted) putAll(l.commits);
+    for (const [id, why] of Object.entries(l.untold ?? {})) untold.set(id, why);
+    return { on, untold };
+  }
+  if (batch.reverted) return { on, untold };
+  const reports = (batch.reports ?? []).map((r) => r.commits).filter((m) => m && Object.values(m).some((list) => list.length));
+  if (l?.commit) putAll(l.commits ?? reports.at(-1));
+  for (const m of reports) {
+    for (const [id, list] of Object.entries(m)) {
+      for (const sha of list) {
+        if (on.get(sha)?.has(id)) continue;
+        const held = h.holds(sha);
+        if (held === true) put(sha, id);
+        else if (held) untold.set(id, held);
+      }
     }
   }
-  return out;
+  // a rebase that recorded only some of the commits it made
+  if (l?.commit && l.commits && l.from) {
+    const { map } = h.parents();
+    const before = map && behindOf(map, l.from);
+    for (const sha of map ? behindOf(map, l.commit) : []) {
+      if (before.has(sha) || on.has(sha)) continue;
+      for (const id of batch.active) untold.set(id, notTold(batch, sha));
+    }
+  }
+  return { on, untold };
+}
+
+// What a landing records of the commits of its cards, while git still tells it: `commits`, those it brought, as the target holds them; `stood`, those the target
+// held before; `untold`, the cards of a commit git could not look for. `made` holds the commits a squash or a rebase put in the place of the reported ones.
+// A reported commit the target does not hold is looked for under another id by its author, date and subject, which a cherry-pick keeps; one not found was replaced.
+export function landedAccount(b, batch, dir, { commit, from = null, made = null }) {
+  if (!dir || !commit) return { commits: made };
+  const h = new History(dir, batch.repo, commit);
+  const { map } = h.parents();
+  if (!map) return { commits: made };
+  const before = from ? behindOf(map, from) : new Set();
+  const commits = {};
+  const stood = {};
+  const untold = {};
+  const known = new Set();
+  const put = (sha, ids) => {
+    known.add(sha);
+    const into = before.has(sha) ? stood : commits;
+    for (const id of ids) if (!(into[id] ??= []).includes(sha)) into[id].push(sha);
+  };
+  for (const [id, list] of Object.entries(made ?? {})) for (const sha of list) put(sha, [id]);
+  const gone = new Map();
+  for (const [sha, ids] of servesOf(batch)) {
+    if (map.has(sha)) put(sha, ids);
+    else gone.set(sha, ids);
+  }
+  if (gone.size) {
+    const others = new Set([...b.batches.values()].filter((x) => x.id !== batch.id).flatMap((x) => [...servesOf(x).keys()]));
+    const now = signedBy(h, ['--no-merges', batch.base && map.has(batch.base) ? `${batch.base}..${commit}` : commit]);
+    const loose = [...(now.signs ?? [])].filter(([sha]) => !known.has(sha) && !others.has(sha));
+    const was = loose.length ? signedBy(h, ['--no-walk=unsorted', '--ignore-missing', '--stdin'], [...gone.keys()]) : null;
+    for (const [sha, ids] of now.why || was ? gone : []) {
+      const sign = was?.signs?.get(sha);
+      if (now.why || !sign) for (const id of ids) untold[id] = now.why ?? was.why ?? `git no longer holds the reported commit ${sha}`;
+      else for (const [other, its] of loose) if (its === sign) put(other, ids);
+    }
+  }
+  // a commit the landing made that nobody could match to a reported one
+  for (const sha of made && from ? map.keys() : []) if (!before.has(sha) && !known.has(sha)) for (const id of batch.active) untold[id] ??= notTold(batch, sha);
+  return { commits, stood, ...(Object.keys(untold).length ? { untold } : {}) };
+}
+
+// the author, date and subject of commits, in the order git gives them
+function signedBy(h, args, shas = null) {
+  const r = h.ask(['log', ...args, '--format=%H%x00%an%x00%ae%x00%at%x00%s'], { blank: !shas, input: shas ? `${shas.join('\n')}\n` : undefined });
+  if (r.why) return r;
+  return { signs: new Map(r.out.split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('\0')), l.slice(l.indexOf('\0') + 1)])) };
 }
 
 // a report made before the record kept commits tells its work only by the card numbers its commits start with
@@ -89,25 +167,42 @@ export function landingMessage(b, batch) {
   return `Merge branch '${batch.branch}'${['main', 'master'].includes(target) ? '' : ` into ${target}`}`;
 }
 
-// the commits a rebase made, each matched to the commit it was made from by what it changes
-export function rebasedPairs(dir, oldRange, newRange) {
-  const ids = (range) => {
-    const log = git(dir, ['log', '--no-merges', '-p', '--format=commit %H', range], { allowFail: true, raw: true });
-    if (!log.ok || !log.out) return new Map();
-    const r = git(dir, ['patch-id', '--stable'], { input: log.out, allowFail: true });
-    return new Map(r.out.split('\n').filter(Boolean).map((l) => l.split(' ')));
+// Which cards each commit a rebase made serves. A commit it left as it was is known by its patch; one it changed, on a target that changed the same file, by its
+// author, date and subject, which a rebase keeps. One made of a commit nobody can tell apart serves the cards of each it may be, and one with no such commit every card.
+export function remadeCommits(batch, dir, oldRange, newRange) {
+  const h = new History(dir, batch.repo, 'HEAD');
+  const patches = (range) => {
+    const log = h.ask(['log', '--no-merges', '-p', '--format=commit %H', range], { blank: true });
+    const ids = log.out ? h.ask(['patch-id', '--stable'], { input: log.out, blank: true }) : { out: '' };
+    return (ids.out ?? '').split('\n').filter(Boolean).map((l) => l.split(' '));
   };
-  const before = ids(oldRange);
-  const after = ids(newRange);
-  const out = new Map();
-  for (const [pid, sha] of before) if (after.has(pid)) out.set(sha, after.get(pid));
+  const signs = (range) => signedBy(h, ['--no-merges', '--reverse', '--topo-order', range]).signs ?? new Map();
+  const same = new Map();
+  for (const [patch, sha] of patches(oldRange)) same.set(patch, [...(same.get(patch) ?? []), sha]);
+  const from = new Map();
+  for (const [patch, sha] of patches(newRange)) if (same.has(patch)) from.set(sha, same.get(patch));
+  const left = new Set([...from.values()].flat());
+  const olds = [...signs(oldRange)].filter(([sha]) => !left.has(sha));
+  const news = [...signs(newRange)];
+  const open = news.filter(([sha]) => !from.has(sha));
+  for (const [sha, sign] of open) {
+    const may = olds.filter(([, s]) => s === sign).map(([o]) => o);
+    const twins = open.filter(([, s]) => s === sign).map(([o]) => o);
+    from.set(sha, may.length === twins.length ? [may[twins.indexOf(sha)]] : may);
+  }
+  const serves = servesOf(batch);
+  const out = {};
+  for (const [sha] of news) {
+    const ids = new Set((from.get(sha) ?? []).flatMap((o) => [...(serves.get(o) ?? [])]));
+    for (const id of ids.size ? ids : batch.active) (out[id] ??= []).push(sha);
+  }
   return out;
 }
 
 // Rewrites the target's commits that no remote holds yet, made since the board started, so that they carry no mark of the board: a landing gets the message of its report or git's own for a merge of its branch, a revert git's own, and a commit loses the card numbers its subject starts with and the board's lines in its body. Their trees, authors and dates stay; the record learns the new commit of each old one.
 export function cmdScrub(ctx) {
   const b = ctx.board();
-  const repo = ctx.args.get('repo') ?? null;
+  const repo = ctx.args.get('repo') ?? ctx.board().product;
   const dry = ctx.args.bool('dry');
   if (!dry) ctx.requireOwner('rewrite');
   const dir = ctx.repoDir(repo);
@@ -132,7 +227,7 @@ export function cmdScrub(ctx) {
       if (plan.changed.length > 10) ctx.out(`… and ${plan.changed.length - 10} more`);
       return;
     }
-    const busy = [...ctx.board().batches.values()].filter((x) => ctx.board().isOpenBatch(x) && (x.repo ?? null) === repo && !x.here && x.base && rows.some(([sha]) => sha === x.base || (x.tip && sha === x.tip)));
+    const busy = [...ctx.board().batches.values()].filter((x) => ctx.board().isOpenBatch(x) && ctx.board().sameRepo(x.repo, repo) && !x.here && x.base && rows.some(([sha]) => sha === x.base || (x.tip && sha === x.tip)));
     if (busy.length) throw new Refusal(`nothing was rewritten: ${busy.map((x) => `B${x.no}`).join(' ')} started from commits this rewrites, and ${busy.length > 1 ? 'their branches' : 'its branch'} would bring the old ones back`, `do: let ${busy.length > 1 ? 'them' : 'it'} land or cancel ${busy.length > 1 ? 'them' : 'it'}, then ${ctx.retry()}`);
     const map = rewrite(dir, rows, plan.messages);
     const now = map.get(tip) ?? tip;
@@ -150,8 +245,8 @@ export function cmdScrub(ctx) {
 }
 
 function startOfBoard(b, repo, dir) {
-  const first = [...b.batches.values()].filter((x) => (x.repo ?? null) === repo && x.base && revParse(dir, x.base)).sort((x, y) => x.n - y.n)[0];
-  return first?.base ?? (repo ? null : b.init?.commit && revParse(dir, b.init.commit) ? b.init.commit : null);
+  const first = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo) && x.base && revParse(dir, x.base)).sort((x, y) => x.n - y.n)[0];
+  return first?.base ?? (b.sameRepo(repo, null) && b.init?.commit && revParse(dir, b.init.commit) ? b.init.commit : null);
 }
 
 function checkoutOfBranch(dir, branch) {

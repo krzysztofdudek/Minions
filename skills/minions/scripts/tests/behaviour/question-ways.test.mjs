@@ -90,7 +90,7 @@ test('--same-as is refused where no work went on and where nothing is passed on'
   assert.match(e.run(['answer', 'Q1', 'a', '--same-as', '1']).all, /--same-as goes with passing a question on/);
 }));
 
-test('a card cut from a requirement a question is about, by its number, its reference or its tag, waits with it, comes back with it and gets its answer', withEnv({ git: false }, (e) => {
+test('a card cut from a requirement a question is about, by its number, its reference or its tag, waits with it, comes back with it and gets its answer', withEnv({}, (e) => {
   e.board();
   e.ok(['set', 'wip', '100']);
   let q = 0;
@@ -202,7 +202,7 @@ test('a question about finished work beyond the order is asked with the command 
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ findings: [], covered: 'all', drift }));
   e.ok(['verdict', 'V1', '--code', code]);
   assert.equal(e.thing(no).column, 'done');
-  const cmd = e.json(['board']).matters.find((m) => m.kind === 'drift').cmd;
+  const cmd = e.state().matters.find((m) => m.kind === 'drift').cmd;
   const [ask, settle] = cmd.match(/: (minions ask .*), then (minions drift .*)$/).slice(1);
   assert.match(e.ok(printed(ask)), /^Q1 asked to the owner: holds nothing: what it is about was finished before it was asked$/m);
   assert.match(e.ok(['owner']), /The login page changed: keep the change\?/, 'it stands on his list although its card is done');

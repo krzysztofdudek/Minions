@@ -34,7 +34,7 @@ test('after his words over a requirement half landed, another criterion that los
   const total = under(e, req, 1);
   const tax = under(e, req, 2);
   landHere(e, total, 'total.txt');
-  e.ok(['defer', String(tax), '--why', 'later']);
+  e.ok(['defer', String(tax), '--why', 'later', ...words]);
   e.ok(['run', 'fast']);
   e.run(['gate', '--over', ...words]);
   assert.doesNotMatch(reasonsOf(e.run(['gate']).all), /partly landed|not proven/);
@@ -87,24 +87,22 @@ test('work that was reverted is out of the product though its card was also said
 test('one entry of a change names every card whose work is in the product, also one he dropped after it landed', withEnv({}, (e) => {
   const { cards } = shop(e, ['[see] the total adds up', '[see] the tax adds up', '[see] the sum prints'], [1, 2, 3]);
   landHere(e, cards[0], 'total.txt');
-  e.ok(['drop', String(cards[0]), ...words]);
+  e.ok(['drop', String(cards[0]), '--why', 'not this', ...words]);
   landHere(e, cards[1], 'tax.txt');
   const gate = e.run(['gate']).all;
   assert.match(gate, new RegExp(`being changed, 2 of 3 cards landed.* in the product: ${cards[0]} \\(.*, ${cards[1]} \\(`, 'm'));
 }));
 
-test('a card he returns after releasing over it holds the release again, and the note still lists the work that ships', withEnv({}, (e) => {
-  const { req, cards: [total, tax] } = shop(e, ['[see] the total adds up', '[see] the tax adds up'], [1, 2]);
+test('a card he returns after releasing over it holds the release again, and the gate still names the work that ships', withEnv({}, (e) => {
+  const { cards: [total, tax] } = shop(e, ['[see] the total adds up', '[see] the tax adds up'], [1, 2]);
   landHere(e, total, 'total.txt');
   e.run(['gate', '--over', ...words]);
   e.ok(['return', String(total), '--words', 'I do not want this']);
-  e.ok(['defer', String(total), '--why', 'later']);
-  e.ok(['defer', String(tax), '--why', 'later']);
+  e.ok(['defer', String(total), '--why', 'later', ...words]);
+  e.ok(['defer', String(tax), '--why', 'later', ...words]);
   const gate = e.run(['gate']).all;
   assert.match(reasonsOf(gate), /partly landed|not proven/);
-  const { note } = e.json(['release', '1.0.0']);
-  assert.deepEqual([note.partly, note.held.map((x) => [x.requirement, x.cards])], [[], [[req, [total]]]]);
-  assert.match(e.ok(['release', '1.0.0']), /^partly landed, and the owner's words over it no longer hold: 1 change/m);
+  assert.match(gate, new RegExp(`in the product: ${total} \\(`));
 }));
 
 // What the gate says of the requirement after a card leaves "landed", with no words of his and when the way comes after his words over the gap.
@@ -125,7 +123,7 @@ const WAYS = [
 const leave = {
   returned: (e, card) => e.ok(['return', card, '--words', 'not this']),
   'put away': (e, card) => e.ok(['defer', card, '--why', 'later', ...words]),
-  'dropped with his words': (e, card) => e.ok(['drop', card, ...words]),
+  'dropped with his words': (e, card) => e.ok(['drop', card, '--why', 'not this', ...words]),
   'dropped by the lead': (e, card) => e.ok(['drop', card, '--why', 'no longer needed']),
   'said done again': (e, card) => e.ok(['done', card, ...words]),
   reopened: (e, card) => e.ok(['reopen', card, ...words]),
@@ -240,10 +238,10 @@ for (const [line, expected] of RESULTS) {
 test('an open card he let out holds the release again once it was dropped and brought back', withEnv({}, (e) => {
   const { cards: [total, tax] } = shop(e, ['[see] the total adds up', '[see] the tax adds up'], [1, 2]);
   landHere(e, total, 'total.txt');
-  e.ok(['defer', String(tax), '--why', 'later']);
+  e.ok(['defer', String(tax), '--why', 'later', ...words]);
   e.run(['gate', '--over', ...words]);
   assert.doesNotMatch(reasonsOf(e.run(['gate']).all), /partly landed/);
-  e.ok(['drop', String(tax), '--why', 'not needed']);
+  e.ok(['drop', String(tax), '--why', 'not needed', ...words]);
   e.ok(['reopen', String(tax), '--why', 'needed']);
   assert.match(reasonsOf(e.run(['gate']).all), /1 change partly landed/);
 }));

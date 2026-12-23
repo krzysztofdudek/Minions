@@ -11,7 +11,8 @@ function became(b, x) {
   if (x.state === 'open') return `waits for the lead (${name})`;
   const why = x.note ? `: ${cut(x.note, 120)}` : '';
   const o = x.outcome ?? {};
-  if (o.left) return `left as it is (${b.label(o.left)}, ${name})${why}`;
+  if (o.criterion) return `asked for by ${b.cards.get(o.criterion.ref)?.no}.${o.criterion.n} (${name})${why}`;
+  if (o.words) return `kept by his words: "${cut(o.words, 80)}" (${name})${why}`;
   if (o.card) return `filed as card ${b.label(o.card)} (${name})${why}`;
   if (o.question) return `${askedText(b, b.questions.get(o.question))} (${name})${why}`;
   return `closed (${name})${why}`;

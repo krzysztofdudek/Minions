@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
 
 const PLAIN = 'The owner would lose time.';
-const order = (e) => e.json(['board']).order;
+const order = (e) => e.state().order;
 const column = (e, name) => e.json(['list', 'cards', '--column', name]).cards.map((c) => c.no);
 
 // 1 and 2 ready, 3 and 4 ideas, 5 requirement agreed, 6 the owner's own, 7 put away, 8 idea
@@ -21,7 +21,7 @@ function mixed(e) {
   e.ok(['add', 'last idea', '--kind', 'idea', '--plain', PLAIN, '--result', 'record']);
 }
 
-test('--before and --after take cards of any columns not started; the answer gives both places', withEnv({ git: false }, (e) => {
+test('--before and --after take cards of any columns not started; the answer gives both places', withEnv({}, (e) => {
   mixed(e);
   assert.deepEqual(order(e), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.match(e.ok(['move', '8', '--before', '1']), /^8 is 1 of 3 in ideas · 1 of 8 in the whole order$/m);
@@ -37,7 +37,7 @@ test('--before and --after take cards of any columns not started; the answer giv
   assert.deepEqual(order(e), [7, 8, 5, 1, 2, 3, 4, 6]);
 }));
 
-test('top and bottom stay inside the column and take the place beside its first or last card', withEnv({ git: false }, (e) => {
+test('top and bottom stay inside the column and take the place beside its first or last card', withEnv({}, (e) => {
   mixed(e);
   assert.match(e.ok(['move', '8', '--top']), /8 is 1 of 3 in ideas · 3 of 8 in the whole order/);
   assert.deepEqual(order(e), [1, 2, 8, 3, 4, 5, 6, 7]);
@@ -46,7 +46,7 @@ test('top and bottom stay inside the column and take the place beside its first 
   assert.deepEqual(order(e), [2, 1, 4, 8, 3, 5, 6, 7]);
 }));
 
-test('top and bottom keep the place of a card already first or last in its column', withEnv({ git: false }, (e) => {
+test('top and bottom keep the place of a card already first or last in its column', withEnv({}, (e) => {
   mixed(e);
   e.ok(['move', '3', '--after', '1']);
   e.ok(['move', '4', '--before', '2']);
@@ -57,7 +57,7 @@ test('top and bottom keep the place of a card already first or last in its colum
   assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
 }));
 
-test('any caller places a card that is not accepted, and the order of Ready that next takes from stays', withEnv({ git: false }, (e) => {
+test('any caller places a card that is not accepted, and the order of Ready that next takes from stays', withEnv({}, (e) => {
   mixed(e);
   const taken = () => e.ok(['next']).split('\n').filter((l) => l.includes('dispatch'));
   const ready = column(e, 'ready');
@@ -70,11 +70,11 @@ test('any caller places a card that is not accepted, and the order of Ready that
   }
 }));
 
-test('every card not started carries its place in board --json, and a started one carries none', withEnv({ git: false }, (e) => {
+test('every card not started carries its place in board --json, and a started one carries none', withEnv({}, (e) => {
   mixed(e);
   e.ok(['move', '3', '--before', '1']);
   e.ok(['done', '2', '--words', 'w']);
-  const bj = e.json(['board']);
+  const bj = e.state();
   assert.deepEqual(bj.order, [3, 1, 4, 5, 6, 7, 8]);
   const c = bj.columns;
   const listed = [...c.ideas, ...c.ready, ...c.parked.latest, ...bj.requirements, ...bj.own];

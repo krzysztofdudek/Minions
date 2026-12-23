@@ -2,7 +2,7 @@ import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { classText } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
-import { Refusal, cut, localDay, plural } from './util.mjs';
+import { Refusal, cut, plural } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
 import { tagEventText, tickedTag } from './tags.mjs';
 import { untilText } from './later.mjs';
@@ -81,17 +81,9 @@ function cardChanges(b, e) {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} changed in place`) : [];
     }
-    case 'probe.exclusive': {
-      const p = b.probes.get(e.probe);
-      return p ? one(p.card, `probe P${p.no} ${e.on ? 'runs alone' : 'runs beside other probes'}${why}`) : [];
-    }
     case 'probe.unretire': {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} guards again${why}`) : [];
-    }
-    case 'probe.move': {
-      const p = b.probes.get(e.probe);
-      return p ? one(p.card, `probe P${p.no} moved to ${e.to}`) : [];
     }
     case 'probe.attach': {
       const p = b.probes.get(e.probe);
@@ -147,19 +139,6 @@ function entry(b, s) {
     }
   }
   return out;
-}
-
-// what each sentence recorded in his name today became, newest first
-export function saidToday(b) {
-  const today = localDay();
-  return sentences(b, 0, (e) => localDay(Date.parse(e.at)) === today).map((s) => {
-    const answers = new Set(s.events.filter((e) => e.do === 'decision' && e.answers).map((e) => b.label(e.id)));
-    const x = entry(b, s);
-    return {
-      words: x.words, via: x.via, at: x.at,
-      became: [...x.cards.map((c) => `card ${c.no} filed: ${c.title}`), ...x.rules.filter((d) => !answers.has(d.label)).map((d) => `${d.boundary ? 'boundary' : 'rule'} ${d.label} recorded: ${d.text}`), ...x.changes.map((c) => `card ${c.no} ${c.what}`), ...x.also],
-    };
-  }).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 }
 
 function print(ctx, s) {

@@ -19,12 +19,12 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
   const next = e.ok(['next']);
   assert.match(next, /^on the owner: 1 task of your own/m);
   assert.doesNotMatch(next, /dispatch 1\b/);
-  const state = e.json(['board']);
+  const state = e.state();
   assert.ok(!state.next.some((x) => x.cards.includes(1)));
   assert.deepEqual(state.own.map((t) => [t.no, t.proposed, t.holds]), [[1, false, [2]]]);
   assert.ok(!state.waiting.some((w) => (w.cards ?? []).includes(1)));
   const owner = e.ok(['owner']);
-  assert.match(owner, /^what you do yourself:\n- 1 deploy to production · holds 2 {3}→ when it is done: minions tick 1 --words "…"$/m);
+  assert.match(owner, /^waiting on you\n1\. 1 deploy to production · holds 2 {3}→ when it is done: minions tick 1 --words "…"$/m);
   assert.match(e.ok(['show', '2']), /^blocked by: card 1$/m);
   const done = e.run(['done', '1', '--note', 'deployed']);
   assert.equal(done.code, 1);
@@ -32,7 +32,7 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
   assert.match(e.ok(['tick', '1', '--words', 'deployed it']), /^ticked: 1 done: the owner closed his own task$/m);
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.doesNotMatch(e.ok(['show', '2']), /blocked by/);
-  assert.deepEqual(e.json(['board']).own, []);
+  assert.deepEqual(e.state().own, []);
 }));
 
 test('an agent proposes a task for the owner with its plain line and what it is about; it waits as proposed until he takes it or drops it', withEnv({ git: false }, (e) => {
@@ -47,11 +47,12 @@ test('an agent proposes a task for the owner with its plain line and what it is 
   assert.match(e.ok(['add', 'ask legal', '--for', 'owner', '--plain', PLAIN, '--related', '1']), /^2 the owner's own task, proposed by lead: it waits for him to take it \(minions accept 2 --words "…"\) or drop it$/m);
   e.ok(['add', 'call the bank', '--for', 'owner', '--plain', PLAIN, '--why', 'the account']);
   assert.equal(e.json(['show', '2']).column, 'owner');
-  assert.match(e.ok(['owner']), /^- 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {2}Only you reach production/m);
-  e.ok(['drop', '3', '--why', 'no']);
-  assert.deepEqual([e.json(['show', '3']).mark.by, e.json(['show', '3']).mark.words ?? undefined], ['lead', undefined], 'the console drops a task it proposed without his words');
+  assert.match(e.ok(['owner']), /^\d+\. 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {3}Only you reach production/m);
+  assert.equal(e.wrote(() => assert.equal(e.run(['drop', '3', '--why', 'no']).code, 1)), false, 'a task proposed to him is dropped only with his words, by the lead too');
+  e.ok(['drop', '3', '--why', 'no', '--words', 'not mine']);
+  assert.equal(e.json(['show', '3']).mark.words, 'not mine');
   e.ok(['accept', '2', '--words', 'I take it']);
-  const t = e.json(['board']).own;
+  const t = e.state().own;
   assert.deepEqual(t.map((x) => [x.no, x.proposed, x.related]), [[2, false, [1]]]);
 }));
 
@@ -67,7 +68,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.ok(['next']), /card 1 stays in Ready: it needs test-vm and vpn, which this machine cannot reach +→ minions reach test-vm vpn/);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
   e.ok(['engine', 'on', '--words', 'on']);
-  assert.equal(e.json(['board']).next.find((x) => x.cards.includes(1)).waits, 'a machine that reaches test-vm and vpn');
+  assert.equal(e.state().next.find((x) => x.cards.includes(1)).waits, 'a machine that reaches test-vm and vpn');
   e.ok(['engine', 'off']);
   assert.equal(e.wrote(() => { assert.match(e.ok(['reach', 'test-vm']), /^this machine reaches: test-vm$/m); }), false, 'what a machine reaches is not written into the record');
   assert.match(e.ok(['next']), /it needs vpn, which this machine cannot reach/);
@@ -80,7 +81,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.run(['add', 'bad', '--result', 'record', '--needs', 'a b/c', '--words', 'w']).err, /a need is one word/);
 }));
 
-test('a card this machine cannot reach is not started or landed here, work in place, edits of cards in work and an agent filing an owner\'s task done are refused', withEnv({ git: false }, (a) => {
+test('a card this machine cannot reach is not started or landed here, work in place, edits of cards in work and an agent filing an owner\'s task done are refused', withEnv({}, (a) => {
   a.board('the product');
   a.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   a.ok(['add', '--tag', 'feature:work', 'sign the release', '--for', 'owner', '--c', '[see] signed', '--words', 'I do it']);

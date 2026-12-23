@@ -222,6 +222,7 @@ export class Holders {
       }
       if (x.type === 'criterion' && x.detail?.probes?.length) return none(`probe ${x.detail.probes.map((p) => `P${p.no}`).join(' and ')} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.detail.probes[0].no}`) });
       if (x.type === 'criterion' && x.c.by === 'run') return this.runWait(card, x.detail?.check);
+      if (x.type === 'close') return held('the session that leads the board, which reads its report and closes it');
       if (x.type === 'look' || x.c?.by === 'see') return this.look(card);
       return none('a criterion nobody checks');
     });
@@ -242,7 +243,7 @@ export class Holders {
     const d = b.debt(repo);
     if (d.looks.includes(card) || d.batches.some((x) => x.active.includes(card.id))) {
       const look = b.config.get('checkpoint.look');
-      if (look == null && !b.openReviews().some((r) => r.kind === 'debt' && (r.repo ?? null) === repo)) return held('the review of the debt, which comes at the release');
+      if (look == null && !b.openReviews().some((r) => r.kind === 'debt' && b.sameRepo(r.repo, repo))) return held('the review of the debt, which comes at the release');
       return this.debt(repo, look == null ? [] : [this.iso(Date.parse((card.landed ?? card.done).at) + look * 60000)]);
     }
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
@@ -267,15 +268,15 @@ export class Holders {
   }
 
   debt(repo, times) {
-    const open = this.b.openReviews().find((r) => r.kind === 'debt' && (r.repo ?? null) === repo);
-    return open ? this.review(open) : this.due('the next review of the debt', times, { move: this.ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`) });
+    const open = this.b.openReviews().find((r) => r.kind === 'debt' && this.b.sameRepo(r.repo, repo));
+    return open ? this.review(open) : this.due('the next review of the debt', times, { move: this.ctx.cmd(`review --debt${this.b.otherRepo(repo) ? ` --repo ${repo}` : ''}`) });
   }
 
   review(r) {
     const { b, ctx } = this;
     const on = this.agent(r.id);
     if (on) return on;
-    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt') };
+    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt') };
     const text = `the verdict of ${b.label(r)}`;
     const shut = r.batch ? b.shut(b.cardsOf(b.batches.get(r.batch)?.active ?? [])) : null;
     if (shut && engineStarts(b, r) && !reviewStalled(b, r)) return held(shutText(shut, { whose: "its cards'" }));

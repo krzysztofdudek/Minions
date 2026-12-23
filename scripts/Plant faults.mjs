@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Shows whether a reworked test file still catches what it caught before. It plants faults in a copy of the checkout, in places the file really runs,
 // runs the old version of the file (from the base) and the new one under each, and compares them test by test. Run it in the dev container:
-//   node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>]
+//   node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>] [--least-limit <seconds>]
 // Exit codes: 0 nothing lost; 1 a test that turned red in the old version stays green in the new one, or the new version runs fewer assertions;
 // 2 a wrong call, or the two cannot be compared.
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const USAGE = 'usage: node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>]';
+const USAGE = 'usage: node "scripts/Plant faults.mjs" <test file> [--base <ref>] [--was <old path>] [--faults <n>] [--lanes <n>] [--seed <n>] [--least-limit <seconds>]';
 const MARK = 'PLANTED_FAULTS_RUN';
 
 const OPERATORS = [
@@ -29,10 +29,10 @@ class Cannot extends Error {}
 const isTestSide = (file) => file.split('/').includes('tests') || /\.test\.[cm]?js$/.test(file);
 
 function parseArgs(argv) {
-  const options = { faults: 20, seed: 11, lanes: Math.min(4, os.availableParallelism()) };
+  const options = { faults: 20, seed: 11, lanes: Math.min(4, os.availableParallelism()), 'least-limit': 20 };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
-    const named = /^--(base|was|faults|lanes|seed)$/.exec(argv[i]);
+    const named = /^--(base|was|faults|lanes|seed|least-limit)$/.exec(argv[i]);
     if (!named) {
       if (argv[i].startsWith('--')) throw new Cannot(USAGE);
       rest.push(argv[i]);
@@ -412,7 +412,7 @@ async function ranPlaces(scratch, side) {
   return ran;
 }
 
-export function faultsIn(file, text, on) {
+function faultsIn(file, text, on) {
   const faults = [];
   for (const { re, to, what, refusal } of OPERATORS) {
     for (const m of text.matchAll(re)) {
@@ -425,7 +425,7 @@ export function faultsIn(file, text, on) {
   return faults;
 }
 
-export function chooseFaults(faults, count, seed) {
+function chooseFaults(faults, count, seed) {
   let state = seed;
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const shuffled = (list) => list.map((f) => [random(), f]).sort((a, b) => a[0] - b[0]).map(([, f]) => f);
@@ -483,7 +483,7 @@ async function compare(options, scratch) {
   const faults = chooseFaults(spots, options.faults, options.seed);
   if (!faults.length) throw new Cannot(`no place to plant a fault: ${old} runs no code of the repository that a fault fits`);
 
-  const runOf = (b) => ({ limit: Math.max(20_000, Math.round(b.seconds * 5000)), tests: b.results });
+  const runOf = (b) => ({ limit: Math.max(options['least-limit'] * 1000, Math.round(b.seconds * 5000)), tests: b.results });
   const results = new Array(faults.length);
   let next = 0;
   await Promise.all(lanes.map(async ([a, b]) => {

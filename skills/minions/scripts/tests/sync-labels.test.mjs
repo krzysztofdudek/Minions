@@ -163,7 +163,7 @@ test('the move for waiting ideas on a clone that does not drive names a labelled
   gaia.ok(['sync']);
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
   assert.match(gaia.ok(['owner']), /^1\. gaia-1 {3}→ minions accept gaia-1 --words "…"\n {3}A new idea, not agreed yet: The owner reads this\.$/m);
-  assert.deepEqual(gaia.json(['board']).settle.map((x) => [x.kind, x.cards]), []);
+  assert.deepEqual(gaia.state().settle.map((x) => [x.kind, x.cards]), []);
 }));
 
 test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, async (e) => {

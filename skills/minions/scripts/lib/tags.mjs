@@ -79,7 +79,11 @@ export function byFamily(tags) {
   return [...groups].sort(([x], [y]) => (x === null) - (y === null) || (x < y ? -1 : x > y ? 1 : 0)).map(([family, list]) => ({ family, tags: list.sort(byNumbers) }));
 }
 
-export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(Boolean);
+// the page a session starts with and the list of next moves word a tag alike
+export const tagProgressText = (b, s) => {
+  const p = b.seriesProgress(s.tag);
+  return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`;
+};
 
 // Records written by earlier versions hold the event "series", and a tick of a tag names it in the field "series".
 export const actName = (kind) => (kind === 'series' ? 'tag' : kind);

@@ -1,19 +1,23 @@
 name: ci
 on:
   push:
-    branches: [next, main]
+    branches: [next, main, 'candidate/**']
   pull_request:
   workflow_dispatch:
 # cancel-in-progress stays false: a run in progress is never cut short. A newer push waits behind it, and of the pushes waiting only the newest runs;
 # the older ones are cancelled before they start, which Minions reads as a newer push taking their place, not as a failure.
 # A run started by hand is in a group of its own event, so a newer push neither waits for it nor takes its place.
+# A candidate branch holds the merge a landing would make (scripts/candidate.mjs): it is tested as a push to next, and a newer one of the same branch
+# replaces the run of the older one.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/candidate/') }}
+permissions:
+  contents: read
 # A push to next runs the commands inside the test process; every other run starts a process for each command, the release run on main
 # included. The empty value is written last: an empty string is false in an expression, so a check of it first would always give 1.
 env:
-  MINIONS_TEST_PROCESSES: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/next') && '1' || '' }}
+  MINIONS_TEST_PROCESSES: ${{ (github.event_name != 'push' || (github.ref != 'refs/heads/next' && !startsWith(github.ref, 'refs/heads/candidate/'))) && '1' || '' }}
 jobs:
   # Each job writes the JUnit report of its tests into test-results/ and keeps it as an artifact whose name starts with junit-: scripts/fetch-junit.mjs
   # fetches the reports of a commit's push run on main. Node writes a report only into a folder that exists, so each job makes that folder first.
@@ -24,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '["1/3","2/3","3/3"]' || '["1/1"]') }}
+        shard: ${{ fromJSON(github.event_name == 'push' && (github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/candidate/')) && '["1/3","2/3","3/3"]' || '["1/1"]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,18 +38,15 @@ jobs:
       - run: npm install -g @devcontainers/cli@0.90.0
       - run: mkdir test-results
       - env:
-          MINIONS_GIT_CALLS: /tmp/minions-git-calls.log
+          MINIONS_CALLS: /tmp/minions-calls
         run: |
           files=()
           while IFS= read -r -d '' f; do files+=("$f"); done < <(node "scripts/Shard tests.mjs" linux "${{ matrix.shard }}")
           [ "${#files[@]}" -gt 0 ] || { echo "the shard holds no test file" >&2; exit 1; }
           scripts/test.sh --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-suite.xml "${files[@]}"
-      # the git calls of this job's tests, counted from the lines the git wrapper of the tests wrote; a job above 100,000 is red
+      # the starts of git, Node and docker of each test file are held to its limit; the processor time of the costliest files is only printed
       - if: ${{ !cancelled() }}
-        run: |
-          calls=$(grep -c '^start$' /tmp/minions-git-calls.log 2>/dev/null || true)
-          echo "git calls in this job: ${calls:-0}"
-          [ "${calls:-0}" -le 100000 ]
+        run: node "scripts/Test costs.mjs" /tmp/minions-calls
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

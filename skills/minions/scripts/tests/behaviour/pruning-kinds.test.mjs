@@ -13,7 +13,7 @@ function tree(e) {
   e.card('the date on every page', '[see] shown', ['--area', 'b']);
 }
 
-test('a pruning of a situation leaves its branch agreed and at work, and the brief of a card under it lists the pruning', withEnv({ git: false }, (e) => {
+test('a pruning of a situation leaves its branch agreed and at work, and the brief of a card under it lists the pruning', withEnv({}, (e) => {
   tree(e);
   const out = e.ok(['prune', '2', 'an invoice in a foreign currency', '--why', 'the client sells at home', '--words', 'tnij']);
   assert.match(out, /^X1 recorded: an invoice in a foreign currency is out of requirement 2 \(invoices show the tax\), which stays agreed and at work · why: the client sells at home$/m);
@@ -46,7 +46,7 @@ test('a finding under a situation pruning that names it closes there and is coun
   assert.equal(e.json(['show', '2']).stage, 'agreed', 'the requirement stays agreed after the knock');
 }));
 
-test('a pruning of the whole branch puts the node and everything under it out, and its cards are held', withEnv({ git: false }, (e) => {
+test('a pruning of the whole branch puts the node and everything under it out, and its cards are held', withEnv({}, (e) => {
   tree(e);
   const out = e.ok(['prune', '--branch', '2', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
   assert.match(out, /^X1 recorded: requirement 2 \(invoices show the tax\) is out, and everything under it: invoices show the tax · why: the client drops it$/m);

@@ -8,7 +8,7 @@ const iso = (ms) => new Date(ms).toISOString();
 
 export function remoteDown(b, repo) {
   if (!b.deliversPr(repo || null)) return null;
-  return b.remotes.get(repo ?? '') ?? null;
+  return b.remotes.get(b.repoKey(repo)) ?? null;
 }
 
 export function remoteTryDue(b, down) {
@@ -34,7 +34,7 @@ function remotes(b, nowMs) {
   if (!b.deliversAnyPr()) return [];
   return [...b.remotes.entries()].filter(([repo]) => b.deliversPr(repo || null)).map(([repo, down]) => {
     const next = remoteTryDue(b, down);
-    const waiting = b.openBatches().filter((x) => (x.repo ?? '') === repo && x.state === 'reported' && x.remote);
+    const waiting = b.openBatches().filter((x) => b.repoKey(x.repo) === repo && x.state === 'reported' && x.remote);
     const where = repo ? ` in ${repo}` : '';
     const held = waiting.length ? `; ${waiting.map((x) => `B${x.no}`).join(' ')} waits to be checked` : '';
     return {
@@ -127,10 +127,4 @@ export const ENGINE_WAITS = ['budget', 'runner', 'pr', 'tries'];
 
 export function holdLines(b) {
   return holds(b).map((h) => h.line(clock));
-}
-
-export function holdJson(h) {
-  const { line, short, ...rest } = h;
-  const place = (at, key) => `{${key}}`;
-  return { ...rest, line: line(clock), short: short(clock), unzoned: line(place), unzonedShort: short(place) };
 }

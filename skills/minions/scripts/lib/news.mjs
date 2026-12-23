@@ -7,7 +7,7 @@ import { agentThread } from './runners.mjs';
 import { writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
 
-export const NEWS_WAIT = 'something new: an answer that decides, a landed commit it waits on or that touches its files, or an edit of the criteria or why of one of its cards by the owner or the lead';
+export const NEWS_WAIT = 'something new: an answer that decides, a landed commit it waits on or that touches its files, an edit of the criteria or why of one of its cards by the owner or the lead, a change of the agreed text of a criterion one of its cards names, or a rule that starts or stops reaching one of its cards';
 
 function batchesOf(b, ids) {
   const out = new Map();
@@ -67,10 +67,27 @@ function settledN(c) {
   return Math.max(c?.landed?.n ?? 0, c?.done?.n ?? 0, c?.mark ? c.markN ?? 0 : 0);
 }
 
+// a rule or an agreed text that reads otherwise, for the cards a batch holds now, than when the turn that saw `seen` started:
+// a card that left the batch since says nothing, so what was seen is kept for each card
+function changedSince(b, batches, seen) {
+  if (!seen) return null;
+  const held = b.cardsOf(batches.flatMap((x) => x.active)).filter((c) => seen[c.id]);
+  for (const c of held) {
+    if (b.namedAgreed(c).join('\n') !== seen[c.id].criteria.join('\n')) return { kind: 'text', text: `a change of the agreed text of a criterion card ${c.no} names` };
+  }
+  const then = new Set(held.flatMap((c) => seen[c.id].rules));
+  const now = new Set(held.flatMap((c) => b.briefRules([c])));
+  const came = [...now].find((id) => !then.has(id));
+  if (came) return { kind: 'rule', text: `rule D${b.decisions.get(came).no}, which now reaches it` };
+  const gone = [...then].find((id) => !now.has(id));
+  return gone ? { kind: 'rule', text: `the end of rule D${b.decisions.get(gone).no} for it` } : null;
+}
+
 // What came since `since` that gives the next agent on these cards, batches or reviews something to work from, and nothing else:
 // an answer about them that decides; a card they wait on landing or being done; a landing that touches the files of one of their
-// batches; an edit of the criteria or why of one of their cards by the owner or the lead; a word on a batch's conflict markers.
-export function newsSince(b, ids, since, { ctx = null } = {}) {
+// batches; an edit of the criteria or why of one of their cards by the owner or the lead; a word on a batch's conflict markers;
+// and, against what `seen` holds of that moment, an agreed text a card names or a rule that reaches it.
+export function newsSince(b, ids, since, { ctx = null, seen = null } = {}) {
   const set = new Set(ids);
   const batches = batchesOf(b, ids);
   const cards = [...new Set([...ids, ...batches.flatMap((x) => x.active)])].map((id) => b.cards.get(id)).filter(Boolean);
@@ -81,6 +98,8 @@ export function newsSince(b, ids, since, { ctx = null } = {}) {
     return { kind: 'answer', n: a.n, text: `the answer to Q${q.no}` };
   }
   for (const c of cards) if ((c.editN ?? 0) > since) return { kind: 'edit', n: c.editN, text: `an edit of card ${c.no}` };
+  const changed = changedSince(b, batches, seen);
+  if (changed) return changed;
   for (const x of batches) if ((x.markersFine?.n ?? 0) > since) return { kind: 'word', n: x.markersFine.n, text: `a word on the conflict markers of B${x.no}` };
   for (const c of cards) {
     for (const id of c.after) {
@@ -94,7 +113,7 @@ export function newsSince(b, ids, since, { ctx = null } = {}) {
   for (const { x, n, files: landed, how } of landings(b, since)) {
     if (on.has(x.id)) return { kind: 'target', n, text: `B${x.no}, which it stands on, ${how}` };
     for (const y of batches) {
-      if ((x.repo ?? null) !== (y.repo ?? null) || x.id === y.id) continue;
+      if (!b.sameRepo(x.repo, y.repo) || x.id === y.id) continue;
       const touched = landed ? landed.find((f) => files.get(y.id).has(f)) : null;
       if (landed ? touched : true) return { kind: 'target', n, text: `B${x.no} ${how}${touched ? `, which touches ${touched}` : ''}` };
     }
@@ -120,7 +139,7 @@ export function lastTurn(b, batch) {
 export function waitsNews(b, batch, ctx = null) {
   if (batch.state !== 'back') return null;
   const last = lastTurn(b, batch);
-  if (!last || newsSince(b, [batch.id], turnStart(last), { ctx })) return null;
+  if (!last || newsSince(b, [batch.id], turnStart(last), { ctx, seen: last.seen })) return null;
   if (ctx && toldNews(ctx, batch)) return null;
   return { agent: last };
 }
@@ -140,7 +159,7 @@ export function toldNews(ctx, batch) {
   if (!last || !ownThread(ctx, last)) return null;
   const since = turnStart(last);
   const answers = answersFor(b, batch, since);
-  const news = newsSince(b, [batch.id], since, { ctx });
+  const news = newsSince(b, [batch.id], since, { ctx, seen: last.seen });
   const f = batch.lastBack;
   const back = f && f.n > since && !['question', 'markers'].includes(f.kind) && (last.told ?? 0) < b.config.get('attempts') ? f : null;
   return answers.length || news || back ? { agent: last, answers, news, back } : null;

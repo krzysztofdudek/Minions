@@ -62,7 +62,7 @@ test('gate: a question put off until the tag, or a tag under it, holds no releas
   assert.doesNotMatch(gate.out, /questions:/);
 }));
 
-test('gate --tag: a question put off until the release is still waiting after it once the cards of the release are done', withEnv({ git: false }, (e) => {
+test('gate --tag: a question put off until the release is still waiting after it once the cards of the release are done', withEnv({}, (e) => {
   e.board('the goal');
   e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
   const work = e.card('rel work', '[see] ok', ['--tag', 'rel', '--words', 'w']);

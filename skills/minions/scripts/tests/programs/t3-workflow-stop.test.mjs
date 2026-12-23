@@ -1,0 +1,161 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, PATIENCE, until } from '../board.mjs';
+import { pidAlive } from '../../lib/util.mjs';
+import { HEAD, settle } from '../engine-kit.mjs';
+import { setup, card } from '../engine-tree-kit.mjs';
+import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, recorded } from '../t3-workflow-kit.mjs';
+import { logPath } from '../../lib/logs.mjs';
+
+test('t3-workflow: an agent whose wrapper a restart ended is resumed in the thread the board reads from its run, from the first moment', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  t.mode('restart work');
+  const c1 = addWork(e);
+  e.ok(['_engine', '--once']);
+  const log = logPath(e.dir, 'A1.log');
+  await until('the worker\'s run started', () => fs.existsSync(log) && /"runId"/.test(agentLog(e, 1)));
+  const thread = `workflow:run-minions-${writerOf(e)}-A1`;
+  const started = recorded(e, 'agent.start')[0];
+  process.kill(started.pid, 'SIGKILL');
+  await until('the wrapper is gone', () => !pidAlive(started.pid));
+  assert.deepEqual(recorded(e, 'agent.end'), [], 'SETUP: nothing recorded the end');
+  e.ok(['_engine', '--once']);
+  const resumed = recorded(e, 'agent.resume');
+  assert.equal(resumed.length, 1);
+  assert.equal(resumed[0].thread, thread);
+  assert.equal(resumed[0].agent, started.id);
+  const end = () => recorded(e, 'agent.end').find((x) => x.agent === started.id);
+  await drive(e, () => e.thing(c1).column === 'done' && end(), 'the landing');
+  assert.deepEqual(sent(t).filter((x) => x.thread === thread).map((x) => x.wait), [true], 'the same thread is sent a message and waited on');
+  assert.match(sent(t)[0].message, /^Minions here\. The machine restarted while you worked/);
+  assert.deepEqual(recorded(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no new worker');
+  assert.equal(end().state, 'done');
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one run for B1');
+}));
+
+// two workers at work in their T3 threads, each until it is told to finish, as threads are that a stop finds at work
+async function twoAtWork(e, t) {
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'wip', '2', '--words', 'two at once']);
+  t.mode('restart');
+  const cards = [addWork(e, 'make one'), addWork(e, 'make two', 'b')];
+  e.ok(['_engine', '--once']);
+  await until('both workers\' runs started', () => [1, 2].every((n) => fs.existsSync(logPath(e.dir, `A${n}.log`)) && /"runId"/.test(agentLog(e, n))));
+  const agents = recorded(e, 'agent.start');
+  assert.equal(agents.length, 2, 'SETUP: two workers');
+  return Object.assign(agents.map((a) => ({ ...a, thread: `workflow:run-minions-${writerOf(e)}-A${a.no}` })), { cards });
+}
+
+const engineWhy = (e) => e.state().board.stop.text;
+const byThread = (xs) => [...xs].sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+
+test('stop: a soft stop asks each agent in its T3 thread to stop, starts nothing new, and the board reads stopping until both have ended, then stopped', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const agents = await twoAtWork(e, t);
+  assert.notEqual(e.run(['stop', '--by', 'agentA']).code, 0, 'a stop is the console\'s');
+  const out = e.ok(['stop']);
+  assert.match(out, /^board stopping: asked A1 \(worker on B1, in .+\), A2 \(worker on B2, in .+\) to stop at its next safe point, commit what it has and end; nothing new starts until .* start$/m);
+  assert.deepEqual(byThread(sent(t).map((x) => [x.thread, x.wait])), byThread(agents.map((a) => [a.thread, false])), 'each thread is sent the request, and nothing waits on it');
+  for (const x of sent(t)) assert.match(x.message, /^Minions here\. The board's agents are being stopped\./);
+  assert.equal(recorded(e, 'pause').at(-1).soft, true);
+  await drive(e, () => recorded(e, 'agent.end').length === 2, 'both agents end');
+  assert.deepEqual(recorded(e, 'agent.end').map((x) => x.state), ['paused', 'paused'], 'their ends use up no attempt');
+  for (let i = 0; i < 2; i++) e.ok(['_engine', '--once']);
+  assert.equal(recorded(e, 'agent.start').length, 2, 'nothing new started');
+  assert.match(engineWhy(e), /^the board is stopped: nothing starts until .* start lets its agents go on$/);
+  assert.equal(e.state().board.stop.state, 'stopped');
+  assert.match(e.ok(['next']), /^the board is stopped: /m);
+}));
+
+test('stop: the board reads stopping while an agent asked to stop still works, and the agent hears it from the tool', withEnv({}, async (e) => {
+  setup(e, { worker: `${HEAD}await new Promise((r) => setTimeout(r, 600000));\n` });
+  card(e, 'long work', '[run] works', ['--area', 'a']);
+  e.ok(['_engine', '--once']);
+  const a1 = recorded(e, 'agent.start')[0];
+  const out = e.ok(['stop', '--soft', '--words', 'stop']);
+  assert.match(out, /^A1 on B1 has no T3 thread to ask: the tool tells it when it next calls minions$/m);
+  assert.match(out, /^board stopping: /m);
+  assert.match(engineWhy(e), /^the board is stopping: A1 ends at its next safe point and nothing new starts; .* start lets its agents go on$/);
+  assert.equal(e.state().board.stop.state, 'stopping');
+  const wt = e.json(['show', 'B1']).worktree;
+  assert.match(e.run(['runs'], { cwd: wt }).err, /^minions: The board's agents are being stopped\. Stop at your next safe point/m, 'an agent hears it from the tool on its next call');
+  assert.doesNotMatch(e.run(['runs']).err, /The board's agents are being stopped/, 'the owner does not');
+  e.ok(['stop', '--hard', '--words', 'now']);
+  await until('the agent is stopped', () => !pidAlive(a1.pid), 20000);
+}));
+
+test('stop: a hard stop stops every agent at once, cancels their T3 runs, keeps their checkouts and uses up no attempt', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const agents = await twoAtWork(e, t);
+  const out = e.ok(['stop', '--hard', '--words', 'stop now']);
+  assert.match(out, /^board stopped: stopped A1 \(worker on B1, in .+\), A2 \(worker on B2, in .+\); nothing starts until .* start$/m);
+  assert.match(out, /^their checkouts and work stay as they are, and the stop uses up no attempt$/m);
+  for (const a of agents) await until(`A${a.no} is stopped`, () => !pidAlive(a.pid), 20000);
+  e.ok(['_engine', '--once']);
+  assert.deepEqual(recorded(e, 'agent.end').map((x) => x.state), ['paused', 'paused'], 'no attempt is used up');
+  const cancelled = t.calls().filter((c) => c[0] === 'workflow' && c[1] === 'cancel').map((c) => `workflow:${c[2]}`).sort();
+  assert.deepEqual(cancelled, agents.map((a) => a.thread).sort(), 'each T3 run is cancelled');
+  for (const ref of ['B1', 'B2']) assert.ok(fs.existsSync(e.json(['show', ref]).worktree), `${ref} keeps its checkout`);
+  assert.deepEqual(sent(t), [], 'a cancelled run needs no message');
+  assert.match(engineWhy(e), /^the board is stopped: /);
+}));
+
+test('start: after a soft stop each stopped agent goes on in its own thread, told to continue, with no new agent and no attempt used', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const agents = await twoAtWork(e, t);
+  e.ok(['stop', '--words', 'stop']);
+  await drive(e, () => recorded(e, 'agent.end').length === 2, 'both agents end');
+  const out = e.ok(['start', '--words', 'go on']);
+  assert.match(out, /^board started: A1 goes on in its T3 thread workflow:run-minions-\S+-A1, A2 goes on in its T3 thread workflow:run-minions-\S+-A2$/m);
+  assert.deepEqual(byThread(recorded(e, 'agent.resume').map((r) => [r.thread, r.agent, r.again])), byThread(agents.map((a) => [a.thread, a.id, true])));
+  const ended = () => agents.every((a) => recorded(e, 'agent.end').filter((x) => x.agent === a.id).length === 2);
+  await tickUntil(e, () => agents.cards.every((c) => e.thing(c).column === 'done') && ended(), 'both landings');
+  const continued = sent(t).filter((x) => x.wait);
+  assert.deepEqual(continued.map((x) => x.thread).sort(), agents.map((a) => a.thread).sort(), 'each agent is resumed in its own thread');
+  for (const x of continued) assert.match(x.message, /^Minions here\. The board was stopped while you worked, and now starts again\./);
+  assert.deepEqual(recorded(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1, 1], 'no new agent, no attempt used');
+  assert.deepEqual(agents.map((a) => recorded(e, 'agent.end').filter((x) => x.agent === a.id).at(-1).state), ['done', 'done']);
+  await stopAll(e);
+}));
+
+test('start: after a hard stop an agent whose thread T3 still has goes on in it, and one whose thread is gone is replaced by a new agent in its checkout', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const agents = await twoAtWork(e, t);
+  e.ok(['stop', '--hard', '--words', 'stop now']);
+  for (const a of agents) await until(`A${a.no} is stopped`, () => !pidAlive(a.pid), 20000);
+  e.ok(['_engine', '--once']);
+  assert.equal(recorded(e, 'agent.end').length, 2, 'SETUP: both stopped');
+  fs.writeFileSync(path.join(t.state, `gone-${agents[1].thread.replace(/^workflow:/, '')}`), '');
+  const out = e.ok(['start', '--words', 'go on']);
+  assert.match(out, /^board started: A1 goes on in its T3 thread \S+; B2 goes on where its agent stopped, with a new agent$/m);
+  assert.deepEqual(recorded(e, 'agent.resume').map((r) => [r.agent, r.again]), [[agents[0].id, true]]);
+  assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A2.json')), 'the start file of the agent that is replaced goes');
+  const workers = () => recorded(e, 'agent.start').filter((a) => a.role === 'worker');
+  await tickUntil(e, () => e.thing(agents.cards[0]).column === 'done' && workers().length === 3, 'the landing of B1 and a new agent for B2');
+  const continued = sent(t).filter((x) => x.wait);
+  assert.deepEqual(continued.map((x) => x.thread), [agents[0].thread]);
+  assert.match(continued[0].message, /^Minions here\. The board was stopped while you worked/);
+  assert.deepEqual(workers().map((a) => [a.ref, a.attempt]), [[agents[0].ref, 1], [agents[1].ref, 1], [agents[1].ref, 1]], 'one new agent, for the batch whose thread is gone, with no attempt used');
+  await stopAll(e);
+}));
+
+// drives the engine without waiting for its agents to end between rounds: what it raises after the landing works on in the stand-in
+async function tickUntil(e, done, what) {
+  const deadline = Date.now() + PATIENCE;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error(`${what} did not happen: ${e.ok(['next'])}`);
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+// what the engine raised after the checks works on in the stand-in until it is stopped
+async function stopAll(e) {
+  e.ok(['stop', '--hard', '--words', 'that is all']);
+  await settle(e);
+}

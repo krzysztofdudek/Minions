@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { git, POSIX_SHELL, until } from '../board.mjs';
 import { containerStandIns } from '../container-stand-ins.mjs';
@@ -64,24 +65,26 @@ function scene(settings = '{ "name": "probe box" }\n') {
     git(dir, 'worktree', 'add', '-q', '-b', name, path.join(copies, name));
     return path.join(copies, name);
   };
-  // a process that runs commands as the tool's own process does, all of them in it at once; `limits` go to its environment
+  // each command in a process of its own, started as the tool starts one; `limits` go to its environment
   const jobs = (list, { limits = {}, byShell = false } = {}) => {
     const place = folder('jobs');
     const made = list.map(([checkout, cmd], i) => {
       const at = (x) => path.join(place, `${i}.${x}`);
       fs.writeFileSync(at('log'), '');
       fs.writeFileSync(at('json'), JSON.stringify({ cmd, cwd: checkout, set: { MINIONS_ROOT: root }, log: at('log'), result: at('result.json'), timeout: 60, check: 'probe', boxed: { root, probes, cmd, env: {}, timeout: 60, inside: false } }));
-      return { file: at('json'), result: at('result.json'), log: at('log'), alone: false };
+      return { file: at('json'), result: at('result.json'), log: at('log') };
     });
-    fs.writeFileSync(path.join(place, 'many.json'), JSON.stringify({ limit: list.length, jobs: made }));
+    const script = fileURLToPath(new URL('../../minions.mjs', import.meta.url));
     // started by a shell, it takes that shell for the one that waits for it
-    const starter = byShell ? "const fs = await import('node:fs'); const spec = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); fs.writeFileSync(process.argv[1], JSON.stringify({ ...spec, parent: process.ppid })); " : '';
-    const code = `${starter}const { execManyMain } = await import(${JSON.stringify(new URL('../../lib/runs.mjs', import.meta.url).href)}); await execManyMain(process.argv[1]);`;
-    const argv = [process.execPath, '--input-type=module', '-e', code, path.join(place, 'many.json')];
-    const child = spawn(...(byShell ? ['sh', ['-c', '"$@"; :', 'sh', ...argv]] : [argv[0], argv.slice(1)]), { stdio: 'ignore', env: { ...process.env, PATH: stand.PATH, ...limits } });
-    const ended = new Promise((done) => { child.on('close', done); });
+    const named = "const fs = require('fs'); const [file, parent] = process.argv.slice(1); fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), parent: Number(parent) }));";
+    const children = made.map(({ file }) => {
+      const argv = [script, '_exec', file];
+      const [program, args] = byShell ? ['sh', ['-c', '"$1" -e "$2" "$4" $$ && "$1" "$3" _exec "$4"; :', 'sh', process.execPath, named, script, file]] : [process.execPath, argv];
+      return spawn(program, args, { stdio: 'ignore', env: { ...process.env, PATH: stand.PATH, ...limits } });
+    });
+    const ended = Promise.all(children.map((child) => new Promise((done) => { child.on('close', done); })));
     const exitOf = (i) => JSON.parse(fs.readFileSync(made[i].result, 'utf8')).exit;
-    return { child, ended, made, exitOf };
+    return { child: children[0], ended, made, exitOf };
   };
   const hanging = () => (fs.existsSync(path.join(stand.state, 'hanging')) ? fs.readFileSync(path.join(stand.state, 'hanging'), 'utf8').trim().split('\n').map(Number) : []);
   return { dir, root, stand, onMachine, ran, probed, copy, jobs, hanging };
@@ -111,7 +114,7 @@ test('settings an image carries no trace of bring the dev container up from the 
   assert.doesNotMatch(stand.calls(/^devcontainer up/)[0], /--override-config/);
 });
 
-test('commands that run at once in one process each hold the dev container: it is not removed when the first of them ends, whoever their user is, and it can be made again when the last has ended', { skip: LINUX }, async () => {
+test('commands that run at once in processes of their own each hold the dev container: it is not removed when the first of them ends, whoever their user is, and it can be made again when the last has ended', { skip: LINUX }, async () => {
   const { root, stand, onMachine, copy, jobs } = scene();
   const one = copy('one');
   const flags = folder('flags');

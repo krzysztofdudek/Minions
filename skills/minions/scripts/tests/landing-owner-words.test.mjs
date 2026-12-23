@@ -11,6 +11,5 @@ test('the landing summary counts his words as acts, the way Health does', withEn
   e.ok(['add', 'invoices carry a date', '--kind', 'requirement', '--area', 'billing', '--words', 'third sentence']);
 
   const health = e.json(['health']).words.value;
-  assert.equal(e.json(['board']).since.words, health, 'the summary and Health count the same acts');
   assert.equal(health, e.events().filter((x) => x.by === 'owner' && x.words).length);
 }));

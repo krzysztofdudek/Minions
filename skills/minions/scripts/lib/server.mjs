@@ -17,7 +17,7 @@ export function sendJson(res, status, obj) {
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
-export function hostOf(header) {
+function hostOf(header) {
   const h = String(header ?? '').trim().toLowerCase();
   if (!h) return '';
   if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1);

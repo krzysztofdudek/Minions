@@ -50,7 +50,7 @@ test('deliver is set per repository: its batch waits for its pull request, the b
   e.board('two repositories', [...words, ...e.passing(check)]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.run(['repo', 'add', 'remote', other]).err, /^minions: a repository cannot be named remote: deliver\.remote is the name of the remote/m);
-  assert.equal(fs.existsSync(path.join(e.dir, '.minions', 'local', 'repos.json')), false);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'repos.json'), 'utf8'))), ['repo']);
   e.ok(['repo', 'add', 'other', other]);
   assert.notEqual(e.run(['set', 'deliver.other', 'pr']).code, 0, 'deliver.other is the owner\'s to set');
   e.ok(['set', 'deliver.other', 'pr', '--words', 'the other repository goes through pull requests']);

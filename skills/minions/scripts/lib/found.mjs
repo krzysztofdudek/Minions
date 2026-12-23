@@ -1,4 +1,4 @@
-import { doorOn, exempt } from './door.mjs';
+import { exempt, holdsMatters, namesRequirements } from './door.mjs';
 import { failingTest, given, leavesNamed, notAgreed, brokenAt } from './bring.mjs';
 import { hasWords } from './util.mjs';
 
@@ -15,7 +15,9 @@ const held = (f, keys) => keys.filter((k) => given(f[k]) && f[k] !== false).map(
 
 // the entry as its form makes it, or null for one that keeps the words it came with: one that adds to a card, and any on a board with no tree
 export function foundForm(ctx, f, at, { refuse, repo }) {
-  if (!doorOn(ctx.board()) || f.adds_to != null) return null;
+  const b = ctx.board();
+  if (holdsMatters(b) && (given(f.under) || given(f.test) || f.kind === 'requirement')) refuse(`${at} is about a requirement, a promise of a product, and this board names no product: say it in words of its own ("title", "plain" and "criteria"), and it is filed as a matter`);
+  if (!namesRequirements(b) || f.adds_to != null) return null;
   if (exempt(f)) refuse(`${at} gives ${held(f, MATTER).join(', ')}: work that does not change the product is no found entry: file it on its own, with ${ctx.cmd('add "<title>" --for owner --plain "…"')} or --result show|record, and leave it out of the report`);
   return given(f.under) || given(f.test) ? defect(ctx, f, at, { refuse, repo }) : proposed(f, at, refuse);
 }

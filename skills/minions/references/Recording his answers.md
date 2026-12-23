@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 He reads what waits on him in the chat, from `minions owner`, and answers you there. Each thing that waits on him has one name, the same in `minions owner` and at the session start: a question its label (`Q31`), a tick, an idea (a proposed requirement too) and his own task the number of the card (`156`), a pull request its batch (`B12`), a change above its label (`C1`), a proposed pruning its label (`X1`).
 
-Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"`, which the table leaves out; with his words, `defer`, `drop`, `reopen` and `change drop` need no `--why`, and `prune drop` still does. `show C<n>` says which of the two kinds of change below a change is.
+Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"`, which the table leaves out; with his words, `reopen` and `change drop` need no `--why`; `defer`, `drop` and `prune drop` still do, with his reason, or with `put away at his word` or `dropped at his word` when he gave none. `show C<n>` says which of the two kinds of change below a change is.
 
 | He writes | You run |
 |---|---|
@@ -14,12 +14,13 @@ Record a message of his shaped `<name>: <answer>` as the core says, under Asking
 | `Q31: <his own words>` | `answer Q31 "<his words>"`, with `--pick <n>` when you know the option he chose |
 | `<name>: later` · `<name>: now` (a question, a pull request to merge, his own task, a change or a pruning; a tick or an idea has no later and stays listed) | `later <name>` · `later <name> --back` |
 | `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when the tick also waits as a question (one `owner` lists with that card's number, because a lead wrote it up for him), answer that question with the same words too: `answer Q<n> "<his words>" --words "…"` |
-| `157: accept` · `157: put away` · `157: drop` (an idea) | `accept 157` · `defer 157` · `drop 157` |
+| `157: accept` · `157: put away` · `157: drop` (an idea) | `accept 157` · `defer 157 --why "<reason>"` · `drop 157 --why "<reason>"` |
 | `C1: yes` · `C1: drop` · `C1: later` (a change above) | `change apply C1` · `change drop C1` · `later C1` |
 | `C2: yes` · `C2: drop` · `C2: later` (a change that travels with cards) | `change agree C2` · `change drop C2` · `later C2` |
 | `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
-| `201: done` · `201: not mine` (his own task) | `tick 201` · `drop 201` |
-| `157: drop` · `157: bring back` (a card on his daily line) | `drop 157` · `reopen 157` |
+| `201: done` · `201: not mine` (his own task) | `tick 201` · `drop 201 --why "<reason>"` |
+| `O3: yes` · `O3: drop` (a text to go out) | `duty agree O3 --read <mark>` (the command `owner` prints) · `duty skip O3 --why "<reason>"` |
+| `157: drop` · `157: bring back` (a card on his daily line) | `drop 157 --why "<reason>"` · `reopen 157` |
 | `turn the engine on` | `engine on`, after the checks in [Leaving it to the engine](<Leaving it to the engine.md>) |
 
 A pull request he merges where it is hosted. `minions owner` and the state of the board list what was answered today as you recorded it, so your record is checked there.

@@ -184,10 +184,10 @@ contract('real', real);
   'sim/planted/clean.mjs': "import { answer } from './answers.mjs';\nexport const memory = () => ({ read: () => answer });\n",
   'sim/planted/answers.mjs': "export const answer = 'yes';\n",
   'planted-kit.mjs': "import { spawn } from 'node:child_process';\nexport const start = () => spawn('node', []);\n",
-  // a file not moved yet keeps what it does today
+  // a file not moved yet keeps what it does today, except that it waits for time no more
   'planted-old.test.mjs': `${RUNS_NOTHING}import { spawnSync } from 'node:child_process';
 import { fold } from '../lib/state.mjs';
-test('old', async () => { spawnSync('node', []); fold([]); await new Promise((r) => setTimeout(r, 5)); });
+test('old', () => { spawnSync('node', []); fold([]); });
 `,
 };
 
@@ -357,11 +357,22 @@ test('the Lawcheck law fails a test in the folder of its kind that reads the fil
   put('invented-only', 'contracts/planted', 'names an address', "export const n = 'git@somebody-real.com:board';");
   // neither is the contract of a port
   for (const file of files.slice(-2)) expected.push(`port-has-two-sides ${file}`);
+  // an old test and a helper of the root of tests that wait for time are named by the rule too
+  const waits = [
+    plant(`${T}/planted waits.test.mjs`, `${RUNS_NOTHING}test('old', async () => { await new Promise((r) => setTimeout(r, 50)); });\n`),
+    plant(`${T}/planted waits-kit.mjs`, 'export const rest = (ms) => new Promise((r) => setTimeout(r, ms));\n'),
+  ];
+  for (const file of waits) expected.push(`tests-never-wait ${file}`);
+  files.push(...waits);
   const fails = lawcheck(copy, ['check', ...files, '--json']);
   assert.equal(fails.code, 1, `the planted faults pass:\n${fails.out}\n${fails.err}`);
   assert.deepEqual([...new Set(errorsOf(fails))], expected.sort());
 
   assert.deepEqual(rulesOfLaw(), [...Object.keys(BREACHES), ...Object.keys(FAULTS), ...Object.keys(AREA_FAULTS), 'port-has-two-sides'].sort(), 'a rule of the law has no planted fault here');
+
+  // a file the list WAITING names passes while it still waits
+  const listed = `${T}/timeout.test.mjs`;
+  assert.equal(lawcheck(copy, ['check', listed, '--json']).code, 0, 'a file the list WAITING names fails while it waits');
 });
 
 test('the Lawcheck law fails a file under tests that no folder of a kind takes, and a simulated side that uses the tool or a test helper', () => {

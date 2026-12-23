@@ -8,7 +8,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = path.join(ROOT, 'skills', 'minions', 'scripts', 'lib');
 const SERVERS = { page: 'server.mjs', hub: 'hub.mjs' };
 
-export function commandItems() {
+function commandItems() {
   const out = [...ALWAYS_FLAGS].map((f) => `--${f}`);
   for (const name of Object.keys(COMMANDS)) {
     out.push(name);
@@ -29,12 +29,12 @@ function patternKeys(re) {
   }
 }
 
-export function settingItems() {
+function settingItems() {
   return [...Object.keys(FIXED), ...PATTERNS.flatMap(([re]) => patternKeys(re))];
 }
 
 // the routes each server answers, read from the paths its request handler compares
-export function routeItems() {
+function routeItems() {
   const out = [];
   for (const [server, file] of Object.entries(SERVERS)) {
     const text = fs.readFileSync(path.join(LIB, file), 'utf8');
@@ -49,7 +49,7 @@ export function routeItems() {
   return out;
 }
 
-export function surface() {
+function surface() {
   return [...new Set([...commandItems(), ...settingItems(), ...routeItems()])];
 }
 

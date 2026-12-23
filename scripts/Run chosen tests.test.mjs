@@ -76,6 +76,12 @@ test('the strings of a file are read outside comments, quotes unescaped, and a t
   assert.deepEqual(scanFile("a('it\\'s'); b(`plain`); c(`with ${x}`); // 'not this'\n/* \"nor this\" */ d(\"kept\")").strings, ["it's", 'plain', 'kept']);
 });
 
+test('a quote inside a pattern starts no string, and a slash that divides starts no pattern', () => {
+  const text = "m(s, /another one's [/'] page \\/ x/m); const half = (a + b) / 2; const c = d[0] / 3;\nconst ROWS = [['kept', 'too']];\nif (x) return /it's/.test(y);\nfor (const [name] of ROWS) test(name, f);\n";
+  assert.deepEqual(scanFile(text).strings, ['kept', 'too']);
+  assert.ok(holdsByVariable(declarations(text), 'kept'));
+});
+
 test('a chosen name that only a variable brings is found in the file of its table and run there', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chosen-table-'));
   try {

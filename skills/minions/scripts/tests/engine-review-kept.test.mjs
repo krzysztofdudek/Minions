@@ -1,0 +1,32 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, TOOL } from './helpers.mjs';
+import { REMOTE, runner, setup, tick, of, settle } from './engine-kit.mjs';
+
+test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'remote.mjs', REMOTE), '--words', 'use the script']);
+  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote', '--by', 'agentA']).code, 1);
+  assert.equal(e.run(['set', 'runner.reviewer.session', 'elsewhere', '--words', 'w']).code, 1);
+  e.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'the reviewer runs in another session']);
+  assert.match(e.ok(['runner']), /reviewer: .* · session remote/);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /A2 reviewer r1 started on V1/);
+  await settle(e);
+  const seen = JSON.parse(fs.readFileSync(path.join(e.dir, '..', 'seen-V1.json'), 'utf8'));
+  assert.match(seen.prompt, /^You are a Minions reviewer\. Run: node \S+ brief V1 --code [a-z0-9]{12} --root \S+\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.ok(seen.prompt.includes(`Run: ${TOOL} brief V1 --code `), seen.prompt);
+  assert.equal(seen.root, fs.realpathSync.native(e.dir).split(path.sep).join('/'));
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-V1.txt'), 'utf8');
+  assert.ok(brief.includes(`Then run: minions verdict V1 --code ${seen.code} --root ${seen.root}`), brief);
+  const raw = fs.readdirSync(path.join(e.dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(e.dir, '.minions', 'events', f), 'utf8')).join('');
+  assert.ok(!raw.includes(seen.code));
+  tick(e);
+  assert.equal(e.json(['show', 'V1']).verdict.verdict, 'approve');
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.ok(of(e, 'agent.end').every((a) => a.state === 'done'));
+}));

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, commitFile, wtOf, git, markRunnable } from '../board.mjs';
+import { withEnv, cloneRepo, commitFile, wtOf, git, markRunnable } from '../board.mjs';
+import { KILLED, cutShallow, withGit } from '../places-kit.mjs';
 
 const TAX = `export function taxOf(amount, rate) {
   const rounded = Math.round(amount * rate);
@@ -130,8 +131,8 @@ test('a worker\'s brief names the files and lines that serve each requirement it
     e.ok(['dispatch', String(no)]);
     return e.ok(['brief', batchOf(e, no)]);
   };
-  assert.match(briefOf(rate), /^## Where the code of your requirements is today\nrequirement 2 · invoices show the tax: serves it on main at [0-9a-f]{7}: 8 lines in 5 files\n {2}src\/a\.mjs: 1\n {2}src\/b\.mjs: 1\n {2}src\/c\.mjs: 1\n {2}… 2 more files: .*impact 2 --lines$/m);
-  assert.match(briefOf(fee), /^requirement 4 · one file holds one thing: no line comes from it: no card under it has landed$/m);
+  assert.match(briefOf(rate), /^## Where the code of your requirements is today\nrequirement 2: serves it on main at [0-9a-f]{7}: 8 lines in 5 files\n {2}src\/a\.mjs: 1\n {2}src\/b\.mjs: 1\n {2}src\/c\.mjs: 1\n {2}… 2 more files: .*impact 2 --lines$/m);
+  assert.match(briefOf(fee), /^requirement 4: no line comes from it: no card under it has landed$/m);
 }));
 
 test('a requirement withdrawn with nothing in its place lists the code that served only it, as a proposal, and removes nothing', withEnv({}, (e) => {
@@ -173,10 +174,80 @@ test('a brief the map cannot answer in time names the command for the lines, and
     const started = Date.now();
     const text = e.ok(['brief', batchOf(e, rate)]);
     assert.ok(Date.now() - started < 100000, 'the brief does not wait for a git answer that never comes');
-    assert.match(text, /^requirement 2 · invoices show the tax: the map gave no answer here: .*impact 2 --lines$/m);
+    assert.match(text, /^requirement 2: the map gave no answer here: .*impact 2 --lines$/m);
   } finally {
     process.env.PATH = was;
     delete process.env.MINIONS_TEST_GIT_PATH;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}));
+
+test('in a shallow clone that was cut above the work of a requirement, its lines are unread in the map and in the brief, never none and never written before the board', withEnv({}, (e) => {
+  board(e);
+  land(e, 2, { 'src/money.mjs': TAX });
+  const rate = file(e, 2);
+  e.ok(['dispatch', String(rate)]);
+  const batch = batchOf(e, rate);
+  cutShallow(e.dir);
+  const reason = 'unread, git could not read the commits: .*(shallow|bad object).*';
+  const map = e.ok(['impact', '2', '--lines']);
+  assert.match(map, new RegExp(`^its lines: ${reason}$`, 'm'));
+  assert.doesNotMatch(map, /none of what its cards brought/);
+  assert.match(e.ok(['brief', batch]), new RegExp(`^requirement 2: its lines are ${reason}impact 2 --lines$`, 'm'));
+  assert.match(e.ok(['impact', 'src/money.mjs:2']), /^line 2: unread: the clone is shallow, so git cannot tell what brought it$/m);
+  const whole = e.ok(['impact', 'src/money.mjs', '--lines']);
+  assert.match(whole, /^unread, the clone is shallow, so git cannot tell what brought it: 4 lines: 1-4$/m);
+  assert.doesNotMatch(whole, /written before the board/);
+}));
+
+test('when git is killed while the lines are read, they are unread with the reason, never none', { skip: process.platform === 'win32' }, withEnv({}, (e) => {
+  board(e);
+  land(e, 2, { 'src/money.mjs': TAX });
+  for (const call of ['blame', 'ls-tree', 'log']) {
+    withGit([call], KILLED, () => {
+      const map = e.ok(['impact', '2', '--lines']);
+      assert.match(map, new RegExp(`^its lines: unread, git could not read the commits: git ${call} gave no answer`, 'm'), call);
+      assert.doesNotMatch(map, /^no line /m);
+    });
+  }
+  withGit(['blame'], KILLED, () => assert.match(e.ok(['impact', 'src/money.mjs', '--lines']), /^file src\/money\.mjs on main: its lines are unread, git could not read the commits: git blame gave no answer/m));
+}));
+
+test('on a board that delivers by pull requests the lines of a requirement, and the brief, are read at the target on the remote while the local branch is behind it', withEnv({}, (e) => {
+  board(e);
+  const origin = path.join(e.base, 'origin.git');
+  const forge = path.join(e.base, 'forge');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  cloneRepo(origin, forge);
+  e.ok(['set', 'deliver', 'pr', '--words', 'w']);
+  const merged = (wt) => {
+    git(forge, 'fetch', '-q', e.dir, git(wt, 'branch', '--show-current'));
+    git(forge, 'merge', '-q', '--no-ff', '--no-edit', 'FETCH_HEAD');
+    git(forge, 'push', '-q', 'origin', 'main');
+    git(e.dir, 'fetch', '-q', 'origin');
+  };
+  const work = (no, name, text) => {
+    const wt = wtOf(e.ok(['dispatch', String(no)]));
+    if (git(wt, 'rev-parse', 'HEAD') !== git(e.dir, 'rev-parse', 'origin/main')) git(wt, 'merge', '-q', '--ff-only', 'origin/main');
+    commitFile(wt, name, text, 'A change with no number in its subject');
+    const batch = batchOf(e, no);
+    e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: 'it is there' } } }) });
+    merged(wt);
+    return batch;
+  };
+  const behind = git(e.dir, 'rev-parse', 'main');
+  const card = file(e, 2);
+  e.ok(['cancel', work(card, 'src/fee.mjs', FEE), '--why', 'begun again']);
+  e.ok(['land', work(card, 'src/money.mjs', TAX)]);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), behind);
+  const files = ['src/fee.mjs', 'src/money.mjs'];
+  const map = e.json(['impact', '2', '--lines']);
+  assert.deepEqual(map.files.map((f) => f.file), files, 'also the file of the batch that never landed');
+  assert.match(e.ok(['impact', '2', '--lines']), /^serves it on origin\/main at [0-9a-f]{7}: 9 lines in 2 files$/m);
+  assert.match(e.ok(['impact', 'src/fee.mjs:2']), /^line 2: requirement 2 .* · brought by card \d+ \(B1, which never landed\), commit [0-9a-f]{7}$/m);
+  const next = file(e, 2);
+  e.ok(['dispatch', String(next)]);
+  assert.match(e.ok(['brief', batchOf(e, next)]), /^requirement 2: serves it on origin\/main at [0-9a-f]{7}: 9 lines in 2 files$/m);
 }));

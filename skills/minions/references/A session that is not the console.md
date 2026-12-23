@@ -15,19 +15,19 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the cards filed for one outside thing, dropped ones too | `minions filed --ref <system>:<key>` |
 | where the whole of that thing stands | `minions show ref <system>:<key>` · `minions list refs` |
 | the cards, and the words the board uses | `minions list cards` · `list tags` · `list areas` · `list decisions` · `list questions` |
-| the plan in the whole order, and what changed in it since the start of today | `minions plan [--by <family or level>,…] [--tag <tag>] [--done]` (such as `--by release,area`) · `minions plan --changes` |
+| what changed on the board since the start of today | `minions today [--tag <tag>]` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
 `minions next` and `minions owner` only read too. The moves they print are the console's. `watch` is the console's, and `owner --wait` is for a script where no console runs (The commands).
 
-An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies as that section says.
+An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions today` before it answers and replies as that section says.
 
 **File with where it came from.**
 
 `minions add --under <requirement>.<n> --ref jira:ABC-12 --once` (a defect also `--kind defect` with `--test "<failing test>"` or `--probe "<command>"`)
 
 - A card that changes the product holds no text: it names the criteria of a requirement it brings the code to. When none says it, propose the requirement: `minions add "<what the product will promise>" --kind requirement --from <branch> --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
-- A matter (`--for owner`, or `--result show|record`), and every card on a board that does not trace its work, has its own words: `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
+- A matter (`--for owner`, or `--result show|record`), and every card on a board that names no product or does not trace its work, has its own words: `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`.
 - `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` keeps you from filing it twice (`add` in [The commands](<The commands.md>)).
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
 - `--doc <file>` (or `-` for standard input) holds what the title and the why do not say, on a requirement or a matter.
@@ -46,7 +46,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Never without the owner's words:** every act What never bends in the core lists, which is every command [The commands](<The commands.md>) marks his words. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
-**Also yours:** looking at a card's result when you worked none of it (`see`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; and dropping a change you filed (`change drop`). Agreeing a requirement or a change to one is his alone.
+**Also yours:** looking at a card's result when you worked none of it (`see`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card under a requirement (`edit <card> --from <requirement>`) and asking the decision model (`sift`) when it is on; and dropping a change you filed (`change drop`). Agreeing a requirement or a change to one is his alone.
 
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `hub`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`): leave them to the console.
 
@@ -62,9 +62,11 @@ D1 recorded: reaches the lead
 The next card the pass files, under its name and about a Jira ticket, is in Ready:
 
 ```
-minions add --kind defect --under 2.1 --test "a total adds up to the cent" --ref jira:ABC-13 --once --by jira-pass
+minions add --kind defect --under 2.1 --test "a total adds up to the cent" --ref jira:ABC-13 --once --again --by jira-pass
 4 ready (rule D1)
 ```
+
+The pass gives `--again` because a card that is not finished already names that criterion: without it `add` refuses a second card and names the first one.
 
 He takes it back by ending the decision with a note that reaches nobody: "Stop letting the Jira pass into work by itself." A rule that replaces it with a reach of its own would keep letting the same cards in.
 

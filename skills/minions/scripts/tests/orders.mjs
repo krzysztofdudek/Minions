@@ -25,20 +25,22 @@ function wordsNow(b) {
 }
 
 export function kept(e) {
-  const read = () => e.events();
+  // how many commits a commit has tells which is newer, and in another order that is another one: without the counts the order of the lines tells it
+  const read = () => e.events().map(({ depth, lacks, ...x }) => x);
   const start = read();
   const acts = new Map();
 
-  // an act that takes back a landing takes back the last one that stands in its order
+  // an act that takes back a landing takes back the last one of its card that stands in its order
+  const cardOf = (events, batch) => events.find((x) => x.do === 'batch.open' && x.id === batch).cards[0];
   const lay = (events, name) => {
     const { lines, takes } = acts.get(name);
     let n = Math.max(...events.map((x) => x.n));
     const ids = new Map(lines.map((x, i) => [x.id, `order.${n + i + 1}`]));
     if (takes) {
       const gone = new Set(events.filter((x) => x.do === 'batch.revert').map((x) => x.batch));
-      const last = events.findLast((x) => x.do === 'batch.land' && !gone.has(x.batch));
+      const last = events.findLast((x) => x.do === 'batch.land' && !gone.has(x.batch) && cardOf(events, x.batch) === takes.card);
       if (!last) return events;
-      ids.set(takes, last.batch);
+      ids.set(takes.batch, last.batch);
     }
     const said = JSON.stringify(lines).replace(/"([^"\\]+)"/g, (whole, id) => (ids.has(id) ? JSON.stringify(ids.get(id)) : whole));
     return [...events, ...JSON.parse(said).map((x) => ({ ...x, n: ++n }))];
@@ -62,7 +64,8 @@ export function kept(e) {
       done();
       const lines = read().slice(before).filter(only);
       if (!lines.length) throw new Error(`the act "${name}" wrote nothing`);
-      acts.set(name, { lines, speaks, takes: lines.find((x) => x.do === 'batch.revert')?.batch ?? null });
+      const batch = lines.find((x) => x.do === 'batch.revert')?.batch;
+      acts.set(name, { lines, speaks, takes: batch ? { batch, card: cardOf(read(), batch) } : null });
     },
     start: () => ({ events: start, board: fold(start) }),
     next,

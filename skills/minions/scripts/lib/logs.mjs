@@ -3,7 +3,8 @@ import path from 'node:path';
 import { localDir, writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { clockNow } from './clock.mjs';
-import { ownerOnlyDir, readJson } from './util.mjs';
+import { topLevel } from './git.mjs';
+import { ownerOnlyDir, readJson, samePath } from './util.mjs';
 import { readMessages } from './agentlog.mjs';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -84,7 +85,8 @@ function stillNeeded(root, b, a, text) {
   if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : lead?.state === 'open') return true;
   // the checkout of a repository the board no longer names is one no sweep can reach
   const repo = (batch ?? review ?? lead)?.repo;
-  if (repo && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
+  const aroundBoard = b.sameRepo(repo, null) && samePath(topLevel(root) ?? '', root);
+  if (repo && !aroundBoard && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
   return !a.checkout && /"(threadId|runId)":"/.test(text) && !/"minions":"checkout"[^\n]*"state":"(removed|none)"/.test(text);
 }
 
@@ -117,17 +119,25 @@ export function logOf(ctx, x, name) {
 
 export const goneText = (days) => `its log went after ${days} days`;
 
+const sweptFile = (root) => path.join(logRoot(root), 'swept');
+const sweptMark = (days) => `${today()} ${days}`;
+
+// the logs are swept once a day, and again when the days they are kept change
+export function sweepDue(root, days) {
+  try {
+    return fs.readFileSync(sweptFile(root), 'utf8') !== sweptMark(days);
+  } catch {
+    return true;
+  }
+}
+
 // a day's folder goes whole, but for the log of a run or an agent whose day has not come; what an agent is still needed for is taken out of its log first.
 // Logs from before the day folders are read by nothing and go by their age
 export function sweepLogs(root, b) {
   const days = b.config.get('log.days');
-  const mark = path.join(logRoot(root), 'swept');
-  const now = `${today()} ${days}`;
-  try {
-    if (fs.readFileSync(mark, 'utf8') === now) return;
-  } catch {}
+  if (!sweepDue(root, days)) return;
   ownerOnlyDir(logRoot(root));
-  fs.writeFileSync(mark, now);
+  fs.writeFileSync(sweptFile(root), sweptMark(days));
   const agents = ownAgents(root, b);
   const own = [...[...agents.values()].map((a) => [`A${a.first}.log`, a]), ...[...b.runs.values()].filter((r) => splitId(r.id)[0] === writerId(root)).map((r) => [`R${r.first}.log`, r])];
   const staying = new Set(own.filter(([, x]) => goesDay(x, days) > today()).map(([name]) => name));

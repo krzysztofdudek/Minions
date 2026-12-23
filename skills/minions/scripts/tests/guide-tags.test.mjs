@@ -22,11 +22,13 @@ const [release, move] = examples();
 
 test('the release example of the guide runs as written on an empty folder, and each of its three rules holds where its scope says', withEnv({}, (e) => {
   const outs = release.map((line) => e.ok(argv(line)));
-  const [tag, area, card] = outs.slice(-3);
+  const [tag, area, lead, card] = outs.slice(-4);
   assert.match(tag, /Every release names each feature in its notes/);
   assert.match(tag, /\[tag release:0\.5\.0\]/);
   assert.match(area, /Prices in the cart include tax/);
   assert.match(area, /\[area cart\]/);
+  assert.match(lead, /Every release names each feature in its notes/);
+  assert.match(lead, /Prices in the cart include tax/);
   assert.match(card, /The old search box stays until the new one is confirmed/);
   assert.match(card, /\[card 4\]/);
 }));

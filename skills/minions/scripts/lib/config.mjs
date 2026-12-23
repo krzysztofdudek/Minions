@@ -31,7 +31,6 @@ export const FIXED = {
   'land.size': { def: 1048576, type: 'int' },
   'protect.paths': { type: 'globs' },
   'protect.skips': { type: 'markers' },
-  'land.parallel': { def: 4, type: 'int' },
   'land.join': { def: 'merge', values: ['merge', 'squash', 'ff'] },
   branches: { def: '{name}', type: 'branches' },
   deliver: { def: 'local', values: ['local', 'pr'] },
@@ -135,6 +134,7 @@ const RETIRED_SETTINGS = new Map([
   ['runner.worker.usage', 'runner.worker.usage is not a setting any more: T3 runners report no usage, so there is nothing to read it as'],
   ['runner.reviewer.usage', 'runner.reviewer.usage is not a setting any more: T3 runners report no usage, so there is nothing to read it as'],
   ['probes.when', 'probes.when is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to schedule'],
+  ['land.parallel', 'land.parallel is not a setting any more: the commands of a landing run one after another'],
   ['probes.recent', 'probes.recent is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to sweep'],
   ['land.probes', 'land.probes is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so a landing runs only the probes of its own cards'],
   ['twins.unproven', 'twins.unproven is not a setting any more: a replacement test is always run red before the fix and green after, so no tag can let one in without that run'],
@@ -219,8 +219,20 @@ export class Config {
   constructor(raw, history = []) {
     this.raw = raw;
     this.history = history;
+    this.known = { settings: -1, values: new Map(), checks: new Map() };
+  }
+  // A view of a long board asks for the same few settings hundreds of thousands of times, and matching a name against every pattern each time
+  // was half of its cost. Each setting written adds to the history, so what was worked out holds until the history grows.
+  kept() {
+    if (this.known.settings !== this.history.length) this.known = { settings: this.history.length, values: new Map(), checks: new Map() };
+    return this.known;
   }
   get(key) {
+    const { values } = this.kept();
+    if (!values.has(key)) values.set(key, this.valueOf(key));
+    return values.get(key);
+  }
+  valueOf(key) {
     if (key === 'land.check') return this.landCheck();
     if (/^checks\.[^.]+\.when$/.test(key)) return this.gateWhen(key.slice(7, -5));
     if (key in this.raw) return this.raw[key].value;
@@ -240,6 +252,11 @@ export class Config {
     return [...names].map((name) => this.check(name));
   }
   check(name) {
+    const { checks } = this.kept();
+    if (!checks.has(name)) checks.set(name, Object.freeze(this.checkOf(name)));
+    return checks.get(name);
+  }
+  checkOf(name) {
     if (!this.has(`checks.${name}.cmd`)) return null;
     return {
       name,
@@ -273,20 +290,32 @@ export class Config {
   gates() {
     return this.checks().map((c) => ({ name: c.name, when: this.gateWhen(c.name) }));
   }
+  get product() {
+    return this.raw.product?.value ?? null;
+  }
+  // a setting of one repository, by its name; what names no repository is the product's
+  ofRepo(key, repo) {
+    const name = repo ?? this.product;
+    return name ? this.get(`${key}.${name}`) : null;
+  }
+  mergeByKey(repo) {
+    const name = repo ?? this.product;
+    return name && (name !== this.product || this.has(`merge.by.${name}`)) ? `merge.by.${name}` : 'merge.by';
+  }
   mergeBy(repo) {
-    return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
+    return this.get(this.mergeByKey(repo)) ?? 'owner';
   }
   deliverOf(repo) {
-    return (repo ? this.get(`deliver.${repo}`) : null) ?? this.get('deliver');
+    return this.ofRepo('deliver', repo) ?? this.get('deliver');
   }
   joinOf(repo) {
-    return (repo ? this.get(`land.join.${repo}`) : null) ?? this.get('land.join') ?? 'merge';
+    return this.ofRepo('land.join', repo) ?? this.get('land.join') ?? 'merge';
   }
   branchesOf(repo) {
-    return (repo ? this.get(`branches.${repo}`) : null) ?? this.get('branches') ?? '{name}';
+    return this.ofRepo('branches', repo) ?? this.get('branches') ?? '{name}';
   }
   pushBranchOf(repo) {
-    return (repo ? this.get(`push.branch.${repo}`) : null) ?? this.get('push.branch');
+    return this.ofRepo('push.branch', repo) ?? this.get('push.branch');
   }
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');

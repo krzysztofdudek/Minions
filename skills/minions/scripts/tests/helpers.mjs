@@ -8,12 +8,15 @@ import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
+import { boardState } from './state.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
+import { takeBrings } from '../lib/bring.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
+import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -55,7 +58,8 @@ export const PATIENCE = 180000;
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
 const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
-if (!PROCESSES) await prepareAll();
+// also with processes: older() and olderAdd() run the tool inside the test
+await prepareAll();
 
 function setEnv(next) {
   for (const k of Object.keys(process.env)) if (!(k in next)) delete process.env[k];
@@ -108,13 +112,18 @@ export function startsProcess(args) {
   return PROCESSES || KEEPS_RUNNING.has(name) || (name === 'impact' && args.includes('--lines'));
 }
 
-export async function until(what, cond, ms = PATIENCE) {
+// `of` is the program the wait is for, started through track(): once it has ended and the condition still does not hold, it never will
+export async function until(what, cond, ms = PATIENCE, of = null, every = 50) {
   const end = Date.now() + ms;
+  const said = () => (typeof what === 'function' ? what() : what);
   for (;;) {
+    // read before the condition, so what the program did last is seen by it
+    const ended = of?.ended;
     const v = await cond();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${typeof what === 'function' ? what() : what}`);
-    await new Promise((r) => setTimeout(r, 50));
+    if (ended) throw new Error(`${said()}: the program it waits for ended with ${ended.signal ?? `code ${ended.code}`}, after it printed:\n${of.printed() || 'nothing'}`);
+    if (Date.now() > end) throw new Error(`timed out: ${said()}`);
+    await new Promise((r) => setTimeout(r, every));
   }
 }
 
@@ -214,7 +223,14 @@ export function git(cwd, ...args) {
 }
 
 const own = tmpDir('minions-tests-');
-process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+process.once('exit', () => {
+  const made = asksTheRealDocker ? [] : (docker?.made() ?? []);
+  if (made.length) {
+    process.exitCode = 1;
+    process.stderr.write(`this test file made a container or an image (docker ${made[0]}) while it was told that there are none: call askTheRealDocker() after its imports\n`);
+  }
+  fs.rmSync(own, { recursive: true, force: true });
+});
 process.env.SUITE_STOPS ||= own;
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
@@ -232,6 +248,17 @@ function ownHome(dir) {
 Object.assign(process.env, ownHome(path.join(own, 'user')));
 delete process.env.CLAUDE_CONFIG_DIR;
 delete process.env.T3CODE_WORKFLOWS;
+
+// a removed checkout is asked after in Docker, and in a test that is not about containers the answer is always none
+const docker = simulatedDocker(path.join(own, 'docker'));
+if (docker) process.env.PATH = [docker.dir, process.env.PATH].join(path.delimiter);
+let asksTheRealDocker = false;
+
+// a test file about containers calls this before its first test: it and every process it starts then ask the machine's own Docker
+export function askTheRealDocker() {
+  asksTheRealDocker = true;
+  process.env.PATH = withoutSimulatedDocker();
+}
 
 let template = null;
 
@@ -316,13 +343,6 @@ export function withoutWindowStarts(state) {
     if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
     if (s.branches?.periods) delete s.branches.periods[period];
   }
-  for (const w of ['now', 'before']) {
-    const cost = s.health?.rule_cost?.[w];
-    if (cost) {
-      delete cost.from;
-      delete cost.to;
-    }
-  }
   return s;
 }
 
@@ -402,6 +422,11 @@ const alive = (child) => child.exitCode === null && child.signalCode === null;
 export function track(child) {
   liveChildren.add(child);
   child.once('exit', () => liveChildren.delete(child));
+  let printed = '';
+  for (const stream of [child.stdout, child.stderr]) stream?.on('data', (d) => { printed = (printed + d).slice(-4000); });
+  child.printed = () => printed;
+  // on close, not on exit: by then all it printed has arrived
+  child.once('close', (code, signal) => { child.ended = { code, signal }; });
   return child;
 }
 
@@ -543,8 +568,8 @@ export class Env {
     return e;
   }
   run(args, opts = {}) {
-    const r = this.runCommand(args, opts);
-    // a board that init makes stands as one written before tracing began, unless the test asks for tracing with traces: true
+    const r = args[0] === 'add' && !this.traces ? this.olderAdd(args, opts) : this.runCommand(args, opts);
+    // a board that init makes stands as one written before tracing began and before a board named its product, unless the test asks for a new one with traces: true
     const at = args.indexOf('--root');
     const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
     if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'events'))) beforeTracing({ dir });
@@ -583,23 +608,32 @@ export class Env {
     if (r.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r.code}\n${r.all}`);
     return r.out;
   }
-  // no command gives a card that changes the product words of its own on a board that traces its work, but the records of older boards hold such cards
-  // and the tool files some itself: add as it was, always inside this process
-  older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
-    const run = COMMANDS.add.run;
-    let r;
-    COMMANDS.add.run = (ctx) => addCards(ctx);
+  // a board written before the product setting decided what a board holds names none, and its cards change the repository it lies in: add as it was, always inside this process
+  olderAdd(args, { cwd = this.dir, input, env = {} } = {}) {
+    return this.addWith(takeBrings, args, { cwd, input, env });
+  }
+  addWith(shape, args, { cwd, input, env }) {
+    const { run } = COMMANDS.add;
+    COMMANDS.add.run = (ctx) => addCards(ctx, shape);
     try {
-      r = runInside(args, { cwd, env: this.env(env), input });
+      return runInside(args, { cwd, env: this.env(env), input });
     } finally {
       COMMANDS.add.run = run;
     }
+  }
+  // no command gives a card that changes the product words of its own on a board that traces its work, but the records of older boards hold such cards
+  // and the tool files some itself: add as it was, always inside this process
+  older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
+    const r = this.addWith(undefined, args, { cwd, input, env });
     if (fails) return r;
     if (r.code !== 0) throw new Error(`minions ${args.join(' ')} exited ${r.code}\n${r.all}`);
     return r.out;
   }
   json(args, opts) {
     return JSON.parse(this.ok([...args, '--json'], opts));
+  }
+  state(opts = {}) {
+    return boardState({ cwd: opts.cwd ?? this.dir, env: this.env(opts.env) });
   }
   events() {
     const dir = path.join(this.dir, '.minions', 'events');
@@ -726,8 +760,8 @@ function runLogs(dir) {
 
 function explanation(e) {
   const parts = runLogs(e.dir);
-  const board = e.run(['board', '--json']);
-  parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
+  const board = e.run(['next']);
+  parts.push(`--- minions next\n${String(board.all ?? '')}`);
   parts.push(placesText(e));
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
 }

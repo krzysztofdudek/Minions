@@ -867,10 +867,8 @@ function cmdDrop(ctx, ch) {
     const b = ctx.board();
     const { live, landed } = changeCards(b, ch);
     if (landed.length) throw new Refusal(`${label} is partly in the product: ${landed.length} of ${live.length} of its cards landed (${nosOf(landed)}), so dropping it would leave work no promise describes; ${NONE}`, `do: the owner chooses one of two ways as he drops its cards still open (${nosOf(live.filter((c) => !landed.includes(c))) || 'none'}): narrow the promise to what landed, or revert what landed: ${ctx.cmd(`drop ${live.find((c) => !landed.includes(c))?.no ?? '<card>'} --why "…" --words "<his exact words>" --narrow --replace-c "<each criterion as it reads with what landed>"`)}, or ${ctx.cmd(`drop ${live.find((c) => !landed.includes(c))?.no ?? '<card>'} --why "…" --words "<his exact words>" --revert`)}`);
-    if (changeAgreed(b, ch)) ctx.requireOwner('promise', `dropping ${label}, which he agreed`);
   }
   if (!ctx.isOwner && (why == null || !hasWords(why))) throw new UsageError(`dropping ${label} needs --why`, ctx.retry('--why "…"', { drop: ['why'] }));
-  if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== ch.by) throw new Refusal(`${label} was proposed by ${ch.by}: it, the session or the owner drops it; ${NONE}`, ctx.cmd(`show ${label}`));
   const before = readingAgainKeys(ctx.board());
   ctx.append([{ do: 'change.drop', change: ch.id, why: why ?? undefined }]);
   ctx.out(`${label} dropped: the earlier text holds`);

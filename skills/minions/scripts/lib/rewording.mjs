@@ -45,8 +45,6 @@ export function reword(b, req, was, e) {
     for (const id of back.probes) b.probes.get(id).criterion = j;
   });
   req.aside = aside;
-  // each time a criterion left the text or came into it: a text changed and changed back reads as it did, and what was said of it before was said of another
-  for (const c of [...was.filter((_, i) => !from.includes(i)), ...now.filter((_, j) => from[j] == null)]) (req.reworded ??= []).push({ c, n: e.n });
   req.said = now.map((c, j) => (from[j] == null ? agreedSince(req.agreed, c) ?? { n: e.n } : said[from[j]] ?? null));
 }
 

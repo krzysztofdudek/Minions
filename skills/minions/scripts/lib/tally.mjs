@@ -6,7 +6,7 @@ export function newTally() {
     workers: [], unfollowed: null, commits: new Set(), charged: 0, newConflicts: 0, lastNewConflict: false,
     conflicts: 0, conflicted: new Set(), said: null, criteria: new Map(), wording: new Map(), readAgain: [], ruled: null,
     stuckSaid: new Set(), askedStuck: new Map(),
-    rounds: new Set(), verdict: null, lastTo: undefined, probed: null, approvedTwins: new Set(), greens: new Map(),
+    rounds: new Set(), verdict: null, lastTo: undefined, probed: null, carried: null, mends: [], approvedTwins: new Set(), greens: new Map(),
   };
 }
 
@@ -89,56 +89,110 @@ function keepFail(b, batch, e, freeKinds) {
   came(t, f, freeKinds);
 }
 
-// the tip a batch that passed its probes stood on after a verdict: the first report not sent back by a probe on the batch, or the mark before it
-function probedByReport(t, tip) {
-  if (!t.probed || t.probed.done) return;
-  if (t.probed.held) t.probed.done = true;
-  else t.probed = { held: true, done: false, tip };
+// The tip on which what showed each finding of a verdict passed: that of the first report after it, or the mark before that report. While fresh, that report is the
+// batch's last, and a look at it that did not pass takes the tip away. unseen: the tip comes from a mark, where nothing was looked at.
+const NOT_PASSED = { held: false, fresh: false, unseen: false, tip: null };
+
+function probedByReport(t, tip, carries) {
+  if (!t.probed) return;
+  if (!t.probed.held) t.probed = { held: true, fresh: true, unseen: false, tip };
+  else if (carries && carries === t.probed.tip) t.probed = { held: true, fresh: t.probed.unseen, unseen: false, tip };
+  else t.probed = { ...t.probed, fresh: false, unseen: false };
 }
 
 function probedByMark(t, tip) {
-  if (!t.probed || t.probed.done) return;
-  t.probed = t.probed.held ? { ...t.probed, done: true } : { held: true, done: true, tip };
+  if (!t.probed) return;
+  t.probed = t.probed.held ? { ...t.probed, fresh: false } : { held: true, fresh: false, unseen: true, tip };
+}
+
+function notPassed(t) {
+  if (t.probed?.held && t.probed.fresh) t.probed = NOT_PASSED;
+}
+
+// the findings of a card that went back stand on the batch that takes it next, until one of that batch's own ways ends them
+function takeFindings(b, batch, cards, n) {
+  const t = batch.tally;
+  for (const id of cards) {
+    for (const x of b.findingsOn(id)) if (!t.mends.some((y) => y.key === x.key)) t.mends.push({ ...x, n, end: null });
+  }
+}
+
+// The findings of a batch that end now, each once, with who ended it and why. One that shows itself never ends by the word of a review of the work: what shows it decides.
+function endFindings(b, t, how, which = () => true) {
+  t.mends = t.mends.map((x) => {
+    if (x.end || !which(x)) return x;
+    if (!b.endedFindings.has(x.key)) b.endedFindings.set(x.key, how);
+    return { ...x, end: how };
+  });
 }
 
 const KEEP = {
+  'batch.open'(b, batch, e) {
+    takeFindings(b, batch, batch.cards, e.n);
+  },
+  'batch.join'(b, batch, e) {
+    takeFindings(b, batch, e.cards ?? [], e.n);
+  },
+  'batch.land'(b, batch, e) {
+    endFindings(b, batch.tally, { how: 'landed', by: batch.worker, batch: batch.id, why: 'what shows it passed on what landed', n: e.n, at: e.at });
+  },
   'batch.report'(b, batch, e) {
     const t = batch.tally;
     Object.assign(t, { said: null, criteria: new Map(), wording: new Map(), readAgain: [] });
     for (const [card, r] of Object.entries(e.cards ?? {})) if (r?.state === 'stuck') t.stuckSaid.add(card);
-    probedByReport(t, e.tip ?? null);
+    probedByReport(t, e.tip ?? null, e.carries ?? null);
+    if (e.carries && e.carries === (t.carried ?? t.verdict?.to)) t.carried = e.tip ?? null;
   },
   'batch.mark'(b, batch, e) {
     probedByMark(batch.tally, e.tip ?? null);
   },
   'batch.fail'(b, batch, e, freeKinds) {
     const f = batch.fails[batch.fails.length - 1];
-    const probed = batch.tally.probed;
-    if (probed?.held && !probed.done && f.kind === 'probe' && b.runs.get(f.run)?.where === 'batch') batch.tally.probed = { held: false, done: false, tip: null };
+    if ((f.kind === 'probe' && b.runs.get(f.run)?.where === 'batch') || (e.unmended && b.runs.get(f.run)?.where !== 'landing')) notPassed(batch.tally);
     keepFail(b, batch, e, freeKinds);
+  },
+  'batch.unshown'(b, batch) {
+    notPassed(batch.tally);
   },
   'batch.takeover'(b, batch) {
     takenOver(batch.tally);
   },
 };
 
+// a finding that a review of it or the lead ended, or that went to the list the owner reads, is ended on every batch it stands on
+function endEverywhere(b, e) {
+  const how = { how: e.how, by: e.by, says: e.says ?? null, review: e.review ?? null, card: e.card ?? null, why: e.why ?? null, words: e.words ?? null, n: e.n, at: e.at };
+  b.endedFindings.set(e.finding, b.endedFindings.get(e.finding) ?? how);
+  for (const batch of b.batches.values()) endFindings(b, batch.tally, how, (x) => x.key === e.finding);
+}
+
 function keepVerdict(b, e, freeKinds) {
   const r = b.reviews.get(e.review);
-  const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
+  const batch = r?.kind === 'batch' && !r.finding ? b.batches.get(r.batch) : null;
   if (!batch) return;
+  const given = r.verdict.findings.map((finding, i) => ({ key: `${r.id}:${i}`, n: e.n, no: r.no, finding })).filter((x) => x.finding.confirmed);
+  // the card hands each to the batch that takes it next, also when the verdict came after its own batch was closed
+  if (e.verdict === 'changes') for (const x of given.filter((y) => y.finding.about)) b.cardFindings.set(x.finding.about, [...(b.cardFindings.get(x.finding.about) ?? []), x]);
+  // such a verdict changes nothing of what the batch was
+  if (e.verdict !== 'approve' && !b.isOpenBatch(batch)) return;
   const t = batch.tally;
-  const findings = r.verdict.findings.filter((f) => f.confirmed);
+  const findings = given.map((x) => x.finding);
   if (e.verdict === 'approve') {
     t.rounds.delete(r.id);
+    endFindings(b, t, { how: 'review', says: 'approved', by: e.by, review: r.id, why: 'it approved the work', n: e.n, at: e.at }, (x) => !b.showsItself(x.finding));
     for (const twin of batch.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []) t.approvedTwins.add(twinKey(twin));
   }
   if (!t.verdict || batch.reviews.indexOf(r.id) >= batch.reviews.indexOf(t.verdict.id)) {
     t.verdict = { id: r.id, no: r.no, n: r.n, to: r.to, verdict: { n: e.n, verdict: e.verdict, findings } };
-    t.probed = { held: false, done: false, tip: null };
+    t.probed = NOT_PASSED;
+    t.carried = null;
   }
   if (e.verdict === 'changes') {
     const f = batch.lastBack;
     f.v = { label: b.label(r.id), no: r.no, findings };
+    // a delta round lists every finding that stands: one only described that its verdict does not give again is mended by its word
+    if (!r.passed) endFindings(b, t, { how: 'review', says: 'not given again', by: e.by, review: r.id, why: 'it read the finding and did not give it again', n: e.n, at: e.at }, (x) => x.n < r.n && !b.showsItself(x.finding));
+    t.mends.push(...given.map((x) => ({ ...x, end: null })));
     t.said = f;
     came(t, f, freeKinds);
   }
@@ -168,24 +222,26 @@ export function keepTally(b, e, freeKinds) {
   if (e.do === 'agent.start' || e.do === 'agent.end' || e.do === 'agent.resume') return keepWorker(b, e);
   if (e.do === 'run') return keepGreen(b, b.runs.get(e.id));
   if (e.do === 'run.end') return keepGreen(b, b.runs.get(e.run));
+  if (e.do === 'finding.end') return endEverywhere(b, e);
   if (e.do === 'review.open') {
     const r = b.reviews.get(e.id);
-    const batch = r?.kind === 'batch' ? b.batches.get(r.batch) : null;
+    const batch = r?.kind === 'batch' && !r.finding ? b.batches.get(r.batch) : null;
     if (batch) {
-      batch.tally.rounds.add(r.id);
+      // a review of what came after a pass spends no round, whatever it says
+      if (!r.passed) batch.tally.rounds.add(r.id);
       batch.tally.lastTo = r.to;
     }
     return;
   }
   if (e.do === 'review.verdict') return keepVerdict(b, e, freeKinds);
-  const batch = KEEP[e.do] ? b.batches.get(e.batch) : null;
+  const batch = KEEP[e.do] ? b.batches.get(e.do === 'batch.open' ? e.id : e.batch) : null;
   if (batch) KEEP[e.do](b, batch, e, freeKinds);
 }
 
 export function knownByChecks(b, repo, fixing) {
   const out = new Map();
   for (const k of b.lasts.known.values()) {
-    if (k.repo !== repo) continue;
+    if (!b.sameRepo(k.repo, repo)) continue;
     const card = fixing(k.card);
     if (card && !(out.get(k.key)?.n >= k.n)) out.set(k.key, { key: k.key, check: k.check, probe: k.probe, card, run: k.run, commit: k.commit, n: k.n, batch: k.batch });
   }

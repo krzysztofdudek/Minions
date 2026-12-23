@@ -95,20 +95,22 @@ types:
             rules: [tests-never-wait, port-has-two-sides, invented-only]
           simulated-side:
             about: The simulated side of one thing outside the tool, which its contract holds to the real one.
-            paths: ["skills/minions/scripts/tests/sim/*/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs", "!skills/minions/scripts/tests/sim/github/**"]
+            paths: ["skills/minions/scripts/tests/sim/*/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs", "!skills/minions/scripts/tests/sim/github/**", "!skills/minions/scripts/tests/sim/docker/**"]
             rules: [nothing-from-outside, timers-in-one-place, invented-only]
             may_use: [area-domain, area-port, simulated-side]
           simulated-program:
             about: The simulated side of a program the tool starts, itself a program on a PATH of the test's own; the tool has no port for it, and its contract holds it to the real program.
-            paths: ["skills/minions/scripts/tests/sim/github/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs"]
+            paths: ["skills/minions/scripts/tests/sim/github/*.mjs", "skills/minions/scripts/tests/sim/docker/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs"]
             rules: [timers-in-one-place, port-has-two-sides, invented-only]
             may_use: [simulated-program]
           old-test:
             about: A test file not moved into a folder of its kind yet.
             paths: ["skills/minions/scripts/tests/*.test.mjs"]
+            rules: [tests-never-wait]
           test-helper:
             about: What several test files share.
             paths: ["skills/minions/scripts/tests/*.mjs", "!skills/minions/scripts/tests/*.test.mjs"]
+            rules: [tests-never-wait]
       scripts:
         about: The repository's own Node scripts for releases, CI results and the soak, with the test of one of them.
         paths: ["scripts/*.mjs"]

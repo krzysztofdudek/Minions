@@ -152,7 +152,7 @@ const parentOf = (pid) => {
 const underWrapper = (pid, found) => {
   let p = parentOf(pid);
   while (p && found.has(p)) p = parentOf(p);
-  return !!p && pidAlive(p) && (procRead(p, 'cmdline') ?? []).some((a) => a === '_exec' || a === '_exec-many');
+  return !!p && pidAlive(p) && (procRead(p, 'cmdline') ?? []).some((a) => a === '_exec');
 };
 
 // told to stop first, so a command can end what it started where no process of this machine shows it, as a dev container's processes
@@ -322,6 +322,7 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
   c.branches += fin.branches;
   lines.push(...fin.lines.filter((l) => !fin.kept.includes(l)));
   kept.push(...fin.kept);
+  const named = fin.named;
   if (t3 && !dry) {
     const s = sweepT3Checkouts(ctx);
     c.checkouts += s.removed;
@@ -380,7 +381,7 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
   }
   c.kept = kept.length;
   const found = c.checkouts + c.branches + c.containers + c.images + c.folders + c.processes + c.copies;
-  return { counts: c, found, lines, kept, line: countsLine(c, { dry }) };
+  return { counts: c, found, lines, kept, named, line: countsLine(c, { dry }) };
 }
 
 const lastSweep = processCache();
@@ -409,7 +410,7 @@ export function engineSweep(ctx, now = realMs()) {
   if (t3) t3Asked.set('at', now);
   const r = leftovers(ctx, { t3 });
   const said = [];
-  if (r.found) said.push(r.line);
+  if (r.found) said.push(r.line, ...r.named);
   const keptKey = r.kept.join('\n');
   const was = keptSaidOf(ctx.root);
   if (r.kept.length && was !== keptKey) {

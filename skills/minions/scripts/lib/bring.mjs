@@ -1,5 +1,5 @@
-import { doorOn, isMatter, matterNames } from './door.mjs';
-import { unprovable } from './homes.mjs';
+import { doorOn, isMatter, matterNames, namesRequirements, resultAfter } from './door.mjs';
+import { unprovable } from './tree.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { cut, hasWords, plural, Refusal, UsageError } from './util.mjs';
@@ -31,6 +31,8 @@ function waysToName(ctx) {
   ].join('; ');
 }
 
+const MOST_CRITERIA = 2;
+
 // --under <requirement>.<n>, one or more; a requirement alone waits for the criteria a change the card travels with brings to it
 export function leavesNamed(ctx, value, { card = null, where = '', fix = () => ctx.retry('--under <requirement>.<n>', { drop: ['under'] }) } = {}) {
   const b = ctx.board();
@@ -55,7 +57,15 @@ export function leavesNamed(ctx, value, { card = null, where = '', fix = () => c
     }
     if (!ns.includes(n)) ns.push(n);
   }
-  return [...out].map(([ref, criteria]) => ({ ref, criteria: criteria.sort((x, y) => x - y) }));
+  const named = [...out].map(([ref, criteria]) => ({ ref, criteria: criteria.sort((x, y) => x - y) }));
+  const reads = b.readsAs({ id: card?.id ?? null, kind: 'task', redTest: null, about: [] }, named);
+  const leaves = reads.brings.flatMap((x) => x.points.filter((p) => p.n != null).map((p) => `${b.cards.get(x.ref).no}.${p.n}`));
+  if (leaves.length > MOST_CRITERIA) {
+    const parts = [];
+    for (let i = 0; i < leaves.length; i += MOST_CRITERIA) parts.push(leaves.slice(i, i + MOST_CRITERIA).join(' and '));
+    throw new Refusal(`${where}a card names at most two criteria, and this one would name ${leaves.length}. Split it by criteria, into one card for ${parts.join(', one for ')}; ${NONE}`, fix());
+  }
+  return named;
 }
 
 // the check whose runs say how the test went: the one the criterion asks for, else the landing check, else the first that reads each test's outcome
@@ -72,7 +82,7 @@ export function failingTest(ctx, name, brings, { repo = null, where = '' } = {})
   const lists = (name) => b.runsOfCheck(name).some((r) => b.outcomeRun(r, name) && b.onTarget(r) && namedOutcomes(r, [test])[0].outcome !== 'missing');
   const measure = measured(b, brings).map((x) => x.req.named[x.n - 1].check).find(lists);
   const check = measure ?? checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
-  const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && (r.repo ?? null) === (repo ?? null)).pop() : null;
+  const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && b.sameRepo(r.repo, repo)).pop() : null;
   if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (R${run.no}): it shows nothing broken; ${NONE}`, ctx.cmd(`show R${run.no}`));
   return { test, check };
 }
@@ -134,7 +144,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     const where = list ? `card ${i + 1} of the list: ` : '';
     const names = given(inp.under);
     const inList = (what) => () => `do: give that card ${what}, then ${ctx.retry()}`;
-    if (inp.remark && doorOn(b)) remarkForm(ctx, inp, where, list);
+    if (inp.remark && namesRequirements(b)) remarkForm(ctx, inp, where, list);
     if (inp.kind === 'requirement' || isMatter(inp)) {
       if (inp.kind !== 'requirement' && names) throw new Refusal(`${matterNames(list ? `card ${i + 1} of the list` : 'this card', leavesNamed(ctx, inp.under, { where }).map((x) => b.cards.get(x.ref)))}; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
       if (names) throw new Refusal(`${where}a requirement hangs under another by --from: --under names what a card brings the code to; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
@@ -174,7 +184,7 @@ export function refuseCardText(ctx, card) {
   if (!named) {
     const after = (flag, field) => (a.has(flag) ? a.get(flag) : card[field]);
     const next = { kind: after('kind', 'kind'), for: after('for', 'for'), result: after('result', 'result') };
-    if (!doorOn(ctx.board()) || next.kind === 'requirement' || isMatter(next)) return;
+    if (!doorOn(ctx.board()) || next.kind === 'requirement' || isMatter({ ...next, result: resultAfter(card, next) })) return;
   }
   const no = (card.brings ?? []).map((x) => ctx.board().cards.get(x.ref)?.no).find(Boolean) ?? '<requirement>';
   const holds = card.brings ? 'holds no text of its own' : named ? 'would hold no text of its own' : 'changes the product, so it holds no text of its own';
@@ -241,6 +251,6 @@ export function unnamedLine(ctx, card) {
 }
 
 // the add that files work for a requirement, in the form this board takes
-export const cutForm = (b, no = '<requirement>', title = '<title>') => (doorOn(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
+export const cutForm = (b, no = '<requirement>', title = '<title>') => (namesRequirements(b) ? `add --under ${no}.<n>` : `add "${title}" --from ${no}`);
 
 export const shapeCmd = (ctx, card) => ctx.cmd(namesOnly(ctx.board(), card) ? `edit ${card.no} --under <requirement>.<n>` : `edit ${card.no} --c "<criterion>"`);

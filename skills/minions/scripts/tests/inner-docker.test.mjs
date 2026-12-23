@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, POSIX_SHELL, withEnv, git, linkTool } from './helpers.mjs';
+import { SCRIPT, POSIX_SHELL, withEnv, git, linkTool, askTheRealDocker } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 import { probeBox, probeFolderOf, probeRun, probesDir } from '../lib/runs.mjs';
+
+askTheRealDocker();
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';

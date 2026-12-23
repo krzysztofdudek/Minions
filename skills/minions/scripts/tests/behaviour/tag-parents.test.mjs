@@ -86,6 +86,7 @@ test('two copies of the record that each set one half of a loop merge into a tre
   const a = { cwd: path.join(e.dir, 'topic') };
   fs.mkdirSync(a.cwd);
   e.board('shared goal', ['--shared'], a);
+  e.ok(['set', 'product', 'shop'], a);
   e.card('a', '[see] ok', ['--tag', 'one', '--tag', 'two'], a);
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
@@ -120,15 +121,12 @@ test('two copies of the record that each set one half of a loop merge into a tre
 
   const [child, parent] = Object.entries(Object.fromEntries(e.json(['list', 'tags'], a).tags.map((t) => [t.tag, t.parent]))).find(([, p]) => p);
   const refused = `tag ${parent} not put under ${child}: ${child} stood under it, and a tag is never its own ancestor`;
-  const feed = e.json(['board'], a).feed.map((f) => f.text);
-  assert.ok(feed.some((t) => t.endsWith(refused)), feed.join('\n'));
-  assert.ok(feed.some((t) => t.endsWith(`tag ${child} put under ${parent}`)), feed.join('\n'));
   const filed = e.ok(['filed', '--words', parent === 'two' ? 'two under one' : 'one under two'], a);
   assert.match(filed, new RegExp(`^  ${refused.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
   assert.doesNotMatch(filed, new RegExp(`tag ${parent} put under ${child}`));
 }));
 
-test('a tag holds the cards of the tags under it: its progress, its closing question, putting it away, a later until it and its gate', withEnv({ git: false }, (e) => {
+test('a tag holds the cards of the tags under it: its progress, its closing question, putting it away, a later until it and its gate', withEnv({}, (e) => {
   e.board('g');
   const feature = e.card('the feature', '[see] ok', ['--tag', 'feature:x']);
   const template = e.card('the template', '[see] ok', ['--tag', 'ecom-template:1.0.0']);

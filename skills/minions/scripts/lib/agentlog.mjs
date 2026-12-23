@@ -12,7 +12,6 @@ function t3(o) {
 }
 
 const READERS = { 't3-json': t3 };
-const WHOLE = new Set(['t3-json']);
 
 function parses(text) {
   try {
@@ -33,7 +32,7 @@ function objectEnd(lines, i) {
 
 export const OUTPUTS = [...Object.keys(READERS), 'text'];
 
-export function readLine(reader, raw, line) {
+function readLine(reader, raw, line) {
   const read = READERS[reader];
   const message = ([kind, title, text, service]) => ({ line, kind, title, text, raw, service: !!service });
   if (!read) return [message(['other', '', raw])];
@@ -52,7 +51,7 @@ export function readMessages(reader, text) {
   for (let i = 0; i < lines.length; i++) {
     let end = i;
     let found;
-    if (WHOLE.has(reader) && lines[i].trim().startsWith('{') && !parses(lines[i])) {
+    if (READERS[reader] && lines[i].trim().startsWith('{') && !parses(lines[i])) {
       const whole = objectEnd(lines, i);
       if (whole) {
         end = whole.end;
@@ -75,32 +74,20 @@ export function printMessage(m) {
   return [head ? `${m.kind}: ${head}` : m.kind, ...shown.slice(1).map((l) => `  ${l}`)];
 }
 
-function spoken(reader, lines) {
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!READERS[reader]) {
-      if (lines[i].trim()) return lines[i].trim();
-      continue;
-    }
-    const m = readLine(reader, lines[i], i + 1).reverse().find((x) => x.kind === 'says' || x.kind === 'does');
-    const said = m ? firstLine(m.text) || m.title : '';
-    if (said) return said;
-  }
-  return null;
-}
-
 export function lastLine(file, reader = 'text') {
+  if (READERS[reader]) return null;
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const size = fs.fstatSync(fd).size;
-    // one line of a stream can hold a whole file an agent read, so the window grows until it reaches something said
+    // one line can hold a whole file an agent read, so the window grows until it reaches a whole line with text
     for (let window = 64 * 1024; ; window *= 8) {
       const len = Math.min(size, window);
       const buf = Buffer.alloc(len);
       fs.readSync(fd, buf, 0, len, size - len);
       const lines = buf.toString('utf8').split(/\r?\n/);
       if (len < size) lines.shift();
-      const said = spoken(reader, lines);
+      const said = lines.map((l) => l.trim()).filter(Boolean).pop();
       if (said) return cut(said, 160);
       if (len === size || window >= 4 * 1024 * 1024) return null;
     }

@@ -156,16 +156,16 @@ test('share refuses a record in no repository, in a repository with no remote, a
 
   const shop = workspace(e, 'shop');
   const own = at(e, shop.dir);
-  assert.match(own.ok(['init', 'the shop', '--words', 'go', '--local']), /^the record is local: .* it stays local, because it sits in .*shop, the repository the board's cards land in when they name none, and a repository the board works on never carries its record$/m);
+  assert.match(own.ok(['init', 'the shop', '--words', 'go', '--local']), /^the record is local: .* it stays local, because it sits in .*shop, the repository shop the board works on, and a repository the board works on never carries its record$/m);
   const clean = git(shop.dir, 'status', '--porcelain', '--untracked-files=all');
   assert.equal(clean, '', 'a local board leaves its code repository clean');
   assert.doesNotMatch(own.ok(['next']), /^record:/m, 'next offers no share for a board in the code repository its cards land in');
   const h = own.json(['health']).record;
   assert.equal(h.kind, 'local');
   assert.equal(h.move, null);
-  assert.match(h.text, /^local, on this machine alone: it sits in .*shop, the repository the board's cards land in when they name none, which never carries its record$/);
+  assert.match(h.text, /^local, on this machine alone: it sits in .*shop, the repository shop the board works on, which never carries its record$/);
   assert.doesNotMatch(own.ok(['health']), /share --words/);
-  assert.match(own.run(['share', '--words', 'share it']).all, /the record sits in .*shop, the repository the board's cards land in when they name none, and a repository the board works on never carries its record; nothing is written/);
+  assert.match(own.run(['share', '--words', 'share it']).all, /the record sits in .*shop, the repository shop the board works on, and a repository the board works on never carries its record; nothing is written/);
   assert.equal(git(shop.dir, 'status', '--porcelain', '--untracked-files=all'), clean, 'and share leaves it clean');
   assert.equal(own.json(['health']).record.kind, 'local');
 }));

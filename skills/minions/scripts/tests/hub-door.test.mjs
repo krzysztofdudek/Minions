@@ -92,7 +92,7 @@ test('hub key makes, reads, tells and drops the key without ever printing it, an
 test('a hub with no key refuses every resource request, and one with a key refuses a request with none or another, never showing a part of it', withEnv({ git: false }, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   const door = await openDoor(e);
-  const requests = [['/peer/v1/hello'], ['/peer/v1/resources'], ['/peer/v1/resources/gpu/take', 'POST'], ['/peer/v1/resources/gpu/free', 'POST']];
+  const requests = [['/peer/v1/hello'], ['/peer/v1/resources/gpu/take', 'POST'], ['/peer/v1/resources/gpu/free', 'POST']];
   try {
     for (const [p, method] of requests) {
       const r = await call(door.base, p, { method, key: 'any', body: method ? peer('a1') : null });
@@ -171,7 +171,7 @@ function use(e, args) {
   let err = '';
   child.stderr.on('data', (d) => { err += d; });
   const done = new Promise((r) => child.once('close', (code) => r({ code, err })));
-  return { done, err: () => err };
+  return { child, done, err: () => err };
 }
 
 test('a command of the keeper\'s own machine and a take from another machine stand in one line: neither is granted while the other holds', withEnv({ git: false }, async (e) => {
@@ -182,7 +182,7 @@ test('a command of the keeper\'s own machine and a take from another machine sta
   const door = await openDoor(e);
   try {
     const local = use(e, ['gpu', '--', ...heavy(e, 'local')]);
-    await until('the local command runs', () => order(e).includes('start local'));
+    await until('the local command runs', () => order(e).includes('start local'), undefined, local.child);
     const waits = await take(door, key, 'vm1');
     assert.equal(waits.json.state, 'waiting');
     assert.equal(waits.json.using[0].machine, here, 'the take names the machine whose command holds');
@@ -190,13 +190,13 @@ test('a command of the keeper\'s own machine and a take from another machine sta
     assert.equal((await local.done).code, 0);
     assert.equal((await take(door, key, 'vm1')).json.state, 'granted');
     const second = use(e, ['gpu', '--', ...heavy(e, 'second')]);
-    await until('the local command waits for the other machine', () => /waiting for gpu/.test(second.err()));
+    await until('the local command waits for the other machine', () => /waiting for gpu/.test(second.err()), undefined, second.child);
     assert.match(second.err(), /used now by B12 of ImageStudio on studio-vm \("python trials\.py"\)/);
     await new Promise((d) => setTimeout(d, 1000));
     assert.ok(!order(e).includes('start second'), 'it does not run while the other machine holds');
     assert.equal((await take(door, key, 'vm1', { holds: true })).json.state, 'granted');
     await call(door.base, '/peer/v1/resources/gpu/free', { method: 'POST', key, body: peer('vm1') });
-    await until('the local command runs once the other machine frees it', () => order(e).includes('start second'));
+    await until('the local command runs once the other machine frees it', () => order(e).includes('start second'), undefined, second.child);
     fs.writeFileSync(path.join(e.base, 'go-second'), '');
     assert.equal((await second.done).code, 0);
     assert.deepEqual(order(e), ['start local', 'end local', 'start second', 'end second']);
@@ -278,15 +278,13 @@ test('hub resource names for each resource what uses it and what waits, each wit
   const door = await openDoor(e);
   try {
     const local = use(e, ['gpu', '--', ...heavy(e, 'local')]);
-    await until('the local command runs', () => order(e).includes('start local'));
+    await until('the local command runs', () => order(e).includes('start local'), undefined, local.child);
     assert.equal((await take(door, key, 'vm1')).json.state, 'waiting');
     const said = e.ok(['hub', 'resource']);
     assert.match(said, new RegExp(`^  used by .* on ${here.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(".*local\\.mjs"\\) since \\d\\d:\\d\\d$`, 'm'));
     assert.match(said, /^  waits: B12 of ImageStudio on studio-vm \("python trials\.py"\) since \d\d:\d\d$/m);
     const gpu = e.json(['hub', 'resource']).resources.find((x) => x.name === 'gpu');
     assert.deepEqual([gpu.using[0].machine, gpu.waiting[0].machine], [here, 'studio-vm']);
-    const listed = await call(door.base, '/peer/v1/resources', { key });
-    assert.equal(listed.json.resources[0].waiting[0].machine, 'studio-vm');
     fs.writeFileSync(path.join(e.base, 'go-local'), '');
     assert.equal((await local.done).code, 0);
   } finally {

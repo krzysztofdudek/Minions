@@ -169,11 +169,8 @@ test('a run of chosen tests is not a run of the whole check: it meets no criteri
 }));
 
 test('a reader that fails or gives nothing readable records no outcomes and one line that says so', withEnv({}, (e) => {
-  const old = path.join(e.dir, 'old.tap');
-  fs.writeFileSync(old, 'ok 1 - from an earlier run\n');
-  const past = new Date(Date.now() - 3600 * 1000);
-  fs.utimesSync(old, past, past);
-  e.board('the goal', ['--check', 'fast=node -e 0']);
+  const earlier = script(e, 'earlier.mjs', "import fs from 'node:fs';\nfs.writeFileSync('old.tap', 'ok 1 - from an earlier run\\n');\nconst past = new Date(Date.now() - 3600 * 1000);\nfs.utimesSync('old.tap', past, past);\n");
+  e.board('the goal', ['--check', `fast=${earlier}`]);
   const cases = [
     ['junit missing.xml', 'no test outcomes: the JUnit report missing.xml is not there after the run'],
     ['tap old.tap', 'no test outcomes: the TAP report old.tap was not written by this run'],

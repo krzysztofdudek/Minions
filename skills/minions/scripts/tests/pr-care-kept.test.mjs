@@ -138,7 +138,7 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.equal(owner.merges.batches[0].look.parts.who, 'said by w1');
   assert.equal(owner.merges.batches[0].can, true);
   assert.match(e.ok(['owner']), /^\s+can be merged now: said by w1 /m);
-  assert.equal(e.json(['board']).waiting.find((w) => w.kind === 'merge').label, 'B1');
+  assert.equal(e.state().waiting.find((w) => w.kind === 'merge').label, 'B1');
 
   assert.match(e.ok(['pr', 'B1', '--wake', '--why', 'a new review']), /^B1 woken: a new review: the engine looks at its pull request at its next round$/m);
   assert.match(tick(e), /A3 visit w1 started on B1/, 'a wake brings a visit');
@@ -417,7 +417,7 @@ test('on a board that traces its work a remark files a defect on the criterion i
   assert.equal(fold(e.events().sort((x, y) => x.n - y.n)).column(proposal), 'ideas');
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [4], 'the proposed requirement waits on the list of findings');
 
-  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2], worker);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2, '--again'], worker);
   const defect = card(5);
   assert.deepEqual([defect.kind, defect.remark?.url, defect.finding], ['defect', r2, true]);
   refused(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2, '--again'], /is filed already, as card 5/);

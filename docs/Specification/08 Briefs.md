@@ -9,7 +9,7 @@ Lists that are empty are left out with their heading.
 
 ```
 # Worker brief · batch B3
-You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Do what the cards say and nothing else.
+You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Your work is the criteria named below and nothing else.
 No user reads you: a skill that says to ask one before picking a reading (such as urd) or to talk to the owner (such as ratatoskr) does not apply here; this brief decides.
 
 ## Catch up first                       (only when the target changed a file this batch's checkout changes too, and the batch does not hold its tip yet)
@@ -20,15 +20,19 @@ No user reads you: a skill that says to ask one before picking a reading (such a
 
 ## Cards
 21 · <title>   [<class> · area <area> · <tags>]
-   why: <why>
-   document:                               (only when the card has one)
-   <the card's document, each line indented by three spaces>
+   why: <why>                              (only a card with words of its own)
+   requirement 12 · <title>                (a card that names requirements: one such line for each, with its document)
+   document:                               (only when it has one)
+   <the document, each line indented by three spaces>
    exhibits, look at each:                 (only when the card has one)
    - <full path of the file> (<caption>)
    done when:
-   1. [run:fast] <text>
-   2. [see] <text>
+   1. [run:fast] <text> — requirement 12 criterion 1 · tests of check fast: "<test>"
+   2. [see] <text> — requirement 12 criterion 2
    3. probe P4 passes: `<command>` (fails now; if it cannot pass as written, replace it as the rules above say)
+
+## Requirements that hold over a scope: your work answers to each where it falls inside   (only when one is agreed that no card of the batch names)
+- requirement 30 criterion 1, measured by check speed: <its text, which names the scope in words>
 
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
@@ -59,7 +63,7 @@ requirement 12 · <title>: serves it on main at <commit>: 8 lines in 3 files
   src/fee.mjs: 1-6
   … 1 more file: <command> impact 12 --lines
 requirement 13 · <title>: no line comes from it: no card under it has landed
-The lines are read from git as the target stands, for the requirements the cards come from (`impact <n> --lines` reads them the same way). Three files are named per requirement, and the command that prints the rest. The reads of the section share twenty seconds: a requirement that gets no answer in that time names the command instead (`the map gave no answer here: <command> impact 12 --lines`), and so does the hub's copy of a brief, which reads no lines. The section holds 1784 characters; a requirement past that names only its command.
+The lines are read from git as the target stands, for the requirements the cards come from (`impact <n> --lines` reads them the same way). Three files are named per requirement, and the command that prints the rest. The reads of the section share twenty seconds: a requirement that gets no answer in that time names the command instead (`the map gave no answer here: <command> impact 12 --lines`), and so does the hub's copy of a brief, which reads no lines. One whose history git cannot read says `its lines are unread, git could not read the commits: <the reason>` with the command (6.1). The section holds 1784 characters; a requirement past that names only its command.
 
 ## Pruned in reach of your cards        (only when a pruning in force reaches a card of the batch)
 - X1 on requirement 12 (<title>): <what is out> is out, the rest of the branch stays at work · why: <why> · knocked on 3 times
@@ -69,9 +73,6 @@ Every pruning in force that reaches a card of the batch is listed, with its reas
 
 ## Choices that run until the owner answers   (only when there is one)
 - Q3: <the question> → <the choice that runs>
-
-## What earlier workers left about this area
-ui/board: <note>
 
 ## Known already                         (only when there is one)
 17 · <title>   [ready · area ui/board]
@@ -110,16 +111,15 @@ full: <command> (heavy: do not run it)
 {"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
  "landing_message": "the landing commit's message, by the repository's rules",      (only for a merging batch in a git repository that lands by itself, with `land.join` not `ff`)
  "commits": {"21": ["<commit>", …], "22": ["<commit>", …]},      (only for a batch of more than one card in a git repository)
- "not_covered": "what your proof does not show",
  "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],
  "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
- "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
+ "not_covered": "what your proof does not show"}
 
 "commits" says which card each commit serves, also a card you report stuck, waiting or leave out; a commit you name for no card serves every card you report done.      (only with the "commits" line)
 
 Then run: minions report B3
 
-7. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.
+7. The tool answers: landed, lands next, waiting for a review, or back with the reason: fix and report again; a batch that lands next needs nothing more of you. Your last message is the tool's last answer line and nothing else.
 ```
 
 `Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area.
@@ -130,7 +130,10 @@ Both sentences stand only when they apply, so the brief's fixed text stays withi
 `Choices that run until the owner answers` lists the questions with a default that are open, or passed on to an open one, and are about a card of the brief or a card it came from (7.2): the number, the question and the default.
 The worker builds on it, and an answer against it sends the work back (7.3).
 
-Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
+A card that names requirements has no text of its own: under its head line stands each requirement it names, by its number (`requirement 12`, with `· <title>` when the card names more than one, since the head line of a card with one holds it, here and under the lines of the code), then its document, and nothing else about what to build. Each criterion under `done when` ends with the requirement and criterion it is (`— requirement 12 criterion 1`) and, when tests are named on it, with `· tests of check <check>: "<test>"`. More than ten names are not listed: the line ends `<n> tests, listed by minions show 21`. A defect names its failing test once, in the criterion that says it passes; its head line says `a test fails`. A test given by a command on the requirement's criterion is listed there with the card's own probes.
+A card with words of its own that came from a requirement shows, after its document, for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
+A requirement measured over a scope (`probe --every`) that no card of the batch names is listed under `Requirements that hold over a scope`, with its check and its text, since its scope is written in words and the worker tells what falls inside.
+`Texts of the requirements your change changes` holds, for a card that names requirements, only those its cards name.
 A stale requirement (6.1) adds to that line `· stale: suspended until it is agreed again, rewritten or pruned: do not build toward it; your card's own criteria are what you deliver`; one stale by its source names quoting the newest copy again instead of agreeing it.
 The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does.
 
@@ -140,17 +143,17 @@ Boundaries come first, under their own heading; then the rules, widest first: th
 A rule recorded over another (`decide --over`, 7.4) stands below it whatever its ground, its line says `holds over D<n>` and the other's `gives way to D<n>`, both only when the brief holds both.
 The fixed sentence after the rules says how to read the order.
 A requirement shared by two cards of the brief is given once, and the second card says `(above)`.
-Its document takes from the documents' budget; when it does not fit in what is left, its line reads `came from the requirement 12 · <title>: its document does not fit here: minions show 12`.
+For a card with words of its own, its document takes from the documents' budget; when it does not fit in what is left, its line reads `came from the requirement 12 · <title>: its document does not fit here: minions show 12`.
 
-The documents of the cards in one brief share a budget of 8000 characters, taken in the order of the cards.
+The documents of the named requirements, and of the cards with words of their own, share a budget of 8000 characters in one brief, taken in the order of the cards.
 A document that fits in what is left is given whole.
-One that does not is given as `document, its first part:` with its first 600 characters, cut at a line end where one falls in the second half, and then the line `… <n> more characters: minions show 21 --doc`.
+One that does not is given as `document, its first part:` with its first 600 characters, cut at a line end where one falls in the second half, and then the line `… <n> more characters: minions show 12 --doc`; for a document a change on its way brings, the command is `minions show C3`, which prints that document, while the requirement shows the one in force.
 The reviewer's brief gives the documents of its cards the same way, under each card's head line.
 
 For a batch opened with `--here`, the second sentence of the first paragraph reads: `Work in <checkout>, on the branch that is checked out.` The rest of the paragraph stays.
 For a record in a copy the tool made it reads `Work only in <worktree>, a copy of <branch> as it stands.`
 
-A batch whose result is not `merge` (6.1) is a matter: its first paragraph names the board's folder it works in, says that it gets no copy of the product and no branch, and that a change the product needs goes under "found"; its brief lists no check to run. It has a line under the first paragraph that says which it is and what to hand in: `Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`, with `"links": ["<an address to look at>"],` in the report's example; or `Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`, with `"doc": "…"` in the example's first card.
+A batch whose result is not `merge` (6.1) is a matter: its first paragraph names the board's folder it works in, says that it gets no copy of the product and no branch, and, on a board that names a product, that a change the product needs goes under "found"; its brief lists no check to run. It has a line under the first paragraph that says which it is and what to hand in: `Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`, with `"links": ["<an address to look at>"],` in the report's example; or `Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`, with `"doc": "…"` in the example's first card.
 A merging batch's brief has no such line: its last rule says the work lands.
 
 ### 8.2 Reviewer, batch scope
@@ -170,7 +173,7 @@ No user reads you: a skill that says to ask one before picking a reading (such a
 
 ## What you check
 Only this, and the prunings in reach:
-- card 22: its own requirement, its criteria above
+- card 22: names no requirement, its criteria above
 - requirement 8 · <title>   [agreed] · cards here: 21
    1. [owner] <text>
 Guarded already, not yours to check again: the check fast on every landing
@@ -196,8 +199,8 @@ Changes to what protects, not cleared (1); you judge each one, on his words "<th
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria.
 3. Hunt for what the proof does not show, inside What you check. Keep what you write in the temp folder.
-   Show a finding by "test", a check's result that fails now, by exact name, or by "probe", one whole command that exits 1 on the defect, another code when it cannot look. It names only files of abc1234; a script goes inside it (node -e "…"). A verdict whose blocking finding it does not show is refused.
-4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and it is shown so.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and it is shown so.`)
+   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files of abc1234; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.
+4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.`)
    A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.
    A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.
@@ -217,7 +220,7 @@ Then run: minions verdict V2
 
 `What you check` is the reviewer's whole list, with the criteria under `Cards in scope` and the prunings under `Pruned in reach of your cards` (8.1): a line for each card that came from no requirement; each requirement the cards in scope stand under, nearest first, with its stage (`stale` when a quote of it went stale, else its column) and its own criteria, or `no criterion of its own: its document and its cards say what it holds`; then what the tool already guards: the landing checks. A finding that breaks nothing on it is beyond (rule 7).
 
-When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the lead>"}]`, with the labels of the first two listed.
+When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new command that shows a defect on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the lead>"}]`, with the labels of the first two listed.
 
 When the last report of a batch lists test rewrites (8.1), the brief lists each one under `What the tool saw`, after the not-covered line, as `- <test> in <file> (B<n>): was <old>; now <new>` (a debt review lists those of every batch it covers, 8.3), and a rule follows rule 5: `Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".` The drift rule of 8.3 then takes the next number.
 
@@ -240,7 +243,10 @@ Two reviews of the fourth trial filed the same remark as two cards.
 
 When the scope leaves out a merge of the target (7.6), a line follows the scope line, naming `<remote>/<target>` with `deliver pr`: `The batch merged <target> at <commit>. The scope leaves out what <target> brought: it starts from the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them.` (`it starts from that commit.` when `from` is that commit itself).
 
-A delta round (the review after one that asked for changes, unless the batch passed on its probes and came back, 7.6) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.`, then the second line of rule 3, and lists the open findings.
+A delta round (the review after one that asked for changes, unless what showed each finding has passed and the batch came back, 7.6) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. One only described that you do not give again is taken as mended. Anything new is a card with "blocks": false.`, then the second line of rule 3, and lists under `Open findings` every finding that stands (7.6), with what shows it.
+The first review of a batch whose card came back from another one lists its findings the same way and says before rule 1: `The open findings came here with their cards from an earlier batch: give one that is not resolved again, as a finding that blocks. One only described that you do not give again is taken as mended.`
+
+A review of one finding (7.6) has a brief of its own, `# Reviewer brief · review V3 of finding V2.1 on batch B3`: the finding with what shows it, `What may be wrong with it` with the reason the review was opened for, the cards it is about, and three rules that say when it is `wrong`, `mended` or `stands` (a true one stands also when the reviewer thinks that it does not matter), with the verdict to write: `{"says": "wrong" or "mended" or "stands", "because": "…"}`.
 
 ### 8.3 Reviewer, debt scope
 
@@ -290,7 +296,7 @@ remarks filed already, never again: <address> …
 2. Not open yet: push <branch>, open the pull request into <base>, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: minions pr B3 <address>
    Nothing you write into the repository names Minions, a board label (B12, P12) or a card number: no code, comment, test, file, commit message, branch or pull request; the Minions repository itself is the one exception.
 3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as minions brief B3 says in its rules 6 and 7.
-4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: minions add --under <requirement>.<n> --from B3 --remark <address> (on a board that does not trace its work: minions add "<title>" --plain "…" --c "…" --from B3 --remark <address>); anything else, a change no requirement says among it, is one question in five parts, the answer you propose being the option you recommend, and his to answer: minions ask "<what the person asks>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards or references>|--nothing-waits --from B3 --remark <address>. One question to him at a time: the rest wait for a later visit
+4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: minions add --under <requirement>.<n> --from B3 --remark <address> --again (on a board that does not trace its work: minions add "<title>" --plain "…" --c "…" --from B3 --remark <address>); anything else, a change no requirement says among it, is one question in five parts, the answer you propose being the option you recommend, and his to answer: minions ask "<what the person asks>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards or references>|--nothing-waits --from B3 --remark <address>. One question to him at a time: the rest wait for a later visit
 5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.
 6. (merge.by worker) Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: minions land B3 (after a squash or a rebase: minions land B3 --commit <commit>); the tool lands it only when it finds the work in origin/main.
 6. (merge.by owner) Never merge it: the owner merges it. When the forge reports that it can be merged, record that (step 7) and stop.

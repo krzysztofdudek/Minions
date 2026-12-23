@@ -10,7 +10,8 @@ import { sameLine } from './state.mjs';
 import { treeIndex } from './tree.mjs';
 import { meets, canBack, measuredBy } from './backing.mjs';
 import { isTestFile } from './served.mjs';
-import { placesByFile } from './requirements.mjs';
+import { askGit, unreadText } from './history.mjs';
+import { placesReader } from './places.mjs';
 import { WORDS } from './sources.mjs';
 
 // What is not in the requirement tree, per branch: what the sources ask that no requirement holds (their lines and the owner's own words not decided yet),
@@ -27,6 +28,7 @@ export const OUT_TEXT = {
   code: ['file no requirement claims', 'files no requirement claims'],
 };
 export const NOT_MEASURED = 'not measured';
+const UNCOUNTED = { surface: 'surface', code: 'files no requirement claims' };
 
 const UNDECIDED = new Set(['not decomposed yet', 'proposed']);
 const inTree = (c) => c.kind === 'requirement' && !!c.accepted && !c.mark;
@@ -63,7 +65,7 @@ export function lastWholeRun(b, repo = null) {
   let last = null;
   for (const c of b.config.checks().filter((x) => x.outcomes && !measuredBy(b, x.name, repo).length)) {
     for (const r of b.runsOfCheck(c.name)) {
-      if (r.asked || !r.tests?.length || !b.outcomeRun(r, c.name) || (r.repo ?? null) !== (repo ?? null) || !b.onTarget(r)) continue;
+      if (r.asked || !r.tests?.length || !b.outcomeRun(r, c.name) || !b.sameRepo(r.repo, repo) || !b.onTarget(r)) continue;
       if (!last || r.n > last.n) last = r;
     }
   }
@@ -73,7 +75,7 @@ export function lastWholeRun(b, repo = null) {
 function namedNames(b, repo) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (!c.named || (c.repo ?? null) !== (repo ?? null) || !canBack(b, c)) continue;
+    if (!c.named || !b.sameRepo(c.repo, repo) || !canBack(b, c)) continue;
     for (const n of Object.values(c.named)) out.push(...(n.tests ?? []));
   }
   return out;
@@ -118,22 +120,17 @@ export function surfaceAtTag(b, dir, version) {
   }
 }
 
-function filesAt(dir, rev) {
-  if (!dir) return null;
-  const r = rev ? git(dir, ['ls-tree', '-r', '--name-only', rev], { allowFail: true }) : git(dir, ['ls-files'], { allowFail: true });
-  return r.ok ? r.out.split('\n').filter(Boolean) : null;
-}
-
-// each test name's files at the revision: the test files that hold its own name
+// each test name's files at the revision: the test files that hold its own name; `why` on the map when git could not look for them
 function testFiles(dir, rev, names) {
   const out = new Map();
-  if (!dir || !names.length) return out;
+  if (!rev || !names.length) return out;
   const own = [...new Set(names.map(ownName))];
   // every path isTestFile takes holds one of these words, so git need not search the files that cannot count
-  const r = git(dir, ['grep', '-F', '-o', '-f', '-', ...(rev ? [rev] : []), '--', ':(icase)*test*', ':(icase)*spec*', ':(icase)*e2e*'], { allowFail: true, input: `${own.join('\n')}\n` });
-  for (const line of r.out.split('\n')) {
+  const r = askGit(dir, ['grep', '-F', '-o', '-f', '-', rev, '--', ':(icase)*test*', ':(icase)*spec*', ':(icase)*e2e*'], { none: 1, input: `${own.join('\n')}\n` });
+  out.why = r.why ?? null;
+  for (const line of (r.out ?? '').split('\n')) {
     if (!line) continue;
-    const rest = rev && line.startsWith(`${rev}:`) ? line.slice(rev.length + 1) : line;
+    const rest = line.startsWith(`${rev}:`) ? line.slice(rev.length + 1) : line;
     const i = rest.indexOf(':');
     if (i < 0) continue;
     const file = rest.slice(0, i);
@@ -155,11 +152,13 @@ function ways(m, kind, handle) {
 
 // The entries not in the tree for one repository at a revision: the sources' list (board-wide, given with the repository the board's record lives in) and the
 // application's list. Each carries the landing that opened it, as the record took it, its branch, and its two ways out.
-export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sources = (repo ?? null) === null } = {}) {
+export function outsideTree(ctx, { repo = null, sources = ctx.board().sameRepo(repo, null) } = {}) {
   const b = ctx.board();
   const m = ctx.m ?? 'minions';
-  const d = dir === undefined ? ctx.repoDir(repo ?? null, { quiet: true }) : dir;
-  const at = rev ?? (d ? git(d, ['rev-parse', '--verify', '-q', `${b.branchOf(repo ?? null)}^{commit}`], { allowFail: true }).out.trim() || null : null);
+  const d = ctx.repoDir(repo ?? null, { quiet: true });
+  const reader = placesReader(ctx);
+  const tip = reader.history(repo).tip();
+  const at = tip.sha ?? null;
   const cuts = cutsOf(b);
   const holdMap = b.outsideHeld ?? new Map();
   const held = { has: (key) => { const h = holdMap.get(key); const c = h && b.cards.get(h.requirement); return !!c && inTree(c) && canBack(b, c); } };
@@ -180,13 +179,14 @@ export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sou
     }
   }
   let places = null;
-  const placesNow = () => (places ??= d ? placesByFile(ctx, repo ?? null, at) : new Map());
+  const placesNow = () => (places ??= at ? reader.byFile(repo ?? null) : new Map());
   const run = lastWholeRun(b, repo);
   const tests = { measured: !!run, run: run ? { no: run.no, commit: run.commit ?? null } : null };
   if (run) {
     const named = namedNames(b, repo);
     const loose = [...new Set(run.tests.map((t) => t.name))].filter((n) => !named.some((x) => meets(n, x)) && !held.has(`test:${n}`));
     const files = testFiles(d, at, loose);
+    if (files.why) tests.unread = files.why;
     for (const n of loose.sort()) {
       const ids = [...(files.get(ownName(n)) ?? [])].flatMap((f) => [...(placesNow().get(f) ?? [])]);
       put('test', `test:${n}`, `test:${n}`, n, placeOf(b, ids));
@@ -200,59 +200,66 @@ export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sou
       put('surface', `surface:${item}`, `surface:${item}`, item, null);
     }
   }
-  const files = filesAt(d, at);
-  const code = { measured: !!files, unread: null };
-  if (files) {
-    const claimed = placesNow();
-    code.unread = claimed.unread ?? null;
-    for (const f of files.filter((x) => !isTestFile(x)).sort()) {
-      if (claimed.has(f) || held.has(`code:${f}`)) continue;
-      const near = f.includes('/') ? f.slice(0, f.lastIndexOf('/') + 1) : null;
-      const ids = near ? [...claimed].filter(([g]) => g.startsWith(near)).flatMap(([, s]) => [...s]) : [];
-      put('code', `code:${f}`, `code:${f}`, f, placeOf(b, ids));
-    }
+  const tree = at ? reader.history(repo ?? null).tree() : { why: tip.why };
+  const claimed = placesNow();
+  const code = { measured: !tree.why && !claimed.unread, unread: tree.why ?? claimed.unread ?? null, doubt: claimed.doubt ?? null, files: !!tree.files };
+  for (const f of (tree.files ?? []).filter((x) => !isTestFile(x)).sort()) {
+    if (claimed.has(f) || held.has(`code:${f}`)) continue;
+    const near = f.includes('/') ? f.slice(0, f.lastIndexOf('/') + 1) : null;
+    const ids = near ? [...claimed].filter(([g]) => g.startsWith(near)).flatMap(([, s]) => [...s]) : [];
+    put('code', `code:${f}`, `code:${f}`, f, placeOf(b, ids));
   }
-  return { rev: at, repo: repo ?? null, tests, surface: { measured: surface.measured, why: surface.measured ? null : surface.why, cmd: surface.cmd ?? null }, code, entries, branches: branchesOf(b, entries, surface.measured) };
+  return { rev: at, repo: repo ?? null, tests, surface: { measured: surface.measured, why: surface.measured ? null : surface.why, cmd: surface.cmd ?? null }, code, entries, branches: branchesOf(b, entries, { surface: surface.measured, code: code.measured }) };
 }
 
-function blankCounts(surfaceMeasured) {
-  return { source: 0, words: 0, test: 0, surface: surfaceMeasured ? 0 : NOT_MEASURED, code: 0 };
+// a count of what could not all be read is no count: it stays `not measured` while its entries are listed
+function blankCounts(measured) {
+  return { source: 0, words: 0, test: 0, surface: measured.surface ? 0 : NOT_MEASURED, code: measured.code ? 0 : NOT_MEASURED };
+}
+
+function countIn(counts, e) {
+  if (counts[e.kind] !== NOT_MEASURED) counts[e.kind]++;
 }
 
 // the counts and entries of each branch of the tree: a top branch and the branch under it each count an entry placed there; one placed nowhere counts outside the tree
-function branchesOf(b, entries, surfaceMeasured) {
+function branchesOf(b, entries, measured) {
   const rows = new Map();
   const row = (id, level) => {
     const k = id ?? 'none';
     if (!rows.has(k)) {
       const c = id ? b.cards.get(id) : null;
-      rows.set(k, { key: k, branch: c ? { no: c.no, title: c.title, level } : null, counts: blankCounts(surfaceMeasured), entries: [] });
+      rows.set(k, { key: k, branch: c ? { no: c.no, title: c.title, level } : null, counts: blankCounts(measured), entries: [] });
     }
     return rows.get(k);
   };
   for (const e of entries) {
     const at = e.branch ? [row(e.branch.top, 'top'), ...(e.branch.sub ? [row(e.branch.sub, 'sub')] : [])] : [row(null, null)];
     for (const r of at) {
-      r.counts[e.kind]++;
+      countIn(r.counts, e);
       r.entries.push(e.handle);
     }
   }
   return [...rows.values()].sort((x, y) => (x.branch ? 0 : 1) - (y.branch ? 0 : 1) || (x.branch && y.branch ? Number(x.branch.no) - Number(y.branch.no) : 0));
 }
 
-export function countsAt(o, key) {
-  const row = o.branches.find((r) => (r.branch ? String(r.branch.no) : 'none') === String(key));
-  return row ? row.counts : blankCounts(o.surface.measured);
-}
+const measuredOf = (o) => ({ surface: o.surface.measured, code: o.code.measured });
 
 export function countsText(counts) {
-  return OUT_KINDS.map((k) => (counts[k] === NOT_MEASURED ? `surface ${NOT_MEASURED}` : plural(counts[k], ...OUT_TEXT[k]))).join(' · ');
+  return OUT_KINDS.map((k) => (counts[k] === NOT_MEASURED ? `${UNCOUNTED[k]} ${NOT_MEASURED}` : plural(counts[k], ...OUT_TEXT[k]))).join(' · ');
 }
 
 export function totals(o) {
-  const out = blankCounts(o.surface.measured);
-  for (const e of o.entries) out[e.kind]++;
+  const out = blankCounts(measuredOf(o));
+  for (const e of o.entries) countIn(out, e);
   return out;
+}
+
+// why the files no requirement claims are not counted, or which work may hold some of them
+export function codeUnreadLine(o) {
+  if (o.code.measured) return o.code.doubt && o.entries.some((e) => e.kind === 'code') ? `code: a requirement may hold some of the files listed: ${o.code.doubt}` : null;
+  const listed = o.entries.some((e) => e.kind === 'code') ? '; a file listed here may be held by a requirement' : '';
+  const branch = o.entries.some((e) => e.kind === 'test') ? '; a test may stand in no branch because of it' : '';
+  return o.code.files ? `code: ${NOT_MEASURED}, places of requirements are ${unreadText(o.code.unread)}${listed}${branch}` : `code: ${NOT_MEASURED}, the files of the target are unread: ${o.code.unread}${branch}`;
 }
 
 // whether the board has anything to integrate: a requirement in its tree or a source it keeps
@@ -280,7 +287,7 @@ export function cmdOutside(ctx) {
   if (first === 'cut') return cutEntries(ctx, rest);
   if (first === 'take') return takeEntries(ctx, rest);
   const b = ctx.board();
-  const repo = ctx.args.get('repo') ?? null;
+  const repo = ctx.args.get('repo') ?? ctx.board().product;
   const o = outsideTree(ctx, { repo });
   let rows = o.branches;
   if (first) {
@@ -288,11 +295,12 @@ export function cmdOutside(ctx) {
     rows = rows.filter((r) => r.branch && String(r.branch.no) === String(c.no));
   }
   const byHandle = new Map(o.entries.map((e) => [e.handle, e]));
-  if (ctx.json) return { rev: o.rev, tests: o.tests, surface: o.surface, ...(o.code.unread ? { code: o.code } : {}), totals: totals(o), branches: rows.map((r) => ({ branch: r.branch, counts: r.counts, entries: r.entries.map((h) => entryJson(b, byHandle.get(h))) })) };
+  if (ctx.json) return { rev: o.rev, tests: o.tests, surface: o.surface, ...(o.code.measured && !o.code.doubt ? {} : { code: o.code }), totals: totals(o), branches: rows.map((r) => ({ branch: r.branch, counts: r.counts, entries: r.entries.map((h) => entryJson(b, byHandle.get(h))) })) };
   ctx.out(`not in the tree${o.rev ? ` at ${o.rev.slice(0, 7)}` : ''}: ${countsText(totals(o))}`);
   if (!o.tests.measured) ctx.out(`tests: ${NOT_MEASURED}, no whole run of a check that reads each test's outcome on the target`);
+  if (o.tests.unread) ctx.out(`tests: git could not find their files, so none is placed in a branch: ${o.tests.unread}`);
   if (!o.surface.measured) ctx.out(`surface: ${NOT_MEASURED}, ${o.surface.why}`);
-  if (o.code.unread) ctx.out(`code: places of requirements are unread, so a file listed here may be held by one: git could not read their commits: ${o.code.unread}`);
+  if (codeUnreadLine(o)) ctx.out(codeUnreadLine(o));
   for (const r of rows) {
     ctx.out(`${branchName(r)}: ${countsText(r.counts)}`);
     for (const h of r.entries.slice(0, first ? Infinity : 8)) {
@@ -318,7 +326,7 @@ function entriesNamed(ctx, raws, o) {
 function takeEntries(ctx, raws) {
   if (!raws.length) throw new UsageError('outside take needs the entries a requirement holds', `${ctx.m} outside take <entry>… --by <requirement>`);
   const b = ctx.board();
-  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? null });
+  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? ctx.board().product });
   const list = entriesNamed(ctx, raws, o);
   for (const e of list) {
     if (e.kind === 'test') throw new Refusal(`${e.handle} is a test: it goes into the tree named on a criterion, ${e.ways.take}; ${NONE}`, e.ways.take);
@@ -339,7 +347,7 @@ function cutEntries(ctx, raws) {
   const why = String(ctx.args.get('why') ?? '').trim();
   if (!why) throw new Refusal(`a cut keeps its reason, so that whoever meets the entry later knows why nobody orders it: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
   const b = ctx.board();
-  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? null });
+  const o = outsideTree(ctx, { repo: ctx.args.get('repo') ?? ctx.board().product });
   const list = entriesNamed(ctx, raws, o);
   const already = list.filter((e) => e.cut);
   if (already.length) throw new Refusal(`${already.map((e) => `${e.handle} (in X${e.cut.pruning})`).join(', ')} ${already.length > 1 ? 'wait' : 'waits'} for the owner's words in a proposed cut already; ${NONE}`, ctx.cmd(`show X${already[0].cut.pruning}`));

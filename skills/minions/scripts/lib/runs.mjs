@@ -7,7 +7,7 @@ import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
+import { git, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
 import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
@@ -118,11 +118,22 @@ export function notRunOf(run) {
 }
 
 // why such a run shows none, the last line of its output named when its command could not start
+const CLEAN_FOLDER_NOTE = 'minions: this check ran in a clean folder of its own, made from the commit: what git does not track, such as installed packages, is not there. The command of the check has to bring what it needs: an install step, or the dev container.';
+const NOT_FOUND = /command not found|: not found\b|is not recognized as|Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND|ModuleNotFoundError|No module named/i;
+
+// a check that failed for want of something a working checkout holds and a clean folder does not
+const lacksWhatItNeeds = (exit, output) => exit !== 0 && (CANNOT_FIND.includes(exit) || NOT_FOUND.test(output));
+const CANNOT_FIND = [127, 9009];
+
+// a folder the tool made for a run stands on a commit and on no branch
+const ownFolder = (top) => !!top && !git(top, ['symbolic-ref', '-q', 'HEAD'], { allowFail: true }).ok;
+
 export function notRunReason(run) {
   if (probeNotRun(run)) return containerNote(run);
   if (run.exit === CUT_OFF) return 'stopped at its time limit';
-  const said = String(run.tail ?? '').trim().split('\n').at(-1).trim();
-  return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}`;
+  const lines = String(run.tail ?? '').trim().split('\n').map((l) => l.trim());
+  const said = lines.filter((l) => l !== CLEAN_FOLDER_NOTE).at(-1) ?? '';
+  return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}${lines.includes(CLEAN_FOLDER_NOTE) ? '; it ran in a clean folder of its own, so its command has to bring what it needs: an install step, or the dev container' : ''}`;
 }
 
 // the line that says why a probe did not run for its dev container, or null for any other run
@@ -231,7 +242,7 @@ export async function boxedProbeRun(spec, dir, options = {}) {
   return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone }) : null;
 }
 
-export function exclusiveLockDir(name) {
+function exclusiveLockDir(name) {
   return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
 }
 
@@ -309,7 +320,7 @@ function endMarked(mark) {
   return stopWhile(() => markedPids(mark).length > 0, () => signalMarked(mark, 'SIGKILL'));
 }
 
-export function execSpecFile(arg, env = process.env) {
+function execSpecFile(arg, env = process.env) {
   if (!arg) return null;
   if (arg.endsWith('.json')) return arg;
   const m = String(arg).match(/^([RA])([a-z0-9-]+)$/i);
@@ -400,7 +411,7 @@ export async function takeTurn(lock, { waitMs, gone, onWait, late }) {
   let told = false;
   for (;;) {
     try {
-      const release = dirLock(lock, { waitMs: -1, staleMs: null, pidCheck: true });
+      const release = dirLock(lock, { waitMs: -1, staleMs: null, pidCheck: true, whole: true });
       for (const { pid } of endedRunProcesses(lock)) killTree(pid);
       return release;
     } catch (e) {
@@ -582,6 +593,7 @@ export async function execMain(arg, parent = null) {
     removeImages(imageTags);
     unlockImages();
   });
+  if ((copy || spec.clean) && spec.check !== 'probe' && lacksWhatItNeeds(result.exit, readText(spec.log))) fs.writeSync(fd, `${CLEAN_FOLDER_NOTE}\n`);
   if (spec.outcomes) {
     try {
       const env = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
@@ -609,7 +621,9 @@ export async function execMain(arg, parent = null) {
   fs.closeSync(fd);
   result.secs = (realMs() - started) / 1000;
   if (watch) result.uncaught = readUncaught(watch);
-  if (spec.commitAtEnd) {
+  // a folder made at a commit ends on that commit, wherever the checkout it was asked from has moved to
+  if (spec.checkCopy?.commit) result.commit = spec.checkCopy.commit;
+  else if (spec.commitAtEnd) {
     const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
     result.commit = g.status === 0 ? g.stdout.trim() : null;
   }
@@ -668,6 +682,15 @@ function batchWorktree(ctx, o, top) {
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
 }
 
+// The folder of its own a check runs in, or null when it runs where it was started. A check on the target started in the checkout somebody works in
+// runs on the commit that checkout stands on: nothing of the run lands there, and nothing uncommitted there is part of it.
+function checkFolder(ctx, o, top, commit) {
+  if (batchWorktree(ctx, o, top)) return reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`);
+  if (!commit || o.where !== 'target' || !ctx.board().config.check(o.check)) return null;
+  const target = ctx.targetCheckoutIfAny(o.repo ?? null);
+  return target && samePath(target, top) ? reserveCheckCopy(ctx, top, `target-${o.check}`, commit) : null;
+}
+
 // the process that runs the probe (execMain) finds or makes its dev container, from what it is given here
 // `box` is the one already found for the checkout; a check copy has none yet
 function boxedProbe(ctx, o, waits = false, box = null) {
@@ -695,7 +718,7 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, suite, boxed, outcomes }) {
+function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, clean, suite, boxed, outcomes }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -703,7 +726,7 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, su
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, boxed, suite, outcomes }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, clean, boxed, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
@@ -715,19 +738,13 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, su
   return r;
 }
 
-export function checkoutState(dir) {
-  const top = topLevel(dir);
-  return top ? { top, commit: head(top) } : { top: null, commit: null };
-}
-
 export function whereOf(ctx, dir) {
   const b = ctx.board();
   const top = topLevel(dir) ?? dir;
   for (const x of b.openBatches()) if (x.worktree && samePath(x.worktree, top)) return { where: 'batch', batch: x.id };
   for (const r of b.reviews.values()) if (!r.verdict && r.kind === 'debt' && r.worktree && samePath(r.worktree, top)) return { where: 'review', review: r.id };
-  try {
-    if (samePath(ctx.targetCheckout(null), top)) return { where: 'target' };
-  } catch {}
+  const target = ctx.targetCheckoutIfAny(null);
+  if (target && samePath(target, top)) return { where: 'target' };
   return { where: 'other' };
 }
 
@@ -736,7 +753,9 @@ function readerFor(ctx, o) {
   if (o.probe || o.check === 'probe') return undefined;
   const chk = ctx.board().config.check(o.check);
   if (!chk || (o.cmd !== chk.cmd && o.cmd !== chk.only)) return { note: `no test outcomes: ${o.check} is not run as a configured check, so nothing names how to read them` };
-  return readerOf(chk.outcomes) ?? { note: `no test outcomes: check ${o.check} names no way to read them (checks.${o.check}.outcomes)` };
+  const reader = readerOf(chk.outcomes);
+  if (!reader) return { note: `no test outcomes: check ${o.check} names no way to read them (checks.${o.check}.outcomes)` };
+  return !o.only && chk.only && reader.file ? { ...reader, beside: { whole: chk.cmd, chosen: chk.only } } : reader;
 }
 
 function commandOf(ctx, o, dir) {
@@ -750,9 +769,9 @@ export function runCommand(ctx, o) {
   const cwd = o.cwd;
   const top = topLevel(cwd);
   const commit = top ? head(top) : null;
-  const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
-  // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
-  const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
+  // a folder of its own is made and ended by the process that runs the check (execMain)
+  const copy = checkFolder(ctx, o, top, commit);
+  const dirty = !copy?.commit && top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
   const runDir = copy ? copy.wt : cwd;
   const box = o.check === 'probe' && !copy ? probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
   const waits = probeWaits(ctx, o, { top, box, copy });
@@ -770,12 +789,12 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
-        probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
+        probe: o.probe ?? undefined, commit, ...onLine(ctx, o, commit), dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
         ci_branch: o.ciBranch ?? undefined,
       };
     }]);
@@ -792,7 +811,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, boxed, suite, outcomes });
+    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -822,6 +841,16 @@ function endsUncaught(output) {
   return UNCAUGHT_END.test(output) || UNCAUGHT_PYTHON_END.test(output);
 }
 
+// where the code of a run stands on the target, so that no reader has to ask git
+function onLine(ctx, o, commit) {
+  if (!commit || !['target', 'landing'].includes(o.where)) return {};
+  const b = ctx.board();
+  const revert = b.proofs.reverts.get(b.repoKey(o.repo));
+  const { counted } = b.proofs;
+  // the count of commits cannot tell a checkout that is behind and has commits of its own
+  return { depth: (counted?.commit === commit ? counted.depth : depthOf(o.cwd, commit)) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
+}
+
 function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = false }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
@@ -830,108 +859,13 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
   const failing = r.exit === 0 ? undefined : failingLines(output);
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
-    probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, failing, log, waits: waits || undefined,
+    probe: o.probe ?? undefined, commit, ...onLine(ctx, o, commit), dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, uncaught, failing, log, waits: waits || undefined,
     asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
   return ev;
-}
-
-// Runs commands that are expected to pass, up to `limit` at once, and records them in the order given, as runCommand would one after another: the first red is the last one recorded, and none is started after it. A job marked alone runs with no other.
-export function runTogether(ctx, jobs, limit) {
-  if (!jobs.length) return [];
-  const runsDir = ownerOnlyDir(ctx.local('runs'));
-  const token = randomBase36(10);
-  const prepared = jobs.map(({ o, alone }, i) => {
-    const top = topLevel(o.cwd);
-    const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
-    const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
-    const waits = probeWaits(ctx, o, { top, box, copy });
-    return {
-      o, alone: !!alone, top, copy, waits, boxed: o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits, box) : undefined,
-      commit: top ? head(top) : null,
-      dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
-      log: path.join(runsDir, `.log-${token}-${i}.log`),
-      file: path.join(runsDir, `.x-${token}-${i}.json`),
-      result: path.join(runsDir, `.x-${token}-${i}.result.json`),
-    };
-  });
-  const many = path.join(runsDir, `.x-${token}.json`);
-  try {
-    return together(ctx, prepared, limit, many);
-  } finally {
-    for (const x of prepared) for (const f of [x.file, x.result, x.log]) fs.rmSync(f, { force: true });
-    fs.rmSync(many, { force: true });
-  }
-}
-
-// the jobs of a group that work in a batch's checkout each run in a folder of their own, made and ended by the process that runs each job
-function together(ctx, prepared, limit, many) {
-  prepared.forEach((x) => {
-    const dir = x.copy?.wt ?? x.o.cwd;
-    const cmd = commandOf(ctx, x.o, dir);
-    fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, boxed: x.boxed, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
-  });
-  writeJson(many, { limit: Math.max(1, limit), parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
-  ctx.beforeWait?.();
-  const started = clockMs();
-  runToEnd(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
-  const ended = clockMs();
-  const out = [];
-  for (const x of prepared) {
-    const r = readJson(x.result, null);
-    // jobs start in order and none after a red, so a job before the first red without a result could not be started at all
-    if (!r || (r.exit !== 0 && gapDuring(ctx, started, ended))) {
-      out.push(runCommand(ctx, x.o));
-      break;
-    }
-    if (r.exit === CUT_OFF) {
-      out.push(runCommand(ctx, { ...x.o, limitRerun: true }));
-      break;
-    }
-    out.push(recordDone(ctx, x.o, { commit: x.commit, dirty: x.dirty, r, tmpLog: x.log, waits: x.waits }));
-    if (r.exit !== 0) break;
-  }
-  return out;
-}
-
-export async function execManyMain(arg) {
-  const spec = readJson(arg, null);
-  if (!spec) return 2;
-  const jobs = spec.jobs ?? [];
-  let next = 0;
-  let running = 0;
-  let alone = false;
-  let red = false;
-  let gone = false;
-  let pump = () => {};
-  const unwatch = onParentGone(spec.parent, () => {
-    gone = true;
-    pump();
-  });
-  await new Promise((done) => {
-    pump = () => {
-      while (!gone && !red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
-        const job = jobs[next++];
-        running++;
-        if (job.alone) alone = true;
-        execMain(job.file, spec.parent).catch(() => {}).then(() => {
-          running--;
-          if (job.alone) alone = false;
-          if ((readJson(job.result, null)?.exit ?? 1) !== 0) red = true;
-          pump();
-        });
-      }
-      if (!running && (gone || red || next >= jobs.length)) done();
-    };
-    pump();
-  });
-  unwatch();
-  if (gone || (spec.parent && parentGone(spec.parent))) removeFiles([arg, ...jobs.flatMap((j) => [j.file, j.result, readJson(j.file, null)?.log])]);
-  return 0;
 }
 
 function fileFlaky(ctx, check, ev) {
@@ -943,20 +877,15 @@ function fileFlaky(ctx, check, ev) {
   return `filed card ${c.no}: ${title}`;
 }
 
-function removeOldStartFiles(dir, pattern, keep = new Set()) {
+function removeOldStartFiles(dir, pattern) {
   let names;
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const name of names) {
-    if (!pattern.test(name) || keep.has(name)) continue;
+    if (!pattern.test(name)) continue;
     const file = path.join(dir, name);
     if (!readJson(file, null)?.env) continue;
     try { fs.rmSync(file, { force: true }); } catch {}
   }
-}
-
-function runningAgentFiles(b, writer) {
-  const running = [...b.agents.values()].filter((a) => a.state === 'running' && splitId(a.id)[0] === writer && pidAlive(a.pid));
-  return new Set(running.map((a) => `A${a.first}.json`));
 }
 
 export function reconcileRuns(ctx) {
@@ -969,7 +898,6 @@ export function reconcileRuns(ctx) {
   }
   sweepLogs(ctx.root, b);
   const writer = writerId(ctx.root);
-  removeOldStartFiles(ctx.local('agents'), /^A[a-z0-9-]+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());

@@ -8,10 +8,11 @@ import { parseLabel } from './ids.mjs';
 import { criterionText } from './input.mjs';
 import { oneRef } from './refs.mjs';
 import { candidatesOf, candidateCriteria } from './candidates.mjs';
-import { placesOf } from './requirements.mjs';
+import { targetOf } from './batches.mjs';
+import { placesOf } from './places.mjs';
+import { unreadText } from './history.mjs';
 import { changedSinceAgreed } from './state.mjs';
-import { isMatter } from './door.mjs';
-import { treeIndex, homeOf, fixedHome } from './tree.mjs';
+import { treeIndex } from './tree.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
 const PRUNINGS = 40;
@@ -255,16 +256,16 @@ function criteriaUnder(b, top) {
 
 // An offer, in two steps: the branch of the tree it belongs under, then the criteria of its two likeliest branches; the three likeliest criteria are offered.
 // It records only its calls: no link, no place.
-function offerFor(ctx, { task, on, text, skip = new Set(), branches = null }) {
+function offerFor(ctx, { task, on, text, skip = new Set() }) {
   const b = ctx.board();
   const { subs } = treeIndex(b);
   const events = [];
   const run = randomUUID().slice(0, 8);
-  let picked = branches;
+  let picked = null;
   // a board with no branches yet offers among every agreed requirement's criteria, in one step
   const flatOptions = subs.length ? null : requirementsOf(b, (c) => c.accepted && !skip.has(c.id)).flatMap((r) => r.criteria.map((k, i) => ({ id: `R${r.no}.${i + 1}`, req: r, index: i, text: `requirement ${r.no} (${cut(r.title, 80)}): ${cut(criterionText(k), 200)}` })));
   if (flatOptions && !flatOptions.length) return { criteria: [], events };
-  if (!picked && !flatOptions) {
+  if (!flatOptions) {
     const options = subs.slice(0, HOME_BRANCHES);
     const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
     const e = ask(ctx, { task: 'offer', on, state: `The goal of a software project: ${b.goal}. What the project promises its owner is a tree of requirements.`, questions: { branch: { type: 'choice', instructions: `${text}\nUnder which branch of the requirement tree does it belong?`, criteria } }, extra: { step: 'branch', of: task, run } });
@@ -272,10 +273,10 @@ function offerFor(ctx, { task, on, text, skip = new Set(), branches = null }) {
     picked = likeliest(e.answers?.branch).filter((x) => x !== 'none').slice(0, 2).map((x) => b.find('card', Number(x.slice(1)))).filter(Boolean);
   }
   const options = flatOptions ?? picked.flatMap((r) => criteriaUnder(b, r.id)).filter((x) => !skip.has(x.req.id));
-  if (!options.length) return { criteria: [], events, branches: picked };
+  if (!options.length) return { criteria: [], events };
   const got = askOptions(ctx, { task: 'offer', on, state: `The goal of a software project: ${b.goal}.`, extra: { step: 'criteria', of: task, run } }, `${text}\nWhich criterion of the project's requirements does it come nearest to?`, options);
   events.push(...got.events);
-  return { criteria: got.top.slice(0, OFFERS).map(([id, p]) => ({ ...options.find((x) => x.id === id), p })), events, branches: picked };
+  return { criteria: got.top.slice(0, OFFERS).map(([id, p]) => ({ ...options.find((x) => x.id === id), p })), events };
 }
 
 const OFFERS = 3;
@@ -317,48 +318,6 @@ function askOptions(ctx, base, instructions, options, who) {
   return { events, top: top.sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)) };
 }
 
-// the likeliest criteria for each card filed with no requirement behind it; homes: what siftHomes asked, whose answers name each card's likeliest branches
-export function siftOffers(ctx, cards, homes, who) {
-  const b = ctx.board();
-  if (!siftOn(b)) return [];
-  const lines = [];
-  for (const c of cards.map((x) => b.cards.get(x.id)).filter((x) => x && x.kind !== 'requirement')) {
-    const e = (homes?.events ?? []).find((x) => (x.cards ?? []).includes(c.id) && x.answers?.[`c${c.no}`]);
-    if (!e) continue;
-    const branches = likeliest(e.answers[`c${c.no}`]).filter((x) => x !== 'none').slice(0, 2).map((x) => b.find('card', Number(x.slice(1)))).filter(Boolean);
-    if (!branches.length) continue;
-    const got = offerFor(ctx, { task: 'card', on: c.id, text: cardText(c).replace(/ Under which branch.*$/, ''), branches });
-    const lost = got.events.filter((x) => x.failed && !(x.refused && x.asked > 1));
-    const what = !got.criteria.length && lost.length && lost.length === got.events.filter((x) => !(x.refused && x.asked > 1)).length ? `the likeliest criteria: ${failedText(lost.at(-1))}` : offersText(got.criteria);
-    lines.push(`sifted, card ${c.no}: ${what} (${tokensText({ tokens: sumTokens(got.events) })}; ${NOT_PROOF})`);
-  }
-  return lines;
-}
-
-function offersText(list) {
-  return list.length ? `the likeliest criteria: ${list.map((x) => `${pickName(x.id)}${prOf(x.p)}`).join(', ')}` : 'no criterion of its likeliest branches comes near it';
-}
-
-// the newest offer of the decision model for a card: the three likeliest criteria with their requirements, as the record keeps them
-export function offersOf(b, card) {
-  const all = b.siftsOn(card.id).filter((e) => e.task === 'offer' && e.step === 'criteria');
-  if (!all.length) return null;
-  const last = all.at(-1);
-  const top = all.filter((e) => e.run === last.run).flatMap((e) => { const a = e.answers?.pick; return !a ? [] : a.top?.length ? a.top : [[a.choice, a.p ?? null]]; }).filter(([id]) => id !== 'none').sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)).slice(0, OFFERS);
-  return top.map(([id, p]) => {
-    const [no, n] = id.slice(1).split('.').map(Number);
-    const r = b.find('card', no);
-    return { id, requirement: no, criterion: n, title: r?.title ?? null, text: r?.criteria[n - 1]?.text ?? null, p, day: localDay(last.at) };
-  });
-}
-
-export function offerLines(ctx, card) {
-  const list = offersOf(ctx.board(), card);
-  if (!list) return [];
-  if (!list.length) return [`offered by the decision model: no criterion of its likeliest branches comes near it (${NOT_PROOF})`];
-  return [`offered by the decision model, the likeliest criteria (${NOT_PROOF}; ${ctx.m} home ${card.no} <requirement> puts it under one):`, ...list.map((x, i) => `  ${i + 1}. criterion ${x.criterion} of requirement ${x.requirement}${x.title ? ` (${cut(x.title, 60)})` : ''}: "${cut(x.text ?? '', 120)}"${prOf(x.p)}`)];
-}
-
 export function siftSource(ctx, ref) {
   const b = ctx.board();
   if (!siftOn(b)) return [];
@@ -375,11 +334,11 @@ export function siftSource(ctx, ref) {
 
 export function siftCode(ctx, r) {
   const b = ctx.board();
-  const { files: places, unread } = placesOf(ctx, r);
+  const { files: places, unread, doubt } = placesOf(ctx, r);
   if (unread) return { read: 0, places: places.length, unread, events: [] };
   const dir = ctx.repoDir(r.repo ?? null, { quiet: true });
-  const branch = b.branchOf(r.repo ?? null);
-  if (!places.length || !dir || !branch) return { read: 0, places: places.length, events: [] };
+  const target = targetOf(b, r.repo ?? null);
+  if (!places.length || !dir || !target.branch) return { read: 0, places: places.length, doubt, events: [] };
   const promises = r.criteria.length ? r.criteria.map((k, i) => [`c${i + 1}`, criterionText(k)]) : [['title', r.title]];
   const questions = Object.fromEntries(promises.map(([id, text]) => [id, {
     type: 'choice',
@@ -389,74 +348,18 @@ export function siftCode(ctx, r) {
   const run = randomUUID().slice(0, 8);
   const events = [];
   for (const file of places) {
-    const shown = git(dir, ['show', `${branch}:${file}`], { allowFail: true, raw: true });
+    const shown = git(dir, ['show', `${target.ref}:${file}`], { allowFail: true, raw: true });
     if (!shown.ok || !shown.out || shown.out.length > FILE_BYTES || shown.out.includes('\0')) continue;
-    events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${branch} holds it:\n${shown.out}`, questions, extra: { file, run } }));
+    events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${target.name} holds it:\n${shown.out}`, questions, extra: { file, run } }));
   }
-  return { read: events.length, places: places.length, events };
+  return { read: events.length, places: places.length, doubt, events };
 }
 
 const HOME_BRANCHES = 80;
-// 20 cards of an 80-branch tree stay under 200,000 tokens in one call
-const HOME_CARDS = 20;
-
 // a call repeats every branch's text in every question, so it stays short: 200 characters at most
 function branchText(b, c) {
   const under = b.ledTo(c).filter((x) => x.kind === 'requirement' && x.accepted && !x.mark).slice(0, 3).map((x) => cut(x.title, 40));
   return cut(`requirement ${c.no}: ${cut(c.title, 120)}${under.length ? `; it covers: ${under.join('; ')}` : ''}`, 200);
-}
-
-function cardText(c) {
-  return [`A card of the project: "${c.title}".`, c.plain ? `In plain words: ${cut(c.plain, 400)}` : null, c.why ? `Why: ${cut(c.why, 400)}` : null, 'Under which branch of the project\'s requirement tree does it belong?'].filter(Boolean).join(' ');
-}
-
-// where each card belongs in the requirement tree, for cards that hang in it neither by where they came from nor by hand;
-// options are the branches right under the top ones, the first 80 by number; up to 20 cards a call
-export function siftHomes(ctx, cards, who) {
-  const b = ctx.board();
-  if (!siftOn(b)) return { asked: 0, events: [] };
-  const { subs } = treeIndex(b);
-  // a requirement hangs in the tree by what it came from, so the decision model is not asked where it goes
-  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && c.kind !== 'requirement' && !isMatter(c) && !homeOf(b, c) && !c.home?.hand);
-  if (!subs.length || !todo.length) return { asked: 0, events: [] };
-  const options = subs.slice(0, HOME_BRANCHES);
-  const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
-  const state = `The goal of a software project: ${b.goal}. What the project promises its owner is a tree of requirements; each answer names the branch of that tree a card belongs under, or none.`;
-  const events = [];
-  const askPart = (part) => {
-    const questions = Object.fromEntries(part.map((c) => [`c${c.no}`, { type: 'choice', instructions: cardText(c), criteria }]));
-    const e = ask(ctx, { task: 'home', on: 'tree', state, questions, extra: { cards: part.map((c) => c.id) } }, who);
-    events.push(e);
-    if (e.refused && part.length > 1) {
-      const half = Math.ceil(part.length / 2);
-      askPart(part.slice(0, half));
-      askPart(part.slice(half));
-      return;
-    }
-    const nb = ctx.board();
-    const homes = part.filter((c) => e.answers?.[`c${c.no}`]).map((c) => {
-      const a = e.answers[`c${c.no}`];
-      const req = a.choice === 'none' ? null : nb.find('card', Number(a.choice.slice(1)));
-      return { do: 'card.home', card: c.id, home: req?.id ?? null, ...(a.p != null ? { p: a.p } : {}), sift: e.id };
-    });
-    if (homes.length) ctx.append(homes, who);
-  };
-  for (let i = 0; i < todo.length; i += HOME_CARDS) askPart(todo.slice(i, i + HOME_CARDS));
-  return { asked: todo.length, events };
-}
-
-export function homeLines(ctx, cards, ev) {
-  const b = ctx.board();
-  return ev.events.flatMap((e) => {
-    if (e.refused && e.asked > 1) return [];
-    if (e.failed) return [`sifted, the place in the tree of ${(e.cards ?? []).map((id) => `card ${b.cards.get(id)?.no}`).join(', ')}: ${failedText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
-    return (e.cards ?? []).map((id) => b.cards.get(id)).filter((c) => c && cards.some((x) => x.id === c.id) && !fixedHome(b, c)).map((c) => {
-      const a = e.answers?.[`c${c.no}`];
-      const req = a && a.choice !== 'none' ? b.find('card', Number(a.choice.slice(1))) : null;
-      const what = !a ? 'no answer' : req ? `it belongs under requirement ${req.no}${prOf(a.p)}, "${cut(req.title, 60)}"` : `it fits no branch${prOf(a.p)}`;
-      return `sifted, card ${c.no}: ${what} (${tokensText(e)}; ${NOT_PROOF})`;
-    });
-  });
 }
 
 const RULES = 40;
@@ -1019,11 +922,13 @@ export function cmdSift(ctx) {
     const c = ctx.resolve(raw, ['card']);
     if (c.kind === 'requirement' && !c.beyond && !c.argues) {
       const got = siftCode(ctx, c);
-      if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are unread: git could not read its cards' commits: ${got.unread}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+      if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.unread, ' of its cards')}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+      if (!got.places && got.doubt) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.doubt)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
-      if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${b.branchOf(c.repo ?? null)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+      if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${targetOf(b, c.repo ?? null).name}; ${NONE}`, ctx.cmd(`show ${c.no}`));
       const nb = ctx.board();
       ctx.out(`sifted, requirement ${c.no}: read against ${plural(got.read, 'file')} of its ${plural(got.places, 'place')} in code (${tokensText({ tokens: sumTokens(got.events) })} in ${plural(got.read, 'call')}; ${NOT_PROOF})`);
+      if (got.doubt) ctx.out(`  its places may be incomplete: ${got.doubt}`);
       for (const t of codeTexts(nb, c, got.events)) ctx.out(`  ${t}`);
       return { sifted: siftedJson(nb, c.id) };
     }

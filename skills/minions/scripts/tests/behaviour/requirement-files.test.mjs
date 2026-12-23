@@ -22,7 +22,7 @@ test('requirements export writes one file per requirement; an import files an ed
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 2 requirements to .*: 2 written, 0 unchanged$/m);
   const two = path.join(dir, '2 the total adds the lines.md');
   assert.equal(fs.readFileSync(two, 'utf8'), [
-    '---', 'no: 2', `board: ${e.json(['board']).board.loop}`, 'title: the total adds the lines', 'stage: agreed', 'parent: 1', '---',
+    '---', 'no: 2', `board: ${e.state().board.loop}`, 'title: the total adds the lines', 'stage: agreed', 'parent: 1', '---',
     '', '## For the owner', '', 'The total is the sum of the lines.',
     '', '## Criteria', '', '- [owner] every total is the sum of its lines',
     '', '## Agreed', '', `- ${new Date().toLocaleDateString('sv')} "agreed"`,

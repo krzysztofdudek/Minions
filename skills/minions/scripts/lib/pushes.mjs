@@ -38,7 +38,7 @@ function ciCommand(b, dir) {
 export function unpushed(b, repo, tip) {
   const branch = pushBranch(b, repo);
   if (!branch || !tip) return false;
-  const last = b.pushes.get(keyOf(repo));
+  const last = b.pushes.get(b.repoKey(repo));
   return !(last && last.commit === tip && last.branch === branch && last.remote === b.config.get('deliver.remote') && last.state !== 'failed');
 }
 
@@ -72,7 +72,7 @@ export function keepTries(ctx) {
 export function pushesHere(ctx, repo) {
   const b = ctx.board();
   if (b.mode !== 'shared') return true;
-  const last = b.lasts.carriers.get(keyOf(repo));
+  const last = b.lasts.carriers.get(b.repoKey(repo));
   return !!last && String(last).startsWith(`${writerId(ctx.root)}.`);
 }
 
@@ -97,7 +97,7 @@ export function pushTarget(ctx, repo, { pause }) {
   const tip = revParse(dir, `refs/heads/${target}`);
   if (!tip) return null;
   const remote = b.config.get('deliver.remote');
-  const last = b.pushes.get(keyOf(repo));
+  const last = b.pushes.get(b.repoKey(repo));
   const same = last && last.commit === tip && last.branch === branch && last.remote === remote;
   if (same && last.state !== 'failed') return null;
   const tryKey = `${ctx.root}\0${keyOf(repo)}\0${tip}\0${branch}`;
@@ -138,11 +138,14 @@ export function pushTarget(ctx, repo, { pause }) {
 // recorded when a hold for a CI that cannot answer begins, changes or ends, so that health shows it from the record
 function noteHold(ctx, repo, tip, said) {
   const b = ctx.board();
-  const h = b.pushHolds.get(keyOf(repo));
-  const open = h?.said && h.n > (b.pushes.get(keyOf(repo))?.n ?? 0) ? h : null;
+  const h = b.pushHolds.get(b.repoKey(repo));
+  const open = h?.said && h.n > (b.pushes.get(b.repoKey(repo))?.n ?? 0) ? h : null;
   if (said ? open?.said === said : !open) return;
   ctx.append([{ do: 'push.held', repo: repo ?? undefined, commit: tip, said: said ?? undefined }]);
 }
+
+// only a run the answer shows for the commit itself counts: a run of the branch that keeps the tip waiting may be another commit's
+const showsRun = (ans) => ans.state === 'passed' || ans.state === 'red' || [ans.runs, ans.asked, ans.refused, ans.notRun, ans.stopped].some((x) => !!x?.length);
 
 function lastPushed(b, repo, branch) {
   return delivery(b, repo, branch).pushes[0] ?? null;
@@ -156,7 +159,7 @@ function heldBy(ctx, repo, dir, branch) {
   const last = lastPushed(b, repo, branch);
   if (!last) return null;
   const key = `${ctx.root}\0${keyOf(repo)}\0${branch}`;
-  const mark = `${b.cis.get(keyOf(repo))?.n ?? 0}\0${last.n ?? 0}`;
+  const mark = `${b.cis.get(b.repoKey(repo))?.n ?? 0}\0${last.n ?? 0}`;
   const kept = heldAt.get(key);
   if (kept && kept.mark === mark && realMs() - kept.at < POLL_MS) return kept.run;
   const ans = askCi(ctx, b, dir, last);
@@ -194,7 +197,7 @@ function parseCi(text) {
     const failed = (Array.isArray(o.failed) ? o.failed : []).filter((f) => f && typeof f === 'object').map((f) => ({ name: String(f.name ?? ''), url: f.url ? String(f.url) : null, jobs: strings(f.jobs), tests: strings(f.tests), files: strings(f.files) }));
     return failed.length ? { state: 'red', failed, runs } : null;
   }
-  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), asked: strings(o.asked), refused: strings(o.refused) };
+  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), stopped: strings(o.stopped), asked: strings(o.asked), refused: strings(o.refused) };
   return null;
 }
 
@@ -209,7 +212,7 @@ function parseJson(text) {
 // the landings a push carried: those after the push before it, up to its commit
 function groupOf(b, dir, repo, push) {
   return [...b.batches.values()]
-    .filter((x) => x.landed?.commit && (x.repo ?? null) === (repo ?? null) && x.landed.n < push.n && x.landed.n > push.prev && isAncestor(dir, x.landed.commit, push.commit))
+    .filter((x) => x.landed?.commit && b.sameRepo(x.repo, repo) && x.landed.n < push.n && x.landed.n > push.prev && isAncestor(dir, x.landed.commit, push.commit))
     .sort((x, y) => x.landed.n - y.landed.n);
 }
 
@@ -289,10 +292,10 @@ function landingName(b, x) {
 
 function landedSinceGreen(b, repo, push) {
   const { green } = delivery(b, repo, push.branch);
-  return [...b.cards.values()].filter((c) => c.landed && c.landed.n > green && c.landed.n < push.n && (b.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)).sort((x, y) => x.no - y.no);
+  return [...b.cards.values()].filter((c) => c.landed && c.landed.n > green && c.landed.n < push.n && b.sameRepo(b.batches.get(c.landed.batch)?.repo, repo)).sort((x, y) => x.no - y.no);
 }
 
-const redOfCards = (b, repo, names) => new Map([...(b.lasts.redCi.get(keyOf(repo)) ?? [])].map(([card, red]) => [card, names(red)]));
+const redOfCards = (b, repo, names) => new Map([...(b.lasts.redCi.get(b.repoKey(repo)) ?? [])].map(([card, red]) => [card, names(red)]));
 
 function testsNamed(b, repo) {
   return redOfCards(b, repo, (red) => red.tests);
@@ -318,7 +321,7 @@ function dueFailures(b, repo, branch, failed, reopened) {
   const redBefore = new Set(before?.state === 'red' ? before.tests ?? [] : []);
   const named = testsNamed(b, repo);
   const jobNamed = jobsNamed(b, repo);
-  const cards = [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null));
+  const cards = [...b.cards.values()].filter((c) => b.sameRepo(c.repo, repo));
   // a test a criterion names is held by the card that holds it, as fileTestCards attaches it; any other test by a defect that runDefect would take: open, or done, checking or parked with its fix missing
   // a defect that waits on the list of findings does not hold a test yet: one red result of it may be a flake, as for a test with no card
   const holding = (c) => !!c && !waitsAsFinding(b, c);
@@ -328,24 +331,30 @@ function dueFailures(b, repo, branch, failed, reopened) {
   const jobHeld = (j) => cards.some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && jobNamed.get(c.id)?.has(jobKey(j)));
   const due = [];
   const waiting = new Set();
+  const why = [];
   for (const f of failed) {
     if (!f.tests.length) {
       due.push(f);
       continue;
     }
     const known = f.tests.filter((t) => redBefore.has(t) || held(t));
-    for (const t of f.tests) if (!known.includes(t)) waiting.add(t);
+    for (const t of f.tests) {
+      if (known.includes(t) || waiting.has(t)) continue;
+      waiting.add(t);
+      why.push({ result: t, text: 'waits for the next concluded run: a card comes if it fails there again', unnamed: !testBackers(b, t, { repo }).length });
+    }
     if (known.length) due.push({ ...f, tests: known });
     else if (f.jobs.length && f.jobs.every(jobHeld)) due.push({ ...f, tests: [] });
   }
-  return { due, waiting: [...waiting] };
+  return { due, waiting: [...waiting], why };
 }
 
 // each failing test a criterion names gets a card of its own, standing under every criterion that names it; the run's own card holds the rest
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
-  const { due, waiting } = dueFailures(b, repo, push.branch, failed, (c) => repairMissing(c, ctx.repoDir(repo, { quiet: true }), push.commit));
-  if (!due.length) return { card: null, again: false, tested: [], waiting };
+  const { due, waiting, why } = dueFailures(b, repo, push.branch, failed, (c) => repairMissing(c, ctx.repoDir(repo, { quiet: true }), push.commit));
+  const nothing = { about: [], aboutJobs: [] };
+  if (!due.length) return { ...nothing, card: null, again: false, tested: [], waiting, why };
   const all = [...new Set(due.flatMap((f) => f.tests))];
   const sorted = sortRedTests(b, all.map((name) => ({ name, outcome: 'failed' })), { repo });
   const runs = due.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
@@ -354,41 +363,48 @@ function fileDefect(ctx, repo, push, failed) {
     repo, check: null, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`, from: null,
     common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...landed, ...sorted.named.flatMap((t) => backingCards(t.backers))]), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
   });
-  if (!checkCardNeeded(sorted)) return { card: tested[0].card, again: !tested.some((x) => x.filed), tested, waiting };
+  const heldByTest = tested.filter((x) => !x.filed).map((x) => holds(x.test.name, x.card));
+  const noneFiled = !tested.some((x) => x.filed);
+  const heldWhy = noneFiled ? [...why, ...heldByTest] : [];
+  if (!checkCardNeeded(sorted)) return { ...nothing, card: tested[0].card, again: noneFiled, tested, waiting, why: heldWhy };
   const named = new Set(sorted.named.map((t) => t.name));
-  return { ...runDefect(ctx, repo, push, due, all.filter((t) => !named.has(t))), tested, waiting };
+  const res = runDefect(ctx, repo, push, due, all.filter((t) => !named.has(t)));
+  return { ...res, tested, waiting, why: noneFiled && res.again ? [...heldWhy, ...res.why] : [] };
 }
+
+const holds = (result, card) => ({ result, text: `card ${card.no} holds it already` });
 
 function runDefect(ctx, repo, push, failed, tests) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
   const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
-  const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && b.sameRepo(c.repo, repo));
   const named = testsNamed(b, repo);
-  const holds = (c) => tests.filter((t) => named.get(c.id)?.has(t));
-  const repaired = [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && ['done', 'checking', 'parked'].includes(b.column(c)) && holds(c).length && repairMissing(c, dir, push.commit));
-  const holders = [...open, ...repaired].filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
-  const fresh = tests.filter((t) => !holders.some((c) => holds(c).includes(t)));
+  const testsOf = (c) => tests.filter((t) => named.get(c.id)?.has(t));
+  const repaired = [...b.cards.values()].filter((c) => b.sameRepo(c.repo, repo) && ['done', 'checking', 'parked'].includes(b.column(c)) && testsOf(c).length && repairMissing(c, dir, push.commit));
+  const holders = [...open, ...repaired].filter((c) => testsOf(c).length).sort((x, y) => testsOf(y).length - testsOf(x).length || compareNos(x, y));
+  const fresh = tests.filter((t) => !holders.some((c) => testsOf(c).includes(t)));
   if (tests.length && !fresh.length) {
     const [card] = holders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on tests this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
-    return { card, again: true };
+    return { card, again: true, about: [], aboutJobs: [], why: tests.map((t) => holds(t, holders.find((c) => testsOf(c).includes(t)))) };
   }
   const jobNamed = jobsNamed(b, repo);
   const holdsJobs = (c) => jobs.filter((j) => jobNamed.get(c.id)?.has(jobKey(j)));
-  const jobOpen = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const jobOpen = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && b.sameRepo(c.repo, repo));
   const jobHolders = jobOpen.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
-  if (jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
+  // a test is a result of its own: the defect of its job takes it only when that defect is about the test
+  if (jobs.length && tests.every((t) => jobHolders.some((c) => testsOf(c).includes(t))) && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
     const [card] = jobHolders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on jobs this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
-    return { card, again: true };
+    return { card, again: true, about: [], aboutJobs: [], why: tests.length ? tests.map((t) => holds(t, jobHolders.find((c) => testsOf(c).includes(t)))) : jobs.map((j) => holds(j, jobHolders.find((c) => holdsJobs(c).includes(j)))) };
   }
   const what = cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120);
   const same = open.find((c) => c.title === `CI fails on ${push.branch}: ${what}`);
-  if (same && !tests.length) return { card: same, again: true };
+  if (same && !tests.length) return { card: same, again: true, about: [], aboutJobs: [], why: failed.map((x) => holds(x.name, same)) };
   const title = same ? `CI fails on ${push.branch}: ${cut(fresh.join(', '), 120)}` : `CI fails on ${push.branch}: ${what}`;
   const why = [
     `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`,
@@ -406,7 +422,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   const [res] = fileCards(ctx, [{
     title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(landed), after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, titleLine: true });
-  return { card: res.card, again: false };
+  return { card: res.card, again: false, about: fresh, aboutJobs: jobs, why: [] };
 }
 
 // a commit is sealed by its last result: a run started again for it is recorded as 'going' (followCi), which unseals it, and it can still pass or fail
@@ -422,7 +438,7 @@ export function ciHoldOf(ctx, repo, landing) {
   const branch = pushBranch(b, repo);
   const dir = branch && landing ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir || !ciCommand(b, dir)) return null;
-  const last = b.pushes.get(keyOf(repo));
+  const last = b.pushes.get(b.repoKey(repo));
   if (!last || last.state !== 'pushed' || last.branch !== branch || endedCommits(b, repo, branch).has(last.commit)) return null;
   const seen = ciOf(b, repo, branch, last.commit);
   if (seen && (seen.state === 'ended' || (seen.state === 'blind' && seen.absent))) return null;
@@ -437,7 +453,7 @@ export function ciHoldOf(ctx, repo, landing) {
 export function ciRunBrings(ctx, repo, landing) {
   const b = ctx.board();
   const branch = pushBranch(b, repo);
-  const last = branch && landing ? b.pushes.get(keyOf(repo)) : null;
+  const last = branch && landing ? b.pushes.get(b.repoKey(repo)) : null;
   if (!last || last.state !== 'pushed' || last.branch !== branch) return false;
   const seen = ciOf(b, repo, branch, last.commit);
   return !!seen && ['going', 'green', 'red'].includes(seen.state) && b.contains(repo, landing, last.commit);
@@ -445,7 +461,7 @@ export function ciRunBrings(ctx, repo, landing) {
 
 // while a card waits for the full run that a commit carries, a run started again for that commit is seen; a concluded run is not asked about otherwise
 function fullRunWaitsOn(b, repo, commit) {
-  return [...b.cards.values()].some((c) => (c.repo ?? null) === (repo ?? null) && c.mark !== 'dropped' && !!c.landed?.commit && (c.criteria ?? []).some((x) => x.by === 'run' && x.check === 'full') && !b.isDone(c) && b.contains(repo, c.landed.commit, commit));
+  return [...b.cards.values()].some((c) => b.sameRepo(c.repo, repo) && c.mark !== 'dropped' && !!c.landed?.commit && (c.criteria ?? []).some((x) => x.by === 'run' && x.check === 'full') && !b.isDone(c) && b.contains(repo, c.landed.commit, commit));
 }
 
 // the command's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
@@ -485,6 +501,13 @@ function readCi(ctx, repo, branch, dir) {
     const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
     return e;
   };
+  // kept as a fact of its own: that a run was seen changes nothing a reader is told until a later answer asks about it
+  const sighted = (push, ans) => {
+    const was = delivery(b, repo, branch).seen.has(push.commit);
+    const saw = showsRun(ans);
+    if (saw && !was) ctx.append([{ do: 'ci.seen', repo: repo ?? undefined, commit: push.commit, branch: push.branch }]);
+    return { was, saw, seen: was || saw };
+  };
   const blind = (push, said, absent) => {
     const seen = ciOf(b, repo, branch, push.commit);
     if (seen?.state === 'blind' && seen.said === said && !seen.absent === !absent) return null;
@@ -492,13 +515,13 @@ function readCi(ctx, repo, branch, dir) {
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
   };
   // a run started again for the last push is seen while a card waits for the full run that its commit brings: the commit is asked again once a minute, and a run that goes is recorded as going
-  const newest = b.pushes.get(keyOf(repo));
+  const newest = b.pushes.get(b.repoKey(repo));
   if (newest?.state === 'pushed' && newest.branch === branch && ended.has(newest.commit) && fullRunWaitsOn(b, repo, newest.commit)) {
     const key = `${ctx.root}\0${keyOf(repo)}\0${newest.commit}`;
     if ((!polledAt.has(key) || realMs() - polledAt.get(key) >= POLL_MS) && askedWithin(ctx.root, repo) < MOST_FOLLOWED) {
       polledAt.set(key, realMs());
       const ans = askCi(ctx, b, dir, newest);
-      if (ans.state === 'not answering' && !ans.ended) {
+      if (ans.state === 'not answering' && !ans.ended && sighted(newest, ans).saw) {
         record(newest, { state: 'going', said: ans.said ?? undefined });
         return `CI of ${short(newest.commit)} on ${newest.remote}/${newest.branch} runs again${ans.said ? `: ${ans.said}` : ''}`;
       }
@@ -529,6 +552,7 @@ function readCi(ctx, repo, branch, dir) {
     const ans = askCi(ctx, b, dir, push, asks < MOST_ASKS);
     if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said, ans.state === 'absent');
     if (ans.state === 'not answering') {
+      const { was, saw, seen } = sighted(push, ans);
       if (ans.asked.length) {
         const n = asks + 1;
         const said = `${cut(ans.asked.join(', '), 160)} did not run: GitHub asked to run again (${n} of ${MOST_ASKS})`;
@@ -542,32 +566,35 @@ function readCi(ctx, repo, branch, dir) {
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result: ${said}`;
       }
       const last = ciOf(b, repo, branch, push.commit);
+      const where = `CI of ${short(push.commit)} on ${push.remote}/${push.branch}`;
+      const unblinds = last?.state === 'blind' && !last.absent;
       if (!ans.ended) {
-        if (last?.state === 'blind' && !last.absent) {
-          record(push, { state: 'going', said: ans.said ?? undefined, first: true });
-          return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs${ans.said ? `: ${ans.said}` : ''}`;
-        }
-        if (last?.state !== 'ended') continue;
-        record(push, { state: 'going', said: ans.said ?? undefined, ...(last.none ? { first: true } : {}) });
-        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ${last.none ? 'runs' : 'runs again'}${ans.said ? `: ${ans.said}` : ''}`;
+        if (!unblinds && !(saw && last?.state === 'ended')) continue;
+        const first = unblinds || !was;
+        record(push, { state: 'going', said: ans.said ?? undefined, ...(first ? { first: true } : {}), ...(seen ? {} : { unseen: true }) });
+        return `${where} ${!seen ? 'not concluded yet' : first ? 'runs' : 'runs again'}${ans.said ? `: ${ans.said}` : ''}`;
       }
-      if (!ans.said && !ans.runs?.length && (!last || last.state === 'blind' || last.none)) {
-        if (last?.none || (!last && clockMs() - Date.parse(push.at) < NONE_AFTER_MS)) continue;
-        record(push, { state: 'ended', none: true });
-        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch}: no CI run came`;
+      if (!seen) {
+        if (last?.none && (!ans.said || last.said === ans.said)) continue;
+        if (!ans.said && !last && clockMs() - Date.parse(push.at) < NONE_AFTER_MS) continue;
+        record(push, { state: 'ended', none: true, said: ans.said ?? undefined });
+        return `${where}: no CI run came${ans.said ? `: ${ans.said}` : ''}`;
       }
-      if (!ans.said && last?.state !== 'blind' && last?.state !== 'going' && !last?.none) continue;
-      const said = ans.notRun.length && asks >= MOST_ASKS ? `waiting for a runner: ${cut(ans.notRun.join(', '), 160)} (asked ${MOST_ASKS} times)` : ans.said;
+      // a run listed with no reason on a commit with no record yet has no result to show: it comes on a later answer
+      if (!ans.said && (last ? last.state === 'ended' && !last.none : !!ans.runs?.length)) continue;
+      const waits = ans.notRun.length && asks >= MOST_ASKS;
+      const stopped = ans.stopped.length ? `; not run in a cancelled run: ${cut(ans.stopped.join(', '), 160)}` : '';
+      const said = waits ? `waiting for a runner: ${cut(ans.notRun.join(', '), 160)} (asked ${MOST_ASKS} times)${stopped}` : ans.said;
       if (last?.state === 'ended' && !last.none && last.said === said) continue;
       record(push, { state: 'ended', runs: ans.runs, said });
-      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${said ? `: ${said}` : ''}`;
+      return `${where} ended without a result${said ? `: ${said}` : ''}`;
     }
     if (ans.state === 'passed') {
       record(push, { state: 'green', runs: ans.runs });
       return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green${ans.runs?.length ? `: ${plural(ans.runs.length, 'run')}` : ''}`;
     }
-    const { card, again, tested, waiting } = fileDefect(ctx, repo, push, ans.failed);
-    record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], ...(card ? { card: card.id } : {}) });
+    const { card, again, tested, waiting, why, about, aboutJobs } = fileDefect(ctx, repo, push, ans.failed);
+    record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], ...(card ? { card: card.id, about, about_jobs: aboutJobs } : {}), ...(why.length ? { why } : {}) });
     if (!card) return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: no new card, as ${plural(waiting.length, 'test')} failed here for the first time (${cut(waiting.join('; '), 200)}); a card comes when one of them fails again in the next concluded run`;
     const others = tested.filter((x) => x.card.id !== card.id);
     const more = others.length ? `; ${others.map((x) => `${x.filed ? 'filed' : 'held by'} card ${x.card.no} for the test "${cut(x.test.name, 80)}"`).join('; ')}` : '';
@@ -591,7 +618,12 @@ export function followCiThrough(ctx, repo) {
 export function followCiByHand(ctx) {
   const b = ctx.board();
   if (b.engine.on) return [];
-  return [...new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)])].filter((repo) => pushBranch(b, repo) && !ctx.noCheckout(repo)).flatMap((repo) => followCiThrough(ctx, repo));
+  return [...b.reposOf([...b.batches.values()].map((x) => x.repo ?? null))].filter((repo) => pushBranch(b, repo) && !ctx.noCheckout(repo)).flatMap((repo) => followCiThrough(ctx, repo));
+}
+
+// why a red run filed no card, one sentence for each failing result
+export function noCardText(why, m) {
+  return why.map((x) => `"${x.result}" ${x.text}${x.unnamed ? `; no agreed criterion names it, name one with ${m} probe <requirement> --test "${x.result}" --criterion <n>` : ''}`);
 }
 
 export function pushHealth(b, m, dir) {
@@ -621,7 +653,7 @@ export function pushHealth(b, m, dir) {
       } else if (!ci) text += ' · CI not concluded yet';
       else if (ci.state === 'green') text += ' · CI green';
       else if (ci.state === 'going') text += ci.first ? ' · CI not concluded yet' : ' · CI running again';
-      else if (ci.state === 'ended' && ci.none) text += ' · no CI run came for that commit';
+      else if (ci.state === 'ended' && ci.none) text += ` · no CI run came for that commit${ci.said ? `: ${ci.said}` : ''}`;
       else if (ci.state === 'ended') {
         level = 'warn';
         text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
@@ -629,11 +661,12 @@ export function pushHealth(b, m, dir) {
         level = 'warn';
         const card = b.cards.get(ci.card);
         text += ` · CI red${card ? `, card ${card.no}` : ''}`;
+        if (ci.why?.length) text += ` · no new card: ${noCardText(ci.why, m).join('; ')}`;
       }
     }
     const h = b.pushHolds.get('');
     if (h?.said && h.n > p.n) {
-      const waiting = [...b.batches.values()].filter((x) => x.landed && (x.repo ?? null) === null && x.landed.n > p.n).length;
+      const waiting = [...b.batches.values()].filter((x) => x.landed && b.sameRepo(x.repo, null) && x.landed.n > p.n).length;
       held = { since: h.since, landings: waiting, said: h.said };
       level = 'warn';
       text += ` · the tip is held back from ${where} since ${h.since}, ${plural(waiting, 'landing')} ${waiting === 1 ? 'waits' : 'wait'}: the CI does not answer whether the run of ${short(p.commit)} ended (${h.said})`;

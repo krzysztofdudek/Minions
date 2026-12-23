@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
 import { setup, settle } from './engine-kit.mjs';
 
-test('an idea about work the owner accepted stays with the lead: the owner gets no write-up and no count for it; a product idea still waits for him', withEnv({ git: false }, (e) => {
+test('on a board with no product a matter the lead files about work the owner accepted waits for him beside a product idea, with no write-up', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'the first card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   e.ok(['add', 'a product idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   const owner = e.ok(['owner']);
-  assert.match(owner, /^1\. 3 {3}→ .*\n {3}A new idea, not agreed yet: You would wait less\.$/m);
-  assert.doesNotMatch(owner, /a defect in it/);
+  assert.match(owner, /^1\. 2 {3}→ .*\n {3}A new idea, not agreed yet: You would find things sooner\.$/m);
+  assert.match(owner, /^2\. 3 {3}→ .*\n {3}A new idea, not agreed yet: You would wait less\.$/m);
   assert.doesNotMatch(owner, /to be written up for you/);
   assert.deepEqual(e.json(['owner']).to_write_up, []);
   assert.doesNotMatch(e.ok(['next']), /to write up/);
-  assert.ok(!e.json(['board']).settle.some((x) => x.kind === 'ideas'), 'no call takes it in: it waits for the session that leads the board');
+  assert.ok(!e.state().settle.some((x) => x.kind === 'ideas'), 'no call takes it in: it waits for the session that leads the board');
   assert.match(e.ok(['next']), /1 card in Ideas waits for the word of the session that leads the board or the owner's: 2/);
 }));
 
@@ -41,7 +41,7 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.equal(e.json(['show', '6']).column, 'ideas');
 }));
 
-test('a task caused by work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ git: false, traces: true }, (e) => {
+test('a task caused by work the owner accepted is what is missing from it: on a board that traces from init the lead takes it into Ready', withEnv({ traces: true }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'w']);
   e.ok(['add', 'the first card works', '--kind', 'requirement', '--from', '1', '--plain', 'The first card works.', '--c', '[see] it works', '--words', 'w']);

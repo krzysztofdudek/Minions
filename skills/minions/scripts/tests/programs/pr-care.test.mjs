@@ -12,7 +12,7 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const looks = (e) => e.json(['show', 'B1']).looks;
 const agents = (e) => e.json(['list', 'agents']).agents;
 const visits = (e) => agents(e).filter((a) => a.role === 'visit').length;
-const addDefect = (leaf, batch, remark, ...more) => ['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the heading says page', ...more, ...(batch ? ['--from', batch] : []), '--remark', remark];
+const addDefect = (leaf, batch, remark, ...more) => ['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the heading says page', '--again', ...more, ...(batch ? ['--from', batch] : []), '--remark', remark];
 const filedNo = (out) => Number(out.match(/^(\d+) /m)[1]);
 const page = (e, flags = []) => e.card('a page', '[run] green', ['--tag', 'feature:work', '--area', 'pages', ...flags, '--words', 'w']);
 const leafOf = (e, card) => e.json(['show', String(card)]).links.from[0];
@@ -299,7 +299,7 @@ test('with pr.status a pull request its last visit left as it found it waits by 
   assert.equal(visits(e), 2, 'no third visit while the status stands as the second met it');
   const line = /the pull request of B1 \(https:\/\/forge\.example\/pull\/1\) stands as its last visit found it at .*: a gate is red; no visit comes until its status changes or the owner answers a question about it, so whoever leads the board looks at it/;
   assert.match(e.ok(['next']), line);
-  assert.deepEqual(e.json(['board']).board.holds.map((h) => [h.kind, h.batch]).filter(([k]) => k === 'pr'), [['pr', 'B1']]);
+  assert.deepEqual(e.state().board.holds.map((h) => [h.kind, h.batch]).filter(([k]) => k === 'pr'), [['pr', 'B1']]);
   const stuck = watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'stuck' && /the engine waits: the pull request of B1/.test(x.line));
   assert.equal(stuck.length, 1, 'the watch reports it once');
   status('pending');
@@ -385,3 +385,17 @@ test('on a board that traces its work the brief of a visit files a remark under 
   assert.match(e.run([...file, '--again'], worker).all, /is filed already, as card 4/);
 }));
 
+
+test('Showing a batch whose pull request is read by a command says that its visits come from what that command answers, and names no period.', withEnv({}, (e) => {
+  prBoard(e);
+  const b1 = work(e, page(e), [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const status = script(e, 'status.mjs', `process.stdout.write(JSON.stringify({ gates: 'pending', remarks: [], mergeable: false }));\n`);
+  e.ok(['set', 'pr.status', status, '--words', 'ask the forge']);
+  e.ok(['pr', 'B1', '--look']);
+  e.ok(['pr', 'B1', '--look']);
+  const shown = e.ok(['show', 'B1']);
+  assert.match(shown, /^visits come from what pr\.status answers: /m);
+  assert.doesNotMatch(shown, /visits every|every \d+ minutes?|period/);
+}));

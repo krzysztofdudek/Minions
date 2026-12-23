@@ -47,7 +47,8 @@ test('an item of a matter holds its exact text, the place, whom it goes to and o
   assert.deepEqual([waits.card, waits.text, waits.place, waits.to, waits.stage, waits.agreed, waits.out], [4, LETTER, 'e-mail', 'Anna Nowak', 'waits', null, null]);
   assert.match(e.ok(['show', 'O1']), /exact text:\n {2}Dear Anna,\n {2}\n {4}the price is 12\.50\.\n/);
   assert.match(e.ok(['show', '4']), /^goes out: O1 of card 4, to Anna Nowak, e-mail: .* waits for the owner's yes$/m);
-  for (const how of ['next', 'owner']) assert.match(e.ok([how]), /^to go out: 1 item for the owner's yes/m);
+  assert.match(e.ok(['next']), /^to go out: 1 item for the owner's yes/m);
+  assert.match(e.ok(['owner']), /^\d+\. O1 · a text to go out from card \d+, to Anna Nowak, at e-mail/m);
 
   refused(e, ['duty', 'done', 'O1', '--where', 'sent'], /O1 waits for the owner's yes to its text: nothing goes out before it/);
   agree(e, 1);
@@ -65,7 +66,8 @@ test('an item of a matter holds its exact text, the place, whom it goes to and o
   assert.equal(e.json(['duties', '--all']).duties[0].stage, 'out');
 
   e.ok(['duty', 'add', '5', 'hello', ...TO]);
-  refused(e, ['edit', '5', '--for', 'agents', ...words], /card 5 holds what goes out \(O2\), and only a matter/);
+  e.ok(['edit', '5', '--for', 'agents', ...words]);
+  assert.match(e.ok(['show', '5']), /^goes out: O2 of card 5/m);
   refused(e, ['edit', '4', '--result', 'merge', ...words], /card 4 holds what goes out \(O1\), and only a matter/);
 }));
 
@@ -165,11 +167,11 @@ test('a dropped matter sends nothing out, and an item given to no matter by an o
   owner(e, ['add', 'tell the landlord', '--for', 'owner', '--plain', PLAIN]);
   e.ok(['duty', 'add', '1', 'the tap drips', ...TO]);
   const { read } = item(e, 1);
-  e.ok(['drop', '1', '--why', 'fixed']);
+  e.ok(['drop', '1', '--why', 'fixed', ...words]);
   assert.deepEqual(e.json(['duties']).duties, []);
   refused(e, ['duty', 'agree', 'O1', '--read', read, ...words], /card 1 is dropped: nothing goes out from it/);
   refused(e, ['duty', 'add', '1', 'again', ...TO], /card 1 is dropped/);
-  e.ok(['reopen', '1']);
+  e.ok(['reopen', '1', ...words]);
   assert.equal(e.json(['duties']).duties.length, 1);
   agree(e, 1);
   out(e, 1);

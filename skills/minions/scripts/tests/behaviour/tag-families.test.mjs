@@ -91,7 +91,6 @@ test('list tags prints the tags by family, those with none last, and --family na
   ]);
   assert.deepEqual(listed(e, ['--family', 'Release']).map((t) => t.tag), [TAG, 'release:0.4.0']);
   assert.equal(e.ok(['list', 'tags', '--family', 'client']).trim(), 'no tags');
-  assert.deepEqual(e.json(['board']).families, ['epic', 'release']);
 }));
 
 test('a new tag from a caller that is not the session that leads the board is refused, and the refusal lists the tags by family', withEnv({}, (e) => {
@@ -104,7 +103,7 @@ test('a new tag from a caller that is not the session that leads the board is re
   e.ok(['add', '--under', under, '--tag', 'Release:0.3.0']);
 }));
 
-test('the tags of a family are listed in the order of their numbers', withEnv({ git: false }, (e) => {
+test('the tags of a family are listed in the order of their numbers', withEnv({}, (e) => {
   e.board('g');
   const releases = ['release:0.2.0', 'release:0.9.0', 'release:0.10.0', 'release:0.11.0'];
   e.card('a', '[see] ok', [...releases].reverse().flatMap((t) => ['--tag', t]));

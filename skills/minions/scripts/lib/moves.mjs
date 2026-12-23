@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
 import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
-import { isMatter } from './door.mjs';
+import { isMatter, filedMatter, matterRule } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -31,7 +31,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
     const area = c.area ?? null;
     const st = b.stackFor([c]);
     if (st.held || st.deep || st.two) continue;
-    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}\0${b.windowKey(c)}${b.deliversPr(c.repo ?? null) ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
+    const key = `${b.repoKey(c.repo)}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}\0${b.windowKey(c)}${b.deliversPr(c.repo ?? null) ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
     if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
@@ -42,7 +42,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const out = [];
   const taken = new Set();
   for (const g of all) {
-    const k = `${g.repo ?? ''}\0${g.area ?? ''}`;
+    const k = `${b.repoKey(g.repo)}\0${g.area ?? ''}`;
     // a group that waits for its window or for a machine that reaches what it needs is passed over: it takes no area from the groups behind it
     const away = lacks(g.cards).length > 0 || !!g.shut;
     if (g.area && taken.has(k) && !away) continue;
@@ -71,7 +71,7 @@ function boardStill(b) {
 // when no Ready card can start and one of them waits behind a card this repository's debt holds, the debt is due whatever the batches and thresholds say
 export function debtStill(b, repo) {
   if (boardStill(b)) return true;
-  return readyStill(b) && b.cardsIn('ready').some((c) => b.inEngineTags(c) && b.blockers(c).some((x) => x.kind === 'after' && (x.card.repo ?? null) === (repo ?? null) && b.debtCard(x.card)));
+  return readyStill(b) && b.cardsIn('ready').some((c) => b.inEngineTags(c) && b.blockers(c).some((x) => x.kind === 'after' && b.sameRepo(x.card.repo, repo) && b.debtCard(x.card)));
 }
 
 // an agent that ended after this board was read may have handed in work the board does not hold yet: for the engine, whose round records
@@ -165,12 +165,11 @@ export function isStale(b, x, nowMs = clockMs()) {
   return !(nowMs - seen.lastChange() < limit);
 }
 
-const seenOn = new WeakMap();
 
 // a board is folded for one command, one page state or one engine round, so what a checkout showed holds for all of its callers
 function checkoutSeen(b, dir) {
-  let all = seenOn.get(b);
-  if (!all) seenOn.set(b, (all = new Map()));
+  let all = b.memo.get('checkoutSeen');
+  if (!all) b.memo.set('checkoutSeen', (all = new Map()));
   let seen = all.get(dir);
   if (!seen) {
     let commit;
@@ -208,10 +207,6 @@ export function workGoneMove(ctx, batch) {
 
 export function staleBatches(b, repoDirOf, nowMs = clockMs()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
-}
-
-export function byHand(b, x) {
-  return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
 }
 
 // who holds a batch handed out by hand: an agent the engine starts on it later takes the hold, and one that stood down for the carrier gives it back
@@ -401,22 +396,27 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const repo of b.debtRepos()) {
     const d = b.debt(repo);
-    const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
-    const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
+    const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo));
+    const other = b.otherRepo(repo);
+    const cmd = ctx.cmd(`review --debt${other ? ` --repo ${other}` : ''}`);
     if (open) continue;
     const overdueLooks = b.looksOverdue(d);
     if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && debtStill(b, repo)))) {
       add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { engine: false });
       continue;
     }
-    if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
-    else if (overdueLooks.length) add(`${plural(overdueLooks.length, 'card')} ${overdueLooks.length > 1 ? 'have' : 'has'} waited for a look longer than ${b.config.get('checkpoint.look')} min${repo ? ` in ${repo}` : ''}: review the debt`, cmd, { engine: reviewer });
-    else if (d.cards && debtStill(b, repo)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
+    if (b.debtOver(d)) add(`review debt is over the threshold${other ? ` in ${other}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
+    else if (overdueLooks.length) add(`${plural(overdueLooks.length, 'card')} ${overdueLooks.length > 1 ? 'have' : 'has'} waited for a look longer than ${b.config.get('checkpoint.look')} min${other ? ` in ${other}` : ''}: review the debt`, cmd, { engine: reviewer });
+    else if (d.cards && debtStill(b, repo)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${other ? ` in ${other}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  for (const c of b.cardsIn('checking').filter((x) => b.closedByLead(x) && !b.itemsToGo(x).length)) add(`card ${c.no} is reported and names no criterion: read its report and close it`, `${m} done ${c.no} --note "…"`, { engine: false });
   // no call takes a card in: what waits in Ideas for a word that is not the owner's waits for the session that leads the board
   // an idea is taken in only by his words, so one without a plain line waits for the line that lets him read it; a card from a remark on a pull request the session may take in
-  const unsaid = b.cardsIn('ideas').filter((c) => (c.finding ? !!c.remark && !isMatter(c) : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
+  // a rule made after a matter was filed takes it off the owner's list and lets nothing in by itself
+  const ruled = b.cardsIn('ideas').filter((c) => filedMatter(b, c) && matterRule(b, c)).sort(byRank);
+  if (ruled.length) add(`a rule of the owner's selects ${plural(ruled.length, 'matter')} filed before it, and ${ruled.length > 1 ? 'they wait' : 'it waits'} to be taken in: ${ruled.slice(0, 6).map((c) => c.no).join(' ')}${ruled.length > 6 ? ' …' : ''}`, `${m} accept ${ruled.map((c) => c.no).join(' ')}`, { engine: false });
+  const unsaid = b.cardsIn('ideas').filter((c) => !ruled.includes(c)).filter((c) => (c.finding ? !!c.remark && !isMatter(c) : !c.plain || b.aboutCommissioned(c)) && !b.holdsOn(c).length).sort(byRank);
   const his = unsaid.filter((c) => c.kind === 'idea' || isProposal(c) || isMatter(c));
   const ideas = unsaid.filter((c) => !his.includes(c));
   if (ideas.length) add(`${plural(ideas.length, 'card')} in Ideas wait${ideas.length > 1 ? '' : 's'} for the word of the session that leads the board or the owner's: ${ideas.slice(0, 6).map((c) => c.no).join(' ')}${ideas.length > 6 ? ' …' : ''}`, `${m} accept ${ideas[0].no} --note "…"`, { engine: false });
@@ -453,7 +453,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const p of startable.slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
-    add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
+    add(p.area ? `${what} in area ${p.area}${b.otherRepo(p.repo) ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
   }
   const numberer = numberingWriter(b.events);
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];

@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { launchSpec } from '../lib/runners.mjs';
+import { neverStarted } from '../lib/github.mjs';
 
 // The CI result of one pushed commit, read from GitHub with gh in the checkout. It prints one JSON object:
 // {"state":"passed"}, {"state":"red","failed":[{name,url,jobs,tests,files}]}, or {"state":"not answering","ended":true|false,"said":"…"};
-// a job that never ran (it has no step, and it was cancelled, timed out, failed or failed to start) is not red: an ended answer lists it in "notRun".
+// a job that never ran (it has no step, and it was cancelled, timed out, failed or failed to start) is not red: "said" of an ended answer names it, and "notRun" lists those GitHub can be asked to run again.
+// A run that ended as cancelled was stopped as a whole, maybe by a person: its jobs that never ran are named and never asked for.
 // With MINIONS_PUSH_RERUN set to 1 the script asks GitHub once for each run that holds such jobs, to run its failed jobs again, and answers {"state":"not answering","ended":false,"asked":[…]}; when GitHub refuses, it answers {"state":"not answering","ended":true,"refused":[…]}.
 // it exits 1 with one line on stderr when it cannot answer, and 127 when gh is not installed on this machine.
 
@@ -43,8 +45,6 @@ const parse = (text) => {
     return null;
   }
 };
-const NOT_STARTED = new Set(['cancelled', 'timed_out', 'failure', 'startup_failure']);
-const notRunJob = (j) => NOT_STARTED.has(j.conclusion) && !(j.steps ?? []).length;
 
 function gh(args) {
   const launch = launchSpec(['gh', ...args], process.env);
@@ -92,18 +92,23 @@ function failedTestFiles(log) {
   return out;
 }
 
+function jobsOf(r) {
+  return parse(gh(['run', 'view', String(r.databaseId), '--json', 'jobs']).out)?.jobs ?? [];
+}
+
+const neverRan = (r, jobs) => jobs.filter(neverStarted).map((j) => ({ run: r.databaseId, job: j.databaseId, name: String(j.name) }));
+
 function readFailed(r) {
-  const view = gh(['run', 'view', String(r.databaseId), '--json', 'jobs']);
-  const all = parse(view.out)?.jobs ?? [];
-  const jobs = all.filter((j) => FAILED.has(j.conclusion) && !notRunJob(j)).map((j) => String(j.name));
-  const notRun = all.filter(notRunJob).map((j) => ({ run: r.databaseId, job: j.databaseId, name: String(j.name) }));
+  const all = jobsOf(r);
+  const jobs = all.filter((j) => FAILED.has(j.conclusion) && !neverStarted(j)).map((j) => String(j.name));
+  const notRun = neverRan(r, all);
   const log = gh(['run', 'view', String(r.databaseId), '--log-failed']);
   const tests = failedTests(log.out);
   return { name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, files: failedTestFiles(log.out), notRun, onlyNotRun: !jobs.length && !tests.length && notRun.length > 0, id: r.databaseId };
 }
 
-function endedAs(runs, failed) {
-  const notRun = failed.filter((f) => f.onlyNotRun).flatMap((f) => f.notRun.map((j) => j.name));
+function endedAs(runs, failed, stopped) {
+  const notRun = [...failed.filter((f) => f.onlyNotRun).flatMap((f) => f.notRun), ...stopped].map((j) => j.name);
   const others = runs.filter((r) => !PASSED.has(r.conclusion) && !failed.some((f) => f.id === r.databaseId && f.onlyNotRun)).map((r) => ENDED_AS.get(r.conclusion) ?? r.conclusion);
   return [...new Set([notRun.length ? `not run: ${cut(notRun.join(', '), 160)}` : null, ...others].filter(Boolean))].join(', ') || null;
 }
@@ -134,9 +139,12 @@ function main() {
     const newer = listed.some((r) => r.headSha !== commit && Date.parse(r.createdAt) > pushedAt);
     const taken = (r) => newer && r.headSha === commit && r.status !== 'in_progress';
     const going = listed.filter((r) => r.status !== 'completed' && !taken(r));
-    if (going.length) return answer({ state: 'not answering', ended: false, said: going.some((r) => r.headSha === commit) ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going' });
+    const mine = going.filter((r) => r.headSha === commit);
+    const listedOfIt = own.length ? own : mine;
+    const ofIt = listedOfIt.length ? { runs: shownRuns(listedOfIt) } : {};
+    if (going.length) return answer({ state: 'not answering', ended: false, said: mine.length ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going', ...ofIt });
     if (!runs.length) {
-      if (newer) return answer({ state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit' });
+      if (newer) return answer({ state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit', ...ofIt });
       if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
       // the run is listed here, so the engine does not take it for no CI run: this answer only stops the wait, and the result comes on a later answer
       return answer(own.length ? { state: 'not answering', ended: true, runs: shownRuns(own) } : { state: 'not answering', ended: true });
@@ -148,6 +156,7 @@ function main() {
   const red = failed.filter((f) => !f.onlyNotRun);
   if (red.length) return answer({ state: 'red', failed: red.map(({ name, url, jobs, tests, files }) => ({ name, url, jobs, tests, files })), runs: shown });
   const notRun = failed.flatMap((f) => f.notRun);
+  const stopped = runs.filter((r) => r.conclusion === 'cancelled').flatMap((r) => neverRan(r, jobsOf(r)));
   if (notRun.length && process.env.MINIONS_PUSH_RERUN === '1' && !newerPush(branch, commit, pushedAt)) {
     // GitHub refuses to run a job again while its run goes, so each run is asked once, for all of its jobs that never ran
     const asked = [];
@@ -160,7 +169,7 @@ function main() {
     if (asked.length) return answer({ state: 'not answering', ended: false, said: `GitHub is asked to run again: ${cut(asked.map((j) => j.name).join(', '), 160)}`, asked: asked.map((j) => j.name), runs: shown });
     return answer({ state: 'not answering', ended: true, refused: refused.map((j) => j.name), runs: shown });
   }
-  return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed), ...(notRun.length ? { notRun: notRun.map((j) => j.name) } : {}), runs: shown });
+  return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed, stopped), ...(notRun.length ? { notRun: notRun.map((j) => j.name) } : {}), ...(stopped.length ? { stopped: stopped.map((j) => j.name) } : {}), runs: shown });
 }
 
 try {

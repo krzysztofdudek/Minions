@@ -1,20 +1,15 @@
-import { cardsHeld } from './about.mjs';
-import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
-import { runnerOf, removedRunnerLine } from './runners.mjs';
+import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
+import { runnerOf } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
-import { budgetUse, budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
+import { budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
 import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
-import { ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos } from './views.mjs';
-import { reachText } from './cmd-board.mjs';
+import { ownerItems, outsideItems, awayCards, refCards } from './views.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { runLine } from './runs.mjs';
-import { pidAlive, plural, short } from './util.mjs';
-import { clockMs, clockNow } from './clock.mjs';
-import { rulesView } from './worktree.mjs';
+import { pidAlive, plural } from './util.mjs';
+import { clockMs } from './clock.mjs';
 import { shutText } from './windows.mjs';
-import { RED_LANDINGS } from './health.mjs';
 
 function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
@@ -96,7 +91,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   for (const repo of b.debtRepos()) {
     const away = ctx.noCheckout(repo) ? `a checkout of ${repo} here` : null;
-    const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
+    const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo));
     if (open) {
       if (away) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), away);
       else if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), reviewerWait);
@@ -127,17 +122,6 @@ export function enginePlan(ctx, { gated = true } = {}) {
   return out;
 }
 
-export function heldByOwner(ctx) {
-  const b = ctx.board();
-  const holds = (q) => b.leads.has(q.lead) || cardsHeld(b, q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
-  const parts = [
-    [b.ownerQuestions().filter(holds).length, 'question'],
-    [b.cardsIn('owner').filter((c) => !b.laterOf(`task:${c.id}`) && [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
-    [b.prBatches().filter((x) => b.ownerMerges(x) && !b.laterOf(`merge:${x.id}`)).length, 'pull request to merge', 'pull requests to merge'],
-  ].filter(([n]) => n);
-  return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
-}
-
 // the owner may say these in any language: what counts is what he means
 export function stopIntents() {
   return 'a plain stop of his is a soft stop (stop --words: each agent ends at its next safe point, its work committed), stop now or kill a hard stop (stop --hard --words: all at once, T3 runs cancelled), go on or resume a start (start --words: each goes on in its own T3 thread); engine off is none of these';
@@ -153,35 +137,6 @@ export function stopState(ctx) {
     ? `the board is stopping: ${names.join(', ')} ${left.length === 1 ? 'ends at its next safe point' : 'end at their next safe point'} and nothing new starts; ${ctx.m} start lets its agents go on`
     : `the board is stopped: nothing starts until ${ctx.m} start lets its agents go on`;
   return { state: left.length ? 'stopping' : 'stopped', soft: !!b.paused.soft, since: b.paused.at, agents: names, text };
-}
-
-export function engineStatus(ctx) {
-  const b = ctx.board();
-  const on = !!b.engine.on;
-  const live = running(b);
-  const plan = enginePlan(ctx);
-  const x = budgetReached(b);
-  let why;
-  const stop = stopState(ctx);
-  if (stop) why = stop.text;
-  else if (!on) why = 'the engine is off';
-  else if (!runnerOf(b, 'worker')) why = 'no worker runner';
-  else if (removedRunnerLine(ctx)) why = removedRunnerLine(ctx);
-  else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
-  else if (!engineDriver(ctx.root)) why = `no hub runs the engine: ${ctx.m} hub`;
-  else if (holds(b).some((h) => h.stops)) why = holds(b).find((h) => h.stops).line(clock);
-  else if (x) why = `the daily budget of ${x} is used`;
-  else if (live.length) why = `${plural(live.length, 'agent')} at work`;
-  else if (plan.some((p) => !p.waits)) why = 'starting work';
-  const idle = on && !live.length && !plan.some((p) => !p.waits);
-  const held = heldByOwner(ctx);
-  if (idle && !why && held.total) why = `waits on the owner: ${held.text}`;
-  if (idle && !why) {
-    const waiting = ownerItems(ctx).length + ownTasks(b).length;
-    const settle = leadMatters(ctx).length;
-    why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : settle ? `nothing to start: ${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : 'nothing to start';
-  }
-  return { on, idle: idle && !stop, why, waitsOnOwner: held.total, ...(stop ? { stop: stop.state } : {}) };
 }
 
 export const STANDS = ['credit', 'owner', 'gates', 'outside', 'away'];
@@ -205,7 +160,7 @@ export function standsOn(ctx) {
   const remotes = holds(b).filter((h) => h.kind === 'remote');
   const counts = {
     credit: credit || budget ? 1 : 0,
-    owner: ownerItems(ctx).length + ownTasks(b).length,
+    owner: ownerItems(ctx).length,
     gates: b.openBatches().filter((x) => prText(b, x)).length,
     outside: outsideItems(ctx).length,
     away: away.length + remotes.length,
@@ -257,167 +212,10 @@ export function standsOn(ctx) {
       ? { label: `B${x.no}`, text: `B${x.no} is stale, and ${workGoneText(x)}: no worker can take it over`, move: workGoneMove(ctx, x) }
       : { label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
     ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => {
-      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt';
+      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt';
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: `${m} ${again}` };
     }),
   ];
   return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale, waiting, engineTags: b.engineTags() ?? [] };
 }
 
-function outcome(b, a) {
-  const after = (n) => n != null && n > a.n;
-  if (a.role === 'worker') {
-    const x = b.batches.get(a.ref);
-    if ([...b.leads.values()].some((l) => l.ref === a.ref && l.situation === 'escalated' && l.n > a.n)) return 'escalated';
-    if (x?.landed && after(x.landed.n)) return 'landed';
-    if (x?.lastBack && after(x.lastBack.n)) return 'came back';
-    if (x?.reports.some((r) => r.n > a.n)) return 'reported';
-  } else if (a.role === 'reviewer') {
-    const r = b.reviews.get(a.ref);
-    if (r?.verdict && after(r.verdict.n)) return r.verdict.verdict;
-  } else if (a.role === 'lead') {
-    const l = b.leads.get(a.ref);
-    if (l?.state === 'closed') return 'decided';
-  }
-  return a.state === 'done' ? 'ended' : a.state;
-}
-
-function batchOutcome(x) {
-  if (x.landed && x.state === 'landed') return 'landed';
-  if (x.state === 'back') return 'came back';
-  return x.state;
-}
-
-function byHandFinished(b) {
-  const out = [];
-  const entry = (label, role, ref, model, from, at, outcome, session) => out.push({
-    label, role, on: label, cards: cardNos(b, ref), model, secs: Math.max(0, Math.round((Date.parse(at) - Date.parse(from)) / 1000)), tokens: null, outcome, at, by: 'session', session,
-  });
-  for (const x of b.batches.values()) {
-    if (x.state === 'open' || !byHand(b, x)) continue;
-    const end = x.cancelled?.at ?? x.reports[x.reports.length - 1]?.at;
-    if (end) entry(`B${x.no}`, 'worker', x.id, x.model ?? null, x.at, end, batchOutcome(x), sessionName(x.by, x.via));
-  }
-  for (const r of b.reviews.values()) {
-    if (!r.verdict || r.opener === 'engine' || [...b.agents.values()].some((a) => a.ref === r.id && a.by === 'engine')) continue;
-    entry(`V${r.no}`, 'reviewer', r.id, r.model ?? null, r.at, r.verdict.at, r.verdict.verdict, sessionName(r.opener, r.via));
-  }
-  return out;
-}
-
-function finished(b) {
-  const day = clockNow().toDateString();
-  const today = (at) => new Date(at).toDateString() === day;
-  const out = [...b.agents.values()].filter((a) => a.state !== 'running' && a.endAt && today(a.endAt)).reverse().map((a) => ({
-    label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs, tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null,
-    outcome: outcome(b, a), at: a.endAt, by: a.by === 'engine' ? 'engine' : 'session',
-  }));
-  for (const x of byHandFinished(b).filter((h) => today(h.at))) {
-    const i = out.findIndex((o) => o.at <= x.at);
-    out.splice(i < 0 ? out.length : i, 0, x);
-  }
-  return out.slice(0, 20);
-}
-
-function startedBy(b, batchId) {
-  const x = b.batches.get(batchId);
-  return x && byHand(b, x) ? 'session' : 'engine';
-}
-
-function landings(b) {
-  const out = [];
-  for (let i = b.events.length - 1; i >= 0 && out.length < 10; i--) {
-    const e = b.events[i];
-    if (e.do === 'batch.land') {
-      const r = e.run ? b.runs.get(e.run) : null;
-      out.push({ batch: b.label(e.batch), by: startedBy(b, e.batch), cards: cardNos(b, e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
-    } else if (e.do === 'batch.fail' && RED_LANDINGS.includes(e.kind)) {
-      const r = e.run ? b.runs.get(e.run) : null;
-      if (e.kind === 'probe' && r?.where !== 'target' && r?.where !== 'landing') continue;
-      out.push({ batch: b.label(e.batch), by: startedBy(b, e.batch), cards: cardNos(b, e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
-    }
-  }
-  return out;
-}
-
-function rules(b, view = null) {
-  const batches = b.openBatches();
-  const reviews = [...b.reviews.values()].filter((r) => !r.verdict);
-  return b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => {
-    const inBatches = batches.filter((x) => b.reaches(d, 'worker', b.cardsOf(x.active))).length;
-    const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', b.reviewCards(r))).length;
-    return {
-      label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
-      boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,
-      answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) }, holds: b.heldIfEnded(d.id).length,
-      ...(view?.live.get(d.id) ?? {}),
-    };
-  });
-}
-
-function recordedOnce(b) {
-  return b.decisionsInForce().filter((d) => b.decisionReach(d).once).map((d) => {
-    const subject = d.about ?? d.answers;
-    return {
-      label: `D${d.no}`, text: d.text, scope: d.scope, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at,
-      about: subject ? (b.cards.has(subject) ? `card ${b.cards.get(subject).no}` : b.label(subject)) : null,
-      reach: reachText(b, d), holds: b.heldIfEnded(d.id).length,
-    };
-  });
-}
-
-function isFail(b, e) {
-  if (e.do !== 'batch.fail' || !RED_LANDINGS.includes(e.kind)) return false;
-  if (e.kind !== 'probe') return true;
-  return b.runs.get(e.run)?.where === 'target';
-}
-
-function sinceSeen(b) {
-  const from = b.since.n;
-  const landedCards = new Set();
-  const batches = new Set();
-  const red = new Set();
-  let reverts = 0;
-  for (const e of b.events) {
-    if (e.n <= from) continue;
-    if (e.do === 'batch.land') {
-      const x = b.batches.get(e.batch);
-      batches.add(e.batch);
-      for (const id of x?.active ?? []) landedCards.add(id);
-    } else if (isFail(b, e)) red.add(e.batch);
-    else if (e.do === 'batch.revert') reverts++;
-  }
-  const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
-  return { at: b.since.at, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerActsSince(from).length };
-}
-
-function today(b) {
-  const day = clockNow().toDateString();
-  const isToday = (at) => at && new Date(at).toDateString() === day;
-  let landed = 0;
-  let red = 0;
-  const cards = new Set();
-  for (const e of b.events) {
-    if (!isToday(e.at)) continue;
-    if (e.do === 'batch.land') {
-      landed++;
-      for (const id of b.batches.get(e.batch)?.active ?? []) cards.add(id);
-    } else if (e.do === 'card.done') for (const id of e.cards ?? []) cards.add(id);
-    else if (isFail(b, e)) red++;
-  }
-  return { landed, cards: [...cards].filter((id) => { const c = b.cards.get(id); return c && b.column(c) === 'done'; }).length, red };
-}
-
-export function liveState(ctx) {
-  const b = ctx.board();
-  const view = rulesView(b);
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b, view), rulesEnded: view.ended, since: sinceSeen(b), recordedOnce: recordedOnce(b), today: today(b) };
-}
-
-export { budgetUse };
-
-export function proofOf(b, card) {
-  const st = b.cardStatus(card);
-  const r = st.items.map((x) => x.detail?.run).find(Boolean);
-  return r ? { run: `R${r.no}`, text: runLine(b, r) } : null;
-}

@@ -11,7 +11,7 @@ import { writeJson, randomBase36, plural, secs } from './util.mjs';
 // share a host hand the line to one keeper, as they do with a named resource.
 
 // what a check's command inherits: the runs a suite starts itself (a test board's checks) are part of it and never wait for it
-export const IN_SUITE = 'MINIONS_SUITE';
+const IN_SUITE = 'MINIONS_SUITE';
 
 // what the command of a full run inherits: it is a suite, and it holds the suites beside what the run itself was started under
 export const suiteEnv = (env) => ({ [IN_SUITE]: '1', [IN_USE]: holding(env, SUITES) });
@@ -36,7 +36,7 @@ export function holderText(h, { machines = false } = {}) {
   return `${what}${h.board ? ` on ${h.board}` : ''}${where}`;
 }
 
-export function waitText(w) {
+function waitText(w) {
   const now = w.running.length ? `; running now: ${w.running.map((h) => holderText(h)).join(', ')}` : '';
   const ahead = w.ahead ? `; ${plural(w.ahead, 'other run waits', 'other runs wait')} ahead of it` : '';
   const at = w.keeper ? `kept by ${w.keeper}` : `of this machine (${w.cap} at once)`;

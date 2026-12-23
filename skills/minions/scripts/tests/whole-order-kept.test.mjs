@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv } from './helpers.mjs';
 
 const PLAIN = 'The owner would lose time.';
-const order = (e) => e.json(['board']).order;
+const order = (e) => e.state().order;
 
 // 1 and 2 ready, 3 and 4 ideas, 5 requirement agreed, 6 the owner's own, 7 put away, 8 idea
 function mixed(e) {

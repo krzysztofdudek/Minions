@@ -3,14 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, remadeCopy, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
 import { leftovers } from './leftovers.mjs';
-import { gatesAfter } from './gates.mjs';
-import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
+import { openReview, openFindingReview, openDebtReview, verdict, checkCode, reviewCode, findingArg, endFindingEvents } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
-import { driftEntries } from './drift.mjs';
+import { notAgreed } from './bring.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
 import { entryLabel } from './flags.mjs';
@@ -18,14 +17,14 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
-import { twoCarriers, twoCarriersText } from './state.mjs';
+import { twoCarriers, twoCarriersText, agreedRequirement } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
@@ -133,7 +132,8 @@ export function cmdTidy(ctx) {
 
 // The checkouts a board works in: each repository it names (repo add), and its record's folder when it names none, or when an open card names no repository and so is worked in that folder
 function boardCheckouts(ctx, b) {
-  const named = Object.values(readJson(ctx.local('repos.json'), {}));
+  const product = b.product ? ctx.repoDir(b.product, { quiet: true }) : null;
+  const named = [...new Set([...Object.values(readJson(ctx.local('repos.json'), {})), ...(product ? [product] : [])])];
   const record = ctx.repoDir(null, { quiet: true });
   const worked = [...b.cards.values()].some((c) => !c.repo && c.kind !== 'idea' && c.kind !== 'requirement' && c.mark !== 'dropped' && !c.landed && !c.done);
   return [...named, ...(record && (!named.length || worked) ? [record] : [])];
@@ -172,6 +172,7 @@ export function cmdRun(ctx) {
     return { run: `R${run.no}`, state: 'running' };
   }
   ctx.out(runLine(nb, run));
+  if (chk && w.where === 'other') ctx.out(`R${run.no} proves nothing: ${cwd} is no batch's checkout, no review's and not the checkout of the target${ctx.targetCheckoutIfAny(null) ? ` (${ctx.targetCheckoutIfAny(null)})` : `, which cannot be told here: no checkout of ${nb.branchOf(null)} of ${nb.product ?? 'the repository of this record'} is known`}`);
   if (run.asked) ctx.out(`asked for: ${run.asked.join('; ')}`);
   if (run.tests || chk?.outcomes) testLines(run).forEach((l) => ctx.out(l));
   const told = w.batch ? nb.batches.get(w.batch) : null;
@@ -275,7 +276,6 @@ export function cmdLand(ctx) {
   const batch = batchArg(ctx);
   const r = land(ctx, batch, { auto: false, named: a.get('commit') ?? null });
   r.lines.forEach((l) => ctx.out(l));
-  if (r.landed) gatesAfter(ctx, batch.repo ?? null).forEach((l) => ctx.out(l));
   if (r.busy) ctx.exitCode = 1;
 }
 
@@ -341,7 +341,8 @@ export function cmdRevert(ctx) {
 export function cmdReview(ctx) {
   const a = ctx.args;
   let lines;
-  if (a.bool('debt')) lines = openDebtReview(ctx, { area: a.get('area'), repo: a.get('repo'), reviewer: a.get('reviewer'), model: a.get('model') });
+  if (a.bool('debt')) lines = openDebtReview(ctx, { area: a.get('area'), repo: a.get('repo') ?? ctx.board().product, reviewer: a.get('reviewer'), model: a.get('model') });
+  else if (a.has('finding')) lines = openFindingReview(ctx, batchArg(ctx), a.get('finding'), { why: a.get('why'), reviewer: a.get('reviewer'), model: a.get('model') });
   else lines = openReview(ctx, batchArg(ctx), { reviewer: a.get('reviewer'), model: a.get('model') });
   lines.forEach((l) => ctx.out(l));
 }
@@ -361,7 +362,7 @@ export function cmdVerdict(ctx) {
 // a drift entry or a doubt of a review's verdict, settled by the session that leads the board: no agent is raised for one
 function entryArg(ctx, kind) {
   const [rawReview, rawEntry] = ctx.args.pos;
-  const usage = kind === 'drift' ? 'drift V<n> <entry> --left|--card <n>|--asked <Q> --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n> --note "<why, one line>"';
+  const usage = kind === 'drift' ? 'drift V<n> <entry> --criterion <requirement>.<n>|--card <n>|--asked <Q>|--words "<his exact words>" --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n> --note "<why, one line>"';
   if (!rawReview || !rawEntry) throw new UsageError(`${kind} needs the review and the number of its ${kind === 'drift' ? 'drift entry' : 'doubt'}`, ctx.cmd(usage));
   const review = ctx.resolve(rawReview, ['review']);
   const b = ctx.board();
@@ -379,12 +380,28 @@ function askedArg(ctx) {
   return q;
 }
 
+// the agreed criterion that asks for work a reviewer took for more than was ordered
+function criterionArg(ctx) {
+  const raw = String(ctx.args.get('criterion') ?? '').trim();
+  const m = /^(\d+)\.(\d+)$/.exec(raw);
+  const fix = () => ctx.retry('--criterion <requirement>.<n>', { drop: ['criterion'] });
+  if (!m) throw new UsageError('--criterion names the agreed criterion that asks for the work: <requirement>.<n>, such as 12.3', fix());
+  const b = ctx.board();
+  const req = b.find('card', Number(m[1]));
+  const n = Number(m[2]);
+  if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}; nothing is recorded`, ctx.cmd('requirements'));
+  const why = notAgreed(b, req) ?? (req.mark ? `is ${req.mark}` : agreedRequirement(req) ? null : 'is not agreed');
+  if (why) throw new Refusal(`requirement ${req.no} ${why}: only an agreed criterion asks for work; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  if (!req.criteria[n - 1]) throw new Refusal(`requirement ${req.no} has criteria 1 to ${req.criteria.length}, got ${n}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  return { req, n };
+}
+
 function settleEntry(ctx, kind) {
   ctx.requireConsole(`settling a ${kind === 'drift' ? 'drift entry' : 'doubt'} of a review`);
   const { review, x, usage } = entryArg(ctx, kind);
   const b = ctx.board();
-  const ways = kind === 'drift' ? ['left', 'card', 'asked'] : ['keep', 'card'];
-  const given = ['left', 'keep', 'card', 'asked'].filter((k) => ctx.args.has(k));
+  const ways = kind === 'drift' ? ['criterion', 'card', 'asked', 'words'] : ['keep', 'card'];
+  const given = ['criterion', 'keep', 'card', 'asked', ...(kind === 'drift' ? ['words'] : [])].filter((k) => ctx.args.has(k));
   if (kind === 'doubt' && given.includes('asked')) throw new Refusal(`a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle ${entryLabel(b, x)} with --keep, which keeps the change, or --card <n>, the card you filed that restores what it removed; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
   if (given.length !== 1 || !ways.includes(given[0])) throw new Refusal(`a ${kind === 'drift' ? 'drift entry' : 'doubt'} is settled with one of ${ways.map((w) => `--${w}`).join(', ')}; nothing is recorded`, ctx.cmd(usage));
   const note = ctx.args.get('note')?.trim();
@@ -394,14 +411,14 @@ function settleEntry(ctx, kind) {
   // an older record's call on it closes with it, so the record tells one story
   const call = x.call && b.leads.get(x.call)?.state === 'open' ? [{ do: 'lead.close', lead: x.call, note, outcome: null }] : [];
   let became;
-  if (given[0] === 'left') {
-    const entry = driftEntries(review)[x.entry - 1];
-    const [d] = ctx.append([
-      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry?.question ?? ''} Why: ${note}`, scope: ['once'], about: review.id },
-      (written) => settle({ left: written[0].id }),
-      ...call,
-    ]);
-    became = `left as it is, recorded as D${d.no}`;
+  if (given[0] === 'criterion') {
+    const { req, n } = criterionArg(ctx);
+    ctx.append([settle({ criterion: { ref: req.id, n } }), ...call]);
+    became = `asked for by ${req.no}.${n}`;
+  } else if (given[0] === 'words') {
+    const words = ctx.args.get('words');
+    ctx.append([settle({ words }), ...call]);
+    became = `kept by his words: "${cut(words, 80)}"`;
   } else if (given[0] === 'keep') {
     ctx.append([settle({ kept: true }), ...call]);
     const flagged = review.verdict?.flags?.[x.entry - 1]?.ref;
@@ -418,6 +435,30 @@ function settleEntry(ctx, kind) {
   }
   if (ctx.json) return { entry: name, became, note };
   ctx.out(`${name} settled: ${became} · ${cut(note, 120)}`);
+}
+
+// a confirmed finding that is itself wrong, or wanted no more, ended by whoever leads the board
+export function cmdFinding(ctx) {
+  ctx.requireConsole('ending a finding of a review');
+  const usage = 'finding V<n>.<n> --end --note "<why, one line>" [--words "<his exact words>"]';
+  const label = ctx.args.pos[0];
+  if (!label || !ctx.args.bool('end')) throw new UsageError(label ? 'finding takes --end, which ends it' : 'which finding?', ctx.cmd(usage));
+  const { key } = findingArg(ctx, label);
+  const note = ctx.args.get('note')?.trim();
+  if (!note || !hasWords(note)) throw new UsageError('finding --end needs --note: why it holds the work no more, in one line', ctx.retry('--note "<why, one line>"', { drop: ['note'] }));
+  const b = ctx.board();
+  const f = b.reviews.get(key.slice(0, key.lastIndexOf(':'))).verdict.findings[Number(key.slice(key.lastIndexOf(':') + 1))];
+  const his = b.ownersWords(f);
+  const words = ctx.args.get('words')?.trim() || null;
+  if (his && !words) {
+    const what = his.decision ? `the owner's words in ${b.label(his.decision)}` : `${his.criterion ? `criterion ${his.criterion} of ` : ''}${his.card.kind === 'requirement' ? 'requirement' : 'card'} ${his.card.no}, which the owner agreed`;
+    throw new Refusal(`${b.findingLabel(key)} says the work breaks ${what}: it ends only with his words, or by a review of the finding; nothing is recorded`, `do: ask him, then ${ctx.retry('--words "<his exact words>"', { drop: ['words'] })}, or open a review of it: ${ctx.cmd(`review <B> --finding ${b.findingLabel(key)} --why "…"`)}`);
+  }
+  const on = b.openBatches().filter((x) => b.standingFindings(x).some((y) => y.key === key));
+  ctx.append(endFindingEvents(ctx, key, { how: 'lead', why: note, words: words ?? undefined }));
+  const name = b.findingLabel(key);
+  if (ctx.json) return { finding: name, ended: true, note, batches: on.map((x) => `B${x.no}`) };
+  ctx.out(`${name} ended: ${cut(note, 120)}${on.length ? ` · it holds ${on.map((x) => `B${x.no}`).join(' ')} no more${on.some((x) => x.state === 'back') ? ', whose worker reports again' : ''}` : ''}`);
 }
 
 export function cmdDrift(ctx) {
@@ -448,10 +489,10 @@ export function cmdDoctor(ctx) {
   const lines = [];
   lines.push(`node ${process.versions.node}${Number(process.versions.node.split('.')[0]) < 20 ? ' (too old: 20 or newer)' : ''} · git ${gitVersion() ?? 'missing'}`);
   lines.push(`record ${ctx.rec} · ${b.mode} · writer ${writerId(ctx.root)} · loop ${b.loop}`);
-  const repoDir = ctx.repoDir(null, { quiet: true });
+  const repoDir = ctx.repoDir(b.product, { quiet: true });
   if (repoDir) {
     let tc = null;
-    try { tc = ctx.targetCheckout(null); } catch {}
+    try { tc = ctx.targetCheckout(b.product); } catch {}
     lines.push(`target ${b.target} checked out at ${tc ?? 'nowhere'}`);
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
@@ -462,7 +503,7 @@ export function cmdDoctor(ctx) {
     for (const w of worktreeList(repoDir)) {
       const live = [...b.batches.values()].some((x) => b.isOpenBatch(x) && x.worktree && samePath(x.worktree, w.path))
         || [...b.reviews.values()].some((r) => !r.verdict && r.worktree && samePath(r.worktree, w.path));
-      const ours = (w.branch && branches.has(w.branch) && w.branch !== b.branchOf(null)) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
+      const ours = (w.branch && branches.has(w.branch) && w.branch !== b.branchOf(b.product)) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
       if (ours && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
     }
   }
@@ -474,7 +515,7 @@ export function cmdDoctor(ctx) {
 }
 
 export function cmdStop(ctx) {
-  if (!ctx.args.pos.length) return ctx.args.bool('hard') ? hardStop(ctx) : softStop(ctx);
+  if (!ctx.args.pos.length) return ctx.args.bool('hard') && !ctx.args.bool('soft') ? hardStop(ctx) : softStop(ctx);
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireConsole(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));

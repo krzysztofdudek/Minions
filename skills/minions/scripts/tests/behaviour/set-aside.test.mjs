@@ -40,7 +40,7 @@ test('a lead that answers a second stop on the same card frees it as it freed th
 
   const refused = e.run(['defer', one, '--why', 'set aside by an agent', '--by', 'agentA']);
   assert.equal(refused.code, 1, refused.all);
-  assert.match(refused.all, new RegExp(`putting away the accepted card ${one} is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded`));
+  assert.match(refused.all, new RegExp(`putting away card ${one} is the owner's: it is an accepted card, so it needs his exact words; nothing is recorded`));
 
   e.ok(['ask', 'work the rules change now or leave it out?', ...parts({ blocks: one })]);
   assert.equal(e.json(['show', one]).blocked, true);

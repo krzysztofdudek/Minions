@@ -22,8 +22,7 @@ test('the board state asks git about each quiet checkout once, however many view
   for (const no of cards) e.ok(['dispatch', String(no)]);
   e.ok(['set', 'stale', '0']);
   const trace = path.join(e.base, 'git-trace');
-  const st = e.json(['board'], { env: { GIT_TRACE: trace } });
-  assert.deepEqual(st.health.stalled.value, 3);
+  assert.equal(e.json(['health'], { env: { GIT_TRACE: trace } }).stalled.value, 3);
   const statuses = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => /trace: built-in: git .*\bstatus\b.*--untracked-files=all/.test(l));
   assert.equal(statuses.length, 3);
 }));

@@ -121,7 +121,7 @@ export const budgetOfOne = (e) => {
   e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
 };
 export const openQuestions = (e) => e.json(['list', 'questions']).questions.filter((q) => !q.answered).map((q) => q.label);
-export const coming = (e) => e.json(['board']).next.map((x) => [x.kind, x.label, x.waits]);
+export const coming = (e) => e.state().next.map((x) => [x.kind, x.label, x.waits]);
 export const started = (e) => of(e, 'agent.start').map((a) => a.role);
 // the hub of this test's machine, with this board under its patterns, once it says its address
 export function hubUntilUrl(e) {
