@@ -942,7 +942,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, run: attach.run.id, filed: true }));
     if (deferred || waiting) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, filed: true }));
-    if (inp.namedTest && ev.criteria?.[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
     const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
     const added = ctx.append(items);
     const told = reading ? tellReadAgain(ctx, reading) : [];

@@ -62,7 +62,7 @@ test('a whole run settles a criterion that names tests and starts nothing more: 
   assert.equal(testRuns(e).length, before + 1, 'the whole run is the only run: nothing more starts for the named tests');
   const no = testRuns(e).at(-1).no;
   let show = e.ok(['show', String(req)]);
-  assert.match(show, new RegExp(`^ {2}1\\. failed: \\[run\\] the tax tests pass: its tests "tax", "wide", "gone" of fast: "tax" failed, "gone" not listed, "wide" skipped in R${no} on the target at [0-9a-f]{7}$`, 'm'));
+  assert.match(show, new RegExp(`^ {2}1\\. failed: \\[run\\] the tax tests pass: its tests "tax", "wide", "gone" of fast: "tax" failed, "gone" not listed, "wide" skipped in R${no} on the target at [0-9a-f]{7} · not met while defect \\d+ is open on it$`, 'm'));
   assert.equal(e.json(['show', String(req)]).column, 'agreed');
   assert.equal(e.json(['show', String(req)]).delivery.tests[0].named.verdict, 'red');
 
@@ -198,7 +198,7 @@ test('a landing leaves a delivered requirement whose criterion names tests deliv
   results(e, ['tax failed']);
   const gate = e.run(['gate']);
   assert.match(gate.out, new RegExp(`^no longer proven at [0-9a-f]{7}: 1, a test or check of their own red there$`, 'm'));
-  assert.match(gate.out, /^ {4}criterion 1 "the tax test passes" · lacks the proof: its result fails on the target$/m);
+  assert.match(gate.out, /^ {4}criterion 1 "the tax test passes" · lacks the proof: defect \d+ is open on it, and its result fails on the target$/m);
   assert.match(gate.out, /^not ready: .*1 requirement built and not proven/m);
   assert.match(gate.out, new RegExp(`^ {2}${req} · invoices show the tax · \\[run\\] 1: "tax" failed \\(R\\d+\\)$`, 'm'), 'the release gate settles it from its own run of the check');
 }));

@@ -131,7 +131,9 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   const flaky = script(e, 'flaky.mjs', `import fs from 'node:fs';\nconst f = ${JSON.stringify(counter)};\nconst n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;\nfs.writeFileSync(f, String(n + 1));\nprocess.exit(n % 2 === 0 ? 1 : 0);\n`);
   e.ok(['set', 'checks.wobbly.cmd', flaky, '--words', 'w']);
   e.ok(['set', 'checks.wobbly.retries', '1', '--words', 'w']);
-  assert.match(e.ok(['run', 'wobbly']), /green .* · flaky\nfiled card 1: check wobbly is flaky/);
+  e.ok(['add', 'the till never wobbles', '--kind', 'requirement', '--c', '[run] steady', '--words', 'agreed']);
+  e.ok(['probe', '1', '--test', 'wobbly', '--check', 'wobbly']);
+  assert.match(e.ok(['run', 'wobbly']), /green .* · flaky\nfiled card 2, marked flaky, for the result of check wobbly itself/);
   e.ok(['run', 'wobbly']);
   fs.rmSync(counter);
   e.ok(['run', 'wobbly']);

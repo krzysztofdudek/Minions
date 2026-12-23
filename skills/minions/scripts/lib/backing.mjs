@@ -1,6 +1,9 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
+import { namesRequirements } from './door.mjs';
+import { FIX_PRIORITY } from './state.mjs';
+import { delivery, resultKey } from './lasts.mjs';
 
 // A card the tool files stands under what the record already says it is about, with no person: the requirements and cards whose criteria name its failed tests,
 // or the criterion a finding names.
@@ -32,11 +35,11 @@ export const backingCards = (backers) => [...new Map(backers.map((x) => [x.card.
 
 // The tests a red run fails, and the named tests a whole run of the check no longer lists. A test counts as gone only when the target's last whole run of the check listed it
 // and this run lists no fewer tests than that one did: a run cut short says nothing of the tests it never reached.
-export function redTests(b, run, { repo = null } = {}) {
+function redTests(b, run, { repo = null } = {}) {
   if (!run?.tests?.length) return [];
   const out = [...new Set(run.tests.filter((t) => t.outcome === 'failed').map((t) => t.name))].map((name) => ({ name, outcome: 'failed' }));
   if (run.asked || !run.check) return out;
-  const before = lastWholeRun(b, run, repo);
+  const before = b.verdictsOf(run.check, repo).find((r) => r.n < run.n && r.tests?.length);
   if (!before || run.tests.length < before.tests.length) return out;
   const listed = (r, name) => r.tests.some((t) => meets(t.name, name));
   const gone = new Set();
@@ -48,15 +51,6 @@ export function redTests(b, run, { repo = null } = {}) {
     }
   }
   return [...out, ...[...gone].map((name) => ({ name, outcome: 'missing' }))];
-}
-
-function lastWholeRun(b, run, repo) {
-  let last = null;
-  for (const r of b.runsOfCheck(run.check)) {
-    if (r.n >= run.n || r.asked || !r.tests?.length || !b.outcomeRun(r, run.check) || !b.sameRepo(r.repo, repo) || !b.onTarget(r)) continue;
-    if (!last || r.n > last.n) last = r;
-  }
-  return last;
 }
 
 // the open card filed for a red or gone test: one per test while it is open, as a check red on the target keeps one defect. A card in Checking
@@ -90,9 +84,8 @@ function backersText(backers) {
   return backers.map((x) => `[run] ${x.index + 1} of ${x.card.kind === 'requirement' ? 'requirement' : 'card'} ${x.card.no} (${cut(x.card.title, 60)})`).join(', ');
 }
 
-// the line a check's card carries for the failed tests no requirement names
-export function unnamedLine(names, measured = []) {
-  if (measured.length) return `${plural(names.length, 'item')} of the scope of ${backersText(measured)} not met: ${cut(names.join('; '), 600)}`;
+// the line a CI defect carries for the failed tests no requirement names
+export function unnamedLine(names) {
   return `${plural(names.length, 'failing test')} no requirement names: ${cut(names.join('; '), 600)}`;
 }
 
@@ -104,52 +97,46 @@ function namingSpec(b, backers, redTest, common) {
   return { ...common, fallback: false, brings, redTest, breaks: brokenAt(b, brings), under: { agreed: true }, criteria: [], probe: null };
 }
 
-// what to file for each red or gone test that a criterion names: one card per test, standing under every criterion that names it, unless an open card holds it already
-export function testCardSpecs(b, tests, { repo = null, check = null, target, source, from, common }) {
+// what to file for each test a red CI names and a criterion names: one card per test, standing under every criterion that names it, unless an open card holds it already
+function testCardSpecs(b, tests, { repo = null, target, source, common }) {
   return tests.map((t) => {
     const held = openTestCard(b, t.name, repo);
     if (held) return { test: t, card: held };
-    const gone = t.outcome === 'missing';
-    const shown = cut(t.name, 100);
-    const where = check ? `${check} on ${target}` : `the CI of ${target}`;
-    const links = [from].flat().filter(Boolean);
     const agreed = t.backers.filter((x) => x.card.kind === 'requirement');
-    if (agreed.length) return { test: t, spec: { ...namingSpec(b, agreed, { test: t.name, check: check ?? agreed[0].card.named[agreed[0].index].check, ...(gone ? { gone } : {}) }, common), from: links } };
+    if (agreed.length) return { test: t, spec: namingSpec(b, agreed, { test: t.name, check: agreed[0].card.named[agreed[0].index].check }, common) };
     return {
       test: t,
       spec: {
         ...common,
-        title: gone ? `Test "${shown}" is gone from ${where}` : `Test "${shown}" fails in ${where}`,
-        why: [`${source}: the test "${t.name}" ${gone ? `is no longer listed, though the last whole run of ${check} on ${target} listed it and this one lists no fewer tests` : 'failed'}`,
+        title: `Test "${cut(t.name, 100)}" fails in the CI of ${target}`,
+        why: [`${source}: the test "${t.name}" failed`,
           `it is named on ${backersText(t.backers)}, so this card stands under ${t.backers.length > 1 ? 'them' : 'it'}`,
-          'one card is filed for each red or gone test, and it is filed again only once this one is closed'].join('; '),
-        criteria: check && !gone ? [`[run:${check}] the test "${t.name}" passes in ${check} on ${target}`] : [],
-        probe: null, from: [...links, ...backingCards(t.backers).map((c) => String(c.no))], redTest: { test: t.name, check: check ?? null },
-        namedTest: check && !gone ? { check, test: t.name } : null,
+          'one card is filed for each red test, and it is filed again only once this one is closed'].join('; '),
+        criteria: [], probe: null, from: backingCards(t.backers).map((c) => String(c.no)), redTest: { test: t.name, check: null },
       },
     };
   });
 }
 
-// the criteria one check measures over every item of a scope: a red item of it is work they already ask for, so the check's one card stands under them
+// the criteria one check measures over every item of a scope: a red item of it is work they already ask for
 export function measuredBy(b, check, repo = null) {
   return [...b.cards.values()].filter((c) => c.kind === 'requirement' && c.named && b.sameRepo(c.repo, repo) && canBack(b, c))
     .flatMap((c) => Object.entries(c.named).filter(([, n]) => n.every && n.check === check).map(([k]) => ({ card: c, index: Number(k) })));
 }
 
-// split a red run's tests into those a criterion names, each with what names it, and those nobody names
-export function sortRedTests(b, tests, { repo = null, check = null } = {}) {
+// split a red CI's tests into those a criterion names, each with what names it, and those nobody names
+export function sortRedTests(b, tests, { repo = null } = {}) {
   const named = [];
   const unnamed = [];
   for (const t of tests) {
-    const backers = testBackers(b, t.name, { repo, check });
+    const backers = testBackers(b, t.name, { repo });
     if (backers.length) named.push({ ...t, backers });
     else if (t.outcome === 'failed') unnamed.push(t.name);
   }
-  return { named, unnamed, measured: check && unnamed.length ? measuredBy(b, check, repo) : [] };
+  return { named, unnamed };
 }
 
-// files the card of each red or gone test a criterion names, or finds the open one that holds it
+// files the card of each red test a criterion names, or finds the open one that holds it
 export function fileTestCards(ctx, tests, opts) {
   return testCardSpecs(ctx.board(), tests, opts).map((x) => {
     if (x.card) {
@@ -161,5 +148,136 @@ export function fileTestCards(ctx, tests, opts) {
   });
 }
 
-// a check whose every failed test has a card of its own needs no card for itself; one with a test nobody names, or no failed test listed at all, keeps it
+// a CI run whose every failed test has a card of its own needs no card for itself
 export const checkCardNeeded = (sorted) => !!sorted.unnamed.length || !sorted.named.some((t) => t.outcome === 'failed');
+
+// the criteria of agreed requirements that name the result of a check itself; without a repository, of every one
+export function checkBackers(b, check, { repo } = {}) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    if (c.kind !== 'requirement' || !c.named || (repo !== undefined && !b.sameRepo(c.repo, repo)) || !canBack(b, c)) continue;
+    for (const [k, n] of Object.entries(c.named)) if (n.check === check && n.tests?.includes(check)) out.push({ card: c, index: Number(k) });
+  }
+  return out;
+}
+
+// the criteria a failed result of a check stands under: those that name it, else those that name the check itself
+export function resultBackers(b, name, { repo = null, check }) {
+  const named = name === check ? [] : [...testBackers(b, name, { repo, check }).filter((x) => x.card.kind === 'requirement'), ...measuredBy(b, check, repo)];
+  return named.length ? named : checkBackers(b, check, { repo });
+}
+
+// the open defect of a result; the result of a check itself is told apart from a test that ends in the same word
+export function openResultCard(b, name, check, repo) {
+  if (name !== check) return openTestCard(b, name, repo);
+  return [...b.cards.values()].find((c) => c.redTest?.test === check && c.redTest.check === check && b.sameRepo(c.repo, repo) && !['done', 'dropped'].includes(b.column(c))) ?? null;
+}
+
+// the results a red run of a check failed, or the check's own where it failed none; each with the criteria it stands under and the open defect that holds it
+function checkResults(b, run, { repo = null, check }) {
+  const listed = redTests(b, run, { repo });
+  const results = listed.some((t) => t.outcome === 'failed') ? listed : [{ name: check, outcome: 'failed' }, ...listed];
+  return results.map((t) => ({ ...t, backers: resultBackers(b, t.name, { repo, check }), held: openResultCard(b, t.name, check, repo) }));
+}
+
+const unfiled = (results) => results.filter((t) => !t.backers.length && !t.held).map((t) => t.name);
+
+// one open defect for each of these results that a criterion stands behind, with no words of its own; common: what each carries besides
+export function fileResults(ctx, results, { check, common }) {
+  const out = [];
+  for (const t of results) {
+    const c = common(t);
+    const held = openResultCard(ctx.board(), t.name, check, c.repo ?? null);
+    if (held) {
+      letHeldIn(ctx, { test: t, card: held }, c);
+      out.push({ test: t, card: held, filed: false });
+      continue;
+    }
+    if (!t.backers.length) continue;
+    const redTest = { test: t.name, check, ...(t.outcome === 'missing' ? { gone: true } : {}) };
+    const [res] = fileCards(ctx, [namingSpec(ctx.board(), t.backers, redTest, c)], { silent: true, titleLine: true });
+    out.push({ test: t, card: res.card, filed: true });
+  }
+  return out;
+}
+
+// what a defect filed for a red run of a check on the target carries, whoever ran it
+const redCommon = (b, t, run) => ({
+  fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(backingCards(t.backers)), after: [], caused_by: [], from: [`R${run.no}`],
+  repo: run.repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
+});
+
+// Every defect of a red check is filed here, where its run on the target is recorded: from the results that run failed and the open defects alone.
+// Null when the run is no red verdict on the target as it stands now.
+export function fileRed(ctx, id) {
+  const b = ctx.board();
+  const run = b.runs.get(id);
+  if (!run || run.exit === 0 || b.verdictOnTarget(run.check, run.repo ?? null)?.id !== run.id) return null;
+  const results = redResults(b, run);
+  return { results, done: fileResults(ctx, results, { check: run.check, common: (t) => redCommon(ctx.board(), t, run) }), none: unfiled(results) };
+}
+
+// what a command that ran a check says of the defects its red run filed
+export function filedLines(ctx, check, filing) {
+  if (!filing) return [];
+  const filed = filing.done.filter((x) => x.filed).map((x) => `filed card ${x.card.no} for ${resultText(x.test.name, check)}`);
+  return [...filed, ...(filing.none.length ? [`${unfiledText(filing.none, check)}: ${nameCheckCmd(ctx, check)}`] : [])];
+}
+
+export const resultText = (name, check) => (name === check ? `the result of check ${check} itself` : `"${cut(name, 80)}"`);
+
+// said where no criterion stands behind a failed result, so that nothing is filed for it
+export function unfiledText(names, check) {
+  return `no criterion of an agreed requirement names ${names.map((n) => resultText(n, check)).join(', ')}${names.includes(check) ? '' : ` or the result of check ${check} itself`}, so no defect is filed`;
+}
+
+export const nameCheckCmd = (ctx, check) => ctx.cmd(`probe <requirement> --test "${check}" --criterion <n>`);
+
+// the configured checks whose own result no criterion of an agreed requirement names, on a board whose work stands under requirements
+export function unnamedChecks(b) {
+  if (!namesRequirements(b)) return [];
+  return b.config.checks().map((c) => c.name).filter((name) => !checkBackers(b, name).length);
+}
+
+// whether a defect of the result was closed since the run began: a mend that landed is in the run's code or it is not, and any other end counts by its place in the record
+function closedSince(b, name, check, run) {
+  return [...b.cards.values()].some((c) => {
+    if (!c.redTest || !b.sameRepo(c.repo, run.repo ?? null) || !(name === check ? c.redTest.test === check && c.redTest.check === check : sameTest(c.redTest.test, name))) return false;
+    const mended = c.landed ? b.batches.get(c.landed.batch)?.landed?.depth ?? null : null;
+    if (mended != null && run.depth != null) return mended > run.depth;
+    return Math.max(c.landed?.n ?? 0, c.done?.n ?? 0, c.markN ?? 0) > run.began;
+  });
+}
+
+// whether the check's verdict on the target before this one failed the result too
+function failedBefore(b, name, check, run) {
+  const before = b.verdictsOf(check, run.repo ?? null).find((r) => r.n < run.n);
+  return !!before && before.exit !== 0 && checkResults(b, before, { repo: run.repo ?? null, check }).some((t) => t.outcome === 'failed' && t.name === name);
+}
+
+// The results a red verdict of a check says are broken now: those no mend closed since it began. A check that read a red CI says a result once two of its
+// verdicts in a row failed it, and its own result only when that CI named no failed test, as the reading of the CI files the ones it named.
+function redResults(b, run) {
+  const { check } = run;
+  const repo = run.repo ?? null;
+  const ci = run.ciBranch ? delivery(b, repo, run.ciBranch).commits.get(run.commit) : null;
+  return checkResults(b, run, { repo, check }).filter((t) => !closedSince(b, t.name, check, run)
+    && !(ci?.state === 'red' && ((ci.named && t.name === check) || !failedBefore(b, t.name, check, run))));
+}
+
+// The checks red on the target with a failed result that no open defect holds: `names` those no criterion stands behind, `owed` those a criterion was
+// named for after the run, which its next run files.
+export function unfiledReds(b) {
+  const out = [];
+  for (const { name: check } of b.config.checks()) {
+    for (const repo of new Set((b.lasts.results.get(resultKey(check)) ?? []).map((r) => r.repo ?? null))) {
+      const run = b.verdictOnTarget(check, repo);
+      if (!run || run.exit === 0 || out.some((x) => x.run.id === run.id)) continue;
+      const results = redResults(b, run);
+      const names = unfiled(results);
+      const owed = results.filter((t) => t.backers.length && !t.held).map((t) => t.name);
+      if (names.length || owed.length) out.push({ check, run, repo, names, owed });
+    }
+  }
+  return out;
+}

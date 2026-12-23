@@ -116,7 +116,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - `init`, bulk `add`, acceptance by each rule of 6.2 and under each intake; `add --done` files a register entry.
 - Owner-only changes are refused without `--words` and recorded with them.
 - `dispatch` creates the branch (with the loop id), the worktree and the root pointer; a call from the worktree finds the record with no `--root`; two records in one repository do not collide in branches, worktrees or the landing lock.
-- `run` records commit, exit, tail and log; a dirty tree is flagged; a detached run is finished by a later command; an exclusive check waits for the lock; red then green with `retries` is flaky and files one card.
+- `run` records commit, exit, tail and log; a dirty tree is flagged; a detached run is finished by a later command; an exclusive check waits for the lock; red then green with `retries` is flaky and files one defect for each result that changed.
 - `report` auto-lands: a merge commit with the worker's landing message, else git's own, and no trailer, label, loop or card number on the target, landing check recorded, worktree and branch gone, cards done.
 - After a batch lands into a test repository, no branch, tag or commit message a normal push sends names Minions, a board label, the loop or a card number; with `land.join` `squash` and `ff`, and with a `branches` pattern, the same; an interrupted landing is found from `batch.landing`.
 - A red landing check resets the target to `pre` and sends the batch back; a conflict aborts the merge and names the files; a half-made landing is finished or undone by the next command.

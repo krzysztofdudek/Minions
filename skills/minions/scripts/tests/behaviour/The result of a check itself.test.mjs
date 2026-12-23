@@ -57,7 +57,7 @@ test('a criterion that names the check itself is met by its own result alone, an
   assert.equal(column(e, other), 'agreed');
   commitFile(e.dir, 'broken.txt', 'x\n', 'break the law');
   e.run(['run', 'law']);
-  assert.match(e.ok(['show', String(lawful)]), /failed: \[run\] the law holds: the result of check law itself: failed in R2/);
+  assert.match(e.ok(['show', String(lawful)]), /^ {2}1\. failed: \[run\] the law holds: the result of check law itself: failed in R2 .* · not met while defect \d+ is open on it$/m);
   assert.match(e.ok(['show', String(lawful)]), /^met on the target: 0 of 1/m);
 }));
 
