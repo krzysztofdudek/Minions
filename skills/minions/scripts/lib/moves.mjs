@@ -165,12 +165,11 @@ export function isStale(b, x, nowMs = clockMs()) {
   return !(nowMs - seen.lastChange() < limit);
 }
 
-const seenOn = new WeakMap();
 
 // a board is folded for one command, one page state or one engine round, so what a checkout showed holds for all of its callers
 function checkoutSeen(b, dir) {
-  let all = seenOn.get(b);
-  if (!all) seenOn.set(b, (all = new Map()));
+  let all = b.memo.get('checkoutSeen');
+  if (!all) b.memo.set('checkoutSeen', (all = new Map()));
   let seen = all.get(dir);
   if (!seen) {
     let commit;

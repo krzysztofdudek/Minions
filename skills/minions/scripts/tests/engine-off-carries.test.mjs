@@ -57,6 +57,7 @@ function hubDriver(e, env) {
       driver.pass([e.dir]);
       return cond();
     }),
+    pause: () => driver.pause(),
     close: () => driver.close(),
   };
 }
@@ -138,6 +139,18 @@ test('engine off: an engine process of the board carries the push and the CI run
   ci.run(one, 11, 'success', [{ name: 'test', conclusion: 'success' }]);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${short(one)} on origin/next is green`));
 }));
+
+test('engine off: what lands is pushed also while the hub waits to start again on new code', withEnv({}, explainFailure(async (e) => {
+  const { ci, next } = board(e);
+  const hub = hubDriver(e, ci.env);
+  hub.pause();
+  try {
+    landByHand(e, 'make one');
+    await hub.until('the landing reaches next', () => next() === tip(e));
+  } finally {
+    await hub.close();
+  }
+})));
 
 test('engine off: a pass says by its exit whether a later one may find more to do, and a push that failed is tried again only after its pause', withEnv({}, async (e) => {
   const { ci, next } = board(e);
