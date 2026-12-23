@@ -137,9 +137,9 @@ test('a report on a paused board waits at its probe instead of sending the batch
   assert.equal(e.thing('B1').state, 'reported', 'the batch is not sent back');
   const titles = cards(e).map((c) => c.title);
   assert.ok(titles.includes('the menu breaks (criterion 1): the test "the menu opens" fails') && titles.includes('the footer is wrong (criterion 1): the test "the footer is current" fails'), titles.join(' | '));
-  const second = e.thing(added);
-  assert.equal(second.label, added);
-  assert.equal(second.run ?? null, null, 'the found card\'s probe has no run yet');
+  const second = e.state().record.find((x) => x.do === 'probe.add' && `P${x.no}` === added);
+  assert.ok(second, added);
+  assert.equal(second.run, undefined, 'the found card\'s probe has no run yet');
   assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered while the board was paused');
 }));
 
