@@ -2969,7 +2969,7 @@ function buildsUnder(b, batch, at, near = null) {
 // what a worker's turn starts from, which tells later whether a rule or an agreed text is new to its batch
 function metBy(b, batch, at) {
   const cards = b.cardsOf(batch.active);
-  return { rules: b.briefRules(cards, at), criteria: Object.fromEntries(cards.map((c) => [c.id, b.namedAgreed(c)])) };
+  return Object.fromEntries(cards.map((c) => [c.id, { rules: b.briefRules([c], at), criteria: b.namedAgreed(c) }]));
 }
 
 function workBuildsUnder(b, at) {

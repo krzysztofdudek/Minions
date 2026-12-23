@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv, script } from '../board.mjs';
-import { WORKER, runner, tick, settle, coming } from '../engine-kit.mjs';
+import { HEAD, WORKER, runner, tick, settle, coming } from '../engine-kit.mjs';
 import { NEWS_WAIT } from '../../lib/news.mjs';
 
 // What came, by whom, since the last agent of a returned batch started; whether it is something new:
@@ -18,6 +20,13 @@ import { NEWS_WAIT } from '../../lib/news.mjs';
 //   a rule that starts to reach it               owner             no                 yes                   no
 //   a rule that stops reaching it                owner             no                 yes                   no
 //   an edit by the engine, a sift or a run       the tool          no                 no                    no
+//
+// A batch is asked about the cards it holds now, so for texts and rules alike:
+//
+//   what came                                    a card held       a card that left    a card never held
+//   an agreed text it names changes              yes               no                  no
+//   a rule starts to reach it                    yes               no                  no
+//   a rule stops reaching it                     yes               no                  no
 // the round that starts an agent, its end, and the round that takes in what it left
 async function round(e) {
   const out = tick(e);
@@ -74,4 +83,56 @@ test('The engine starts no worker on a batch that came back or stopped, and open
   e.ok(['edit', String(leaf), '--replace-c', '[see] it loads fast', '--replace-c', '[see] it prints on two pages', '--words', 'it must be fast']);
   await startsAgain(e, 'a change of the agreed text of a criterion the card names');
   stays(e, 'the same text after the next start');
+}));
+
+// the first turn on B1 reports only the card named in the file: the other one leaves the batch
+const ONE_LEFT = `${HEAD}const root = process.env.MINIONS_ROOT;
+const once = path.join(root, '..', 'reported');
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync('work-B1.txt', 'x\\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'work');
+  const held = fs.readFileSync(path.join(root, '..', 'held'), 'utf8');
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { [held]: 'done' } }));
+  fs.writeFileSync(path.join(root, '..', 'said'), m('report', 'B1').stdout);
+} else {
+${WORKER.slice(HEAD.length)}}
+`;
+
+test('a returned batch is asked about the agreed texts and the rules of the cards it holds now: not of one that left it, nor of one it never held', withEnv({}, async (e) => {
+  e.board('the goal', ['--local', '--check', `fast=${script(e, 'red.mjs', RED)}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', ONE_LEFT), '--words', 'use the script']);
+  e.ok(['set', 'attempts', '20', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  for (const t of ['work', 'held', 'left', 'never']) e.ok(['tag', `feature:${t}`, '--title', t, '--words', `${t} it is`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  const cards = {};
+  for (const [name, tags] of [['held', ['feature:work']], ['left', ['feature:work']], ['never', []]]) {
+    const leaf = e.leaf(`${name} page`, '[see] it loads');
+    const out = e.ok(['add', '--under', `${leaf}.1`, ...[...tags, `feature:${name}`].flatMap((t) => ['--tag', t]), '--area', 'pages', '--words', 'do it']);
+    cards[name] = { leaf, no: out.match(/^(\d+) /m)[1] };
+  }
+  const decide = (text, name) => ruleNo(e.ok(['decide', text, '--scope', `tag:feature:${name}`, '--words', text]));
+  const stopping = Object.fromEntries(Object.keys(cards).map((name) => [name, decide(`Keep ${name} short.`, name)]));
+  fs.writeFileSync(path.join(e.base, 'held'), cards.held.no);
+  await comesBack(e);
+  assert.match(fs.readFileSync(path.join(e.base, 'said'), 'utf8'), new RegExp(`card ${cards.left.no} missing from the report: back in Ready`));
+  e.ok(['drop', cards.left.no, '--why', 'not now', '--words', 'not now']);
+
+  const pairs = {
+    'an agreed text changes': (name) => e.ok(['edit', String(cards[name].leaf), '--replace-c', `[see] ${name} loads fast`, '--words', 'fast']),
+    'a rule starts': (name) => decide(`Keep ${name} plain.`, name),
+    'a rule stops': (name) => e.ok(['overturn', `D${stopping[name]}`, '--words', 'drop it']),
+  };
+  for (const name of ['left', 'never']) {
+    for (const [what, happen] of Object.entries(pairs)) {
+      happen(name);
+      stays(e, `${what} on a card ${name === 'left' ? 'that left' : 'never held'}`);
+    }
+  }
+  for (const [what, happen] of Object.entries(pairs)) {
+    happen('held');
+    await startsAgain(e, `${what} on a card held`);
+  }
 }));

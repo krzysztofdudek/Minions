@@ -67,17 +67,19 @@ function settledN(c) {
   return Math.max(c?.landed?.n ?? 0, c?.done?.n ?? 0, c?.mark ? c.markN ?? 0 : 0);
 }
 
-// a rule or an agreed text that reads otherwise for these cards than when the turn that saw `seen` started
-function changedSince(b, seen) {
+// a rule or an agreed text that reads otherwise, for the cards a batch holds now, than when the turn that saw `seen` started:
+// a card that left the batch since says nothing, so what was seen is kept for each card
+function changedSince(b, batches, seen) {
   if (!seen) return null;
-  const cards = Object.keys(seen.criteria).map((id) => b.cards.get(id)).filter(Boolean);
-  for (const c of cards) {
-    if (b.namedAgreed(c).join('\n') !== seen.criteria[c.id].join('\n')) return { kind: 'text', text: `a change of the agreed text of a criterion card ${c.no} names` };
+  const held = b.cardsOf(batches.flatMap((x) => x.active)).filter((c) => seen[c.id]);
+  for (const c of held) {
+    if (b.namedAgreed(c).join('\n') !== seen[c.id].criteria.join('\n')) return { kind: 'text', text: `a change of the agreed text of a criterion card ${c.no} names` };
   }
-  const now = b.briefRules(cards);
-  const came = now.find((id) => !seen.rules.includes(id));
+  const then = new Set(held.flatMap((c) => seen[c.id].rules));
+  const now = new Set(held.flatMap((c) => b.briefRules([c])));
+  const came = [...now].find((id) => !then.has(id));
   if (came) return { kind: 'rule', text: `rule D${b.decisions.get(came).no}, which now reaches it` };
-  const gone = seen.rules.find((id) => !now.includes(id));
+  const gone = [...then].find((id) => !now.has(id));
   return gone ? { kind: 'rule', text: `the end of rule D${b.decisions.get(gone).no} for it` } : null;
 }
 
@@ -96,7 +98,7 @@ export function newsSince(b, ids, since, { ctx = null, seen = null } = {}) {
     return { kind: 'answer', n: a.n, text: `the answer to Q${q.no}` };
   }
   for (const c of cards) if ((c.editN ?? 0) > since) return { kind: 'edit', n: c.editN, text: `an edit of card ${c.no}` };
-  const changed = changedSince(b, seen);
+  const changed = changedSince(b, batches, seen);
   if (changed) return changed;
   for (const x of batches) if ((x.markersFine?.n ?? 0) > since) return { kind: 'word', n: x.markersFine.n, text: `a word on the conflict markers of B${x.no}` };
   for (const c of cards) {
