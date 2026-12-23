@@ -76,10 +76,10 @@ test('CI result: the check that reads a CI result is told the branch that CI ran
   e.ok(['_engine', '--once'], { env: ci.env });
   const after = e.ok(['_engine', '--once'], { env: ci.env }).match(new RegExp(`check full at ${at.slice(0, 7)}, after its CI run ended green: green \\(R(\\d+)\\)`));
   assert.ok(after, 'the check runs after the CI result');
-  assert.match(e.ok(['log', `R${after[1]}`, '--all']), /CI branch: next/);
+  assert.match(e.ok(['log', `R${after[1]}`]), /CI branch: next/);
   assert.equal(e.json(['show', no]).column, 'done');
   const byHand = e.ok(['run', 'full']).match(/^R(\d+) full/m);
-  assert.match(e.ok(['log', `R${byHand[1]}`, '--all']), /CI branch: none/);
+  assert.match(e.ok(['log', `R${byHand[1]}`]), /CI branch: none/);
 }));
 
 test('CI result: the release gate counts the green run of the check made after a CI result of the push branch at the tip, and starts no run of its own', withEnv({}, async (e) => {

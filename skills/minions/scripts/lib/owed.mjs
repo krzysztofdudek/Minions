@@ -6,6 +6,7 @@ import { parseLabel } from './ids.mjs';
 import { NEXT } from './store.mjs';
 import { isMatter } from './door.mjs';
 import { clockMs } from './clock.mjs';
+import { refuseDropped } from './input.mjs';
 
 export const OWED_COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 const BY = { by: 'minions' };
@@ -453,6 +454,7 @@ export function cmdDuty(ctx) {
   const d = dutyNamed(ctx, how, raw);
   if (d.card) {
     refuseClosed(ctx, d);
+    if (how === 'done') refuseDropped(ctx, ['note'], 'an obligation to another system, not for what goes out from a matter');
     if (how === 'edit') editItem(ctx, d, rest);
     else if (how === 'agree') agreeItem(ctx, d);
     else if (how === 'done') itemOut(ctx, d);
@@ -465,6 +467,7 @@ export function cmdDuty(ctx) {
     return told(ctx, d.id);
   }
   if (how === 'edit' || how === 'agree') throw new Refusal(`O${d.no} is what ${d.ref} is owed when its cards move: its text comes from the owner's table, and only an item of a matter takes ${how}; nothing is recorded`, ctx.cmd('owed'));
+  refuseDropped(ctx, ['where', 'at', 'read'], 'what goes out from a matter');
   const said = saidFor(ctx, d, how, how === 'done' ? 'note' : 'why');
   refuseClosed(ctx, d);
   ctx.append([how === 'done' ? { do: 'duty.done', duty: d.id, note: said } : { do: 'duty.skip', duty: d.id, why: said }]);

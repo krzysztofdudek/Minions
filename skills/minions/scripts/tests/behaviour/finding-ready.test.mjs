@@ -8,7 +8,7 @@ const PLAIN = 'The owner would lose time.';
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
 const titled = (e, title) => {
-  const c = e.json(['list', 'cards', '--all']).cards.find((x) => x.title === title);
+  const c = e.json(['list', 'cards']).cards.find((x) => x.title === title);
   return c && e.json(['show', String(c.no)]);
 };
 const checksOf = (e, title) => titled(e, title).evidence.map((x) => x.text.match(/^\[(\w+)/)[1]);

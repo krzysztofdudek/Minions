@@ -44,7 +44,7 @@ function secondBrief(e) {
   return e.ok(['brief', 'V2']);
 }
 
-const numberOf = (e, title) => e.json(['list', 'cards', '--all']).cards.find((c) => c.title === title).no;
+const numberOf = (e, title) => e.json(['list', 'cards']).cards.find((c) => c.title === title).no;
 const lineOf = (e, title, shown = title) => `${numberOf(e, title)} · ${shown}   [ideas]`;
 const MISSED = 'the list misses a case';
 

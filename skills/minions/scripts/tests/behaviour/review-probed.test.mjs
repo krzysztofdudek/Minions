@@ -135,5 +135,5 @@ test('a finding whose probe names a script by its full path outside the checkout
   assert.equal(out.code, 1, out.all);
   assert.match(out.err, /finding 1 \("unsafe"\): its command names .*red\.mjs, a file outside the checkout it judges; nothing is recorded/);
   assert.deepEqual(e.json(['list', 'probes']).probes, []);
-  assert.ok(!e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'unsafe'));
+  assert.ok(!e.json(['list', 'cards']).cards.some((c) => c.title === 'unsafe'));
 }));

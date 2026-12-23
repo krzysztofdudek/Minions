@@ -10,7 +10,7 @@ test('an add --probe stopped while its probe runs files no card, and an add that
   e.board('the goal');
   const leaf = e.leaf('the page holds', '[run] green');
   const defect = ['add', '--kind', 'defect', '--under', `${leaf}.1`, '--words', 'w'];
-  const cards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => c.kind === 'defect');
+  const cards = () => e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect');
   const probes = () => e.json(['list', 'probes']).probes;
   const started = path.join(e.dir, 'probe-started');
   const probe = probeScript(e, 'probe.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(started)}, '');\nsetTimeout(() => process.exit(1), 4000);\n`);

@@ -13,7 +13,7 @@ function tree(e) {
 }
 
 const column = (e, no) => e.json(['show', String(no)]).column;
-const cards = (e) => e.json(['list', 'cards', '--all']).cards.length;
+const cards = (e) => e.json(['list', 'cards']).cards.length;
 const probes = (e) => e.json(['list', 'probes']).probes.length;
 const runs = (e) => e.json(['list', 'runs']).runs.length;
 const counts = (e) => ({ cards: cards(e), probes: probes(e), runs: runs(e) });
