@@ -170,3 +170,16 @@ test('a red result on the target leaves a waiting defect that names no criterion
   assert.equal(e.thing(other).column, 'ideas');
   assert.equal(testCards(e, 's > tax').filter((c) => c.column === 'ready').length, 1);
 }));
+
+test('a red result leaves in Ideas a waiting defect the door would hold for another requirement it names, and files a defect under the agreed one', withEnv({}, (e) => {
+  board(e);
+  results(e, ['tax passed', 'other passed']);
+  const one = requirement(e, 'invoices show the tax', ['tax']);
+  const open = Number(e.ok(['add', 'refunds work', '--kind', 'requirement', '--from', '1', '--plain', 'Refunds work.', '--c', '[see] ok']).match(/^(\d+) /m)[1]);
+  results(e, ['tax failed', 'other passed']);
+  e.run(['run', 'fast', '--test', 'tax']);
+  const both = Number(e.ok(['add', '--kind', 'defect', '--under', `${one}.1`, '--under', `${open}.1`, '--test', 'tax', '--by', 'agentA']).match(/^(\d+) /m)[1]);
+  e.run(['run', 'fast']);
+  assert.equal(e.thing(both).column, 'ideas');
+  assert.equal(testCards(e, 's > tax').filter((c) => c.column === 'ready').length, 1);
+}));

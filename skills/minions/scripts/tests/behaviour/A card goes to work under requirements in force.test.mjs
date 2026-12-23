@@ -126,6 +126,23 @@ test('A card that names criteria of an agreed requirement enters Ready when it i
   assert.equal(column(e, moved), 'ideas', 'named under a criterion, it is work on the product, and the edit lets nothing in');
   assert.doesNotMatch(e.ok(['show', String(moved)]), /a note of stock/);
 
+  const idea = (title, ...flags) => filed(e.ok(['add', title, '--kind', 'idea', '--c', '[see] ok', '--plain', PLAIN, ...flags]));
+  const turned = idea('an idea of a note', '--result', 'record');
+  e.ok(['edit', String(turned), '--result', 'merge', '--from', String(good)]);
+  const placed = idea('an idea placed under it', '--result', 'record');
+  e.ok(['edit', String(placed), '--result', 'merge', '--from', String(good)]);
+  for (const no of [turned, placed]) {
+    const taken = e.run(['accept', String(no), ...words]);
+    assert.equal(taken.code, 1, `an idea with words of its own taken into work: ${taken.all}`);
+    assert.equal(column(e, no), 'ideas');
+    const task = e.run(['edit', String(no), '--kind', 'task', ...words]);
+    assert.equal(task.code, 1, task.all);
+    assert.match(task.all, /would hold no text of its own/);
+  }
+  const demoted = e.run(['edit', String(open), '--kind', 'task', ...words]);
+  assert.equal(demoted.code, 1, `a requirement turned into a task with words of its own: ${demoted.all}`);
+  assert.match(demoted.all, /would hold no text of its own/);
+
   const cut = e.leaf('totals add up', '[run] totals add up');
   e.ok(['tag', TAG, '--title', 'The work', ...words]);
   e.ok(['edit', String(cut), '--tag', TAG, ...words]);

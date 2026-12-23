@@ -95,7 +95,7 @@ Every board has them from its first command, with no decision of its own, and no
 1. **The tool's own language is English.**
    Everything it shows and writes of its own (the answers of its commands, the briefs, the cards it files, the record's own words) is English; the owner's words stay as he wrote them (6.1, 10).
 2. **What the owner reads is in his language.**
-   A card's plain line, a question to him with its context, options and reason, and the daily line are in the language he writes in on the board, whatever it is; the repository names no language for him (6.1).
+   A card's plain line, a question to him with its context, options and reason are in the language he writes in on the board, whatever it is; the repository names no language for him (6.1).
 3. **Nothing is left behind.**
    Whatever the tool starts (a checkout, a branch, a dev container, a temporary folder, a process) it removes when that ends, also when it fails or is killed, and the engine's leftovers pass removes what ended work left after a crash (11.1, step 1).
    Cleaning up is the tool's own work, so no brief tells an agent to do it, and a check that leaves something behind is a fault of that check (13).

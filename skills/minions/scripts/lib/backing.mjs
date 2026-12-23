@@ -1,7 +1,7 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
-import { changesProduct, isMatter, criteriaNamed } from './door.mjs';
+import { changesProduct, isMatter, criteriaNamed, unbacked } from './door.mjs';
 import { namedGroups } from './named.mjs';
 import { FIX_PRIORITY, agreedRequirement } from './state.mjs';
 import { delivery, resultKey } from './lasts.mjs';
@@ -66,8 +66,9 @@ export const sameTest = (a, b) => meets(a, b) || meets(b, a);
 
 export const waitsAsFinding = (b, card) => !!card.finding && !card.accepted && b.column(card) === 'ideas';
 
-// the criterion of an agreed requirement that both names the result and is named by the card itself
+// the criterion of an agreed requirement that both names the result and is named by the card itself, on a card the door lets through
 function namedBacker(b, card, backers) {
+  if (changesProduct(b) && unbacked(b, card)) return null;
   const named = new Set(criteriaNamed(card.brings));
   if (card.breaks) named.add(`${card.breaks.ref}.${card.breaks.criterion}`);
   return backers.find((x) => x.card.kind === 'requirement' && agreedRequirement(x.card) && named.has(`${x.card.id}.${x.index + 1}`)) ?? null;

@@ -178,8 +178,10 @@ export function unbacked(b, card, { words = false, light = false } = {}) {
   const places = (r) => brought.size > 0 && !criteriaNamed(card.brings?.filter((x) => x.ref === r.id)).length;
   const bad = reqs.filter((r) => !(brought.has(r.id) && !r.mark && !b.prunedBy(r).length) && notInForce(b, r, { laid: places(r) || bringsFirstCriteria(b, card, r, { words }), light }));
   // a card with words of its own that names nothing stands on the change it travels with alone
-  const passes = reqs.length ? (card.brings ? !bad.length : bad.length < reqs.length) : !card.brings && open.length;
-  return passes ? null : { kind: 'none', reqs: bad, some: bad.length < reqs.length, light };
+  // an idea becomes a task as it is taken in, so a place under a requirement is no answer for one: it names criteria, or travels with a change
+  const bare = card.kind === 'idea' && !card.brings && !open.length;
+  const passes = !bare && (reqs.length ? (card.brings ? !bad.length : bad.length < reqs.length) : !card.brings && open.length);
+  return passes ? null : { kind: 'none', reqs: bad, some: !bare && bad.length < reqs.length, bare: bare && !bad.length, light };
 }
 
 // who can take a card of Ideas in, and the step that does it: every place that says it asks here
@@ -219,6 +221,7 @@ export function unbackedText(b, card, why) {
   const what = card.kind === 'defect' ? `defect ${card.no}` : card.kind === 'idea' ? `idea ${card.no}` : `card ${card.no}`;
   if (why.kind === 'argues') return `${what} says a text is wrong: that is a proposed change to the text, not work`;
   if (why.kind === 'unagreed') return `${what} builds ${why.changes.map((ch) => `C${ch.no}`).join(' ')}, which ${why.changes.length > 1 ? 'wait' : 'waits'} for the owner's yes: only his words agree a change, and the same words take the card in`;
+  if (why.bare) return `${what} has words of its own: work that changes the product reads as the criteria it names, so it enters Ready once it names them`;
   const bad = reasons(b, why);
   if (why.some) return `${what} names ${bad.join(' and ')}: it enters Ready only when every requirement it names is agreed and in force`;
   return `${what} has no agreed requirement behind it${bad.length ? ` (${bad.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps`;
