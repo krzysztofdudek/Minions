@@ -16,7 +16,7 @@ import { nameOf, nameIn } from './names.mjs';
 
 const HUNDRED = 100;
 
-// what only this machine knows of a thing that goes to every machine stands in a file of its own (OWN_FIELDS), and is null in the file of the thing
+// what only this machine knows of a thing that goes to every machine stands in a file of its own (ownFields), and is null in the file of the thing
 const HERE_ONLY = { write: () => 'null', read: () => null };
 const formsOf = (forms, hereOnly) => ({ ...forms, ...Object.fromEntries(hereOnly.map((field) => [field, HERE_ONLY])) });
 
