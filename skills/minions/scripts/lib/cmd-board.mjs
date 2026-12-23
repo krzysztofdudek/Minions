@@ -880,6 +880,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.under?.agreed ? { under: true } : {}),
       ...(inp.redTest ? { red_test: inp.redTest } : {}),
+      ...(inp.redFiled ? { red_filed: true } : {}),
       ...(inp.seen ? { seen: inp.seen } : {}),
       ...(brings && inp.about?.length ? { about: inp.about } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
