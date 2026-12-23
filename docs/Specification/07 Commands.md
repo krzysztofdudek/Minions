@@ -841,7 +841,12 @@ A report again on the same tip keeps the approval, and so does one whose branch 
 A batch that has a worktree lands in that worktree, so the target is never touched by work that has not passed:
 
 1. Refused when the batch is not reported, or a required review has not passed on the reported tip (7.6); the refusal names the move.
-2. Takes the landing lock of the repository: a lock directory `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
+2. Takes the landing turn of the repository, then its landing lock: the lock directories `minions-land.turn` and `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
+   A landing asked for while another process holds the turn does not wait: it ends at once with exit 0 and `B3 lands next: a landing runs in this repository (B1, pid 1234) and takes B3 when it is done. Your part is done; see: minions show B3`.
+   Each landing asked for is first noted in `minions-land.asked` beside the locks, with its board; the record of the board gets no entry.
+   The process that holds the turn lands its own batch, then takes every batch asked for meanwhile, board by board, as one group (below) and one at a time what the group leaves, until nothing waits, and its answer lists those under `landed for others meanwhile:`, before its own lines.
+   When the process that holds the turn is gone, the next landing asked for takes the turn and what waited.
+   `land --here` and `land --commit` take no turn: they wait for the landing lock, and so does a revert.
    Then, for a batch that a card left for another batch (3.3), and for a card that the batch never held and no batch left: when its reported tip carries a commit of such a card that the target does not hold and no later commit of the branch reverts (a commit, not a merge, whose subject starts with the card's number), the batch goes back to its worker at once, before any merge or check: `batch.fail` of kind `left`, `B3 back to you: card 12 went to B4, and its work is still on this branch: abc1234 12: <subject>; take it out (git revert --no-edit abc1234), commit, report again; main was not touched`, and for a card never in the batch `card 12 is not in this batch, and its work is still on this branch: …`. A commit of the batch this one stands on (7.7.1) is part of its base, not of its work, and is never taken out.
    The card's work lands with the batch that carries the card now, never twice.
 3. In the batch's worktree: refused, with nothing recorded, while it holds uncommitted changes (a tracked file changed, or a file git neither tracks nor ignores), since they would be checked with the work and lost with the worktree: `B3 not landed: its worktree <folder> has uncommitted changes in <files>, and the landing is checked there on a clean tree`.
@@ -901,8 +906,8 @@ A merge commit with this loop's trailers and no `batch.land`, as landings made b
 A merge commit of another loop is that loop's to record.
 
 **Landing together.**
-With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b).
-When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
+With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b); batches asked for by hand while another lands are grouped the same way (step 2).
+When two or more of one repository are ready, it takes the landing turn and lock without waiting and lands them as one candidate.
 In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it joins each batch's reported tip on the one before it, in report order, as step 3 does.
 A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
 The landing check, the probes and the named results that showed the findings of its batches run once, on the last merge, recorded with `where: landing` and `group` naming the batches.

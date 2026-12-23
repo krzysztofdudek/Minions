@@ -2,49 +2,50 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile } from './helpers.mjs';
+import { withEnv, script, commitFile } from '../board.mjs';
 
 function init(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', e.passing(script(e, 'ok.mjs', 'process.exit(0)\n')));
 }
 
 function reported(e) {
   init(e);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const one = e.card('one', '[run] works', ['--area', 'a']);
+  e.ok(['dispatch', String(one)]);
   const wt = e.json(['show', 'B1']).worktree;
-  commitFile(wt, 'one.txt', 'x\n', '1: one');
+  commitFile(wt, 'one.txt', 'x\n', `${one}: one`);
   e.ok(['report', 'B1', '--done', 'all', '--note', 'see one.txt'], { cwd: wt });
+  return one;
 }
 
 test('an open review of a batch shows in next, owner and the page state, with what it covers', withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
+  e.board('the goal');
   e.ok(['mode', 'strict', '--words', 'w']);
   e.ok(['set', 'review.standard', 'before', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const one = e.card('one', '[see] works', ['--area', 'a']);
+  e.ok(['dispatch', String(one)]);
   const wt = e.json(['show', 'B1']).worktree;
-  commitFile(wt, 'one.txt', 'x\n', '1: one');
+  commitFile(wt, 'one.txt', 'x\n', `${one}: one`);
   e.ok(['report', 'B1', '--done', 'all', '--note', 'see one.txt'], { cwd: wt });
   assert.doesNotMatch(e.ok(['next']), /review open/);
   e.ok(['review', 'B1']);
-  const line = /V1 of B1 · cards 1 · reviewer r1/;
+  const line = new RegExp(`V1 of B1 · cards ${one} · reviewer r1`);
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
   for (const got of [e.state(), e.json(['owner']), e.json(['next'])]) {
-    assert.deepEqual(got.reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'batch', ['B1'], [1]]]);
+    assert.deepEqual(got.reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'batch', ['B1'], [one]]]);
   }
 }));
 
 test('an open review of the debt shows while no card is doing or checking, and goes with its verdict', withEnv({}, async (e) => {
-  reported(e);
+  const one = reported(e);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   const out = e.ok(['review', '--debt']);
-  const line = /review open: V1 of the debt · covers B1 · cards 1 · reviewer r1/;
+  const line = new RegExp(`review open: V1 of the debt · covers B1 · cards ${one} · reviewer r1`);
   assert.match(e.ok(['next']), line);
-  assert.match(e.ok(['owner']), /- V1 of the debt · covers B1 · cards 1/);
-  assert.deepEqual(e.state().reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'debt', ['B1'], [1]]]);
+  assert.match(e.ok(['owner']), new RegExp(`- V1 of the debt · covers B1 · cards ${one}`));
+  assert.deepEqual(e.state().reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'debt', ['B1'], [one]]]);
   const code = out.match(/--code ([a-z0-9]+)/)[1];
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'everything' }));
   e.ok(['verdict', 'V1', '--code', code]);
