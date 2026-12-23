@@ -16,7 +16,7 @@ import { productText } from './shipping.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid, namedEarlier, isNamed } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
-import { isMatter, thingOf } from './door.mjs';
+import { isMatter, resultAfter, thingOf } from './door.mjs';
 import { notRunOf } from './runs.mjs';
 import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownByChecks } from './tally.mjs';
@@ -3893,8 +3893,7 @@ const HANDLERS = {
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
-    // a task handed back to the agents is a matter: nothing of it lands in the product
-    if (owned && c.for !== 'owner' && c.result !== 'show') c.result = 'record';
+    c.result = resultAfter({ for: owned ? 'owner' : null }, c);
     // handed back before he took it, it still waits for him
     if (owned && c.for !== 'owner' && !c.accepted) {
       c.handedBack = true;
