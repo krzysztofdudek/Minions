@@ -6,7 +6,7 @@ import { leftovers } from './leftovers.mjs';
 import { openReview, openFindingReview, openDebtReview, verdict, checkCode, reviewCode, findingArg, endFindingEvents } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
-import { runCommand, whereOf, runLine } from './runs.mjs';
+import { runCommand, whereOf, runLine, haltRuns } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
 import { filedLines } from './backing.mjs';
 import { parseCards, readJsonInput, removeInbox, refuseDropped } from './input.mjs';
@@ -163,7 +163,7 @@ export function cmdRun(ctx) {
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
   const w = whereOf(ctx, cwd);
   const r = runCommand(ctx, {
-    check: name, cmd, cwd, where: w.where, batch: w.batch, review: w.review, timeout: chk?.timeout ?? 1800, exclusive: chk?.exclusive,
+    check: name, cmd, cwd, where: w.where, batch: w.batch, review: w.review, timeout: chk?.timeout ?? 1800,
     retries: a.bool('detach') ? 0 : chk?.retries ?? 0, detach: a.bool('detach'), notCovered: a.get('not-covered'), only: only.length ? only : undefined,
   });
   const nb = ctx.board();
@@ -547,6 +547,7 @@ function agentWhere(b, a) {
 // A soft stop asks each agent to end at its next safe point and lets it; its end then uses up no attempt.
 function softStop(ctx) {
   ctx.requireConsole('stopping the board');
+  haltRuns(ctx);
   const b = ctx.board();
   if (b.paused && !b.paused.soft) {
     ctx.out(`the board is already stopped at once: nothing starts until ${ctx.cmd('start')}`);
@@ -578,6 +579,7 @@ function softStop(ctx) {
 // A hard stop stops every agent of this machine at once, its T3 run included; checkouts and work stay as they are, and no attempt is used up.
 function hardStop(ctx) {
   ctx.requireConsole('stopping the board');
+  haltRuns(ctx);
   const b = ctx.board();
   const running = [...b.agents.values()].filter((a) => a.state === 'running');
   if (!b.paused || b.paused.soft) ctx.append([{ do: 'pause', on: true }]);

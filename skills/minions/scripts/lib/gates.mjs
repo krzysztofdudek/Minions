@@ -52,7 +52,7 @@ const isNotRun = (run) => notRunOf(run);
 
 function runCheck(ctx, name, dir, repo, ciBranch) {
   const chk = ctx.board().config.check(name);
-  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries, set: ciBranch ? { [CI_BRANCH]: ciBranch } : undefined, ciBranch });
+  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, retries: chk.retries, set: ciBranch ? { [CI_BRANCH]: ciBranch } : undefined, ciBranch });
 }
 
 // one run of the gate's check; none when the engine is stopping

@@ -385,24 +385,6 @@ export function lockHolder(dir) {
   return pid;
 }
 
-// the lock passes to this process while it is still held, so it outlives the process that took it
-export function adoptLock(dir, token) {
-  const owner = path.join(dir, 'owner');
-  try {
-    if (fs.readFileSync(owner, 'utf8').split('\n')[2] !== token) return null;
-    const next = path.join(dir, `owner.${randomBase36(12)}`);
-    fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
-    fs.renameSync(next, owner);
-  } catch {
-    return null;
-  }
-  return () => {
-    let seen = null;
-    try { seen = fs.readFileSync(owner, 'utf8'); } catch {}
-    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir, token);
-  };
-}
-
 function takeStale(dir, seen) {
   const away = `${dir}.stale-${randomBase36(8)}`;
   try {

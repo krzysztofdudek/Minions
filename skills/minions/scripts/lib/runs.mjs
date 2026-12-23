@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
-import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq, runName } from './util.mjs';
+import { LockHeld, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq, runName } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
 import { launchSpec } from './runners.mjs';
@@ -17,7 +17,8 @@ import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn, givenTags } from './backing.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
-import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
+import { takeSuite, inSuite, suiteEnv, inCheck, checkEnv } from './suites.mjs';
+import { userDir } from './machine.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 import { OF_RUN, ofRun, takeRefused } from './ofrun.mjs';
 import { readerOf, readOutcomes, fillTests, CUT_OFF, couldNotStart, readShown } from './outcomes.mjs';
@@ -123,11 +124,12 @@ const lacksWhatItNeeds = (exit, output) => exit !== 0 && (CANNOT_FIND.includes(e
 const CANNOT_FIND = [127, 9009];
 
 // a folder the tool made for a run stands on a commit and on no branch
+const ENDED = 'minions: ended: ';
 const ownFolder = (top) => !!top && !git(top, ['symbolic-ref', '-q', 'HEAD'], { allowFail: true }).ok;
 
 export function notRunReason(run) {
   if (probeNotRun(run)) return containerNote(run);
-  if (run.exit === CUT_OFF) return 'stopped at its time limit';
+  if (run.exit === CUT_OFF) return String(run.tail ?? '').split('\n').find((l) => l.startsWith(ENDED))?.slice(ENDED.length) ?? 'stopped at its time limit';
   const lines = String(run.tail ?? '').trim().split('\n').map((l) => l.trim());
   const said = lines.filter((l) => l !== CLEAN_FOLDER_NOTE).at(-1) ?? '';
   return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}${lines.includes(CLEAN_FOLDER_NOTE) ? '; it ran in a clean folder of its own, so its command has to bring what it needs: an install step, or the dev container' : ''}`;
@@ -241,9 +243,6 @@ export async function boxedProbeRun(spec, dir, options = {}) {
   return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone, token: spec.token }) : null;
 }
 
-function exclusiveLockDir(name) {
-  return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
-}
 
 export function killTree(pid) {
   if (!pid) return;
@@ -327,11 +326,45 @@ function execSpecFile(arg, env = process.env) {
   return path.join(env.MINIONS_ROOT, '.minions', 'local', m[1].toUpperCase() === 'R' ? 'runs' : 'agents', `${m[1].toUpperCase()}${m[2]}.json`);
 }
 
-function takeExclusive(lock, check) {
-  return dirLock(lock, {
-    waitMs: null, staleMs: null, pidCheck: true,
-    onWait: (holder) => process.stderr.write(`waiting for the exclusive lock of check ${check}${holder ? ` (held by pid ${holder})` : ''}\n`),
-  });
+// The lock every check of this machine takes unless its command keeps its own time: two suites at once make each other's timing tests fail.
+// It lies beside the settings the boards of a machine share, and a run waits for it in the process that runs its command, after its place among
+// the suites. Returns what frees it, or null when the one it works for has ended
+async function takeCheckLock(env, what, { say, gone }) {
+  const lock = path.join(userDir(env), 'check.lock');
+  const named = path.join(lock, 'what');
+  let release;
+  try {
+    release = await takeTurn(lock, {
+      waitMs: Infinity, gone,
+      onWait: (holder) => say(`minions: waiting for ${readText(named).trim() || 'another check'}${holder ? ` (pid ${holder})` : ''} to end: this machine runs one check at a time`),
+    });
+  } catch (e) {
+    if (gone()) return null;
+    throw e;
+  }
+  fs.writeFileSync(named, `${what}\n`);
+  return release;
+}
+
+// what ends a running check that keeps its own time, which no limit of this tool may end: a stop of its board, or the cancel of its batch
+const haltFile = (ctx, batch) => ctx.local('runs', batch ? `halt.${batch}` : 'halt');
+
+export function haltRuns(ctx, batch) {
+  ownerOnlyDir(ctx.local('runs'));
+  fs.writeFileSync(haltFile(ctx, batch), randomBase36(10));
+}
+
+const haltMark = (file) => {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+function haltsOf(ctx, o) {
+  const halt = (batch, why) => ({ file: haltFile(ctx, batch), seen: haltMark(haltFile(ctx, batch)), why });
+  return [halt(null, 'the board was stopped'), ...(o.group ?? (o.batch ? [o.batch] : [])).map((id) => halt(id, 'its landing was taken back: the batch was cancelled'))];
 }
 
 // A wrapper started for a command that waits on it (a check, a sweep, a landing's check) ends its command when that command is
@@ -464,28 +497,25 @@ export async function execMain(arg, parent = null) {
   parent = spec.parent ?? parent;
   let orphaned = false;
   let release = null;
-  if (spec.lock && spec.handover) {
-    // the command that started this one holds the lock until this one ends: waiting for it here would never end
-    release = adoptLock(spec.lock, spec.handover);
-    if (!release) {
-      fs.appendFileSync(spec.log, `minions: could not take over the exclusive lock of check ${spec.check} from the command that started it: the check did not run\n`);
-      writeResult(spec.result, { exit: 127, signal: null, timedOut: false, secs: 0 });
-      return 0;
-    }
-  } else if (spec.lock) {
-    release = takeExclusive(spec.lock, spec.check);
-  }
   let suiteFree = null;
+  const say = (text) => {
+    process.stderr.write(`${text}\n`);
+    try { fs.appendFileSync(spec.log, `${text}\n`); } catch {}
+  };
+  const gone = () => !!parent && parentGone(parent);
+  const dropped = () => {
+    removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
+    return 0;
+  };
   if (spec.suite && !inSuite(process.env)) {
-    const say = (text) => {
-      process.stderr.write(`${text}\n`);
-      try { fs.appendFileSync(spec.log, `${text}\n`); } catch {}
-    };
-    suiteFree = await takeSuite(process.env, { ...spec.suite, log: spec.log }, { say, gone: () => !!parent && parentGone(parent) });
-    if (!suiteFree) {
-      if (release) release();
-      removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
-      return 0;
+    suiteFree = await takeSuite(process.env, { ...spec.suite, log: spec.log }, { say, gone });
+    if (!suiteFree) return dropped();
+  }
+  if (spec.alone && !inCheck(process.env)) {
+    release = await takeCheckLock(process.env, spec.alone, { say, gone });
+    if (!release) {
+      if (suiteFree) await suiteFree();
+      return dropped();
     }
   }
   const free = async () => {
@@ -540,7 +570,7 @@ export async function execMain(arg, parent = null) {
     try {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
-      const own = withAgentEnv(withoutCode(process.env), spec.suite ? { ...spec.set, ...suiteEnv(process.env) } : spec.set, spec.bin);
+      const own = withAgentEnv(withoutCode(process.env), { ...spec.set, ...(spec.alone ? checkEnv() : {}), ...(spec.suite ? suiteEnv(process.env) : {}) }, spec.bin);
       if (parent && spec.set?.MINIONS_ROOT) own[STARTER] = `${parent}@${spec.set.MINIONS_ROOT}`;
       const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
       const marked = mark ? { ...scoped, [RUN_MARK]: mark } : scoped;
@@ -567,6 +597,15 @@ export async function execMain(arg, parent = null) {
       stop();
     });
     child.on('close', unwatch);
+    const halting = spec.halts ? setInterval(() => {
+      const halt = spec.halts.find((h) => haltMark(h.file) !== h.seen);
+      if (!halt) return;
+      clearInterval(halting);
+      timedOut = true;
+      fs.writeSync(fd, `\n${ENDED}${halt.why}\n`);
+      stop();
+    }, PARENT_LOOK_MS) : null;
+    child.on('close', () => clearInterval(halting));
     const timer = spec.timeout ? setTimeout(() => {
       timedOut = true;
       if (inGroup) {
@@ -583,7 +622,7 @@ export async function execMain(arg, parent = null) {
     });
     child.on('close', (code, signal) => {
       if (timer) clearTimeout(timer);
-      if (timedOut) fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
+      if (timedOut && spec.timeout && (realMs() - started) / 1000 >= spec.timeout) fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
       const outcome = { exit: timedOut ? 124 : code ?? (signal ? 128 : 1), signal: signal ?? null, timedOut };
       // what the command started can still run after the command ended, so the result waits until its group and its marked processes are gone
       Promise.resolve(stopping).then(() => endMarked(mark)).then(() => resolve(outcome));
@@ -719,19 +758,18 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, clean, suite, boxed, outcomes }) {
+function execOnce(ctx, { cmd, cwd, set, timeout, alone, halts, check, log, checkCopy, clean, suite, boxed, outcomes }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
   const resultFile = path.join(dir, `.x-${token}.result.json`);
-  // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
-  const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: { ...set, [OF_RUN]: ofRun(token, ctx.root) }, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, clean, boxed: boxed && { ...boxed, token }, suite, outcomes }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: { ...set, [OF_RUN]: ofRun(token, ctx.root) }, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, alone, halts, parent: process.pid, checkCopy, clean, boxed: boxed && { ...boxed, token }, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
-  } finally {
-    if (release) release();
+  } catch (e) {
+    fs.rmSync(specFile, { force: true });
+    throw e;
   }
   const r = readJson(resultFile, { exit: 127, secs: 0 });
   // a command that shows a defect and tried to record here has looked at nothing, whatever code it ended with
@@ -786,8 +824,15 @@ export function runCommand(ctx, o) {
   const boxed = o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits, box) : undefined;
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
-  const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
-  const suite = suiteOf(ctx, o);
+  const config = ctx.board().config;
+  const chk = o.check === 'probe' ? null : config.check(o.check);
+  // a command that keeps its own time waits in a queue of its own and says itself when it was cut, so this tool holds it in no line, counts
+  // no time of it unless the board set a limit, and never runs it a second time for one
+  const queued = !!chk?.queues && !chk.exclusive;
+  const timeout = !chk?.queues ? o.timeout : config.has(`checks.${o.check}.timeout`) ? chk.timeout : undefined;
+  const alone = chk && !queued ? `check ${o.check} of ${path.basename(ctx.root)}` : undefined;
+  const halts = chk?.queues ? haltsOf(ctx, o) : undefined;
+  const suite = queued ? undefined : suiteOf(ctx, o);
   const set = { ...runSet(ctx, runDir), ...o.set };
 
   if (o.detach) {
@@ -795,7 +840,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout, alone, halts, queues: !!chk?.queues, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -818,7 +863,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes });
+    r = execOnce(ctx, { cmd, cwd, set, timeout, alone, halts, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -829,7 +874,7 @@ export function runCommand(ctx, o) {
       fs.appendFileSync(tmpLog, '\nminions: the engine made no round while this ran: run again, no attempt\n');
       continue;
     }
-    if (r.exit === CUT_OFF && !limitRerun) {
+    if (r.exit === CUT_OFF && !limitRerun && !chk?.queues) {
       limitRerun = true;
       i--;
       fs.appendFileSync(tmpLog, '\nminions: cut off by its time limit: run once more\n');
@@ -936,7 +981,7 @@ export function reconcileRuns(ctx) {
       try { out = readText(logFile); } catch {}
       const gap = cutByGap(r, spec, res.exit === 0);
       // a run the time limit stopped runs once more, unless it is the run once more already
-      const limit = !gap && res.exit === CUT_OFF && !spec?.limitRerun && !!spec?.cwd;
+      const limit = !gap && res.exit === CUT_OFF && !spec?.limitRerun && !spec?.queues && !!spec?.cwd;
       ends.push({ r, spec, cut: gap || limit, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: gap ? 'gap' : limit ? 'cut' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), failing: res.exit === 0 ? undefined : failingLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined, tests: res.tests ?? undefined, tests_note: res.testsNote ?? undefined } });
     } else if (!pidAlive(r.pid)) {
       const cut = cutByGap(r, spec, false);
@@ -960,7 +1005,7 @@ export function reconcileRuns(ctx) {
   for (const { r, spec, ev } of again) {
     runCommand(ctx, {
       check: r.check, cmd: r.cmd, cwd: spec.cwd, repo: r.repo, where: r.where, batch: r.batch, review: r.review, probe: r.probe,
-      expect: r.expect, timeout: spec.timeout, exclusive: !!spec.lock, notCovered: r.not_covered, detach: true, limitRerun: ev.state === 'cut', only: r.asked ?? undefined,
+      expect: r.expect, timeout: spec.timeout, notCovered: r.not_covered, detach: true, limitRerun: ev.state === 'cut', only: r.asked ?? undefined,
     });
   }
 }

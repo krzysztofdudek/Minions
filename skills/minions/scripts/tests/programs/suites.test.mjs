@@ -100,6 +100,7 @@ test('the limit on full suites is a setting of the machine: a higher one lets th
   const one = open(e, 1);
   const two = open(e, 2);
   assert.match(e.ok(['hub', 'suites', '2']), /0 of 2 full test suites at once on this machine/);
+  e.ok(['set', 'checks.fast.queues', 'true', '--words', 'its command keeps its own time']);
   fs.writeFileSync(b.hold, '');
   const first = start(e, ['run', 'fast'], one);
   const second = start(e, ['run', 'fast'], two);
