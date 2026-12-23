@@ -122,7 +122,7 @@ export function filesGoneWith(texts, names) {
 export function filesNamed(texts, ids, textOf) {
   const left = new Set(ids);
   const files = [];
-  const labels = new Set([...texts].reverse().flatMap((text) => text.split('; ').map((one) => one.split(' with ')[0])));
+  const labels = new Set([...texts].reverse().flatMap(goneOf).map((one) => one.label));
   for (const label of labels) {
     if (!left.size) break;
     const file = fileOfLabel(label);
