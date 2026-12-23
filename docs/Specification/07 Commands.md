@@ -665,6 +665,8 @@ A batch of a repository with no checkout here (7.4) is refused, also when its re
 It opens for those cards alone too, and its first line counts them after the batches: `V2 open: the debt of 1 batch (3 cards, 120 lines) and 2 cards outside them that wait for a look`.
 The look counts for the work as it was finished when the review opened: a card finished again after that waits for the next one.
 
+- The prompt of a reviewer of work done in place, in a checkout that is not the record's folder, carries `--root <root>`, as the worker's does.
+- With the engine on and a reviewer runner set, `review --debt` prints no prompt: the engine starts the reviewer on its next round. While no hub drives the engine, it says that the reviewer starts only once one does (`hub`).
 - The reviewer's name must differ from the worker of every batch in scope, and from whoever finished a card that a debt review takes outside its batches.
   Default `r<no>`.
   `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
@@ -923,7 +925,7 @@ With `deliver pr` the revert moves nothing: it waits on a branch of its own for 
 
 **Gates on an interval.**
 A check set to a number N (4) is an interval gate: it runs on the target's tip, beside the landings, once N landings have come since its last run, and also when no reported batch is left to land (none waits that needs no review, no answer and no fix of a red target) and a landing since its last run is not checked yet.
-The engine runs it in its landing thread after the landings of a pass (11.1, step 2b); without the engine, or with the engine on another machine, `land` and a report that lands run it after their landing.
+The engine runs it in its landing thread after the landings of a pass (11.1, step 2b); without the engine, or with the engine on another machine, every landing a command makes, by `report`, `land` or the `verdict` of a review, is followed by its run.
 It runs in a folder of its own at the tip, named `<loop>-gate-<name>-<token>` under the `worktrees` pattern, removed after with its dev containers; its runs are recorded with `where: target`, and the record holds one `gate` event for each run.
 Green: `check full (every 3 landings) at abc1234 after 3 landings: green (R40)`.
 The gate takes the landing lock only to make and to end its folder, so a landing goes on while the check runs.
