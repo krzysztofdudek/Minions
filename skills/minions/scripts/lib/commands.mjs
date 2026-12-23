@@ -132,7 +132,7 @@ const NO_BOARD = new Set(['help', 'hub']);
 const EXTRA_FLAGS = { _engine: ['carry', 'parent', 'parent-pipe', 'started', 'via', 'url'], doubt: ['asked'] };
 const FLAGS_OF = { edit: ['add'] };
 // options of add that editing a card does not read
-const NOT_FLAGS = { edit: ['top', 'done', 'again', 'once', 'note', 'remark'] };
+const NOT_FLAGS = { edit: ['top', 'done', 'again', 'once', 'note', 'remark', 'seen'] };
 const allowed = new Map();
 
 export function flagsOf(command) {

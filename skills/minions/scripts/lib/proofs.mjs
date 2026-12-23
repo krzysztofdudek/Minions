@@ -572,7 +572,7 @@ export function proofOf(b, req) {
     const held = waitsFor(b, slot);
     const defects = openOn(b, req, i);
     if (!held) return defects.length ? { ...x, ok: false, first: null, defects, lacksResult: !x.ok || redNow(b, req, x) } : x;
-    return { ...x, ok: false, first: null, once: null, held, ...(defects.length ? { defects } : {}), ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
+    return { ...x, ok: false, first: null, once: null, held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
   });
   return { items, ok: items.length > 0 && items.every((x) => x.ok) };
 }
