@@ -5,6 +5,8 @@
 //   read(kind, files, reader, put, board) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
 //                                   put(value) takes a value that is found only when the whole board stands. A shape that only adds to a part that another
 //                                   line of the list reads gives undefined
+//   at(kind, files, [key, …])    -> what JSON gives for the thing of this key, from the texts of the files of the board, and the keys that are left; for a field
+//                                   the field itself. A shape whose things are named at no other place has none
 //   folder                       -> whether the kind has a folder of files, and not one file that it may share with others
 //
 // Every shape here is generic: it writes whatever the board holds. What a machine keeps for its own work has shapes of its own (machine.mjs), which also
@@ -43,6 +45,7 @@ export function fieldOf(files, file, name) {
 export const field = (name = null) => ({
   write: ({ part, file, place }, value, { spell }) => [[file, name ?? part, spell(value, place)]],
   read: ({ part, file }, files, { value }, put) => value(fieldOf(files, file, name ?? part), put),
+  at: ({ part, file }, files, keys) => [JSON.parse(files.get(file))[name ?? part], keys],
   folder: false,
 });
 export const FIELD = field();
@@ -86,8 +89,19 @@ export const numbered = (forms = {}, hereOnly = [], beside = []) => ({
   },
   read: (kind, files, reader) => new Map([...files.values()].map((held) => Object.fromEntries(Object.entries(held).filter(([key]) => !beside.includes(key))))
     .map((thing) => readForms(reader.value(thing), forms, reader)).sort(before).map((thing) => [thing.id, thing])),
+  at: withId,
   folder: true,
 });
+
+// the thing of this id in the files of its folder
+function withId({ file }, files, [id, ...keys]) {
+  const spelled = JSON.stringify(id);
+  for (const [name, text] of files) {
+    const thing = name.startsWith(`${file}/`) && text.includes(spelled) ? JSON.parse(text) : null;
+    if (thing?.id === id) return [thing, keys];
+  }
+  return [undefined, keys];
+}
 
 const still = (value) => {
   if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(still);
@@ -106,6 +120,7 @@ export const told = ({ kind_, tell, hear }) => ({
     });
   },
   read: (kind, files, reader) => new Map([...files.values()].map((one) => tellLater(still(reader.value(one)), kind_, hear, reader)).sort(before).map((thing) => [thing.id, thing])),
+  at: withId,
   folder: true,
 });
 
@@ -116,6 +131,8 @@ export function tellLater(held, kind_, hear, { after }) {
   return thing;
 }
 
+const namesIn = (file, name) => name.slice(file.length + 1).replace(/\.json$/, '').split('/').map(nameIn);
+
 // A file of its own for each thing that has a name and no number. namesOf(key, thing) gives the names its file stands under, keyOf(names of the thing) its key
 // on the board; the things come back in the order of their acts, and those with none in that of their files.
 export const named = (namesOf, keyOf, hereOnly = []) => ({
@@ -123,7 +140,11 @@ export const named = (namesOf, keyOf, hereOnly = []) => ({
     const name = `${[file, ...namesOf(key, thing).map(nameOf)].join('/')}.json`;
     return fields(thing, [...place, key], { forms: formsOf({}, hereOnly), board }).map(([field, text]) => [name, field, text]);
   }),
-  read: ({ file }, files, { value }) => new Map([...files].map(([name, thing]) => [keyOf(name.slice(file.length + 1).replace(/\.json$/, '').split('/').map(nameIn)), value(thing)]).sort(([, a], [, b]) => (a.n ?? 0) - (b.n ?? 0))),
+  read: ({ file }, files, { value }) => new Map([...files].map(([name, thing]) => [keyOf(namesIn(file, name)), value(thing)]).sort(([, a], [, b]) => (a.n ?? 0) - (b.n ?? 0))),
+  at({ file }, files, [key, ...keys]) {
+    const name = [...files.keys()].find((one) => one.startsWith(`${file}/`) && keyOf(namesIn(file, one)) === key);
+    return [name && JSON.parse(files.get(name)), keys];
+  },
   folder: true,
 });
 
@@ -137,6 +158,10 @@ export const byRepository = (field) => ({
       if (Object.hasOwn(held, field)) map.set(repo, value(held[field], (found) => map.set(repo, found)));
     }
     return map;
+  },
+  at({ file }, files, [repo, ...keys]) {
+    const text = files.get(`${file}/${nameOf(repo)}.json`);
+    return [text && JSON.parse(text)[field], keys];
   },
   folder: true,
 });
@@ -171,5 +196,6 @@ export const LIST = {
     byHundred(files).forEach((item, i) => { list[i] = value(item, (found) => { list[i] = found; }); });
     return list;
   },
+  at: (kind, files, [i, ...keys]) => [JSON.parse(files.get(hundredOf(kind, i)).split('\n')[i % HUNDRED]), keys],
   folder: true,
 };

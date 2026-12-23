@@ -98,6 +98,13 @@ function recordFiles(base) {
       const dir = path.join(at, entry.name);
       if (entry.name !== '.minions') find(dir);
       else {
+        // of the new form the record is what its branch stands on: a write that was made and not taken is no part of it
+        const store = path.join(dir, 'record');
+        if (fs.existsSync(store)) {
+          read(path.join(store, 'refs', 'heads'));
+          for (const { name } of entries(dir)) if (!['local', 'record'].includes(name)) files.set(path.join(dir, name), fs.readFileSync(path.join(dir, name), 'utf8'));
+          continue;
+        }
         read(dir, path.join(dir, 'local'));
         read(path.join(dir, 'local', 'shared', 'events'));
       }

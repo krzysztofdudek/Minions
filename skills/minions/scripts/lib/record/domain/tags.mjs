@@ -12,4 +12,8 @@ export const TAGS = {
     const one = { tag: nameIn(name.slice(file.length + 1).replace(/\.json$/, '')), ...value(held) };
     return Object.assign(one, { ticks: new Set(one.ticks) });
   }).sort((a, b) => a.n - b.n).map((one) => [one.tag, one])),
+  at({ file }, files, [tag, ...keys]) {
+    const text = files.get(`${file}/${nameOf(tag)}.json`);
+    return [text && JSON.parse(text), keys];
+  },
 };

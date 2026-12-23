@@ -215,11 +215,11 @@ export class Ctx {
   }
 
   // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write
-  append(items, who, { check } = {}) {
+  append(items, who, { check, here } = {}) {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
     const held = this.heldChanges();
-    const evs = this.write((latest) => (check?.(latest()), list), who);
+    const evs = this.write((latest) => (check?.(latest()), list), who, { here });
     if (evs.length) this.wrote = true;
     else this.invalidate();
     this.sendBack(read, evs);
@@ -241,7 +241,7 @@ export class Ctx {
 
   // The owner's words allow whatever he says. Any other act is judged by what it does to the board, under the record's lock and before it is written: the board the
   // command read takes in what came since and then the act, and is the board of the command from there on, or of nobody when the act is refused.
-  write(build, who) {
+  write(build, who, { here } = {}) {
     refuseInRun(this.env, this.root, this.command);
     let after = null;
     const held = this.boardOf ? null : this._board;
@@ -257,7 +257,7 @@ export class Ctx {
         this._board = null;
       }
     };
-    const evs = this.put(who ?? this.who, build, { judge, held });
+    const evs = this.put(who ?? this.who, build, { judge, held, here });
     if (evs.length) this._board = after;
     return evs;
   }

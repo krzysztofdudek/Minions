@@ -5,6 +5,7 @@ import path from 'node:path';
 import { readSpec, withEnv } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
+import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { actsIn, afterEach, boardOf, goneOnFrom, heardByLead, keptBy, settledAfterEach, withEveryField, writeBoard } from '../Board on files kit.mjs';
 
 const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
@@ -54,6 +55,26 @@ test('a rule leaves no file once it is replaced, and one that reaches only cards
   assert.deepEqual(keptBy(e).files['rules/0/3.json'], rule);
   e.ok(['decide', 'the till is grey', '--scope', 'all', '--words', 'grey']);
   assert.ok(keptBy(e).files['rules/0/4.json'], 'no number is given twice');
+}));
+
+test('on a shared board what ended leaves every machine with the act that ended it, which counts there as one act; its number is given to nothing else, and an act that waited and still needs it is told how it ended and by whom', withEnv(ON_TRIAL, (e) => {
+  const { machines: [one, two] } = sharedBoard(e, undefined, (m) => m.ok('decide', 'doors are red', '--scope', 'all', ...WORDS));
+  two.goesAway();
+  two.ok('decide', 'locks are brass', '--scope', 'all', ...WORDS);
+  two.ok('decide', 'doors are blue', '--scope', 'all', '--replaces', 'D1', ...WORDS);
+  one.ok('decide', 'floors are oak', '--scope', 'all', ...WORDS);
+  one.ok('decide', 'floors are pine', '--scope', 'all', '--replaces', 'D2', ...WORDS);
+  one.ok('decide', 'doors are green', '--scope', 'all', '--replaces', 'D1', ...WORDS);
+  two.comesBack();
+  const said = two.ok('sync');
+  assert.match(said, /took in 3 acts from origin/);
+  assert.match(said, /renumbered: D2 → D5/);
+  assert.match(said, /set aside.*D1 \(doors are red\) is ended since you read it, by one on \S+ at \d{4}-\S+/);
+  one.ok('sync');
+  const rules = (m) => folder(keptBy(m).files, 'rules').map((file) => `${file} ${keptBy(m).files[file].text}`);
+  assert.deepEqual(rules(two), ['rules/0/3.json floors are pine', 'rules/0/4.json doors are green', 'rules/0/5.json locks are brass']);
+  assert.deepEqual(rules(one), rules(two));
+  assert.deepEqual(keptBy(one).lines.filter((line) => line.includes(' · gone: ')).map((line) => line.split(' · gone: ')[1]), ['D2', 'D1']);
 }));
 
 // orders in which questions, rules and what goes with them leave the record each way, and come back

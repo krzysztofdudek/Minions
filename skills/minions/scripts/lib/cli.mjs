@@ -1,12 +1,12 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { refuseTrial } from './trial.mjs';
+import { isPresent, refuseTrial } from './trial.mjs';
 import { COMMANDS, commandHelp, droppedFlags, isRead, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { inOwnRun, refuseInRun } from './ofrun.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
-const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs', './hook.mjs'];
+const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs', './hook.mjs', './heard.mjs'];
 // the engine writes through its own process; the copy check is for the commands an agent or a person runs beside them
 const OWN_WRITERS = new Set(['_engine']);
 
@@ -83,6 +83,7 @@ export function cli(argv, { cwd, env, stdin }) {
     try {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
+      if (spec.root !== false) for (const l of loadedModule('./heard.mjs').heardLines(ctx)) if (!ctx.json) ctx.after.push(l);
       for (const l of ctx.after) ctx.out(l);
       if (copyWarning) process.stderr.write(copyWarning + '\n');
       if (spec.root !== false) {
@@ -131,12 +132,16 @@ export function cli(argv, { cwd, env, stdin }) {
         const { awaitsFirstSync, unsyncedClone } = loadedModule('./store.mjs');
         if (awaitsFirstSync(root)) throw unsyncedClone(root);
       }
+      // on a shared board that sends each act at once, a command that records reads the newest state first; say looks for itself
+      if (command !== 'sync' && !spec.forProgram && !inOwnRun(env, root) && records(command, spec, args)) loadedModule('./store.mjs').lookThere(root);
       copyWarning = copyCheck(ctx, command, spec);
       if (args.has('words') && !spec.read) ctx.refuseAgent();
       // a read tidies the record on the way, which a run of this board leaves to others
       const quiet = inOwnRun(env, root);
-      if (!quiet) loadedModule('./runs.mjs').reconcileRuns(ctx);
-      if (!quiet) loadedModule('./owed.mjs').sweepOwed(ctx);
+      // an act of the tidying would send what waits before sync could count it and say what became of it
+      const tidies = !quiet && !(command === 'sync' && isPresent(root));
+      if (tidies) loadedModule('./runs.mjs').reconcileRuns(ctx);
+      if (tidies) loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);
       if (!quiet) loadedModule('./watch.mjs').noteLook(ctx, command);
       // --json is read by a program, which the page would break

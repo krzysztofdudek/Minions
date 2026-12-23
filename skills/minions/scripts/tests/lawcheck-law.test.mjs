@@ -235,6 +235,11 @@ const AREA_FAULTS = {
     ['a simulated side reads the machine', 'tests/sim/planted/reads-the-machine.mjs', 'export const n = () => process.env.HOME;'],
     ['a simulated side reads the clock', 'tests/sim/planted/reads-the-clock.mjs', 'export const n = () => Date.now();'],
   ],
+  'door-keeps-its-area': [
+    ['a door takes a part of another area', 'lib/planted-one/door.mjs', "import '../planted/use-cases/clean.mjs';"],
+    ['a door goes through the door of another area', 'lib/planted-two/door.mjs', "import '../planted/door.mjs';"],
+    ['a door hides what it imports', 'lib/planted-three/door.mjs', 'export const n = (name) => import(name);'],
+  ],
   'timers-in-one-place': [
     ['a new module makes up an id', 'lib/planted-id.mjs', "import { randomUUID } from 'node:crypto';\nexport const n = randomUUID;"],
     ['a new module starts a timer', 'lib/planted-timer.mjs', 'export const n = (f) => setTimeout(f, 5);'],
