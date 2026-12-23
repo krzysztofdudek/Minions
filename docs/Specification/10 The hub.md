@@ -17,7 +17,7 @@ Every other request answers 404.
 - `hub --status` and `hub --stop` do not trust a recorded process number alone: `hub.json` also holds a random id that `GET /ping` returns, and they ask it first, at the address `hub` printed.
   A hub that does not answer is not called gone while its process lives: `--status` prints `no answer from <url>; its process <pid> still runs`, and `--stop` fails, keeps `hub.json` and says what to do.
 - `hub --stop` returns only when the hub, the process that runs each restarted hub, and every engine and pass the hub started are gone, on every system, so a board's folder can be removed right after.
-  It ends no engine: each ends by itself after the step it is in (Driving, below), and after two seconds the stop says which it waits for (`the hub is stopped; waiting for the step its engine is in to end: <board> (pid <n>)`).
+  It ends no engine: each ends by itself after the step it is in (Driving, below), and after two seconds the stop says which it waits for and what each is doing (`the hub is stopped; waiting for the step its engine is in to end: <board> (pid <n>): the push of main`), and that Ctrl-C ends only the wait; it says so again when what it waits for changes.
   It knows them by a file each has in `hub-started/` beside the settings (`pid`, `root`), which the hub writes when it starts one and into which that process beats while it lives. So the stop waits for each that still runs, whatever became of its board meanwhile: the pattern taken off the hub, the folder moved, the engine switched off, the hub restarted on new code, or an earlier hub ended outright.
   A process that only reuses the number of one that is gone beats into no such file, and is neither waited for nor ended.
 
@@ -60,7 +60,16 @@ While an agent or a run that this record started is still open, a board turned o
 An engine that ends before 30 seconds is started again after a pause that doubles from 2 seconds up to a minute.
 A board whose engine is off and that has `push.branch` set gets a pass of its own instead, at most once a minute and while no engine process holds it (`_engine --carry --root <board>`): it pushes what landed and reads the CI run of what it pushed (11, step 2), then ends.
 A pass that left a push or a CI run to wait for exits 3, and the next one comes a minute later. After one that exits 0 the next comes once the record has changed, or after five minutes, for a target moved outside the board.
-One pass runs on a board at a time (`local/carry.lock`), and a paused hub starts none.
+One pass runs on a board at a time (`local/carry.lock`). A hub that waits to restart on new code goes on starting these passes, so what lands meanwhile is pushed.
+A file the hub cannot write for an engine or a pass it starts (`hub-started/`, beside the settings) stops nothing: the hub says in its output that `hub --stop` cannot wait for that process, and goes on.
+
+**Reading the records.**
+One reader, in a thread of its own beside the hub's answers, holds the record of each board, and everything in the hub that asks about a board asks it: what drives the engines, the passes that push, the watch's messages to a lead, the clearing of logs.
+It reads an entry once, at the hub's start or when it comes, and adds it to the board it holds; it reads a record whole again only when a file of it was rewritten or an entry came that belongs before the last one, as another clone's may.
+A look at a record that did not change reads nothing.
+Only a board with a lead thread is held whole; of another board the reader holds its entries, and builds the board once a day to clear its logs.
+The reader also finds the boards, so what has to be waited for in place, such as git or a slow disk, is waited for there: the hub answers while the reader works or waits, and at its start it needs no part of a record before its first answer.
+A look of the reader that has not come back within a minute is told in the hub's output and by `hub --status` (`its look at the boards that began at <time> has not come back: until it does, no event of a watch is sent to a lead, and no engine starts or stops for what came since`; `lookSince` in `hub.json` and in `--json`), and the output says when it came back.
 
 **One driver per board.**
 An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub`, `url`, `parent`, `machine`, `started`).
