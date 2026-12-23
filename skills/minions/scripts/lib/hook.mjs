@@ -101,12 +101,16 @@ function sessionBody(ctx, limit) {
   ].join('\n');
   const whole = page(d.parts.moves, d.parts.work, [], CLOSING);
   if (whole.length <= limit) return whole;
+  // with the engine off, that nobody gets the watch's events goes up among the lines that are never cut
+  const up = !b.engine.on && d.moves[0]?.thread ? d.moves[0] : null;
+  if (up) d.parts.loop.push(`${up.text} → ${up.cmd}`);
+  const moves = up ? d.moves.slice(1) : d.moves;
   // the moves are grouped first and the groups go first, from the last up, then the lines of work in progress; no boundary, rule or tag line is ever left out
-  const entries = groupMoves(ctx, d.moves);
+  const entries = groupMoves(ctx, moves);
   const covered = (k) => entries.slice(0, k).reduce((n, x) => n + x.count, 0);
-  const shownMoves = (k) => (!d.moves.length ? movesText(ctx, []) : !k ? [] : movesEntryLines(entries.slice(0, k), d.moves.length));
+  const shownMoves = (k) => (!moves.length ? movesText(ctx, []) : !k ? [] : movesEntryLines(entries.slice(0, k), moves.length));
   const cut = (k, j, nothingLeft) => {
-    const movesOut = d.moves.length - covered(k);
+    const movesOut = moves.length - covered(k);
     const workOut = d.parts.work.length - j;
     const leftOut = movesOut || workOut
       ? [`Left out to fit ${LIMIT} characters: ${[movesOut && amount(movesOut, 'move', 'moves'), workOut && amount(workOut, 'line of work in progress', 'lines of work in progress')].filter(Boolean).join(' and ')}.`]

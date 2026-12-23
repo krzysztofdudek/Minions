@@ -17,7 +17,7 @@ test('hub: where a signal ends a process outright, as on Windows, an engine the 
   try {
     await until('the hub drives both boards', () => [alpha, beta].every((d) => engineDriver(d)?.parent === hub.child.pid));
     const engine = engineDriver(beta).pid;
-    e.ok(['engine', 'off'], { cwd: beta });
+    e.ok(['engine', 'off', '--why', 'by hand'], { cwd: beta });
     await until(() => `the hub lets beta go and its engine lets go of its lock: ${lockOf(beta)}, engine ${pidAlive(engine) ? 'alive' : 'ended'}\nthe hub said:\n${hub.out()}`, () => !pidAlive(engine) && !fs.existsSync(engineLockDir(beta)));
     const left = engineDriver(alpha).pid;
     await stopHub(e, h, hub.child);
