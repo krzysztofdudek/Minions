@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, yesterday } from './helpers.mjs';
-import { readEvents, damagedLines } from '../lib/store.mjs';
+import { damagedLines, readBoard } from '../lib/store.mjs';
 import { fold, Board } from '../lib/state.mjs';
 import { planChanges } from '../lib/planchanges.mjs';
 
-const build = (e) => planChanges(fold(readEvents(e.dir)));
+const build = (e) => planChanges(readBoard(e.dir));
 const of = (ch, no) => ch.cards.find((c) => c.no === no);
 const writerFile = (e) => path.join(e.dir, '.minions', 'events', `${fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim()}.jsonl`);
 
@@ -59,8 +59,8 @@ test('a later build of the board state takes its owner\'s last look from the bui
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   yesterday(e);
   e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
-  planChanges(fold(readEvents(e.dir)));
-  const later = fold(readEvents(e.dir));
+  planChanges(readBoard(e.dir));
+  const later = readBoard(e.dir);
   const apply = Board.prototype.apply;
   let folded = 0;
   t.mock.method(Board.prototype, 'apply', function (ev) {
@@ -70,7 +70,7 @@ test('a later build of the board state takes its owner\'s last look from the bui
   assert.equal(of(planChanges(later), 1).was.title, 'Print the invoice');
   assert.equal(folded, 0, 'the owner\'s last look is folded by the build before, not by this one');
   e.ok(['add', 'Print the cover', '--c', '[see] it prints', '--words', 'the cover too']);
-  const newer = fold(readEvents(e.dir));
+  const newer = readBoard(e.dir);
   folded = 0;
   assert.equal(of(planChanges(newer), 1).was.title, 'Print the invoice');
   assert.equal(folded, 0, 'a record that grew after the owner\'s last look does not make the look fold again');

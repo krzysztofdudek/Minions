@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { Env, script, commitFile, jsonWhenWhole, oneLocalDay, until } from './helpers.mjs';
+import { actsOf } from './record.mjs';
 import { WORKER, runner } from './engine-kit.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -64,10 +64,7 @@ async function story(e) {
   return steps;
 }
 
-function events(e) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  return fs.readdirSync(dir).sort().flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
-}
+const events = (e) => actsOf(e.dir);
 
 const VARYING = /(?<!\d)\d\d:\d\d:\d\d(?!\d)|\d{4}-\d\d-\d\d \d\d:\d\d(?= UTC)|\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|(?<=--code )[a-z0-9]+/g;
 // how long a check took is measured, so two runs of one script differ in it

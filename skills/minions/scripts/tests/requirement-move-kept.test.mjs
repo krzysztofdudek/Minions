@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo } from './helpers.mjs';
-
-const record = (dir) => {
-  const events = path.join(dir, '.minions', 'events');
-  return fs.readdirSync(events).sort().map((f) => fs.readFileSync(path.join(events, f), 'utf8')).join('');
-};
+import { recordText } from './record.mjs';
 
 function other(e, name) {
   const dir = path.join(e.base, name);
@@ -45,7 +41,7 @@ test('a requirement tree with its open cards, exported from one board and import
 
   const neu = other(e, 'new');
   e.ok(['add', 'a card the new board had first', '--plain', 'First.', '--words', 'w'], { cwd: neu });
-  const oldRecord = record(e.dir);
+  const oldRecord = recordText(e.dir);
   const dry = e.ok(['requirements', 'import', dir, '--dry'], { cwd: neu });
   assert.match(dry, /^6 files of board \w+ read: 3 requirements and 3 open cards would be filed here/m);
   assert.match(dry, /^- Open cards\/5 test the totals\.md: card 5, an idea, parked$/m);
@@ -53,7 +49,7 @@ test('a requirement tree with its open cards, exported from one board and import
   const out = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
   assert.match(out, /^moved from board \w+: 3 requirements and 3 open cards filed here/m);
   assert.match(out, /^numbers, there → here: 1 → 8, 2 → 2, 3 → 3, 4 → 4, 5 → 5, 7 → 7$/m);
-  assert.equal(record(e.dir), oldRecord, 'the board the tree came from is as it was');
+  assert.equal(recordText(e.dir), oldRecord, 'the board the tree came from is as it was');
 
   const show = (no) => e.json(['show', String(no)], { cwd: neu });
   assert.deepEqual([8, 2, 3, 4, 5, 7].map((n) => [show(n).title, show(n).column]), [
@@ -77,9 +73,9 @@ test('a requirement tree with its open cards, exported from one board and import
   assert.match(e.ok(['show', '2'], { cwd: neu }), /^ {2}1\. jira:ABC-1, line 2 as quoted on the board it moved from: "Every invoice shows the tax\."$/m);
   assert.equal(show(1).title, 'a card the new board had first');
 
-  const quiet = record(neu);
+  const quiet = recordText(neu);
   assert.match(e.ok(['requirements', 'import', dir, '--words', 'again'], { cwd: neu }), /^the 6 files of board \w+ are all on this board already, moved before; nothing is recorded$/m);
-  assert.equal(record(neu), quiet, 'moving the same files again files nothing a second time');
+  assert.equal(recordText(neu), quiet, 'moving the same files again files nothing a second time');
 }));
 
 test('a card filed from finished work, and a card put under a requirement by hand move with the tree and keep their place', withEnv({}, (e) => {
