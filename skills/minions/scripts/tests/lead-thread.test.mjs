@@ -242,17 +242,3 @@ test('the lead.silent setting of the board sets the hour: ten minutes of silence
   assert.equal(sends.length, 2, 'ten minutes of silence send what waits');
   assert.match(sends[1], /Which font/);
 }));
-
-test("the board's state shows since when the lead is silent and how many things wait for it, and shows nothing once the lead runs a command", withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['watch', 'thread', 'thread-lead']);
-  ask(e, 'Which colour should the invoice use?');
-  await makeLeadSender({ env: e.env(), send: async () => ({ ok: true, said: '' }), now: () => 0 }).pass([e.dir]);
-  const quiet = e.json(['board']).board.silence;
-  assert.match(quiet.since, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-  assert.equal(quiet.waiting, 0, 'the message went, so nothing waits');
-  ask(e, 'Which font should the invoice use?');
-  assert.equal(e.json(['board']).board.silence.waiting, 1, 'one thing waits for the lead');
-  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
-  assert.equal(e.json(['board']).board.silence, null, 'a command of the lead ends the silence');
-}));

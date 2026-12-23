@@ -34,16 +34,13 @@ test("engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
   const h = e.json(['health']).stalled;
   assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
-  const view = e.json(['board']);
-  assert.equal(view.board.engine.waitsOnOwner, 0);
+  const view = e.state();
   assert.deepEqual(view.waiting, []);
   assert.deepEqual(view.settle, []);
   assert.deepEqual(view.matters.map((x) => [x.kind, x.cards]), [['stalled', [1]]]);
   assert.equal(view.titles['1'], view.columns.doing[0].cards[0].title);
   assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [1]));
   assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
-  assert.equal(view.roles.w1, 'worker');
-  assert.ok(view.feed.some((f) => /^worker A1 started on B1$/.test(f.text) && f.cards[0] === 1));
   e.ok(['set', 'attempts', '3', '--words', 'one more try']);
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));
@@ -84,7 +81,7 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   assert.equal(of(e, 'lead.open').length, 0);
   const next = e.ok(['next']);
   assert.match(next, /^\d+\. B1 came back for conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
-  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
+  assert.deepEqual(e.state().waiting, []);
   e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
   assert.match(tick(e), /A2 worker w1 started on B1/);
   await settle(e);

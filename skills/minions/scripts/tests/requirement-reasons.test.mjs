@@ -52,7 +52,7 @@ test('a requirement shows what ordered it, the question behind a short yes, and 
   assert.match(show, /^comes from: written from what the product already does$/m);
   assert.match(show, new RegExp(`^ordered by: written from what exists · agreed by \\S+ on ${DAY}$`, 'm'));
 
-  const state = e.json(['board']);
+  const state = e.state();
   const row = (no) => state.requirements.find((r) => r.no === no);
   assert.deepEqual([1, 2, 3, 4, 5].map((no) => row(no).origin), ['owner', 'owner', 'source', 'exists', 'owner']);
   assert.deepEqual(row(2).ordered.reason.question.picked, 'take it');
@@ -64,7 +64,7 @@ test('a requirement shows what ordered it, the question behind a short yes, and 
 test('the board state counts the three origins per branch', withEnv({ git: false }, (e) => {
   board(e);
   e.ok(['add', 'invoices in euro', '--kind', 'requirement', '--from', '2', '--plain', 'Amounts are in euro.', '--c', '[run] euro', '--words', 'the client pays in euro only']);
-  const { branches } = e.json(['board']);
+  const { branches } = e.state();
   const top = branches.tops.find((t) => t.no === 1);
   assert.deepEqual(top.origins, { source: 1, owner: 4, exists: 1, none: 0 });
   const sub = (no) => branches.subs.find((s) => s.no === no).origins;

@@ -48,7 +48,7 @@ test('agreeing a requirement pins its document; an agent\'s change to it with ca
   assert.equal(d.code, 1, d.all);
   assert.match(d.err, /card 5 is blocked by requirement 4, changed since agreed/);
   assert.match(e.ok(['next']), /requirement 4 changed since agreed: its cards not started wait until the owner agrees it again +→ minions show 4/);
-  const state = e.json(['board']).requirements.find((r) => r.no === 4);
+  const state = e.state().requirements.find((r) => r.no === 4);
   assert.deepEqual([state.changed, state.diff, state.cut.map((c) => c.no)], [true, ['- PLN.', '+ EUR.'], [5]]);
   const agentAccepts = e.run(['accept', '4', '--by', 'lead']);
   assert.equal(agentAccepts.code, 1, agentAccepts.all);
@@ -73,7 +73,7 @@ test('a requirement is delivered once each of its own criteria is proven on the 
   const show = e.ok(['show', '1']);
   assert.match(show, /^requirement: delivered · its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 1 card came from it, all done$/m);
   assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: the result of check fast itself: passed in R\d+ on the target at [0-9a-f]{7}$/m);
-  assert.equal(e.json(['board']).requirements[0].delivered_by, 'proof');
+  assert.equal(e.state().requirements[0].delivered_by, 'proof');
 
   e.ok(['add', 'a second tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   assert.equal(e.json(['show', '1']).column, 'delivered', 'a card cut from it later takes nothing from its proof');

@@ -65,10 +65,9 @@ test('engine: a reached daily budget stops new agents and asks the owner nothing
   assert.equal(of(e, 'agent.start').length, 1);
   assert.equal(of(e, 'question').length, 0);
   assert.equal(of(e, 'batch.open').length, 1);
-  const st = e.json(['board']);
+  const st = e.state();
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
   assert.deepEqual(st.board.holds.map((h) => [h.kind, h.stops]), [['budget', true]]);
-  assert.match(st.board.engine.why, /the daily budget of agents is used|no hub runs the engine/);
 }));
 
 test('engine: with wip 1, a batch that waits on an answer lets the engine dispatch a ready card of another area', withEnv({}, async (e) => {

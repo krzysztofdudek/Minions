@@ -150,7 +150,7 @@ test("an idea waiting for the owner carries its plain line to the owner's list a
   e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
-  assert.deepEqual(e.json(['board']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  assert.deepEqual(e.state().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 
 test("an idea on For you carries the reason its agent gave, from the owner list to the state", () => {

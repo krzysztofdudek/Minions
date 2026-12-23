@@ -348,7 +348,7 @@ test('t3-workflow: a worker that stopped on a question is told the answer in its
   const t = fakeT3(e);
   const first = await asked(e, t, 'ask');
   e.ok(['answer', 'Q1', 'use sqlite']);
-  assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => [x.text, x.waits]), [['worker w1 goes on with B1 in its own thread', null]]);
+  assert.deepEqual(e.state().next.filter((x) => x.label === 'B1').map((x) => [x.text, x.waits]), [['worker w1 goes on with B1 in its own thread', null]]);
   await drive(e, () => e.json(['show', '1']).column === 'done', 'the landing');
   assert.deepEqual(workers(e).map((a) => a.id), [first.id], 'no new worker');
   const [resumed] = of(e, 'agent.resume');
@@ -384,7 +384,7 @@ test('t3-workflow: a batch that comes back on a red check goes on in the own thr
   for (let i = 0; i < 2; i++) e.ok(['_engine', '--once']);
   assert.equal(workers(e).length, 1, 'no new worker');
   assert.equal(of(e, 'agent.resume').length, 1, 'the return is told once');
-  assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => x.waits), [NEWS_WAIT]);
+  assert.deepEqual(e.state().next.filter((x) => x.label === 'B1').map((x) => x.waits), [NEWS_WAIT]);
 }));
 
 const DAY = 24 * 60 * 60 * 1000;

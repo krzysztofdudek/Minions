@@ -132,7 +132,7 @@ test('the interface has no language setting: config lists none, set refuses it, 
   assert.equal(refused.code, 1);
   assert.match(refused.err, /there is no setting lang/);
   assert.equal('lang' in e.json(['config']), false);
-  assert.equal('lang' in e.json(['board']).board, false);
+  assert.equal('lang' in e.state().board, false);
 }));
 
 test('with no land.check set, the first check a board was given is the landing check, and init names it', withEnv({}, (e) => {
@@ -197,17 +197,17 @@ test('the branch the target is pushed to after a landing is the owner\'s setting
   e.ok(['init', 'the goal', '--words', 'go']);
   assert.equal(e.json(['config'])['push.branch'], null);
   assert.match(e.ok(['config']), /^push\.branch = \(none\)$/m);
-  assert.equal(e.json(['board']).board.push, null);
+  assert.equal(e.state().board.push, null);
   assert.notEqual(e.run(['set', 'push.branch', 'next']).code, 0, 'push.branch is the owner\'s');
   for (const bad of ['-x', 'a..b', 'a b', 'x.lock', 'x/', '.x']) assert.notEqual(e.run(['set', 'push.branch', bad, '--words', 'push there']).code, 0, bad);
   assert.match(e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']), /^push\.branch = next$/m);
   assert.equal(e.json(['config'])['push.branch'], 'next');
   assert.match(e.ok(['config']), /^push\.branch = next$/m);
-  assert.equal(e.json(['board']).board.push, 'next');
+  assert.equal(e.state().board.push, 'next');
   assert.match(e.ok(['set', 'push.branch', 'release/next', '--words', 'push it there']), /^push\.branch = release\/next \(was next\)$/m);
   assert.match(e.ok(['set', 'push.branch', 'none', '--words', 'push nothing']), /^push\.branch = \(none\) \(was release\/next\)$/m);
   assert.equal(e.json(['config'])['push.branch'], null);
-  assert.equal(e.json(['board']).board.push, null);
+  assert.equal(e.state().board.push, null);
 }));
 
 test('a card of a bulk add keeps its own series, named tags or tag, over the series of the defaults', withEnv({}, (e) => {

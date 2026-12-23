@@ -12,7 +12,7 @@ test('an idea filed with --kind idea waits in Ideas whatever the words, the inta
   const worded = idea('an idea with his words', '--words', 'his sentence');
   const open = idea('an idea under open intake and a decision');
   assert.deepEqual([worded, open].map((n) => e.thing(n).column), ['ideas', 'ideas']);
-  assert.deepEqual(e.json(['board']).columns.ideas.map((c) => c.no), [worded, open]);
+  assert.deepEqual(e.state().columns.ideas.map((c) => c.no), [worded, open]);
   e.ok(['accept', String(worded), '--words', 'take it']);
   assert.equal(e.thing(worded).column, 'ready');
   assert.equal(e.thing(open).column, 'ideas');

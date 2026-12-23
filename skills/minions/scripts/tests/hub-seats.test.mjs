@@ -54,7 +54,7 @@ test('a machine limit of 2 agents holds over two boards the hub drives: never mo
     const health = e.json(['health'], { cwd: beta, env });
     assert.equal(health.seats.text.startsWith('2 of 2 · waiting for a seat: '), true, health.seats.text);
     assert.equal(health.seats.here, true);
-    assert.match(e.json(['board'], { cwd: beta, env }).next.find((x) => x.kind === 'dispatch').waits, /^a seat on this machine \(2 of 2 agents at once\)$/);
+    assert.match(e.state({ cwd: beta, env }).next.find((x) => x.kind === 'dispatch').waits, /^a seat on this machine \(2 of 2 agents at once\)$/);
 
     fs.writeFileSync(path.join(e.base, 'boards', 'release-alpha-B1'), '');
     await until('alpha\'s first card lands', () => column(e, alpha, 1) === 'done');

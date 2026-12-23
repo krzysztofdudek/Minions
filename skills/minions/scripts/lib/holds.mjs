@@ -128,9 +128,3 @@ export const ENGINE_WAITS = ['budget', 'runner', 'pr', 'tries'];
 export function holdLines(b) {
   return holds(b).map((h) => h.line(clock));
 }
-
-export function holdJson(h) {
-  const { line, short, ...rest } = h;
-  const place = (at, key) => `{${key}}`;
-  return { ...rest, line: line(clock), short: short(clock), unzoned: line(place), unzonedShort: short(place) };
-}

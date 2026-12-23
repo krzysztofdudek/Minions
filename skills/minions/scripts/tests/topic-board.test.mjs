@@ -130,7 +130,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
   assert.deepEqual([1, 2, 3, 4].map((n) => m.json(['show', String(n)]).column), ['done', 'done', 'done', 'done']);
   assert.match(m.ok(['doctor']), /^target main checked out at /m);
 
-  const state = m.json(['board']);
+  const state = m.state();
   assert.equal(state.board.root, topic);
   assert.equal(state.columns.done.count, 4);
   assert.deepEqual(state.away, []);
@@ -258,7 +258,7 @@ const eventFiles = (topic) => fs.readdirSync(path.join(topic, '.minions', 'event
 
 function sameBoard(a, b) {
   const [x, y] = [a, b].map((m) => {
-    const s = strip(m.json(['board']));
+    const s = strip(m.state());
     delete s.board.root;
     return s;
   });
@@ -316,6 +316,6 @@ test('a shared record in a topic folder is committed and pulled between two clon
   assert.deepEqual(git(one, 'ls-files', '--', TOPIC.join('/')).split('\n').filter((f) => f.includes('/local/')), []);
   sameBoard(a, b);
   assert.equal(b.json(['show', '1']).column, 'done');
-  assert.equal(b.json(['board']).columns.ready.length, 2);
+  assert.equal(b.state().columns.ready.length, 2);
   assert.doesNotMatch(b.ok(['next']), /renumber/);
 }));

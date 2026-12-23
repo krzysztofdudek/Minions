@@ -80,12 +80,6 @@ test('summary: a sync the hub runs in the background leaves the page to the cons
   assert.match(e.ok(['next'], at), PAGE);
 }));
 
-test('summary: a grouping named with --by is no caller, so that command prints the page', withEnv({}, (e) => {
-  e.board('the goal');
-  summary(e);
-  assert.match(e.ok(['plan', '--by', 'area']), PAGE);
-}));
-
 test('The page a session starts with marks a tag the owner put away as put away, as the list of next moves does.', withEnv({}, (e) => {
   e.board('the goal');
   e.card('a page', '[see] ok', ['--tag', 'later']);

@@ -85,8 +85,6 @@ export const tagProgressText = (b, s) => {
   return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`;
 };
 
-export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(Boolean);
-
 // Records written by earlier versions hold the event "series", and a tick of a tag names it in the field "series".
 export const actName = (kind) => (kind === 'series' ? 'tag' : kind);
 export const tickedTag = (e) => e.tag ?? e.series ?? null;

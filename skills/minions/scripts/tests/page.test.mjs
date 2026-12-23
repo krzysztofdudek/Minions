@@ -17,10 +17,7 @@ test('the state counts from the start of today what changed, and health shows th
   const wt = worktreeOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'tests/a.test.js', 'test(1)\n', '1: fewer tests');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  const state = e.json(['board']);
-  assert.deepEqual([state.since.cards, state.since.batches, state.since.words], [1, 1, 3]);
-  assert.equal(state.board.since, state.since.at);
-  assert.equal(state.today.landed, 1);
+  const state = e.state();
   assert.deepEqual(state.health.debt.limit, { cards: null, lines: null });
   assert.equal(state.health.protection.value, 1);
   const detail = (key) => e.json(['health', key]);
@@ -37,10 +34,10 @@ test('a repository whose checkout lies here again, told by repo add, drops its c
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['add', 'theirs', '--c', '[see] looks right', '--repo', 'other', '--words', 'w']);
   fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json'));
-  assert.deepEqual(e.json(['board']).away.map((x) => [x.repo, x.cards]), [['other', [1]]]);
+  assert.deepEqual(e.state().away.map((x) => [x.repo, x.cards]), [['other', [1]]]);
   e.ok(['repo', 'add', 'other', other]);
   assert.match(e.ok(['repo']), /other/);
-  assert.deepEqual(e.json(['board']).away, []);
+  assert.deepEqual(e.state().away, []);
 }));
 
 test('a card names the repository it belongs to in the board and in show --json; a card of this record names none', withEnv({}, (e) => {
@@ -51,7 +48,7 @@ test('a card names the repository it belongs to in the board and in show --json;
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   assert.equal(e.json(['show', '1']).repo, 'other');
   assert.equal(e.json(['show', '2']).repo, null);
-  const ready = e.json(['board']).columns.ready;
+  const ready = e.state().columns.ready;
   assert.equal(ready.find((c) => c.no === 1).repo, 'other');
   assert.equal(ready.find((c) => c.no === 2).repo, null);
 }));

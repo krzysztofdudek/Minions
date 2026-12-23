@@ -25,7 +25,7 @@ test('engine: under a hub an engine that is off starts no agent, and one the con
   } finally {
     await stopServer(e, child);
   }
-  assert.equal(e.json(['board']).board.engine.on, true, 'stopping the hub records nothing');
+  assert.equal(e.state().board.engine.on, true, 'stopping the hub records nothing');
 }));
 
 test('engine: an engine that finds a lock named by no one, left longer ago than a lock is taken, takes it instead of leaving the board without one', withEnv({}, async (e) => {

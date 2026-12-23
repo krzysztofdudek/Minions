@@ -310,7 +310,7 @@ test('push.ci: on a branch where GitHub never starts a run, the health line says
   const push = e.json(['health']).push;
   assert.equal(push.level, 'ok', 'nothing waits for it, so it is not a warning');
   assert.match(push.text, /pushed to origin\/next · no CI run came for that commit$/);
-  assert.ok(e.json(['board']).feed.some((f) => f.text === `CI of ${tip.slice(0, 7)} on next: no CI run came`));
+  assert.ok(e.events().some((x) => x.do === 'ci' && x.state === 'ended' && x.none && x.commit === tip));
   assert.doesNotMatch(e.ok(['_engine', '--once']), /CI of/, 'said once');
   assert.equal(mine().length, 1);
   await landCard(e, 'make more');
@@ -346,7 +346,7 @@ test('push.ci: while a run may still come the health line keeps saying CI not co
   answerFor(tip, { state: 'not answering', ended: false, said: 'the CI run of this commit is still going', runs: [{ id: 7, name: 'CI', conclusion: '' }] });
   assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next runs: the CI run of this commit is still going`));
   assert.deepEqual(mine().map((c) => [c.state, c.first === true]), [['ended', false], ['going', true]]);
-  assert.ok(e.json(['board']).feed.some((f) => f.text === `CI of ${tip.slice(0, 7)} on next runs`));
+  assert.ok(e.events().some((x) => x.do === 'ci' && x.state === 'going' && x.first && x.commit === tip));
   const running = e.json(['health']).push;
   assert.equal(running.level, 'ok');
   assert.match(running.text, /pushed to origin\/next · CI not concluded yet$/, 'a run that follows reads as before until it ends');

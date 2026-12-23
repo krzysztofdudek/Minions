@@ -69,7 +69,7 @@ test('a damaged line shows in health, next, owner --json and the page data, and 
   assert.match(e.ok(['next']), /^health: .* · damaged lines 1$/m);
   assert.equal(e.json(['owner']).health.damaged.value, 1);
   assert.equal(e.json(['health']).damaged.level, 'bad');
-  assert.equal(e.json(['board']).health.damaged.value, 1);
+  assert.equal(e.state().health.damaged.value, 1);
 }));
 
 test('a damaged line of the shared copy counts once, also when this clone holds the same one', withEnv({ git: false }, (e) => {

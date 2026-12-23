@@ -59,10 +59,10 @@ test('a card goes out under one reference, and the cards that would go out under
   e.ok(['add', 'two', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
   e.ok(['add', 'chosen', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'meet:x', '--out', 'jira:A-1', '--words', 'w']);
 
-  const items = () => e.json(['board']).settle.filter((w) => w.kind === 'refs');
+  const items = () => e.state().settle.filter((w) => w.kind === 'refs');
   assert.deepEqual(items().map((w) => w.cards), [[1, 3]]);
   assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
-  assert.deepEqual(e.json(['board']).waiting, []);
+  assert.deepEqual(e.state().waiting, []);
   assert.match(e.ok(['next']), /\d\. 2 cards would go out under no reference or under two: 1 3: settle it, or write it up for the owner → minions ask .* --blocks 1,3$/m);
   assert.match(e.ok(['show', '2']), /^goes out under: jira:A-1$/m);
   assert.match(e.ok(['show', '4']), /^goes out under: jira:A-1$/m);

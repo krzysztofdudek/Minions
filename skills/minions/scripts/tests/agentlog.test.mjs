@@ -153,7 +153,7 @@ test("an agent's output: log prints its messages, --raw the lines, the state sho
       assert.ok(Date.now() < end, 'the agent printed nothing');
       await new Promise((r) => setTimeout(r, 100));
     }
-    const state = e.json(['board']);
+    const state = e.state();
     assert.equal(state.agents[0].line, 'green');
     assert.equal(state.columns.doing[0].line, 'green');
     assert.deepEqual(brief(e.json(['log', 'A1']).items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']]);

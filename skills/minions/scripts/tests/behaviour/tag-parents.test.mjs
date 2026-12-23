@@ -120,9 +120,6 @@ test('two copies of the record that each set one half of a loop merge into a tre
 
   const [child, parent] = Object.entries(Object.fromEntries(e.json(['list', 'tags'], a).tags.map((t) => [t.tag, t.parent]))).find(([, p]) => p);
   const refused = `tag ${parent} not put under ${child}: ${child} stood under it, and a tag is never its own ancestor`;
-  const feed = e.json(['board'], a).feed.map((f) => f.text);
-  assert.ok(feed.some((t) => t.endsWith(refused)), feed.join('\n'));
-  assert.ok(feed.some((t) => t.endsWith(`tag ${child} put under ${parent}`)), feed.join('\n'));
   const filed = e.ok(['filed', '--words', parent === 'two' ? 'two under one' : 'one under two'], a);
   assert.match(filed, new RegExp(`^  ${refused.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
   assert.doesNotMatch(filed, new RegExp(`tag ${parent} put under ${child}`));

@@ -41,7 +41,7 @@ test('dispatch and land --here refuse a requirement, the moves and the engine\'s
   assert.equal(done.code, 1);
   assert.match(done.err, /card 1 is a requirement: it is delivered once each of its own criteria is proven on the target, an \[owner\] criterion by the owner's tick/);
   assert.doesNotMatch(e.ok(['next']), /dispatch 1/);
-  const state = e.json(['board']);
+  const state = e.state();
   assert.ok(!state.next.some((x) => x.cards.includes(1)), JSON.stringify(state.next));
   assert.deepEqual(state.columns.ready, []);
 }));
@@ -66,7 +66,7 @@ test('every card cut from a requirement done does not deliver it: its line count
   commitFile(e.dir, 'results.txt', 'passed the tax\n', 'the tax');
   e.run(['gate']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
+  assert.match(e.ok(['show', '1']), /^requirement: delivered · its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 2 cards came from it, all done$/m);
 }));
 
 test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each', withEnv({ git: false }, (e) => {
@@ -84,7 +84,7 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   assert.match(e.ok(['health']), /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered · nothing cut from 1 {3}→ minions list cards --column agreed$/m);
   const h = e.json(['health']).requirements;
   assert.deepEqual([h.nothingCut, h.inWork, h.delivered], [1, 1, 0]);
-  const state = e.json(['board']);
+  const state = e.state();
   assert.deepEqual(state.requirements.map((r) => [r.no, r.column, r.cut.map((c) => c.no)]), [[1, 'agreed', []], [2, 'agreed', [3]]]);
   assert.match(state.requirements[1].line, /^1 card came from it: 0 done, 0 with a proof the tool saw · /);
   assert.deepEqual(state.columns.ideas.map((c) => c.no), [4]);

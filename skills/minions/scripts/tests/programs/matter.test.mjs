@@ -84,10 +84,6 @@ process.stdout.write(JSON.stringify({ answers: {}, usage: { input_tokens: 1, out
   const files = fs.readdirSync(dir, { recursive: true }).join('\n');
   assert.match(files, /receipts print \(criterion 1\)/);
   assert.doesNotMatch(files, /a note of prices|call the supplier/);
-  const { none, tops, subs } = e.json(['board']).branches;
-  assert.equal(none.cards, 2);
-  assert.equal(tops[0].cards, 4);
-  assert.equal(subs.reduce((n, x) => n + x.cards, 0), 3);
 
   const wt = wtOf(e.ok(['dispatch', '5']));
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: { state: 'done', proof: 'the note', doc: '# Prices' } } }) });

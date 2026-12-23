@@ -96,8 +96,8 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.match(e.ok(['later', '1', '--until', '2', '--words', 'after the other work']), /^card 1 put off until card 2 is done: it leaves your list until then$/m);
   e.ok(['later', 'Q1', '--words', 'Not yet']);
   assert.deepEqual(waiting(e), []);
-  assert.deepEqual(e.json(['board']).own, []);
-  assert.deepEqual(e.json(['board']).waiting, []);
+  assert.deepEqual(e.state().own, []);
+  assert.deepEqual(e.state().waiting, []);
   assert.doesNotMatch(e.ok(['next']), /on the owner/);
   assert.deepEqual(later(e), [
     ['question', 'Q1', { day: tomorrow() }, `until ${tomorrow()}`],
@@ -157,7 +157,7 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   assert.deepEqual(waiting(e), ['merge:B1']);
 }));
 
-const putOff = (e) => e.json(['board']).later.map((x) => [x.label, x.text, x.words]);
+const putOff = (e) => e.state().later.map((x) => [x.label, x.text, x.words]);
 
 test('what he put off is listed to him, and he can bring any of it back at once', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);

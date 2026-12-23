@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
 
 const PLAIN = 'The owner would lose time.';
-const order = (e) => e.json(['board']).order;
+const order = (e) => e.state().order;
 const column = (e, name) => e.json(['list', 'cards', '--column', name]).cards.map((c) => c.no);
 
 // 1 and 2 ready, 3 and 4 ideas, 5 requirement agreed, 6 the owner's own, 7 put away, 8 idea
@@ -74,7 +74,7 @@ test('every card not started carries its place in board --json, and a started on
   mixed(e);
   e.ok(['move', '3', '--before', '1']);
   e.ok(['done', '2', '--words', 'w']);
-  const bj = e.json(['board']);
+  const bj = e.state();
   assert.deepEqual(bj.order, [3, 1, 4, 5, 6, 7, 8]);
   const c = bj.columns;
   const listed = [...c.ideas, ...c.ready, ...c.parked.latest, ...bj.requirements, ...bj.own];

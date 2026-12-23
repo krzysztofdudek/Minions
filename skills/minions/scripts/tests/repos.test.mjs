@@ -78,12 +78,11 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   assert.match(e.ok(['show', '1']), /^no checkout of other here: it stays in Ready \(minions repo add other <its folder>\)$/m);
   assert.match(e.ok(['next']), /^\d\. card 1 stays in Ready: no checkout of other here: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
   assert.equal(e.run(['next', '--check']).code, 0);
-  assert.deepEqual(e.json(['board']).next.map((x) => [x.kind, x.waits]), [['dispatch', 'a checkout of other here']]);
-  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
+  assert.deepEqual(e.state().next.map((x) => [x.kind, x.waits]), [['dispatch', 'a checkout of other here']]);
   assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
   assert.equal(e.json(['owner']).away, undefined);
-  assert.deepEqual(e.json(['board']).settle.map((x) => [x.kind, x.cards]), [['away', [1]]]);
-  assert.deepEqual(e.json(['board']).away.map(({ repo, cards }) => ({ repo, cards })), [{ repo: 'other', cards: [1] }]);
+  assert.deepEqual(e.state().settle.map((x) => [x.kind, x.cards]), [['away', [1]]]);
+  assert.deepEqual(e.state().away.map(({ repo, cards }) => ({ repo, cards })), [{ repo: 'other', cards: [1] }]);
   e.ok(['add', '--tag', 'feature:work', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   assert.match(e.ok(['_engine', '--once']), / B1 dispatched: 1 card$/m);
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.open').map((x) => x.cards), [[e.events().filter((x) => x.do === 'card.add')[1].id]]);
@@ -95,8 +94,7 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   assert.equal(e.run(['dispatch', '1', '--here']).code, 1);
   assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 1);
   e.ok(['repo', 'add', 'other', other]);
-  assert.deepEqual(e.json(['board']).away, []);
-  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
+  assert.deepEqual(e.state().away, []);
   assert.match(e.ok(['dispatch', '1']), /^B2 open: cards 1 /m);
 }));
 
@@ -147,7 +145,7 @@ test('an open batch of a repository with no checkout here gets no worker and no 
   assert.match(next, /B2 is reported and needs a review: no checkout of other here\s+→ minions repo add other <its folder>/);
   assert.doesNotMatch(next, /minions review B2/);
   assert.equal(e.events().filter((x) => x.do === 'agent.start' || x.do === 'review.open').length, 0);
-  assert.deepEqual(e.json(['board']).next.map((x) => [x.label, x.waits]), [['B1', 'a checkout of other here'], ['B2', 'a checkout of other here']]);
+  assert.deepEqual(e.state().next.map((x) => [x.label, x.waits]), [['B1', 'a checkout of other here'], ['B2', 'a checkout of other here']]);
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['set', 'stale', '0']);
   e.ok(['takeover', 'B1', '--why', 'the lead gives it to the engine']);
@@ -181,7 +179,7 @@ test('a debt in a repository with no checkout here is offered to the owner as th
   e.ok(['engine', 'on', '--words', 'drive']);
   assert.doesNotMatch(e.ok(['_engine', '--once']), /opened/);
   assert.equal(e.events().filter((x) => x.do === 'review.open').length, 0);
-  assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'review').map((x) => x.waits), ['a checkout of other here']);
+  assert.deepEqual(e.state().next.filter((x) => x.kind === 'review').map((x) => x.waits), ['a checkout of other here']);
 }));
 
 test('repo add refuses a name that merge.by.<name> cannot carry, and records nothing; a name it takes has its merge.by key', withEnv({}, (e) => {

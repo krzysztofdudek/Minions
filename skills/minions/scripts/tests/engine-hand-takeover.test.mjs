@@ -22,7 +22,7 @@ test('engine: a batch dispatched by hand to a carrier gets no agent from the eng
     await settle(e);
   }
   assert.deepEqual(of(e, 'agent.start').map((a) => a.ref), [of(e, 'batch.open')[1].id]);
-  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  const coming = e.state().next.find((x) => x.label === 'B1');
   assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale \(\d+ min with no commit or event\); t3-thread-7 carries it$/);
   e.ok(['set', 'stale', '0']);
   for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /started on B1/, 'stale, it waits for a lead to take it over');
@@ -75,10 +75,10 @@ test('engine: a batch a session handed out by hand that came back stays the sess
   assert.equal(of(e, 'agent.start').length, 0);
   assert.match(e.ok(['next']), /^\d+\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
   assert.match(e.ok(['next']), /^running: B1 · cards 1 · worker w1 · came back: its worker fixes it and reports again · led by the session lead, which handed it out$/m);
-  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  const coming = e.state().next.find((x) => x.label === 'B1');
   assert.match(coming.text, /^worker w1 again on B1/);
   assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
-  assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  assert.equal(e.state().columns.doing[0].session, 'lead');
   git(wt, 'rm', '-q', 'bad.txt');
   git(wt, 'commit', '-q', '-m', '1: fixed');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed/m);
@@ -118,10 +118,10 @@ test('engine: a takeover with --hand keeps the batch with the session that took 
   assert.match(hand, /^Raise a fresh agent with exactly this prompt:$/m);
   assert.doesNotMatch(tick(e), /started on B1/);
   assert.equal(of(e, 'agent.start').length, 1);
-  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  const coming = e.state().next.find((x) => x.label === 'B1');
   assert.match(coming.text, /^worker mine on B1/);
   assert.equal(coming.hand, true);
-  assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  assert.equal(e.state().columns.doing[0].session, 'lead');
   const letGo = heldByHub(e.dir);
   const plain = e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
   letGo();
@@ -153,7 +153,7 @@ test('engine: an agent of the engine that hands in no work on a batch another wo
   assert.equal(e.json(['show', '1']).column, 'doing');
   for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /started on B1/);
   assert.equal(of(e, 'agent.start').length, 1);
-  assert.match(e.json(['board']).next.find((n) => n.label === 'B1').waits, /; t3-thread-9 carries it$/);
+  assert.match(e.state().next.find((n) => n.label === 'B1').waits, /; t3-thread-9 carries it$/);
 }));
 
 const SILENT = `${HEAD}${GO}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: {}, not_covered: 'another worker is at work in this checkout' }));

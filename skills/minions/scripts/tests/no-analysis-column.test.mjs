@@ -18,8 +18,8 @@ test('no card can be moved to considering, and the column is gone from next, sho
   assert.notEqual(r.code, 0);
   assert.equal(e.events().filter((x) => x.do === 'card.consider').length, 0);
   assert.match(e.ok(['next']), /^cards: 1 ideas · 2 ready /m);
-  for (const args of [['next'], ['show', '1'], ['show', '2'], ['board'], ['list', 'cards'], ['help', 'kinds']]) assert.doesNotMatch(e.ok(args), /consider/i, args.join(' '));
-  assert.deepEqual(Object.keys(e.json(['board']).columns), ['ideas', 'ready', 'doing', 'carried', 'checking', 'done', 'parked']);
+  for (const args of [['next'], ['show', '1'], ['show', '2'], ['list', 'cards'], ['help', 'kinds']]) assert.doesNotMatch(e.ok(args), /consider/i, args.join(' '));
+  assert.deepEqual(Object.keys(e.state().columns), ['ideas', 'ready', 'doing', 'carried', 'checking', 'done', 'parked']);
 }));
 
 test('an older record with cards in considering loads them as ideas; a card it brought back, or accepted again, stands in Ready', withEnv({ git: false }, (e) => {
@@ -53,7 +53,7 @@ test('an idea stays in ideas while a card that came from it is in work', withEnv
   const wt = wtOf(e.ok(['dispatch', '2']));
   assert.equal(e.json(['show', '1']).column, 'ideas');
   assert.doesNotMatch(e.ok(['show', '1']), /consider/i);
-  assert.deepEqual(e.json(['board']).columns.ideas.map((c) => c.no), [1]);
+  assert.deepEqual(e.state().columns.ideas.map((c) => c.no), [1]);
   git(wt, 'commit', '-q', '--allow-empty', '-m', '2: analysis');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.equal(e.json(['show', '1']).column, 'ideas');

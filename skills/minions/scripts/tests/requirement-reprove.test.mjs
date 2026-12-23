@@ -12,7 +12,7 @@ function land(e, no, file, { review = false } = {}) {
   commitFile(wt, file, `${no}\n`, `${no}: ${file}`);
   e.ok(['report', `B${e.json(['show', String(no)]).batch.slice(1)}`, '--done', 'all'], { cwd: wt });
   const batch = e.json(['show', String(no)]).batch;
-  const brief = review ? (e.ok(['review', batch]), e.ok(['brief', e.json(['board']).reviews.at(-1).label])) : null;
+  const brief = review ? (e.ok(['review', batch]), e.ok(['brief', e.state().reviews.at(-1).label])) : null;
   return { out: e.ok(['land', batch]), brief, batch };
 }
 
@@ -72,9 +72,8 @@ test('every requirement shows the day and the target commit it was delivered at,
   assert.match(e.ok(['show', '1']), new RegExp(`^requirement: delivered · its own criteria proven on the target on ${DAY} at ${proven.slice(0, 7)} · 1 card came from it, all done$`, 'm'));
   assert.match(e.ok(['show', '3']), new RegExp(`^requirement: delivered · its own criteria proven on the target on ${DAY} at ${ticked.slice(0, 7)} · nothing cut from it yet$`, 'm'));
   assert.match(e.ok(['requirements']), new RegExp(`^3 · the app opens · requirement, delivered on ${DAY} at ${ticked.slice(0, 7)}$`, 'm'));
-  assert.match(e.ok(['board']), new RegExp(`its own criteria proven on the target on ${DAY} at ${ticked.slice(0, 7)}`));
 
-  const rows = Object.fromEntries(e.json(['board']).requirements.map((r) => [r.no, r.delivery.delivered]));
+  const rows = Object.fromEntries(e.state().requirements.map((r) => [r.no, r.delivery.delivered]));
   assert.equal(rows[1].commit, proven);
   assert.equal(rows[3].commit, ticked);
   const tree = e.json(['requirements']).tree;

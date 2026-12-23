@@ -34,7 +34,7 @@ test('every agent at work is in the board\'s state, also past the last twenty ag
   const first = start(e, 'worker', id(e, 'batch', Number(batch(e, 1).label.slice(1))));
   end(e, first);
   for (let i = 2; i <= 23; i++) start(e, 'worker', id(e, 'batch', Number(batch(e, i).label.slice(1))));
-  const agents = e.json(['board']).agents;
+  const agents = e.state().agents;
   assert.equal(agents.filter((a) => a.alive).length, 22);
   assert.ok(!agents.some((a) => a.label === first), 'an agent that ended before the last twenty is not listed');
 }));

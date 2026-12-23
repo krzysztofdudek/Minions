@@ -108,7 +108,7 @@ test('two clones that wrote one file differently stop the sync loudly with the f
   assert.match(two.m.ok(['next']), new RegExp(`^record unsynced since ${since}: ${why} +→ .*sync$`, 'm'));
   assert.match(two.m.ok(['owner']), new RegExp(`^the record stands unsynced since ${since}: ${why}`, 'm'));
   assert.equal(two.m.json(['owner']).unsynced.since, since);
-  const { unsynced } = two.m.json(['board']).board;
+  const { unsynced } = two.m.state().board;
   assert.deepEqual(unsynced, { since, why, file, at: unsynced.at });
   assert.match(two.m.run(['sync']).all, /sync stopped/);
   assert.equal(state().since, since);

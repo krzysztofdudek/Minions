@@ -19,7 +19,7 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
   const next = e.ok(['next']);
   assert.match(next, /^on the owner: 1 task of your own/m);
   assert.doesNotMatch(next, /dispatch 1\b/);
-  const state = e.json(['board']);
+  const state = e.state();
   assert.ok(!state.next.some((x) => x.cards.includes(1)));
   assert.deepEqual(state.own.map((t) => [t.no, t.proposed, t.holds]), [[1, false, [2]]]);
   assert.ok(!state.waiting.some((w) => (w.cards ?? []).includes(1)));
@@ -32,7 +32,7 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
   assert.match(e.ok(['tick', '1', '--words', 'deployed it']), /^ticked: 1 done: the owner closed his own task$/m);
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.doesNotMatch(e.ok(['show', '2']), /blocked by/);
-  assert.deepEqual(e.json(['board']).own, []);
+  assert.deepEqual(e.state().own, []);
 }));
 
 test('an agent proposes a task for the owner with its plain line and what it is about; it waits as proposed until he takes it or drops it', withEnv({ git: false }, (e) => {
@@ -51,7 +51,7 @@ test('an agent proposes a task for the owner with its plain line and what it is 
   e.ok(['drop', '3', '--why', 'no']);
   assert.deepEqual([e.json(['show', '3']).mark.by, e.json(['show', '3']).mark.words ?? undefined], ['lead', undefined], 'the console drops a task it proposed without his words');
   e.ok(['accept', '2', '--words', 'I take it']);
-  const t = e.json(['board']).own;
+  const t = e.state().own;
   assert.deepEqual(t.map((x) => [x.no, x.proposed, x.related]), [[2, false, [1]]]);
 }));
 
@@ -67,7 +67,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.ok(['next']), /card 1 stays in Ready: it needs test-vm and vpn, which this machine cannot reach +→ minions reach test-vm vpn/);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
   e.ok(['engine', 'on', '--words', 'on']);
-  assert.equal(e.json(['board']).next.find((x) => x.cards.includes(1)).waits, 'a machine that reaches test-vm and vpn');
+  assert.equal(e.state().next.find((x) => x.cards.includes(1)).waits, 'a machine that reaches test-vm and vpn');
   e.ok(['engine', 'off']);
   assert.equal(e.wrote(() => { assert.match(e.ok(['reach', 'test-vm']), /^this machine reaches: test-vm$/m); }), false, 'what a machine reaches is not written into the record');
   assert.match(e.ok(['next']), /it needs vpn, which this machine cannot reach/);

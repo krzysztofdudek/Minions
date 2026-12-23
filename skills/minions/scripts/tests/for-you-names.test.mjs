@@ -31,7 +31,7 @@ const NAMES = [['Q1', 'question', 'Which mail service sends the invoices?'], ['3
 
 test('owner and the session start print each thing that waits on the owner with the name the page shows, and the skill says that <name>: <answer> from him is his answer', withEnv({}, (e) => {
   board(e);
-  const st = e.json(['board']);
+  const st = e.state();
   const page = [...st.waiting.map((w) => w.name), ...st.own.map((t) => t.name)];
   assert.deepEqual(page.slice().sort(), NAMES.map((n) => n[0]).sort());
   const owner = e.ok(['owner']);
