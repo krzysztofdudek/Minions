@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { script, commitFile, git, wtOf, codeOf } from './helpers.mjs';
+import { script, commitFile, git, wtOf, codeOf, inlineScript } from './helpers.mjs';
 
 // The CI stops a test file that runs longer than 15 minutes (see .github/workflows/ci.yml). These three files divide the probe twin tests so that each stays under half of that. Merged into one, the tests took 807 to 886 seconds on Windows.
 
 export const SAYS = (word) => `import fs from 'node:fs';\nlet t = '';\ntry { t = fs.readFileSync('about.txt', 'utf8'); } catch {}\nprocess.exit(t.includes('${word}') ? 0 : 1);\n`;
+
+export const FAULTY = 'node -e "process.exit(1)"';
 
 export function writeFile(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -20,8 +22,7 @@ export function standingAbout(e, cls = 'critical') {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
-  writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), SAYS('version one'));
-  assert.match(e.ok(['probe', '1', 'node {probes}/p/about.mjs']), /^P1 guards card 1: red now/m);
+  assert.match(e.ok(['probe', '1', inlineScript(SAYS('version one'))]), /^P1 guards card 1: red now/m);
   const before = git(e.dir, 'rev-parse', 'HEAD');
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'about.txt', 'version one\n', '1: about page');
@@ -33,15 +34,13 @@ export function standingAbout(e, cls = 'critical') {
 export function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
   start();
   e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
-  writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), 'process.exit(1)\n');
-  assert.match(e.ok(['probe', '1', 'node {probes}/p/about.mjs']), /^P1 guards card 1: red now/m);
+  assert.match(e.ok(['probe', '1', FAULTY]), /^P1 guards card 1: red now/m);
   const before = git(e.dir, 'rev-parse', 'HEAD');
   if (landed) commitFile(e.dir, 'about.txt', 'about us\n', 'about page');
   if (landed && git(e.dir, 'remote')) git(e.dir, 'push', '-q', 'origin', 'main');
   const opened = e.ok(['dispatch', '1', ...(here ? ['--here'] : [])]);
   const wt = here ? e.dir : wtOf(opened);
-  writeFile(path.join(e.dir, '.minions', 'probes', 'B1', 'about.mjs'), SAYS('about us'));
-  const twin = { replaces: 'P1', cmd: 'node {probes}/B1/about.mjs', files: [path.join(e.dir, '.minions', 'probes', 'B1', 'about.mjs')], at: before, why: 'the old one exits 1 whatever the page says' };
+  const twin = { replaces: 'P1', cmd: inlineScript(SAYS('about us')), at: before, why: 'the old one exits 1 whatever the page says' };
   const report = (twins, cards = { 1: { state: 'done', proof: 'about.txt' } }) => e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: twins }) });
   return { before, wt, twin, report };
 }

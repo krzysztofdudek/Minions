@@ -5,8 +5,8 @@ import { NEXT } from './store.mjs';
 import { revParse, git, keepRef, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { folderChanges } from './ownfolder.mjs';
 import { runCommand } from './runs.mjs';
-import { showsFault, unrunText, PROBE_TIMEOUT, recordingOnBoard, recordingText } from './probes.mjs';
-import { commandProblem, resultNow, shownText, SHOWN_FORM } from './faultshown.mjs';
+import { showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { commandProblem, reachProblem, resultNow, shownText, SHOWN_FORM } from './faultshown.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -23,7 +23,7 @@ import { breaksOf, criterionOf, LEAF_HOW } from './breaks.mjs';
 import { engineStartsText } from './engine.mjs';
 import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
-import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
+import { isProposal, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
 import { isMatter, matterNames, requirementsNamed, holdsMatters, namesRequirements } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
@@ -201,14 +201,14 @@ export const endedLine = (b, { key, end, finding }) => `${b.findingLabel(key)} "
 
 const findingOf = (b, key) => b.reviews.get(key.slice(0, key.lastIndexOf(':'))).verdict.findings[Number(key.slice(key.lastIndexOf(':') + 1))];
 
-// Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, else it only leaves the card, and the proof of the card itself stays.
+// Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, and the proof of the card itself stays.
 export function endFindingEvents(ctx, key, how) {
   const b = ctx.board();
   const f = findingOf(b, key);
   const p = b.standingProbe(f.probe);
   const why = cut(`the finding ${b.findingLabel(key)} it showed has ended: ${how.why}`, 600);
-  const filed = p && p.card === f.about && b.probes.get(f.probe).review === key.slice(0, key.lastIndexOf(':')) && !p.attached.length;
-  return [{ do: 'finding.end', finding: key, ...how }, ...(filed ? [{ do: 'probe.retire', probe: p.id, why }] : p && p.card !== f.about ? [{ do: 'probe.detach', probe: p.id, cards: [f.about], why }] : [])];
+  const filed = p && p.card === f.about && b.probes.get(f.probe).review === key.slice(0, key.lastIndexOf(':'));
+  return [{ do: 'finding.end', finding: key, ...how }, ...(filed ? [{ do: 'probe.retire', probe: p.id, why }] : [])];
 }
 
 // A finding goes to the list the owner reads, with what shows it, and holds the release there. It goes once: listed, it is ended everywhere, so nothing files it again.
@@ -403,24 +403,12 @@ export function checkCode(ctx, review, code, what = 'the verdict') {
   if (hashCode(code, review.id) !== review.code && hashCode(code) !== review.code) throw new Refusal(`that is not the code of V${review.no}`, retry);
 }
 
-function joinableProbe(b, repo, cmd) {
-  const open = (p) => guardCards(p).some((id) => {
-    const c = b.cards.get(id);
-    return !!c && !['dropped', 'parked'].includes(b.column(c));
-  });
-  const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && b.sameRepo(b.cards.get(p.card)?.repo, repo) && open(p));
-  return same.sort((x, y) => x.no - y.no)[0] ?? null;
-}
-
-// the command stands on the card whole, as text: it names no file of the board
+// the command stands on the card whole, as text; one the card holds already is not added again
 function guardProbe(ctx, review, f, card, who) {
   const b = ctx.board();
-  const keep = joinableProbe(b, b.cards.get(card)?.repo ?? review.repo ?? null, f.cmd);
-  if (keep) {
-    ctx.append([{ do: 'probe.attach', probe: keep.id, cards: [card], review: review.id }], who);
-    return keep.id;
-  }
-  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card, cmd: f.cmd, files: [], run: f.run, review: review.id }], who);
+  const held = b.liveProbes(b.cards.get(card)).find((p) => p.cmd === f.cmd);
+  if (held) return held.id;
+  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card, cmd: f.cmd, run: f.run, review: review.id }], who);
   return p.id;
 }
 
@@ -545,7 +533,8 @@ function verdictIn(ctx, review, data, code, text, dir) {
     const at = `finding ${i + 1} ("${cut(String(raw.title), 50)}")`;
     const fix = `do: fix it in the verdict, then ${ctx.retry()}`;
     if (remarksOnLines(raw)) throw new Refusal(`${at} reads ${CHANGELOG}: ${changelogHow()}; nothing is recorded`, `do: take it out of "findings", then ${ctx.retry()}`);
-    if (raw.probe != null && (/\{probes\}/.test(raw.probe))) throw new Refusal(`${at}: ${commandProblem(raw.probe, dir, review.to)}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, then ${ctx.retry()}`);
+    const reach = raw.probe != null ? reachProblem(ctx.root, raw.probe, dir) : null;
+    if (reach) throw new Refusal(`${at}: ${reach.text}; nothing is recorded`, `do: ${reach.way ?? `show it with ${SHOWN_FORM}`}, then ${ctx.retry()}`);
     if (raw.check != null && !b.config.check(raw.check)) throw new Refusal(`${at}: there is no check named ${raw.check}; nothing is recorded`, fix);
     if (raw.about != null && !b.cardOf(raw.about)) throw new Refusal(`${at}: "about" names a card that exists, got ${JSON.stringify(raw.about)}; nothing is recorded`, fix);
     const named = breaksOf(b, raw);
@@ -609,13 +598,13 @@ function verdictIn(ctx, review, data, code, text, dir) {
     const result = f.blocks && !f.pruned ? resultGiven(raw, breaks.get(raw)) : null;
     const where = { where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, repo: review.repo ?? null };
     // a blocking finding whose proof shows nothing is refused, so none is turned into an approval in silence
-    const showsNothing = (why) => {
+    const showsNothing = (why, always = false) => {
+      if (always) throw new Refusal(`"${cut(f.title, 60)}": ${why}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, then ${ctx.retry()}`);
       if (f.blocks) throw new Refusal(`"${cut(f.title, 60)}" blocks, and ${why}: nothing shows it at ${review.to ? short(review.to) : 'the work as it stands'}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, or give it "blocks": false, then ${ctx.retry()}`);
       lines.push(`"${cut(f.title, 60)}": ${why}: it becomes a card without it`);
     };
     if (raw.probe && !f.pruned) {
-      const writes = recordingOnBoard(ctx.root, raw.probe, dir);
-      const problem = commandProblem(raw.probe, dir, review.to) ?? (writes ? recordingText(ctx.root, writes) : null);
+      const problem = commandProblem(raw.probe, dir, review.to);
       if (problem) {
         f.cmd = null;
         showsNothing(problem);
@@ -623,7 +612,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
         const run = runCommand(ctx, { ...where, check: 'probe', cmd: raw.probe, timeout: PROBE_TIMEOUT, expect: 'fail' });
         f.run = run.id;
         f.failed = showsFault(run);
-        if (!f.failed) showsNothing(run.exit === 0 && !run.tampered ? `its command passes (R${run.no})` : `its command shows nothing (R${run.no}): ${unrunText(run)}`);
+        if (!f.failed) showsNothing(run.exit === 0 ? `its command passes (R${run.no})` : `its command shows nothing (R${run.no}): ${unrunText(run)}`, !!run.refused);
       }
     }
     if (result) {

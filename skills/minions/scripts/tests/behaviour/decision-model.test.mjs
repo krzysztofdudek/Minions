@@ -127,15 +127,12 @@ test('a decision model that does not answer in time is stopped with what it star
   e.ok(['set', 'sift.cmd', cmd, '--words', 'tak']);
   e.ok(['set', 'sift.timeout', '1', '--words', 'tak']);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--words', 'w']);
-  e.ok(['add', 'receipts come out', '--kind', 'requirement', '--from', '1', '--c', '[see] faxed', '--words', 'w']);
-  e.ok(['add', '--under', '2.1', '--words', 'w']);
-  e.ok(['prune', '--branch', '1', 'printing receipts on paper', '--why', 'e-mail', '--words', 'nie']);
-  assert.match(e.ok(['sift', '3']), /^sifted, card 3: the decision model gave no answer: no answer within 1 s \(sift\.timeout\) \(tokens not reported; /m);
+  e.ok(['source', 'doc:sales', '--file', '-'], { input: 'A receipt can be printed on request.\n' });
+  assert.match(e.ok(['sift', 'doc:sales']), /^sifted, doc:sales: the decision model gave no answer: no answer within 1 s \(sift\.timeout\) \(tokens not reported; /m);
   const pid = Number(fs.readFileSync(pidFile, 'utf8'));
   await until('what the model started is stopped', () => !pidAlive(pid), 10000);
   const { calls, failed, tokens } = e.json(['stats']).sift;
-  assert.deepEqual([calls, failed, tokens], [1, 1, 0]);
-  assert.match(e.ok(['show', '3']), /^ {2}the decision model gave no answer: no answer within 1 s \(sift\.timeout\) · \d{4}-\d{2}-\d{2}$/m);
+  assert.ok(calls && failed === calls && tokens === 0);
 }));
 
 test('a decision model that fails is recorded as a call with no answer, and the work goes on as without it', withEnv({}, (e) => {

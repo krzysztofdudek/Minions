@@ -13,11 +13,11 @@ export const CUT_OFF = 124;
 const CANNOT_START = [126, 127, 9009];
 
 // a check whose command could not start, a missing program for one: it said nothing of the work. A probe is no check: it says that it could not look by any exit but 0 and 1
-export const couldNotStart = (run) => !run.probe && run.check !== 'probe' && !run.tampered && CANNOT_START.includes(run.exit);
+export const couldNotStart = (run) => !run.probe && run.check !== 'probe' && CANNOT_START.includes(run.exit);
 
 // the one result a check has under its own name, whatever its reader lists: none when it could not start, was cut off, or ran only chosen tests
 export function ownOutcome(run) {
-  if (!run || run.probe || run.check === 'probe' || run.asked || (run.state ?? 'done') !== 'done' || run.exit == null || run.tampered) return null;
+  if (!run || run.probe || run.check === 'probe' || run.asked || (run.state ?? 'done') !== 'done' || run.exit == null) return null;
   if (run.exit === CUT_OFF || couldNotStart(run)) return null;
   return run.exit === 0 ? 'passed' : 'failed';
 }

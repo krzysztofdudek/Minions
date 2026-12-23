@@ -1,10 +1,7 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { NEXT, readEvents, writerId } from './store.mjs';
 import { numberingWriter } from './ids.mjs';
-import { probesDir } from './runs.mjs';
-import { PROBE_FILES_DIR } from './reqfiles.mjs';
-import { sha256File } from './util.mjs';
+import { reachProblem } from './faultshown.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { parseCriterion } from './input.mjs';
@@ -75,6 +72,10 @@ function check(ctx, b, all, old, here) {
     for (const k of ['after', 'related', 'cause']) {
       for (const n of f[k]) if (!known(n)) errors.push(`${f.name}: ${k} ${n} is in no file of the folder and was not moved here before: export the board it comes from again`);
     }
+    for (const p of f.probes) {
+      const reach = reachProblem(ctx.root, p.cmd, ctx.repoDir(null, { quiet: true }) ?? ctx.root);
+      if (reach) errors.push(`${f.name}: ${reach.text}: write it whole on board ${old}, then export that board again`);
+    }
     for (const q of f.quotes) if (q.point != null && !q.gone && (q.point < 1 || q.point > f.criteria.length)) errors.push(`${f.name}:${q.line}: point ${q.point} is no point of the requirement: it has ${f.criteria.length ? `points 1 to ${f.criteria.length}` : 'no numbered point'}`);
     for (const tag of new Set(f.tags)) {
       const closed = [tag, ...b.tagAncestors(tag)].find((t) => b.series.get(t)?.state === 'closed');
@@ -137,14 +138,6 @@ export function cmdMove(ctx, dir, read, from) {
     ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
     return;
   }
-  const probeCopies = [];
-  for (const { f } of plan) for (const file of f.probes.flatMap((p) => p.files)) {
-    const from = path.join(dir, PROBE_FILES_DIR, ...file.path.split('/'));
-    const to = path.join(probesDir(ctx.root), ...file.path.split('/'));
-    if (!fs.existsSync(from) || sha256File(from) !== file.sha256) throw new Refusal(`${f.name}: ${PROBE_FILES_DIR}/${file.path}, a file of its command, is missing from the folder or not the one that was saved; ${NONE}`, `do: export the board it comes from again`);
-    if (fs.existsSync(to) && sha256File(to) !== file.sha256) throw new Refusal(`${f.name}: this board holds another file at {probes}/${file.path}; ${NONE}`, `do: mend it, then ${ctx.retry()}`);
-    probeCopies.push([from, to]);
-  }
   ctx.requireOwner('move', 'moving requirements and cards of another board onto this one, in the stage they had there');
   const actor = ctx.who.caller ?? 'lead';
   const idOf = (written, no) => written.find((e) => e.do === 'card.add' && e.imported === key(no))?.id ?? here.get(key(no))?.id ?? null;
@@ -186,11 +179,7 @@ export function cmdMove(ctx, dir, read, from) {
   for (const { f } of plan) if (f.breaks?.no != null) items.push((written) => ({ do: 'card.under', by: actor, card: idOf(written, f.no), on: idOf(written, f.breaks.no), criterion: f.breaks.criterion, quote: f.breaks.quote }));
   for (const { f } of plan) for (const q of quoteGroups(f, land)) items.push((written) => ({ do: 'quote', by: actor, on: idOf(written, f.no), ...q }));
   for (const { f } of plan) for (const t of f.tests) items.push((written) => ({ do: 'criterion.tests', by: actor, card: idOf(written, f.no), criterion: t.criterion, check: t.check, tests: t.tests, every: t.every || undefined, why: t.why }));
-  for (const { f } of plan) for (const p of f.probes) items.push((written) => ({ do: 'probe.add', no: NEXT, by: actor, card: idOf(written, f.no), cmd: p.cmd, files: p.files, criterion: p.criterion ?? undefined }));
-  for (const [from, to] of probeCopies) {
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
-  }
+  for (const { f } of plan) for (const p of f.probes) items.push((written) => ({ do: 'probe.add', no: NEXT, by: actor, card: idOf(written, f.no), cmd: p.cmd, criterion: p.criterion ?? undefined }));
   const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
   const saidOf = (written) => Object.fromEntries(plan.filter((p) => p.agreed && p.f.agreed.length).map((p) => [idOf(written, p.f.no), { first: p.f.agreed[0], text: p.f.agreed.at(-1) }]));
   const agreed = plan.filter((p) => p.agreed);
@@ -208,7 +197,7 @@ export function cmdMove(ctx, dir, read, from) {
 }
 
 // a folder beside the one the files came from, named for this board, that does not exist yet: a save into it never meets another board's files
-export function freshFolder(dir, b) {
+function freshFolder(dir, b) {
   const base = `${dir} ${b.loop ?? 'here'}`;
   let folder = base;
   for (let n = 2; fs.existsSync(folder); n++) folder = `${base} ${n}`;

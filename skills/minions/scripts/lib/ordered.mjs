@@ -1,13 +1,12 @@
 import { asOne } from './about.mjs';
 import { cut, localDay } from './util.mjs';
 
-export const ORIGINS = ['source', 'owner', 'exists'];
-export const ORIGIN_TEXT = { source: 'a line of a source', owner: "the owner's own words", exists: 'written from what exists' };
+const ORIGIN_TEXT = { source: 'a line of a source', owner: "the owner's own words", exists: 'written from what exists' };
 export const NO_REASON = 'no reason recorded';
 const EXISTS_TEXT = 'written from what the product already does';
 
 // "1", "Tak" or "ok" agree without saying why: such a yes needs the question it answered beside it
-export function shortYes(words) {
+function shortYes(words) {
   const w = String(words ?? '').trim().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   return w.length <= 3;
 }

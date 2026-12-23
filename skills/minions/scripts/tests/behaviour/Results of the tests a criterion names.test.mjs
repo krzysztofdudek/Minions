@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script } from '../board.mjs';
-import { owner, SUITE, board, leaf, card, commit, land, takeOut, met, wayOf, prove, forgetful, moment, twoProofs } from '../Criteria kit.mjs';
+import { owner, SUITE, board, leaf, card, commit, land, takeOut, met, wayOf, prove, forgetful, twoProofs } from '../Criteria kit.mjs';
 import { asking } from '../Random orders kit.mjs';
 
 test('a criterion that moves word for word to another requirement waits there for the card the owner returned', withEnv({}, (e) => {

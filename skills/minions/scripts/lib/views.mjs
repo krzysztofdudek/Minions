@@ -239,21 +239,33 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   const ent = ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]);
   const label = kind === 'change' ? `C${ent.no}` : b.label(ent);
   const candidates = laterCandidates(b);
-  const asked = kind === 'task' ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
+  const asked = kind === 'task' && !waitsItself(b, ent) ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
   const found = candidates.find((x) => x.kind === kind && x.label === label) ?? asked;
   const name = kind === 'task' ? `card ${label}` : label;
   if (!found) throw new Refusal(`${name} waits on you with nothing ${lacking}; nothing is recorded`, ctx.cmd('owner'));
   return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
 }
 
-// The owner names a question asked about one card by that card's number, as he names its tick, in what waits on him and on the put-off list alike. A tick keeps that name; any other question about a card that has another open question keeps its own number, so no two items share a name.
+function asksTickOf(q) {
+  const acts = (q.acts ?? []).filter((a) => a?.cards?.includes(q.card)).map((a) => a.do);
+  return !q.series && acts.includes('tick') && acts.includes('return');
+}
+
+// a shown result, an idea and his own task wait on him under their card's number
+function waitsItself(b, card) {
+  const numbered = b.memo.get('numberedItems') ?? new Set([...b.cardsIn('owner'), ...ownerIdeas(b), ...shownLooks(b).map((x) => x.card)].map((c) => c.id));
+  b.memo.set('numberedItems', numbered);
+  return numbered.has(card.id);
+}
+
+// The one name of a question that waits on him; every other item is named by what it is (C, X, O, B, or its card's number).
+// A question asked about one card takes that card's number, as its tick does, unless the card's own item or an earlier tick question holds it.
 function questionName(b, q) {
   const card = q.card ? b.cards.get(q.card) : null;
-  if (!card) return `Q${q.no}`;
-  const acts = (q.acts ?? []).filter((a) => a?.cards?.includes(q.card)).map((a) => a.do);
-  const tick = !q.series && acts.includes('tick') && acts.includes('return');
-  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && x.card === q.card);
-  return tick || !others ? String(card.no) : `Q${q.no}`;
+  if (!card || waitsItself(b, card)) return `Q${q.no}`;
+  const tick = asksTickOf(q);
+  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && x.card === q.card && (!tick || (asksTickOf(x) && x.n < q.n)));
+  return others ? `Q${q.no}` : String(card.no);
 }
 
 function putOffLabel(b, x) {
@@ -608,8 +620,8 @@ function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && (notRunOf(last) || (last.expect === 'pass' && cannotLook(last))) && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
-        else if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && (notRunOf(last) || (last.expect === 'pass' && cannotLook(last))) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        else if (last && last.exit !== 0 && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
       continue;
@@ -1292,7 +1304,7 @@ export function cmdProbes(ctx) {
     const cards = b.guardedCards(p);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     rows.push({
-      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 ? 'green' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }
@@ -1324,7 +1336,7 @@ function broughtByChange(b) {
 function ownerIdeas(b) {
   const brought = broughtByChange(b);
   return b.cardsIn('ideas').filter((c) => {
-    if (!c.plain || brought.has(c.id)) return false;
+    if (!c.plain || brought.has(c.id) || b.namesAgreed(c)) return false;
     const matter = filedMatter(b, c);
     // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
     if (c.finding && !matter) return !!c.remark;
@@ -1480,7 +1492,7 @@ function ownerWaits(ctx) {
     const on = (what) => (q.acts ?? []).some((a) => a?.do === what && a.cards?.includes(q.card));
     const tick = q.card && !q.series && on('tick') && on('return') ? ticks.get(q.card) ?? null : null;
     const name = questionName(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${tick ? `${tick.no} · your tick, asked as Q${q.no}: ` : name === `Q${q.no}` ? `Q${q.no}: ` : `${name} · asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${name === `Q${q.no}` ? `Q${q.no}: ${tick ? `your tick on card ${tick.no}: ` : ''}` : `${name} · ${tick ? 'your tick, ' : ''}asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
@@ -1520,7 +1532,7 @@ function ownerWaits(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.priority': ['priority set', 'priorities set'], 'card.edit': ['card edit'], 'card.form': ['form mark', 'form marks'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
-  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['source reading', 'source readings'],
+  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['source reading', 'source readings'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
 };
 
@@ -1954,13 +1966,13 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
         const verdict = namedVerdict(outcomes);
         const failed = (outcomes ?? []).filter((z) => z.outcome === 'failed').map((z) => `"${z.name}"`);
         const probes = (y.tests ?? []).map((p) => ({ p, r: testAtTip(p) }));
-        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && !notRunOf(z.r)).map((z) => `P${z.p.no} red (R${z.r.no})`)];
-        return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r)).map((z) => `P${z.p.no} red (R${z.r.no})`)];
+        return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0) };
       }
       if (y.tests?.length) {
         const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
-        const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && !notRunOf(z.r));
-        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+        const red = at.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r));
+        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0) };
       }
       if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
       const r = tipRuns.get(y.check) ?? null;

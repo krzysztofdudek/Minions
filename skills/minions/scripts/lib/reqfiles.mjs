@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { probesDir } from './runs.mjs';
 import { firstWorked } from './shipping.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
@@ -23,8 +22,7 @@ const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
 // what a card that names criteria may hold besides its header: none of it is its own text
 const NOT_TEXT = ['Probes'];
-export const PROBE_FILES_DIR = 'Probe files';
-export const CARDS_DIR = 'Open cards';
+const CARDS_DIR = 'Open cards';
 const live = (c) => c.mark !== 'dropped';
 
 function dirArg(ctx, verb) {
@@ -50,7 +48,7 @@ function cardStage(b, c) {
   return `${base}${c.mark === 'deferred' ? ', parked' : ''}`;
 }
 
-export function fileName(c) {
+function fileName(c) {
   return `${fileStem(c.no, c.title)}.md`;
 }
 
@@ -100,7 +98,7 @@ function breaksLine(b, c, held) {
   return held.has(x.ref) ? [`breaks: ${JSON.stringify({ no: b.cards.get(x.ref).no, ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote })}`] : [];
 }
 
-export function fileText(b, card, version = card.firstVersion) {
+function fileText(b, card, version = card.firstVersion) {
   const c = effective(b, card);
   const parents = b.requirementsOf(card).map((r) => r.no);
   const travels = b.onItsWay(card).filter((w) => w.agreed).map((w) => `C${w.ch.no}`);
@@ -147,7 +145,7 @@ function namedInFiles(b, c, held) {
 }
 
 // an open card under the tree, with the links that stay among what an export holds; one that names criteria has its text in the files of their requirements
-export function cardFileText(b, c, held) {
+function cardFileText(b, c, held) {
   const brings = namedInFiles(b, c, held);
   const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
   const head = [
@@ -170,7 +168,7 @@ export function cardFileText(b, c, held) {
   const out = ['---', ...head, '---'];
   const section = (name, body) => out.push('', `## ${name}`, '', body);
   const probes = shownBy(b, c);
-  const probeSection = () => probes.length && section('Probes', probes.map((p) => `- ${p.criterion != null ? p.criterion + 1 : '-'} ${JSON.stringify({ cmd: p.cmd, ...(p.files.length ? { files: p.files } : {}) })}`).join('\n'));
+  const probeSection = () => probes.length && section('Probes', probes.map((p) => `- ${p.criterion != null ? p.criterion + 1 : '-'} ${JSON.stringify({ cmd: p.cmd })}`).join('\n'));
   if (brings.length) {
     probeSection();
     return `${out.join('\n')}\n`;
@@ -206,7 +204,7 @@ function heldAbove(b, card, held) {
 }
 
 // the cards still to do that hang under a requirement, 
-export function openCards(b) {
+function openCards(b) {
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && live(c) && !c.done && !c.landed && !b.boundaryOf(c).own).sort(byRank);
 }
 
@@ -246,13 +244,6 @@ export function cmdExport(ctx) {
     .filter((file) => fs.existsSync(file) && !mine(fs.readFileSync(file, 'utf8')));
   if (taken.length) throw new Refusal(`the folder holds files of another board under the names this save writes: ${taken.map((f) => path.relative(dir, f)).join(', ')}; a save never changes another board's files, so ${NONE}`, `do: save into a fresh folder: ${ctx.m} requirements export <folder>`);
   fs.mkdirSync(dir, { recursive: true });
-  for (const file of open.flatMap((c) => shownBy(b, c)).flatMap((p) => p.files)) {
-    const from = path.join(probesDir(ctx.root), ...file.path.split('/'));
-    if (!fs.existsSync(from)) continue;
-    const to = path.join(dir, PROBE_FILES_DIR, ...file.path.split('/'));
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
-  }
   const onWay = [...new Set(cards.flatMap((c) => b.onItsWay(c).filter((w) => w.agreed).map((w) => `C${w.ch.no}`)))];
   let written = 0;
   let same = 0;
@@ -404,8 +395,8 @@ function parseFile(name, text, card = false) {
   });
   const at = (n) => (/^\d+$/.test(n) && n >= 1 && n <= criteria.length ? n - 1 : null);
   const tests = numbered('Tests', '"- <criterion> {"check": …, "tests": [...]}"', (n, v) => at(n) != null && typeof v.check === 'string' && Array.isArray(v.tests) && { criterion: at(n), ...v });
-  const insideFolder = (p) => typeof p === 'string' && !path.isAbsolute(p) && !p.split(/[\\/]/).includes('..');
-  const probes = numbered('Probes', '"- <criterion, or -> {"cmd": …}"', (n, v) => typeof v.cmd === 'string' && (v.files ?? []).every((x) => insideFolder(x.path)) && { criterion: /^\d+$/.test(n) ? n - 1 : null, cmd: v.cmd, files: v.files ?? [] });
+
+  const probes = numbered('Probes', '"- <criterion, or -> {"cmd": …}"', (n, v) => typeof v.cmd === 'string' && { criterion: /^\d+$/.test(n) ? n - 1 : null, cmd: v.cmd });
   const agreed = list('Agreed', (t, line) => {
     const m = t.match(/^(\d{4}-\d\d-\d\d) (".*")$/);
     try {
@@ -606,13 +597,12 @@ function readFiles(ctx, dir) {
   return { files, cards, errors };
 }
 
-const BOOLEANS = { add: ['top', 'done', 'again', 'once'], edit: [], quote: [] };
 const RUN = { add: (x) => B.cmdAdd(x), edit: (x) => B.cmdEdit(x), quote: (x) => S.cmdQuote(x) };
 
 function runStep(ctx, argv, stdin = '') {
   const [command, ...rest] = argv;
   const by = ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
-  const sub = new Ctx({ args: parseArgs([...rest, ...by], new Set(BOOLEANS[command])), cwd: ctx.cwd, env: ctx.env, stdin: () => stdin, command });
+  const sub = new Ctx({ args: parseArgs([...rest, ...by], new Set()), cwd: ctx.cwd, env: ctx.env, stdin: () => stdin, command });
   sub.root = ctx.root;
   sub.importing = true;
   const result = RUN[command](sub);

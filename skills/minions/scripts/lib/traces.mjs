@@ -141,7 +141,7 @@ export function keptCommits(batch) {
   return (batch.reports ?? []).some((r) => r.commits) || !!batch.landed?.commits;
 }
 
-export function oldSubjectCards(subject) {
+function oldSubjectCards(subject) {
   const i = subject.indexOf(':');
   if (i < 1) return [];
   const words = subject.slice(0, i).split(/[\s,&+/]+/).filter(Boolean);

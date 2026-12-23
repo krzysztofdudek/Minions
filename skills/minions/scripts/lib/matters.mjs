@@ -1,7 +1,7 @@
 import { answerArgs, cardsHeld } from './about.mjs';
 import { liveAgent, backReason, leftoverMove, handHeld, handHolder, workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { roundsUsed, workerTries, staleByHand, reviewStalled, stallText } from './engine.mjs';
-import { consoleThings, missingMove, tickAsk } from './settle.mjs';
+import { consoleThings, missingMove, tickAsk, askedAbout } from './settle.mjs';
 import { unheldWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { entryLabel } from './flags.mjs';
@@ -21,7 +21,7 @@ function finished(b, c) {
 }
 
 // a question an agent put to the lead waits while it is open and something it holds is still open
-export function stuckWaits(b, q) {
+function stuckWaits(b, q) {
   if (!q || !b.awaitsAnswer(q)) return false;
   const cards = cardsHeld(b, q);
   return !cards.length || q.finished || cards.some((c) => !finished(b, c));
@@ -83,7 +83,7 @@ function escalatedMatters(ctx, b) {
 function stalledMatters(ctx, b) {
   const out = [];
   for (const r of b.openReviews()) {
-    if (!reviewStalled(b, r) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
+    if (!reviewStalled(b, r) || askedAbout(b, b.reviewCards(r)) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${b.otherRepo(r.repo) ? ` --repo ${r.repo}` : ''}`;
     const runs = [...b.agents.values()].filter((a) => a.ref === r.id && a.role === 'reviewer' && isAttempt(a)).length;
     out.push({ kind: 'stalled', key: `stalled:${r.id}:${runs}`, ref: r.id, cards: b.reviewCards(r), line: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}; the engine starts it no more, and nothing lands meanwhile`, cmd: `${ctx.cmd(again)}   (a fresh reviewer by hand)${r.kind === 'batch' ? `${OR}${ctx.cmd(`cancel ${b.label(r.batch)} --why "…"`)}` : ''}` });

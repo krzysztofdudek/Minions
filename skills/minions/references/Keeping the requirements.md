@@ -57,4 +57,4 @@ A later source that overrides lines of an earlier one: `source <system>:<key>#<l
 ## Files and the decision model
 
 - `minions requirements export <folder>` writes one file per requirement. Edit the files there and `minions requirements import <folder>` files what changed, agreeing and dropping nothing; the same pair with his words moves a tree and its open cards from one board to another (`requirements` in The commands gives what each import does).
-- With a decision model on, `minions sift <requirement>` reads it against its places in code, and `minions home` places cards in the tree; neither is proof.
+- With a decision model on, `minions sift <requirement>` reads it against its places in code; that is no proof.
