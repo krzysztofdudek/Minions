@@ -93,6 +93,7 @@ test('No two items that wait on the owner carry the same name: a question about 
   fs.mkdirSync(inbox, { recursive: true });
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ findings: [], covered: 'all of it' }));
   e.ok(['verdict', 'V1', '--code', codeOf(opened)]);
+  e.ok(['done', String(demo), '--note', 'read', '--by', 'lead']);
   assert.deepEqual(heads(e), [String(demo)]);
   ask(e, ['--blocks', String(demo), '--meanwhile', '1', '--allowed-by', 'Work goes on while you ask.']);
   assert.deepEqual(heads(e), [String(demo), 'Q1'].sort());
