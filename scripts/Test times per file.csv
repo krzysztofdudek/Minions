@@ -2,6 +2,7 @@
 # declares each test. macOS and Windows: CI run 49106625082 on Node 22, and their median for a file it did not have. Read by Shard tests.mjs.
 file,linux,macos,windows
 scripts/Plant faults.test.mjs,165.6,9.0,22.2
+scripts/Long run.test.mjs,40.0,9.0,22.2
 scripts/Run chosen tests.test.mjs,1.1,9.0,22.2
 scripts/Shard tests.test.mjs,0.2,9.0,22.2
 scripts/Test costs.test.mjs,9.8,9.0,22.2
