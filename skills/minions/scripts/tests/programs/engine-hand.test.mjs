@@ -53,7 +53,7 @@ test('engine: a drift entry waits for the lead as a move of the console and goes
   tick(e);
   assert.equal(questions(e).length, 0);
   assert.equal(leadCalls(e).length, 0);
-  assert.match(e.ok(['next']), /V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" +→ minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note "<why, one line>" {3}or {3}when he has said it stays: minions drift V1 1 --words "<his exact words>" --note "<why, one line>" {3}or {3}when it goes against his words or changes what he sees or gets: minions ask "A page changed: keep it\?" .*, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/m);
+  assert.match(e.ok(['next']), /V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" +→ minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note "<why, one line>" {3}or {3}when he has said it stays: minions drift V1 1 --words "<his exact words>" --note "<why, one line>" {3}or {3}when it goes against his words or no rule of his settles it: minions ask "A page changed: keep it\?" .*, then minions drift V1 1 --asked <Q> --note "<why, one line>"$/m);
   const [d] = watchEvents(libCtx(e)).filter((x) => x.event === 'decide');
   assert.match(d.line, /^drift · V1 saw work that went beyond what was asked \(V1 drift 1\)/);
 }));
