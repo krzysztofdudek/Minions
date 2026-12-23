@@ -99,7 +99,7 @@ test('a red result whose only open defect an agent filed, waiting on the list of
   const menu = e.card('menu', '[see] green', ['--area', 'menu', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(menu)]));
   results(e, ['tax failed', 'other passed']);
-  e.run(['run', 'fast']);
+  e.run(['run', 'fast', '--test', 'tax']);
   e.ok(['add', '--kind', 'defect', '--under', `${one}.1`, '--test', 'tax'], { cwd: wt });
   assert.deepEqual(red(e).map((c) => c.column), ['ideas'], 'SETUP: the finding waits');
   commitFile(wt, 'menu.txt', 'menu\n', 'menu');
@@ -131,7 +131,7 @@ test('a red result a defect already names by the name its criterion gives the te
   results(e, ['tax passed', 'other passed']);
   const one = requirement(e, 'invoices show the tax', ['tax']);
   results(e, ['tax failed', 'other passed']);
-  e.run(['run', 'fast']);
+  e.run(['run', 'fast', '--test', 'tax']);
   e.ok(['add', '--kind', 'defect', '--under', `${one}.1`, '--test', 'tax']);
   landCard(e, 'menu');
   assert.equal(red(e).length, 1);

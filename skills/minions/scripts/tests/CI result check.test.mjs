@@ -112,8 +112,8 @@ test('CI result: a red CI run that names no failed test files the result of the 
     ci.red(git(e.dir, 'rev-parse', 'HEAD'), id, ['test'], []);
     return round() + round();
   };
-  assert.match(red(31), /is red: no new card: "full" waits for the next concluded run/);
-  assert.match(red(32), /is red: no new card: "full" failed again and no criterion of an agreed requirement names the result of check full itself, so no defect is filed; name the check with .*--test "full"/);
+  assert.match(red(31), /is red: no new card: the result of check full itself waits for the next concluded run/);
+  assert.match(red(32), /is red: no new card: the result of check full itself failed again and no criterion of an agreed requirement names the result of check full itself, so no defect is filed; name the check with .*--test "full"/);
   assert.deepEqual(defects(), []);
   const whole = e.ok(['add', 'the shop works', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[run] the whole suite passes', '--words', 'w']).match(/^(\d+) /m)[1];
   e.ok(['probe', whole, '--test', 'full', '--criterion', '1']);

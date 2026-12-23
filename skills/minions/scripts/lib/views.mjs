@@ -506,8 +506,10 @@ function requirementEvidence(ctx, card) {
   return b.requirementState(card).own.items.map((it) => {
     const ev = { ...criterionEvidence(ctx, card, it), met: !!met[it.index]?.met, ...(met[it.index]?.items ? { items: met[it.index].items } : {}) };
     const w = changing.get(it.index);
-    if (!w || ev.level !== 'failed') return ev;
-    return { ...ev, level: 'pending', text: `${ev.text} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
+    const own = w && it.defects ? criterionEvidence(ctx, card, { ...it, defects: undefined }) : ev;
+    if (!w || own.level !== 'failed') return ev;
+    const held = it.defects ? ` · ${it.defects.map((d) => `defect ${d.no}`).join(' and ')} open on it` : '';
+    return { ...ev, level: 'pending', text: `${own.text}${held} · being changed by C${w.ch.no}, ${w.landed.length} of ${w.live.length} cards landed: not read as not met until it comes into force` };
   });
 }
 

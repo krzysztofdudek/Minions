@@ -382,7 +382,7 @@ function fileReadRed(ctx, repo, push, failed, check) {
     else if (again) due.push({ name, outcome: 'failed', backers: backers.length ? backers : stands });
     else {
       out.waiting.push(name);
-      out.why.push({ result: name, text: 'waits for the next concluded run: a card comes if it fails there again', unnamed: name !== check && !backers.length && !stands.length });
+      out.why.push({ result: name, ...(name === check ? { own: true } : {}), text: 'waits for the next concluded run: a card comes if it fails there again', unnamed: name !== check && !backers.length && !stands.length });
     }
   }
   const landed = landedSinceGreen(b, repo, push);
@@ -392,7 +392,7 @@ function fileReadRed(ctx, repo, push, failed, check) {
     repo, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ')}`, common: common(named),
   }));
   out.tested.push(...fileResults(ctx, stands.length ? due.filter((t) => t.backers === stands) : [], { check, common: (t) => common([t]) }));
-  for (const { name } of due.filter((t) => !t.backers.length)) out.why.push({ result: name, text: `failed again and ${unfiledText([name], check)}`, names: check });
+  for (const { name } of due.filter((t) => !t.backers.length)) out.why.push({ result: name, ...(name === check ? { own: true } : {}), text: `failed again and ${unfiledText([name], check)}`, names: check });
   const first = out.tested.find((x) => x.filed) ?? out.tested[0];
   if (!first) return out;
   const again = !first.filed;
@@ -647,7 +647,7 @@ function readCi(ctx, repo, branch, dir) {
     }
     const { card, again, tested, waiting, why, about, aboutJobs, reader } = fileDefect(ctx, repo, push, ans.failed);
     record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], ...(card ? { card: card.id, about, about_jobs: aboutJobs } : {}), ...(why.length ? { why } : {}) });
-    if (!card && reader) return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: no new card: ${cut(noCardText(why, ctx.m).join('; '), 600)}`;
+    if (!card && why.some((x) => x.names || x.own)) return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: no new card: ${cut(noCardText(why, ctx.m).join('; '), 600)}`;
     if (!card) return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: no new card, as ${plural(waiting.length, 'test')} failed here for the first time (${cut(waiting.join('; '), 200)}); a card comes when one of them fails again in the next concluded run`;
     const others = tested.filter((x) => x.card.id !== card.id);
     const more = others.length ? `; ${others.map((x) => `${x.filed ? 'filed' : 'held by'} card ${x.card.no} for ${x.test.name === reader ? resultText(reader, reader) : `the test "${cut(x.test.name, 80)}"`}`).join('; ')}` : '';
@@ -676,7 +676,7 @@ export function followCiByHand(ctx) {
 
 // why a red run filed no card, one sentence for each failing result
 export function noCardText(why, m) {
-  return why.map((x) => `"${x.result}" ${x.text}${x.unnamed ? `; no agreed criterion names it, name one with ${m} probe <requirement> --test "${x.result}" --criterion <n>` : ''}${x.names ? `; name the check with ${m} probe <requirement> --test "${x.names}" --criterion <n>` : ''}`);
+  return why.map((x) => `${x.own ? resultText(x.result, x.result) : `"${x.result}"`} ${x.text}${x.unnamed ? `; no agreed criterion names it, name one with ${m} probe <requirement> --test "${x.result}" --criterion <n>` : ''}${x.names ? `; name the check with ${m} probe <requirement> --test "${x.names}" --criterion <n>` : ''}`);
 }
 
 export function pushHealth(b, m, dir) {

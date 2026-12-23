@@ -178,7 +178,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 - A check that needs a database or a network runs like any other command of yours. The tool starts it in the batch's copy of the repository.
 - A check can read its outcomes from a run made elsewhere, such as your CI. Your CI keeps each run's JUnit report as an artifact. The check's command fetches the report of the run for the commit into the folder the check runs in, and exits 1 when the run did not pass or the report is not there. `minions set checks.<name>.outcomes junit <report file> --words "…"` names the report, and the tool then records each test with its outcome. The tool removes the report once it has read the outcomes, so the report is gone after the run; the record keeps each test's name and outcome, not a failure's message or stack. Minions' own repository does this with `scripts/fetch-junit.mjs`.
 - A check that goes red and then green on the same commit is recorded as flaky, and each result that changed gets one defect marked flaky.
-- Every check stands under a requirement you agreed: a result that fails files its defect under the criterion that names it, or the one that names the check. `next` and `health` list the checks that have none.
+- Every check stands under a requirement you agreed: a result that fails files its defect under the criterion that names it, or the one that names the check, whoever ran the check on the target: a landing, the engine, `minions gate` or you. `next` and `health` list the checks that have none.
 - Without any check, work lands unverified by a machine, and the board says so on every landing.
 
 ## When something goes wrong

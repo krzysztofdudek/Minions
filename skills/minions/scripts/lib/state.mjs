@@ -799,14 +799,16 @@ export class Board {
     });
   }
 
-  // a red run on the target files its defects with no landing to say so: the check is known by the open ones, at its newest red run there
+  // a red run on the target files its defects with no landing to say so: the check is known by the open ones, since the run it is red from there
   knownByDefects(repo, fixing) {
     const out = [];
     for (const c of this.cards.values()) {
       const check = c.redTest?.check;
       const from = check && c.from ? this.runs.get(c.from) : null;
       if (!from || from.check !== check || from.exit === 0 || !this.sameRepo(c.repo, repo) || !fixing(c.id)) continue;
-      const run = (this.lasts.results.get(resultKey(check)) ?? []).find((r) => r.exit !== 0 && r.n >= from.n && this.sameRepo(r.repo, repo) && this.onTarget(r));
+      const there = (this.lasts.results.get(resultKey(check)) ?? []).filter((r) => r.n >= from.n && this.sameRepo(r.repo, repo) && this.onTarget(r));
+      const green = there.findIndex((r) => r.exit === 0);
+      const run = (green < 0 ? there : there.slice(0, green)).at(-1);
       if (run && !out.some((k) => k.check === check)) out.push({ key: `check:${check}`, check, probe: null, card: c, run: run.id, commit: run.commit, n: run.n, batch: null });
     }
     return out;
