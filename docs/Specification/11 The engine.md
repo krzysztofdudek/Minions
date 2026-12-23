@@ -311,7 +311,7 @@ No agent is raised to decide one thing (the owner's word of 2026-12-15: every bo
 | Matter | What it is | The command |
 |---|---|---|
 | `stuck` | an open question `--to lead` that holds a card not yet finished (step 6) | `answer Q<n> "<your answer>"` |
-| `escalated` | a batch the engine starts no worker on: it used its `attempts` or its review rounds, or it was handed out by hand and went stale (steps 4 and 5) | `takeover B<n> --why "…"` or `cancel B<n> --why "…"`; only `cancel` once it used its `takeovers` |
+| `escalated` | a batch the engine starts no worker on: it used its `attempts` or its review rounds, it was handed out by hand and went stale (steps 4 and 5), or its worker says that every finding it came back for is itself wrong (7.6) | `takeover B<n> --why "…"` or `cancel B<n> --why "…"`; only `cancel` once it used its `takeovers`; for a disputed finding `review B<n> --finding V<n>.<n>` or `finding V<n>.<n> --end --note "…"` |
 | `stalled` | a review whose reviewer ended `attempts` times without a verdict (step 3) | `review B<n>` (or `review --debt`), a fresh reviewer by hand, or `cancel B<n> --why "…"` |
 | `tick` | a card or tag that waits for his tick (7.3) | `ask … --act "1 tick <card>"` with its five parts, or, once his answer did not tick it, `add … --from Q<n>` for what he says is missing |
 | `markers` | a batch that came back for conflict markers (7.7) | `takeover B<n> --worker <name> --why "…"` (or `cancel`), or `fine B<n>` when they are meant to be there |

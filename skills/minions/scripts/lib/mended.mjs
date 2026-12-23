@@ -6,8 +6,9 @@ import { runProbe, cannotLook, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { shownText } from './faultshown.mjs';
 import { cut } from './util.mjs';
 
-// The confirmed findings of a batch belong to the work on its branch. One ends when what shows it passes on the new tip, when the commits it speaks about are
-// off the branch, or when a review says so; a card that leaves the batch ends none, and takes its own along to the batch that carries it next.
+// The confirmed findings of a batch belong to the work on its branch, and what shows one has the last word: it is run on the new tip always. A finding ends when that no
+// longer fails there, or fails on the target without the branch too; one nothing can show ends when the branch leaves the files of its work alone. A review or the lead can
+// end any. A card that leaves the batch ends none, and takes its own along to the batch that carries it next.
 
 // what shows a finding should pass, but nothing looked: its time limit stopped it twice, its container or its command did not start, or it could not look
 export const heldProbe = (r) => notRunOf(r) || cannotLook(r);
@@ -15,20 +16,25 @@ export const notRunWhy = (r) => (r.exit === CUT_OFF ? 'stopped at its time limit
 
 const keyOf = (f) => JSON.stringify([f.check ?? null, f.test ?? f.cmd]);
 
-// What shows the findings that stand on a batch, one entry for each command and each named result, with the findings it shows. One a review has judged since is still
-// looked at when a result shows it, but a result that is no longer listed then holds nothing.
+// a batch owes the criteria of the cards it hands in: what breaks one of those is its own to mend, also when the target lacks it too
+function owed(b, batch, f, probe) {
+  if (probe && b.cardsOf(batch.active).some((c) => c.probes.includes(probe.id))) return true;
+  return f.breaks?.test == null && (!f.about || batch.active.includes(f.about));
+}
+
+// What shows the findings of a batch, one entry for each command and each named result, with the findings it shows. One a review has judged mended is still looked at
+// when a result shows it, but a result that is no longer listed then holds nothing; one that was ended as wrong is looked at no more.
 export function findingLooks(b, batch) {
   const out = new Map();
-  const put = (key, look, x) => {
-    const had = out.get(key);
+  const put = (id, look, x) => {
+    const had = out.get(id);
     if (had) Object.assign(had, { judged: had.judged && x.judged, of: [...had.of, x] });
-    else out.set(key, { ...look, judged: x.judged, of: [x] });
+    else out.set(id, { id, ...look, judged: x.judged, of: [x] });
   };
-  for (const { no, finding: f, judged, gone } of batch.tally.mends) {
-    if (gone) continue;
-    const about = f.about && !batch.active.includes(f.about) ? b.cards.get(f.about)?.no ?? null : null;
-    const x = { title: f.title, review: no, left: about, judged };
+  for (const { key, no, finding: f, judged, ended, off } of batch.tally.mends) {
+    if (ended) continue;
     const p = judged ? null : b.standingProbe(f.probe);
+    const x = { key, batch: batch.id, title: f.title, review: no, left: f.about && !batch.active.includes(f.about) ? b.cards.get(f.about)?.no ?? null : null, judged, owed: owed(b, batch, f, p), untouched: off?.how === 'files' };
     if (p) put(p.id, { probe: p }, x);
     if (f.shown?.test != null) put(keyOf(f.shown), { check: f.shown.check, test: f.shown.test }, x);
     if (f.shown?.cmd != null && !judged) put(keyOf({ cmd: f.shown.cmd }), { cmd: f.shown.cmd }, x);
@@ -37,7 +43,7 @@ export function findingLooks(b, batch) {
 }
 
 function commandState(run) {
-  if (heldProbe(run)) return { run, state: 'unrun', why: notRunWhy(run) };
+  if (heldProbe(run)) return { run, state: 'unrun', why: notRunWhy(run), blank: !notRunOf(run) };
   return { run, state: run.exit === 0 && !run.tampered ? 'passed' : 'failed' };
 }
 
@@ -81,6 +87,29 @@ const nameOf = (x) => (x.probe ? `P${x.probe.no}` : shownText(x));
 const ofText = (x) => x.of.map((y) => `"${cut(y.title, 60)}" (V${y.review}${y.left ? `, about card ${y.left}, which is not handed in` : ''})`).join(' and ');
 const runText = (x) => (x.run ? ` (R${x.run.no})` : '');
 
+// What the looks come to for each finding. One that fails is this batch's unless the target fails it without the branch; where nothing could look, or what looked is gone,
+// a finding whose files the branch leaves alone is off the branch, and so is one that passes only because its work is not there.
+export function settleLooks(went, { untouched = new Set(), target = new Map() } = {}) {
+  const off = [];
+  const left = went.flatMap((x) => {
+    const t = target.get(x.id);
+    const mine = x.of.filter((y) => {
+      if (x.state === 'failed') {
+        if (y.owed || t?.state !== 'failed') return true;
+        off.push({ ...y, how: 'target', run: t.run });
+        return false;
+      }
+      if (!(untouched.has(y.key) || y.untouched) || (x.state === 'unrun' && !x.blank)) return true;
+      if (untouched.has(y.key)) off.push({ ...y, how: 'files' });
+      return false;
+    });
+    return mine.length ? [{ ...x, of: mine }] : [];
+  });
+  // a finding with two looks is off only when neither keeps it
+  const kept = new Set(left.filter((x) => x.state !== 'passed').flatMap((x) => x.of.map((y) => y.key)));
+  return { left, off: off.filter((x, i) => !kept.has(x.key) && off.findIndex((y) => y.key === x.key) === i) };
+}
+
 // what is said of one that does not pass: that it still fails is one thing, that nothing looked at it is another
 export function unmendedText(x, after = '') {
   const way = x.of.some((y) => y.left) ? ': mend it, or take its commits off the branch' : '';
@@ -97,78 +126,50 @@ export function sortLooks(went) {
   return { bad, blind: bad.length ? [] : went.filter((x) => x.state === 'unrun') };
 }
 
+export const keysOf = (looks) => [...new Set(looks.flatMap((x) => x.of.map((y) => y.key)))];
+
 // a landing that only commands keep out is told as a probe is, anything else as a named test
 export function backKind(bad, after = '') {
   const probes = bad.every((x) => x.probe);
   return { kind: probes ? 'probe' : 'tests', detail: probes ? bad.map((x) => `P${x.probe.no}`).join(', ') : bad.map((x) => unmendedText(x, after)).join('; '), run: bad[0].run };
 }
 
-const REVERTS = /This reverts commit ([0-9a-f]{7,40})/g;
-
-const patchOf = (dir, sha) => {
-  const diff = git(dir, ['show', '--format=', sha], { allowFail: true, raw: true });
-  return diff.ok ? git(dir, ['patch-id', '--stable'], { allowFail: true, input: diff.out }).out.split(' ')[0] || null : null;
+const filesOf = (dir, sha) => {
+  const r = git(dir, ['show', '--no-renames', '--name-only', '--format=', sha], { allowFail: true });
+  return r.ok ? r.out.split('\n').filter(Boolean) : null;
 };
-const filesOf = (dir, sha) => git(dir, ['show', '--no-renames', '--name-only', '--format=', sha], { allowFail: true }).out.split('\n').filter(Boolean);
 
-// The commits of a branch beyond the target, newest first, without merges: which of them a later one of them took back, and which only take back. A commit is taken back
-// by one that says so and changes every file of it; one that says so and changes more than that is work of its own too.
-function branchCommits(dir, from, tip) {
-  const r = git(dir, ['log', '--topo-order', '--no-merges', '--format=%H%x1f%b%x1e', `${from}..${tip}`], { allowFail: true });
-  if (!r.ok) return null;
-  const reverted = new Set();
-  const list = r.out.split('\x1e').map((x) => x.replace(/^\n+/, '')).filter(Boolean).map((x) => x.split('\x1f'));
-  return list.map(([sha, body = '']) => {
-    const off = reverted.has(sha);
-    const files = new Set(/This reverts commit/.test(body) ? filesOf(dir, sha) : []);
-    const taken = [...body.matchAll(REVERTS)].map((m) => list.find(([x]) => x.startsWith(m[1]))?.[0]).filter((x) => x && filesOf(dir, x).every((f) => files.has(f)));
-    if (!off) taken.forEach((x) => reverted.add(x));
-    const theirs = new Set(taken.flatMap((x) => filesOf(dir, x)));
-    return { sha, off, takesBack: taken.length > 0 && [...files].every((f) => theirs.has(f)) };
-  });
-}
-
-// each commit with every card a report ever named for it: a later report that names another card for it does not take the first one's work off the branch
+// each commit with every card a report ever named for it: a later report that names another card for it does not take the first one's work away
 function servedEver(reports) {
   const out = new Map();
   for (const r of reports) for (const [id, list] of Object.entries(r ?? {})) for (const sha of list ?? []) (out.get(sha) ?? out.set(sha, new Set()).get(sha)).add(id);
   return out;
 }
 
-// The findings whose commits are off the branch at this report, by their keys. A finding speaks about the commits that serve its card, or, with no card, about all of the
-// batch's. While its card is handed in, its work is on the branch by that word. A commit taken back by a later one is off, unless the same change stands in another; one that
-// is simply not there any more is off when no new commit changes a file of it, since an amended or squashed commit is the same work under another name.
-export function findingsOff(batch, dir, { from, tip, handed, said }) {
-  const open = batch.tally.mends.filter((x) => !x.judged && !(x.finding.about && handed.includes(x.finding.about)));
-  if (!open.length || !from || !tip) return [];
-  const commits = branchCommits(dir, from, tip);
-  if (!commits) return [];
-  const here = new Map(commits.map((c) => [c.sha, c]));
-  const standing = commits.filter((c) => !c.off && !c.takesBack);
-  const serves = servedEver([...batch.reports.map((r) => r.commits), said]);
-  const patches = new Map();
-  const patch = (sha) => patches.get(sha) ?? patches.set(sha, patchOf(dir, sha)).get(sha);
-  const off = (sha, known) => {
-    const c = here.get(sha);
-    if (c?.takesBack) return true;
-    if (c && !c.off) return false;
-    const merge = git(dir, ['rev-list', '--no-walk', '--parents', sha], { allowFail: true });
-    if (!merge.ok) return false;
-    if (merge.out.trim().split(' ').length > 2) return true;
-    const mine = patch(sha);
-    if (standing.some((x) => patch(x.sha) === mine)) return false;
-    if (c) return true;
-    if (git(dir, ['merge-base', '--is-ancestor', sha, tip], { allowFail: true }).ok) return false;
-    const files = new Set(filesOf(dir, sha));
-    return !standing.some((x) => !known.has(patch(x.sha)) && filesOf(dir, x.sha).some((f) => files.has(f)));
+// The findings whose work the branch does not hold any more, by their keys: nothing on it changes a file that the commits of the finding changed. A file the reviewer did not
+// see may be one of them under another name, so with such a file on the branch the finding stands. While its card is handed in, its work is on the branch by that word.
+export function untouchedFindings(batch, dir, { range, handed, said }) {
+  const open = batch.tally.mends.filter((x) => !x.judged && !x.ended && !(x.finding.about && handed.includes(x.finding.about)));
+  const diff = open.length && range ? git(dir, ['diff', '--no-renames', '--name-only', range], { allowFail: true }) : null;
+  if (!diff?.ok) return new Set();
+  const touched = diff.out.split('\n').filter(Boolean);
+  const files = new Map();
+  const changed = (shas) => {
+    const out = new Set();
+    for (const sha of shas) {
+      if (!files.has(sha)) files.set(sha, filesOf(dir, sha));
+      if (!files.get(sha)) return null;
+      files.get(sha).forEach((f) => out.add(f));
+    }
+    return out;
   };
-  const all = [...serves.keys()];
-  return open.filter(({ n, finding: f }) => {
-    // the work the reviewer saw: a commit made after it can hold what the finding speaks about under another name
-    const known = new Set([...servedEver(batch.reports.filter((r) => r.n < n).map((r) => r.commits)).keys()].map(patch));
-    if (!f.about) return !standing.length && all.every((sha) => off(sha, known));
-    const mine = all.filter((sha) => serves.get(sha).has(f.about));
-    // with no commit ever named for the card, nothing tells its work from the rest of what the reviewer saw
-    return (mine.length ? mine : all).every((sha) => off(sha, known));
-  }).map((x) => x.key);
+  const serves = servedEver([...batch.reports.map((r) => r.commits), said]);
+  return new Set(open.filter(({ n, taken, finding: f }) => {
+    const mine = [...serves.keys()].filter((sha) => f.about && serves.get(sha).has(f.about));
+    // it came with its card, and no commit here ever served that card
+    if (taken && !mine.length) return true;
+    const its = changed(mine.length ? mine : serves.keys());
+    const seen = changed(servedEver(batch.reports.filter((r) => r.n < n).map((r) => r.commits)).keys());
+    return !!its && !!seen && touched.every((x) => !its.has(x) && seen.has(x));
+  }).map((x) => x.key));
 }

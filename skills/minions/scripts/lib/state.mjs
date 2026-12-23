@@ -171,7 +171,8 @@ export class Board {
     this.cleared = new Map();
     this.endedDoubts = new Set();
     this.cardFindings = new Map();
-    this.endedFindings = new Set();
+    this.endedFindings = new Map();
+    this.faultCards = new Map();
     this.entries = new Map();
     this.laters = new Map();
     this.releases = new Map();
@@ -724,9 +725,36 @@ export class Board {
     return !!f.shown || !!this.standingProbe(f.probe);
   }
 
-  // the confirmed findings that nothing has ended yet: what shows each has to pass, or a review has to say that it is mended
+  // the confirmed findings a batch still has to mend: no review has judged one mended or wrong, the lead has not ended it, and the last look at it did not take it off this batch
   standingFindings(b) {
-    return b.tally.mends.filter((x) => !x.judged && !x.gone);
+    return b.tally.mends.filter((x) => !x.judged && !x.ended && !x.off);
+  }
+
+  // "V2.1", the first finding of a verdict, as a report, a command and show name it
+  findingLabel(key) {
+    const at = key.lastIndexOf(':');
+    return `V${this.reviews.get(key.slice(0, at))?.no ?? '?'}.${Number(key.slice(at + 1)) + 1}`;
+  }
+
+  findingKey(label) {
+    const m = String(label ?? '').trim().match(/^V?([\w-]+)\.(\d+)$/i);
+    const r = m ? [...this.reviews.values()].find((x) => String(x.no) === m[1]) : null;
+    return r?.verdict?.findings[Number(m[2]) - 1]?.confirmed ? `${r.id}:${Number(m[2]) - 1}` : null;
+  }
+
+  // the review of one finding, which judges whether the finding itself holds
+  findingReview(b, key) {
+    return this.batchReviews(b).find((r) => r.finding === key && !r.verdict) ?? null;
+  }
+
+  // the findings that alone sent a batch back and that its worker says are wrong, until a review or the lead answers: no worker starts on it meanwhile
+  disputes(b) {
+    const back = b.state === 'back' ? b.lastBack?.unmended : null;
+    const said = b.reports.at(-1);
+    if (!Array.isArray(back) || !back.length || !said) return [];
+    const open = back.map((key) => ({ key, mend: this.standingFindings(b).find((x) => x.key === key), said: said.disputes.find((d) => d.key === key) }));
+    if (open.some((x) => x.mend && (!x.said || x.mend.upheld?.n > said.n))) return [];
+    return open.filter((x) => x.mend).map((x) => ({ key: x.key, finding: x.mend.finding, why: x.said.why }));
   }
 
   describedFindings(b) {
@@ -762,7 +790,7 @@ export class Board {
   }
 
   openReview(b) {
-    return this.batchReviews(b).find((r) => !r.verdict) ?? null;
+    return this.batchReviews(b).find((r) => !r.verdict && !r.finding) ?? null;
   }
 
   isOpenReview(r) {
@@ -833,7 +861,7 @@ export class Board {
     const bid = card.landed?.batch ?? card.batch;
     const out = [];
     for (const r of this.reviews.values()) {
-      if (!r.verdict || r.verdict.n < card.resetN) continue;
+      if (!r.verdict || r.finding || r.verdict.n < card.resetN) continue;
       const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid)) || this.looksAt(r, card);
       if (!inScope) continue;
       const late = r.verdict.verdict === 'findings';
@@ -4279,6 +4307,10 @@ const HANDLERS = {
       }
     }
   },
+  'finding.off'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) touch(batch, e);
+  },
   'batch.unshown'(b, e) {
     const batch = b.batches.get(e.batch);
     if (batch) touch(batch, e);
@@ -4293,7 +4325,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], disputes: Array.isArray(e.disputes) ? e.disputes : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4334,7 +4366,7 @@ const HANDLERS = {
     if (!batch) return;
     batch.remote = false;
     if (e.kind !== 'busy' && e.kind !== 'waits' && e.kind !== 'known') batch.landing = null;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, ...(e.was ? { was: e.was } : {}), n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, ...(e.was ? { was: e.was } : {}), ...(e.unmended ? { unmended: e.unmended } : {}), n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
@@ -4555,7 +4587,7 @@ const HANDLERS = {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, folder: e.folder ?? null, area: e.area ?? null,
       reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], looks: Array.isArray(e.looks) ? e.looks : [], code: e.code ?? null,
-      opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [], machine: e.machine ?? null,
+      opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [], machine: e.machine ?? null, finding: e.finding ?? null, why: e.why ?? null,
     });
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -4571,7 +4603,7 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
+    r.verdict = { ...(r.finding ? { says: e.says ?? null, because: e.because ?? null } : {}), verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
     // an older verdict left its drift entries and doubts to the calls opened after it, or asked them of the owner at once
     if (e.entries) {
       r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
@@ -4595,7 +4627,7 @@ const HANDLERS = {
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
       // the work of a batch that landed while its review went on is looked at now, and nothing takes it back
-      if (batch?.state === 'landed' && !batch.coveredBy) batch.coveredBy = r.id;
+      if (batch?.state === 'landed' && !batch.coveredBy && !r.finding) batch.coveredBy = r.id;
       if (batch && e.verdict === 'changes' && b.isOpenBatch(batch)) {
         batch.state = 'back';
         batch.backs++;

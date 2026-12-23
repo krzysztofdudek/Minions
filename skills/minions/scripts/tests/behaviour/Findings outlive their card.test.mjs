@@ -45,18 +45,18 @@ for (const [by, shared, fate, name] of [
   ['result', true, 'put back', 'a finding shown by a result, its card put back, its commit serving another card too, keeps the batch out until it is mended'],
   ['result', true, 'dropped', 'a finding shown by a result, its card dropped, its commit serving another card too, keeps the batch out until it is mended'],
   ['result', true, 'taken by another batch', 'a finding shown by a result, its card taken by another batch, its commit serving another card too, keeps the batch out until it is mended'],
-  ['result', false, 'left out', 'a finding shown by a result, its card left out, its commit serving no other card, keeps the batch out until its commit is off the branch'],
-  ['result', false, 'put back', 'a finding shown by a result, its card put back, its commit serving no other card, keeps the batch out until its commit is off the branch'],
-  ['result', false, 'dropped', 'a finding shown by a result, its card dropped, its commit serving no other card, keeps the batch out until its commit is off the branch'],
-  ['result', false, 'taken by another batch', 'a finding shown by a result, its card taken by another batch, its commit serving no other card, keeps the batch out until its commit is off the branch'],
+  ['result', false, 'left out', 'a finding shown by a result, its card left out, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
+  ['result', false, 'put back', 'a finding shown by a result, its card put back, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
+  ['result', false, 'dropped', 'a finding shown by a result, its card dropped, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
+  ['result', false, 'taken by another batch', 'a finding shown by a result, its card taken by another batch, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
   ['command', true, 'left out', 'a finding shown by a command, its card left out, its commit serving another card too, keeps the batch out until it is mended'],
   ['command', true, 'put back', 'a finding shown by a command, its card put back, its commit serving another card too, keeps the batch out until it is mended'],
   ['command', true, 'dropped', 'a finding shown by a command, its card dropped, its commit serving another card too, keeps the batch out until it is mended'],
   ['command', true, 'taken by another batch', 'a finding shown by a command, its card taken by another batch, its commit serving another card too, keeps the batch out until it is mended'],
-  ['command', false, 'left out', 'a finding shown by a command, its card left out, its commit serving no other card, keeps the batch out until its commit is off the branch'],
-  ['command', false, 'put back', 'a finding shown by a command, its card put back, its commit serving no other card, keeps the batch out until its commit is off the branch'],
-  ['command', false, 'dropped', 'a finding shown by a command, its card dropped, its commit serving no other card, keeps the batch out until its commit is off the branch'],
-  ['command', false, 'taken by another batch', 'a finding shown by a command, its card taken by another batch, its commit serving no other card, keeps the batch out until its commit is off the branch'],
+  ['command', false, 'left out', 'a finding shown by a command, its card left out, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
+  ['command', false, 'put back', 'a finding shown by a command, its card put back, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
+  ['command', false, 'dropped', 'a finding shown by a command, its card dropped, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
+  ['command', false, 'taken by another batch', 'a finding shown by a command, its card taken by another batch, its commit serving no other card, keeps the batch out until the branch leaves its files alone'],
   ['text', true, 'left out', 'a finding only described, its card left out, its commit serving another card too, keeps the batch out until a review speaks of it'],
   ['text', true, 'put back', 'a finding only described, its card put back, its commit serving another card too, keeps the batch out until a review speaks of it'],
   ['text', true, 'dropped', 'a finding only described, its card dropped, its commit serving another card too, keeps the batch out until a review speaks of it'],
@@ -77,7 +77,7 @@ for (const [by, shared, fate, name] of [
     } else {
       takeOff(x);
       const said = handIn(x, [x.second]);
-      assert.match(said, /^"the page is open" \(V1\) speaks of work that is not on this branch any more: it stays with card \d+/m);
+      assert.match(said, /^"the page is open" \(V1\.1\) is not this batch's: nothing on the branch changes the files of its work: it stays with card \d+, and the batch that takes the card next starts with it$/m);
       assert.match(said, /^B1 reported: ready to land/m);
     }
     assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
@@ -99,7 +99,7 @@ for (const [shared, name] of [
   }));
 }
 
-test('a commit taken off the branch by an amended one is still the finding\'s: the same work under another name ends nothing', withEnv({}, (e) => {
+test('an amended commit ends no finding: the same work stands under another name, and what shows it says so', withEnv({}, (e) => {
   board(e);
   const x = pair(e, { shared: false, by: 'result' });
   git(x.wt, 'reset', '-q', '--soft', 'main');
@@ -107,7 +107,7 @@ test('a commit taken off the branch by an amended one is still the finding\'s: t
   assert.match(handIn(x, [x.second]), /^B1 back to you: the result "the page is safe" of suite still fails/m);
   git(x.wt, 'reset', '-q', '--hard', 'main');
   commitFile(x.wt, 'blue.txt', 'blue\n', 'the colour alone');
-  assert.match(handIn(x, [x.second]), /speaks of work that is not on this branch any more/);
+  assert.match(handIn(x, [x.second]), /is not this batch's: nothing on the branch changes the files of its work/);
 }));
 
 test('a report cannot talk a finding off the branch: neither by naming its commit for another card, nor by a commit that only says it takes that one back', withEnv({}, (e) => {

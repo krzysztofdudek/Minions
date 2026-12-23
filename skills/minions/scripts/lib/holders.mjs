@@ -275,7 +275,7 @@ export class Holders {
     const { b, ctx } = this;
     const on = this.agent(r.id);
     if (on) return on;
-    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt') };
+    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt') };
     const text = `the verdict of ${b.label(r)}`;
     const shut = r.batch ? b.shut(b.cardsOf(b.batches.get(r.batch)?.active ?? [])) : null;
     if (shut && engineStarts(b, r) && !reviewStalled(b, r)) return held(shutText(shut, { whose: "its cards'" }));
@@ -336,6 +336,8 @@ export class Holders {
       return held(`worker ${x.worker}, handed it by the session ${sessionName(h.by, h.via)}`);
     }
     if (x.state === 'back' && b.markersWaiting(x)) return this.lead(`a word on the conflict markers of B${x.no}`);
+    const disputed = b.disputes(x);
+    if (disputed.length) return this.lead(`a word on ${disputed.map((d) => b.findingLabel(d.key)).join(' and ')}, which the worker of B${x.no} says ${disputed.length > 1 ? 'are' : 'is'} wrong`);
     if (ctx.noCheckout(x.repo)) return none(`a checkout of ${x.repo} here`, { move: ctx.cmd(`repo add ${x.repo} <its folder>`) });
     const lack = ctx.lacks(cards);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });

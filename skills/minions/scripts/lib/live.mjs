@@ -89,6 +89,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     else if (b.answerWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the answer to Q${b.answerWait(x).question.no}`);
     else if (b.cardWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `card ${b.cardWait(x).on.no} to be done`);
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
+    else if (b.disputes(x).length) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on ${b.disputes(x).map((d) => b.findingLabel(d.key)).join(' and ')}, from whoever leads the board`);
     else if (escalationWhy(ctx, b, x)) escalation(x, cards);
     else if (waitsNews(b, x, ctx)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, NEWS_WAIT, { news: true });
     else if (toldNews(ctx, x)) add('worker', `B${x.no}`, `worker ${x.worker} goes on with B${x.no} in its own thread`, cards, down ?? window ?? (workerSlots-- > 0 ? null : 'a free slot'), { told: true });
@@ -257,7 +258,7 @@ export function standsOn(ctx) {
       ? { label: `B${x.no}`, text: `B${x.no} is stale, and ${workGoneText(x)}: no worker can take it over`, move: workGoneMove(ctx, x) }
       : { label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
     ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => {
-      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt';
+      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt';
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: `${m} ${again}` };
     }),
   ];

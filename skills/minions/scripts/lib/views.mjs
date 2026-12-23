@@ -68,6 +68,7 @@ import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
+import { endText } from './reviews.mjs';
 import { shownText } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
@@ -564,6 +565,17 @@ export function requirementLines(ctx, c) {
   return out;
 }
 
+// where a confirmed finding stands: who ended it and why, or the batches it still keeps out and those it was taken off
+function findingState(b, key, f) {
+  if (!f.confirmed || f.card) return [];
+  const label = b.findingLabel(key);
+  const ended = b.endedFindings.get(key);
+  if (ended) return [`  ${label} ${endText(b, ended)}`];
+  const on = [...b.batches.values()].filter((x) => b.isOpenBatch(x)).flatMap((x) => x.tally.mends.filter((y) => y.key === key && !y.judged).map((y) => ({ x, y })));
+  const card = f.about && b.findingsOn(f.about).some((y) => y.key === key) && !on.length ? b.cards.get(f.about) : null;
+  return [...on.map(({ x, y }) => (y.off ? `  ${label} is not ${b.label(x)}'s: ${y.off.why}${y.off.card ? `; card ${b.cards.get(y.off.card)?.no} holds it` : ''}` : `  ${label} stands on ${b.label(x)}${y.upheld ? `; ${b.label(y.upheld.review)} judged it and it stands: ${y.upheld.why}` : ''}`)), ...(card ? [`  ${label} stays with card ${card.no}`] : [])];
+}
+
 const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
 
 // the confirmed findings that stand on a card: those its batch still has to mend, or, once it went back, those the batch that takes it next starts with
@@ -944,7 +956,8 @@ export function cmdShow(ctx) {
     }
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
-      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
+      if (ent.finding) out.push(`of finding ${b.findingLabel(ent.finding)}, because: ${ent.why}`, ...(ent.verdict ? [`${ent.verdict.says}: ${ent.verdict.because}`] : []));
+      (ent.verdict?.findings ?? []).forEach((f, i) => out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run ?? f.shown.cmdRun)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`, ...findingState(b, `${ent.id}:${i}`, f)));
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {

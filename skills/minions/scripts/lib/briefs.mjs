@@ -5,6 +5,7 @@ import { ruleless, rulelessLines } from './news.mjs';
 import path from 'node:path';
 import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
+import { breaksText } from './breaks.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
@@ -506,7 +507,7 @@ export function workerBrief(ctx, batch) {
   }
   const told = batch.lastBack?.kind === 'changes' && batch.state !== 'reported' ? batch.lastBack.review : null;
   const stands = b.standingFindings(batch).filter((x) => x.key.slice(0, x.key.lastIndexOf(':')) !== told);
-  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out until what shows it passes, its commits are off the branch, or a review says it is mended; leaving its card out ends none.', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}`)] : []);
+  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out while what shows it fails on your tip and not on the target without it; leaving its card out ends none. When one is itself wrong, say why in the report: "disputes": [{"finding": "V<n>.<n>", "why": "…"}].', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}${x.upheld ? ` ${b.label(x.upheld.review)} judged the finding and it stands: ${x.upheld.why}` : ''}`)] : []);
   const held = batch.active.length ? twinLines(b, [batch]) : [];
   section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
@@ -748,7 +749,37 @@ function folderScope(ctx, review, batch) {
   return changed.length ? `what changed in ${dir} since B${batch.no} was dispatched: ${changed.join(', ')}` : `nothing in ${dir} changed since B${batch.no} was dispatched`;
 }
 
+// the brief of a review of one finding: whether the finding itself holds, and nothing of the rest of the work
+function findingBrief(ctx, review, { code, fromEnv }) {
+  const b = ctx.board();
+  const batch = b.batches.get(review.batch);
+  const label = b.findingLabel(review.finding);
+  const at = review.finding.lastIndexOf(':');
+  const from = b.reviews.get(review.finding.slice(0, at));
+  const f = from.verdict.findings[Number(review.finding.slice(at + 1))];
+  const cards = b.cardsOf(f.about ? [f.about] : batch.active);
+  const lbl = `V${review.first}`;
+  const out = [`# Reviewer brief · review V${review.no} of finding ${label} on batch B${batch.no}`];
+  out.push(`Another reviewer confirmed this finding, and it keeps the batch from landing. Judge the finding itself, not the rest of the work. The work stands at ${short(review.to)} in ${reviewCheckout(ctx, review)}. Change no file there.`, NO_USER);
+  const dec = decisions(b, 'reviewer', cards);
+  section(out, 'Boundaries', dec.boundaries);
+  section(out, 'The finding', [`- ${findingLine(b, from.no, f)}`, ...(breaksText(b, f) ? [`- it ${breaksText(b, f)}`] : [])]);
+  section(out, 'What may be wrong with it', [review.why]);
+  const budget = { left: BRIEF_DOCS };
+  section(out, 'The cards it is about', cards.flatMap((c) => reviewCardLines(ctx, c, review, batch, budget)));
+  section(out, 'Rules in force for you', dec.rules);
+  out.push('', '## How you judge',
+    '1. Read what the finding says, what shows it and what the cards were agreed to promise. Run what shows it, by itself, when that settles something.',
+    '2. It is "wrong" when what shows it is badly written, looks for what is not there under that name any more, or asks for what nobody agreed. It is "mended" when the fault it speaks of is gone, whatever its test says. Else it "stands", also when it is hard to mend.',
+    '3. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:', inboxFile(ctx, lbl), '',
+    '{"says": "wrong" or "mended" or "stands", "because": "<what you saw, in one or two sentences>"}', '',
+    `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`, '',
+    '4. Your last message is the tool\'s answer line and nothing else.');
+  return out.join('\n');
+}
+
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
+  if (review.finding) return findingBrief(ctx, review, { code, fromEnv });
   const b = ctx.board();
   const debt = review.kind === 'debt';
   const batch = debt ? null : b.batches.get(review.batch);

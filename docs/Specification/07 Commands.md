@@ -612,6 +612,7 @@ A batch can live in theirs.
   "test_accounts": [ { "test": "…", "renamed": "…" }, { "test": "…", "gone": "<the part that retires or changes its criterion>" } ],
   "probe_twins": [ { "replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path>"], "at": "<commit>", "why": "…" } ],
   "withdraw_twins": [ "P5" ],
+  "disputes": [ { "finding": "V2.1", "why": "<what is wrong with the finding itself>" } ],
   "found": [ { "under": "12.1", "test": "<the failing test>", "difficulty": "ordinary", "area": "ui/board", "refs": ["<system>:<key>"] },
              { "requirement": 12, "title": "<what the product should promise>", "plain": "<for the owner>", "why": "…", "criteria": ["[run] …"] },
              { "title": "…", "plain": "<for the owner>", "why": "…", "adds_to": 17, "beyond": true } ],
@@ -696,6 +697,8 @@ The look counts for the work as it was finished when the review opened: a card f
   A remote prompt carries the code: the platform that runs the session keeps that prompt, and a template that hands the prompt on standard input (11.1, as `runner preset t3-workflow` does) keeps the code out of every command line too.
   The code is still in no file of the record.
 - With the engine on and no reviewer runner, a review the policy needs is not opened by the engine: it stays among the console's moves.
+
+`finding <V>.<n> --end --note "…"` is the console's too, with no words of his (below).
 
 `drift <V> <entry> --left|--card <n>|--asked <Q> --note "…"` and `doubt <V> <entry> --keep|--card <n> --note "…"` are the console's, with no words of his: they settle a drift entry or a doubt of a review's verdict (7.6, item 6 and 7; 11.5), and refuse one that is settled, a flag that is not theirs, a card filed before the verdict, a drift entry's question that is not to the owner and a doubt handed to the owner (`doubt … --asked`), with nothing recorded.
 
@@ -802,13 +805,21 @@ After `changes`, the worker fixes and reports again (7.5).
 When every confirmed finding has a named result or a command that shows it and all of those pass, the batch needs no further review: it passes at the tip of the first report after the verdict on which each of them ran and passed.
 One that still fails sends the batch back, and one that did not run (cut off at its time limit, unable to look, not listed by its run) has not passed: the answer says which of the two it is (7.5), and the next report is looked at as the first one was.
 The result has to pass under the name the finding gives it.
-A confirmed finding belongs to the work on the branch, and only one of three things ends it:
-- what shows it passes on the new tip;
-- the commits it speaks about are off the branch: those that serve its card (the report's `commits`), once that card is not handed in any more. A commit is off when a later one takes it back and the same change stands in no other, or when it is not there and no commit made since the review changes a file of it: an amended or squashed commit is the same work under another name. The report records those findings (`off`) and says so: `"<title>" (V2) speaks of work that is not on this branch any more: it stays with card 12, and the batch that takes the card next starts with it`;
-- a review says so: it approves, or, in a round that lists the finding, does not give it again.
-A card that is left out, put back, dropped or given to another batch ends none. The report, a landing of one batch and a landing of several look at every finding that stands, whichever card it is about, and the answer names each one that keeps the batch out: `B3 back to you: P4 still fails (R14), which shows "<title>" (V2, about card 12, which is not handed in): mend it, or take its commits off the branch`.
+A confirmed finding belongs to the work on the branch, and what shows it has the last word: it is run on the new tip at every report and on the merge at every landing, whatever became of its card or of its commits. A finding ends for a batch when:
+- what shows it passes there;
+- what shows it fails there, and on the target without the branch too: the fault is not this batch's. The tool runs it once more, in a folder of its own at the target's tip, and says so: `"<title>" (V2.1) is not this batch's: it fails on main without this branch too (R20): it stays with card 12, …`, or, when no open card has the fault, `…: filed as card 40, on the list of findings`, where it holds the release as a blocker of a debt review does. This holds for a finding whose card is not handed in and for one that names a broken test; what breaks a criterion of a card the batch hands in is the batch's to mend also when the target lacks it, since the card promises it;
+- nothing on the branch changes a file that the commits of its work changed (those the reports named for its card, or all the reviewer saw when none was), once its card is not handed in: `… is not this batch's: nothing on the branch changes the files of its work: it stays with card 12, and the batch that takes the card next starts with it`. This decides only for a finding that is only described, and for one whose look says nothing (its test or its script went with the work); while what shows it fails, it stands. A file the reviewer did not see may be one of them under another name, so a branch with such a file keeps the finding;
+- a review says that it is mended: it approves, or, in a round that lists the finding, does not give it again;
+- a review of the finding, or whoever leads the board, ends it (below).
+A card that is left out, put back, dropped or given to another batch ends none. The report, a landing of one batch and a landing of several look at every finding that stands, whichever card it is about, and the answer names each one that keeps the batch out: `B3 back to you: P4 still fails (R14), which shows "<title>" (V2, about card 12, which is not handed in): mend it, or take its commits off the branch; when a finding is itself wrong, say why under "disputes" …`.
 A card that goes back to Ready takes its finding along: `show 12` says `stands from V2, and the batch that takes the card next starts with it: <title>: <what shows it>`, and that batch's brief lists it under `Findings that stand`. The batch does not land over it, whatever the class of its card; with a finding that is only described it waits for a review.
-A finding whose verdict names no card in `about` is the batch's, and no card carries it: its command stands on the finding itself, `show B3` lists it, and it ends once none of the batch's reviewed work is on the branch.
+A finding whose verdict names no card in `about` is the batch's, and no card carries it: its command stands on the finding itself, `show B3` lists it, and it is the batch's to mend whichever cards are handed in.
+
+A confirmed finding can itself be wrong: its test badly written, renamed since, or asking for what nobody agreed. Each answer that sends a batch back for a finding names the way out.
+- The worker says why in its next report, under `disputes`: `[{"finding": "V2.1", "why": "…"}]`. What shows the finding is run all the same. While every finding that sent the batch back is disputed, the engine starts no worker on it, and `next` and the watch give the lead both moves.
+- `review <B> --finding <V>.<n> [--why "…"]` opens a review of that finding alone, in whatever state the batch is, also while what shows it fails. It takes the worker's reason, or the one given with `--why`; with neither it is refused. It spends no round, gives no card its look and says nothing of the rest of the work. Its verdict is `{"says": "wrong"|"mended"|"stands", "because": "…"}`: `V3 judged V2.1 wrong: it holds B3 no more, and its worker reports again`. One that `stands` stays, and the worker's brief gives what the reviewer said.
+- `finding <V>.<n> --end --note "…"` ends it by the word of whoever leads the board; no agent may.
+Either end takes the finding off every batch it stands on and off its card, and retires the command that showed it when it was filed for that finding alone. `show V2` keeps the end on the finding, with who ended it, why and when, as it does for a landing or an approval: `V2.1 wrong: r3 judged it in V3: <why> (<when>)`.
 A confirmed finding with neither, only described, needs a delta round, and so does one whose command was retired with no twin in its place.
 A batch that replaces a probe (6.4) passes only while a reviewer has approved that replacement as it stands: otherwise it waits for a review of the replacement and of every commit since the last review, also on a batch that has spent its `rounds`.
 

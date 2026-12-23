@@ -82,6 +82,7 @@ function takenText(r) {
 }
 
 function againCmd(ctx, review) {
+  if (review.finding) return `review ${ctx.board().label(review.batch)} --finding ${ctx.board().findingLabel(review.finding)}`;
   return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${review.repo ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
 }
 
@@ -142,6 +143,119 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
     model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
   return Object.assign(lines, { review: r, code });
+}
+
+// A review of one finding, of its own accord and in any state of the batch: it judges whether the finding itself holds, so it can start while what shows it still fails.
+// It spends no round, and it says nothing of the rest of the work.
+export function openFindingReview(ctx, batch, label, { why, reviewer, model } = {}) {
+  const b = ctx.board();
+  refuseWorker(ctx, [batch]);
+  if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
+  if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: no finding stands on it`, ctx.cmd(`show B${batch.no}`));
+  const { key, mend } = findingArg(ctx, label, batch);
+  if (ctx.noCheckout(batch.repo)) throw new Refusal(`no checkout of ${batch.repo} here: B${batch.no} cannot be reviewed on this machine`, `do: tell the record where ${batch.repo} is checked out: ${ctx.cmd(`repo add ${batch.repo} <its folder>`)}`);
+  const said = batch.reports.at(-1)?.disputes.find((d) => d.key === key)?.why ?? null;
+  const reason = typeof why === 'string' && hasWords(why) ? why.trim() : said;
+  if (!reason) throw new Refusal(`a review of ${b.findingLabel(key)} needs to know what may be wrong with it: its worker said nothing under "disputes"; nothing is recorded`, ctx.retry('--why "<what may be wrong with the finding>"', { drop: ['why'] }));
+  const cards = b.cardsOf(mend.finding.about ? [mend.finding.about] : batch.active);
+  const open = b.findingReview(batch, key);
+  if (open) {
+    const live = liveAgent(b, open.id);
+    if (live) throw new Refusal(`V${open.no} judges ${b.findingLabel(key)} already and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
+    return reissue(ctx, open, `V${open.no} open: finding ${b.findingLabel(key)} of B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code`, model, cards);
+  }
+  const code = newCode();
+  const [ev] = ctx.append([(written, nextNo) => {
+    const no = nextNo('review');
+    const name = reviewer ?? `r${no}`;
+    if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
+    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from: batch.base ?? undefined, to: batch.tip ?? undefined, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: Math.max(1, b.roundsSpent(batch)), finding: key, why: reason };
+  }, codeEvent(code)]);
+  ensureDir(ctx.local('inbox'));
+  const r = ctx.board().reviews.get(ev.id);
+  return Object.assign(spawnLines(ctx, { head: `V${r.no} open: finding ${b.findingLabel(key)} of B${batch.no} · reviewer ${r.reviewer} · ${r.worktree}`, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code }), { review: r, code });
+}
+
+// the finding a command names, V<n>.<n>, while nothing has ended it; with a batch, one that is still that batch's to mend
+export function findingArg(ctx, label, batch = null) {
+  const b = ctx.board();
+  const key = b.findingKey(label);
+  if (!key) throw new Refusal(`${label ? `${label} names` : 'the command names'} no confirmed finding; nothing is recorded`, batch ? ctx.cmd(`show B${batch.no}`) : ctx.cmd('list reviews'));
+  const ended = b.endedFindings.get(key);
+  if (ended) throw new Refusal(`${b.findingLabel(key)} has ended: ${endText(b, ended)}; nothing is recorded`, ctx.cmd(`show V${b.reviews.get(key.slice(0, key.lastIndexOf(':'))).no}`));
+  const mend = batch?.tally.mends.find((x) => x.key === key && !x.judged && !x.ended) ?? null;
+  if (batch && !mend) throw new Refusal(`${b.findingLabel(key)} is no finding of B${batch.no}; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
+  return { key, mend };
+}
+
+// who ended a finding and why, as show gives it
+export function endText(b, x) {
+  if (x.how === 'landed') return `mended: ${b.label(x.batch)} landed with what shows it passing (${x.at})`;
+  if (x.how === 'lead') return `ended by ${x.by}: ${x.why} (${x.at})`;
+  const v = b.label(x.review);
+  if (x.says === 'approved') return `mended: ${x.by} approved the work in ${v} (${x.at})`;
+  if (x.says === 'not given again') return `mended: ${x.by} did not give it again in ${v} (${x.at})`;
+  return `${x.says}: ${x.by} judged it in ${v}: ${x.why} (${x.at})`;
+}
+
+// Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, else it only leaves the card.
+export function endFindingEvents(ctx, key, how) {
+  const b = ctx.board();
+  const label = b.findingLabel(key);
+  const at = key.lastIndexOf(':');
+  const f = b.reviews.get(key.slice(0, at)).verdict.findings[Number(key.slice(at + 1))];
+  const p = b.standingProbe(f.probe);
+  const out = [{ do: 'finding.end', finding: key, ...how }];
+  if (p && p.card === f.about && !(p.attached ?? []).length) out.push({ do: 'probe.retire', probe: p.id, why: cut(`the finding ${label} it showed has ended: ${how.why}`, 600) });
+  else if (p && f.about && p.card !== f.about) out.push({ do: 'probe.detach', probe: p.id, cards: [f.about], why: `the finding ${label} it showed has ended` });
+  return out;
+}
+
+// The defect that holds a fault the target has by itself: the finding's own card while it is open and out of the batch, the card filed for it before, an open one shown the same way, or a new finding.
+export function faultCard(ctx, mend, run, target) {
+  const b = ctx.board();
+  const f = mend.finding;
+  const open = (c) => !!c && !c.landed && !c.done && !['done', 'dropped'].includes(b.column(c));
+  const own = f.about ? b.cards.get(f.about) : null;
+  const before = b.cards.get(b.faultCards.get(mend.key));
+  const cmd = f.shown?.cmd ?? b.probes.get(f.probe)?.cmd ?? null;
+  const same = (c) => (cmd != null && c.id !== own?.id && c.probes.some((id) => b.probes.get(id)?.cmd === cmd && !b.probes.get(id).retired)) || (f.shown?.test != null && c.redTest?.test === f.shown.test);
+  const has = [own, before].find(open) ?? [...b.cards.values()].find((c) => c.kind === 'defect' && open(c) && same(c));
+  if (has) return { card: has, filed: false };
+  const review = b.reviews.get(mend.key.slice(0, mend.key.lastIndexOf(':')));
+  const who = { by: review.reviewer };
+  const res = fileCards(ctx, [{
+    title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null, `it fails on ${target} by itself (R${run.no})`].filter(Boolean).join(' · '), plain: f.plain, criteria: [], fallback: cmd == null, probe: null, class: null, difficulty: f.difficulty ?? null, kind: 'defect',
+    area: own?.area ?? null, tags: b.findingTagsOf(['blocker']), after: [], caused_by: own ? [String(own.no)] : [], from: `V${review.no}`, related: [], repo: review.repo ?? null, top: true, done: false, by: review.reviewer, breaks: f.breaks, finding: true,
+  }], { silent: true });
+  if (cmd != null) guardProbe(ctx, review, { cmd, run: run.id }, res[0].card.id, who);
+  return { card: ctx.board().cards.get(res[0].card.id), filed: true };
+}
+
+const SAYS = ['wrong', 'mended', 'stands'];
+
+// the verdict of a review of one finding: {"says", "because"}, and nothing of the rest of the work
+function judgeFinding(ctx, review, data, code) {
+  const b = ctx.board();
+  if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.says}`, ctx.cmd(`show V${review.no}`));
+  checkCode(ctx, review, code);
+  const fix = `do: write it as the brief of V${review.no} gives it (${ctx.cmd(`brief V${review.no}`)}), then ${ctx.retry()}`;
+  const extra = data && typeof data === 'object' && !Array.isArray(data) ? Object.keys(data).filter((k) => !['says', 'because', 'covered', 'not_covered'].includes(k)) : null;
+  if (!extra) throw new Refusal('the verdict on a finding is one object, {"says": "wrong"|"mended"|"stands", "because": "…"}; nothing is recorded', fix);
+  if (extra.length) throw new Refusal(`the verdict on a finding has a field the tool does not know, "${extra[0]}"; it takes says, because, covered, not_covered; nothing is recorded`, fix);
+  if (!SAYS.includes(data.says)) throw new Refusal(`"says" is wrong, mended or stands, got ${JSON.stringify(data.says ?? null)}; nothing is recorded`, fix);
+  if (typeof data.because !== 'string' || !hasWords(data.because)) throw new Refusal('"because" says in words why; nothing is recorded', fix);
+  const because = data.because.trim();
+  const label = b.findingLabel(review.finding);
+  const over = b.endedFindings.has(review.finding);
+  ctx.append([
+    { do: 'review.verdict', review: review.id, verdict: 'judged', findings: [], says: data.says, because, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined },
+    ...(data.says === 'stands' || over ? [] : endFindingEvents(ctx, review.finding, { how: 'review', says: data.says, review: review.id, why: because })),
+  ], { by: review.reviewer });
+  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
+  const batch = ctx.board().batches.get(review.batch);
+  const next = data.says === 'stands' ? `B${batch.no} has it to mend` : `it holds B${batch.no} no more${batch.state === 'back' ? ', and its worker reports again' : ''}`;
+  return { lines: [`V${review.no} judged ${label} ${data.says}: ${over ? 'it had ended already' : next}`], verdict: 'judged' };
 }
 
 function batchFlags(ctx, batch, dir) {
@@ -380,6 +494,7 @@ const landedMeanwhile = (ctx, review) => review.kind === 'batch' && ctx.board().
 
 // A batch that landed while its review went on took its checkout along, so the judged commit is checked out once more for what shows a finding.
 export function verdict(ctx, review, data, code, text) {
+  if (review.finding) return judgeFinding(ctx, review, data, code);
   const dir = reviewCheckout(ctx, review);
   const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
   if (review.verdict || !landedMeanwhile(ctx, review) || !review.to || !repoDir || fs.existsSync(dir)) return verdictIn(ctx, review, data, code, text, dir);

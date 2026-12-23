@@ -59,6 +59,13 @@ export function escalationWhy(ctx, b, x) {
 function escalatedMatters(ctx, b) {
   const out = [];
   for (const x of b.openBatches()) {
+    const disputed = b.disputes(x);
+    for (const d of disputed) {
+      if (b.findingReview(x, d.key)) continue;
+      const label = b.findingLabel(d.key);
+      out.push({ kind: 'escalated', key: `disputed:${x.id}:${d.key}:${x.reports.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} came back for ${label} "${cut(d.finding.title, 80)}", and its worker says the finding is wrong: "${cut(d.why, 200)}"; no worker starts on it until a review of the finding or you answer`, cmd: `${ctx.cmd(`review B${x.no} --finding ${label}`)}${OR}${ctx.cmd(`finding ${label} --end --note "…"`)}` });
+    }
+    if (disputed.length) continue;
     const why = escalationWhy(ctx, b, x);
     if (!why) continue;
     const cards = b.cardsOf(x.active);
@@ -77,7 +84,7 @@ function stalledMatters(ctx, b) {
   const out = [];
   for (const r of b.openReviews()) {
     if (!reviewStalled(b, r) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
-    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     const runs = [...b.agents.values()].filter((a) => a.ref === r.id && a.role === 'reviewer' && isAttempt(a)).length;
     out.push({ kind: 'stalled', key: `stalled:${r.id}:${runs}`, ref: r.id, cards: b.reviewCards(r), line: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}; the engine starts it no more, and nothing lands meanwhile`, cmd: `${ctx.cmd(again)}   (a fresh reviewer by hand)${r.kind === 'batch' ? `${OR}${ctx.cmd(`cancel ${b.label(r.batch)} --why "…"`)}` : ''}` });
   }

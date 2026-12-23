@@ -4,7 +4,7 @@ import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, remadeCopy, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
 import { leftovers } from './leftovers.mjs';
 import { gatesAfter } from './gates.mjs';
-import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
+import { openReview, openFindingReview, openDebtReview, verdict, checkCode, reviewCode, findingArg, endFindingEvents } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
@@ -18,7 +18,7 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath, hasWords } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
@@ -342,6 +342,7 @@ export function cmdReview(ctx) {
   const a = ctx.args;
   let lines;
   if (a.bool('debt')) lines = openDebtReview(ctx, { area: a.get('area'), repo: a.get('repo'), reviewer: a.get('reviewer'), model: a.get('model') });
+  else if (a.has('finding')) lines = openFindingReview(ctx, batchArg(ctx), a.get('finding'), { why: a.get('why'), reviewer: a.get('reviewer'), model: a.get('model') });
   else lines = openReview(ctx, batchArg(ctx), { reviewer: a.get('reviewer'), model: a.get('model') });
   lines.forEach((l) => ctx.out(l));
 }
@@ -418,6 +419,23 @@ function settleEntry(ctx, kind) {
   }
   if (ctx.json) return { entry: name, became, note };
   ctx.out(`${name} settled: ${became} · ${cut(note, 120)}`);
+}
+
+// a confirmed finding that is itself wrong, or wanted no more, ended by whoever leads the board
+export function cmdFinding(ctx) {
+  ctx.requireConsole('ending a finding of a review');
+  const usage = 'finding V<n>.<n> --end --note "<why, one line>"';
+  const label = ctx.args.pos[0];
+  if (!label || !ctx.args.bool('end')) throw new UsageError(label ? 'finding takes --end, which ends it' : 'which finding?', ctx.cmd(usage));
+  const { key } = findingArg(ctx, label);
+  const note = ctx.args.get('note')?.trim();
+  if (!note || !hasWords(note)) throw new UsageError('finding --end needs --note: why it holds the work no more, in one line', ctx.retry('--note "<why, one line>"', { drop: ['note'] }));
+  const b = ctx.board();
+  const on = b.openBatches().filter((x) => x.tally.mends.some((y) => y.key === key && !y.judged && !y.ended));
+  ctx.append(endFindingEvents(ctx, key, { how: 'lead', why: note }));
+  const name = b.findingLabel(key);
+  if (ctx.json) return { finding: name, ended: true, note, batches: on.map((x) => `B${x.no}`) };
+  ctx.out(`${name} ended: ${cut(note, 120)}${on.length ? ` · it holds ${on.map((x) => `B${x.no}`).join(' ')} no more${on.some((x) => x.state === 'back') ? ', whose worker reports again' : ''}` : ''}`);
 }
 
 export function cmdDrift(ctx) {
