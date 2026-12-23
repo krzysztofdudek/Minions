@@ -180,7 +180,9 @@ test('a watch that slept looks at the shared record first: it tells nothing that
   two.ok(...ask('roof'));
   two.ok(...ask('step'));
   two.ok('withdraw', 'Q3', '--why', 'there is no step', ...WORDS);
+  two.ok(...ask('lamp'));
   one.comesBack();
-  assert.deepEqual(await watch(e, one.dir), ['roof']);
+  assert.equal(one.json('watch', 'thread', 'thread-lead').waiting, 3, 'a thread named now is told of none of what waits, on whichever machine it was asked');
+  assert.deepEqual(await watch(e, one.dir), ['lamp', 'roof']);
   assert.deepEqual(await watch(e, one.dir), []);
 }));
