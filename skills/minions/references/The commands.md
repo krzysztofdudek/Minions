@@ -137,9 +137,8 @@ minions watch thread here|<thread>|--off
 
 Anyone. Prints the owner's digest: what waits on him, in one numbered list, the most important first (questions, ticks of `[owner]` criteria, pull requests to merge, shown results, his own tasks, proposed requirements, the matters that wait for his yes, changes and prunings that wait on him, texts that are to go out), then, under `what you only read:`, what the console must still write up for him (`to be written up for you`), his words since the start of today and the rest that asks nothing of him. The counts in `next` and in the hub's line are counts of this list. What `next` lists for the console besides (an idea without a plain line or about work he commissioned, conflict markers, a missing reference or checkout, a stalled review) is the console's first.
 
-`minions owner [--period day|week|all]`
+`minions owner`
 
-- `--period day|week|all`: how far back the part `decided without you` reaches: the last 24 hours (the default), the last 7 days, or all.
 - `--json`: gives what waits on him and what he put off, for another program: of each thing exactly what he is shown (`shown`), what each option runs with the mark of the text it is about, and the print of it all (`print`), which changes when anything he is shown changes. What he only reads is not in it.
 
 #### `health`
@@ -427,7 +426,7 @@ minions pick <cards> --clear
 
 #### `outside`
 
-Anyone reads it; `outside take` is the console's or the lead's, and `outside cut` takes his words to cut at once. Lists, per branch of the requirement tree, what is not in the tree: what the sources ask that no requirement holds (lines of a source not decided, lines of the owner's own words not decided) and what the application does that no requirement holds (the tests of the target's last whole run no criterion names, the surface items the project prints that no requirement's text names, and the files no requirement has among its places). Each count and entry is a lookup; the decision model reads none of it. The tool takes the lists at each landing, recording the entries the landing opened and closed, and the release gate shows them too.
+Anyone reads it; `outside take` is the console's or the lead's, and `outside cut` takes his words to cut at once. Lists, per branch of the requirement tree, what is not in the tree: what the sources ask that no requirement holds (lines of a source not decided, lines of the owner's own words not decided) and what the application does that no requirement holds (the tests of the target's last whole run no criterion names, the surface items the project prints that no requirement's text names, and the files no requirement has among its places). Each count and entry is a lookup; the decision model reads none of it. The release gate shows them too.
 
 ```
 minions outside [<branch>] [--repo <name>]
@@ -435,7 +434,7 @@ minions outside take <entry>… --by <requirement> [--repo <name>]
 minions outside cut <entry>… --why "…" [--on <requirement>] [--repo <name>] [--words "…"]
 ```
 
-- `outside`: the counts of each branch, and its entries, each with the landing that opened it and its two ways out. A surface reads `not measured` when the board names no command that prints it (`surface.cmd`); tests read `not measured` with no whole run of a check that reads each test's outcome. The files read `not measured`, with the reason, while git cannot read the places of some requirement or the files of the target; those listed may then be held by a requirement.
+- `outside`: the counts of each branch, and its entries, each with its two ways out. A surface reads `not measured` when the board names no command that prints it (`surface.cmd`); tests read `not measured` with no whole run of a check that reads each test's outcome. The files read `not measured`, with the reason, while git cannot read the places of some requirement or the files of the target; those listed may then be held by a requirement.
 - `<branch>`: shows every entry of that branch, not the first eight.
 - `--repo <name>`: the repository whose application is listed; the sources' list goes with the repository the record lives in.
 - `take <entry>… --by <requirement>`: here `--by` names the requirement that takes the entry, not who records it (a session beside the board names itself with `MINIONS_BY`).  a surface item (`surface:<item>`) or a file (`code:<file>`) is held by a requirement the owner agreed. A test goes into the tree named on a criterion (`probe <requirement> --test "<name>" --criterion <n>`), and a source line quoted by a requirement, a change or a rule, or marked context (`quote`); `take` refuses both and names that command.
@@ -567,7 +566,7 @@ A bigger matter has more parts than a command line holds. They come as one JSON 
 
 ```
 minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--blocks <cards or references> | --tag <tag> | --nothing-waits | --meanwhile <n> --allowed-by "<the owner's sentence>" [--blocks <cards or references>]) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--scope <scope>]… [--remark <address> --from <B>]
-minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>]
 minions ask --file <question.json> | -   (to the owner with every part, the flags of what waits beside it)
 ```
 
@@ -588,14 +587,13 @@ minions ask --file <question.json> | -   (to the owner with every part, the flag
 - `--remark <address> --from <B>`: files the question for one remark on the pull request of batch `<B>` (`--from` names the batch). A remark is filed once, and a pull request holds one question to him at a time: while one filed from its remarks waits for his answer, another is refused.
 - `--to lead|outside`: asks the lead, or someone outside the board. The five-part check does not apply. Only the console or a session beside the board carries a question to someone outside and records the reply; an agent never contacts anyone. Ask the lead about a matter the board or the code settles and that is not his: a session beside the board does, and a worker's stuck card becomes one by itself. The watch sends each such question to the lead's thread as `decide`, and the console answers it with `answer`. The cards named in `--blocks` wait until then, unless `--meanwhile` lets them go. `--option "<a choice>"` here is a plain choice, with no `=> …` part. `--to outside` needs `--who`, which goes only with `outside`; its cards wait as with any question, and one that holds no card needs `--default` or `--nothing-waits`.
 - `--default "<what happens meanwhile>"`: the default of a question to the lead or outside, as text: what the work that does not wait goes on with. It does not go with `--meanwhile`.
-- `--about`, `--decided` and `--means`: a write-up for the owner, one to three sentences each: what it was about, what was decided, what it means for him. Give them on a question to the lead that has a default, when the decision model read the matter as his: the work runs on that default without him, so he must be told. They are refused on a question to the owner or someone outside.
 
 #### `answer`
 
 His words for a question to him: then every form runs with `--words "<his exact words>"`. The console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question with the option picked and who answered. The owner's answer, given with his words, also records a rule: it reaches the scope `--scope` names, else the scope the question was asked with, and beside it everything the question was about that this scope does not reach: its cards, its tags and its references, each kind in a rule of its own, whether they waited or their work went on. With nothing named it is recorded `once`. Any other answer records no rule: the next brief of each of those cards, and `show` of the card and of the question, print the question with the answer.
 
 ```
-minions answer <Q> "<text>" [--pick <n>|none] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions answer <Q> "<text>" [--pick <n>|none] [--who "<who gave it>"] [--scope <s>]
 minions answer <Q> "asked the owner: Q<m>" [--same-as <n>|none]
 minions answer <Q> --pick <n>|none --words "…"
 ```
@@ -603,7 +601,6 @@ minions answer <Q> --pick <n>|none --words "…"
 - `--pick <n>|none`: the option picked, or none of them. A question whose work went on (it had a default) takes no answer without it, from anyone; a default with no options is option 1. Any pick but the one the work went on with prints the command to file what must be undone and holds the batches built under it. His pick of option `<n>`: The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
 - `--who "<who gave it>"`: who answered a question to someone outside. It is required there and refused elsewhere.
 - `--scope <s>`: whom the recorded rule reaches, written as in `decide`. Only on the owner's answer; refused on any other.
-- `--about`, `--decided`, `--means`: the write-up for him, required when the lead or another agent settles in his place a question to the lead that the decision model read as his. Each part is one to three sentences. Refused on his own answer.
 - `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: nothing is answered yet, the cards wait on `Q<m>`, and work that went on with a choice of yours goes on until he answers `Q<m>`. Ask him first with `ask … --blocks <cards>`. When work went on, name with `--same-as` which of his options is that choice. The pass is refused when `Q<m>` is not an open question to him, or is put off until a card that would then wait for it. On a question about a doubted change to what protects it is refused: the lead settles that doubt itself, keeping the change or filing the card that restores what protected (`doubt`).
 - `--same-as <n>|none`: only when passing a question on, and required then when work went on under it: which option of `Q<m>` means the same as the choice that work went on with, or `none`. Read what the two questions ask, not the words of the options: "yes" to one can be "no" to the other. His pick of that option keeps the work; anything else he says sends it back. The answer prints the two side by side: check them.
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
@@ -669,8 +666,6 @@ minions doubt <V> <entry> --keep|--card <n> --note "<what you decided and why>"
 - `--keep`: the change stays, the reading that keeps what exists, and the flag clears for what the reviewer doubted.
 - `--card <n>`: the card filed after the verdict that restores what protected; the flag clears the same way.
 - `--asked <Q>` is refused: a doubt is never handed to the owner.
-
-A record from before lead calls were gone keeps its lead calls (`L<n>`) as history: `show L<n>` reads one, and settling a drift entry or a doubt an open call was raised for closes that call too.
 
 #### `change`
 

@@ -36,7 +36,6 @@ function countsAsEdit(e) {
   return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set || 'brings' in e.set);
 }
 
-// the write-up for the owner of a matter an agent settled in his place: what it was about, what was decided, what it means for him
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
