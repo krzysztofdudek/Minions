@@ -55,7 +55,7 @@ export function forgetful(e) {
   return b;
 }
 
-export const moment = (x) => (x ? { n: x.n, day: x.at.slice(0, 10), commit: x.commit ?? x.tip ?? null } : null);
+const moment = (x) => (x ? { n: x.n, day: x.at.slice(0, 10), commit: x.commit ?? x.tip ?? null } : null);
 
 export function answers(b) {
   const criteria = {};
