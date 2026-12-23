@@ -6,6 +6,7 @@ import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { cardsAbout } from './about.mjs';
+import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
@@ -180,7 +181,7 @@ function deliveryEvents(ctx, b) {
 }
 
 // an owner's answer the lead did not record from its own thread, until it has arrived there
-export const untaken = (b) => [...b.questions.values()].filter((q) => q.answer?.take && !q.answer.taken);
+export const untaken = (b) => [...b.questions.values()].filter((q) => q.answer?.take && !q.answer.taken && !q.answer.relayed);
 
 export function answerEvents(ctx) {
   const b = ctx.board();
@@ -234,6 +235,12 @@ export const leadThread = (ctx) => leadThreadOf(ctx.root);
 // the title and the project are what T3 said of the thread: the lead is found by its title after the owner rotates it
 export function setLeadThread(ctx, thread, { title, project } = {}) {
   writeJson(ctx.local(THREAD_FILE), { thread, title, project, at: nowIso() });
+}
+
+// the title is kept from the start, so a rotation before the first message is followed too
+export function nameLeadThread(ctx, thread) {
+  const got = threadInfo(ctx.env, thread);
+  setLeadThread(ctx, thread, got.state === 'found' ? { title: got.thread.title, project: got.thread.projectId } : {});
 }
 
 // the commands the machine runs for itself, which are no look of the lead
@@ -290,7 +297,7 @@ function cmdLeadThread(ctx) {
   }
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
-  setLeadThread(ctx, thread);
+  nameLeadThread(ctx, thread);
   const waiting = silenceWaiting(ctx, thread);
   if (ctx.json) return { thread, waiting };
   const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it`;

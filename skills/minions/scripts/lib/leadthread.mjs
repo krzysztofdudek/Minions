@@ -74,18 +74,30 @@ function askT3(env, args) {
 
 const isOpen = (t) => !t.settled && !t.settledAt && !t.archived;
 
-// The thread the message goes to. The owner rotates long-lived threads, so the title decides and the kept id only saves reading the list. A thread
-// T3 says nothing about is sent to by its id, and the send says what is wrong
+const known = (t) => ({ title: t.title, project: t.projectId });
+
+// The thread the message goes to. The owner rotates long-lived threads, so an open thread with the learnt title comes first, the kept one among
+// several, else the newest. With none, the kept thread is still the lead while it is open: it was renamed. A thread T3 says nothing about is sent
+// to by its id, and the send says what is wrong
 export async function findLeadThread(env, root, lead) {
   const shown = (await askT3(env, ['thread', 'show', lead.thread])).data?.thread;
-  if (shown && isOpen(shown) && (!lead.title || shown.title === lead.title)) return { thread: lead.thread, title: shown.title, project: shown.projectId };
+  const kept = shown && isOpen(shown) ? { thread: lead.thread, ...known(shown) } : null;
+  if (kept && (!lead.title || shown.title === lead.title)) return kept;
   const title = lead.title ?? shown?.title;
   if (!title) return { thread: lead.thread };
-  const project = lead.project ?? shown?.projectId;
-  const listed = await askT3(env, ['thread', 'list', '--project', project ?? root]);
-  if (!Array.isArray(listed.data)) return { why: `T3 gave no list of threads: ${listed.said.trim().split('\n')[0]}` };
-  const found = listed.data.find((t) => t.title === title && isOpen(t));
-  return found ? { thread: found.threadId, title, project: found.projectId } : { why: `no open T3 thread is titled "${title}"` };
+  const listed = await askT3(env, ['thread', 'list', '--project', lead.project ?? shown?.projectId ?? root]);
+  if (!Array.isArray(listed.data)) return kept ?? { why: `T3 gave no list of threads: ${listed.said.trim().split('\n')[0]}` };
+  const titled = listed.data.filter((t) => t.title === title && isOpen(t));
+  const newest = titled.find((t) => t.threadId === lead.thread) ?? titled.sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))[0];
+  if (newest) return { thread: newest.threadId, ...known(newest) };
+  return kept ?? { why: `no open T3 thread is titled "${title}" and the kept thread ${lead.thread} is not open` };
+}
+
+// a thread named before its title was kept
+async function learnTitle(ctx, env) {
+  const lead = leadOf(ctx.root);
+  const t = (await askT3(env, ['thread', 'show', lead.thread])).data?.thread;
+  if (t && isOpen(t)) setLeadThread(ctx, lead.thread, known(t));
 }
 
 function boardCtx(root, env, boardOf) {
@@ -104,6 +116,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
   const locate = find ?? (send ? async (e, root, lead) => ({ thread: lead.thread }) : findLeadThread);
   const looks = new Map();
   const busy = new Set();
+  const learnt = new Map();
 
   // what is known of a message on its way goes into the state: its keys count as sent, or it may be sent again, or it stays on its way. True once it is settled
   const settle = (ctx, file, state, r) => {
@@ -133,6 +146,10 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       return 0;
     }
     const at = now();
+    if (!send && !leadOf(root).title && !(at < learnt.get(root))) {
+      learnt.set(root, at + LEAD_SEND.idleLookMs);
+      await learnTitle(ctx, env);
+    }
     const look = lookOf(ctx);
     const mark = `${eventsMark(root)}\n${look ?? ''}`;
     const last = looks.get(root);

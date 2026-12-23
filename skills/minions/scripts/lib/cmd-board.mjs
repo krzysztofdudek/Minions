@@ -7,7 +7,7 @@ import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
-import { setLeadThread, leadThread } from './watch.mjs';
+import { nameLeadThread, leadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
@@ -118,7 +118,7 @@ export function cmdInit(ctx) {
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const thread = ctx.env.T3CODE_THREAD_ID || null;
-  if (thread) setLeadThread(ctx, thread);
+  if (thread) nameLeadThread(ctx, thread);
   const b = ctx.board();
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);

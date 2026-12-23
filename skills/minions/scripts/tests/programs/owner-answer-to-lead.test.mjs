@@ -133,3 +133,66 @@ test('an answer that came by a sync from another computer is told to the lead on
   assert.equal(t3.got().length, 1);
   assert.doesNotMatch(two.m.ok(['next']), /has not taken/, 'the other computer reads that it was taken');
 }));
+
+test('An answer of the owner reaches the lead\'s thread also after that thread was renamed and stayed open.', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  t3.set([{ threadId: LEAD, title: 'Van • Lead' }]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'gold']);
+  const h = hub(t3, e.dir);
+  await h.pass();
+  assert.deepEqual(t3.got().map((m) => [m.thread, m.text.includes('Q1 ')]), [[LEAD, true]]);
+  t3.set([{ threadId: LEAD, title: 'Van • Lead, until 2026.12.20', settled: true }, { threadId: 'older', title: 'Van • Lead', createdAt: '2026-12-01T00:00:00Z' }, { threadId: 'newer', title: 'Van • Lead', createdAt: '2026-12-02T00:00:00Z' }]);
+  e.ok(ASK('Which font should the invoice use?'));
+  e.ok(['answer', 'Q2', '--pick', '1', '--words', 'gold']);
+  h.later(LEAD_SEND.lookMs + 1000);
+  await h.pass();
+  assert.equal(t3.got()[1].thread, 'newer', 'the new title was learnt, and the newest of two open threads has it');
+}));
+
+test('After the lead\'s thread is named and then rotated before any message went to it, an answer of the owner goes to the new open thread with the title the first one had when it was named.', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  t3.set([{ threadId: LEAD, title: 'Shop • Lead, until 2026.12.20', settled: true }, { threadId: 'thread-new', title: 'Shop • Lead' }]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'gold']);
+  await hub(t3, e.dir).pass();
+  assert.deepEqual(t3.got().map((m) => m.thread), ['thread-new']);
+}));
+
+test('a board whose thread was named without a title learns it at the hub\'s next look', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e, []);
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  t3.set([{ threadId: LEAD, title: 'Shop • Lead' }]);
+  const h = hub(t3, e.dir);
+  await h.pass();
+  t3.set([{ threadId: LEAD, title: 'Shop • Lead, until 2026.12.20', settled: true }, { threadId: 'thread-new', title: 'Shop • Lead' }]);
+  e.ok(ASK('Which colour should the invoice use?'));
+  h.later(LEAD_SEND.lookMs + 1000);
+  await h.pass();
+  assert.deepEqual(t3.got().map((m) => m.thread), ['thread-new']);
+}));
+
+test('An answer of the owner to a question that was passed on to him reaches the lead once, with the option he picked.', POSIX, withEnv({}, async (e) => {
+  e.board('g');
+  const t3 = fakeT3(e);
+  const card = e.matter('wash the van');
+  e.ok(['watch', 'thread', LEAD], { env: { PATH: t3.env.PATH } });
+  e.ok(['ask', 'Which soap?', '--to', 'lead', '--blocks', String(card), '--option', 'green', '--option', 'blue']);
+  e.ok(ASK('Which soap shall we use?'));
+  e.ok(['answer', 'Q1', 'asked the owner: Q2']);
+  const h = hub(t3, e.dir);
+  await h.pass();
+  e.ok(['answer', 'Q2', '--pick', '1', '--words', 'gold']);
+  h.later(LEAD_SEND.lookMs + 1000);
+  await h.pass();
+  const told = t3.got().flatMap((m) => m.text.split('\n')).filter((l) => /answered by the owner/.test(l));
+  assert.equal(told.length, 1, told.join('\n'));
+  assert.match(told[0], new RegExp(`Q2 .*option 1 "gold".*free now: card ${card}`));
+  assert.doesNotMatch(told[0], /green/);
+  assert.doesNotMatch(e.ok(['next']), /has not taken/);
+}));
