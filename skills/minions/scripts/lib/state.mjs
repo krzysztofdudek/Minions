@@ -1234,7 +1234,7 @@ export class Board {
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
       const finished = !!(card.landed || card.done);
       // the items of a matter decide when it closes: never while one is still to go out, and by itself with the last one out
-      const satisfied = !this.itemsToGo(card).length && (!!card.done?.out || (finished && items.every((x) => x.ok) && reviewOk));
+      const satisfied = !this.itemsToGo(card).length && (!!card.done?.out || (!!card.done?.register && !card.landed) || (finished && items.every((x) => x.ok) && reviewOk));
       return { items, reviewOk, finished, satisfied };
     });
   }
@@ -3036,10 +3036,8 @@ function acceptAtAdd(b, card, e) {
   if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
   // a requirement is agreed only by the owner's words; no rule agrees one for an agent
   if (card.kind === 'requirement') return null;
-  for (const d of b.decisions.values()) {
-    if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
-  }
-  return null;
+  const d = b.findingRule(card, e.by, e.at);
+  return d ? { rule: 'decision', decision: d.id, by: e.by, n: e.n } : null;
 }
 
 const RELEASE_NOTES = 'CHANGELOG.md';
@@ -4165,7 +4163,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (!c) continue;
-      c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+      c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at, ...(e.register ? { register: true } : {}) };
       c.carried = null;
     }
   },
