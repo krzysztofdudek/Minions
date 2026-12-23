@@ -16,8 +16,8 @@ function landedWithProbe(e) {
 test('whether a card and its probes are green is found without going through every recorded check run', withEnv({}, (e) => {
   const no = landedWithProbe(e);
   const b = engineCtx(e.dir, e.env()).board();
+  const card = b.wholeOf(b.cardOf(no));
   b.runs.values = () => { throw new Error('every recorded check run was gone through'); };
-  const card = b.cardOf(no);
   const st = b.cardStatus(card);
   assert.equal(st.satisfied, true);
   assert.deepEqual(st.items.map((x) => [x.type, x.ok]), [['criterion', true]]);

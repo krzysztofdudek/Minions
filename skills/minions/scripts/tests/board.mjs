@@ -84,11 +84,11 @@ function recordFiles(base) {
       throw err;
     }
   };
-  const read = (at, skip) => {
+  const read = (at, ...skip) => {
     for (const entry of entries(at)) {
       const file = path.join(at, entry.name);
-      if (file === skip) continue;
-      if (entry.isDirectory()) read(file, skip);
+      if (skip.includes(file)) continue;
+      if (entry.isDirectory()) read(file, ...skip);
       else files.set(file, crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'));
     }
   };
@@ -102,11 +102,7 @@ function recordFiles(base) {
         const store = path.join(dir, 'record');
         if (fs.existsSync(store)) {
           read(path.join(store, 'refs', 'heads'));
-          for (const entry of entries(dir).filter(({ name }) => !['local', 'record'].includes(name))) {
-            const file = path.join(dir, entry.name);
-            if (entry.isDirectory()) read(file);
-            else files.set(file, fs.readFileSync(file, 'utf8'));
-          }
+          read(dir, path.join(dir, 'local'), store);
           continue;
         }
         read(dir, path.join(dir, 'local'));

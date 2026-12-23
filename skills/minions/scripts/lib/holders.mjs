@@ -202,6 +202,8 @@ export class Holders {
   in_doing(card) {
     if (card.carried && !this.b.inOpenBatch(card)) return held(`${card.carried.carrier}, which carries it outside a batch${card.carried.progress ? ` and writes its progress in ${card.carried.progress}` : ''}`);
     const x = this.b.openBatches().find((y) => y.active.includes(card.id)) ?? this.b.batchOf(card);
+    // its batch is known to the machine that has it
+    if (!x) return held(`${card.holder.machine ?? 'another machine'}, which works on it since ${card.holder.since}`);
     const h = this.batch(x);
     return h.held ? h : { ...h, root: h.root ?? x.id };
   }

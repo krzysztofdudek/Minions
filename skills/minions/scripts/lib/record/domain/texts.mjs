@@ -31,7 +31,7 @@ function hear(held, board) {
 
 const ofMatter = (board) => (one) => !!one.card && board.cards.has(one.card);
 
-const beside = besideThe('cards', 'texts', (texts, board) => {
+const besideCards = (shape) => besideThe('cards', shape, 'texts', (texts, board) => {
   const lists = new Map();
   for (const one of [...texts.values()].filter(ofMatter(board))) lists.set(one.card, [...lists.get(one.card) ?? [], tell(one, board)]);
   return [...lists];
@@ -41,23 +41,27 @@ const owed = told({ kind_: 'duty', tell, hear });
 
 export const OWED = { ...owed, write: (kind, map, speller, at) => owed.write(kind, new Map([...map].filter(([, one]) => !ofMatter(at.board)(one))), speller, at) };
 
-export const TEXTS = {
-  folder: true,
-  write(kind, texts, speller, at) {
-    for (const [id, one] of [...texts].filter(([, x]) => ofMatter(at.board)(x))) {
-      speller.stands(one, ['duties', id]);
-      tell(one, at.board, at.unknown);
-    }
-    return beside.write(kind, texts, speller, at);
-  },
-  read(kind, files, reader, put, board) {
-    const found = [...files.values()].flatMap((one) => reader.value(one.texts ?? [])).map((held) => {
-      const thing = { id: held.id, kind_: 'duty', no: held.no, n: held.n };
-      reader.after((whole) => Object.assign(thing, hear(held, whole)));
-      return thing;
-    });
-    const all = [...board.duties.values(), ...found].sort(before);
-    board.duties.clear();
-    for (const one of all) board.duties.set(one.id, one);
-  },
-};
+export function TEXTS(shape) {
+  const beside = besideCards(shape);
+  return {
+    folder: true,
+    ...(beside.takes ? { takes: beside.takes } : {}),
+    write(kind, texts, speller, at) {
+      for (const [id, one] of [...texts].filter(([, x]) => ofMatter(at.board)(x) && at.homes.has(x.card))) {
+        speller.stands(one, ['duties', id]);
+        tell(one, at.board, at.unknown);
+      }
+      return beside.write(kind, texts, speller, at);
+    },
+    read(kind, files, reader, put, board) {
+      const found = [...files.values()].flatMap((one) => reader.value(one.texts ?? [])).map((held) => {
+        const thing = { id: held.id, kind_: 'duty', no: held.no, n: held.n };
+        reader.after((whole) => Object.assign(thing, hear(held, whole)));
+        return thing;
+      });
+      const all = [...board.duties.values(), ...found].sort(before);
+      board.duties.clear();
+      for (const one of all) board.duties.set(one.id, one);
+    },
+  };
+}

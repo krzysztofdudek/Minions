@@ -277,6 +277,8 @@ const namedBy = (x) => (x.beyond ? 'beyond' : x.argues != null ? 'argues' : x.br
 function findingRecords(b) {
   const out = [];
   for (const c of b.cards.values()) {
+    // one that ended has only what its line counts
+    for (const f of c.found ?? []) out.push({ where: `card ${c.no}`, kind: f.names, title: f.title ?? c.title });
     const kind = namedBy(c);
     if (kind) out.push({ where: `card ${c.no}`, kind, title: c.title });
     for (const f of c.findings ?? []) {
