@@ -10,13 +10,13 @@ const THINGS = 8000;
 const ACTS = 25000;
 const TEST_NAMES = Array.from({ length: 400 }, (_, i) => `a test of the suite number ${i + 1}`);
 
-// The bound is on seconds of processor, which a busy machine stretches far less than seconds on the clock. It still stretches them, so they are
+// The bound is on seconds of processor of the thread of the command, without the helper threads of Node, which a busy machine stretches far less than seconds on the clock. It still stretches them, so they are
 // counted against this fixed work of the kind a command spends its time on, which takes REFERENCE_SECS of them on a machine at rest.
 const REFERENCE = "const s = JSON.stringify(Array.from({ length: 20000 }, (_, i) => ({ id: i, text: 'x'.repeat(100) }))); for (let i = 0; i < 20; i++) JSON.parse(s);";
 const REFERENCE_SECS = 0.15;
 // the clock says only that a command hangs: a busy machine alone has made one take 17 seconds
 const CLOCK_MS = 120000;
-const METER = "data:text/javascript,process.on('exit',()=>{const u=process.cpuUsage();process.stderr.write('\\nprocessor '+(u.user+u.system)/1e6)})";
+const METER = "data:text/javascript,process.on('exit',()=>{const u=(process.threadCpuUsage??process.cpuUsage).call(process);process.stderr.write('\\nprocessor '+(u.user+u.system)/1e6)})";
 
 function processor(args, cwd) {
   const r = spawnSync(process.execPath, ['--import', METER, ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28, timeout: CLOCK_MS });
