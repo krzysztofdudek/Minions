@@ -35,7 +35,7 @@ export const backingCards = (backers) => [...new Map(backers.map((x) => [x.card.
 
 // The tests a red run fails, and the named tests a whole run of the check no longer lists. A test counts as gone only when the target's last whole run of the check listed it
 // and this run lists no fewer tests than that one did: a run cut short says nothing of the tests it never reached.
-export function redTests(b, run, { repo = null } = {}) {
+function redTests(b, run, { repo = null } = {}) {
   if (!run?.tests?.length) return [];
   const out = [...new Set(run.tests.filter((t) => t.outcome === 'failed').map((t) => t.name))].map((name) => ({ name, outcome: 'failed' }));
   if (run.asked || !run.check) return out;
@@ -98,7 +98,7 @@ function namingSpec(b, backers, redTest, common) {
 }
 
 // what to file for each test a red CI names and a criterion names: one card per test, standing under every criterion that names it, unless an open card holds it already
-export function testCardSpecs(b, tests, { repo = null, target, source, common }) {
+function testCardSpecs(b, tests, { repo = null, target, source, common }) {
   return tests.map((t) => {
     const held = openTestCard(b, t.name, repo);
     if (held) return { test: t, card: held };
@@ -174,13 +174,13 @@ export function openResultCard(b, name, check, repo) {
 }
 
 // the results a red run of a check failed, or the check's own where it failed none; each with the criteria it stands under and the open defect that holds it
-export function checkResults(b, run, { repo = null, check }) {
+function checkResults(b, run, { repo = null, check }) {
   const listed = redTests(b, run, { repo });
   const results = listed.some((t) => t.outcome === 'failed') ? listed : [{ name: check, outcome: 'failed' }, ...listed];
   return results.map((t) => ({ ...t, backers: resultBackers(b, t.name, { repo, check }), held: openResultCard(b, t.name, check, repo) }));
 }
 
-export const unfiled = (results) => results.filter((t) => !t.backers.length && !t.held).map((t) => t.name);
+const unfiled = (results) => results.filter((t) => !t.backers.length && !t.held).map((t) => t.name);
 
 // one open defect for each of these results that a criterion stands behind, with no words of its own; common: what each carries besides
 export function fileResults(ctx, results, { check, common }) {
