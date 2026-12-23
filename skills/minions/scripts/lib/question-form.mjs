@@ -90,13 +90,13 @@ const NAMES = { short: 'the short name', text: 'the question', context: 'the con
 // out. There are no parts when the file is not one object.
 export function readQuestion(data, { now }) {
   const faults = [];
-  const fault = (part, problem) => faults.push({ part, problem });
+  const fault = (part, problem, field) => faults.push({ part, problem, ...(field ? { field } : {}) });
   if (!isObject(data)) return { faults: [{ part: 'the file', problem: 'it is not one object' }] };
   for (const k of Object.keys(data)) if (!FIELDS.includes(k)) fault(`"${k}"`, 'there is no such part');
   const given = (k) => data[k] != null;
-  const words = (part, x, what = 'it') => {
+  const words = (part, x, what = 'it', field) => {
     if (string(x)) return x.trim();
-    fault(part, `${what} is one string with words in it`);
+    fault(part, `${what} is one string with words in it`, field);
     return undefined;
   };
   const strings = (k) => {
@@ -132,15 +132,15 @@ export function readQuestion(data, { now }) {
       options.push({ choice: '', leads: null });
       continue;
     }
-    for (const k of Object.keys(o)) if (!OPTION_FIELDS.includes(k)) fault(at, `there is no such part as "${k}"`);
-    const option = { choice: o.choice == null ? '' : words(at, o.choice, 'its choice') ?? '', leads: o.leads == null ? null : words(at, o.leads, 'what it leads to') ?? null };
+    for (const k of Object.keys(o)) if (!OPTION_FIELDS.includes(k)) fault(at, `there is no such part as "${k}"`, k);
+    const option = { choice: o.choice == null ? '' : words(at, o.choice, 'its choice', 'choice') ?? '', leads: o.leads == null ? null : words(at, o.leads, 'what it leads to', 'leads') ?? null };
     if (o.recommended != null) {
       if (recommend != null) fault('the recommendation', `option ${recommend} is recommended already; only one is`);
       else [recommend, because] = [i + 1, words('the reason', o.recommended)];
     }
     if (o.preview != null) {
       if (Array.isArray(o.preview) && o.preview.every((x) => Array.isArray(x) && x.length === 2 && x.every((t) => typeof t === 'string'))) option.preview = o.preview;
-      else fault(at, 'its preview is a list of pairs of short texts');
+      else fault(at, 'its preview is a list of pairs of short texts', 'preview');
     }
     options.push(option);
   }

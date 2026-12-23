@@ -40,17 +40,19 @@ function jargonParts(p) {
 
 // Every fault of the parts at once, each part named once, so that one rewrite settles them all. `found` are those of the file they came
 // in; a part that does not stand there is not told again as missing.
-export function partsProblem(p, { waits: asksWaits = true, found = [], strict = true } = {}) {
+export function partsProblem(p, { waits: asksWaits = true, found = [], strict = true, unreadable = false } = {}) {
   const faults = [...found];
-  const unread = new Set(found.map((f) => f.part));
   const say = (part, problem) => faults.push({ part, problem });
-  const lacks = (part, problem) => { if (!unread.has(part)) say(part, problem); };
-  faults.push(...overLimits(p));
-  if (strict) wholeParts(p, asksWaits, say, lacks);
+  const lacks = (part, problem, field) => { if (!found.some((f) => f.part === part && (!field || !f.field || f.field === field))) say(part, problem); };
+  if (!unreadable) {
+    faults.push(...overLimits(p));
+    if (!String(p.text ?? '').trim()) lacks('the question', 'it is missing');
+    if (strict) wholeParts(p, asksWaits, say, lacks);
+  }
   if (!faults.length) return null;
   const parts = new Map();
   for (const f of faults) parts.set(f.part, [...(parts.get(f.part) ?? []), f.problem]);
-  const [[part, problems], ...rest] = [...parts].map(([name, list]) => [name, list]);
+  const [[part, problems], ...rest] = [...parts];
   return { part, problem: [problems.join(', and '), ...rest.map(([name, list]) => `${name} does not stand: ${list.join(', and ')}`)].join('; ') };
 }
 
@@ -58,8 +60,7 @@ function wholeParts(p, asksWaits, say, lacks) {
   for (const j of jargonParts(p)) say(j.part, j.problem);
   const wordless = (part, t) => { if (t && !hasWords(t)) say(part, 'it holds no letter or digit'); };
   const text = String(p.text ?? '').trim();
-  if (!text) lacks('the question', 'it is missing');
-  else {
+  if (text) {
     wordless('the question', text);
     if (!text.endsWith('?')) say('the question', 'it does not end with a question mark: ask one thing, as a question');
     else if ((text.match(/\?/g) ?? []).length > 1) say('the question', 'it holds two questions: ask one at a time');
@@ -70,9 +71,9 @@ function wholeParts(p, asksWaits, say, lacks) {
   if (options.length < 2) lacks('the number of options', `there ${options.length === 1 ? 'is one' : `are ${options.length}`}: give two to four`);
   for (const [i, o] of options.entries()) {
     const at = `option ${i + 1}`;
-    if (!o.choice) lacks(at, 'it has no choice before =>');
+    if (!o.choice) lacks(at, 'it has no choice before =>', 'choice');
     else wordless(at, o.choice);
-    if (!o.leads) lacks(at, 'it does not say what it leads to: write "<choice> => <what it leads to>"');
+    if (!o.leads) lacks(at, 'it does not say what it leads to: write "<choice> => <what it leads to>"', 'leads');
     else wordless(at, o.leads);
   }
   const names = (n) => Number.isInteger(n) && n >= 1 && n <= options.length;

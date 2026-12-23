@@ -142,3 +142,92 @@ test('A question whose preview holds a pair with a text of one sign, such as a d
   assert.ok(shown.includes('price | –') && shown.includes('✓ | print'), shown);
   assert.match(shown, /^answer wanted by: 2090-01-31T10:00[+-]\d\d:\d\d$/m);
 }));
+
+// One example of each kind of fault: the part it stands on, what is said of it, what it changes, and the field it takes, so that two of
+// one field are not laid together.
+const long = (most) => 'z'.repeat(most + 1);
+const option = (n, more) => (q) => Object.assign(q.options[n - 1], more);
+const FAULTS = [
+  ['short', 'the short name', 'it is 46 characters', (q) => { q.short = long(LIMITS.short); }],
+  ['short', 'the short name', 'it is one string', (q) => { q.short = 7; }],
+  ['text', 'the question', 'it is 302 characters', (q) => { q.text = `${long(LIMITS.text)}?`; }],
+  ['text', 'the question', 'it is missing', (q) => { delete q.text; }],
+  ['text', 'the question', 'it is one string', (q) => { q.text = 7; }],
+  ['text', 'the question', 'it does not end with a question mark', (q) => { q.text = 'Tell me the colour'; }],
+  ['context', 'the context', 'it is 12001 characters', (q) => { q.context = long(LIMITS.context); }],
+  ['context', 'the context', 'it is missing', (q) => { delete q.context; }],
+  ['context', 'the context', 'it is one string', (q) => { q.context = ['x']; }],
+  ['context', 'the context', 'it holds a file name', (q) => { q.context = 'The colour lives in views.mjs.'; }],
+  ['details', 'the details', 'they are 6001 characters', (q) => { q.details = long(LIMITS.details); }],
+  ['details', 'the details', 'they are 2 words', (q) => { q.details = 'too short'; }],
+  ['details', 'the details', 'it is one string', (q) => { q.details = false; }],
+  ['options', 'the number of options', 'there are 5', (q) => { q.options.push(...[3, 4, 5].map((n) => ({ choice: `way ${n}`, leads: 'it follows' }))); }],
+  ['options', 'the number of options', '"options" is a list', (q) => { q.options = 'gold'; }],
+  ['choice', 'option 2', 'its choice is 121 characters', option(2, { choice: long(LIMITS.choice) })],
+  ['choice', 'option 2', 'it has no choice', (q) => { delete q.options[1].choice; }],
+  ['choice', 'option 2', 'its choice is one string', option(2, { choice: 7 })],
+  ['leads', 'option 2', 'what it leads to is 401 characters', option(2, { leads: long(LIMITS.leads) })],
+  ['leads', 'option 2', 'it does not say what it leads to', (q) => { delete q.options[1].leads; }],
+  ['leads', 'option 2', 'what it leads to is one string', option(2, { leads: 7 })],
+  ['field', 'option 2', 'there is no such part as "colour"', option(2, { colour: 1 })],
+  ['preview', 'option 2', 'its preview has 7 pairs', option(2, { preview: Array.from({ length: 7 }, () => ['a', 'b']) })],
+  ['preview', 'option 2', 'its preview is a list of pairs', option(2, { preview: ['a'] })],
+  ['advice', 'the reason', 'it is 401 characters', option(1, { recommended: long(LIMITS.recommended) })],
+  ['advice', 'the reason', 'it is one string', option(1, { recommended: 7 })],
+  ['advice', 'the recommendation', 'it is missing', (q) => { delete q.options?.[0].recommended; }],
+  ['advice', 'the recommendation', 'option 1 is recommended already', option(2, { recommended: 'also this one' })],
+  ['files', 'the pictures and files', 'they are 13', (q, pictures) => { q.files = pictures; }],
+  ['files', 'what there is to look at', 'card 1 has no exhibit none.png', (q) => { q.files = ['1/none.png']; }],
+  ['files', 'what there is to look at', '"files" is a list of strings', (q) => { q.files = 7; }],
+  ['links', 'what there is to look at', 'ftp://x is no http', (q) => { q.links = ['ftp://x']; }],
+  ['weight', 'the weight', '"weight" is 0', (q) => { q.weight = 7; }],
+  ['stands', 'what stands still', 'it is 401 characters', (q) => { q.stands = long(LIMITS.stands); }],
+  ['stands_short', 'what stands still in short', 'it is 26 characters', (q) => { q.stands_short = long(LIMITS.stands_short); }],
+  ['meanwhile', 'what is done meanwhile', 'it is 201 characters', (q) => { q.meanwhile = long(LIMITS.meanwhile); }],
+  ['without', 'what happens without an answer', 'it is 401 characters', (q) => { q.without = long(LIMITS.without); }],
+  ['permanent', '"permanent"', 'it is true or false', (q) => { q.permanent = 'yes'; }],
+  ['by', '"by"', 'it is a moment still to come', (q) => { q.by = '2090-02-31T10:00'; }],
+  ['unknown', '"colour"', 'there is no such part', (q) => { q.colour = 'x'; }],
+];
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+test('every two faults of a question file are both told in the one refusal', withEnv({ git: false }, (e) => {
+  made(e);
+  const card = e.matter('the invoice page', ['--c', '[see] ok']);
+  const pictures = Array.from({ length: LIMITS.pictures + 1 }, (_, i) => {
+    e.ok(['exhibit', String(card), fileOf(e, `shot${i}.png`, 'x')]);
+    return `${card}/shot${i}.png`;
+  });
+  const missed = [];
+  let pairs = 0;
+  for (const [i, a] of FAULTS.entries()) {
+    for (const b of FAULTS.slice(i + 1)) {
+      // the list of options replaced by a word leaves none to be wrong
+      const gone = [a, b].some((f) => f[2] === '"options" is a list') && [a, b].some((f) => ['choice', 'leads', 'field', 'preview', 'advice'].includes(f[0]));
+      if (a[0] === b[0] || gone) continue;
+      pairs++;
+      const q = full();
+      a[3](q, pictures);
+      b[3](q, pictures);
+      const r = e.run(ask(e, fileOf(e, 'q.json', q)));
+      const said = r.all.split('. A question to the owner has')[0];
+      const told = ([, part, problem]) => new RegExp(`${escaped(part)} does not stand: (?:(?! does not stand).)*${escaped(problem)}`, 's').test(said);
+      if (r.code === 0 || !told(a) || !told(b)) missed.push(`${a[1]}: ${a[2]} + ${b[1]}: ${b[2]}\n  ${said.slice(0, 600)}`);
+    }
+  }
+  assert.ok(pairs > 600, `${pairs} pairs`);
+  assert.equal(missed.length, 0, `${missed.length} of ${pairs} pairs\n${missed.slice(0, 8).join('\n')}`);
+  assert.doesNotMatch(e.ok(['list', 'questions']), /^Q\d/m);
+}));
+
+test('a question with no question in it is refused with nothing recorded, whoever asks and with whatever words', withEnv({ git: false }, (e) => {
+  made(e);
+  const q = full();
+  delete q.text;
+  for (const extra of [[], ['--words', 'ask me this']]) {
+    let r;
+    assert.equal(e.wrote(() => { r = e.run(ask(e, fileOf(e, 'q.json', q), extra)); }), false);
+    assert.notEqual(r.code, 0);
+    assert.match(r.all, /the question does not stand: it is missing/);
+  }
+}));
