@@ -1442,11 +1442,7 @@ export class Board {
   }
 
   blockers(card) {
-    const out = [];
-    for (const id of card.after) {
-      const a = this.cards.get(id);
-      if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
-    }
+    const out = this.openWaits(card).map((a) => ({ kind: 'after', card: a }));
     if (!(card.landed || card.done || this.inOpenBatch(card))) {
       for (const r of this.requirementsOf(card)) {
         if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });

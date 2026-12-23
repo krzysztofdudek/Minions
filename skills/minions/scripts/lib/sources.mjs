@@ -306,10 +306,7 @@ export function cmdQuote(ctx) {
       said.push(`${who} no longer quotes ${ref}`);
       continue;
     }
-    const got = parseLines(spec.slice(i + 1), copy.lines.length);
-    if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
-    const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
-    if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const lines = linesOf(ctx, ref, copy, spec.slice(i + 1), null);
     events.push({ do: 'quote', on: on.id, ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]), ...(point ? { point: point.n, pointText: point.text } : {}) });
     said.push(`${who} quotes ${ref}, ${linesText(lines)} of the copy of ${copy.day}`);
   }
@@ -337,10 +334,7 @@ function markContext(ctx, specs) {
       refs.push(ref);
       continue;
     }
-    const got = parseLines(spec.slice(i + 1), copy.lines.length);
-    if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
-    const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
-    if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const lines = linesOf(ctx, ref, copy, spec.slice(i + 1), null);
     const states = new Map(b.sourceLines(ref).lines.map((l) => [l.no, l.state]));
     const quoted = lines.filter((n) => !['not decomposed yet', 'context'].includes(states.get(n)));
     if (quoted.length) throw new Refusal(`${linesText(quoted)} of ${ref} ${quoted.length === 1 ? 'is' : 'are'} quoted, and a quoted line asks for something: it is no context; ${NONE}`, ctx.cmd(`show source ${ref}`));

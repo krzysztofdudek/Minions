@@ -69,7 +69,7 @@ export function accountOf(b, ch) {
     list.set(ref.id, x);
   };
   for (const c of k.under) add('requirement', c, 'under');
-  for (const x of k.named) add('requirement', x.c, 'named', {});
+  for (const x of k.named) add('requirement', x.c, 'named');
   for (const x of k.changes) add('change', x, 'changes');
   for (const d of k.rules) add('rule', d, 'rules');
   for (const pick of modelPicks(b, ch)) {

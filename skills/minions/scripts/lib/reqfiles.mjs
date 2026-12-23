@@ -606,13 +606,12 @@ function readFiles(ctx, dir) {
   return { files, cards, errors };
 }
 
-const BOOLEANS = { add: ['top', 'done', 'again', 'once'], edit: [], quote: [] };
 const RUN = { add: (x) => B.cmdAdd(x), edit: (x) => B.cmdEdit(x), quote: (x) => S.cmdQuote(x) };
 
 function runStep(ctx, argv, stdin = '') {
   const [command, ...rest] = argv;
   const by = ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
-  const sub = new Ctx({ args: parseArgs([...rest, ...by], new Set(BOOLEANS[command])), cwd: ctx.cwd, env: ctx.env, stdin: () => stdin, command });
+  const sub = new Ctx({ args: parseArgs([...rest, ...by], new Set()), cwd: ctx.cwd, env: ctx.env, stdin: () => stdin, command });
   sub.root = ctx.root;
   sub.importing = true;
   const result = RUN[command](sub);

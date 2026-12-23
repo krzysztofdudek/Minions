@@ -681,7 +681,7 @@ export function waitsAsProposal(ctx, ch) {
   return t.under ? t : null;
 }
 
-function stateText(ch, b = null) {
+function stateText(ch, b) {
   if (ch.travels && b) return travelState(b, ch);
   if (b && b.overtaken(ch)) return `cannot be applied: ${ch.rules.map((id) => b.decisions.get(id)).filter((d) => d && !b.decisionInForce(d)).map((d) => replacedText(b, d)).join('; ')}. Drop it`;
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''} on ${localDay(ch.applied.at)}`;
@@ -820,18 +820,11 @@ export function rewriteLines(b, cause, kind) {
     if (!ch || ch.dropped || ch.inForce) continue;
     for (const r of ch.rewrites.filter((x) => x.by === cause.id && x.cause === kind && x.n === ch.rewrites.at(-1).n)) {
       const req = b.cards.get(r.on);
-      out.push(`C${ch.no} rewritten on ${standsOnText(b, req, partOn(ch, req) ?? {})} of requirement ${req?.no}, as ${REWRITE_WHY[kind]?.(cause) ?? 'its text moved'}: it changes what it changed before, and nothing else`);
+      out.push(`C${ch.no} rewritten on ${standsOnText(b, req, partOn(ch, req) ?? {})} of requirement ${req?.no}, as ${REWRITTEN[kind](cause.no)}: it changes what it changed before, and nothing else`);
     }
   }
   return out;
 }
-
-const REWRITE_WHY = {
-  drop: (x) => `C${x.no}, which it was written onto, was dropped`,
-  force: (x) => `C${x.no} came into force first`,
-  revert: (x) => `C${x.no} was taken out of force`,
-  rewrite: (x) => `C${x.no}, which it is written onto, was written again`,
-};
 
 export function staleLine(ctx, above, stale) {
   return `stale now, agreed under the earlier text of requirement ${above.no}: ${stale.map((c) => c.no).join(' ')}; each is suspended (no card is built toward it, no reviewer enforces it) until it is agreed again (${ctx.cmd(`accept ${stale[0].no} --words "…"`)}), rewritten or pruned`;

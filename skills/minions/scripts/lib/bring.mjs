@@ -247,7 +247,7 @@ export function unnamedLine(ctx, card) {
   if (!card.brings || card.criteria.length) return null;
   const req = card.brings.map((x) => b.cards.get(x.ref)).find(Boolean);
   if (!req) return null;
-  return `card ${card.no} names no criterion of ${plural(card.brings.length, 'requirement') === '1 requirement' ? `requirement ${req.no}` : 'its requirements'} yet: name one (${ctx.cmd(`edit ${card.no} --under ${req.no}.<n>`)}), or bring the one it builds with it (${ctx.cmd(`edit ${req.no} --add-c "<criterion>" --with ${card.no}`)})`;
+  return `card ${card.no} names no criterion of ${card.brings.length === 1 ? `requirement ${req.no}` : 'its requirements'} yet: name one (${ctx.cmd(`edit ${card.no} --under ${req.no}.<n>`)}), or bring the one it builds with it (${ctx.cmd(`edit ${req.no} --add-c "<criterion>" --with ${card.no}`)})`;
 }
 
 // the add that files work for a requirement, in the form this board takes
