@@ -26,7 +26,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.deepEqual(e.owner().decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
-  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\]: dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\]: dates stay as written · reaches every brief holding card 1 or a card that came from it {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
   assert.deepEqual(e.state().decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
   assert.match(e.ok(['brief', 'B1']), /D1 \(lead\) \[card 1\]: dates stay as written/);
@@ -43,7 +43,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\) \[card 1\]: dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
   assert.deepEqual(e.state().decided, []);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /dates stay as written/);
-  assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\) \[card 1\]: dates stay as written \(ended\)$/m);
+  assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\) \[card 1\]: dates stay as written \(ended\) · reaches nobody now \(it has ended\)$/m);
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
   ruledByLead(e, 'one per line', ['area:d']);
   assert.deepEqual(e.state().decided.map((d) => d.label), ['D4']);

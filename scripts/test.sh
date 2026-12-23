@@ -33,7 +33,8 @@ if [ -z "$program" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
       done
       [ -n "$found" ] && echo ran || { echo left; break; }
     done)
-    case "$left" in ''|*left*) ;; *) named= ;; esac
+    # a checkout with a single test file has nothing to choose from, so naming that one is not refused
+    case "$left" in *left*) ;; *ran*ran*) named= ;; esac
   fi
   [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: it runs in groups on the board's pushes of next, so a branch is not pushed for a run of its own; read the runs of next there (gh run list --branch next, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
