@@ -1,4 +1,3 @@
-import { isMatter, holdsMatters } from './door.mjs';
 import { KINDS } from './ids.mjs';
 import { hisChange } from './state.mjs';
 import { Refusal } from './util.mjs';
@@ -27,21 +26,6 @@ const NAMES = {
   finding: 'a finding that waits for him', 'waiting matter': 'a matter that waits for him', proposal: 'a proposal that waits for him', word: 'what he filed himself', unaccepted: 'a card not yet taken in', tag: 'a tag',
 };
 
-// asked by the record when a card is filed and once more when it is taken in, and kept on it: no later edit of the card changes whose it is
-export function thingOf(b, card) {
-  const matter = isMatter(card) || (holdsMatters(b) && card.kind !== 'requirement' && !card.brings);
-  if (card.accepted) {
-    if (card.kind === 'requirement') return 'requirement';
-    if (card.for === 'owner') return 'task';
-    const named = card.brings || Number.isInteger(card.breaks?.criterion);
-    return matter || (!named && card.accepted.by === 'owner') ? 'matter' : 'card';
-  }
-  if (card.by === 'owner') return 'word';
-  if (card.finding) return 'finding';
-  if (card.kind === 'requirement') return 'proposal';
-  return matter ? 'waiting matter' : 'unaccepted';
-}
-
 // the entries that can put away, drop or bring back; a pruning that closes a proposal, a landing and a revert stand on his words already
 const CLOSES = new Set(['card.mark', 'tag', 'change.drop', 'prune.drop', 'prune.lift']);
 export const canClose = (e) => CLOSES.has(e.do) || (e.do === 'card.edit' && !!e.set?.tags);
@@ -64,7 +48,7 @@ const STANDING = {
   change: (b) => [...b.changes.values()].map((c) => ({ id: c.id, name: `C${c.no}`, thing: hisChange(b, c) ? 'promise' : 'proposal', filer: c.by, state: over(c.dropped), his: [] })),
   pruning: (b) => [...b.prunings.values()].map((p) => {
     const his = p.change ? hisChange(b, b.changes.get(p.change)) : !p.proposal || !!p.accepted;
-    return { id: p.id, name: `X${p.no}`, thing: his ? 'promise' : 'proposal', filer: p.by, state: over(p.dropped ?? p.lifted), his: [] };
+    return { id: p.id, name: p.proposed ? `X${p.no}, proposed by ${p.by},` : `X${p.no}`, thing: his ? 'promise' : 'proposal', filer: p.by, state: over(p.dropped ?? p.lifted), his: [] };
   }),
 };
 // the kinds that are never put away, dropped or brought back: each ends by a command of its own

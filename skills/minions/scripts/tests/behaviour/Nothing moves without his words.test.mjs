@@ -11,17 +11,20 @@ const agent = { env: { MINIONS_BY: 'w9' } };
 
 // Every act is made from the usage lines of the tool's own table, so a new command is in here by itself. What stands in a <…> there is a thing of the
 // board, or one of these, which name none; a name that is neither has to be put on one side.
-const THINGS = { card: /\b(cards?|matter)\b/, requirement: /\brequirement\b/, tag: /\btag\b/, change: /\bC\b/, pruning: /\bX\b/ };
-const NO_THING = ['key', 'value', 'fast|balanced|strict', 'goal', 'name', 'path', 'card>.<point', 'system', 'moment', 'n', 'D', 'P', 'Q', 'B', 'V', 'A', 'B|V', 'B|P', 'entry', 'version', 'check', 'address', 'folder pattern', 'role', 'resource', 'command', 'file', 'new path', 'argument', 'text', 'from', 'to', 'lines'];
+const THINGS = { card: /\b(cards?|matter)\b/, requirement: /\brequirement\b/, tag: /\b(tag|t)\b/, change: /\bC\b/, pruning: /\bX\b/ };
+const NO_THING = ['key', 'value', 'fast|balanced|strict', 'goal', 'name', 'path', 'card>.<point', 'system', 'moment', 'n', 'D', 'P', 'Q', 'B', 'V', 'A', 'B|V', 'B|P', 'entry', 'version', 'check', 'address', 'folder', 'folder pattern', 'column', 'role', 'resource', 'command', 'file', 'new path', 'argument', 'branch', 'text', 'from', 'to', 'lines'];
 
+const ON_OFF = new Set(Object.values(COMMANDS).flatMap((command) => command.booleans ?? []).map((name) => `--${name}`));
 const PLACEHOLDER = /<((?:[^<>]|<[^<>]*>)*)>/g;
 const WORD = /\[|\]|\||(?:"[^"]*"|<(?:[^<>]|<[^<>]*>)*>|[^\s[\]|"<>])+/g;
 const kindsIn = (word) => (word.startsWith('"') ? [] : [...word.matchAll(PLACEHOLDER)].flatMap(([, name]) => Object.keys(THINGS).filter((kind) => THINGS[kind].test(name))));
 
 // the ways to call a command, each as the lists of words it may start with and the lists it may take besides
 function formsOf(command) {
-  const usage = COMMANDS[command].usage.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').replace(/…/g, '');
-  return usage.split(new RegExp(`(?:^|\\s{2,}|, )${command}(?= |$)`)).slice(1).map((text) => {
+  const usage = COMMANDS[command].usage.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').replace(/…/g, '').replace(/\[(<[^\]]*>)\]/g, '$1');
+  return usage.split(new RegExp(`(?:^|\\s{2,}|, )${command}(?= |$)`)).slice(1).map((said) => {
+    // the words between two ways to call it are for a person
+    const text = said.replace(/\s{3}or\b.*$/, '');
     const optional = [];
     const read = (words, before) => {
       const units = [];
@@ -37,10 +40,11 @@ function formsOf(command) {
         if (word === '|') {
           const next = words.shift();
           if (!next || next === ']' || next === '[') continue;
-          if (next.startsWith('--')) unit.push([next]);
+          if (!unit) units.push([[next]]);
+          else if (next.startsWith('--')) unit.push([next]);
           else unit.push([...unit.at(-1).slice(0, -1), next]);
-        } else if (word.startsWith('--') || !unit?.at(-1)[0].startsWith('--') || unit.at(-1).length > 1) units.push([[word.replace(/,$/, '')]]);
-        else unit.at(-1).push(word.replace(/,$/, ''));
+        } else if (word.startsWith('--') || !unit?.at(-1)[0].startsWith('--') || ON_OFF.has(unit.at(-1)[0]) || unit.at(-1).length > 1) units.push([[word.replace(/[,:]$/, '')]]);
+        else unit.at(-1).push(word.replace(/[,:]$/, ''));
       }
       // what stands in brackets is one thing a call may add, and each of its ways is a call
       return before ? units.flatMap((ways) => ways.map((way) => [...before, ...way])).filter((way) => way[0].startsWith('--')) : units;
@@ -58,10 +62,11 @@ const without = (flag, ways) => ways.filter((way) => !way.includes(flag));
 // the acts of the table on one thing, with nothing or one flag beside what each needs; every act is written with the thing as {}
 function templates(kind, { others, texts }) {
   const fill = (word, flag) => {
-    if (word.startsWith('"')) return [texts[flag] ?? 'some words'];
+    if (texts[flag]) return texts[flag];
+    if (word.startsWith('"')) return ['some words'];
     const [first] = kindsIn(word);
     if (first) return first === 'requirement' && /\.</.test(word) ? [`${others.requirement[0]}.1`] : others[first];
-    return [word.replace(PLACEHOLDER, (_, name) => (name === 'n' ? '1' : name === 'criterion' ? texts['--c'] : 'words'))];
+    return [word.replace(PLACEHOLDER, (_, name) => (name === 'n' ? '1' : 'words'))];
   };
   const out = new Map();
   for (const command of Object.keys(COMMANDS)) {
@@ -70,7 +75,7 @@ function templates(kind, { others, texts }) {
       const ways = needed.map((unit) => without('--words', unit)).filter((unit) => unit.length);
       const at = ways.findIndex((unit) => unit.some((way) => !way[0].startsWith('--') && kindsIn(way[0]).includes(kind)));
       if (at < 0) continue;
-      const filled = (way) => product(way.map((word, i) => (word.startsWith('--') && way[i + 1] === undefined && !COMMANDS[command].booleans?.includes(word.slice(2)) ? [[word, texts[word] ?? 'some words']] : fill(word, way[i - 1]).map((x) => [x]))));
+      const filled = (way) => product(way.map((word, i) => (word.startsWith('--') && way[i + 1] === undefined && !ON_OFF.has(word) ? [[word, texts[word]?.[0] ?? 'some words']] : fill(word, way[i - 1]).map((x) => [x]))));
       const base = product(ways.map((unit, i) => (i === at ? [['{}']] : unit.flatMap(filled))));
       for (const extra of [[], ...without('--words', optional).flatMap(filled)]) for (const act of base) out.set([command, ...act, ...extra].join('\0'), [command, ...act, ...extra]);
     }
@@ -93,7 +98,6 @@ function board(e) {
     'a card he agreed the criteria of': { kind: 'card', id: card('it is quick', ['--tag', 'work']), may: ['in', 'dropped'] },
     'a matter he ordered': { kind: 'card', id: e.matter('write to them', ['--c', '[see] ok']) },
     'a task of his': { kind: 'card', id: e.matter('sign it', ['--for', 'owner']) },
-    'an idea of his': { kind: 'card', id: no(['a new page', '--kind', 'idea', '--plain', 'He gave it.', ...WORDS]) },
     'a matter an agent filed': { kind: 'card', id: no(['tell them', '--plain', 'The owner meets this.', '--result', 'record', '--c', '[see] ok', '--tag', 'spare'], agent) },
     'a card his words put away': { kind: 'card', id: card('it is small') },
     'a card his words dropped': { kind: 'card', id: card('it is new') },
@@ -107,6 +111,7 @@ function board(e) {
     'a tag the lead put away before his words did': { kind: 'tag', id: 'both' },
   };
   const id = (name) => String(things[name].id);
+  things['a requirement an agent proposed'] = { kind: 'requirement', id: no(['it is warm', '--kind', 'requirement', '--from', id('a requirement he agreed'), '--plain', 'Nobody is cold.', '--c', '[see] ok'], agent) };
   e.ok(['defer', id('a card his words put away'), ...WHY, ...WORDS]);
   e.ok(['drop', id('a card his words dropped'), ...WHY, ...WORDS]);
   e.ok(['drop', id('a card the lead dropped before his words did'), ...WHY]);
@@ -128,7 +133,7 @@ function places(e) {
   return of;
 }
 
-const texts = { '--c': '[see] some words', '--add-c': '[see] some words', '--replace-c': '[see] some words' };
+const texts = { '--c': ['[see] some words'], '--add-c': ['[see] some words'], '--replace-c': ['[see] some words'], '--kind': ['task', 'defect', 'idea', 'requirement'], '--class': ['critical'] };
 const onIt = (act, id) => act.map((word) => (word === '{}' ? String(id) : word));
 
 test('every name in the usage lines of the tool is a thing of the board or known to be none', () => {
@@ -159,6 +164,7 @@ test('whatever two acts the lead does without his words, nothing of his is put a
   };
   const acts = Object.fromEntries(Object.keys(THINGS).map((kind) => [kind, templates(kind, { others, texts })]));
   const of = { ...acts, requirement: [...new Map([...acts.card, ...acts.requirement].map((act) => [act.join('\0'), act])).values()] };
+  if (process.env.SHOW_ACTS) for (const [k, l] of Object.entries(of)) console.log(k, l.length, '\n' + l.map((a) => a.join(' ')).join('\n'));
   const began = [];
   const closing = new Set();
   for (const { kind, id } of Object.values(things)) {

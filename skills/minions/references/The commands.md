@@ -292,12 +292,15 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 
 | The thing | Put away | Drop | Bring back |
 |---|---|---|---|
-| an agreed requirement, a matter he ordered, a task of his own | his words | his words | the console |
+| an agreed requirement, a matter he ordered (any card he ordered that names no criterion), a task of his own, what he filed himself | his words | his words | the console |
+| a change he agreed, and a pruning in it or in force | | his words | |
 | any other accepted card (one that names criteria) | his words | the console | the console |
-| a finding, a matter or a proposal that waits for him | his words, or whoever filed it | his words, or whoever filed it | the console |
+| a finding, a matter or a proposal (a requirement, a change or a pruning) that waits for him | his words, or whoever filed it | his words, or whoever filed it | the console |
 | any other card not yet taken in | the console, or whoever filed it | the console, or whoever filed it | the console |
+| a tag, by itself | the console | | the console |
+| anything his words put away or dropped | | his words | his words |
 
-The rule is asked of what an act does, whichever command does it: `drop`, `defer`, `reopen` and `mark`, `prune drop`, a `tag` put away, brought back, reopened, closed or moved under another, and `edit --tag`, `accept` or anything else that moves a card under or out of a tag that is put away. One card refused refuses the whole act. Who put a thing away stays who did it first. The console is the session that leads the board; no other agent does what only it may. What his words put away or dropped moves again only with his words, whatever it is, and nothing comes back into a closed tag. Putting away or dropping a card takes `--why`, with his words too. A card in an open batch is refused until `cancel`. An idea with a plain line that is not about work he commissioned is his to decide: leave it to him. A card dropped with a reason leaves the criteria it named not met.
+The rule is asked of what an act does, whichever command does it: `drop`, `defer`, `reopen` and `mark`, `change drop`, `prune drop`, a `tag` put away, brought back, reopened, closed or moved under another, and `edit --tag`, `accept` or anything else that moves a card under or out of a tag that is put away. One thing refused refuses the whole act. Whose a thing is comes from how it was filed and taken in: no later edit and no `done` changes it. Who put a thing away first stays, until he says the same with his words: then it is his. Dropping the last card of a change he agreed drops the change too, so it takes his words. The console is the session that leads the board; no other agent does what only it may. What his words put away or dropped moves again only with his words, whatever it is, and nothing comes back into a closed tag. Putting away or dropping a card takes `--why`, with his words too. A card in an open batch is refused until `cancel`. An idea with a plain line that is not about work he commissioned is his to decide: leave it to him. A card dropped with a reason leaves the criteria it named not met.
 
 #### `defer`
 
@@ -672,7 +675,7 @@ minions change drop <C> --why "…"
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
 - `change apply <C> --words "…"`: applies it with his words; without them it is refused to anyone. The answer names what it touched and each requirement it made stale.
 - `change agree <C> --words "…"`: his yes to a change that travels with cards; it comes into force by itself, as Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>), says, which also covers its parts (`--in C<n>`), `--onto` and dropping its cards.
-- `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed with his words.
+- `change drop <C> --why "…"`: his words drop it, or the one who proposed it while he has not agreed it, and the earlier text holds. `--why` is not needed with his words.
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.
 - A worker or a reviewer proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
 
@@ -721,7 +724,7 @@ minions prune lift <X> [--why "…"] --words "…"
 - `--in C<n>` on the filing form: files the pruning as a part of the change `C<n>` on its way. It prunes nothing until that change comes into force, and it is never put in force alone: `prune <X> --words "…"` is refused for it. Dropping the change drops it.
 - `prune <X>… --words "…"`: puts the named proposals in force as one act of his. Nothing else may be put in the call.
 - `prune --group <name> --words "…"`: puts every proposal of the group in force as one act. It is refused for an empty group or an unknown name.
-- `prune drop <X> --why "…" [--words "…"]`: drops a proposal. Console: the session that leads the board drops it without his words, his words drop it from anyone, and an agent or its own proposer without them is refused.
+- `prune drop <X> --why "…" [--words "…"]`: drops a proposal. His words drop it, or the one that proposed it; anyone else is refused, the session that leads the board too.
 - `prune lift <X> [--why "…"] --words "…"`: lifts a pruning in force. His words only. Without his words a lift is a change that waits for him, or is refused when nothing stands under the branch.
 
 #### `requirements`
