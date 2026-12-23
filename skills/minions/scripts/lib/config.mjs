@@ -219,8 +219,19 @@ export class Config {
   constructor(raw, history = []) {
     this.raw = raw;
     this.history = history;
+    this.changed();
+  }
+  // whoever writes into raw calls this: what a setting or a check is stays worked out until then
+  changed() {
+    this.values = new Map();
+    this.byName = new Map();
   }
   get(key) {
+    let v = this.values.get(key);
+    if (v === undefined) this.values.set(key, v = this.read(key));
+    return v;
+  }
+  read(key) {
     if (key === 'land.check') return this.landCheck();
     if (/^checks\.[^.]+\.when$/.test(key)) return this.gateWhen(key.slice(7, -5));
     if (key in this.raw) return this.raw[key].value;
@@ -240,8 +251,13 @@ export class Config {
     return [...names].map((name) => this.check(name));
   }
   check(name) {
+    let chk = this.byName.get(name);
+    if (chk === undefined) this.byName.set(name, chk = this.readCheck(name));
+    return chk;
+  }
+  readCheck(name) {
     if (!this.has(`checks.${name}.cmd`)) return null;
-    return {
+    return Object.freeze({
       name,
       cmd: this.get(`checks.${name}.cmd`),
       heavy: !!this.get(`checks.${name}.heavy`),
@@ -251,7 +267,7 @@ export class Config {
       timeout: this.get(`checks.${name}.timeout`) ?? 1800,
       outcomes: this.get(`checks.${name}.outcomes`) ?? null,
       only: this.get(`checks.${name}.only`) ?? null,
-    };
+    });
   }
   // a board set up before each gate had its own setting: land.check named the check before a landing, the first check when unset, and every other check was left to the release
   oldLandCheck() {

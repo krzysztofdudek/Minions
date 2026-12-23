@@ -108,8 +108,10 @@ export class Ctx {
   }
 
   take(b) {
+    const dirs = new Map();
     b.oracle = (repo, a, c) => {
-      const dir = this.repoDir(repo, { quiet: true });
+      let dir = dirs.get(repo);
+      if (dir === undefined) dirs.set(repo, dir = this.repoDir(repo, { quiet: true }));
       return dir ? holdsCommit(dir, a, c, b.branchOf(repo)) : false;
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;

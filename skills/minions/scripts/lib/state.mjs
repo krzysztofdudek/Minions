@@ -1671,6 +1671,7 @@ export class Board {
   }
 
   placeOf(card) {
+    if (this.startedAs(card)) return null;
     return this.m('places', () => new Map(this.wholeOrder().map((c, i) => [c.id, i + 1]))).get(card.id) ?? null;
   }
 
@@ -3647,6 +3648,7 @@ const HANDLERS = {
     const prev = b.cfgRaw[e.key];
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset });
     b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset };
+    b.config.changed();
   },
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
