@@ -7,7 +7,7 @@ import { NEXT, markLanding, readBoard, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents, depthOf } from './git.mjs';
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
-import { runCommand, notRunOf } from './runs.mjs';
+import { runCommand, notRunOf, haltRuns } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText, saidBy, PROBE_TIMEOUT } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
@@ -1311,7 +1311,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     return back[0]?.red ?? null;
   };
   for (const { lc, chk } of checks) {
-    const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+    const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, retries: chk.retries });
     out.check ??= r;
     out.checks.push(r);
     if (notRunOf(r)) return holdOn(lc, r);
@@ -2317,7 +2317,7 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   try {
     return items.map((it) => {
       const chk = ctx.board().config.check(it.check);
-      return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+      return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, retries: chk.retries });
     });
   } finally {
     const back = git(wt, ['checkout', '-q', '-f', '--detach', merged], { allowFail: true });
@@ -3962,6 +3962,7 @@ export function cancel(ctx, batch, why) {
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   const stood = b.standingFindings(batch);
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  haltRuns(ctx, batch.id);
   const listed = listStranded(ctx, stood, `B${batch.no} was cancelled, and no card holds it`);
   const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
   releaseBatchEnvironment(ctx, batch);
