@@ -5,7 +5,9 @@ import { engineCtx, Tick } from '../../lib/engine.mjs';
 import { Refusal } from '../../lib/util.mjs';
 import { watchEvents } from '../../lib/watch.mjs';
 import { HEAD, GO, go, runner, tick, settle } from '../engine-kit.mjs';
-import { setup, card, questions, leadCalls } from '../engine-tree-kit.mjs';
+import { setup, card, questions } from '../engine-tree-kit.mjs';
+
+const leadCalls = (e) => e.json(['list', 'agents']).agents.filter((x) => x.label.startsWith('L'));
 
 test('engine: review refuses to take over a review whose engine reviewer is still at work', withEnv({}, async (e) => {
   setup(e);
@@ -30,7 +32,7 @@ test('engine: no call is opened only to write the line of a card for the owner, 
     tick(e);
     await settle(e);
   }
-  assert.deepEqual(leadCalls(e), []);
+  assert.deepEqual(leadCalls(e), [], 'no lead call is opened');
   assert.equal(questions(e).length, 1, 'the engine asks nothing of its own');
   const idea = e.json(['owner']).waiting.find((w) => w.kind === 'idea');
   assert.deepEqual(idea.told.slice(0, 2), ['A new idea, not agreed yet: Die Rechnungsseite lädt schneller.', 'Nobody works on it until you take it.'], 'what waits on him is told in English at once, not held back for a phrase');
@@ -50,7 +52,7 @@ test('engine: a defect the tool files into work carries its title as its line fo
   const filed = e.json(['list', 'cards', '--all']).cards.find((c) => c.kind === 'defect');
   const defect = e.thing(filed.no);
   assert.deepEqual([defect.kind, defect.column, defect.plain], ['defect', 'ready', defect.title]);
-  assert.deepEqual(leadCalls(e), []);
+  assert.deepEqual(leadCalls(e), [], 'no lead call is opened');
   assert.equal(questions(e).length, 0);
 }));
 
