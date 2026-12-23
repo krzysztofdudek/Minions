@@ -9,7 +9,7 @@ import { ACTS } from '../../lib/record/domain/gate.mjs';
 import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
 
 // a batch with two reports that a review sent back, one begun again for the same card and sent back too, and its landing after several runs
-function worked(e) {
+function playedBy(e) {
   shop(e, { auto: true });
   const x = sentBack(e, 'result');
   mend(x, 'open', 'still open\n');
@@ -22,6 +22,9 @@ function worked(e) {
   assert.equal(e.thing('B2').state, 'landed');
   return { acts: actsIn(e), back };
 }
+// its acts, which every test here only reads, so the board is played once
+let played = null;
+const worked = (e) => (played ??= Object.freeze(playedBy(e)));
 
 const OPEN = ['open', 'reported', 'back'];
 const openOf = (board) => [...board.batches.values()].filter((x) => OPEN.includes(x.state));
