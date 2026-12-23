@@ -11,11 +11,13 @@
 //
 // A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
 // thing without it, the second writes it into a file of this machine.
-import { GREEN_RUN, LAST_RUN, RETIRED, STANDING } from './criteria.mjs';
+import { CARDS, HERE } from './cards.mjs';
+import { CHANGE, PRUNING } from './changes.mjs';
+import { GREEN_RUN, LAST_RUN, RETIRED } from './criteria.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
 import { GATES, GATES_BROKEN_BY, GREEN_RUNS, LAST_RUNS, NAMED_RESULTS, OTHER_RESULTS } from './results.mjs';
-import { FIELD, LIST, NUMBERED, byRepository, named, numbered, ownFields } from './shapes.mjs';
+import { FIELD, LIST, NUMBERED, byRepository, named, numbered, ownFields, toldBy } from './shapes.mjs';
 
 const SHARED = 'shared';
 const OWN = 'own';
@@ -29,7 +31,8 @@ const OF_A_KNOWN_RED = ['run'];
 export const KINDS = Object.freeze([
   kind('runs', 'log', THINGS.runs, OWN),
   kind('reviews', 'work', THINGS.reviews, OWN),
-  kind('cards', 'cards', numbered({ standing: STANDING }), SHARED),
+  kind('cards', 'cards', CARDS, SHARED),
+  kind('cards', 'work/cards.json', ownFields(HERE), OWN),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
   kind('batches', 'work', THINGS.batches, OWN),
   kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN, retired: RETIRED }, OF_A_PROBE), SHARED),
@@ -37,8 +40,8 @@ export const KINDS = Object.freeze([
   kind('decisions', 'rules', NUMBERED, SHARED),
   kind('questions', 'questions', NUMBERED, SHARED),
   kind('duties', 'duties', NUMBERED, SHARED),
-  kind('changes', 'changes', NUMBERED, SHARED),
-  kind('prunings', 'prunings', NUMBERED, SHARED),
+  kind('changes', 'changes', toldBy(CHANGE), SHARED),
+  kind('prunings', 'prunings', toldBy(PRUNING), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
   kind('leads', 'work', THINGS.leads, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
@@ -85,8 +88,6 @@ export const KINDS = Object.freeze([
   kind('sources', 'sources', named((ref) => [ref], ([ref]) => ref), SHARED),
   kind('series', 'tags.json', FIELD, SHARED),
   kind('loopedParents', 'tags.json', FIELD, SHARED),
-  kind('travelling', 'changes.json', FIELD, SHARED),
-  kind('bringing', 'changes.json', FIELD, SHARED),
   kind('outsideOpen', 'outside.json', FIELD, SHARED),
   kind('outsideRepo', 'outside.json', FIELD, SHARED),
   kind('outsideHeld', 'outside.json', FIELD, SHARED),
@@ -147,6 +148,8 @@ export const NOT_WRITTEN = Object.freeze({
   past: 'what answers for the past entries',
   config: 'worked out again from the settings',
   siftIdx: 'worked out again from the sifts',
+  travelling: 'worked out again from the changes',
+  bringing: 'worked out again from the cards',
   runIdx: 'worked out again from the runs',
   endedRuns: 'worked out again from the runs',
   folding: 'a board that is written has been folded whole',
@@ -174,6 +177,8 @@ export const NOT_WRITTEN = Object.freeze({
 // what a board that was read works out again from the parts that were written
 export function workOut(board) {
   Object.assign(board.config, { raw: board.cfgRaw, history: board.cfgHistory });
+  for (const change of board.changes.values()) if (change.travels && (!change.dropped || change.inForce)) board.travelling.add(change.id);
+  for (const card of board.cards.values()) if (card.brings) board.bringing.add(card.id);
   for (const run of board.runs.values()) {
     board.indexRun(run);
     if (run.endN !== undefined) board.endedRuns.add(run.id);

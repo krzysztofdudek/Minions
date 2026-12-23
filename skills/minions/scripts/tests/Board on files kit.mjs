@@ -12,7 +12,7 @@ const inOrder = (set) => new Set([...set].sort());
 const byId = (list) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 // Worked out again from what is written, so it has to come out the same too. Each is only ever asked for one key, so the order of their keys is no part of them.
-const WORKED_OUT = { endedRuns: inOrder, runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: byKey };
+const WORKED_OUT = { endedRuns: inOrder, travelling: inOrder, bringing: inOrder, runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: byKey };
 
 const nested = (x) => (x instanceof Map ? byKey(new Map([...x].map(([key, inner]) => [key, nested(inner)]))) : x);
 
@@ -30,9 +30,13 @@ const asKept = { ...WORKED_OUT, ...BY_NAME };
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
 
+// A card is told field by field, each only where somebody did something to it, so a field that is null is one it has not, and their order is no part of it.
+const TOLD_BY_FIELD = new Set(['card', 'change', 'pruning']);
+const whatItHas = (thing) => Object.entries(thing).filter(([, value]) => value !== null && value !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+
 // Where two parts differ, no more than most places: another value, another order of a map, a set or the fields of an object, and one object in two places where
 // the other board has two. An object that is frozen cannot change, so for it copies are the same.
-function compare(got, want, at, { pairs, found, most }) {
+function compare(got, want, at, { pairs, found, most, told = false }) {
   if (found.length >= most || Object.is(got, want)) return;
   if (typeof got !== 'object' || typeof want !== 'object' || got === null || want === null || Object.getPrototypeOf(got) !== Object.getPrototypeOf(want)) {
     found.push(`${at}: ${shown(got)} and not ${shown(want)}`);
@@ -45,14 +49,16 @@ function compare(got, want, at, { pairs, found, most }) {
     }
     pairs.set(got, want).set(want, got);
   }
-  const entries = (value) => (value instanceof Map ? [...value] : value instanceof Set ? [...value].map((item, i) => [i, item]) : Object.entries(value));
+  const byField = told || TOLD_BY_FIELD.has(got.kind_);
+  const entries = (value) => (value instanceof Map ? [...value] : value instanceof Set ? [...value].map((item, i) => [i, item]) : byField && !Array.isArray(value) ? whatItHas(value) : Object.entries(value));
   const [a, b] = [entries(got), entries(want)];
-  const other = a.length === b.length ? a.findIndex(([key], i) => key !== b[i][0]) : Math.min(a.length, b.length);
+  const first = a.findIndex(([key], i) => key !== b[i]?.[0]);
+  const other = first < 0 && a.length !== b.length ? a.length : first;
   if (other >= 0) {
     found.push(`${at}: ${a.length} entries with ${String(a[other]?.[0])} at ${other}, and not ${b.length} with ${String(b[other]?.[0])}`);
     return;
   }
-  a.forEach(([key, value], i) => compare(value, b[i][1], `${at} > ${String(key)}`, { pairs, found, most }));
+  a.forEach(([key, value], i) => compare(value, b[i][1], `${at} > ${String(key)}`, { pairs, found, most, told: byField }));
 }
 
 const partsOf = (board) => Object.keys(board).filter((part) => !Object.hasOwn(NOT_WRITTEN, part) || Object.hasOwn(WORKED_OUT, part));

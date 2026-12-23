@@ -64,14 +64,23 @@ export function inOrder({ part }, map) {
 
 const folderOf = (no) => String(Math.floor(no / HUNDRED));
 
-// a file of its own for each thing of a map, in folders of a hundred numbers; one whose number another has too, or that waits for its number, is named with its id
+// Where the file of each thing of a map lies, asked in their order: in folders of a hundred numbers. One whose number another has too, or that waits for its
+// number, is named with its id.
+export function fileNames() {
+  const taken = new Set();
+  return ({ id, no }) => {
+    const own = Number.isInteger(no) && !taken.has(no);
+    taken.add(no);
+    return own ? `${folderOf(no)}/${no}` : `unnumbered/${encodeURIComponent(id)}`;
+  };
+}
+
+// a file of its own for each thing of a map
 export const numbered = (forms = {}, hereOnly = []) => ({
   write({ part, file, place }, map, { fields }, { board }) {
-    const taken = new Set();
+    const named = fileNames();
     return inOrder({ part }, map).flatMap(([id, thing]) => {
-      const own = Number.isInteger(thing.no) && !taken.has(thing.no);
-      taken.add(thing.no);
-      const name = own ? `${file}/${folderOf(thing.no)}/${thing.no}.json` : `${file}/unnumbered/${encodeURIComponent(id)}.json`;
+      const name = `${file}/${named(thing)}.json`;
       return fields(thing, [...place, id], { forms: formsOf(forms, hereOnly), board }).map(([key, text]) => [name, key, text]);
     });
   },
@@ -79,6 +88,22 @@ export const numbered = (forms = {}, hereOnly = []) => ({
   folder: true,
 });
 export const NUMBERED = numbered();
+
+// the same for a kind that tells its things field by field (told.mjs)
+export const toldBy = (teller) => ({
+  write({ part, file, place }, map, { fields, stands }, { board, unknown }) {
+    const named = fileNames();
+    return inOrder({ part }, map).flatMap(([id, thing]) => {
+      const odd = teller.odd(thing);
+      if (odd.length) unknown(`${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name`);
+      stands(thing, [...place, id]);
+      const name = `${file}/${named(thing)}.json`;
+      return fields(plain(teller.tell(thing, board)), [...place, id, 'told']).map(([key, text]) => [name, key, text]);
+    });
+  },
+  read: (kind, files, { value }, put, board) => new Map([...files.values()].map((said) => teller.read(value(said), board)).sort(before).map((thing) => [thing.id, thing])),
+  folder: true,
+});
 
 // A file of its own for each thing that has a name and no number. namesOf(key, thing) gives the names its file stands under, keyOf(names of the thing) its key
 // on the board; the things come back in the order of their acts, and those with none in that of their files.
@@ -111,15 +136,20 @@ const inside = (thing, name) => name.split('.').slice(0, -1).reduce((at, key) =>
 const last = (name) => name.split('.').at(-1);
 export const ownFields = (names) => ({
   write({ file, place }, map, { spell }) {
-    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.map((name) => [name, inside(thing, name)?.[last(name)]]).filter(([, value]) => value != null))]);
-    return held.filter(([, fields]) => Object.keys(fields).length).map(([key, fields]) => [file, key, spell(fields, [...place, key, 'here'])]);
+    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.map((name) => [name, inside(thing, name)?.[last(name)]]).filter(([, value]) => value != null && !(Array.isArray(value) && !value.length)))]);
+    const text = (key, fields) => `{${Object.entries(fields).map(([name, value]) => `${JSON.stringify(name)}:${spell(value, [...place, key, ...name.split('.')])}`).join()}}`;
+    return held.filter(([, fields]) => Object.keys(fields).length).map(([key, fields]) => [file, key, text(key, fields)]);
   },
-  read({ file, place }, files, { value, after }) {
-    const held = Object.entries(files.get(file) ?? {}).map(([key, fields]) => [key, value(fields)]);
-    after((board) => {
-      const map = place.reduce((at, key) => at[key], board);
-      for (const [key, fields] of held) for (const [name, value] of map.has(key) ? Object.entries(fields) : []) inside(map.get(key), name)[last(name)] = value;
-    });
+  // the things themselves are read by the line of the list before this one, so what others name here stands when they ask for it
+  read({ file, place }, files, { value }, put, board) {
+    const map = place.reduce((at, key) => at[key], board);
+    for (const [key, fields] of Object.entries(files.get(file) ?? {})) {
+      const thing = map.get(key);
+      for (const [name, held] of thing ? Object.entries(fields) : []) {
+        const holder = inside(thing, name);
+        holder[last(name)] = value(held, (found) => { holder[last(name)] = found; });
+      }
+    }
   },
   folder: false,
 });
