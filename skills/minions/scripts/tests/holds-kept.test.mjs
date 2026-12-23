@@ -76,6 +76,9 @@ test('gap: an agent that ended across a gap in the rounds is no attempt, the eng
   const line = /^the engine made no round from .* to .*: A1 on B1 ended across that gap and counts as no attempt; (the engine starts it again|A2 runs now)$/m;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
+  const [hold] = e.state().board.holds;
+  assert.deepEqual([hold.kind, hold.stops], ['gap', false]);
+  assert.match(hold.unzonedShort, /^no round from \{since\} to \{to\}$/);
   await settle(e);
 }));
 

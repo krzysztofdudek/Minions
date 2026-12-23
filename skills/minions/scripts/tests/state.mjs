@@ -5,7 +5,9 @@ import { clockMs } from '../lib/clock.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { deliveryJson, requirementText } from '../lib/cmd-board.mjs';
 import { health } from '../lib/health.mjs';
-import { budgetUse } from '../lib/holds.mjs';
+import { budgetUse, holds } from '../lib/holds.mjs';
+import { clock } from '../lib/credit.mjs';
+import { syncState } from '../lib/sync.mjs';
 import { boardLead, enginePlan, handedList, stopState } from '../lib/live.mjs';
 import { decidedWithout, PERIODS } from '../lib/sift.mjs';
 import { leadMatters } from '../lib/matters.mjs';
@@ -21,10 +23,12 @@ const lazy = (fields) => {
   for (const [name, read] of Object.entries(fields)) {
     let held;
     let done = false;
-    Object.defineProperty(out, name, { enumerable: true, get: () => (done ? held : ((done = true), (held = plain(read())))) });
+    Object.defineProperty(out, name, { enumerable: true, configurable: true, get: () => (done ? held : ((done = true), (held = plain(read())))) });
   }
   return out;
 };
+const place = (at, key) => `{${key}}`;
+const hold = ({ line, short, ...rest }) => ({ ...rest, line: line(clock), short: short(clock), unzoned: line(place), unzonedShort: short(place) });
 const plain = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 export function boardState({ cwd, env }) {
@@ -47,7 +51,7 @@ export function boardState({ cwd, env }) {
     at: () => nowIso(),
     board: () => ({
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), target: b.target,
-      landCheck: cfg.landCheck(), push: cfg.get('push.branch'), lead: boardLead(ctx), engine: { on: !!b.engine.on }, stop: stopState(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at, budget: budgetUse(b),
+      landCheck: cfg.landCheck(), push: cfg.get('push.branch'), lead: boardLead(ctx), engine: { on: !!b.engine.on }, stop: stopState(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at, budget: budgetUse(b), holds: holds(b).map(hold), unsynced: b.mode === 'shared' ? syncState(ctx) : null,
     }),
     columns: () => ({
       ideas: col('ideas'), ready: col('ready'), doing: doing(), carried: views.carriedCards(b).map((c) => views.cardJson(ctx, c)), checking: col('checking'),

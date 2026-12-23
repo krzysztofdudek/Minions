@@ -257,7 +257,7 @@ That is not the work failing, and it is not an attempt.
 A hold is something outside the work that stops it or cuts it off, or a stop the engine cannot move by itself.
 There are eight: no credit (11.3), a reached daily budget (step 2), a runner that cannot start, a remote that cannot be reached, a refused push (11.1, step 4), a pull request its last visit left as it found it, a batch that used its tries, and a gap in the engine's rounds.
 None of them is an attempt, and the engine asks the owner about none of them: each is a named wait.
-`next` and `owner` print one line for each hold that stands, `owner --json` lists them in `holds` (each with `kind` `credit`, `budget`, `runner`, `remote`, `push`, `pr`, `tries` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times).
+`next` and `owner` print one line for each hold that stands, and `owner --json` lists those lines in `holds`.
 A hold that `stops` work is also the engine's `why`.
 
 **A runner that cannot start.**
