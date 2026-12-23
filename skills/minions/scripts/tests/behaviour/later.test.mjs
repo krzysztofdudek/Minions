@@ -205,7 +205,7 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
   e.matter('send it', ['--c', '[see] ok', '--after', '1', '--tag', 'rel', '--words', 'w']);
   e.matter('file it', ['--c', '[see] ok', '--after', '2', '--words', 'w']);
   e.matter('unrelated', ['--c', '[see] ok', '--words', 'w']);
-  const before = e.events().length;
+  const before = e.json(['board']).n;
   for (const until of ['2', '3', 'rel']) {
     const r = e.run(['later', '1', '--until', until, '--words', 'w']);
     assert.equal(r.code, 1, until);
@@ -219,7 +219,7 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
   assert.equal(q.code, 1);
   assert.match(q.all, /Q1 holds a card that card 3 waits for, so card 3 cannot be done until it is answered/);
   assert.equal(e.run(['ask', 'again?', ...parts({ blocks: 1 }), '--not-before', '2']).code, 1);
-  assert.equal(e.events().length, before + 3);
+  assert.equal(e.json(['board']).n, before + 3);
 }));
 
 test('a question asked about one card is put off and brought back by the card number, and the put-off list names it by that number', withEnv({ git: false }, (e) => {
