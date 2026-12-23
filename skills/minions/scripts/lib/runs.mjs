@@ -668,6 +668,18 @@ function batchWorktree(ctx, o, top) {
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
 }
 
+// The folder of its own a check runs in, or null when it runs where it was started. A check on the target started in the checkout somebody works in
+// runs on the commit that checkout stands on: nothing of the run lands there, and nothing uncommitted there is part of it.
+function checkFolder(ctx, o, top, commit) {
+  if (batchWorktree(ctx, o, top)) return reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`);
+  if (!commit || o.where !== 'target' || !ctx.board().config.check(o.check)) return null;
+  let own = false;
+  try {
+    own = samePath(ctx.targetCheckout(o.repo ?? null), top);
+  } catch {}
+  return own ? reserveCheckCopy(ctx, top, `target-${o.check}`, commit) : null;
+}
+
 // the process that runs the probe (execMain) finds or makes its dev container, from what it is given here
 // `box` is the one already found for the checkout; a check copy has none yet
 function boxedProbe(ctx, o, waits = false, box = null) {
@@ -752,9 +764,9 @@ export function runCommand(ctx, o) {
   const cwd = o.cwd;
   const top = topLevel(cwd);
   const commit = top ? head(top) : null;
-  const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
-  // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
-  const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
+  // a folder of its own is made and ended by the process that runs the check (execMain)
+  const copy = checkFolder(ctx, o, top, commit);
+  const dirty = !copy?.commit && top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
   const runDir = copy ? copy.wt : cwd;
   const box = o.check === 'probe' && !copy ? probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
   const waits = probeWaits(ctx, o, { top, box, copy });
@@ -772,7 +784,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top && !copy?.commit, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -848,13 +860,14 @@ export function runTogether(ctx, jobs, limit) {
   const token = randomBase36(10);
   const prepared = jobs.map(({ o, alone }, i) => {
     const top = topLevel(o.cwd);
-    const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
+    const commit = top ? head(top) : null;
+    const copy = checkFolder(ctx, o, top, commit);
     const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
     const waits = probeWaits(ctx, o, { top, box, copy });
     return {
       o, alone: !!alone, top, copy, waits, boxed: o.check === 'probe' && (box || copy) ? boxedProbe(ctx, o, waits, box) : undefined,
-      commit: top ? head(top) : null,
-      dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
+      commit,
+      dirty: !copy?.commit && top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
       file: path.join(runsDir, `.x-${token}-${i}.json`),
       result: path.join(runsDir, `.x-${token}-${i}.result.json`),
