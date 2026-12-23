@@ -119,7 +119,7 @@ export function threadAlive(thread) {
 }
 
 // T3 0.1.13 says a thread it no longer has "is no longer available", and a run it no longer has "was not found"
-const GONE = /not found|no longer available/i;
+export const GONE = /not found|no longer available/i;
 
 // a thread as T3 keeps it, with its checkout (worktreePath) and branch; gone when T3 has no such thread, unknown when T3 does not answer
 export function threadInfo(env, threadId) {
