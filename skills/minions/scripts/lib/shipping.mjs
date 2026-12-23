@@ -6,6 +6,7 @@ import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
 import { boardNumbers } from './description.mjs';
 import { cut, plural } from './util.mjs';
+import { git } from './git.mjs';
 
 // What a release would ship half built, unproven or unasked for, read from the record at the gate and at the release. A change is either one that
 // travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
@@ -21,6 +22,45 @@ export function lastRelease(b, repo = null, version = null) {
   let last = null;
   for (const r of b.releases.values()) if ((r.repo ?? null) === (repo ?? null) && r.version !== version && (!last || r.n > last.n)) last = r;
   return last;
+}
+
+const VERSION_TAG = /^v?(\d+)\.(\d+)\.(\d+)$/;
+
+function olderVersion(a, c) {
+  const x = VERSION_TAG.exec(a);
+  const y = VERSION_TAG.exec(c);
+  if (!x || !y) return false;
+  for (let i = 1; i < 4; i++) if (+x[i] !== +y[i]) return +x[i] < +y[i];
+  return false;
+}
+
+// The moment of the record a version tag stands for: the work its commit holds is before it, the first landing it does not hold is after it, and
+// between the two the time of the tag decides.
+function tagMoment(b, events, dir, repo, tag) {
+  const held = new Set(git(dir, ['rev-list', `refs/tags/${tag.name}`], { allowFail: true }).out.split('\n'));
+  let inTag = 0;
+  let outside = Infinity;
+  for (const x of b.batches.values()) {
+    if (!x.landed?.commit || x.reverted || (x.repo ?? null) !== (repo ?? null)) continue;
+    if (held.has(x.landed.commit)) inTag = Math.max(inTag, x.landed.n);
+    else outside = Math.min(outside, x.landed.n);
+  }
+  const inTime = events.findLast((e) => Date.parse(e.at) < tag.until)?.n ?? 0;
+  return Math.max(inTag, Math.min(inTime, outside - 1));
+}
+
+// The last version of a release: the newer of the last release in the record and the highest version tag of the repository below the one being written
+export function lastVersion(b, events, { repo = null, version = null, dir = null } = {}) {
+  const recorded = lastRelease(b, repo, version);
+  const listed = dir ? git(dir, ['for-each-ref', '--format=%(refname:short) %(creatordate:unix)', 'refs/tags'], { allowFail: true }) : null;
+  let tag = null;
+  for (const line of listed?.ok ? listed.out.split('\n') : []) {
+    const [name, seconds] = line.split(' ');
+    if (!VERSION_TAG.test(name) || (version && !olderVersion(name, version))) continue;
+    if (!tag || olderVersion(tag.name, name)) tag = { name, until: (Number(seconds) + 1) * 1000 };
+  }
+  if (!tag || (recorded && !olderVersion(recorded.version, tag.name))) return recorded ? { version: recorded.version, n: recorded.n } : null;
+  return { version: tag.name.replace(/^v/, ''), n: tagMoment(b, events, dir, repo, tag) };
 }
 
 // the cards a requirement agreed with its cards is built by, when no change that travels with cards brings it; a card of such a change builds that change
@@ -236,14 +276,19 @@ export function olderTrend(b, count) {
   return parts.join(' · ');
 }
 
+const sameText = (was, r) => !!was && was.agreed?.text === r.agreed?.text && was.criteria.length === r.criteria.length && was.criteria.every((c, i) => c.text === r.criteria[i].text);
+
 // The note: the changes that came into force since the last release, each with the cards that brought it, and the parts of a change partly
 // landed that his words released over.
-export function releaseNote(b, { version = null, repo = null } = {}) {
-  const last = lastRelease(b, repo, version);
+export function releaseNote(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
   const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
   // defects alone repaired what the product did already
-  const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || x.live.some((c) => c.kind !== 'defect'))).sort((x, y) => x.inForce - y.inForce);
+  const past = since ? boardAt(b, events, since) : null;
+  const pastInForce = past && inForceTest(past);
+  // delivered at the last version and reading the same since: whatever came after repaired it
+  const repaired = (r) => !!past && sameText(past.cards.get(r.id), r) && productText(past, past.cards.get(r.id), pastInForce) != null;
+  const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || (x.live.some((c) => c.kind !== 'defect') && !repaired(x.req)))).sort((x, y) => x.inForce - y.inForce);
   const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
   // a requirement about the form of the code gives the note no line, and a release names it among those it left out
   const unmarked = (list) => list.filter((x) => !x.req?.form);
@@ -338,14 +383,14 @@ export function leafEntries(b, events, opts = {}) {
 }
 
 // the leaves about the form of the code that the section or the note would have given a line: the release names them as left out
-export function formLeftOut(b, events, { version = null, repo = null } = {}) {
-  const sections = allLeafEntries(b, events, { version, repo }).filter((x) => x.leaf.form).map((x) => x.leaf);
-  const notes = releaseNote(b, { version, repo }).left;
+export function formLeftOut(b, events, opts = {}) {
+  const sections = allLeafEntries(b, events, opts).filter((x) => x.leaf.form).map((x) => x.leaf);
+  const notes = releaseNote(b, events, opts).left;
   return [...new Map([...sections, ...notes].map((r) => [r.id, r])).values()].sort(byNo);
 }
 
-function allLeafEntries(b, events, { version = null, repo = null } = {}) {
-  const since = lastRelease(b, repo, version)?.n ?? 0;
+function allLeafEntries(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
+  const since = last?.n ?? 0;
   const past = since ? boardAt(b, events, since) : null;
   const here = (c) => (c.repo ?? null) === (repo ?? null);
   const inForce = inForceTest(b);
@@ -398,8 +443,8 @@ export function firstWorked(b, events) {
 }
 
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
-export function shippedCards(b, { version = null, repo = null } = {}) {
-  const since = lastRelease(b, repo, version)?.n ?? 0;
+export function shippedCards(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
+  const since = last?.n ?? 0;
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && (c.repo ?? null) === (repo ?? null)).sort(byNo);
 }
 
