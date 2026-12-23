@@ -2,7 +2,7 @@ import { doorOn, isMatter, matterNames, namesRequirements, resultAfter } from '.
 import { unprovable } from './tree.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
-import { cut, hasWords, plural, Refusal, UsageError } from './util.mjs';
+import { cut, hasWords, Refusal, UsageError } from './util.mjs';
 import { checkMissing } from './input.mjs';
 
 // What a card that changes the product is filed and edited with: the criteria of requirements it brings the code to, and for a defect what shows it broken.
