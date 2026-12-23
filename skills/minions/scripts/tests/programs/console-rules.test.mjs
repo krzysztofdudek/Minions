@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { withEnv } from './helpers.mjs';
+import { withEnv } from '../board.mjs';
 
 const context = (e) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
 const numbers = (text) => [...text.matchAll(/^- D(\d+) /gm)].map((m) => Number(m[1]));
 
 test('next and the session context print every rule in force for the console, one line each, the newest first', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   for (let i = 1; i <= 7; i++) e.ok(['decide', `rule ${i}\nsecond line of ${i}`, '--scope', 'lead', '--words', 'his word']);
   for (const text of [e.ok(['next']), context(e)]) {
     assert.deepEqual(numbers(text), [7, 6, 5, 4, 3, 2, 1]);
@@ -20,7 +20,7 @@ test('next and the session context print every rule in force for the console, on
 }));
 
 test('a session context over its limit leaves out its moves first and keeps its work, its boundaries, its rules and its closing line', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   e.ok(['decide', 'a rule for the lead', '--scope', 'lead', '--words', 'his word']);
   const short = context(e);
@@ -37,19 +37,21 @@ test('a session context over its limit leaves out its moves first and keeps its 
 }));
 
 test('a session context still over its limit once its moves are left out loses its lines of work in progress from the last up, and no boundary or rule', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   e.ok(['decide', 'a rule for the lead', '--scope', 'lead', '--words', 'his word']);
+  const carried = [];
   for (let i = 1; i <= 30; i++) {
-    e.ok(['add', `card ${i} ${'t'.repeat(60)}`, '--plain', 'p', '--c', '[see] it is there', '--words', 'yes']);
-    e.ok(['carry', String(i), '--carrier', `thread ${i}`, '--progress', path.join(e.dir, `progress ${i}.md`)]);
+    const no = e.card(`card ${i} ${'t'.repeat(60)}`, '[see] it is there', ['--words', 'yes']);
+    carried.push(no);
+    e.ok(['carry', String(no), '--carrier', `thread ${i}`, '--progress', path.join(e.dir, `progress ${i}.md`)]);
   }
   const text = context(e);
   assert.ok(text.length <= 6000, String(text.length));
   assert.doesNotMatch(text, /^moves:/m);
   const kept = [...text.matchAll(/^in work outside a batch: card (\d+) /gm)].map((m) => Number(m[1]));
   assert.ok(kept.length > 0 && kept.length < 30, String(kept.length));
-  assert.deepEqual(kept, kept.map((_, i) => i + 1));
+  assert.deepEqual(kept, carried.slice(0, kept.length));
   assert.match(text, new RegExp(`^Left out to fit 6000 characters: 1 move and ${30 - kept.length} lines of work in progress\\.$`, 'm'));
   assert.match(text, /^cards: /m);
   assert.match(text, /^- D1 \(owner: "no push"\): never push$/m);
@@ -58,7 +60,7 @@ test('a session context still over its limit once its moves are left out loses i
 }));
 
 test('a session context whose boundaries and rules alone pass its limit keeps every one of them, says so in one line and closes with the command that prints the page whole', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   for (let i = 2; i <= 50; i++) e.ok(['decide', `rule ${i} ${'x'.repeat(150)}`, '--scope', 'lead', '--words', 'his word']);
   assert.equal(numbers(e.ok(['next'])).length, 50);
