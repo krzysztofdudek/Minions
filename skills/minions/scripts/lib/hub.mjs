@@ -1,4 +1,3 @@
-const SWEEP_EVERY = 60 * 60 * 1000;
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +29,7 @@ import { clockNow, realMs } from './clock.mjs';
 export const HUB_PORT = 4516;
 
 const SCAN_EVERY = 5000;
+const SWEEP_EVERY = 60 * 60 * 1000;
 const CARRY_EVERY = 60 * 1000;
 export const SYNC_EVERY = 60;
 export const SYNC_LIMIT = 300;
