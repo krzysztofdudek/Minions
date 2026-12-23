@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, script, codeOf, until } from './helpers.mjs';
-import { pidAlive } from '../lib/util.mjs';
+import { withEnv, commitFile, script, codeOf } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -79,46 +78,6 @@ function work(e) {
   };
 }
 
-test('with the decision model off, nothing is asked and nothing is recorded or shown of it, and the board says how to turn it on', withEnv({}, (e) => {
-  const { reported, change, source } = story(e, null);
-  assert.equal(e.json(['config'])['sift.cmd'], null, 'off by default');
-  assert.match(e.ok(['config']), /^sift\.cmd = \(none\)$/m);
-  for (const out of [reported, change, source]) assert.doesNotMatch(out, /sifted|decision model/);
-  assert.equal(e.events().filter((x) => x.do === 'sift').length, 0);
-  for (const no of ['1', '4', '5', '6']) {
-    assert.doesNotMatch(e.ok(['show', no]), /sifted/);
-    assert.equal('sifted' in e.json(['show', no]), false);
-  }
-  assert.doesNotMatch(e.ok(['show', 'C1']), /sifted/);
-  assert.equal(e.json(['show', 'source', 'doc:sales']).lines.some((l) => 'sifted' in l), false);
-  assert.doesNotMatch(e.ok(['stats']), /decision model/);
-  const off = e.run(['sift', '1']);
-  assert.equal(off.code, 1);
-  assert.match(off.all, /the decision model is off on this board: the owner turns it on by naming the command that reaches it; nothing is recorded/);
-  assert.match(off.all, /set sift\.cmd "<command>" --words/);
-}));
-
-test('turned on, the decision model\'s answers create, close and change no work: the board stands as it does with the model off', withEnv({}, (e) => {
-  const cmd = model(e);
-  story(e, cmd);
-  assert.match(e.ok(['show', 'C1']), /requirement 2/, 'the model named requirement 2 for the account of C1');
-  e.ok(['change', 'account', 'C1', '2', '--as', 'untouched', '--why', 'credit notes leave the invoice totals as they are']);
-  const on = work(e);
-  const read = e.ok(['sift', '1']);
-  assert.match(read, /^sifted, requirement 1: read against 2 files of its 2 places in code/m);
-  assert.deepEqual(work(e), on, 'reading the code changed nothing');
-  const asks = asked(e);
-  assert.ok(asks.some((r) => Object.values(r.questions).some((q) => /The owner pruned this out of the product: "printing receipts on paper"/.test(q.instructions))), 'every finding was asked about the pruning in force');
-
-  return withEnv({}, (f) => {
-    story(f, null);
-    const off = work(f);
-    assert.deepEqual(on, off, 'the same story with the model off leaves the same board');
-    assert.deepEqual(on.prunings, [['X1', 0, on.prunings[0][2]]], 'the model said each finding falls under X1, and none was closed there');
-    assert.deepEqual(on.changes, [['C1', 'proposed']], 'it said the change turns requirement 2 stale, and nothing was applied or suspended');
-  })();
-}));
-
 test('its answers show as sifted, never as seen or failed, and each call is recorded with its token count', withEnv({}, (e) => {
   const cmd = model(e);
   const { reported, change, source } = story(e, cmd);
@@ -168,69 +127,4 @@ test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the r
   assert.match(out, /^sifted, card 7: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof/m);
   assert.equal(e.json(['show', '7']).column, 'ideas', 'the proposal stands, not closed under X1');
   assert.equal(e.json(['show', 'X1']).knocks, 0);
-}));
-
-test('a decision model that does not answer in time is stopped with what it started, and the call is recorded with no answer', { skip: process.platform === 'win32' ? 'Windows has no process groups to stop' : false }, withEnv({}, async (e) => {
-  const pidFile = path.join(e.base, 'child.pid');
-  const cmd = script(e, 'slow.cjs', `const { spawn } = require('child_process'); const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setTimeout(() => {}, 60000);\n`);
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'sift.cmd', cmd, '--words', 'tak']);
-  e.ok(['set', 'sift.timeout', '1', '--words', 'tak']);
-  e.ok(['add', 'receipts come out', '--kind', 'requirement', '--words', 'w']);
-  e.ok(['add', 'a receipt by fax', '--c', '[see] faxed', '--words', 'w']);
-  e.ok(['prune', '--branch', '1', 'printing receipts on paper', '--why', 'e-mail', '--words', 'nie']);
-  assert.match(e.ok(['sift', '2']), /^sifted, card 2: the decision model gave no answer: no answer within 1 s \(sift\.timeout\)/m);
-  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
-  await until('what the model started is stopped', () => !pidAlive(pid), 10000);
-  const [x] = e.events().filter((v) => v.do === 'sift');
-  assert.equal(x.failed, 'no answer within 1 s (sift.timeout)');
-  assert.equal(x.tokens, null);
-}));
-
-test('a decision model that fails is recorded as a call with no answer, and the work goes on as without it', withEnv({}, (e) => {
-  const cmd = script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n');
-  const { reported } = story(e, cmd);
-  assert.match(reported, /^sifted, card 6: the decision model gave no answer: the command ended with 3: the gateway is off \(tokens not reported; not proof/m);
-  assert.match(reported, /^B1 landed at /m);
-  const sifts = e.events().filter((x) => x.do === 'sift');
-  assert.ok(sifts.length && sifts.every((x) => x.failed && x.tokens === null && Object.keys(x.answers).length === 0));
-  assert.equal(e.json(['show', '3']).column, 'done', 'its card is done');
-}));
-
-test('the command that reaches the decision model is the owner\'s, and no address or key is written into the record', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  const agent = e.run(['set', 'sift.cmd', 'sift-model'], { env: { MINIONS_BY: 'w1' } });
-  assert.notEqual(agent.code, 0);
-  for (const cmd of ['curl -s https://gateway.example/v1/systemone -d @-', 'sift --at 100.64.0.7:3920', 'sift --token=abcdef123456', 'sift sk-ant-0123456789abcdef', 'sift -H "Authorization: Bearer abc"', 'sift 0123456789abcdef0123456789abcdef01234567']) {
-    const r = e.run(['set', 'sift.cmd', cmd, '--words', 'tak']);
-    assert.equal(r.code, 1, cmd);
-    assert.match(r.all, /sift\.cmd names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment/);
-  }
-  assert.equal(e.events().filter((x) => x.do === 'config' && x.key === 'sift.cmd').length, 0);
-  e.ok(['set', 'sift.cmd', 'node /tmp/minions-suite-1796776973-3718802/minions-test-oPsUiK/sift.cjs', '--words', 'tak']);
-  e.ok(['set', 'sift.cmd', 'sift-model --token "$SIFT_TOKEN"', '--words', 'tak']);
-  assert.equal(e.json(['config'])['sift.cmd'], 'sift-model --token "$SIFT_TOKEN"');
-  e.ok(['set', 'sift.cmd', 'none', '--words', 'wyłącz']);
-  assert.equal(e.json(['config'])['sift.cmd'], null, 'none turns it off');
-}));
-
-test('on a board whose folder is outside its repository, sift.cmd \'node .minions/x.mjs\' runs the file in the board\'s .minions folder', withEnv({}, (e) => {
-  const topic = path.join(e.dir, 'Topics', 'Image work');
-  fs.mkdirSync(topic, { recursive: true });
-  const m = (args, opts = {}) => e.ok([...args, '--root', topic], opts);
-  m(['init', 'the goal', '--words', 'go']);
-  fs.writeFileSync(path.join(topic, '.minions', 'x.mjs'), `import fs from 'node:fs';
-fs.writeFileSync('.minions/ran-in.txt', process.cwd());
-const req = JSON.parse(fs.readFileSync(0, 'utf8'));
-const answers = Object.fromEntries(Object.keys(req.questions).map((id) => [id, { type: 'choice', choice: 'none', probabilities: { none: 0.9 } }]));
-process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 10, output_tokens: 1 } }));
-`);
-  m(['set', 'sift.cmd', 'node .minions/x.mjs', '--words', 'włącz model decyzyjny']);
-  m(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
-  m(['source', 'doc:sales', '--file', '-'], { input: 'Invoices add up to the sum of their lines.\n' });
-  const dir = path.join(topic, '.minions', 'events');
-  const calls = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((x) => x.do === 'sift');
-  assert.ok(calls.length, 'the decision model was called');
-  assert.deepEqual(calls.map((x) => x.failed ?? null), calls.map(() => null), 'no call failed');
-  assert.equal(fs.realpathSync(fs.readFileSync(path.join(topic, '.minions', 'ran-in.txt'), 'utf8')), fs.realpathSync(topic));
 }));

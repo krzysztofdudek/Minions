@@ -957,14 +957,14 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, ...(ctx.isOwner && !ev.criteria?.length ? { held: true } : {}), owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
-    if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+    if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, filed: true }));
     if (deferred) {
       const files = recordedFiles(ctx.root, probe);
       items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
     }
     if (waiting) {
       const files = recordedFiles(ctx.root, probe);
-      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
     }
     if (inp.namedTest && ev.criteria?.[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
     const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
@@ -1145,11 +1145,7 @@ function refuseWithoutPlain(ctx, inputs, single) {
   });
 }
 
-function filedByAgent(ctx) {
-  return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
-}
-
-// only the owner's words and the session that leads the board file work: every other card is a finding, a lead call's and any other agent's too,
+// only the owner's words and the session that leads the board file work: every other card is a finding,
 // and so is a card from a remark on a pull request, whoever files it, since anyone who can comment there, a bot included, wrote it
 function filesFinding(ctx, inp) {
   return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
@@ -1301,8 +1297,6 @@ export function addCards(ctx, shape = () => {}) {
   return { cards: res.map((r) => r.card.no) };
 }
 
-const CLASS_RANK = { routine: 0, standard: 1, critical: 2 };
-
 function sameCriterion(x, y) {
   return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
 }
@@ -1324,7 +1318,7 @@ function editNeedsOwner(b, card, set) {
     if (waits.length) return `making card ${card.no} wait after card${waits.length > 1 ? 's' : ''} ${waits.map((c) => c.no).join(' ')}, which ${waits.length > 1 ? 'are' : 'is'} not accepted`;
   }
   if (set.brings) return `changing what card ${card.no} brings the code to`;
-  if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
+  if (set.class && CLASSES.indexOf(set.class) < CLASSES.indexOf(card.class)) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
   if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) return `changing where the result of card ${card.no} goes`;
@@ -1758,13 +1752,15 @@ function wordingBack(ctx, card, set) {
   if (!parts.length) return null;
   const what = parts.join(' and ');
   const x = b.batchOf(card);
-  const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+  const at = standsAt(x);
   const who = ctx.isOwner ? 'the owner' : ctx.who.by;
   return {
     event: { do: 'batch.fail', batch: x.id, kind: 'wording', card: card.id, detail: `${who} changed the ${what} of card ${card.no} after B${x.no} was sent to its worker: what Cards shows now holds`, commit: at ?? undefined },
     line: `B${x.no} carries card ${card.no}: back to its worker, which reads the card's new ${what} under Cards`,
   };
 }
+
+const standsAt = (x) => (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
 
 const PICK_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -2446,7 +2442,7 @@ function probeAt(ctx, card, cmd, at) {
   try {
     r = registerProbe(ctx, card, cmd, { cwd: wt, at: commit });
   } finally {
-    removeWorktree(ctx, repoDir, wt, null);
+    removeWorktree(ctx, repoDir, wt);
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   if (r.unrun) throw new Refusal(`the probe shows nothing at ${at} (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, retry);
@@ -2592,7 +2588,7 @@ export function heldUnder(ctx, ids, why) {
   for (const x of batches) {
     if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.cmd(`${namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from B${x.no}`)})`);
     else if (x.state === 'open' || x.state === 'reported') {
-      const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+      const at = standsAt(x);
       events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
       lines.push(`B${x.no} (cards ${cards(x)}) was built under it: held, back to its worker`);
     } else if (x.state === 'back') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and is back already: its brief carries what holds now`);
@@ -3215,7 +3211,7 @@ export function cmdSee(ctx) {
   const a = ctx.args;
   const b = ctx.board();
   const cards = parseCards(ctx, a.pos);
-  const who = ctx.who.by === 'owner' ? 'owner' : ctx.who.by;
+  const who = ctx.who.by;
   for (const c of cards) {
     if (b.workersOf(c).includes(who)) throw new Refusal(`${who} worked card ${c.no}: someone else looks`, 'do: leave it to someone who did not work it');
     if (c.kind === 'requirement') {
