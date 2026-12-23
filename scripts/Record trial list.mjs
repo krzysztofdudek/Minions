@@ -111,6 +111,9 @@ export const LIST = {
       'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',
       'an answer with no scope reaches the card the question holds: it sits under the card\'s decisions, and Overturn keeps it there': 'ended',
     },
+    'owner-table-kept.test.mjs': {
+      'the console does each console act without his words, recorded as acts of the lead, and each act of the table of his is refused without them': 'setting',
+    },
     'programs/rules-of-a-role.test.mjs': {
       'list decisions keeps a rule of a card only while that card is open': 'ended',
     },
