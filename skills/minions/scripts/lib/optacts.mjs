@@ -320,6 +320,7 @@ export function runOptionAct(ctx, act, words) {
   for (const [command, fn, argv] of argvsOf(b, act, words, via)) {
     const sub = new Ctx({ args: parseArgs(argv, new Set(['park', 'unpark'])), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
     sub.root = ctx.root;
+    sub.draft = ctx.draft;
     if (typeof fn === 'function') fn(B, sub);
     else B[fn](sub);
     lines.push(...sub.lines.filter((l) => !l.startsWith('read as:')));

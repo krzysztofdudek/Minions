@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { script, withEnv } from '../board.mjs';
 import { world } from '../sync-kit.mjs';
+import { asked as askedIn, say, shared } from '../Say kit.mjs';
 import { makeLeadSender, findLeadThread, LEAD_SEND, CLOSED_ASK_MS } from '../../lib/leadthread.mjs';
 
 const POSIX = { skip: process.platform === 'win32' && 'the stand-in for t3 is a shell script' };
@@ -287,4 +288,25 @@ test('a kept thread with no title that is settled is asked about once while noth
   assert.equal(asked(), 2);
   await minutes(2);
   assert.equal(asked(), 3);
+}));
+
+test('an answer that came through another program is told to the lead once, on this computer and on another', POSIX, withEnv({ git: false }, async (e) => {
+  const { one, two, q } = shared(e);
+  const t3 = fakeT3(e);
+  one.ok(['watch', 'thread', LEAD]);
+  const h = hub(t3, one.dir);
+  await h.pass();
+  const next = askedIn(one, 'Should the mail leave out old orders?');
+  assert.equal(say(two, q, 2).exit, 0);
+  assert.equal(say(one, next, 1).exit, 0);
+  const told = () => t3.got().flatMap((m) => m.text.split('\n')).filter((l) => /answered by the owner/.test(l));
+  h.later(LEAD_SEND.lookMs + 1000);
+  await h.pass();
+  assert.deepEqual(told().map((l) => l.match(/: (option \d "[^"]+")/)[1]).sort(), ['option 1 "Leave them out"', 'option 2 "Keep them"']);
+  assert.match(say(one, next, 1).said.taken, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/, 'who asks again reads when the lead got it');
+  assert.doesNotMatch(one.ok(['next']), /has not taken/);
+  h.restart();
+  h.later(2 * 60 * 60 * 1000);
+  await h.pass();
+  assert.equal(told().length, 2);
 }));
